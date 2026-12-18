@@ -23,6 +23,8 @@ FocusScope {
     property var activeSlide: null
     property int activeSlideIndex: -1
     property bool objectSelected: false
+    // Whether a resize keeps the box's aspect ratio (#400). The Box tab shares this setting.
+    property bool aspectLocked: false
     property string problems: ""
     property slideContent emptyContent
 
@@ -253,6 +255,7 @@ FocusScope {
 
                     Item {
                         id: artboardContent
+                        objectName: "canvasArtboardContent"
                         anchors.fill: parent
                         clip: true
 
@@ -309,6 +312,24 @@ FocusScope {
                             frameOverride: mainRegionDragging && !regionBox.dragIsMove
                                 ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
                             showsLive: false
+                        }
+
+                        // The box as the outputs draw it, behind the text being edited, which
+                        // AudienceLyrics stops drawing meanwhile. Here and not in regionBox, so the
+                        // box's shadow falls past its frame but stops at the slide's edge.
+                        Loader {
+                            x: regionBox.x
+                            y: regionBox.y
+                            width: regionBox.width
+                            height: regionBox.height
+                            visible: canvas.editingText
+                            active: inlineContainer.styleObj !== null
+                            sourceComponent: BoxShape {
+                                objectName: "inlineBoxShape"
+                                boxStyle: inlineContainer.styleObj
+                                outputHeight: slideArtboard.height
+                                dim: inlineContainer.styleObj?.opacity ?? 1
+                            }
                         }
 
                         // Safe-area guide matching template safeAreaX / safeAreaY.
@@ -371,6 +392,7 @@ FocusScope {
                         dragKey: (canvas.activeSlide ? canvas.activeSlide.key : "") + "|" + canvas.session.regionId
                                  + "|" + canvas.session.selectedKeys.join(",")
                         snapEnabled: canvas.guidesVisible
+                        aspectLocked: canvas.aspectLocked
                         handlesVisible: canvas.objectSelected && !canvas.editingText
                         moveEnabled: !canvas.editingText && canvas.session.slidesEditable
                         moveCursor: canvas.objectSelected ? Qt.SizeAllCursor : Qt.PointingHandCursor
@@ -401,28 +423,17 @@ FocusScope {
                             readonly property var styleObj: canvas.activeRegionContent ? canvas.activeRegionContent.style : null
                             readonly property int vAlign: styleObj ? styleObj.verticalAlignment : Text.AlignVCenter
                             readonly property real scaledFontPx: Math.max(12, Math.round(slideArtboard.height * (styleObj ? styleObj.maxSize : 0.085)))
-                            readonly property real fillPadPx: styleObj && styleObj.fill && styleObj.fill.enabled
-                                ? Math.min(Math.round(slideArtboard.height * styleObj.fill.padding),
+                            // Matches RegionBox's padPx.
+                            readonly property real boxPadPx: styleObj
+                                ? Math.min(Math.round(slideArtboard.height * styleObj.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
                                 : 0
-
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: inlineContainer.styleObj && inlineContainer.styleObj.fill && inlineContainer.styleObj.fill.enabled
-                                color: inlineContainer.styleObj && inlineContainer.styleObj.fill ? inlineContainer.styleObj.fill.color : "#000000"
-                                opacity: inlineContainer.styleObj && inlineContainer.styleObj.fill
-                                         ? inlineContainer.styleObj.opacity * inlineContainer.styleObj.fill.opacity
-                                         : 0.6
-                                radius: inlineContainer.styleObj && inlineContainer.styleObj.fill
-                                        ? Math.round(slideArtboard.height * inlineContainer.styleObj.fill.radius)
-                                        : 0
-                            }
 
                             TextEdit {
                                 id: inlineEditor
                                 objectName: "inlineSlideEditor"
                                 anchors.fill: parent
-                                anchors.margins: inlineContainer.fillPadPx
+                                anchors.margins: inlineContainer.boxPadPx
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.WordWrap
                                 selectByMouse: true

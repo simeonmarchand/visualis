@@ -16,6 +16,10 @@ Item {
     property real aspect: 16 / 9
 
     property bool available: true
+    // The Box controls' aspect-ratio lock (#400). It applies to both the canvas and the size fields and isn't saved.
+    property bool aspectLocked: false
+    // Used by Edit > Undo and Redo (#404).
+    readonly property TemplateEditor templateEditor: editor
 
     // Out of every field first, so a number or name still being typed is applied (a close
     // or a click on a list row or icon button doesn't take focus, and the next key would
@@ -449,6 +453,7 @@ Item {
                             }
                             preview: editor.previewDragFrame
                             commit: editor.dragFrame
+                            aspectLocked: view.aspectLocked
                             dragKey: editor.templateId + "|" + editor.regionId
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
@@ -766,6 +771,11 @@ Item {
                         onAlignRequested: edge => editor.alignFrame(edge)
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
+                        onStrokeToggled: boxPanel.strokeExpanded = !boxPanel.strokeExpanded
+                        onShadowToggled: boxPanel.shadowExpanded = !boxPanel.shadowExpanded
+                        aspectLocked: view.aspectLocked
+                        onAspectLockToggled: view.aspectLocked = !view.aspectLocked
+                        onResizeRequested: (orientation, size) => editor.resizeFrame(orientation, size, view.aspectLocked)
                     }
 
                     // A lyrics template's safe area and transitions. The stage draws boxes on

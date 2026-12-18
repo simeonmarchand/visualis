@@ -10,6 +10,7 @@
 #include <QQmlEngine>
 
 #include <cmath>
+#include <utility>
 
 using namespace visualis;
 
@@ -36,6 +37,7 @@ QString notASource(const QString &source)
 
 TemplateEditor::TemplateEditor(QObject *parent)
     : QObject(parent)
+    , m_history([](const Template &a, const Template &b) { return sameContent(a, b); })
     , m_sampleText(QStringLiteral("Amazing grace, how sweet the sound\nThat saved a wretch like me"))
 {
     m_save.setSingleShot(true);
@@ -81,7 +83,10 @@ void TemplateEditor::componentComplete()
     if (m_library) {
         // Before the new library's templates are read: an edit made in the old one stays there,
         // even if the new one has a template with the same id (a copy).
-        connect(m_library, &TemplateLibrary::libraryChanged, this, &TemplateEditor::discardPending);
+        connect(m_library, &TemplateLibrary::libraryChanged, this, [this] {
+            discardPending();
+            resetHistory();   // undo mustn't write the old library's edits into this one
+        });
         connect(m_library, &TemplateLibrary::templatesChanged, this, &TemplateEditor::follow);
     }
     follow();
@@ -99,8 +104,15 @@ void TemplateEditor::follow()
     } else if (!m_pending) {   // an edit waiting here wins over the copy just read
         const QString regionId = m_regionId;
         const QString name = m_tmpl.name;
+        const bool changedOutside = !sameContent(*it, m_tmpl);   // not this editor's own save
         m_tmpl = *it;
         m_regionId = m_tmpl.region(regionId) ? regionId : m_tmpl.regions.value(0).id;
+        if (changedOutside) {
+            const bool hadHistory = canUndo() || canRedo();
+            resetHistory();
+            if (hadHistory)
+                setProblems({}, QStringLiteral("This template was changed outside the editor, so there's nothing to undo. It shows that version now."));
+        }
         emit templateChanged();
         if (m_tmpl.name != name)
             emit nameChanged();
@@ -111,6 +123,7 @@ void TemplateEditor::load(const Template &tmpl)
 {
     m_tmpl = tmpl;
     m_regionId = m_tmpl.regions.value(0).id;
+    resetHistory();
     emit templateChanged();
     emit nameChanged();
 }
@@ -155,6 +168,7 @@ void TemplateEditor::selectRegion(const QString &id)
     if (id == m_regionId || !m_tmpl.region(id))
         return;
     m_regionId = id;
+    m_history.breakMerge();   // an edit to this box is a step of its own
     setProblems({}, m_error);
     emit templateChanged();
 }
@@ -284,8 +298,10 @@ bool TemplateEditor::requireEditable()
     return false;
 }
 
-void TemplateEditor::edited()
+void TemplateEditor::edited(const QString &mergeKey, const std::optional<QString> &regionBefore)
 {
+    if (m_history.commit(m_tmpl, regionBefore.value_or(m_regionId), mergeKey))
+        emit historyChanged();
     setProblems({}, {});
     m_pending = true;
     if (!m_save.isActive())
@@ -312,7 +328,7 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
         return;
     }
     r->style = style;
-    edited();
+    edited(styleMergeKey(properties.keys()));
 }
 
 void TemplateEditor::copyStyle()
@@ -366,6 +382,17 @@ void TemplateEditor::alignFrame(const QString &edge)
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
+void TemplateEditor::resizeFrame(Qt::Orientation orientation, double size, bool keepAspect)
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r)
+        return;
+    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect);
+    if (!f)
+        return;
+    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}}}});
+}
+
 void TemplateEditor::setSafeArea(double x, double y)
 {
     if (!requireEditable())
@@ -379,7 +406,7 @@ void TemplateEditor::setSafeArea(double x, double y)
     }
     m_tmpl.safeAreaX = x;
     m_tmpl.safeAreaY = y;
-    edited();
+    edited(QStringLiteral("safeArea"));
 }
 
 void TemplateEditor::setTransition(const QString &layer, const QVariantMap &change)
@@ -401,7 +428,7 @@ void TemplateEditor::setTransition(const QString &layer, const QVariantMap &chan
         return;
     }
     *t = next;
-    edited();
+    edited(QStringLiteral("transition:%1:%2").arg(layer, change.keys().join(QLatin1Char(','))));
 }
 
 void TemplateEditor::setCreditSlides(const QString &slides)
@@ -458,8 +485,8 @@ void TemplateEditor::addRegion(const QString &source)
         r.name = name + QLatin1Char(' ') + QString::number(n);
     }
     m_tmpl.regions << r;
-    m_regionId = r.id;
-    edited();
+    const QString regionBefore = std::exchange(m_regionId, r.id);
+    edited({}, regionBefore);
 }
 
 void TemplateEditor::removeRegion()
@@ -478,8 +505,8 @@ void TemplateEditor::removeRegion()
     if (m_regionId == kCreditRegionId)
         m_tmpl.creditSlides = CreditSlides::None;
     m_tmpl.regions.removeAt(i);
-    m_regionId = m_tmpl.regions.value(std::min(i, m_tmpl.regions.size() - 1)).id;
-    edited();
+    const QString regionBefore = std::exchange(m_regionId, m_tmpl.regions.value(std::min(i, m_tmpl.regions.size() - 1)).id);
+    edited({}, regionBefore);
 }
 
 void TemplateEditor::renameRegion(const QString &name)
@@ -566,7 +593,7 @@ void TemplateEditor::setFixedText(const QString &text)
         return;
     }
     r->text = text;
-    edited();
+    edited(QStringLiteral("text:") + m_regionId);
 }
 
 void TemplateEditor::setBackgroundColor(const QString &color)
@@ -579,28 +606,31 @@ void TemplateEditor::setBackgroundColor(const QString &color)
         return;
     }
     m_tmpl.backgroundColor = color.toLower();
-    edited();
+    edited(QStringLiteral("backgroundColor"));
 }
 
 void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
-                               bool snap, double snapThresholdX, double snapThresholdY)
+                               bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
-    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
+                                        keepAspect);
     if (!res)
         return;
     r->style.frame = res->frame;
-    edited();
+    edited(styleMergeKey({QStringLiteral("frame")}));   // as the size fields' setStyle keys it
 }
 
 QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
-                                             bool snap, double snapThresholdX, double snapThresholdY) const
+                                             bool snap, double snapThresholdX, double snapThresholdY,
+                                             bool keepAspect) const
 {
     if (!m_tmpl.region(m_regionId) || builtIn())
         return {};
-    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY);
+    const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
+                                        keepAspect);
     if (!res)
         return {};
     return {
@@ -691,6 +721,8 @@ void TemplateEditor::rename(const QString &name)
         return;   // refused, and back to what's stored
     }
     m_tmpl.name = name.trimmed();
+    if (m_history.commit(m_tmpl, m_regionId, {}))
+        emit historyChanged();
     emit nameChanged();
     if (saved)
         commit();
@@ -709,4 +741,54 @@ bool TemplateEditor::remove()
         return false;
     }
     return true;   // follow() has gone back to the built-in
+}
+
+QString TemplateEditor::styleMergeKey(const QStringList &properties) const
+{
+    return QStringLiteral("style:%1:%2").arg(m_regionId, properties.join(QLatin1Char(',')));
+}
+
+void TemplateEditor::resetHistory()
+{
+    m_history.reset(m_tmpl);
+    emit historyChanged();
+}
+
+void TemplateEditor::readLibraryAgain()
+{
+    flush();
+    if (m_library)
+        m_library->reload();
+}
+
+void TemplateEditor::undo()
+{
+    if (!canUndo())
+        return;
+    readLibraryAgain();
+    if (canUndo())
+        showStep(m_history.undo({m_tmpl, m_regionId}));
+}
+
+void TemplateEditor::redo()
+{
+    if (!canRedo())
+        return;
+    readLibraryAgain();
+    if (canRedo())
+        showStep(m_history.redo({m_tmpl, m_regionId}));
+}
+
+void TemplateEditor::showStep(std::optional<History::Step> step)
+{
+    if (!step)
+        return;
+    keepStoreFields(step->doc, m_tmpl);
+    const bool renamed = step->doc.name != m_tmpl.name;
+    m_tmpl = std::move(step->doc);
+    m_regionId = m_tmpl.region(step->selection) ? step->selection : m_tmpl.regions.value(0).id;
+    edited();   // the history's own state: nothing new to record
+    emit historyChanged();
+    if (renamed)
+        emit nameChanged();
 }

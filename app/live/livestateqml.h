@@ -102,6 +102,13 @@ struct BoxFillForeign
     QML_VALUE_TYPE(boxFill)
 };
 
+struct BoxStrokeForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::BoxStroke)
+    QML_VALUE_TYPE(boxStroke)
+};
+
 struct LayerTransitionForeign
 {
     Q_GADGET

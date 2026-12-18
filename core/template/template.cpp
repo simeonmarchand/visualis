@@ -12,6 +12,10 @@ namespace visualis {
 namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
+
+// Dragging all four edges moves a frame. Dragging fewer edges resizes it.
+constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
+bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
@@ -102,6 +106,11 @@ int RegionStyle::fontCapitalization() const
     return 0;
 }
 
+double RegionStyle::boxPadding() const
+{
+    return fill.enabled || (boxStroke.enabled && boxStroke.width > 0) ? fill.padding : 0.0;
+}
+
 const TextRegion *Template::region(const QString &id) const
 {
     for (const TextRegion &r : regions) {
@@ -113,8 +122,7 @@ const TextRegion *Template::region(const QString &id) const
 
 QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
 {
-    constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
-    if (edges == kAll) {
+    if (edges == kAllEdges) {
         const double w = std::clamp(start.width(), kMinFrameSize, 1.0);
         const double h = std::clamp(start.height(), kMinFrameSize, 1.0);
         return QRectF(std::clamp(start.x() + delta.x(), 0.0, 1 - w), std::clamp(start.y() + delta.y(), 0.0, 1 - h), w, h);
@@ -135,7 +143,6 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
 SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                  double snapThresholdX, double snapThresholdY)
 {
-    constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
     QRectF r = draggedFrame(start, edges, delta);
     SnappedFrame out{r, false, false};
     const double threshX = snapThresholdX > 0.0 ? snapThresholdX : 0.0;
@@ -143,7 +150,7 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
     if (threshX <= 0.0 && threshY <= 0.0)
         return out;
 
-    if (edges == kAll) {
+    if (edges == kAllEdges) {
         const double cx = r.x() + r.width() / 2.0;
         if (threshX > 0.0 && std::abs(cx - 0.5) <= threshX) {
             r.moveLeft(0.5 - r.width() / 2.0);
@@ -202,25 +209,108 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
     return out;
 }
 
-std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY)
+namespace {
+
+// The point on one axis that stays fixed when aspectScaledFrame scales a frame, as a fraction of the
+// frame's size along that axis. 0 fixes the start edge, 0.5 the center, and 1 the end edge.
+constexpr double kHoldStart = 0.0, kHoldCenter = 0.5, kHoldEnd = 1.0;
+
+// A frame's size to scale by, never 0.
+double scalable(double size) { return std::max(size, 1e-9); }
+
+// `start` scaled by `scale` on both axes, with the point at `holdX` and `holdY` fixed. The scale is
+// clamped first. The smallest allowed scale leaves both sides at least kMinFrameSize, and the
+// largest keeps the frame on the output.
+QRectF aspectScaledFrame(const QRectF &start, double scale, double holdX, double holdY)
 {
-    for (const double v : {start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()})
-        if (!std::isfinite(v))
-            return std::nullopt;
-    const double threshX = !snap ? 0.0
-        : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
-    const double threshY = !snap ? 0.0
-        : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
-    SnappedFrame res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
-    const auto round4 = [](double v) { return std::round(v * 10000.0) / 10000.0; };
-    const double x = std::clamp(round4(res.frame.x()), 0.0, 1.0 - kMinFrameSize);
-    const double y = std::clamp(round4(res.frame.y()), 0.0, 1.0 - kMinFrameSize);
+    // The largest size along an axis that keeps the frame on the output with its point at `t` fixed.
+    const auto room = [](double lo, double hi, double t) {
+        const double p = lo + t * (hi - lo);
+        return std::min(t > 0 ? p / t : 1.0, t < 1 ? (1 - p) / (1 - t) : 1.0);
+    };
+    const double w = scalable(start.width()), h = scalable(start.height());
+    const double most = std::min(room(start.left(), start.right(), holdX) / w,
+                                 room(start.top(), start.bottom(), holdY) / h);
+    const double least = std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h));
+    const double s = std::clamp(scale, least, most);
+    const auto place = [](double lo, double hi, double size, double t) { return lo + t * (hi - lo) - t * size; };
+    return QRectF(place(start.left(), start.right(), w * s, holdX), place(start.top(), start.bottom(), h * s, holdY),
+                  w * s, h * s);
+}
+
+// A resize of `start` by `edges` and `delta` that keeps its aspect ratio.
+QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
+{
+    const QRectF free = draggedFrame(start, edges, delta);
+    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
+    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
+    const double sx = free.width() / scalable(start.width());
+    const double sy = free.height() / scalable(start.height());
+    const double scale = horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy)
+                                                : (horizontal ? sx : sy);
+    // The edge opposite the dragged edge stays fixed. When neither edge is dragged, the center stays fixed.
+    const auto hold = [](bool startEdge, bool endEdge) {
+        return startEdge ? kHoldEnd : (endEdge ? kHoldStart : kHoldCenter);
+    };
+    return aspectScaledFrame(start, scale, hold(edges & Qt::LeftEdge, edges & Qt::RightEdge),
+                             hold(edges & Qt::TopEdge, edges & Qt::BottomEdge));
+}
+
+double round4(double v) { return std::round(v * 10000.0) / 10000.0; }
+
+// `frame` rounded to 4 decimal places, kept on the output and no smaller than kMinFrameSize.
+QRectF roundedOnOutput(const QRectF &frame)
+{
+    const double x = std::clamp(round4(frame.x()), 0.0, 1.0 - kMinFrameSize);
+    const double y = std::clamp(round4(frame.y()), 0.0, 1.0 - kMinFrameSize);
     const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
     const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
-    res.frame = QRectF(x, y, std::clamp(round4(res.frame.width()), kMinFrameSize, maxW),
-                       std::clamp(round4(res.frame.height()), kMinFrameSize, maxH));
+    return QRectF(x, y, std::clamp(round4(frame.width()), kMinFrameSize, maxW),
+                  std::clamp(round4(frame.height()), kMinFrameSize, maxH));
+}
+
+bool allFinite(std::initializer_list<double> values)
+{
+    return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
+}
+
+} // namespace
+
+std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
+                                               bool snap, double snapThresholdX, double snapThresholdY,
+                                               bool keepAspect)
+{
+    if (!allFinite({start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()}))
+        return std::nullopt;
+    SnappedFrame res;
+    if (keepAspect && isResize(edges)) {
+        res.frame = aspectDraggedFrame(start, edges, delta);
+    } else {
+        const double threshX = !snap ? 0.0
+            : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
+        const double threshY = !snap ? 0.0
+            : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
+        res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
+    }
+    res.frame = roundedOnOutput(res.frame);
     return res;
+}
+
+std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect)
+{
+    if (!allFinite({frame.x(), frame.y(), frame.width(), frame.height(), size}))
+        return std::nullopt;
+    const bool horizontal = orientation == Qt::Horizontal;
+    if (keepAspect) {
+        const double scale = size / scalable(horizontal ? frame.width() : frame.height());
+        return roundedOnOutput(aspectScaledFrame(frame, scale, kHoldStart, kHoldStart));
+    }
+    QRectF out = frame;
+    if (horizontal)
+        out.setWidth(size);
+    else
+        out.setHeight(size);
+    return roundedOnOutput(out);
 }
 
 std::optional<FrameAlign> frameAlignFromName(const QString &name)
@@ -278,7 +368,10 @@ double shrinkToFitMinSize(double maxSize)
 
 TextRegion *Template::region(const QString &id)
 {
-    return const_cast<TextRegion *>(std::as_const(*this).region(id));
+    // Goes through the non-const list, which detaches this copy from any copy sharing the list
+    // before the box changes.
+    const auto it = std::find_if(regions.begin(), regions.end(), [&id](const TextRegion &r) { return r.id == id; });
+    return it == regions.end() ? nullptr : &*it;
 }
 
 QString templateKindName(TemplateKind kind)
@@ -630,6 +723,8 @@ TextRegion creditRegion(const Template &tmpl)
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;
     s.fill = {};
+    s.boxStroke = RegionStyle{}.boxStroke;
+    s.boxShadow = RegionStyle{}.boxShadow;
     return {kCreditRegionId, QStringLiteral("Credit"), s, {}};
 }
 
@@ -762,6 +857,20 @@ Transition effectiveTransition(const Transition &content, const QList<QJsonObjec
         t = applyTransition(t, mine.toObject(), QStringLiteral("override's transition"), warnings);
     }
     return t;
+}
+
+bool sameContent(const Template &a, const Template &b)
+{
+    Template c = a;
+    keepStoreFields(c, b);
+    return c == b;
+}
+
+void keepStoreFields(Template &to, const Template &from)
+{
+    to.revision = from.revision;
+    to.created = from.created;
+    to.updated = from.updated;
 }
 
 } // namespace visualis

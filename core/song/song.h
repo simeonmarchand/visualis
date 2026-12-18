@@ -116,4 +116,10 @@ struct Song {
     QList<QUuid> playOrder(const QUuid &arrangement = {}) const;
 };
 
+// True if the songs match apart from the created and updated fields, which SongStore sets on
+// save. An editor uses this to tell an edit from a save (#404).
+bool sameContent(const Song &a, const Song &b);
+// Copies the fields SongStore sets on save from `from` to `to`.
+void keepStoreFields(Song &to, const Song &from);
+
 } // namespace visualis

@@ -1,12 +1,14 @@
 # Visualis: Development Plan
 
-Status: draft 4, 2026-12-10. The plan still sets direction and section numbers; progress is tracked in the GitHub milestones, one per phase.
+Status: draft 5, 2026-12-14. The plan still sets direction and section numbers; progress is tracked in the GitHub milestones, one per phase.
 
 Changes in draft 2: incorporated Simeon's answers to the open product decisions (section 8). macOS first with Windows and Linux as a plus, GPLv3 chosen, the church's translations recorded (KJV, NLT, CSB, NKJV, maybe ESV), PowerPoint conversion no longer assumes PowerPoint is installed, animations dropped, and lower thirds made configurable for the main screen, the livestream, or both.
 
 Changes in draft 3: other churches may use the app (D8). Added section 7.5 on what that changes: Planning Center sign-in for many churches, per-church content licensing, signed downloads and updates, settings per church, and support. The first version still targets one church; the changes mostly add rules now so nothing has to be undone later.
 
 Draft 4 adds the gaps found when Visualis was compared with ProPresenter screen by screen, using Simeon's screenshots (2026-12-10, #339). Each gap has an issue in a phase milestone, cited where the plan names it. Gaps in features already built refine 3.2 and the design sections they touch: 5.2, 5.4, 5.5, 5.6, and 5.8. Unstarted phases in section 4 gain the gaps that join their deliverables. New features go to 3.3. Exclusions stay in 3.4, which now names each one. The app still doesn't try to match ProPresenter feature for feature (section 1). The plan records the gaps so each one is planned or declined on purpose. Two decisions go to section 8: several libraries (D13, also noted in 5.9) and no separate Bible mode for now (D14).
+
+Changes in draft 5 (2026-12-14, #511): recorded Simeon's v1 release-readiness scope decisions. Video playback includes a video's audio track with mute, volume and fade (#506). Pulled into v1: listing, reusing and deleting presentations in the library (#491), quick live scripture lookup without adding to a service (#416, updating D14), switching the active stage display's layout from the right rail (#396; multiple stage screens split to #510), editing text items after creation (#507), and a dedicated scripture section in Theme mode (#509). Confirmed v1 targets the church first (#359), church-Mac hardware checks and shadow services (#358) are decoupled from Phase 6, and Bible API translations (#208) wait on church API keys without blocking initial shadow runs.
 
 Decisions move into `docs/adr/` (architecture decision records) as they are made.
 
@@ -75,16 +77,16 @@ These exist to answer the risks in section 6. They are not features.
 
 - Song library with sections, arrangements, CCLI number, copyright line, and Planning Center link ID (W3), plus artist, album, publisher, year, and artwork (#403). New songs follow one church-wide list of group names, colors, and hot keys (#429).
 - Planning Center plan import with song matching and placeholders; re-import that merges changes (W1, W2).
-- Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items. Headers have a color and settings (#412). The audience and stage outputs never show headers. Headers appear only as dividers in the service list and in Show mode (#498). The list shows each media item's duration, the service's item count, and the service's total media time, and the library shows its item count (#409). The list marks services imported from Planning Center (#413).
-- Template system with a small set of templates: lyrics, scripture, title, lower third, and stage (W4). Only text items use the title template (#363).
+- Service list with headers, songs, scripture, PowerPoint, media, and blank/placeholder items. Headers have a color and settings (#412). The audience and stage outputs never show headers. Headers appear only as dividers in the service list and in Show mode (#498). Text items can be edited after creation (#507). The list shows each media item's duration, the service's item count, and the service's total media time, and the library shows its item count (#409) and lists imported presentations so they can be reused across services and deleted when unused (#491). The list marks services imported from Planning Center (#413).
+- Template system with a small set of templates: lyrics, scripture, title, lower third, and stage (W4). Only text items use the title template (#363). Theme mode has a dedicated section for scripture templates (#509).
 - Text slide editor: text boxes in a template, without free-form design tools. Any template can gain or lose regions, boxes have their own stroke and shadow, and edits can be undone (5.4).
 - Transitions per layer, set in the template and overridable per slide or live by the operator, with more kinds than cut and fade (5.4).
-- Scripture: KJV, BSB, WEB and LSV shipped in the app; ESV, NLT, NKJV and CSB through the church's own API keys or pasted passages (see 7.1); one translation by default, with side-by-side or alternating slides as an option (W5). The operator chooses the verse look and the reference look separately (#417).
+- Scripture: KJV, BSB, WEB and LSV shipped in the app; ESV, NLT, NKJV and CSB through the church's own API keys (#208, waiting on church keys and non-blocking for initial shadow runs) or pasted passages (see 7.1); one translation by default, with side-by-side or alternating slides as an option (W5). The operator can look up a passage and take it live without adding it to a service, with a lookup history (#416), and chooses the verse look and the reference look separately (#417).
 - PowerPoint import as **non-editable rendered slides** through LibreOffice, plus direct PDF import, with speaker notes extracted for the stage display (W6). See 5.7.
 - Layered slides: background, content (lyrics, scripture, slides), and lower third are separate layers. A slide changes only the layers it carries, and each layer can be cleared on its own (W7, 5.2).
-- Still, video, and solid-color backgrounds, and a background per template (#399). Video backgrounds play or pause, scrub, and fade in and out (#361), and loop or play once (#495). For now they play without their audio track, so there's no mute control. Backgrounds stay through slide changes (W7). The app looks for missing media in chosen folders before the operator has to relink it (#421).
+- Still, video, and solid-color backgrounds, and a background per template (#399). Video playback supports play or pause, scrub, and fade in and out (#361), loop or play once (#495), and a video's audio track with mute, volume, and fade (#506) for announcement and sermon videos. Backgrounds stay through slide changes (W7). The app looks for missing media in chosen folders before the operator has to relink it (#421).
 - Audience output, one stage output, and a livestream output window (W8). One click or key turns each output on or off (#422).
-- A stage display whose boxes draw every style their template sets, show the current and next slide as text or as images, look ahead across the whole service, and include a clock, notes, and fixed labels (5.5).
+- A stage display whose boxes draw every style their template sets, show the current and next slide as text or as images, look ahead across the whole service, and include a clock, notes, and fixed labels (5.5). The operator can switch the active stage display's layout from the right rail during a service (#396).
 - Lower thirds that can be routed to the main screen, the livestream output, or both, chosen per template and overridable per item. The livestream output can show lower thirds over a solid key color or a transparent-style black background for the encoder (W8).
 - Keyboard, mouse, and clicker control; clear layers; go to black and go to logo (W9, #360).
 - MIDI input with a mapping table and a learn mode; mappings stored per profile (W10). The same table maps keyboard keys, so the operator can change shortcuts (#381).
@@ -104,7 +106,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Key-and-fill pair outputs for hardware switchers, beyond the v1 livestream window.
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
 - Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
-- More than one stage screen, each switched between layouts from the right rail during a service (#396).
+- More than one stage screen, each with its own layout switchable from the right rail (#510).
 - An output in a window instead of a whole display (#424), an on-screen overlay that shows frame rate and dropped frames (#425), and test patterns for checking projector focus, color, and edges (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.
 - CCLI SongSelect import, which depends on partner access (see 7.1, #369).
@@ -127,7 +129,6 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Slide labels such as Blank, Instrumental, Spoken Word, or custom ones, chosen from a list in Settings. Each label gives a slide a name and color, separate from its group (#405).
 
 **Scripture and media**
-- Look up a passage and take it live without adding it to a service, with a lookup history (#416). Readings are still added through the service list and search, and there's no separate Bible mode (D14).
 - Install more translations, each with a recorded license basis (7.1, #418).
 - Media bins or playlists, a list view, and a thumbnail size slider (#419).
 - Behavior set per media import: how long a still shows, whether it then goes to the next item or loops, and scaling (#420).
@@ -371,6 +372,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
   - Boxes can show the current slide and the next slide as the audience would see them, or mirror the audience output. These boxes use the audience output's aspect ratio. The current slide image keeps its text when the audience output is cleared or covered. Like the other "next" boxes, the next slide image can come from a later item in the service. These boxes render with the audience output's components, so each video is still decoded once (#392).
   - The stage template sets the clock's format: 12 or 24 hours, AM/PM, and with or without seconds (#394).
   - A stage layout has its own background color, and a box can hold fixed text such as a "NEXT" label (#395).
+  - The operator can switch the active stage display's layout from the right rail during a service (#396).
   - Timers and stage messages fill the timer and message boxes later (3.3).
 - **Frame pacing:** outputs render on vsync. Transitions are GPU animations. Measure dropped frames in every benchmark.
 - **Mac specifics to verify:** fullscreen windows vs. borderless windows sized to the display, macOS Spaces/Mission Control behavior, and "Displays have separate Spaces" settings [Unverified; P1 tests both modes].
@@ -378,7 +380,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
 ### 5.6 Still-image and video backgrounds
 
 - The background layer is independent of the content layer, so changing slides never touches the video. A background stays until something replaces or clears it: anything in the layer table's "Set by" column, or `clear_background` (5.2, Layers).
-- **Stills, video, and color:** the background layer shows a video, a still image, or a solid color. Switching between them uses the background layer's transition.
+- **Stills, video, and color:** the background layer shows a video, a still image, or a solid color. Switching between them uses the background layer's transition. Video playback supports play once or loop (#495) and a video's audio track with mute, volume, and fade (#506) so announcement and sermon videos play with sound while looping motion backgrounds stay silent unless unmuted.
 - **Decode once, show many:** where possible, one decoder feeds every output that shows the same background. In Qt, `QMediaPlayer` has a single output [Verified], so P1 must test a `QVideoSink` that fans frames out to several scene-graph textures, versus one player per window kept roughly in sync.
 - **Seamless looping:** `QMediaPlayer.loops = Infinite` exists [Verified], but whether the loop point is gapless is not documented. Test it in P1. A fallback is two players crossfading.
 - **Media pipeline:** on import, probe the codec, resolution, frame rate, and duration. Generate thumbnails. Warn about codecs that won't hardware-decode on the target machine. Optionally offer to transcode to a known-good profile (e.g. H.264 or HEVC 1080p) with an external FFmpeg, as a later feature.
@@ -595,7 +597,7 @@ Decided by Simeon on 2026-11-21 unless marked open.
 | D11 | Paying for code signing (Apple Developer Program, later a Windows certificate) | **Open, later.** Only needed when other churches start downloading builds. |
 | D12 | Slide layers and template editing | **Layered like Photoshop**: a slide changes only the layers it carries, so a background clicked before a song survives its lyric slides (5.2). Users edit font, size, weight, position, and transitions per template, and can override them per slide (5.4). **Cuts by default**, fade and others as options. |
 | D13 | Libraries | **Several, after v1** (2026-12-10). Each library can hold any kind of content: songs, presentations, media, and readings. v1 opens one library. Issue #431 settles what libraries share, such as templates, settings, and the group list, and how an item in one library refers to another. An ADR records that decision before the feature is built. |
-| D14 | A separate Bible mode | **Not for now** (2026-12-10). Readings are added through the service list and search ([Phase 4 spec](specs/phase-4-scripture.md), section 6). A lookup that goes live without a service is a later feature (3.3, #416). |
+| D14 | A separate Bible mode | **Not for now** (2026-12-10; updated 2026-12-14). Readings are added through the service list and search ([Phase 4 spec](specs/phase-4-scripture.md), section 6), and a quick lookup with history that takes a passage live without adding it to a service (#416) is in v1. |
 
 ---
 

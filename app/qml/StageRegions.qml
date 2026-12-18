@@ -75,6 +75,7 @@ Item {
             // The Component a picture source draws. Null draws its text.
             readonly property Component imageView: root.imageViews[source] ?? null
             readonly property real pillPadding: onPill ? root.height * 0.015 : 0
+            readonly property color pillFill: Theme.groupFill(root.groupColors[source] ?? "")
             readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
             readonly property rect frame: regionId === root.frameOverrideRegionId
                                           && root.frameOverride.width > 0 && root.frameOverride.height > 0
@@ -107,12 +108,14 @@ Item {
                 dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
                 hasContent: image.active || label.text !== ""
                 fillName: "stageFill_" + region.regionId
+                strokeName: "stageStroke_" + region.regionId
+                boxShadowName: "stageBoxShadow_" + region.regionId
                 shadowName: "stageShadow_" + region.regionId
 
                 Rectangle {
                     objectName: "stagePill_" + region.regionId
                     visible: region.onPill && label.text !== ""
-                    color: Theme.groupFill(root.groupColors[region.source] ?? "")
+                    color: region.pillFill
                     radius: root.height * 0.01
                     height: parent.height
                     width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
@@ -160,8 +163,10 @@ Item {
                     font.capitalization: region.textStyle.capitalization
                     font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
                     lineHeight: region.textStyle.lineHeight
-                    color: region.textStyle.color
-                    style: region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
+                    // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
+                    // A template's outline can lower that contrast, so a label on a pill has no outline.
+                    color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
+                    style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
                     styleColor: region.textStyle.outline.color
                 }
             }

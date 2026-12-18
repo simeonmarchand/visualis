@@ -1019,6 +1019,33 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.3, 0.35, 0.4, 0.3));
     }
 
+    // With the aspect ratio locked, a canvas resize and the size fields keep the box's aspect ratio (#400).
+    void aLockedResizeKeepsTheBoxsShape()
+    {
+        m_editor->create("Ours");
+        const QRectF start(0.2, 0.2, 0.4, 0.2);
+        m_editor->setStyle({{"frame", QVariantMap{{"x", 0.2}, {"y", 0.2}, {"w", 0.4}, {"h", 0.2}}}});
+        const int corner = int(Qt::RightEdge | Qt::BottomEdge);
+        QCOMPARE(m_editor->previewDragFrame(start, corner, 0.1, 0.02, true, -1, -1, true)["frame"].toRectF(),
+                 QRectF(0.2, 0.2, 0.5, 0.25));
+        m_editor->dragFrame(start, corner, 0.1, 0.02, true, -1, -1, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["h"].toDouble(), 0.25);
+
+        m_editor->resizeFrame(Qt::Vertical, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"].toMap()["w"].toDouble(), 0.6);
+        m_editor->resizeFrame(Qt::Horizontal, 0.4, false);
+        m_editor->flush();
+        QCOMPARE(storedStyle().frame, QRectF(0.2, 0.2, 0.4, 0.3));
+    }
+
+    void aBuiltInCantBeResized()
+    {
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        const QVariant before = m_editor->style()["frame"];
+        m_editor->resizeFrame(Qt::Horizontal, 0.3, true);
+        QCOMPARE(m_editor->style()["frame"], before);
+    }
+
     // Nothing to drag on a built-in, so no preview either.
     void aBuiltInHasNoDragPreview()
     {
@@ -1280,6 +1307,162 @@ private slots:
         QCOMPARE(entries.count(), 1);
     }
 
+    // Edit > Undo reverts a style edit and saves the template, and Redo reapplies it (#404).
+    void aStyleEditIsUndoneAndRedone()
+    {
+        m_editor->create("Ours");
+        QVERIFY(!m_editor->canUndo());
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffffff"));
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(m_editor->canRedo());
+        m_editor->redo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
+        QVERIFY(!m_editor->canRedo());
+    }
+
+    // Dragging a slider, or dragging a frame and then nudging it, makes one step.
+    void editsThatKeepComingAreOneStep()
+    {
+        m_editor->create("Ours");
+        const QRectF start = storedStyle().frame;
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        for (double h : {1.1, 1.2, 1.3})
+            m_editor->setStyle({{"lineHeight", h}});
+        for (double dx : {0.01, 0.02})
+            m_editor->dragFrame(start, kAllEdges, dx, 0, false);
+        m_editor->resizeFrame(Qt::Horizontal, 0.5, false);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("frame").toMap().value("x").toDouble(), start.x());
+        QCOMPARE(m_editor->style().value("frame").toMap().value("w").toDouble(), start.width());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.3);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), builtInLyricsTemplate().regions[0].style.lineHeight);
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+    }
+
+    // Undo reverts adding, naming, moving and removing boxes, and selects the box each edit changed.
+    void boxEditsAreUndone()
+    {
+        m_editor->create("Band", "stage");
+        const QStringList ids = regionIds(*m_editor);
+        m_editor->addRegion("fixed_text");
+        m_editor->renameRegion("Count-in");
+        m_editor->moveRegion(-1);
+        m_editor->selectRegion(ids.first());
+        m_editor->removeRegion();
+        QVERIFY(m_editor->flush());
+        QVERIFY(!regionIds(*m_editor).contains(ids.first()));
+
+        m_editor->undo();
+        QCOMPARE(m_editor->regionId(), ids.first());
+        QVERIFY(regionIds(*m_editor).contains(ids.first()));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor).last(), QStringLiteral("fixed_text"));
+        m_editor->undo();
+        QCOMPARE(m_editor->regionName(), QStringLiteral("Fixed text"));
+        m_editor->undo();
+        QCOMPARE(regionIds(*m_editor), ids);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().regions.size(), ids.size());
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    void renamingTheTemplateIsUndone()
+    {
+        m_editor->create("Ours");
+        m_editor->rename("Christmas");
+        QSignalSpy named(m_editor.get(), &TemplateEditor::nameChanged);
+        m_editor->undo();
+        QCOMPARE(m_editor->name(), QStringLiteral("Ours"));
+        QVERIFY(named.count() > 0);   // the name field shows it
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().name, QStringLiteral("Ours"));
+    }
+
+    void anotherTemplateStartsItsOwnHistory()
+    {
+        const QString ours = m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        m_editor->create("Another");
+        QVERIFY(!m_editor->canUndo());
+        m_editor->select(ours);
+        QVERIFY(!m_editor->canUndo());
+        m_editor->select(idText(builtInLyricsTemplateId()));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // If another window's editor or a song's template change saves the template, undo would
+    // overwrite that save, so the editor resets its history. The editor finds a save by another
+    // program when undo rereads the library.
+    void aChangeFromOutsideClearsTheHistory()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(m_editor->canUndo());
+        Template outside = stored();
+        outside.regions[0].style.lineHeight = 1.5;
+        QVERIFY(m_templates->save(outside).ok);
+        QVERIFY(!m_editor->canUndo());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.5);
+
+        m_editor->setStyle(map("{'color': '#00ff00'}"));
+        QVERIFY(m_editor->flush());
+        outside = stored();
+        outside.regions[0].style.lineHeight = 1.7;
+        QVERIFY(TemplateStore(*m_songs->library()).save(outside).ok);   // the editor isn't told
+        m_editor->undo();
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY2(m_editor->error().contains("changed outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), 1.7);
+        QCOMPARE(storedStyle().color, QStringLiteral("#00ff00"));
+    }
+
+    // When the library refuses a save, the editor shows the library's copy and resets the history
+    // to it. Undo never goes back past what the library holds.
+    void aRefusedSaveStartsTheHistoryAgain()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY2(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON template BEGIN SELECT RAISE(ABORT, 'refused'); END"),
+                 qPrintable(q.lastError().text()));
+        m_editor->setStyle(map("{'lineHeight': 1.5}"));
+        QVERIFY(!m_editor->flush());
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->style().value("lineHeight").toDouble(), builtInLyricsTemplate().regions[0].style.lineHeight);
+        QCOMPARE(m_editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // If another program removes the template, undo leaves it removed instead of writing it back.
+    void aTemplateRemovedOutsideIsntWrittenBack()
+    {
+        const QUuid id = QUuid::fromString(m_editor->create("Ours"));
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        QVERIFY(TemplateStore(*m_songs->library()).remove(id).ok);   // the editor isn't told
+        m_editor->undo();
+        QVERIFY(m_editor->builtIn());
+        QVERIFY(!m_editor->canUndo());
+        m_editor->flush();
+        QVERIFY(!TemplateStore(*m_songs->library()).load(id));
+    }
+
+    void aBuiltInHasNothingToUndo()
+    {
+        m_editor->setStyle(map("{'color': '#ff0000'}"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
     // #362: the Credit line choice reaches the editor.
     void theCreditLineChoiceTurnsTheCreditOn()
     {
@@ -1299,6 +1482,37 @@ private slots:
 
         editor->select(builtInScriptureTemplateId().toString(QUuid::WithoutBraces));   // not offered
         QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
+    }
+
+    // In Theme mode, Edit > Undo and Redo act on the template editor (#404).
+    void theEditMenusUndoReachesTheTemplateEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->setStyle(map("{'color': '#ffcc00'}"));
+        window->contentItem()->forceActiveFocus();
+        QObject *undo = window->findChild<QObject *>("undoAction");
+        QObject *redo = window->findChild<QObject *>("redoAction");
+        QVERIFY(undo && redo);
+        QTRY_VERIFY(undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffffff"));
+        QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
+        QCOMPARE(editor->style().value("color").toString(), QStringLiteral("#ffcc00"));
+
+        // A modal dialog doesn't block the native menu bar, so Undo is off while one is open.
+        auto *dialog = window->findChild<QObject *>("styleColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(window->property("dialogOpen").toBool());
+        QVERIFY(!undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(undo->property("enabled").toBool());
     }
 
     void themeModeLoadsAndAFrameDragMovesTheRegion()
@@ -1471,6 +1685,30 @@ private slots:
         click(window, scrolledTo(window, themeItem(window, "fillEnabledCheck")));
         QVERIFY(editor->style().value("fill").toMap().value("enabled").toBool());
         QVERIFY(!themeItem(window, "resetBoxFrame")->isVisible());   // a template has nothing to reset to
+    }
+
+    // In Theme mode, the Box controls' lock makes the size fields keep the box's aspect ratio, and the
+    // Stroke and Shadow sections edit the box's stroke and shadow (#400).
+    void theThemeBoxLockStrokeAndShadowEditTheTemplate()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->setStyle(map("{'frame': {'x': 0.2, 'y': 0.2, 'w': 0.4, 'h': 0.2}}"));
+
+        click(window, scrolledTo(window, themeItem(window, "boxAspectLock")));
+        QTRY_VERIFY(themeItem(window, "boxAspectLock")->property("active").toBool());
+        QMetaObject::invokeMethod(themeItem(window, "boxStepper_w"), "valueEdited", Q_ARG(double, 960));   // of 1920
+        QCOMPARE(editor->style().value("frame").toMap().value("h").toDouble(), 0.25);
+
+        click(window, scrolledTo(window, themeItem(window, "strokeSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "strokeEnabledCheck")));
+        QVERIFY(editor->style().value("boxStroke").toMap().value("enabled").toBool());
+        click(window, scrolledTo(window, themeItem(window, "boxShadowSectionHeader")));
+        click(window, scrolledTo(window, themeItem(window, "boxShadowEnabledCheck")));
+        QVERIFY(editor->style().value("boxShadow").toMap().value("enabled").toBool());
     }
 
     // A built-in template can't be edited, but its look can be copied for a template that can.

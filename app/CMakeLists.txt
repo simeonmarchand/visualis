@@ -49,7 +49,9 @@ qt_add_qml_module(visualis_ui
         qml/OutputWindow.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
+        qml/BoxShape.qml
         qml/RegionBox.qml
+        qml/ShadowEffect.qml
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
@@ -66,6 +68,7 @@ qt_add_qml_module(visualis_ui
         qml/BiblesPane.qml
         qml/DisplaysPane.qml
         qml/MidiPane.qml
+        qml/MappingsPane.qml
         qml/GeneralPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
@@ -91,6 +94,8 @@ qt_add_qml_module(visualis_ui
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
+        qml/CollapsibleHeader.qml
+        qml/ShadowSection.qml
         qml/TextStylePanel.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml
@@ -175,6 +180,7 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.h
         midi/midibackend.h midi/midibackend.cpp
         midi/midiinputs.h midi/midiinputs.cpp
+        input/inputmappings.h input/inputmappings.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
 )
@@ -189,7 +195,7 @@ qt_add_resources(visualis_ui "visualis_quickcontrols_conf"
 target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/output
     ${CMAKE_CURRENT_SOURCE_DIR}/video ${CMAKE_CURRENT_SOURCE_DIR}/live
     ${CMAKE_CURRENT_SOURCE_DIR}/library ${CMAKE_CURRENT_SOURCE_DIR}/pco ${CMAKE_CURRENT_SOURCE_DIR}/deck ${CMAKE_CURRENT_SOURCE_DIR}/scripture
-    ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/midi ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+    ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/midi ${CMAKE_CURRENT_SOURCE_DIR}/input ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
 target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
 if(APPLE)

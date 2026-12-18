@@ -74,6 +74,21 @@ public:
     bool operator==(const BoxFill &) const = default;
 };
 
+// A line around a region's box (#400), drawn inside its frame with the fill's corner radius.
+struct BoxStroke {
+    Q_GADGET
+    Q_PROPERTY(bool enabled MEMBER enabled)
+    Q_PROPERTY(QString color MEMBER color)
+    Q_PROPERTY(double width MEMBER width)
+
+public:
+    bool enabled = false;
+    QString color = QStringLiteral("#ffffff");
+    double width = 0.002;    // 0–0.05 of the output's height
+
+    bool operator==(const BoxStroke &) const = default;
+};
+
 // How one text region looks. Colors are "#rrggbb" or "#aarrggbb".
 struct RegionStyle {
     Q_GADGET
@@ -97,6 +112,11 @@ struct RegionStyle {
     Q_PROPERTY(visualis::Shadow shadow MEMBER shadow)
     Q_PROPERTY(visualis::Outline outline MEMBER outline)
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
+    Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
+    Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
+    // The fill's padding when the box draws a fill or a stroke wider than 0, so text doesn't overlap
+    // a stroke. Otherwise 0.
+    Q_PROPERTY(double boxPadding READ boxPadding)
 
 public:
     QRectF frame{0, 0, 1, 1};      // fractions of the output's width and height
@@ -117,12 +137,18 @@ public:
     Shadow shadow;
     Outline outline;
     BoxFill fill;
+    // The box's stroke and shadow (#400), separate from the text's outline and shadow. The fill and
+    // stroke cast the box shadow.
+    BoxStroke boxStroke;
+    // Off, but soft and offset so that turning it on shows a shadow, not one right behind the box.
+    Shadow boxShadow{false, QStringLiteral("#000000"), 0.6, 0.4, 0.005};
 
     bool operator==(const RegionStyle &) const = default;
 
     int horizontalAlignment() const;
     int verticalAlignment() const;
     int fontCapitalization() const;
+    double boxPadding() const;
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
@@ -302,8 +328,8 @@ Template builtInTitleTemplate();
 // with its credit turned on and a region to put it in.
 bool showsCredit(const Template &tmpl);
 // The credit region a lyrics template gets when its credit is turned on (#362). It is a
-// strip along the bottom of `tmpl`'s safe area, in the main region's font, color and shadow,
-// but smaller and at regular weight.
+// strip along the bottom of `tmpl`'s safe area. It uses the main region's font, color and text
+// shadow, but smaller and at regular weight, with no fill, stroke or box shadow.
 TextRegion creditRegion(const Template &tmpl);
 // A stage box for `source` as the editor adds one, before the editor makes the id unique. Its id is
 // the source's name and its name is the source's label. It sits in the middle of the output, styled
@@ -325,6 +351,12 @@ bool isRequiredRegion(const Template &tmpl, const QString &id);
 QList<Template> builtInTemplates();
 std::optional<Template> builtInTemplate(const QUuid &id);
 bool isBuiltInTemplate(const QUuid &id);
+
+// True if the templates match apart from the revision, created and updated fields, which
+// TemplateStore sets on save. An editor uses this to tell an edit from a save (#404).
+bool sameContent(const Template &a, const Template &b);
+// Copies the fields TemplateStore sets on save from `from` to `to`.
+void keepStoreFields(Template &to, const Template &from);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
@@ -352,10 +384,19 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
                                  double snapThresholdY = -1.0);
 // A drag as an editor's canvas sends it (#200), the same for every editor: with `snap`, the
 // center snaps within each axis's threshold (one that isn't finite or is below zero takes
-// the default; Y's, X's); without it, never. The frame is rounded to 4 places and kept on
-// the output. nullopt if any input isn't finite.
+// the default; Y's, X's); without it, never. With `keepAspect` (#400), a resize keeps
+// `start`'s aspect ratio and doesn't snap. Dragging a corner scales the frame by the side that moved
+// more, with the opposite corner fixed. Dragging a side scales the frame with the opposite side
+// fixed, and the other axis grows equally on both sides of the center. The frame is rounded to 4
+// decimal places and kept on the output. Returns nullopt if any input isn't finite.
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY);
+                                               bool snap, double snapThresholdX, double snapThresholdY,
+                                               bool keepAspect = false);
+// `frame` with its width or height set to `size`, as the Box tab's size fields set it (#400).
+// Qt::Horizontal sets the width. The frame keeps its x and y. With `keepAspect`, the other side
+// scales by the same factor. The result stays on the output, is no smaller than kMinFrameSize, and
+// is rounded to 4 decimal places. Returns nullopt if any input isn't finite.
+std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect);
 
 // The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
 // it on the output.
