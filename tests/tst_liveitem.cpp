@@ -900,6 +900,28 @@ private slots:
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
     }
 
+    // #513: a slide's background says whether it's set on the slide itself, which Show mode's tiles
+    // draw. One from the item, the group or the song isn't.
+    void aSlideBackgroundSaysWhetherItsTheSlidesOwn()
+    {
+        Song song = sample();
+        song.defaultBackground = QUuid::createUuid();
+        song.groups[1].defaultBackground = QUuid::createUuid();
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], song.defaultBackground);   // same asset as inherited
+
+        auto own = [](const LiveItem &live) {
+            QList<bool> out;
+            for (const LiveSlide &s : live.slides)
+                out << (s.background && s.background->ownSlide);
+            return out;
+        };
+        QCOMPARE(own(liveItem(songItem(song), song, templateSet({}), {})), (QList<bool>{false, true, false}));
+        QJsonObject itemOv;
+        overrides::setBackground(itemOv, QUuid::createUuid());
+        QCOMPARE(own(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<bool>{false, false, false}));
+    }
+
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.
     void slideNotesReachLiveSlide()
     {

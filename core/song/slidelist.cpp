@@ -36,6 +36,12 @@ bool tooManyPlayed(qint64 count, QString *error)
 
 } // namespace
 
+QString slideKey(const QUuid &group, int indexInGroup)
+{
+    return (group.isNull() ? QString() : group.toString(QUuid::WithoutBraces)) + QLatin1Char('/')
+           + QString::number(indexInGroup);
+}
+
 QList<SongSlide> songSlides(const Song &song, const QUuid &arrangement, QString *error)
 {
     QList<SongSlide> out;

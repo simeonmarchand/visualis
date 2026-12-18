@@ -1,9 +1,11 @@
 #include "library/library.h"
 #include "library/servicegridmodel.h"
 #include "library/servicelist.h"
+#include "library/songeditor.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "song/song.h"
+#include "template/overrides.h"
 
 #include <QAbstractItemModelTester>
 #include <QElapsedTimer>
@@ -457,6 +459,85 @@ private slots:
         QVERIFY(!changed.isEmpty());
     }
 
+    // A text slide's tile draws only the background set on the slide itself (#513). Backgrounds it
+    // inherits from the song, the group, the item or the service aren't drawn: the outputs still
+    // show them. A song slide names its song and its key in the song editor.
+    void aTextTileDrawsOnlyItsSlidesOwnBackground()
+    {
+        const QString songBg = newId(), groupBg = newId(), serviceBg = newId(), own = newId();
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        const QString grace = makeSong("Grace", {"g1", "g2"});
+        QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->setServiceBackground(service, serviceBg));
+        Song song = *m_songs->loadSong(QUuid::fromString(grace));
+        song.defaultBackground = QUuid::fromString(songBg);
+        song.groups[0].defaultBackground = QUuid::fromString(groupBg);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QCOMPARE(tileBackgrounds(0), (QStringList{"", ""}));
+        QCOMPARE(slide(0, 0).value("songId").toString(), grace);
+        QCOMPARE(slide(0, 0).value("slideKey").toString(), song.groups[0].id.toString(QUuid::WithoutBraces) + "/0");
+
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[0], QUuid::fromString(own));
+        QVERIFY(m_songs->saveSong(song).ok);
+        QCOMPARE(tileBackgrounds(0), (QStringList{own, ""}));
+
+        // The item's background wins on the outputs, so the slide's own isn't what shows.
+        QVERIFY(m_services->setItemBackground(service, itemId(0), songBg));
+        QCOMPARE(tileBackgrounds(0), (QStringList{"", ""}));
+
+        // A media item's tile draws its media. Text and media items' slides aren't a song's.
+        QVERIFY(m_services->addText(service, "Welcome", "Welcome"));
+        QVERIFY(m_services->addMedia(service, own, "Own", -1));
+        QCOMPARE(tileBackgrounds(2), QStringList{own});
+        for (int item : {1, 2}) {
+            QCOMPARE(slide(item, 0).value("songId").toString(), QString());
+            QCOMPARE(slide(item, 0).value("slideKey").toString(), QString());
+        }
+    }
+
+    // A slide background the song editor sets (a drop on the tile, or Edit) saves only the slide
+    // overrides; the tile still draws it (#513).
+    void aBackgroundTheEditorSetsShowsOnTheTile()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString grace = makeSong("Grace", {"g1", "g2"});
+        QVERIFY(m_services->addSong(grace));
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nSongEditor {}", {});
+        std::unique_ptr<SongEditor> editor(qobject_cast<SongEditor *>(component.create()));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+
+        const QString own = newId();
+        QVERIFY(editor->setSlideBackgroundOf(grace, slide(0, 1).value("slideKey").toString(), own));
+        QTRY_COMPARE(tileBackgrounds(0), (QStringList{"", own}));
+    }
+
+    // Saving a song's slide overrides rebuilds the open service only when it uses that song. The
+    // running service then has the edit for the next go-live, as after any other song edit.
+    void aStyleSaveRebuildsOnlyAServiceWithTheSong()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString grace = makeSong("Grace", {"g1"});
+        const QString other = makeSong("Other", {"o1"});
+        QVERIFY(m_services->addSong(makeSong("Opening", {"x1"})));
+        QVERIFY(m_services->addSong(grace));
+        QVERIFY(m_services->goLive(0));
+        QSignalSpy changed(m_services, &ServiceList::serviceChanged);
+        const auto saveStyle = [this](const QString &id) {
+            Song song = *m_songs->loadSong(QUuid::fromString(id));
+            song.groups[0].fitSlideOverrides();
+            overrides::setSlideNotes(song.groups[0].slideOverrides[0], QStringLiteral("Softly"));
+            return m_songs->saveSlideOverrides(song).ok;
+        };
+        QVERIFY(saveStyle(other));
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(saveStyle(grace));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(m_live->serviceItems().value(1).slides.value(0).notes, QStringLiteral("Softly"));
+    }
+
     // A long service: 50 songs of 10 slides. The time is logged to watch; the bound only
     // catches something gone badly wrong, as CI machines are slow.
     void buildingFiveHundredSlidesIsQuick()
@@ -524,6 +605,17 @@ private:
     }
 
     // A song with one group, "Verse 1", holding `slides`; returns its id.
+    static QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+    QVariantMap slide(int item, int index) const { return m_services->slidesFor(item).value(index).toMap(); }
+    // The background asset each of item `item`'s tiles draws, "" for none.
+    QStringList tileBackgrounds(int item) const
+    {
+        QStringList out;
+        for (const QVariant &s : m_services->slidesFor(item))
+            out << s.toMap().value("background").toMap().value("id").toString();
+        return out;
+    }
+
     QString makeSong(const QString &title, const QStringList &slides)
     {
         Song song;

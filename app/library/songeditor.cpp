@@ -48,12 +48,6 @@ QUuid openingArrangement(const Song &song)
                                                                              : song.defaultArrangement;
 }
 
-// "groupId/index", for QML.
-QString slideKey(const QUuid &group, int index)
-{
-    return idText(group) + QLatin1Char('/') + QString::number(index);
-}
-
 // Returns `label` as it should appear on a new group in `song`. If `label` has no number and
 // the song already has a group of that kind and language, the label gets the next number so
 // sequence matching can tell the groups apart. matchSequence counts an unnumbered group as 1.

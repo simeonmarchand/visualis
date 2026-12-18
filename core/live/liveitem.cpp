@@ -63,6 +63,7 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
                                                const QJsonObject &slideOverride, const Group *group, const Song &song)
 {
     QUuid asset = overrideBackgroundId(itemOverrides);
+    const bool ownSlide = asset.isNull() && !overrideBackgroundId(slideOverride).isNull();
     if (asset.isNull())
         asset = overrideBackgroundId(slideOverride);
     if (asset.isNull() && group)
@@ -71,7 +72,7 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
         asset = song.defaultBackground;
     if (asset.isNull())
         return std::nullopt;
-    return SlideBackground{asset, t.transitions.background};
+    return SlideBackground{asset, t.transitions.background, ownSlide};
 }
 
 // A passage region and the attribution that goes with it: scripture's "main", and side by

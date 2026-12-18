@@ -1,6 +1,5 @@
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
-#include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -939,74 +938,6 @@ private slots:
         QVERIFY(m_media->removeAsset(ids[0]));
         QTRY_COMPARE(background(0).value("still").toUrl(), QUrl());
         QCOMPARE(background(0).value("kind").toString(), QString());
-    }
-
-    // A text slide's tile draws only the background set on the slide itself (#513). Backgrounds it
-    // inherits from the song, the group, the item or the service aren't drawn: the outputs still
-    // show them. A song slide's tile has the key that names the slide in the song editor.
-    void aTextTileDrawsOnlyItsSlidesOwnBackground()
-    {
-        const QStringList ids = importImages({"Song.png", "Group.png", "Service.png", "Own.png"});
-        const QStringList songs = makeSongs({"Amazing Grace"});
-        QVERIFY(m_services->createService("Sunday"));
-        const QString service = m_services->openId();
-        QVERIFY(m_services->addSong(songs[0]));
-        QVERIFY(m_services->setServiceBackground(service, ids[2]));
-        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
-        song.defaultBackground = QUuid::fromString(ids[0]);
-        song.groups[0].defaultBackground = QUuid::fromString(ids[1]);
-        QVERIFY(m_songs->saveSong(song).ok);
-        QTRY_VERIFY(!m_services->preflightChecking());
-
-        const QVariantList slides = m_services->slidesFor(0);
-        QVERIFY(slides.size() > 1);
-        for (const QVariant &slide : slides) {
-            const QVariantMap background = slide.toMap().value("background").toMap();
-            QCOMPARE(background.value("id").toString(), QString());
-            QCOMPARE(background.value("still").toUrl(), QUrl());
-            QCOMPARE(background.value("trouble").toString(), QString());
-        }
-        const QString key = slides.value(0).toMap().value("slideKey").toString();
-        QCOMPARE(key, song.groups[0].id.toString(QUuid::WithoutBraces) + "/0");
-
-        song.groups[0].slideOverrides = {{}};
-        overrides::setBackground(song.groups[0].slideOverrides[0], QUuid::fromString(ids[3]));
-        QVERIFY(m_songs->saveSong(song).ok);
-        QTRY_COMPARE(background(0).value("id").toString(), ids[3]);
-        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(ids[3]).value("thumbnail").toUrl());
-        QVERIFY(!background(0).value("still").toUrl().isEmpty());
-        QCOMPARE(m_services->slidesFor(0).constLast().toMap().value("background").toMap().value("id").toString(),
-                 QString());
-
-        // The item's background wins on the outputs, so the slide's own isn't what shows.
-        QVERIFY(m_services->setItemBackground(service, itemId(0), ids[0]));
-        QCOMPARE(background(0).value("id").toString(), QString());
-        QCOMPARE(background(0).value("still").toUrl(), QUrl());
-
-        // Text and media items' slides aren't a song's: no key.
-        QVERIFY(m_services->addText(service, "Welcome", "Welcome"));
-        QVERIFY(m_services->addMedia(service, ids[0], "Song", -1));
-        QCOMPARE(m_services->slidesFor(1).value(0).toMap().value("slideKey").toString(), QString());
-        QCOMPARE(m_services->slidesFor(2).value(0).toMap().value("slideKey").toString(), QString());
-    }
-
-    // A slide background the song editor sets (a drop on the tile, or Edit) saves only the slide
-    // overrides; the tile still draws it (#513).
-    void aBackgroundTheEditorSetsShowsOnTheTile()
-    {
-        const QString still = importImages({"Own.png"}).value(0);
-        const QStringList songs = makeSongs({"Amazing Grace"});
-        QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addSong(songs[0]));
-        QQmlComponent component(m_engine.get());
-        component.setData("import Visualis.Ui\nSongEditor {}", {});
-        std::unique_ptr<SongEditor> editor(qobject_cast<SongEditor *>(component.create()));
-        QVERIFY2(editor, qPrintable(component.errorString()));
-
-        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
-        QVERIFY(editor->setSlideBackgroundOf(songs[0], key, still));
-        QTRY_COMPARE(background(0).value("id").toString(), still);
-        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(still).value("thumbnail").toUrl());
     }
 
 private:
