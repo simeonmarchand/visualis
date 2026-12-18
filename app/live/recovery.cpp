@@ -67,7 +67,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
                 live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService,
-                              s.cover);
+                              s.cover, s.fromNoService);
             } else {
                 live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover);
             }
@@ -124,6 +124,7 @@ void Recovery::write()
     s.item = m_live->itemId();
     if (m_live->liveServiceId() != m_live->serviceId())
         s.liveService = m_live->liveServiceId();
+    s.fromNoService = m_live->fromNoService();
     s.serviceItem = m_live->item().source;
     // The journal doesn't store built-ins because recovery's templateSet already has them.
     const LiveItem &shown = m_live->item();

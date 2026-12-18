@@ -192,6 +192,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["item"] = s.item.toString(QUuid::WithoutBraces);
     if (!s.liveService.isNull())
         o["liveService"] = s.liveService.toString(QUuid::WithoutBraces);
+    if (s.fromNoService)
+        o["fromNoService"] = true;
     if (s.serviceItem)
         o["serviceItem"] = serviceItemToJson(*s.serviceItem);
     if (s.tmpl)
@@ -241,6 +243,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     s.service = QUuid::fromString(o.value("service").toString());
     s.item = QUuid::fromString(o.value("item").toString());
     s.liveService = QUuid::fromString(o.value("liveService").toString());
+    s.fromNoService = o.value("fromNoService").toBool();
     if (o.contains("serviceItem"))
         s.serviceItem = serviceItemFromJson(o.value("serviceItem").toObject(), &s.warnings);
     // A template that can't be read leaves the item on the built-in, as a missing one does.
