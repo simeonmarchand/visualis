@@ -373,6 +373,8 @@ QByteArray templateToJson(const Template &t)
             known["clock"] = clockFormatToJson(region.clock);
         if (writesKey(region.source == RegionSource::FixedText, !region.text.isEmpty(), region.extra, "text"))
             known["text"] = region.text;
+        if (writesKey(false, region.hidden, region.extra, "hidden"))
+            known["hidden"] = region.hidden;
         regions.append(overlay(region.extra, known));
     }
     QJsonObject o = overlay(t.extra, {
@@ -508,6 +510,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
         region.style = applyRegionStyle(RegionStyle{}, ro, QStringLiteral("region \"%1\"").arg(region.id), warnings);
         region.clock = applyClockFormat(ClockFormat{}, rr.object("clock"), rr.where("clock"), warnings);
         rr.textAsTyped("text", region.text);
+        rr.boolean("hidden", region.hidden);
         region.extra = ro;
         t.regions << region;
     }

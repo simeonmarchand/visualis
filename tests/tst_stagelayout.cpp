@@ -138,6 +138,20 @@ private slots:
         QCOMPARE(layout.regions().last().toMap().value("text").toString(), QStringLiteral("NEXT"));
     }
 
+    // A box hidden in the editor (#522) stays in the template but the stage doesn't draw it.
+    void aHiddenBoxIsNotDrawn()
+    {
+        Template band = saveStageTemplate();
+        TextRegion clock{"clock", "Clock", RegionStyle{}, {}, RegionSource::Clock};
+        clock.hidden = true;
+        band.regions << clock;
+        QVERIFY(m_templates->save(band).ok);
+        StageLayout layout(m_templates.get());
+        layout.choose(idText(band.id));
+        QCOMPARE(regionIds(layout), QStringList{"big"});
+        QVERIFY(layout.problem().isEmpty());
+    }
+
 private:
     // A stage template saved to the open library, with one region for the next slide.
     Template saveStageTemplate()
