@@ -65,6 +65,10 @@ For a video, the card also shows play/pause, a scrub bar and the time. Drag the 
 
 When a media item in the service goes live, it changes only the background. The text on screen stays.
 
+## Transitions
+
+Each template sets how its text and its background change: a cut unless someone chose otherwise in Theme mode. To change that for the service, use the **Text** and **Background** buttons at the bottom left of Show mode. Click one, then pick **Cut**, **Fade**, **Dip** (out, then in) or **Push** (in from the right), and a length. It applies to everything that goes live next on that layer, over every slide's own transition, and the button stays highlighted while it's set. Pick **Template** to go back to the slides' own. Visualis starts with both on **Template** each time it opens.
+
 ## Stage output
 
 The stage output shows the musicians and the speaker what comes next. For example, it can show the current and next slide, the speaker notes and a clock. The stage template sets what it shows.
