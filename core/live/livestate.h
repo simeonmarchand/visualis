@@ -84,10 +84,14 @@ class LiveState : public QObject
     Q_PROPERTY(QString logoId READ logoId NOTIFY changed)
     Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
+    // The operator's transitions (#414), keyed "content" and "background" as in a template's
+    // transitions, each {kind, ms}. A layer that follows its slides has no key.
+    Q_PROPERTY(QVariantMap operatorTransitions READ operatorTransitionsMap NOTIFY operatorTransitionsChanged)
 
 public:
     enum class Cover { None, Black, Logo };
     Q_ENUM(Cover)
+    enum class Layer { Content, Background };
 
     explicit LiveState(QObject *parent = nullptr);
 
@@ -204,6 +208,19 @@ public:
     // logoAlert say what a press would show before the operator presses it.
     void recheckLogo();
 
+    // The operator's transition for a layer (GLOSSARY.md "Operator transition", #414). While set,
+    // it replaces the transition of whatever goes on or off that layer: a new slide or clearing the
+    // text, a new background, Clear and Show. What's on screen already stays as it went up, and
+    // fadeBackground still fades. Unset, the default, each change uses its slide's or template's
+    // transition. Not saved: the app starts with none, and taking another service keeps them.
+    void setOperatorTransition(Layer layer, const std::optional<Transition> &transition);
+    std::optional<Transition> operatorTransition(Layer layer) const;
+    // For QML: `layer` is "content" or "background", `kind` a transitionKindName or empty to let
+    // it go. `ms` is clamped to the template limits. False, with nothing changed, for a name it
+    // doesn't know.
+    Q_INVOKABLE bool setOperatorTransition(const QString &layer, const QString &kind, int ms);
+    QVariantMap operatorTransitionsMap() const;
+
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
     // unless the layer is empty and the service has a default (setService). Setting the asset
@@ -310,6 +327,7 @@ public:
 
 signals:
     void changed();
+    void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
 
@@ -373,6 +391,8 @@ private:
     bool m_textCleared = false;
     Content m_content;   // the text layer shown, which a media slide leaves up
     BackgroundLayer m_background;
+    std::optional<Transition> m_operatorContent;
+    std::optional<Transition> m_operatorBackground;
     QUuid m_serviceDefault;
     QUuid m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;

@@ -1,5 +1,7 @@
 #include "livestate.h"
 
+#include "template/templatejson.h"
+
 namespace visualis {
 
 LiveState::LiveState(QObject *parent)
@@ -279,6 +281,7 @@ void LiveState::takeContent()
 {
     const LiveSlide *s = currentLiveSlide();
     m_content = s ? contentAfter(*s) : Content{};
+    m_content.transition = m_operatorContent.value_or(m_content.transition);
 }
 
 Content LiveState::contentAfter(const LiveSlide &s) const
@@ -346,6 +349,7 @@ void LiveState::showBackground()
         return;
     m_background.cleared = false;
     m_background.forceFade = false;
+    m_background.transition = m_operatorBackground.value_or(m_background.transition);
     emit changed();
 }
 
@@ -405,12 +409,14 @@ bool LiveState::takeBackground(const QUuid &asset, const Transition &transition)
 {
     if (asset == m_background.asset) {
         // Already live: no restart and no new transition, but a cleared one comes back.
+        if (m_background.cleared)
+            m_background.transition = m_operatorBackground.value_or(m_background.transition);
         m_background.cleared = false;
         m_background.forceFade = false;
         m_backgroundAlert.clear();
         return true;
     }
-    return applyBackground({asset, false, transition});
+    return applyBackground({asset, false, m_operatorBackground.value_or(transition)});
 }
 
 bool LiveState::setBackground(const QUuid &asset, const Transition &transition)
@@ -460,11 +466,56 @@ bool LiveState::pickBackground(const QString &assetId)
     return setBackground(QUuid::fromString(assetId), m_live.tmpl.transitions.background);
 }
 
+void LiveState::setOperatorTransition(Layer layer, const std::optional<Transition> &transition)
+{
+    std::optional<Transition> &t = layer == Layer::Content ? m_operatorContent : m_operatorBackground;
+    if (t == transition)
+        return;
+    t = transition;
+    emit operatorTransitionsChanged();
+}
+
+std::optional<Transition> LiveState::operatorTransition(Layer layer) const
+{
+    return layer == Layer::Content ? m_operatorContent : m_operatorBackground;
+}
+
+bool LiveState::setOperatorTransition(const QString &layer, const QString &kind, int ms)
+{
+    const std::optional<Layer> l = layer == QLatin1String("content")      ? std::optional(Layer::Content)
+                                   : layer == QLatin1String("background") ? std::optional(Layer::Background)
+                                                                          : std::nullopt;
+    if (!l)
+        return false;
+    if (kind.isEmpty()) {
+        setOperatorTransition(*l, std::nullopt);
+        return true;
+    }
+    const std::optional<TransitionKind> k = transitionKindFromName(kind);
+    if (!k)
+        return false;
+    setOperatorTransition(*l, Transition{*k, std::clamp(ms, 0, templatelimits::kMaxTransitionMs)});
+    return true;
+}
+
+QVariantMap LiveState::operatorTransitionsMap() const
+{
+    QVariantMap map;
+    const auto add = [&map](const QString &key, const std::optional<Transition> &t) {
+        if (t)
+            map.insert(key, QVariantMap{{"kind", t->kindName()}, {"ms", t->ms}});
+    };
+    add(QStringLiteral("content"), m_operatorContent);
+    add(QStringLiteral("background"), m_operatorBackground);
+    return map;
+}
+
 void LiveState::clearText()
 {
     if (m_textCleared)
         return;
     m_textCleared = true;
+    m_content.transition = m_operatorContent.value_or(m_content.transition);
     emit changed();
 }
 
@@ -474,6 +525,7 @@ void LiveState::clearBackground()
         return;
     m_background.cleared = true;
     m_background.forceFade = false;
+    m_background.transition = m_operatorBackground.value_or(m_background.transition);
     emit changed();
 }
 
@@ -482,9 +534,13 @@ void LiveState::clearAll()
     if (m_textCleared && m_background.cleared && m_cover == Cover::None)
         return;
     m_cover = Cover::None;
+    if (!m_textCleared)
+        m_content.transition = m_operatorContent.value_or(m_content.transition);
     m_textCleared = true;
-    if (!m_background.cleared)
+    if (!m_background.cleared) {
         m_background.forceFade = false;
+        m_background.transition = m_operatorBackground.value_or(m_background.transition);
+    }
     m_background.cleared = true;
     emit changed();
 }
