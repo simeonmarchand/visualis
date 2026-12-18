@@ -45,8 +45,8 @@ ListView {
     // Where Next goes: the NEXT mark.
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
-    // The id of the item last picked, or "" for none. Its first slide stays marked until a slide
-    // goes live or another service opens (#512).
+    // The id of the item last picked in the sidebar, or "" for none. Its first slide stays marked
+    // until another item is selected, something goes live, or another service opens (#512).
     property string pickedItemId: ""
     readonly property int pickedItem: indexOfItem(pickedItemId)
     // Compared by identity to decide when the mark ends, because a reorder moves liveItem without
@@ -86,21 +86,27 @@ ListView {
         positionViewAtIndex(row, mode)
     }
 
-    // Scrolls a picked item to the top and marks its first slide. When the item shows no slides,
-    // its header goes to the top instead (#512). A pick is the operator's click in the sidebar, an
-    // item added, relinked or left blank, or the live item when its service opens
-    // (ServiceList::select). The live item scrolls to its live slide instead. Nothing goes live.
-    // A pick of the item already selected still counts.
+    // A selected item comes into view: its header, or the live slide when it's the live item.
+    // That covers an item added, relinked or left blank, and the live item when its service opens
+    // (ServiceList::select). A selection always counts, even of the item already selected, and
+    // ends an earlier pick's mark.
+    // A pick in the sidebar (ServiceList::pick, after select) then scrolls the item to the top and
+    // marks its first slide, or puts its header at the top when it shows no slides (#512). The live
+    // item keeps its live slide in view. Nothing goes live.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
             list.pickedItemId = ""
-            if (index >= 0 && index === list.liveItem) {
+            if (index >= 0 && index === list.liveItem)
                 list.reveal(list.liveItem, list.liveSlide)
-            } else if (index >= 0) {
-                list.pickedItemId = ServiceList.items[index].id
-                list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
-            }
+            else if (index >= 0)
+                list.reveal(index, -1)
+        }
+        function onOperatorPicked(index: int) {
+            if (index < 0 || index === list.liveItem)
+                return
+            list.pickedItemId = ServiceList.items[index].id
+            list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
         }
     }
 

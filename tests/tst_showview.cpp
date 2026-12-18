@@ -112,28 +112,60 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // Selecting an item for any other reason than a sidebar click (an add, a relink, the live
+    // service opening) only brings its header into view, and marks nothing (#512).
+    void selectingAnItemScrollsToIt()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        m_services->select(11);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
+        m_services->select(0);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader0")));
+
+        // Selecting the selected item again, back from a library song, still brings it into view.
+        m_services->select(11);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        m_services->showLibrarySong();
+        m_services->select(11);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
+
+        // It also drops a pick's mark: Return now takes the newly selected item live.
+        m_services->pick(9);
+        QTRY_VERIFY(item(window, "serviceTile9_0")->property("isSelected").toBool());
+        m_services->select(7);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 9), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile9_0"));
+        QVERIFY(!item(window, "serviceTile9_0")->property("isSelected").toBool());
+    }
+
     // A pick puts the item's first slide at the top. This holds when the item is already selected
     // and when the operator comes back from a library song. A header has no slides, so its header
     // row goes to the top.
-    void selectingAnItemScrollsToIt()
+    void aPickPutsTheFirstSlideAtTheTop()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         m_services->select(4);
         QVERIFY(m_services->addHeader(m_services->openId(), "Sermon"));   // at 5, after the selected item
         QQuickItem *grid = item(window, "serviceGrid");
-        m_services->select(9);
+        m_services->pick(9);
         QTRY_VERIFY(firstSlideAtTop(grid, 9));
-        m_services->select(0);
+        m_services->pick(0);
         QTRY_VERIFY(firstSlideAtTop(grid, 0));
 
-        m_services->select(9);
+        m_services->pick(9);
         QTRY_VERIFY(firstSlideAtTop(grid, 9));
         QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
         m_services->showLibrarySong();
-        m_services->select(9);
+        m_services->pick(9);
         QTRY_VERIFY(firstSlideAtTop(grid, 9));
 
-        m_services->select(5);
+        m_services->pick(5);
         QTRY_VERIFY(headerAtTop(grid, 5));
     }
 
@@ -146,7 +178,7 @@ private slots:
         QQuickWindow *window = longServiceWindow(12, 6);
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickItem *grid = item(window, "serviceGrid");
-        m_services->select(7);
+        m_services->pick(7);
         QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QTRY_VERIFY(item(window, row + "7_0")->property("isSelected").toBool());
         QVERIFY(!item(window, row + "7_1")->property("isSelected").toBool());
@@ -346,7 +378,7 @@ private slots:
         QQuickItem *grid = item(window, "serviceGrid");
         QVERIFY(m_services->goLive(0, 0));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
-        m_services->select(7);
+        m_services->pick(7);
         QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QTest::keyClick(window, Qt::Key_Space);
@@ -365,7 +397,7 @@ private slots:
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         QVERIFY(m_services->goLive(0, 0));
-        m_services->select(7);
+        m_services->pick(7);
         QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QVERIFY(m_services->moveItem(0, 3));   // the live item's index changes
         QTRY_COMPARE(grid->property("liveItem").toInt(), 3);
@@ -373,8 +405,24 @@ private slots:
         QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
         QVERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
 
-        m_services->select(3);
+        m_services->pick(3);
         QTRY_VERIFY(inView(grid, item(window, "serviceTile3_0")));
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+    }
+
+    // Opening another service drops the mark, so it's gone on coming back (#512).
+    void openingAnotherServiceDropsTheMark()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const QString first = m_services->openId();
+        m_services->pick(7);
+        QTRY_VERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
+
+        QVERIFY(m_services->createService("Other"));
+        QVERIFY(m_services->openService(first));
         QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
         QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
         QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
