@@ -77,11 +77,11 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
     // The asset of the background on screen, read by the loop button (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
-    // Whether the video on screen is muted (#506). LiveState owns muting through mute_background: a
+    // Whether the video on screen is muted (#506). LiveState owns muting through mute_background. A
     // video that loops is muted until the operator unmutes it, and one that plays once is heard.
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
-    // How loud a heard video plays, from 0 to 1 on a perceptual (logarithmic) scale, as a volume
-    // slider shows it. Saved in the settings.
+    // How loud a heard video plays, from 0 to 1 on a perceptual, logarithmic scale, as a volume
+    // slider shows it. The settings save it.
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
 
 public:
@@ -194,7 +194,8 @@ private:
     QVariantAnimation m_fade;           // the front slot fading in
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
-    // The layer's sound (#506): 1 when it may be heard, 0 while it's cleared or covered.
+    // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is
+    // cleared or covered.
     bool m_audible = true;
     double m_sound = 1;
     QVariantAnimation m_soundFade;

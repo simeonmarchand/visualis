@@ -3635,7 +3635,7 @@ private slots:
         QVERIFY(!m_live->background().paused);
     }
 
-    // #506: the transport's speaker button runs mute_background. Over a still, as above.
+    // #506: the transport's speaker button runs mute_background. The test runs over a still, as above.
     void theMuteButtonMutesTheBackground()
     {
         const QString sunrise = importImage("Sunrise");

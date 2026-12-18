@@ -224,8 +224,8 @@ void BackgroundPlayer::layerChanged()
             emit opacityChanged();
         }
     }
-    // The sound fades with a clear that fades. A cut clear, black and the logo cut the picture, but
-    // the sound still fades quickly so it doesn't click off.
+    // The sound fades with a clear that fades. A cut clear, black, and the logo all cut the picture
+    // at once, but the sound still fades out quickly so it doesn't click off.
     if (const bool audible = !m_cleared && m_live->cover() == LiveState::Cover::None; audible != m_audible) {
         m_audible = audible;
         m_soundFade.stop();

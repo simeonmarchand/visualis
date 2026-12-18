@@ -480,7 +480,7 @@ private slots:
         QCOMPARE(player->audioOutput()->volume(), 0.2f);
     }
 
-    // A looping background is silent, as before #506: at volume 0, the default, the player gets no
+    // A looping background is silent, as before #506. At volume 0, the default, the player gets no
     // audio output at all.
     void atZeroVolumeThePlayerHasNoAudioOutput()
     {

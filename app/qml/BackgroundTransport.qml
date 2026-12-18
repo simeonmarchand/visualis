@@ -86,8 +86,8 @@ ColumnLayout {
         }
     }
 
-    // A looping video starts muted and one that plays once starts heard. Muting is the layer's, like
-    // pausing, and lasts while the video stays on screen. The volume is one setting for every video.
+    // A looping video starts muted and one that plays once starts heard. Muting belongs to the layer,
+    // like pausing, and lasts while the video stays on screen. One volume setting covers every video.
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.xs + 2

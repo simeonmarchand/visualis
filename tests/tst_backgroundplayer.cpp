@@ -572,7 +572,7 @@ private slots:
     }
 
     // #506: while the next background loads, the video on screen keeps the operator's mute, and a
-    // pick that fails gives it back to the layer.
+    // failed pick returns the mute to the layer.
     void aFailedPickKeepsTheOldOnesMute()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -611,8 +611,8 @@ private slots:
         QCOMPARE(sourceFor("/media/a")->volume, 0.0);
     }
 
-    // #506: the volume slider sets how loud a heard video plays. The slider is perceptual, as Qt's
-    // logarithmic volume scale: half way is about 15% of full amplitude.
+    // #506: the volume slider sets how loud a heard video plays. The slider is perceptual and uses
+    // Qt's logarithmic volume scale. Half way is about 15% of full amplitude.
     void theVolumeSetsHowLoudAHeardVideoPlays()
     {
         const QUuid once = add(true, "/media/once");
@@ -693,7 +693,7 @@ private slots:
     }
 
     // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
-    // click off. It comes back when the cover goes.
+    // click off. The sound comes back when the cover goes.
     void blackAndTheLogoSilenceTheSound()
     {
         const QUuid a = add(true, "/media/a"), logo = add(false, "/media/logo");
