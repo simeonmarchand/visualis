@@ -78,6 +78,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
         qml/ServiceReportLine.qml
         qml/NameDialog.qml
@@ -151,6 +152,7 @@ qt_add_qml_module(visualis_ui
         scripture/scriptureexpander.h scripture/scriptureexpander.cpp
         scripture/passagepastepreview.h scripture/passagepastepreview.cpp
         scripture/passageeditor.h scripture/passageeditor.cpp
+        scripture/passagelookup.h scripture/passagelookup.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
         library/cclilicense.h library/cclilicense.cpp
         library/churchlogo.h library/churchlogo.cpp

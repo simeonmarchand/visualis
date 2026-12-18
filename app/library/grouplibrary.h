@@ -5,6 +5,7 @@
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
@@ -29,6 +30,8 @@ class GroupLibrary : public QAbstractListModel
     QML_SINGLETON
     // Increases on every change to the list, so bindings that call hotKeyFor update.
     Q_PROPERTY(int revision READ revision NOTIFY groupsChanged)
+    // The groups' names in list order, for Edit mode's Add Group menu.
+    Q_PROPERTY(QStringList names READ names NOTIFY groupsChanged)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -42,6 +45,7 @@ public:
     const visualis::GroupList &groups() const { return m_groups.list(); }
     const visualis::GroupMatcher &matcher() const { return m_groups; }
     int revision() const { return m_revision; }
+    QStringList names() const;
     QString report() const { return m_report; }
 
     // One row per group, in list order, with the roles name, color, and hotKey.

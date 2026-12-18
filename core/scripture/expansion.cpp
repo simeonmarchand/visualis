@@ -187,7 +187,7 @@ public:
         Group g;
         g.id = QUuid::createUuidV5(m_itemId, name);
         g.label = translation.isEmpty() ? label : QStringLiteral("%1 (%2)").arg(label, translation);
-        g.regionText.insert(QStringLiteral("reference"), label.toHtmlEscaped());
+        g.regionText.insert(kReferenceRegionId, label.toHtmlEscaped());
         return g;
     }
 

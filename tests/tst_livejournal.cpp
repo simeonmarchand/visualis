@@ -369,6 +369,13 @@ private slots:
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QCOMPARE(r.snapshot->service, s.service);
         QCOMPARE(r.snapshot->item, s.item);
+        QVERIFY(!r.snapshot->fromNoService);
+
+        // A passage looked up while that service ran (#416) came from no service.
+        s.fromNoService = true;
+        const SnapshotResult lookedUp = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(lookedUp.snapshot, qPrintable(lookedUp.error));
+        QVERIFY(lookedUp.snapshot->fromNoService);
     }
 
     void aBackgroundAloneIsKept()

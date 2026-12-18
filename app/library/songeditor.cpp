@@ -4,6 +4,7 @@
 #include "library/grouplibrary.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
+#include "song/labels.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
 #include "song/songlimits.h"
@@ -43,6 +44,36 @@ QUuid openingArrangement(const Song &song)
 QString slideKey(const QUuid &group, int index)
 {
     return idText(group) + QLatin1Char('/') + QString::number(index);
+}
+
+// Returns `label` as it should appear on a new group in `song`. If `label` has no number and
+// the song already has a group of that kind and language, the label gets the next number so
+// sequence matching can tell the groups apart. matchSequence counts an unnumbered group as 1.
+// The number goes at the end ("Spanish - Bridge 2"), or before a language written last
+// ("Bridge 2 Tamil"), where parseLabel reads it. A label neither form parses back stays as it is.
+QString numberedLabel(const QString &label, const Song &song)
+{
+    const SectionLabel wanted = parseLabel(label);
+    if (wanted.number)
+        return label;
+    int highest = 0;
+    for (const Group &g : song.groups) {
+        const SectionLabel other = parseLabel(g.label);
+        if (other.kind == wanted.kind && other.language == wanted.language)
+            highest = std::max(highest, other.number.value_or(1));
+    }
+    if (highest == 0)
+        return label;
+    const QString number = QString::number(highest + 1);
+    const qsizetype lastSpace = label.lastIndexOf(QLatin1Char(' '));
+    QStringList candidates{label + QLatin1Char(' ') + number};
+    if (lastSpace > 0)
+        candidates << label.left(lastSpace) + QLatin1Char(' ') + number + label.mid(lastSpace);
+    for (const QString &candidate : std::as_const(candidates)) {
+        if (parseLabel(candidate) == SectionLabel{wanted.kind, highest + 1, wanted.language, wanted.known})
+            return candidate;
+    }
+    return label;
 }
 
 } // namespace
@@ -633,7 +664,7 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     Song candidate = m_song;
     Group g;
     g.id = QUuid::createUuid();
-    g.label = trimmed;
+    g.label = numberedLabel(trimmed, candidate);
     g.color = color.isEmpty() ? groupList().color(trimmed) : color;
     g.slides = {QString()};
     g.slideOverrides = {QJsonObject()};

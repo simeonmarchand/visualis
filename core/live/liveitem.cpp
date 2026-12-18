@@ -1,5 +1,6 @@
 #include "live/liveitem.h"
 
+#include "scripture/itempassage.h"
 #include "song/labels.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
@@ -124,15 +125,40 @@ void placeCredit(LiveItem &live, const Template &t)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
+// Picks a reading's reference template (#417) for `live`. It uses the template the passage names
+// when that template is in `templates` and has a reference region. Otherwise the verse template's
+// reference region stays, and `warnings` gets the reason.
+void takeReferenceTemplate(LiveItem &live, const TemplateSet &templates, QStringList &warnings)
+{
+    if (!live.source || live.source->kind != ServiceItem::Kind::Scripture)
+        return;
+    const QUuid wanted = itempassage::referenceTemplate(live.source->passage);
+    if (wanted.isNull())
+        return;
+    const auto found = templates.constFind(wanted);
+    if (found != templates.cend() && found->region(kReferenceRegionId)) {
+        live.referenceTmpl = *found;
+        return;
+    }
+    live.templateFellBack = true;
+    warnings << (found == templates.cend()
+                     ? QStringLiteral("Its reference template isn't in the library, so the reference shows with its "
+                                      "template's.")
+                     : QStringLiteral("Its reference template \"%1\" has no reference region, so the reference shows "
+                                      "with its template's.").arg(found->name));
+}
+
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
-// the background, and the credit.
+// the background, and the credit. A reading's reference template supplies its reference region.
 void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
             const QString &ccliLicense, bool includeDisabled = false)
 {
     live.ccliLicense = ccliLicense;
     QStringList warnings;
-    const Template &t = takeTemplate(live, templates, wanted, warnings);
+    takeTemplate(live, templates, wanted, warnings);
+    takeReferenceTemplate(live, templates, warnings);
+    const Template t = live.drawnTemplate();
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
@@ -200,6 +226,17 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
                          : QStringLiteral("Its template \"%1\" has no main text region, so it shows with the built-in \"%2\" template.")
                                .arg(found->name, builtIn.name)};
+}
+
+Template LiveItem::drawnTemplate() const
+{
+    const TextRegion *reference = referenceTmpl ? referenceTmpl->region(kReferenceRegionId) : nullptr;
+    if (!reference)
+        return tmpl;
+    Template drawn = tmpl;
+    drawn.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
+    drawn.regions << *reference;   // last, so it draws on top
+    return drawn;
 }
 
 QVariantMap Content::regionMap() const

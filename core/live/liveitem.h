@@ -116,6 +116,9 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
+    // The reading's reference template (#417), if one draws its reference. The journal stores it
+    // unless it's a built-in.
+    std::optional<Template> referenceTmpl;
     QString ccliLicense;           // the license its credit line shows (#362), kept for the journal
     bool templateFellBack = false; // the one it asked for wasn't available
     // What went wrong rendering it (a missing template, bad override values), each once,
@@ -126,6 +129,9 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
+    // The template the item's slides draw with. It is `tmpl`, except that a reading takes its
+    // reference region from `referenceTmpl` when it has one.
+    Template drawnTemplate() const;
 };
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its
