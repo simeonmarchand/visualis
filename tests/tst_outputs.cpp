@@ -17,6 +17,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QScreen>
 #include <QScopeGuard>
 #include <QSettings>
@@ -247,6 +248,74 @@ private slots:
         QCOMPARE(qRound(fillRect->property("radius").toReal()), qRound(1080 * 0.03));
     }
 
+    // A box draws its stroke separately from the text's outline (#400). The stroke sits inside the
+    // frame, uses the fill's corner radius, and dims with the text.
+    void aBoxDrawsItsStroke()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(oneSlide("Stroked"), [](Template &t) {
+            RegionStyle &s = t.regions[0].style;
+            s.opacity = 0.5;
+            s.fill = {false, QStringLiteral("#223344"), 0.8, 0.03, 0.02};   // a stroke alone
+            s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Stroked");
+        const QString name = visibleLyrics(w)->objectName();
+        QQuickItem *fill = findItem(w, qPrintable(name + "Fill"));
+        QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
+        QVERIFY(fill && stroke && stroke->isVisible() && !fill->isVisible());
+        QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
+        QCOMPARE(qRound(stroke->property("border").value<QObject *>()->property("width").toReal()), qRound(1080 * 0.005));
+        QCOMPARE(stroke->property("radius").toReal(), fill->property("radius").toReal());
+        QCOMPARE(stroke->opacity(), 0.5);
+        QCOMPARE(stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height())),
+                 fill->mapRectToScene(QRectF(0, 0, fill->width(), fill->height())));
+        // The box's left edge is orange at 50% opacity.
+        QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
+        // The text sits inside the padding, which is 2% of 1080, or 22 pixels, with no fill behind it.
+        const QRectF frame = stroke->mapRectToScene(QRectF(0, 0, stroke->width(), stroke->height()));
+        QQuickItem *lyric = visibleLyrics(w);
+        QCOMPARE(lyric->mapRectToScene(QRectF(0, 0, lyric->width(), lyric->height())), frame.adjusted(22, 22, -22, -22));
+        QVERIFY(!findItem(w, qPrintable(name + "BoxShadow")));   // made only while it's on
+
+        // Off, as in every template saved before #400.
+        m_live->show(throughTemplate(oneSlide("Plain"), [](Template &t) {
+            t.regions[0].style.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Plain");
+        const QString plain = visibleLyrics(w)->objectName();
+        QVERIFY(!findItem(w, qPrintable(plain + "Stroke"))->isVisible());
+        QVERIFY(findItem(w, qPrintable(plain + "Fill"))->isVisible());
+    }
+
+    // The box's fill and stroke cast the box's shadow, and the box draws them through the shadow effect (#400).
+    void aBoxDrawsItsShadow()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(oneSlide("Shadowed"), [](Template &t) {
+            RegionStyle &s = t.regions[0].style;
+            s.opacity = 0.5;
+            s.fill = {true, QStringLiteral("#223344"), 0.8, 0.03, 0.02};
+            s.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+            s.boxShadow = {true, QStringLiteral("#102030"), 0.6, 0.3, 0.01};
+        }), 0);
+        QTRY_VERIFY(visibleLyrics(w) && visibleLyrics(w)->property("text").toString() == "Shadowed");
+        const QString name = visibleLyrics(w)->objectName();
+        QQuickItem *boxShadow = findItem(w, qPrintable(name + "BoxShadow"));
+        QVERIFY(boxShadow && boxShadow->isVisible());
+        QCOMPARE(boxShadow->property("shadowColor").value<QColor>(), QColor("#102030"));
+        QCOMPARE(boxShadow->property("shadowOpacity").toReal(), 0.6);
+        QCOMPARE(boxShadow->property("shadowBlur").toReal(), 0.3);
+        QCOMPARE(boxShadow->property("shadowVerticalOffset").toReal(), 1080 * 0.01);
+        snapshot(w, "audience-box-stroke-shadow");
+        // The offscreen tests use the software renderer, which runs no shader effects, so the box
+        // drawn through its shadow shows only on a GPU.
+        if (w->rendererInterface()->graphicsApi() != QSGRendererInterface::Software) {
+            QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
+            QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
+        }
+    }
+
     // #205: every text region of the template draws, each in its own frame and style, and
     // scripture's passage draws its markup. A lyric stays plain text.
     void everyRegionDrawsAndScriptureKeepsItsMarkup()
@@ -380,10 +449,54 @@ private slots:
         QCOMPARE(shadow->property("shadowOpacity").toReal(), 0.7);
         QVERIFY(!label->parentItem()->isVisible());   // drawn through the shadow instead
         snapshot(stage, "stage-fill-shadow");
+        QVERIFY(!findItem(stage, "stageStroke_current")->isVisible());
+
+        // And the box's stroke and shadow (#400).
+        t.region("current")->style.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+        t.region("current")->style.boxShadow = {true, QStringLiteral("#000000"), 1.0, 0.5, 0.01};
+        QVERIFY(templates->save(t).ok);
+        QTRY_VERIFY(findItem(stage, "stageBoxShadow_current") && findItem(stage, "stageBoxShadow_current")->isVisible());
+        QQuickItem *stroke = findItem(stage, "stageStroke_current");
+        QCOMPARE(stroke->property("border").value<QObject *>()->property("color").value<QColor>(), QColor("#ff8800"));
+        // Switched on while the box shows, the shadow draws the box through it. The software renderer
+        // the offscreen tests use runs no shader effects.
+        if (stage->rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
+            QTRY_VERIFY2(edgeIsOrange(stage, stroke), qPrintable(edgeColor(stage, stroke).name()));
+        fill = findItem(stage, "stageFill_current");
 
         // Cleared text stays on the stage, dimmed, and its fill dims with it.
         m_live->clearText();
         QTRY_VERIFY(qAbs(fill->opacity() - 0.35 * 0.5 * 0.8) < 1e-4);
+    }
+
+    // A stage box with a shadow that starts empty draws its box once text arrives (#400). The stage
+    // window opens with nothing live, so the box is hidden when its shadow effect is made.
+    void aStageBoxThatStartsEmptyDrawsThroughItsShadow()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Shadowed stage";
+        t.kind = TemplateKind::Stage;
+        RegionStyle style;
+        style.frame = QRectF(0.05, 0.1, 0.9, 0.5);
+        style.boxStroke = {true, QStringLiteral("#ff8800"), 0.005};
+        style.boxShadow = {true, QStringLiteral("#000000"), 1.0, 0.5, 0.01};
+        t.regions << TextRegion{"current", "Current", style, {}};
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        QQuickItem *stroke = findItem(stage, "stageStroke_current");
+        QTRY_VERIFY(stroke);
+        QVERIFY(!stroke->isVisible());   // nothing live yet
+        QTest::qWait(200);   // a frame or two drawn with the box hidden
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QVERIFY(findItem(stage, "stageBoxShadow_current"));
+        // The software renderer the offscreen tests use runs no shader effects.
+        if (stage->rendererInterface()->graphicsApi() != QSGRendererInterface::Software)
+            QTRY_VERIFY2(edgeIsOrange(stage, stroke), qPrintable(edgeColor(stage, stroke).name()));
     }
 
     void theFadeTransitionCrossfades()
@@ -761,6 +874,60 @@ private slots:
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         QCOMPARE(findItem(stage, "stagePill_group")->property("color").value<QColor>(),
                  theme->property("groupNone").value<QColor>());
+    }
+
+    // #379: a group label on a pill picks dark or light text from the pill's fill, like the operator
+    // UI's slide labels. A label off a pill keeps the template's color.
+    void stagePillLabelContrastsWithItsFill()
+    {
+        QQuickWindow *stage = output("stage");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto labelColor = [&](const char *name) {
+            return findItem(stage, name)->property("color").value<QColor>();
+        };
+
+        Song light = oneSlide("Light");
+        light.groups[0].color = "#f2f2f2";
+        m_live->show(libraryItem(light), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Light"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnBright").value<QColor>());
+        QCOMPARE(labelColor("stageText_title"), QColor("#9aa4b2"));   // the built-in stage template's title color
+
+        Song dark = oneSlide("Dark");
+        dark.groups[0].color = "#202020";
+        m_live->show(libraryItem(dark), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Dark"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnAccent").value<QColor>());
+        QCOMPARE(labelColor("stageText_title"), QColor("#9aa4b2"));
+    }
+
+    // #379: a template's outline can lower the contrast of a label on a pill, so that label has no
+    // outline. A label off a pill keeps the template's outline.
+    void aStagePillLabelDrawsNoOutline()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Outlined";
+        t.kind = TemplateKind::Stage;
+        RegionStyle outlined;
+        outlined.outline = Outline{"#000000", 0.005};
+        outlined.frame = QRectF(0.05, 0.05, 0.3, 0.1);
+        TextRegion group{"pill", "Group", outlined, {}};
+        group.source = RegionSource::GroupName;
+        outlined.frame = QRectF(0.05, 0.3, 0.6, 0.1);
+        TextRegion title{"plain", "Title", outlined, {}};
+        title.source = RegionSource::ItemTitle;
+        t.regions << group << title;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+
+        QQuickWindow *stage = output("stage");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_pill"), QStringLiteral("Verse 1"));
+        enum { Normal = 0, Outline = 1 };   // QML's Text.style values
+        QCOMPARE(findItem(stage, "stageText_pill")->property("style").toInt(), int(Normal));
+        QCOMPARE(findItem(stage, "stageText_plain")->property("style").toInt(), int(Outline));
     }
 
     void stageSaysNextIsBlankNotTheEnd()
@@ -1384,6 +1551,19 @@ private:
     {
         auto *o = findItem(w, name);
         return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
+    }
+
+    // The color drawn just inside `item`'s left edge, halfway down.
+    static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
+    {
+        const QImage shot = w->grabWindow();
+        const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        return shot.pixelColor((QPointF(r.left() + 2, r.center().y()) * shot.devicePixelRatio()).toPoint());
+    }
+    static bool edgeIsOrange(QQuickWindow *w, QQuickItem *item)
+    {
+        const QColor c = edgeColor(w, item);
+        return c.red() > 100 && c.red() > 2 * c.blue();
     }
 
     static void snapshot(QQuickWindow *w, const QString &name)

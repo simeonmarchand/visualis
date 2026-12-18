@@ -49,6 +49,8 @@ public:
     QString lastRegionEdited;
     QStringList framedRegions;   // the region each drag or nudge moved
     QList<int> draggedEdges;     // the edges each committed drag moved
+    QList<bool> draggedKeepingAspect;   // whether each committed drag kept the aspect ratio (#400)
+    QList<QVariantList> resizes;        // each size field edit: orientation, size, keepAspect (#400)
     QRectF draggedFrame;         // where the last committed drag put the frame
     QStringList textWrites;      // "<document>: <text>" per setSlideText
 
@@ -143,20 +145,25 @@ public:
     }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                               double thresholdX, double thresholdY) override
+                               double thresholdX, double thresholdY, bool keepAspect) override
     {
         framedRegions << m_regionId;
         draggedEdges << edges;
-        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY);
+        draggedKeepingAspect << keepAspect;
+        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect);
         draggedFrame = preview.value("frame").toRectF();
         return preview;
     }
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                                 double thresholdX, double thresholdY) const override
+                                 double thresholdX, double thresholdY, bool) const override
     {
         const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
                                                      snap ? thresholdX : 0, snap ? thresholdY : 0);
         return {{"frame", res.frame}, {"snapX", res.snapX}, {"snapY", res.snapY}};
+    }
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override
+    {
+        resizes << QVariantList{int(orientation), size, keepAspect};
     }
     QVariantMap nudgeSlideFrame(double, double, bool) override
     {
@@ -448,6 +455,82 @@ private slots:
         QVERIFY(m_session->framedRegions.isEmpty());
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 20));
         QCOMPARE(m_session->draggedEdges, QList<int>{edges});
+    }
+
+    // The Box tab's lock makes the size fields and the canvas keep the box's aspect ratio, and the
+    // tab's Stroke and Shadow sections edit the box's stroke and shadow (#400).
+    void theBoxTabsLockStrokeAndShadowReachTheSession()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QMetaObject::invokeMethod(findItem(m_shell, "inspectorTabs"), "activated", Q_ARG(int, 0));
+        QQuickItem *lock = findItem(m_shell, "boxAspectLock");
+        QVERIFY(lock);
+        QTRY_VERIFY(lock->isVisible());
+        click(m_window.get(), lock);
+        QTRY_VERIFY(m_shell->property("aspectLocked").toBool());
+
+        QQuickItem *width = findItem(m_shell, "boxStepper_w");
+        QVERIFY(width);
+        QMetaObject::invokeMethod(width, "valueEdited", Q_ARG(double, 960));   // of 1920
+        QCOMPARE(m_session->resizes, (QList<QVariantList>{{int(Qt::Horizontal), 0.5, true}}));
+
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QQuickItem *grip = findItem(box, "handle_se");
+        QVERIFY(grip);
+        const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from - QPoint(10, 10));
+        QTest::mouseMove(m_window.get(), from - QPoint(20, 30));
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from - QPoint(20, 30));
+        QCOMPARE(m_session->draggedKeepingAspect, QList<bool>{true});
+
+        click(m_window.get(), findItem(m_shell, "strokeSectionHeader"));
+        QQuickItem *stroke = findItem(m_shell, "strokeEnabledCheck");
+        QTRY_VERIFY(stroke && stroke->isVisible());
+        click(m_window.get(), stroke);
+        click(m_window.get(), findItem(m_shell, "boxShadowSectionHeader"));
+        QQuickItem *shadow = findItem(m_shell, "boxShadowEnabledCheck");
+        QTRY_VERIFY(shadow && shadow->isVisible());
+        click(m_window.get(), shadow);
+        QCOMPARE(m_session->editedPaths, (QStringList{"boxStroke.enabled", "boxShadow.enabled"}));
+    }
+
+    // The Text tab and the Box tab use the same shadow controls (#400), and each tab edits its own shadow.
+    void theTextTabsShadowEditsTheTextShadow()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *text = findItem(m_shell, "textInspectorTab");
+        QVERIFY(text);
+        QTRY_VERIFY(text->isVisible());
+        // The section sits at the bottom of the tab, out of view, so the test uses the header's signals and the box's signals.
+        QVERIFY(QMetaObject::invokeMethod(findItem(text, "shadowSectionHeader"), "toggled"));
+        QQuickItem *check = findItem(text, "shadowEnabledCheck");
+        QTRY_VERIFY(check && check->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(check, "clicked"));
+        QCOMPARE(m_session->editedPaths, QStringList{"shadow.enabled"});
+    }
+
+    // With the lock off, a canvas resize keeps the aspect ratio only while Shift is held.
+    void shiftKeepsTheShapeOnAnUnlockedCanvas()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *grip = findItem(findItem(m_shell, "canvasRegionBox"), "handle_se");
+        QVERIFY(grip);
+        QTRY_VERIFY(grip->isVisible());
+        for (const Qt::KeyboardModifiers modifiers : {Qt::KeyboardModifiers{}, Qt::KeyboardModifiers{Qt::ShiftModifier}}) {
+            const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
+            QTest::mousePress(m_window.get(), Qt::LeftButton, modifiers, from);
+            QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::LeftButton, modifiers, from - QPoint(10, 10));
+            QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::LeftButton, modifiers, from - QPoint(20, 30));
+            QTest::mouseRelease(m_window.get(), Qt::LeftButton, modifiers, from - QPoint(20, 30));
+        }
+        QCOMPARE(m_session->draggedKeepingAspect, (QList<bool>{false, true}));
     }
 
     // Dragged near the middle, the box snaps to it with the guides showing.
