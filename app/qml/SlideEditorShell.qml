@@ -106,6 +106,7 @@ FocusScope {
             session: shell.session
             aspect: shell.aspect
             activeSlideText: shell.activeSlide ? shell.activeSlide.text : ""
+            activeSlideContent: shell.activeSlide ? shell.activeSlide.content : null
             objectSelected: shell.objectSelected
             groupPresets: shell.groupPresets
             onBeforeMutate: {

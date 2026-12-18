@@ -511,7 +511,7 @@ QVariantList SongEditor::regions() const
 {
     QVariantList list;
     for (const TextRegion &r : songTemplate().regions)
-        list.append(QVariantMap{{"id", r.id}, {"name", r.name}});
+        list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"fixedText", r.source == RegionSource::FixedText}});
     return list;
 }
 
@@ -778,6 +778,44 @@ bool SongEditor::setSlideText(const QString &key, const QString &text)
     g->fitSlideOverrides();
     g->slides[ref->index] = normalized;
     return commitSlideMutation(std::move(candidate), m_selected);
+}
+
+bool SongEditor::setSlideRegionText(const QString &key, const QString &regionId, const QString &text)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return false;
+    const Template t = songTemplate();
+    const TextRegion *region = t.region(regionId);
+    auto refuse = [this](const QString &why) {
+        m_warnings = {why};
+        emit changed();
+        return false;
+    };
+    if (!region || region->source != RegionSource::FixedText)
+        return refuse(QStringLiteral("Only a box added to the template takes a slide's own text."));
+    QString normalized = text;
+    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    QJsonObject next = slideOverrideAsShown(m_song.group(ref->group)->slideOverride(ref->index));
+    if (overrides::regionText(next, regionId).value_or(region->text) == normalized)
+        return true;
+    if (const QString why = overrides::setRegionText(next, regionId, normalized); !why.isEmpty())
+        return refuse(why);
+    m_warnings.clear();   // a refusal before this one no longer holds
+    Song candidate = m_song;
+    Group *g = candidate.group(ref->group);
+    g->fitSlideOverrides();
+    g->slideOverrides[ref->index] = next;
+    return commitSlideMutation(std::move(candidate), m_selected);
+}
+
+void SongEditor::resetSlideRegionText()
+{
+    editSelected([this](QJsonObject &o) {
+        overrides::resetRegionText(o, m_regionId);
+        return QString();
+    });
 }
 
 QString SongEditor::splitSlideAt(const QString &key, int cursorPosition)
@@ -1142,6 +1180,13 @@ bool SongEditor::slideNotesMixed() const
     const QString first = overrides::slideNotes(selected.first());
     return std::any_of(selected.cbegin() + 1, selected.cend(),
                        [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
+}
+
+bool SongEditor::slideRegionTextOverridden() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return std::any_of(selected.cbegin(), selected.cend(),
+                       [this](const QJsonObject &o) { return overrides::regionText(o, m_regionId).has_value(); });
 }
 
 int SongEditor::maxSlideNotesLength() const

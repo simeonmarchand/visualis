@@ -1033,6 +1033,76 @@ private slots:
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
+    // #504: a slide sets its own text for a box added to its template. It saves at once, and
+    // undoes as one step. Other slides keep the template's text.
+    void aSlideSetsItsOwnTextForAnAddedBox()
+    {
+        useTemplateWithBox();
+        QCOMPARE(regionOf(m_editor->regions(), "text").value("fixedText").toBool(), true);
+        QCOMPARE(regionOf(m_editor->regions(), "main").value("fixedText").toBool(), false);
+
+        QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "Communion\r\nTake and eat"));
+        QCOMPARE(boxText(1), QStringLiteral("Communion\nTake and eat"));
+        QCOMPARE(boxText(2), QStringLiteral("Sing along"));
+        QCOMPARE(overrides::regionText(storedOverride(1), "text"), QStringLiteral("Communion\nTake and eat"));
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+
+        m_editor->undo();
+        QCOMPARE(boxText(1), QStringLiteral("Sing along"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), QJsonObject());
+        m_editor->redo();
+        QCOMPARE(boxText(1), QStringLiteral("Communion\nTake and eat"));
+    }
+
+    // Committing the text the box already shows changes nothing, so opening the box and leaving
+    // it doesn't tie the slide to the template's text as it is now.
+    void theTextTheBoxShowsAlreadyIsNoEdit()
+    {
+        useTemplateWithBox();
+        QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "Sing along"));
+        QCOMPARE(storedOverride(1), QJsonObject());
+        m_editor->undo();   // the template choice: the commit added no step
+        QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
+    }
+
+    // Only a fixed-text box takes a slide's own text: "main" holds the lyric, and the text must
+    // fit. A refusal says why and changes nothing.
+    void aSlidesBoxTextIsRefusedWhereItCantShow()
+    {
+        useTemplateWithBox();
+        QVERIFY(!m_editor->setSlideRegionText(slideKey(1), "main", "x"));
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QVERIFY(!m_editor->setSlideRegionText(slideKey(1), "nowhere", "x"));
+        QVERIFY(!m_editor->setSlideRegionText(slideKey(1), "text", QString(overrides::kMaxRegionTextLength + 1, 'x')));
+        QVERIFY2(m_editor->warnings().value(0).contains("at most"), qPrintable(m_editor->warnings().value(0)));
+        QCOMPARE(storedOverride(1), QJsonObject());
+        m_editor->undo();
+        QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
+    }
+
+    // "Use template's text" takes the selected slides back to the template's text for the box;
+    // resetting their style keeps their text.
+    void theTemplatesTextComesBackOnTheSelectedSlides()
+    {
+        useTemplateWithBox();
+        QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "One"));
+        QVERIFY(m_editor->setSlideRegionText(slideKey(2), "text", "Two"));
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectRegion("text");
+        QVERIFY(m_editor->slideRegionTextOverridden());
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->resetSlides();
+        QCOMPARE(boxText(1), QStringLiteral("One"));
+
+        m_editor->resetSlideRegionText();
+        QVERIFY(!m_editor->slideRegionTextOverridden());
+        QCOMPARE(boxText(1), QStringLiteral("Sing along"));
+        QCOMPARE(boxText(2), QStringLiteral("Two"));
+        m_editor->undo();
+        QCOMPARE(boxText(1), QStringLiteral("One"));
+    }
+
     // GUI-thread writes never wait on another program's lock: the edit stays and saves later.
     void aBusyLibraryKeepsTheStyleAndSavesItLater()
     {
@@ -2626,6 +2696,26 @@ private:
         t.name = name;
         return m_templates->save(t).ok ? t : Template{};
     }
+    // The song shows with a template that has a fixed-text box "text" reading "Sing along" (#504).
+    void useTemplateWithBox()
+    {
+        Template t = saveTemplate("With a box");
+        TextRegion box = newRegion(t, RegionSource::FixedText);
+        box.text = QStringLiteral("Sing along");
+        t.regions << box;
+        QVERIFY(m_templates->save(t).ok);
+        m_editor->setTemplateId(idText(t.id));
+        QCOMPARE(m_editor->templateId(), idText(t.id));
+    }
+    static QVariantMap regionOf(const QVariantList &regions, const QString &id)
+    {
+        for (const QVariant &r : regions) {
+            if (r.toMap().value("id") == id)
+                return r.toMap();
+        }
+        return {};
+    }
+    QString boxText(int i) const { return previewSlide(i)["content"].value<Content>().regions.value("text").text; }
     QVariantMap previewSlide(int i) const { return m_editor->previewSlides().value(i).toMap(); }
     QString slideKey(int i) const { return previewSlide(i)["key"].toString(); }
     RegionStyle previewStyle(int i) const { return previewSlide(i)["content"].value<Content>().regions.value("main").style; }

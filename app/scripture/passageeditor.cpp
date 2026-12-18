@@ -317,7 +317,7 @@ QVariantList PassageEditor::regions() const
     if (m_reading) {
         const Template drawn = m_reading->live.drawnTemplate();
         for (const TextRegion &r : drawn.regions)
-            list.append(QVariantMap{{"id", r.id}, {"name", r.name}});
+            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"fixedText", r.source == RegionSource::FixedText}});
     }
     return list;
 }

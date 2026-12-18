@@ -112,6 +112,7 @@ public:
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
+    bool slideRegionTextOverridden() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
     bool canUndo() const { return m_history.canUndo() || hasRefusedEdit(); }
@@ -163,6 +164,11 @@ public:
     Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
     // Replaces one slide's text in place without touching its slideOverrides.
     bool setSlideText(const QString &key, const QString &text) override;
+    // Sets one slide's own text for a fixed-text region in place of the template's, without
+    // touching its lyric. Refused, with `warnings` saying why, for any other region or text over
+    // overrides::kMaxRegionTextLength. The text the box shows already changes nothing.
+    bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) override;
+    void resetSlideRegionText() override;
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving
     // slideOverrides on the first and copying shown overrides to the new second slide.
     Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);

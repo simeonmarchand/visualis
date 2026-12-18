@@ -15,6 +15,8 @@ Rectangle {
     required property SlideSession session
     property real aspect: 16 / 9
     property string activeSlideText: ""
+    // The active slide's content, for the text its added boxes show (#504).
+    property var activeSlideContent: null
     property bool objectSelected: false
 
     signal beforeMutate()
@@ -507,9 +509,14 @@ Rectangle {
                             id: objRow
                             required property var modelData
                             readonly property bool chosen: strip.objectSelected && strip.session.regionId === modelData.id
+                            // The text the region shows on the active slide: the lyric in "main", and
+                            // an added box's text; else the region's name.
                             readonly property string excerpt: {
-                                if (modelData.id === "main" && strip.activeSlideText.trim() !== "")
-                                    return strip.activeSlideText.trim().replace(/\s+/g, " ")
+                                const shown = modelData.id === "main" ? strip.activeSlideText
+                                            : modelData.fixedText ? (strip.activeSlideContent?.regions[modelData.id]?.text ?? "")
+                                            : ""
+                                if (shown.trim() !== "")
+                                    return shown.trim().replace(/\s+/g, " ")
                                 return modelData.name !== "" ? modelData.name : modelData.id
                             }
                             objectName: "slideObject_" + modelData.id
