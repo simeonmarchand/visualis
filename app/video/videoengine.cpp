@@ -271,6 +271,10 @@ int VideoEngine::loops() const
 
 void VideoEngine::onEnded()
 {
+    // A looping video only ends if it can't loop (Qt loops only a seekable source). It stays the
+    // watchdog's, which restarts it and tells the operator, as before #495.
+    if (!m_playOnce)
+        return;
     // The outputs keep the last frame, because onFrame skips the empty frame.
     m_ended = true;
     m_watchdog.stop();   // no frames now is on purpose
