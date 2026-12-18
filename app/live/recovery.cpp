@@ -47,12 +47,12 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             QString refusal;
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
             if (s.song || s.serviceItem) {
-                // Rendered again the way it was: the same expansion, with the journal's template.
+                // Rendered again the way it was: the same expansion, with the journal's templates.
                 QList<Template> journaled;
-                for (const std::optional<Template> &t : {s.tmpl, s.referenceTmpl}) {
-                    if (t)
-                        journaled << *t;
-                }
+                if (s.tmpl)
+                    journaled << *s.tmpl;
+                if (s.referenceTmpl)
+                    journaled << *s.referenceTmpl;
                 const TemplateSet templates = templateSet(journaled);
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
                                               : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
@@ -125,10 +125,12 @@ void Recovery::write()
     if (m_live->liveServiceId() != m_live->serviceId())
         s.liveService = m_live->liveServiceId();
     s.serviceItem = m_live->item().source;
-    if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
-        s.tmpl = m_live->item().tmpl;
-    if (const std::optional<Template> &t = m_live->item().referenceTmpl; t && !isBuiltInTemplate(t->id))
-        s.referenceTmpl = t;
+    // Built-ins aren't journaled: recovery's templateSet has them.
+    const LiveItem &shown = m_live->item();
+    if ((s.song || s.serviceItem) && !isBuiltInTemplate(shown.templateId()))
+        s.tmpl = shown.tmpl;
+    if ((s.song || s.serviceItem) && shown.referenceTmpl && !isBuiltInTemplate(shown.referenceTmpl->id))
+        s.referenceTmpl = shown.referenceTmpl;
     s.ccliLicense = m_live->item().ccliLicense;
     s.heldContent = m_live->heldContent();
     s.cover = m_live->cover();
