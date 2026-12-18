@@ -43,22 +43,6 @@ bool renameWithoutCopying(const QString &from, const QString &to, int *error)
     return ok;
 }
 
-// Waits until the file's data is on the disk, not just in the OS's cache. Its row is committed
-// right after it's published, so without this a power loss can leave a row whose file came
-// back empty (#113). On macOS only F_FULLFSYNC flushes the drive's own cache too.
-bool syncToDisk(QFile &file)
-{
-#ifdef Q_OS_WIN
-    return _commit(file.handle()) == 0;
-#else
-#ifdef F_FULLFSYNC
-    if (::fcntl(file.handle(), F_FULLFSYNC) == 0)
-        return true;   // otherwise the filesystem doesn't support it: fall back to fsync
-#endif
-    return ::fsync(file.handle()) == 0;
-#endif
-}
-
 // Reads `in` to the end in chunks, hashing each and handing it to `each`, which returns an
 // error to stop (empty to go on). One loop, so copying and rehashing can't disagree on a hash.
 template <typename Each>
@@ -89,6 +73,23 @@ QString extensionOf(const QString &fileName)
     return safe.match(suffix).hasMatch() ? suffix : QString();
 }
 } // namespace
+
+// Waits until the file's data is on the disk rather than only in the OS's cache. The import
+// commits the file's row right after publishing the file, so without this sync a power loss can
+// leave a row whose file came back empty (#113). On macOS, only F_FULLFSYNC also flushes the
+// drive's own cache.
+bool syncToDisk(QFile &file)
+{
+#ifdef Q_OS_WIN
+    return _commit(file.handle()) == 0;
+#else
+#ifdef F_FULLFSYNC
+    if (::fcntl(file.handle(), F_FULLFSYNC) == 0)
+        return true;   // otherwise the filesystem doesn't support it: fall back to fsync
+#endif
+    return ::fsync(file.handle()) == 0;
+#endif
+}
 
 QString kindName(MediaAsset::Kind kind)
 {

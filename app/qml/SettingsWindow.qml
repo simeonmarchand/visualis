@@ -12,7 +12,8 @@ Window {
     title: "Settings"
     width: 680
     height: 560
-    minimumWidth: 560
+    // Keeps the window at least as wide as its tabs (#350).
+    minimumWidth: Math.max(560, tabs.implicitWidth + Theme.lg * 2)
     minimumHeight: 420
     color: Theme.bgWindow
     // Its own window, not one tied to the operator window: either can be in front.
@@ -63,7 +64,7 @@ Window {
             id: tabs
             objectName: "settingsTabs"
             Layout.alignment: Qt.AlignHCenter
-            model: ["Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General"]
+            model: ["Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General", "Backup"]
             segmentFocusPolicy: Qt.NoFocus
             onActivated: index => currentIndex = index
         }
@@ -96,6 +97,9 @@ Window {
                 enabled: StackLayout.isCurrentItem
             }
             GeneralPane {
+                enabled: StackLayout.isCurrentItem
+            }
+            BackupPane {
                 enabled: StackLayout.isCurrentItem
             }
         }
