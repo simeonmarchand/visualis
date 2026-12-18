@@ -241,6 +241,32 @@ enum class TransitionKind { Cut, Fade, Dip, Push };
 QString transitionKindName(TransitionKind kind);   // "cut", "fade", "dip", "push"
 std::optional<TransitionKind> transitionKindFromName(const QString &name);
 
+// What a layer draws `progress` (0 to 1) through a change (#414): the opacity of the incoming and
+// the outgoing picture, and how far each is moved across the output, in output widths (1 is just
+// off the right edge). The background player and the audience text both draw it, so each kind
+// looks the same on both layers. A cut, and every kind at 1, is the incoming one alone, in place.
+struct TransitionMix {
+    Q_GADGET
+    Q_PROPERTY(double inOpacity MEMBER inOpacity)
+    Q_PROPERTY(double outOpacity MEMBER outOpacity)
+    Q_PROPERTY(double inOffset MEMBER inOffset)
+    Q_PROPERTY(double outOffset MEMBER outOffset)
+
+public:
+    double inOpacity = 1;
+    double outOpacity = 0;
+    double inOffset = 0;
+    double outOffset = 0;
+
+    bool operator==(const TransitionMix &) const = default;
+};
+
+// `covers`: the incoming picture hides the outgoing one, as a background fills the output, so a
+// fade leaves the outgoing one opaque beneath until the end instead of fading both. Fade
+// crossfades; Dip fades the outgoing one out over the first half and the incoming one in over the
+// second; Push moves both left by one width, both opaque.
+TransitionMix transitionMix(TransitionKind kind, double progress, bool covers);
+
 struct Transition {
     Q_GADGET
     Q_PROPERTY(QString kind READ kindName)   // transitionKindName
@@ -253,11 +279,19 @@ public:
     bool operator==(const Transition &) const = default;
 
     QString kindName() const { return transitionKindName(kind); }
+    Q_INVOKABLE visualis::TransitionMix mix(double progress, bool covers) const { return transitionMix(kind, progress, covers); }
 };
+
+// How the operator reads a transition: "Cut", or the kind and length, "Fade · 450 ms".
+QString transitionText(const Transition &transition);
 
 struct Transitions {
     Transition content;                                  // the text, slide to slide
     Transition background{TransitionKind::Cut, 600};     // the video or image behind it
+
+    // The layer named "content" or "background", as in the template JSON; null for another name.
+    Transition *layer(const QString &name);
+    const Transition *layer(const QString &name) const;
 
     bool operator==(const Transitions &) const = default;
 };

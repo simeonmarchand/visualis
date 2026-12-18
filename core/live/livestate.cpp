@@ -462,61 +462,80 @@ bool LiveState::pickBackground(const QString &assetId)
     return setBackground(QUuid::fromString(assetId), m_live.tmpl.transitions.background);
 }
 
+Transition &LiveState::rememberedTransition(Layer layer)
+{
+    return layer == Layer::Content ? m_operator.content : m_operator.background;
+}
+
+const Transition &LiveState::rememberedTransition(Layer layer) const
+{
+    return layer == Layer::Content ? m_operator.content : m_operator.background;
+}
+
+void LiveState::rememberOperatorTransition(Layer layer, const Transition &transition, bool on)
+{
+    if (rememberedTransition(layer) == transition && m_operatorOn[int(layer)] == on)
+        return;
+    rememberedTransition(layer) = transition;
+    m_operatorOn[int(layer)] = on;
+    emit operatorTransitionsChanged();
+}
+
 void LiveState::setOperatorTransition(Layer layer, const std::optional<Transition> &transition)
 {
-    std::optional<Transition> &t = layer == Layer::Content ? m_operatorContent : m_operatorBackground;
-    if (t == transition)
-        return;
-    t = transition;
-    emit operatorTransitionsChanged();
+    rememberOperatorTransition(layer, transition.value_or(rememberedTransition(layer)), transition.has_value());
 }
 
 std::optional<Transition> LiveState::operatorTransition(Layer layer) const
 {
-    return layer == Layer::Content ? m_operatorContent : m_operatorBackground;
+    if (!m_operatorOn[int(layer)])
+        return std::nullopt;
+    return rememberedTransition(layer);
 }
 
-bool LiveState::setOperatorTransition(const QString &layer, const QString &kind, int ms)
+bool LiveState::setOperatorTransition(const QString &layer, const QVariantMap &change)
 {
-    const std::optional<Layer> l = layer == QLatin1String("content")      ? std::optional(Layer::Content)
-                                   : layer == QLatin1String("background") ? std::optional(Layer::Background)
-                                                                          : std::nullopt;
-    if (!l)
+    const Transition *remembered = m_operator.layer(layer);
+    if (!remembered)
         return false;
-    if (kind.isEmpty()) {
-        setOperatorTransition(*l, std::nullopt);
-        return true;
-    }
-    const std::optional<TransitionKind> k = transitionKindFromName(kind);
-    if (!k)
+    const Layer l = remembered == &m_operator.content ? Layer::Content : Layer::Background;
+    QJsonObject json = QJsonObject::fromVariantMap(change);
+    const bool letGo = json.value("kind") == QJsonValue(QString());   // "" isn't a kind
+    if (letGo)
+        json.remove("kind");
+    QStringList warnings;
+    const Transition next = applyTransition(*remembered, json, layer, &warnings);
+    if (!warnings.isEmpty())
         return false;
-    setOperatorTransition(*l, Transition{*k, std::clamp(ms, 0, templatelimits::kMaxTransitionMs)});
+    rememberOperatorTransition(l, next, !letGo && (json.contains("kind") || m_operatorOn[int(l)]));
     return true;
 }
 
 QVariantMap LiveState::operatorTransitionsMap() const
 {
     QVariantMap map;
-    const auto add = [&map](const QString &key, const std::optional<Transition> &t) {
-        if (t)
-            map.insert(key, QVariantMap{{"kind", t->kindName()}, {"ms", t->ms}});
-    };
-    add(QStringLiteral("content"), m_operatorContent);
-    add(QStringLiteral("background"), m_operatorBackground);
+    for (const Layer l : {Layer::Content, Layer::Background}) {
+        const Transition &t = rememberedTransition(l);
+        const bool on = m_operatorOn[int(l)];
+        map.insert(l == Layer::Content ? QStringLiteral("content") : QStringLiteral("background"),
+                   QVariantMap{{"kind", on ? t.kindName() : QString()}, {"ms", t.ms}, {"text", on ? transitionText(t) : QString()}});
+    }
     return map;
 }
 
 Content LiveState::content() const
 {
     Content c = m_content;
-    c.transition = m_operatorContent.value_or(c.transition);
+    if (const std::optional<Transition> t = operatorTransition(Layer::Content))
+        c.transition = *t;
     return c;
 }
 
 BackgroundLayer LiveState::background() const
 {
     BackgroundLayer b = m_background;
-    b.transition = m_operatorBackground.value_or(b.transition);
+    if (const std::optional<Transition> t = operatorTransition(Layer::Background))
+        b.transition = *t;
     return b;
 }
 

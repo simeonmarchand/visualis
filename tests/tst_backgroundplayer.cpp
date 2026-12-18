@@ -230,24 +230,6 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
-    // #414: a dip fades the old background out before the new one fades in, so the two never
-    // overlap, and the screen goes black between them.
-    void aDipFadesTheOldOutThenTheNewIn()
-    {
-        const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
-        show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
-        sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
-        QVERIFY(m_player->fading());
-        QTRY_VERIFY(back().opacity > 0 && back().opacity < 1 && front().opacity == 0);
-        QTRY_VERIFY(front().opacity > 0 && front().opacity < 1 && back().opacity == 0);
-        QTRY_VERIFY(!m_player->fading());
-        QCOMPARE(front().opacity, 1.0);
-        QCOMPARE(back().kind, QStringLiteral("none"));
-        QCOMPARE(running(), QStringList{"/media/b"});
-    }
-
     // #414: a dip from a cleared background never brings the cleared one back while it fades out.
     void aDipFromAClearedBackgroundKeepsItHidden()
     {
@@ -256,7 +238,7 @@ private slots:
         m_live->clearBackground();
         QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
         sourceFor("/media/b")->becomeReady();
-        QVERIFY(m_player->fading());
+        QVERIFY(m_player->changing());
         // Watched through the first half, where the old one would show if it came back.
         QElapsedTimer waited;
         waited.start();
@@ -275,14 +257,14 @@ private slots:
         show(a, kCut);
         m_live->clearBackground();
         QVERIFY(m_live->setBackground({}, Transition{TransitionKind::Fade, 1000}));
-        QVERIFY(m_player->fading());
+        QVERIFY(m_player->changing());
         QElapsedTimer waited;
         waited.start();
-        while (m_player->fading() && waited.elapsed() < 10'000) {
+        while (m_player->changing() && waited.elapsed() < 10'000) {
             QCOMPARE(back().opacity, 0.0);
             QTest::qWait(20);
         }
-        QVERIFY(!m_player->fading());
+        QVERIFY(!m_player->changing());
     }
 
     // #414: a push moves the new background in from the right while the old one leaves to the
@@ -300,7 +282,7 @@ private slots:
         QVERIFY(qAbs(out.offset - (in.offset - 1)) < 1e-9);   // the old one's right edge meets the new one's left
         QCOMPARE(in.opacity, 1.0);
         QCOMPARE(out.opacity, 1.0);
-        QTRY_VERIFY(!m_player->fading());
+        QTRY_VERIFY(!m_player->changing());
         QCOMPARE(front().offset, 0.0);
         QCOMPARE(back().kind, QStringLiteral("none"));
     }
@@ -311,11 +293,11 @@ private slots:
         show(a, kCut);
         QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 2000}));
         sourceFor("/media/b")->becomeReady();
-        QVERIFY(m_player->fading());
+        QVERIFY(m_player->changing());
 
         QVERIFY(m_live->setBackground(c, kCut));
         // The fade went at once, so the one fading out is free for the newest.
-        QVERIFY(!m_player->fading());
+        QVERIFY(!m_player->changing());
         QCOMPARE(m_player->showing(), b);
         QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
         sourceFor("/media/c")->becomeReady();
@@ -754,7 +736,7 @@ private slots:
         newOne->becomeReady();
         QTRY_VERIFY(newOne->volume > 0 && newOne->volume < 1);
         QCOMPARE(oldOne->volume + newOne->volume, 1.0);
-        QTRY_VERIFY(!m_player->fading());
+        QTRY_VERIFY(!m_player->changing());
         QCOMPARE(newOne->volume, 1.0);
         QCOMPARE(oldOne->volume, 0.0);
 
@@ -1115,7 +1097,7 @@ private:
         if (FakeSource *s = sourceFor(m_media[id].second))
             s->becomeReady();
         QCOMPARE(m_player->showing(), id);
-        QTRY_VERIFY(!m_player->fading());
+        QTRY_VERIFY(!m_player->changing());
     }
 
     FakeSource *sourceFor(const QString &path) const

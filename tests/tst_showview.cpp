@@ -244,7 +244,7 @@ private slots:
         QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 300})));
         QMetaObject::invokeMethod(findItem(popup, "transitionMs"), "valueEdited", Q_ARG(double, 800));
         QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 800})));
-        QCOMPARE(text->property("text").toString(), QStringLiteral("Text: Dip 800 ms"));
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Text: Dip · 800 ms"));
         choose(findItem(popup, "transitionKind"), "");
         QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), std::nullopt);
         QCOMPARE(m_live->operatorTransition(LiveState::Layer::Background), std::nullopt);
@@ -255,7 +255,7 @@ private slots:
         QTRY_VERIFY(backgroundPopup->isVisible());
         choose(findItem(backgroundPopup, "transitionKind"), "push");
         QCOMPARE(m_live->operatorTransition(LiveState::Layer::Background), (std::optional(Transition{TransitionKind::Push, 600})));
-        QCOMPARE(background->property("text").toString(), QStringLiteral("Background: Push 600 ms"));
+        QCOMPARE(background->property("text").toString(), QStringLiteral("Background: Push · 600 ms"));
     }
 
     // #414: Esc closes an open transition popover and nothing else: it mustn't clear the screen.

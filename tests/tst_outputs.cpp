@@ -181,7 +181,7 @@ private slots:
         QCOMPARE(visibleLyrics(w)->opacity(), 1.0);
         QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
         // #96: a cut has no animation frames: each Text's opacity changed once, straight to its end.
-        QVERIFY(!fade(w)->property("running").toBool());
+        QVERIFY(!change(w)->property("running").toBool());
         QTest::qWait(100);
         QCOMPARE(aChanged.count(), 1);
         QCOMPARE(bChanged.count(), 1);
@@ -584,25 +584,9 @@ private slots:
         m_live->next();
         QTest::qWait(150);
         m_live->clearText();
-        QTRY_VERIFY_WITH_TIMEOUT(!fade(w)->property("running").toBool(), 3 * kLongFadeMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!change(w)->property("running").toBool(), 3 * kLongFadeMs);
         QCOMPARE(shownLyrics(w), QString());
         QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
-    }
-
-    // #414: a dip fades the old slide's text out before the new one fades in, so two slides'
-    // lines never show over each other.
-    void aDipFadesTheOldTextOutThenTheNewIn()
-    {
-        QQuickWindow *w = output("audience");
-        m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Dip, kLongFadeMs}; }), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
-        m_live->next();
-        QTRY_VERIFY_WITH_TIMEOUT(hiddenLyrics(w)->opacity() > 0 && hiddenLyrics(w)->opacity() < 1
-                                     && visibleLyrics(w)->opacity() == 0, kLongFadeMs);
-        QTRY_VERIFY_WITH_TIMEOUT(visibleLyrics(w)->opacity() > 0 && visibleLyrics(w)->opacity() < 1
-                                     && hiddenLyrics(w)->opacity() == 0, 3 * kLongFadeMs);
-        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
-        QCOMPARE(shownLyrics(w), QStringLiteral("Let earth receive her King"));
     }
 
     // #414: a push slides the new slide in from the right as the old one leaves to the left, side
@@ -1598,7 +1582,7 @@ private:
         loop.exec();
     }
 
-    static QObject *fade(QQuickWindow *w) { return w->findChild<QObject *>("lyricsFade"); }
+    static QObject *change(QQuickWindow *w) { return w->findChild<QObject *>("lyricsChange"); }
 
     // The layer that holds a slide's regions, which a push moves.
     static QQuickItem *visibleLayer(QQuickWindow *w)

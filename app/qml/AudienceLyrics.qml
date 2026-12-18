@@ -13,7 +13,7 @@ import Visualis.Ui
 // frames. Clearing the text uses the live slide's transition (#96).
 Item {
     id: root
-    clip: push.running   // a pushed layer stays inside a preview of the live output
+    clip: true   // a pushed layer stays inside a preview of the live output
 
     // What to draw: the live slide's content by default; a preview passes its own.
     property slideContent content: LiveState.content
@@ -33,6 +33,12 @@ Item {
     property bool revealPending: false
 
     readonly property bool cleared: root.showsLive && LiveState.textCleared
+
+    // The change to the slide showing now (#414): its transition, how far through it is, and the
+    // opacity the slide going out had when it began.
+    property layerTransition changeTransition
+    property real progress: 1
+    property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` holds now.
     function mainRegion(): contentRegion {
@@ -87,13 +93,8 @@ Item {
             return
         }
         const incoming = root.showingA ? layerB : layerA
-        fade.stop()
-        dip.stop()
-        // A slide cut short mid-push lands in place, so the next change starts from there.
-        push.stop()
-        shown.shift = 0
-        incoming.shift = 0
-        // A Next mid-fade lands on the slide still fading out: it goes at once, so its text
+        change.stop()
+        // A Next mid-change lands on the slide still going out: it goes at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
         incoming.show(text, region, others, key, image)
@@ -111,27 +112,29 @@ Item {
         const shown = root.showingA ? layerA : layerB
         root.showingA = !root.showingA
         const transition = root.content.transition
-        const animates = root.showsLive && transition.ms > 0
-        if (animates && transition.kind === "fade") {
-            fadeIn.target = incoming
-            fadeOut.target = shown
-            fade.duration = transition.ms
-            fade.start()
-        } else if (animates && transition.kind === "dip") {
-            dipIn.target = incoming
-            dipOut.target = shown
-            dip.duration = transition.ms
-            dip.start()
-        } else if (animates && transition.kind === "push") {
-            incoming.lyricOpacity = 1
-            pushIn.target = incoming
-            pushOut.target = shown
-            push.duration = transition.ms
-            push.start()
+        root.changeTransition = transition
+        // The slide going out goes from how it is now, such as partway through the last change.
+        root.outFrom = shown.lyricOpacity
+        if (root.showsLive && transition.kind !== "cut" && transition.ms > 0) {
+            root.drawChange(0)
+            change.duration = transition.ms
+            change.start()
         } else {
-            incoming.lyricOpacity = 1
-            shown.lyricOpacity = 0
+            root.drawChange(1)
         }
+    }
+
+    // Draws both layers `progress` (0 to 1) through the change to the one showing, as transitionMix
+    // says, so each kind looks as it does on the background (#414). A slide cut short mid-push
+    // lands in place as the next change starts.
+    function drawChange(progress: real) {
+        const mix = root.changeTransition.mix(progress, false)
+        const incoming = root.showingA ? layerA : layerB
+        const outgoing = root.showingA ? layerB : layerA
+        incoming.lyricOpacity = mix.inOpacity
+        incoming.shift = mix.inOffset
+        outgoing.lyricOpacity = root.outFrom * mix.outOpacity
+        outgoing.shift = mix.outOffset
     }
 
     onContentChanged: sync()
@@ -143,36 +146,15 @@ Item {
                     incomingImage())
     }
 
-    ParallelAnimation {
-        id: fade
-        objectName: "lyricsFade"
-        property int duration
-        NumberAnimation { id: fadeIn; property: "lyricOpacity"; to: 1; duration: fade.duration }
-        NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
+    NumberAnimation {
+        id: change
+        objectName: "lyricsChange"
+        target: root
+        property: "progress"
+        from: 0
+        to: 1
     }
-
-    SequentialAnimation {
-        id: dip
-        property int duration
-        NumberAnimation { id: dipOut; property: "lyricOpacity"; to: 0; duration: dip.duration / 2 }
-        NumberAnimation { id: dipIn; property: "lyricOpacity"; to: 1; duration: dip.duration / 2 }
-    }
-
-    SequentialAnimation {
-        id: push
-        property int duration
-        ParallelAnimation {
-            NumberAnimation { id: pushIn; property: "shift"; from: 1; to: 0; duration: push.duration }
-            NumberAnimation { id: pushOut; property: "shift"; from: 0; to: -1; duration: push.duration }
-        }
-        // Gone off the left edge: hidden, and back in place for its next slide.
-        ScriptAction {
-            script: {
-                pushOut.target.lyricOpacity = 0
-                pushOut.target.shift = 0
-            }
-        }
-    }
+    onProgressChanged: drawChange(progress)
 
     // Draws one region's text in the region's frame and style, over its box, with the text's shadow.
     component RegionText: Item {

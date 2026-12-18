@@ -98,16 +98,13 @@ Rectangle {
         id: button
         required property string liveLayer   // as LiveState.setOperatorTransition names it
         required property string label
-        required property int defaultMs
+        // {kind, ms, text}; kind "" while it follows the templates.
         readonly property var chosen: LiveState.operatorTransitions[liveLayer]
-        property int lastMs: defaultMs   // the length offered while it follows the templates
         objectName: liveLayer + "OperatorTransition"
         compact: true
         focusPolicy: Qt.NoFocus   // the arrow keys keep stepping through slides after a click
-        variant: chosen ? "primary" : "secondary"
-        text: label + ": " + (chosen ? chosen.kind.charAt(0).toUpperCase() + chosen.kind.slice(1)
-                                       + (chosen.kind === "cut" ? "" : " " + chosen.ms + " ms")
-                                     : "Template")
+        variant: chosen.kind !== "" ? "primary" : "secondary"
+        text: label + ": " + (chosen.kind !== "" ? chosen.text : "Template")
         onClicked: popup.opened ? popup.close() : popup.open()
 
         VTooltip {
@@ -136,13 +133,8 @@ Rectangle {
                 labelWidth: -1   // as wide as its text
                 followText: "Template"
                 maxMs: LiveState.maxTransitionMs
-                transition: button.chosen ?? {kind: "", ms: button.lastMs}
-                onEdited: change => {
-                    const now = transition
-                    const ms = change.ms ?? now.ms
-                    button.lastMs = ms
-                    LiveState.setOperatorTransition(button.liveLayer, change.kind ?? now.kind, ms)
-                }
+                transition: button.chosen
+                onEdited: change => LiveState.setOperatorTransition(button.liveLayer, change)
             }
         }
     }
@@ -179,8 +171,8 @@ Rectangle {
             y: Math.round((serviceBar.lineHeight - height) / 2)
             spacing: Theme.sm
 
-            OperatorTransitionButton { liveLayer: "content"; label: "Text"; defaultMs: 300 }
-            OperatorTransitionButton { liveLayer: "background"; label: "Background"; defaultMs: 600 }
+            OperatorTransitionButton { liveLayer: "content"; label: "Text" }
+            OperatorTransitionButton { liveLayer: "background"; label: "Background" }
         }
 
         RowLayout {

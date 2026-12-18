@@ -1325,32 +1325,42 @@ private slots:
         QCOMPARE(live.operatorTransition(LiveState::Layer::Background), std::optional(dip));
     }
 
-    // #414: QML sets them by name, as the template JSON names layers and kinds. An empty kind lets
-    // the layer's go; anything it doesn't know changes nothing.
-    void qmlSetsOperatorTransitionsByName()
+    // #414: QML changes them by name, as the template editor changes a template's: {kind}, {ms}
+    // or both. Kind "" lets the layer's go, and its kind and length are remembered for the next
+    // time, starting from a template's defaults. A change it can't take changes nothing.
+    void qmlChangesOperatorTransitionsByName()
     {
         LiveState live;
         QSignalSpy operatorChanged(&live, &LiveState::operatorTransitionsChanged);
-        QVERIFY(live.setOperatorTransition(QStringLiteral("content"), QStringLiteral("dip"), 500));
-        QVERIFY(live.setOperatorTransition(QStringLiteral("background"), QStringLiteral("push"), 60'000));
-        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 500})));
-        QCOMPARE(live.operatorTransition(LiveState::Layer::Background),
-                 (std::optional(Transition{TransitionKind::Push, templatelimits::kMaxTransitionMs})));
-        const QVariantMap expected{{"content", QVariantMap{{"kind", "dip"}, {"ms", 500}}},
-                                   {"background", QVariantMap{{"kind", "push"}, {"ms", templatelimits::kMaxTransitionMs}}}};
-        QCOMPARE(live.property("operatorTransitions").toMap(), expected);
-        QCOMPARE(operatorChanged.count(), 2);
+        const auto set = [&live](const QString &layer, const QVariantMap &change) {
+            return live.setOperatorTransition(layer, change);
+        };
+        const auto shown = [&live](const QString &layer) { return live.property("operatorTransitions").toMap()[layer].toMap(); };
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", ""}, {"ms", Transitions{}.content.ms}, {"text", ""}}));
+        QCOMPARE(shown("background"), (QVariantMap{{"kind", ""}, {"ms", Transitions{}.background.ms}, {"text", ""}}));
 
-        QVERIFY(!live.setOperatorTransition(QStringLiteral("content"), QStringLiteral("wipe"), 300));
-        QVERIFY(!live.setOperatorTransition(QStringLiteral("props"), QStringLiteral("cut"), 300));
-        QVERIFY(live.setOperatorTransition(QStringLiteral("content"), QStringLiteral("dip"), 500));   // no change
-        QCOMPARE(operatorChanged.count(), 2);
+        QVERIFY(set("content", {{"kind", "dip"}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, Transitions{}.content.ms})));
+        QVERIFY(set("content", {{"ms", 800}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 800})));
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", "dip"}, {"ms", 800}, {"text", "Dip · 800 ms"}}));
 
-        QVERIFY(live.setOperatorTransition(QStringLiteral("content"), QString(), 0));
-        QVERIFY(live.setOperatorTransition(QStringLiteral("background"), QStringLiteral("cut"), -5));
-        QCOMPARE(live.property("operatorTransitions").toMap(),
-                 (QVariantMap{{"background", QVariantMap{{"kind", "cut"}, {"ms", 0}}}}));
-        QCOMPARE(operatorChanged.count(), 4);
+        QVERIFY(set("content", {{"kind", ""}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", ""}, {"ms", 800}, {"text", ""}}));
+        QVERIFY(set("content", {{"kind", "fade"}}));   // back on, with the length it had
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Fade, 800})));
+
+        QVERIFY(set("background", {{"kind", "push"}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Background), (std::optional(Transition{TransitionKind::Push, Transitions{}.background.ms})));
+        const int changes = operatorChanged.count();
+
+        QVERIFY(!set("content", {{"kind", "wipe"}}));
+        QVERIFY(!set("content", {{"ms", templatelimits::kMaxTransitionMs + 1}}));
+        QVERIFY(!set("props", {{"kind", "cut"}}));
+        QVERIFY(set("content", {{"kind", "fade"}}));   // no change
+        QCOMPARE(operatorChanged.count(), changes);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Fade, 800})));
     }
 
     // #361: fade_background clears or shows the layer with a fade, whatever its transition. Clear

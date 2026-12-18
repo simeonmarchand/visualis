@@ -85,7 +85,8 @@ class LiveState : public QObject
     Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
     // The operator's transitions (#414), keyed "content" and "background" as in a template's
-    // transitions, each {kind, ms}. A layer that follows its slides has no key.
+    // transitions, each {kind, ms, text}: kind and text are "" while the layer follows its slides,
+    // and ms is the length it will have when it's set.
     Q_PROPERTY(QVariantMap operatorTransitions READ operatorTransitionsMap NOTIFY operatorTransitionsChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
 
@@ -217,10 +218,12 @@ public:
     // fades. Not saved: the app starts with none, and taking another service keeps them.
     void setOperatorTransition(Layer layer, const std::optional<Transition> &transition);
     std::optional<Transition> operatorTransition(Layer layer) const;
-    // For QML: `layer` is "content" or "background", `kind` a transitionKindName or empty to let
-    // it go. `ms` is clamped to the template limits. False, with nothing changed, for a name it
-    // doesn't know.
-    Q_INVOKABLE bool setOperatorTransition(const QString &layer, const QString &kind, int ms);
+    // For QML: changes `layer` ("content" or "background") by `change`, keyed as a template's
+    // transitions are, as TemplateEditor::setTransition takes it: {kind} or {ms} alone changes
+    // only that. Kind "" lets it go. The kind and length are remembered while it's unset, starting
+    // from a template's defaults (Transitions). False, with nothing changed, for a layer, kind or
+    // length it can't take.
+    Q_INVOKABLE bool setOperatorTransition(const QString &layer, const QVariantMap &change);
     QVariantMap operatorTransitionsMap() const;
     static int maxTransitionMs();
 
@@ -386,6 +389,10 @@ private:
     const LiveSlide *currentLiveSlide() const;
     // setBackground() without changed().
     bool takeBackground(const QUuid &asset, const Transition &transition);
+    // The operator's transition for `layer`, kept while it's unset (#414).
+    Transition &rememberedTransition(Layer layer);
+    const Transition &rememberedTransition(Layer layer) const;
+    void rememberOperatorTransition(Layer layer, const Transition &transition, bool on);
     // Applies `layer` if its asset passes the check; otherwise leaves the layer and sets the
     // alert. Doesn't emit changed().
     bool applyBackground(const BackgroundLayer &layer);
@@ -399,8 +406,8 @@ private:
     bool m_textCleared = false;
     Content m_content;   // the text layer shown, which a media slide leaves up
     BackgroundLayer m_background;
-    std::optional<Transition> m_operatorContent;
-    std::optional<Transition> m_operatorBackground;
+    Transitions m_operator;              // each layer's operator transition, remembered while unset
+    bool m_operatorOn[2] = {false, false};   // by Layer
     QUuid m_serviceDefault;
     QUuid m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;

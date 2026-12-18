@@ -529,6 +529,41 @@ std::optional<TransitionKind> transitionKindFromName(const QString &name)
     return TransitionKind(i);
 }
 
+TransitionMix transitionMix(TransitionKind kind, double progress, bool covers)
+{
+    const double t = std::clamp(progress, 0.0, 1.0);
+    if (t >= 1)
+        return {};
+    switch (kind) {
+    case TransitionKind::Cut:
+        return {};
+    case TransitionKind::Fade:
+        return {t, covers ? 1 : 1 - t, 0, 0};
+    case TransitionKind::Dip:
+        return {std::max(0.0, 2 * t - 1), std::max(0.0, 1 - 2 * t), 0, 0};
+    case TransitionKind::Push:
+        return {1, 1, 1 - t, -t};
+    }
+    return {};
+}
+
+QString transitionText(const Transition &transition)
+{
+    QString kind = transition.kindName();
+    kind[0] = kind[0].toUpper();
+    return transition.kind == TransitionKind::Cut ? kind : QStringLiteral("%1 · %2 ms").arg(kind).arg(transition.ms);
+}
+
+Transition *Transitions::layer(const QString &name)
+{
+    return const_cast<Transition *>(std::as_const(*this).layer(name));
+}
+
+const Transition *Transitions::layer(const QString &name) const
+{
+    return name == QLatin1String("content") ? &content : name == QLatin1String("background") ? &background : nullptr;
+}
+
 std::optional<TemplateKind> templateKindFromName(const QString &name)
 {
     const qsizetype i = kKindNames.indexOf(name);
