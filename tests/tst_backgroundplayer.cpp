@@ -57,6 +57,7 @@ public:
         emit positionChanged();
     }
     void setPlayOnce(bool once) override { playOnce = once; }
+    void setVolume(double v) override { volume = v; }
     void addTarget(QVideoSink *sink) override { targets << sink; }
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
@@ -69,6 +70,7 @@ public:
     int loads = 0;
     bool isPaused = false;
     bool playOnce = false;
+    double volume = 0;
     qint64 at = 0;
     qint64 length = 30'000;
     QList<QVideoSink *> targets;
@@ -532,6 +534,157 @@ private slots:
         QVERIFY(sourceFor("/media/once")->playOnce);
     }
 
+    // #506: a looping motion background is silent, and a video that plays once, such as an
+    // announcement, plays its sound.
+    void aLoopingVideoIsSilentAndAPlayOnceVideoIsHeard()
+    {
+        const QUuid looping = add(true, "/media/loop"), once = add(true, "/media/once");
+        m_playOnce << once;
+        show(looping, kCut);
+        QVERIFY(m_player->muted());
+        QCOMPARE(sourceFor("/media/loop")->volume, 0.0);
+
+        show(once, kCut);
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/once")->volume, 1.0);
+    }
+
+    // #506: the operator's mute lasts while that video stays on screen. The next video starts muted
+    // or not by its own end action.
+    void theOperatorMutesOrUnmutesTheVideoOnScreen()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
+        m_player->setMuted(false);
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        QCOMPARE(changed.count(), 1);
+        m_live->clearBackground();
+        m_live->showBackground();
+        QVERIFY(!m_player->muted());   // still the same video
+
+        show(b, kCut);
+        QVERIFY(m_player->muted());
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+        show(a, kCut);
+        QVERIFY(m_player->muted());   // back on screen anew
+    }
+
+    // #506: until the operator mutes or unmutes it, a video's sound follows its end action, which can
+    // change while it plays (#495).
+    void theSoundFollowsTheEndActionUntilTheOperatorChooses()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        QCOMPARE(changed.count(), 1);
+
+        m_player->setMuted(true);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        QVERIFY(m_player->muted());   // the operator's choice stands
+        QCOMPARE(sourceFor("/media/a")->volume, 0.0);
+    }
+
+    // #506: the volume slider sets how loud a heard video plays. The slider is perceptual, as Qt's
+    // logarithmic volume scale: half way is about 15% of full amplitude.
+    void theVolumeSetsHowLoudAHeardVideoPlays()
+    {
+        const QUuid once = add(true, "/media/once");
+        m_playOnce << once;
+        show(once, kCut);
+        QCOMPARE(m_player->volume(), 1.0);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::audioChanged);
+        m_player->setVolume(0.5);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY2(qAbs(sourceFor("/media/once")->volume - 0.1505) < 0.001,
+                 qPrintable(QString::number(sourceFor("/media/once")->volume)));
+        m_player->setVolume(0);
+        QCOMPARE(sourceFor("/media/once")->volume, 0.0);
+        m_player->setVolume(2);
+        QCOMPARE(m_player->volume(), 1.0);
+        QCOMPARE(sourceFor("/media/once")->volume, 1.0);
+    }
+
+    // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
+    // sound fades out as the new one's fades in. With a cut, the sound switches at once.
+    void theSoundChangesWithTheBackgroundsTransition()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << b << c;
+        show(a, kCut);
+        FakeSource *oldOne = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        FakeSource *newOne = sourceFor("/media/b");
+        QCOMPARE(newOne->volume, 0.0);   // loading
+        QCOMPARE(oldOne->volume, 1.0);
+
+        newOne->becomeReady();
+        QTRY_VERIFY(newOne->volume > 0 && newOne->volume < 1);
+        QCOMPARE(oldOne->volume + newOne->volume, 1.0);
+        QTRY_VERIFY(!m_player->fading());
+        QCOMPARE(newOne->volume, 1.0);
+        QCOMPARE(oldOne->volume, 0.0);
+
+        QVERIFY(m_live->setBackground(c, kCut));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
+        QCOMPARE(newOne->volume, 0.0);
+    }
+
+    // #506: clearing the background fades its sound out with the picture, and a cut clear silences
+    // it at once. fade_background and Clear All clear it too. Showing it again brings the sound back.
+    void clearingTheBackgroundTakesItsSoundWithIt()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, Transition{TransitionKind::Fade, 300});
+        FakeSource *video = sourceFor("/media/a");
+        m_live->clearBackground();
+        QTRY_VERIFY(video->volume > 0 && video->volume < 1);
+        QTRY_COMPARE(video->volume, 0.0);
+        m_live->showBackground();
+        QTRY_COMPARE(video->volume, 1.0);
+        m_live->clearAll();
+        QTRY_COMPARE(video->volume, 0.0);
+
+        show(b, kCut);
+        video = sourceFor("/media/b");
+        QCOMPARE(video->volume, 1.0);
+        m_live->clearBackground();
+        QCOMPARE(video->volume, 0.0);   // a cut clears at once
+        QVERIFY(m_live->fadeBackground());
+        QTRY_VERIFY(video->volume > 0 && video->volume < 1);
+        QTRY_COMPARE(video->volume, 1.0);
+        QVERIFY(m_live->fadeBackground());
+        QTRY_COMPARE(video->volume, 0.0);
+    }
+
+    // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
+    // click off. It comes back when the cover goes.
+    void blackAndTheLogoSilenceTheSound()
+    {
+        const QUuid a = add(true, "/media/a"), logo = add(false, "/media/logo");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *video = sourceFor("/media/a");
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(video->volume > 0);   // fading, not cut
+        QTRY_COMPARE(video->volume, 0.0);
+        QVERIFY(m_live->goToBlack());
+        QTRY_COMPARE(video->volume, 1.0);
+
+        m_live->setLogo(logo);
+        QVERIFY(m_live->goToLogo());
+        QTRY_COMPARE(video->volume, 0.0);
+        QVERIFY(m_live->goToLogo());
+        QTRY_COMPARE(video->volume, 1.0);
+    }
+
     // #495: a video that plays once to its end pauses the layer, so Play starts it over.
     void theEndOfAVideoPausesTheLayer()
     {
@@ -674,6 +827,23 @@ private slots:
         auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
         QVERIFY(next);
         QCOMPARE(next->fillMode(), QStringLiteral("fit"));
+    }
+
+    void theVolumeIsSavedAndTheNextStartReadsIt()
+    {
+        const auto restore = qScopeGuard([] { QSettings().remove("background/volume"); });
+        {
+            QQmlEngine engine;
+            auto *player = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+            QVERIFY(player);
+            QCOMPARE(player->volume(), 1.0);
+            player->setVolume(0.25);
+            QCOMPARE(QSettings().value("background/volume").toDouble(), 0.25);
+        }
+        QQmlEngine engine;
+        auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(next);
+        QCOMPARE(next->volume(), 0.25);
     }
 
     // The still adapter's decoding (#98): at output size, never full resolution, turned as

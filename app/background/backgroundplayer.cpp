@@ -3,6 +3,7 @@
 #include "background/backgroundsource.h"
 #include "library/medialibrary.h"
 
+#include <QAudio>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
 #include <QSettings>
@@ -17,6 +18,10 @@ struct BackgroundPlayer::Slot {
     double opacity = 0;
     Transition transition;          // the one it arrived with, for LiveState if the next fails
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
+    bool playsOnce = false;
+    std::optional<bool> mutedByOperator;   // unset: muted when it loops (#506)
+
+    bool muted() const { return mutedByOperator.value_or(!playsOnce); }
 
     BackgroundSource *source() const
     {
@@ -27,6 +32,7 @@ struct BackgroundPlayer::Slot {
 namespace {
 
 const QString kFillModeKey = QStringLiteral("background/fillMode");
+const QString kVolumeKey = QStringLiteral("background/volume");
 // The minimum fade_background duration, used when the layer's transition is 0 ms.
 constexpr int kMinFadeMs = 300;
 
@@ -94,12 +100,19 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         in.opacity = t;
         if (in.asset.isNull())   // fading to nothing: the old one fades out over black instead
             back().opacity = 1 - t;
+        applyAudio();
         emit slotsChanged();
     });
     connect(&m_fade, &QVariantAnimation::finished, this, &BackgroundPlayer::endFade);
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_opacity = value.toDouble();
+        applyAudio();
         emit opacityChanged();
+    });
+    m_coverFade.setDuration(kMinFadeMs);
+    connect(&m_coverFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        m_coverLevel = value.toDouble();
+        applyAudio();
     });
 
     // A video that never plays (or a still that never decodes) would leave the layer saying
@@ -117,6 +130,8 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     // Whatever is live already shows, without a fade in: as an output window that opens.
     m_cleared = m_live->background().cleared;
     m_opacity = m_cleared ? 0 : 1;
+    m_covered = m_live->cover() != LiveState::Cover::None;
+    m_coverLevel = m_covered ? 0 : 1;
     layerChanged();
 }
 
@@ -133,6 +148,11 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
     player->setFillMode(QSettings().value(kFillModeKey, player->fillMode()).toString());
     connect(player, &BackgroundPlayer::fillModeChanged, player,
             [player] { QSettings().setValue(kFillModeKey, player->fillMode()); });
+    player->setVolume(QSettings().value(kVolumeKey, player->volume()).toDouble());
+    connect(player, &BackgroundPlayer::audioChanged, player, [player] {
+        if (QSettings().value(kVolumeKey).toDouble() != player->volume())
+            QSettings().setValue(kVolumeKey, player->volume());
+    });
     qml->addImageProvider(QStringLiteral("background"), new BackgroundImages(player));
     if (auto *media = qml->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary")) {
         media->setInUse([player = QPointer(player)](const QUuid &asset) {
@@ -198,6 +218,13 @@ void BackgroundPlayer::layerChanged()
             emit opacityChanged();
         }
     }
+    if (const bool covered = m_live->cover() != LiveState::Cover::None; covered != m_covered) {
+        m_covered = covered;
+        m_coverFade.stop();
+        m_coverFade.setStartValue(m_coverLevel);
+        m_coverFade.setEndValue(covered ? 0.0 : 1.0);
+        m_coverFade.start();
+    }
     // Every slide change lands here; only a different asset does anything.
     if (changing) {
         m_wanted = layer.asset;
@@ -206,6 +233,7 @@ void BackgroundPlayer::layerChanged()
     if (!m_pending)
         m_frontCleared = m_cleared;
     applyPaused();
+    applyAudio();
     if (layer.paused != m_paused) {
         m_paused = layer.paused;
         emit transportChanged();
@@ -239,7 +267,9 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     next.asset = asset;
     next.kind = check.kind;
-    next.video->setPlayOnce(check.atEnd != MediaAsset::AtEnd::Loop);
+    next.playsOnce = check.atEnd != MediaAsset::AtEnd::Loop;
+    next.mutedByOperator.reset();
+    next.video->setPlayOnce(next.playsOnce);
     m_pending = Pending{asset, transition};
     next.source()->load(check.path);
     m_loadTimer.start();
@@ -309,9 +339,11 @@ void BackgroundPlayer::swapIn()
         retire(old);
     }
     applyPaused();
+    applyAudio();
     emit slotsChanged();
     emit statusChanged();
     emit transportChanged();
+    emit audioChanged();
     emit positionChanged();
 }
 
@@ -327,6 +359,7 @@ void BackgroundPlayer::endFade()
 {
     m_slots[m_front]->opacity = 1;
     retire(1 - m_front);
+    applyAudio();
     emit slotsChanged();
 }
 
@@ -420,9 +453,55 @@ QString BackgroundPlayer::showingId() const
 
 void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
 {
+    const bool wasMuted = muted();
     for (const auto &s : m_slots) {
-        if (!asset.isNull() && s->asset == asset)
-            s->video->setPlayOnce(atEnd != MediaAsset::AtEnd::Loop);
+        if (!asset.isNull() && s->asset == asset) {
+            s->playsOnce = atEnd != MediaAsset::AtEnd::Loop;
+            s->video->setPlayOnce(s->playsOnce);
+        }
+    }
+    applyAudio();
+    if (muted() != wasMuted)
+        emit audioChanged();
+}
+
+bool BackgroundPlayer::muted() const
+{
+    return m_slots[m_front]->muted();
+}
+
+void BackgroundPlayer::setMuted(bool muted)
+{
+    if (muted == this->muted())
+        return;
+    m_slots[m_front]->mutedByOperator = muted;
+    applyAudio();
+    emit audioChanged();
+}
+
+void BackgroundPlayer::setVolume(double volume)
+{
+    volume = std::clamp(volume, 0.0, 1.0);
+    if (volume == m_volume)
+        return;
+    m_volume = volume;
+    applyAudio();
+    emit audioChanged();
+}
+
+void BackgroundPlayer::applyAudio()
+{
+    // The layer's clear fade and the cover's fade apply to both slots. During a fade between
+    // backgrounds the old one's sound fades out as the new one's fades in. A video loading in the
+    // back slot is silent.
+    const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
+                                                QtAudio::LinearVolumeScale)
+                         * m_opacity * m_coverLevel;
+    const double in = m_slots[m_front]->opacity;
+    for (int n = 0; n < 2; ++n) {
+        const Slot &s = *m_slots[n];
+        const double share = n == m_front ? in : fading() ? 1 - in : 0;
+        s.video->setVolume(s.muted() ? 0 : level * share);
     }
 }
 
