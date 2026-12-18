@@ -47,15 +47,16 @@ public:
 // of two slots. Outputs only draw the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
-// goes black in between, and swaps in once it has a picture: at once for a cut, or changing as
-// transitionMix draws the layer's transition (#414). Afterwards the old slot is stopped, so a
-// still never keeps a video decoder running, and two decoders run only while a video-to-video
-// change overlaps them (ADR 0001). A background that can't be shown leaves the old one up and is
-// handed back to LiveState::backgroundFailed(), so the layer says what's showing and why.
+// goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
+// other kinds change it as transitionMix draws the layer's transition (#414). Afterwards the
+// player stops the old slot, so a still never keeps a video decoder running, and two decoders
+// run only while a video-to-video change overlaps them (ADR 0001). A background that can't be
+// shown leaves the old one up, and the player passes it to LiveState::backgroundFailed(), so the
+// layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
-// showing it again is instant. A dip or push clears and shows with a fade too: there is no second
-// picture to dip to or push against, only the layer and black. The text, whose clear is a change to
-// an empty slide, clears with its own kind (#414).
+// showing it again is instant. A dip or push also clears and shows with a fade, because there is
+// no second picture to dip to or push against, only the layer and black. The text layer clears
+// with its own kind, because its clear is a change to an empty slide (#414).
 class BackgroundPlayer : public QObject
 {
     Q_OBJECT
@@ -141,7 +142,7 @@ public:
     // For tests.
     int frontSlot() const { return m_front; }
     QUuid showing() const;
-    // A change between backgrounds is under way: a fade, dip or push.
+    // A fade, dip or push between backgrounds is in progress.
     bool changing() const { return m_change.state() == QAbstractAnimation::Running; }
 
 signals:
@@ -173,7 +174,7 @@ private:
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
-    // A change in progress ends at once; endChange() is its natural end.
+    // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
     void cancelPending();

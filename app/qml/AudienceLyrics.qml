@@ -7,9 +7,9 @@ import Visualis.Ui
 // region's text is plain unless the content marks it as styled, as scripture's markup does
 // (#205). A presentation slide's image (#345) is drawn under the text. Two layers take turns,
 // and each keeps its own slide's text, style and image. With a "fade"
-// transition the new slide fades in on one while the old one fades out on the other; a "dip"
-// fades the old one out and then the new one in; a "push" slides the new one in from the right
-// as the old one leaves to the left (#414). With "cut" the swap is instant, with no animation
+// transition the new slide fades in on one while the old one fades out on the other. A "dip"
+// fades the old one out and then the new one in. A "push" slides the new one in from the right
+// as the old one leaves to the left (#414). A "cut" swaps them at once, with no animation
 // frames. Clearing the text uses the live slide's transition (#96).
 Item {
     id: root
@@ -94,7 +94,7 @@ Item {
         }
         const incoming = root.showingA ? layerB : layerA
         change.stop()
-        // A Next mid-change lands on the slide still going out: it goes at once, so its text
+        // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
         incoming.show(text, region, others, key, image)
@@ -113,7 +113,7 @@ Item {
         root.showingA = !root.showingA
         const transition = root.content.transition
         root.changeTransition = transition
-        // The slide going out goes from how it is now, such as partway through the last change.
+        // The slide going out starts from its current state, which can be partway through the last change.
         root.outFrom = shown.lyricOpacity
         if (root.showsLive && transition.kind !== "cut" && transition.ms > 0) {
             root.drawChange(0)
@@ -125,8 +125,8 @@ Item {
     }
 
     // Draws both layers `progress` (0 to 1) through the change to the one showing, as transitionMix
-    // says, so each kind looks as it does on the background (#414). A slide cut short mid-push
-    // lands in place as the next change starts.
+    // returns, so each kind looks the same as on the background (#414). A slide cut short mid-push
+    // moves back into place at once when the next change starts.
     function drawChange(progress: real) {
         const mix = root.changeTransition.mix(progress, false)
         const incoming = root.showingA ? layerA : layerB

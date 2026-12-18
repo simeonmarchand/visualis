@@ -127,7 +127,7 @@ private slots:
         QCOMPARE(r.tmpl->transitions.background.kind, TransitionKind::Cut);
     }
 
-    // #414: dip and push go through a template file on either layer, under the names the
+    // #414: dip and push round-trip through a template file on either layer, under the names the
     // file and QML use.
     void everyTransitionKindRoundTrips_data()
     {
@@ -156,8 +156,8 @@ private slots:
         QCOMPARE(transitionKindFromName(name), std::optional(kind));
     }
 
-    // #414: what each kind draws partway through a change, the same on every renderer. Opacity
-    // and offset (in output widths) of the incoming and outgoing pictures.
+    // #414: what each kind draws partway through a change, the same on every renderer. Checks the
+    // opacity and offset, in output widths, of the incoming and outgoing pictures.
     void eachKindMixesTheTwoPictures_data()
     {
         QTest::addColumn<TransitionKind>("kind");

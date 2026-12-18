@@ -67,7 +67,11 @@ When a media item in the service goes live, it changes only the background. The 
 
 ## Transitions
 
-Each template sets how its text and its background change: a cut unless someone chose otherwise in Theme mode. To change that for the service, use the **Text** and **Background** buttons at the bottom left of Show mode. Click one, then pick **Cut**, **Fade**, **Dip** (out, then in) or **Push** (in from the right), and a length. It applies to everything that goes live next on that layer, over every slide's own transition, and the button stays highlighted while it's set. Pick **Template** to go back to the slides' own. Visualis starts with both on **Template** each time it opens.
+Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.
+
+To override them for the service, use the **Text** and **Background** buttons at the bottom left of Show mode. Click a button, then pick a transition and a length. The choices are **Cut**, **Fade**, **Dip** and **Push**. **Dip** fades out, then fades in. **Push** moves the new content in from the right.
+
+The override applies to everything that goes live next on that layer. It replaces each slide's own transition. The button stays highlighted while the override is on. Pick **Template** to go back to each slide's own transition. Visualis sets both buttons to **Template** each time it opens.
 
 ## Stage output
 

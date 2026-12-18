@@ -85,8 +85,8 @@ class LiveState : public QObject
     Q_PROPERTY(QUrl logoSource READ logoSource NOTIFY changed)
     Q_PROPERTY(QString logoAlert READ logoAlert NOTIFY changed)
     // The operator's transitions (#414), keyed "content" and "background" as in a template's
-    // transitions, each {kind, ms, text}: kind and text are "" while the layer follows its slides,
-    // and ms is the length it will have when it's set.
+    // transitions. Each is {kind, ms, text}. Kind and text are "" while the layer follows its
+    // slides, and ms is the length the transition will have once set.
     Q_PROPERTY(QVariantMap operatorTransitions READ operatorTransitionsMap NOTIFY operatorTransitionsChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
 
@@ -214,15 +214,15 @@ public:
     // content() and background() report it in place of the layer's own, so it is the transition of
     // whatever goes on or off that layer next: a new slide or clearing the text, a new background,
     // Clear and Show. The layers keep their own, which come back when it's unset. Setting it emits
-    // only operatorTransitionsChanged, so what's on screen stays as it is. fadeBackground still
-    // fades. Not saved: the app starts with none, and taking another service keeps them.
+    // only operatorTransitionsChanged, so the screen doesn't change. fadeBackground still fades.
+    // It isn't saved. The app starts with none, and taking another service live keeps them.
     void setOperatorTransition(Layer layer, const std::optional<Transition> &transition);
     std::optional<Transition> operatorTransition(Layer layer) const;
-    // For QML: changes `layer` ("content" or "background") by `change`, keyed as a template's
-    // transitions are, as TemplateEditor::setTransition takes it: {kind} or {ms} alone changes
-    // only that. Kind "" lets it go. The kind and length are remembered while it's unset, starting
-    // from a template's defaults (Transitions). False, with nothing changed, for a layer, kind or
-    // length it can't take.
+    // For QML. Changes `layer` ("content" or "background") by `change`, keyed as a template's
+    // transitions are and in the form TemplateEditor::setTransition takes. {kind} or {ms} alone
+    // changes only that field. Kind "" unsets it. It remembers the kind and length while unset,
+    // starting from a template's defaults (Transitions). Returns false and changes nothing for a
+    // layer, kind or length it can't take.
     Q_INVOKABLE bool setOperatorTransition(const QString &layer, const QVariantMap &change);
     QVariantMap operatorTransitionsMap() const;
     static int maxTransitionMs();
@@ -238,8 +238,8 @@ public:
     // The operator picked `assetId` (empty for none) from the media library: it changes with
     // the live item's template's background transition.
     Q_INVOKABLE bool pickBackground(const QString &assetId);
-    // The background layer, with the operator's transition (#414) when set: the one its next
-    // change uses.
+    // The background layer. When the operator's transition (#414) is set, it replaces the layer's
+    // own, since the next change uses it.
     BackgroundLayer background() const;
     // The layer with the transition it arrived with, for the crash journal.
     const BackgroundLayer &storedBackground() const { return m_background; }
@@ -271,7 +271,8 @@ public:
     QUuid arrangementId() const { return m_live.arrangement; }   // null for the default
     const QList<LiveSlide> &slides() const { return m_live.slides; }
     const SongSlide *currentSlide() const;   // null when no slide is showing
-    // The text layer, with the operator's transition (#414) when set: the one its next change uses.
+    // The text layer. When the operator's transition (#414) is set, it replaces the layer's own,
+    // since the next change uses it.
     Content content() const;
     // The text layer when the current slide carries none (a media item) and it isn't empty;
     // nullopt when the current slide owns the text layer or no slide is showing (#128).

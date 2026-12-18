@@ -229,8 +229,8 @@ private slots:
                      QStringLiteral("Song 2"));
     }
 
-    // #414 entry points: each layer's button under the service opens its transition, whose kind
-    // and length set the operator's transition in LiveState. "Template" lets it go.
+    // #414 entry points. Each layer's button under the service opens its transition controls, whose
+    // kind and length set the operator's transition in LiveState. "Template" unsets it.
     void theTransitionButtonsSetTheOperatorsTransitions()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -258,7 +258,7 @@ private slots:
         QCOMPARE(background->property("text").toString(), QStringLiteral("Background: Push · 600 ms"));
     }
 
-    // #414: Esc closes an open transition popover and nothing else: it mustn't clear the screen.
+    // #414: Esc closes an open transition popover and nothing else. It mustn't clear the screen.
     void escClosesTheTransitionPopoverWithoutClearing()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -715,7 +715,7 @@ private slots:
     }
 
 private:
-    // Picks the choice with `value` in a combo box, as the operator's pick does.
+    // Picks the choice with `value` in a combo box, as the operator does.
     static void choose(QQuickItem *combo, const QString &value)
     {
         QVERIFY(combo);

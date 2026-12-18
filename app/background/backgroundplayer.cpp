@@ -339,7 +339,7 @@ void BackgroundPlayer::swapIn()
     in.transition = transition;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
-    // The old one goes from how it is now: cleared, it stays hidden.
+    // The old one starts from its current state. If it was cleared, it stays hidden.
     m_outFrom = m_slots[old]->opacity;
     if (transition.kind != TransitionKind::Cut && transition.ms > 0) {
         drawChange(0);
@@ -517,7 +517,7 @@ void BackgroundPlayer::applyAudio()
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
-    // How far a change between backgrounds has got, whatever its kind: a push keeps both opaque.
+    // How far a change between backgrounds has progressed, for any kind. A push keeps both opaque.
     const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];

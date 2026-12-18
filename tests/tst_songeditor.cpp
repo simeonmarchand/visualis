@@ -909,7 +909,7 @@ private slots:
         QCOMPARE(storedOverride(2), QJsonObject());
     }
 
-    // #414: the inspector names the template's transition as transitionText does, any kind.
+    // #414: the inspector labels the template's transition of any kind as transitionText does.
     void theTemplatesTransitionIsNamed()
     {
         Template t = saveTemplate("Ours");

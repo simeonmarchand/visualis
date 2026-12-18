@@ -92,13 +92,14 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
-    // The operator's transition for one layer (#414): a button naming it, which opens the kind and
-    // length above it. Highlighted while set, since it overrides every slide's.
+    // The operator's transition for one layer (#414). A button shows its name and opens the kind
+    // and length controls above it. The button is highlighted while the transition is set, since
+    // it overrides every slide's.
     component OperatorTransitionButton: VButton {
         id: button
         required property string liveLayer   // as LiveState.setOperatorTransition names it
         required property string label
-        // {kind, ms, text}; kind "" while it follows the templates.
+        // {kind, ms, text}. Kind is "" while the layer follows its templates.
         readonly property var chosen: LiveState.operatorTransitions[liveLayer]
         objectName: liveLayer + "OperatorTransition"
         compact: true
@@ -117,7 +118,7 @@ Rectangle {
             objectName: button.liveLayer + "OperatorTransitionPopup"
             y: -height - 4
             padding: Theme.sm + 2
-            // Takes the keys while open, as a menu does, so Esc closes it and never clears the screen.
+            // Takes keyboard focus while open, as a menu does, so Esc closes it and never clears the screen.
             focus: true
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
             CountsAsOpen { open: popup.visible }
@@ -140,8 +141,8 @@ Rectangle {
     }
 
     // The operator's transitions, the view buttons and the grid's tile size control go under the
-    // service, as in ProPresenter (#410). The transitions show under a library song or a passage
-    // too; on a narrow pane they take a line of their own.
+    // service, as in ProPresenter (#410). The transitions also show under a library song or a
+    // passage. On a narrow pane they take a line of their own.
     Rectangle {
         id: serviceBar
         objectName: "serviceBar"

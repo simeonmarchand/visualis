@@ -1244,9 +1244,9 @@ private slots:
         QVERIFY(live.backgroundAlert().isEmpty());   // a background that shows ends the alert
     }
 
-    // #414: the operator's transition for the text is the one the text layer's next change uses,
-    // over the slide's (and so the template's), until the operator lets it go. It is never stored
-    // in the layer, so letting it go brings back the slide's even for a slide already up.
+    // #414: the text layer's next change uses the operator's transition for the text in place of
+    // the slide's, and so the template's, until the operator unsets it. LiveState never stores it
+    // in the layer, so unsetting it brings back the slide's transition even for a slide already up.
     void theOperatorsTextTransitionWinsUntilLetGo()
     {
         const Transition dip{TransitionKind::Dip, 500};
@@ -1279,9 +1279,9 @@ private slots:
         QCOMPARE(live.operatorTransition(LiveState::Layer::Background), std::nullopt);   // never set
     }
 
-    // #414: the operator's transition for the background is the one the layer's next change uses
-    // (a new background, Clear, Show), over the one a slide, item or pick carries. The layer keeps
-    // its own, which comes back when the operator lets it go, and which the journal records.
+    // #414: the background layer's next change, whether a new background, Clear or Show, uses the
+    // operator's transition in place of the one a slide, item or pick carries. The layer keeps its
+    // own, which the journal records and which comes back when the operator unsets theirs.
     void theOperatorsBackgroundTransitionWinsUntilLetGo()
     {
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
@@ -1293,7 +1293,7 @@ private slots:
         QCOMPARE(live.background().transition, push);
         QCOMPARE(live.storedBackground().transition, Transition{});
 
-        // Pushed off, then Template, then Show: it comes back with its own transition, not push.
+        // Clear with a push, pick Template, then Show. The background comes back with its own transition, not push.
         live.clearBackground();
         QCOMPARE(live.background().transition, push);
         live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
@@ -1310,7 +1310,7 @@ private slots:
         QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);   // never set
     }
 
-    // #414: the operator's transitions are the operator's, not the service's: taking another
+    // #414: the operator's transitions belong to the operator, not the service, so taking another
     // service live keeps them.
     void operatorTransitionsOutliveTheService()
     {
@@ -1325,8 +1325,8 @@ private slots:
         QCOMPARE(live.operatorTransition(LiveState::Layer::Background), std::optional(dip));
     }
 
-    // #414: QML changes them by name, as the template editor changes a template's: {kind}, {ms}
-    // or both. Kind "" lets the layer's go, and its kind and length are remembered for the next
+    // #414: QML changes them by name, as the template editor changes a template's, with {kind},
+    // {ms} or both. Kind "" unsets the layer's, and LiveState remembers its kind and length for next
     // time, starting from a template's defaults. A change it can't take changes nothing.
     void qmlChangesOperatorTransitionsByName()
     {

@@ -239,7 +239,7 @@ private slots:
         QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_player->changing());
-        // Watched through the first half, where the old one would show if it came back.
+        // Checks the first half, where the old one would show if it came back.
         QElapsedTimer waited;
         waited.start();
         while (front().opacity == 0 && waited.elapsed() < 10'000) {
@@ -249,7 +249,7 @@ private slots:
         QVERIFY(front().opacity > 0);
     }
 
-    // Fading to no background from a cleared one fades over black: the cleared one never comes
+    // Fading to no background from a cleared one fades over black. The cleared one never comes
     // back to fade out.
     void aFadeToNothingFromAClearedBackgroundKeepsItHidden()
     {
@@ -712,7 +712,7 @@ private slots:
     }
 
     // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
-    // sound fades out as the new one's fades in, and with a dip or a push too (#414). With a cut,
+    // sound fades out as the new one's fades in, with a dip or a push as well (#414). With a cut,
     // the sound switches at once.
     void theSoundChangesWithTheBackgroundsTransition_data()
     {
