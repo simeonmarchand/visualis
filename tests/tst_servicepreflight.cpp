@@ -896,8 +896,8 @@ private slots:
     }
 
     // Show mode's tiles (#407) draw a media item's background from its thumbnail. A text slide's
-    // tile doesn't draw the service's default (#513). Once the preflight finds a media item's file
-    // missing, the tile marks it.
+    // tile doesn't draw the service's default background (#513). Once the preflight finds that a
+    // media item's file is missing, the tile shows the file as missing.
     void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
@@ -926,7 +926,7 @@ private slots:
         QTRY_COMPARE(background(0).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(changed.count() > 0);
 
-        // The text tile draws no default, so it has no trouble to mark.
+        // The text slide's tile draws no default background, so it shows no trouble.
         changed.clear();
         QVERIFY(QFile::remove(pathOf(ids[1])));
         QVERIFY(m_services->runPreflight(service));

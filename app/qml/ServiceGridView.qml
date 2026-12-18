@@ -362,8 +362,8 @@ ListView {
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                             dropHighlighted: mediaDrop.containsDrag
 
-                            // An image or video from the media bin set as a song slide's own background
-                            // (#513). Other library items aren't backgrounds.
+                            // Accepts an image or video from the media bin as the background set on
+                            // a song slide itself (#513). Other library items can't be backgrounds.
                             DropArea {
                                 id: mediaDrop
                                 anchors.fill: parent

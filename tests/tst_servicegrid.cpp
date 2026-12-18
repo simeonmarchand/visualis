@@ -459,9 +459,10 @@ private slots:
         QVERIFY(!changed.isEmpty());
     }
 
-    // A text slide's tile draws only the background set on the slide itself (#513). Backgrounds it
-    // inherits from the song, the group, the item or the service aren't drawn: the outputs still
-    // show them. A song slide names its song and its key in the song editor.
+    // A text slide's tile draws only the background set on the slide itself (#513). The tile
+    // doesn't draw backgrounds the slide inherits from the song, the group, the item or the
+    // service, though the outputs still show them. A song slide carries its song's id and its
+    // slide key from the song editor.
     void aTextTileDrawsOnlyItsSlidesOwnBackground()
     {
         const QString songBg = newId(), groupBg = newId(), serviceBg = newId(), own = newId();
@@ -483,11 +484,11 @@ private slots:
         QVERIFY(m_songs->saveSong(song).ok);
         QCOMPARE(tileBackgrounds(0), (QStringList{own, ""}));
 
-        // The item's background wins on the outputs, so the slide's own isn't what shows.
+        // The outputs show the item's background instead of the slide's own background.
         QVERIFY(m_services->setItemBackground(service, itemId(0), songBg));
         QCOMPARE(tileBackgrounds(0), (QStringList{"", ""}));
 
-        // A media item's tile draws its media. Text and media items' slides aren't a song's.
+        // A media item's tile draws its media. Slides of text items and media items have no song.
         QVERIFY(m_services->addText(service, "Welcome", "Welcome"));
         QVERIFY(m_services->addMedia(service, own, "Own", -1));
         QCOMPARE(tileBackgrounds(2), QStringList{own});
@@ -497,8 +498,8 @@ private slots:
         }
     }
 
-    // A slide background the song editor sets (a drop on the tile, or Edit) saves only the slide
-    // overrides; the tile still draws it (#513).
+    // When the song editor sets a slide background, from a drop on the tile or from Edit, it saves
+    // only the slide overrides. The tile still draws that background (#513).
     void aBackgroundTheEditorSetsShowsOnTheTile()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -515,7 +516,7 @@ private slots:
     }
 
     // Saving a song's slide overrides rebuilds the open service only when it uses that song. The
-    // running service then has the edit for the next go-live, as after any other song edit.
+    // running service then uses the edit at the next go-live, as after any other song edit.
     void aStyleSaveRebuildsOnlyAServiceWithTheSong()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -607,7 +608,7 @@ private:
     // A song with one group, "Verse 1", holding `slides`; returns its id.
     static QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
     QVariantMap slide(int item, int index) const { return m_services->slidesFor(item).value(index).toMap(); }
-    // The background asset each of item `item`'s tiles draws, "" for none.
+    // Returns the background asset that each tile of item `item` draws, or "" for none.
     QStringList tileBackgrounds(int item) const
     {
         QStringList out;

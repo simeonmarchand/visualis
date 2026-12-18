@@ -236,9 +236,10 @@ public:
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
     void setSlideBackground(const QString &assetId) override;
-    // Media dropped on slide `slideKey` of song `songId` in Show mode (#513): opens that song if it
-    // isn't open, selects the slide alone and sets its background, as setSlideBackground does.
-    // False if the song didn't open (a busy save holds this one) or has no such slide.
+    // Handles media dropped on slide `slideKey` of song `songId` in Show mode (#513). Opens that
+    // song if it isn't open, selects only that slide and sets its background as setSlideBackground
+    // does. Returns false if the song has no such slide, or if it didn't open because a busy save
+    // holds the current song.
     Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
@@ -254,8 +255,8 @@ signals:
 private:
     SongLibrary *library() const;
     void followLibrary();   // the library's template and license changes, once it's known
-    // Saves what's waiting for this song before another opens. False while a busy library holds
-    // an edit to it, which keeps the editor here.
+    // Saves this song's pending edits before another song opens. Returns false while a busy library
+    // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const QUuid &asset);

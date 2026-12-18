@@ -164,7 +164,7 @@ void SongEditor::followLibrary()
         emit changed();
     });
     connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
-    // Undo mustn't write the old library's edits into another one, even one with this song.
+    // Undo must not write the old library's edits into another library, even one that has this song.
     connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
     m_followsTemplates = true;
     m_library = lib;
@@ -1319,7 +1319,7 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (!song)
             return false;   // a song that's gone would leave Edit with nothing open
         followLibrary();
-        // Unlike setSongId, a busy edit refuses the drop and leaves any song Edit waits to open.
+        // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit is waiting to open.
         if (!leaveSong()) {
             qCWarning(lcSongEditor).noquote()
                 << QStringLiteral("the background dropped on a slide of \"%1\" wasn't set: the library is busy").arg(song->title);

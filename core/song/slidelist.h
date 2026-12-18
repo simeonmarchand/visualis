@@ -24,7 +24,7 @@ struct SongSlide {
     bool operator==(const SongSlide &) const = default;
 };
 
-// "groupId/index": how the song editor and Show mode's grid name a slide of a song for QML.
+// The song editor and Show mode's grid name a song's slide for QML as "groupId/index".
 QString slideKey(const QUuid &group, int indexInGroup);
 
 // The slides to step through for a song, in order (Song::playOrder picks the arrangement).

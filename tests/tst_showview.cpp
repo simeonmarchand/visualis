@@ -698,15 +698,16 @@ private slots:
         QCOMPARE(pixel(image, {tile->width() - 1, bottom}), matte);
     }
 
-    // A song's tile doesn't draw the background its slide inherits, here the service's default: its
-    // text sits on a blank canvas (#513). The audience output still shows the default.
+    // A song slide's tile doesn't draw a background the slide inherits, here the service's default.
+    // The tile draws its text on a blank background (#513). The audience output still shows the
+    // default.
     void aSongTileWithoutItsOwnBackgroundIsBlank()
     {
         QQuickWindow *window = serviceOperatorWindow();
         QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::darkGreen)));
         QQuickItem *tile = serviceTile(window, 0, 1);
         QCOMPARE(findItem(tile, "slideStill")->property("source").toUrl(), QUrl());
-        // Inside the preview's bottom-left corner, clear of its curve and the text.
+        // A point inside the preview's bottom-left corner, clear of the corner's curve and the text.
         const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
         QTest::qWait(200);   // a still would have loaded by now
         const QImage image = window->grabWindow();
@@ -714,8 +715,9 @@ private slots:
         QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
     }
 
-    // Media dragged from the media bin onto a song slide's tile becomes that slide's own background
-    // (#513), through the song editor as in Edit, and the tile draws it.
+    // Media dragged from the media bin onto a song slide's tile becomes the background set on that
+    // slide (#513). The drop goes through the song editor, as in Edit, and the tile draws the new
+    // background.
     void droppingMediaOnASlideSetsItsBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();

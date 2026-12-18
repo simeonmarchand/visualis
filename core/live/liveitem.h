@@ -93,8 +93,8 @@ struct BackgroundLayer {
 struct SlideBackground {
     QUuid asset;
     Transition transition;
-    // Set on the slide itself (its override), not taken from the item, group or song. Show mode's
-    // tiles draw only these (#513).
+    // Set on the slide itself as its override, not inherited from the item, group or song. Show
+    // mode's tiles draw only these backgrounds (#513).
     bool ownSlide = false;
 
     bool operator==(const SlideBackground &) const = default;

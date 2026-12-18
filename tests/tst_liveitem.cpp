@@ -900,8 +900,8 @@ private slots:
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
     }
 
-    // #513: a slide's background says whether it's set on the slide itself, which Show mode's tiles
-    // draw. One from the item, the group or the song isn't.
+    // A slide's background records whether it is set on the slide itself, since Show mode's tiles
+    // draw only those (#513). A background inherited from the item, the group or the song isn't.
     void aSlideBackgroundSaysWhetherItsTheSlidesOwn()
     {
         Song song = sample();

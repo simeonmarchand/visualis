@@ -36,7 +36,7 @@ Item {
     readonly property bool videoShowing: background.kind === "video" && LiveState.backgroundId === background.id
                                          && !LiveState.backgroundCleared
 
-    // Something dragged over the tile would land on it if dropped (#513).
+    // A drag over the tile would land on this tile if dropped (#513).
     property bool dropHighlighted: false
 
     signal clicked(int modifiers)

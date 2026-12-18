@@ -301,14 +301,15 @@ public:
     // The slideMaps() of item `index`'s slides, in the order LiveState steps through them. Empty
     // when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
     // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
-    // and has no text. Each slide also has `background`, the map of {id, still, trouble, kind,
-    // duration} its tile draws. `id` is a media slide's asset. On a text slide it is the background
-    // set on the slide itself, and only while that's the one the outputs show (#513): one inherited
-    // from the song, its group, the item or the service isn't drawn. `still` is the asset's
-    // thumbnail URL, and `trouble` is mediaTrouble(). On a media slide, `kind` is "image" or "video"
-    // ("" when the asset isn't in the library), and `duration` is the item's duration. When the tile
-    // draws no background, every field is empty. `slideKey` names a song item's slide as SongEditor's
-    // slide keys do; it is "" on other items.
+    // and has no text. Each slide also has `background`, a map of {id, still, trouble, kind,
+    // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
+    // `id` is the background set on the slide itself, and only while the outputs show that
+    // background (#513). The tile doesn't draw a background inherited from the song, its group, the
+    // item or the service. `still` is the asset's thumbnail URL, and `trouble` is mediaTrouble().
+    // On a media slide, `kind` is "image" or "video", or "" when the asset isn't in the library.
+    // `duration` is the item's duration. When the tile draws no background, every field is empty.
+    // On a song item's slide, `songId` is its song and `slideKey` names the slide in the same format
+    // as SongEditor's slide keys. Both are "" on other items.
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);

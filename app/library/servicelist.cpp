@@ -184,7 +184,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_open || (m_live && !m_live->serviceId().isNull()))
                 refresh(true);
         });
-        // A style edit, or a slide's own background (#513), changes only the items with that song.
+        // A style edit or a background set on a slide itself (#513) changes only the items that use that song.
         connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
             const auto hasSong = [&song](const QList<LiveItem> &items) {
                 return std::any_of(items.cbegin(), items.cend(), [&song](const LiveItem &item) {
@@ -1783,7 +1783,7 @@ QVariantList ServiceList::slidesFor(int index) const
         const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
-        // A song slide the editor can set a background on: a lyricless step has no group.
+        // A song slide the editor can set a background on. A lyricless step has no group, so it isn't one.
         const bool editable = song && !slide.slide.groupId.isNull();
         map.insert("songId", editable ? braceless(item.source->ref) : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());

@@ -387,7 +387,7 @@ ApplicationWindow {
                     id: showView
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
-                    // Through the song Edit shows, so Edit opens on that slide and Undo there takes the drop back.
+                    // Goes through the song editor that Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop.
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => songSession.setSlideBackgroundOf(songId, slideKey, assetId)
                 }
                 EditView {

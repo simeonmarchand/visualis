@@ -2445,8 +2445,8 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
-    // #513: media dropped on a Show mode tile sets that slide's own background, in whichever song
-    // it's in, as Edit's background setting does. It's one undo step.
+    // Media dropped on a Show mode tile sets the background on that slide, in whichever song holds
+    // the slide, as setting a background in Edit does (#513). The drop is one undo step.
     void aBackgroundDroppedOnASlideIsItsOwn()
     {
         const QString first = m_editor->songId();
@@ -2466,14 +2466,14 @@ private slots:
         QVERIFY(m_editor->flush());
         QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
 
-        // A slide the song doesn't have, or a song the library doesn't, changes nothing.
+        // A drop on a slide the song doesn't have, or on a song the library doesn't have, changes nothing.
         QVERIFY(!m_editor->setSlideBackgroundOf(other, visualis::slideKey(song.groups[0].id, 9), asset));
         QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
 
-        // While a busy library holds an edit to this song, no other song opens: the drop is
-        // refused and logged. A song Edit was already waiting to open still opens afterwards.
+        // While a busy library holds an edit to this song, no other song opens. The editor refuses
+        // and logs the drop. A song that Edit was already waiting to open still opens afterwards.
         QVERIFY(m_songs->createFromPaste("Third", kLyrics));
         const QString third = m_songs->selectedId();
         {
