@@ -12,8 +12,8 @@
 
 class QVideoSink;
 
-// What plays one slot of the background player (GLOSSARY.md "Background player"): a looping
-// video or a still image. The player has a video and a still source for each of its two slots,
+// Plays one slot of the background player, either a video or a still image. GLOSSARY.md defines
+// "Background player". The player has a video source and a still source for each of its two slots,
 // and tests swap in fakes.
 class BackgroundSource : public QObject
 {
@@ -43,6 +43,8 @@ public:
     virtual qint64 position() const { return 0; }
     virtual qint64 duration() const { return 0; }
     virtual void seek(qint64) {}
+    // When set, the video plays once and holds its last frame instead of looping (#495).
+    virtual void setPlayOnce(bool) {}
 
 signals:
     void ready();
@@ -51,12 +53,15 @@ signals:
     // Emitted when the paused state or the duration changes.
     void transportChanged();
     void positionChanged();
+    // Emitted when a video set to play once reaches its end.
+    void ended();
 };
 
-// A looping video through its own VideoEngine (ADR 0001: one decoder per background). It's
-// ready at its first frame, so a cut or a fade never shows a blank in between. A video that
-// never delivers one (no output to show it in, or a file that won't play) stays loading, with
-// VideoEngine's watchdog alert saying why.
+// Plays a video, looping or once, through its own VideoEngine. ADR 0001 gives each background one
+// decoder. The source is ready when its first frame arrives, so a cut or a fade never shows a blank
+// frame between backgrounds. A video that never delivers a first frame stays loading. That happens
+// when no output shows it or the file won't play, and VideoEngine's watchdog alert gives the
+// reason.
 class VideoSource : public BackgroundSource
 {
     Q_OBJECT
@@ -70,11 +75,13 @@ public:
     void removeTarget(QVideoSink *sink) override { m_engine.removeTarget(sink); }
     QString status() const override { return m_engine.status(); }
     QString alert() const override { return m_engine.alert(); }
-    bool paused() const override { return m_engine.paused(); }
+    // A video that played once to its end shows Play, like a paused one (#495).
+    bool paused() const override { return m_engine.paused() || m_engine.hasEnded(); }
     void setPaused(bool paused) override { m_engine.setPaused(paused); }
     qint64 position() const override { return m_engine.position(); }
     qint64 duration() const override { return m_engine.duration(); }
     void seek(qint64 ms) override { m_engine.seek(ms); }
+    void setPlayOnce(bool playOnce) override { m_engine.setPlayOnce(playOnce); }
 
 private:
     VideoEngine m_engine;

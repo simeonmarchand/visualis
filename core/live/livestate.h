@@ -212,6 +212,10 @@ public:
     // and backgroundAlert() says why. Asking for `asset` again tries again. Nothing changes
     // when the layer has moved on from `asset` already.
     void backgroundFailed(const QUuid &asset, const BackgroundLayer &showing, const QString &why);
+    // Called when the player's video of `asset` plays once to its end and holds its last frame
+    // (#495). Pauses the layer, so Play starts the video again. Does nothing when the layer has
+    // moved to another background.
+    void backgroundEnded(const QUuid &asset);
     // Puts back a journal's background on its own, checked as setBackground() does: for when
     // the journal's item was refused but its background can still show.
     void restoreBackground(const BackgroundLayer &layer);

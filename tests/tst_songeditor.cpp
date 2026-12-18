@@ -18,6 +18,7 @@
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
@@ -1187,6 +1188,352 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{verse + "/0"});
     }
 
+    // Edit > Undo reverts a style edit and saves the song, and Redo reapplies it (#404).
+    void aStyleEditIsUndoneAndRedone()
+    {
+        QVERIFY(!m_editor->canUndo());
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(!m_editor->canRedo());
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1), QJsonObject());
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(m_editor->canRedo());
+        m_editor->redo();
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedColor(1), QStringLiteral("#ffcc00"));
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(!m_editor->canRedo());
+    }
+
+    // Dragging a slider, or nudging a box key by key, undoes in one step. An edit to another
+    // property is a separate step.
+    void editsThatKeepComingAreOneStep()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        for (double opacity : {0.2, 0.3, 0.4})
+            m_editor->setSlideProperty("shadow.opacity", opacity);
+        for (int i = 0; i < 3; ++i)
+            m_editor->nudgeSlideFrame(0.01, 0);
+        const double x = previewStyle(1).frame.x();
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).frame.x(), builtInLyricsTemplate().regions[0].style.frame.x());
+        QCOMPARE(previewStyle(1).shadow.opacity, 0.4);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).shadow.opacity, builtInLyricsTemplate().regions[0].style.shadow.opacity);
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        m_editor->redo();
+        m_editor->redo();
+        QCOMPARE(previewStyle(1).frame.x(), x);
+    }
+
+    // Setting the same property on another slide is a separate step, however soon it follows.
+    void styleEditsOnAnotherSlideAreTheirOwnStep()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(2).color, builtInLyricsTemplate().regions[0].style.color);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(2)});
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(1)});
+    }
+
+    // A title the library refused is undone alone; the edit saved before it stays.
+    void anUndoAfterARefusedSaveDropsOnlyThatEdit()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY2(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"),
+                 qPrintable(q.lastError().text()));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(lyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId()))), split);
+        QVERIFY(m_editor->canUndo());   // the split is still a step
+    }
+
+    // An edit made after a refused one joins it: one undo drops both, and the edit saved
+    // before them stays.
+    void anEditAfterARefusedSaveIsUndoneWithIt()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->canUndo());
+        const Song stored = *m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        QCOMPARE(stored.title, QStringLiteral("Amazing Grace"));
+        QCOMPARE(lyricsText(stored), split);
+    }
+
+    // A slide edit refused after a refused title keeps the title waiting to save, so undo drops
+    // the title; it doesn't take the song for one changed outside the editor.
+    void aRefusedSlideEditAfterARefusedSaveKeepsTheHistory()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        const QString split = m_editor->lyrics();
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->splitSlideAt(verse + "/1", 3).isEmpty());
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QVERIFY2(!m_editor->error().contains("outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(m_editor->lyrics(), split);
+        QVERIFY(m_editor->canUndo());
+    }
+
+    // Reflow ends a typing step when the cursor leaves the slide or the text loses focus.
+    void endTypingStepStartsANewStep()
+    {
+        const QString original = m_editor->lyrics();
+        const QString first = QString(original).replace("set free", "set free!");
+        m_editor->applyLyrics(first);
+        m_editor->endTypingStep();
+        m_editor->applyLyrics(QString(first).replace("Amazing grace", "Amazing grace!"));
+        m_editor->undo();
+        QCOMPARE(m_editor->lyrics(), first);
+        m_editor->undo();
+        QCOMPARE(m_editor->lyrics(), original);
+    }
+
+    // An edit recorded while the library was busy, then refused on the retry: undo goes back past
+    // it to what the library has, instead of showing the refused title again.
+    void aBusyEditRefusedLaterIsUndone()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->title, QStringLiteral("Amazing Grace"));
+    }
+
+    // With nothing left to undo and the library refusing even the song as it was, a new edit
+    // turns Undo on, so it can be dropped.
+    void anEditJoiningARefusedStateTurnsUndoOn()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            m_editor->setTitle("Amazing Grace (My Chains Are Gone)");   // busy: recorded
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        m_editor->undo();   // back to the song as opened, whose save is refused too
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(!m_editor->canUndo());
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(history.count() > 0);
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+    }
+
+    // The first edit after opening, refused, can be undone too: Undo is on while it shows.
+    void aRefusedFirstEditCanBeUndone()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(history.count() > 0);   // the menu item follows
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Another library, even a copy holding this song, starts the history again: undo mustn't
+    // write this library's edits into it.
+    void anotherLibraryStartsTheHistoryAgain()
+    {
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        const QString copy = m_dir.filePath("copy");
+        QVERIFY(QDir().mkpath(copy));
+        QSqlQuery vacuum(m_songs->library()->database());
+        QVERIFY2(vacuum.exec(QStringLiteral("VACUUM INTO '%1'").arg(copy + "/library.sqlite")),
+                 qPrintable(vacuum.lastError().text()));
+        QVERIFY(m_songs->openLibrary(copy));
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // A slide edit the library refuses doesn't record a step, and the redo steps stay.
+    void aRefusedSlideEditLeavesTheHistory()
+    {
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        m_editor->undo();
+        QVERIFY(m_editor->canRedo());
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY2(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"),
+                 qPrintable(q.lastError().text()));
+        const QString lyrics = m_editor->lyrics();
+        QVERIFY(m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        QCOMPARE(m_editor->lyrics(), lyrics);
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(m_editor->canRedo());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        m_editor->redo();
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(m_editor->songId()))->title, QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+    }
+
+    // Undo doesn't wait for a busy library. The editor shows the undone state at once and saves
+    // it when the library is free.
+    void anUndoWhileTheLibraryIsBusySavesLater()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->flush());
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            m_editor->undo();
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QCOMPARE(previewStyle(1).color, builtInLyricsTemplate().regions[0].style.color);
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_COMPARE(storedOverride(1), QJsonObject());
+        QVERIFY(m_editor->canRedo());
+    }
+
+    // Neither undo nor a later edit restores a song deleted outside the editor.
+    void aSongDeletedOutsideIsntWrittenBack()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(SongStore(*m_songs->library()).remove(id));
+        m_editor->undo();
+        QVERIFY(!m_editor->loaded());
+        QVERIFY(!m_editor->canUndo());
+        QCOMPARE(m_editor->error(), QStringLiteral("That song is no longer in the library."));
+        m_editor->setTitle("Back again");
+        QVERIFY(!m_songs->loadSong(id));
+    }
+
+    // Undo reverts and saves each of these edits: splitting, removing and moving slides, retyping
+    // a slide, and changing the arrangement.
+    void slideAndArrangementEditsAreUndone()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        const Song original = *m_songs->loadSong(id);
+        const QString verse = strings(m_editor->groups(), "id")[1];
+        const QString chorus = strings(m_editor->groups(), "id")[2];
+        m_editor->selectSlide(verse + "/0", false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->flush());
+        const Song styled = *m_songs->loadSong(id);
+
+        QVERIFY(!m_editor->splitSlideAt(verse + "/0", 10).isEmpty());
+        QVERIFY(m_editor->moveSlide(verse + "/1", chorus, 0));
+        QVERIFY(m_editor->removeSlide(chorus + "/0"));
+        QVERIFY(m_editor->setSlideText(verse + "/0", "Amazing"));
+        m_editor->removeStep(0);
+        for (int i = 0; i < 5; ++i)
+            m_editor->undo();
+        const Song back = *m_songs->loadSong(id);
+        QCOMPARE(back.groups, styled.groups);
+        QCOMPARE(back.arrangements, styled.arrangements);
+        QCOMPARE(m_editor->lyrics(), lyricsText(original));
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_songs->loadSong(id)->groups, original.groups);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Reflow applies typing at each pause, and one undo reverts all the pauses of one burst.
+    void lyricsTypedInOneGoAreOneStep()
+    {
+        const QString original = m_editor->lyrics();
+        m_editor->applyLyrics(QString(original).replace("set free", "set free!"));
+        m_editor->applyLyrics(QString(original).replace("set free", "set free!!"));
+        QSignalSpy reset(m_editor.get(), &SongEditor::lyricsReset);
+        m_editor->undo();
+        QCOMPARE(reset.count(), 1);   // Reflow's text shows it
+        QCOMPARE(m_editor->lyrics(), original);
+        QCOMPARE(lyricsText(*m_songs->loadSong(QUuid::fromString(m_editor->songId()))), original);
+    }
+
+    void anotherSongStartsItsOwnHistory()
+    {
+        const QString first = m_editor->songId();
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(m_editor->canUndo());
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        QSignalSpy history(m_editor.get(), &SongEditor::historyChanged);
+        m_editor->setSongId(m_songs->selectedId());
+        QVERIFY(history.count() > 0);
+        QVERIFY(!m_editor->canUndo());
+        m_editor->setSongId(first);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // Another program or a re-import changed the song. Undo would overwrite that change, so the
+    // editor resets its history and shows the library's copy.
+    void aChangeFromOutsideClearsTheHistory()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        Song outside = *m_songs->loadSong(id);
+        outside.credits.copyright = "Public Domain";
+        QVERIFY(SongStore(*m_songs->library()).updatePcoLink(outside).ok);   // as a re-import: the song's times stay
+        m_editor->undo();
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY2(m_editor->error().contains("changed outside"), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->credits().value("copyright").toString(), QStringLiteral("Public Domain"));
+        const Song stored = *m_songs->loadSong(id);
+        QCOMPARE(stored.title, QStringLiteral("Amazing Grace (My Chains Are Gone)"));
+        QCOMPARE(stored.credits.copyright, QStringLiteral("Public Domain"));
+    }
+
     // The controls in Edit mode: select a tile, see its marker and the highlighted field, reset it.
     void editModeStylesASlide()
     {
@@ -1241,6 +1588,38 @@ private slots:
         QQuickItem *title = findItem(view(main, "editView"), "songTitle");
         QVERIFY(title && title->isVisible());
         QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
+    }
+
+    // In Edit mode, Edit > Undo and Redo act on the song when the user isn't typing in a field
+    // (#404). A field being typed in keeps its own undo and redo.
+    void theEditMenusUndoReachesTheSongEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *song = session(main);
+        QObject *undo = main->findChild<QObject *>("undoAction");
+        QObject *redo = main->findChild<QObject *>("redoAction");
+        QVERIFY(undo && redo);
+        QVERIFY(!undo->property("enabled").toBool());
+        song->selectSlide(song->previewSlides().value(1).toMap().value("key").toString(), false);
+        song->setSlideProperty("color", "#ffcc00");
+        main->contentItem()->forceActiveFocus();
+        QTRY_VERIFY(undo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QVERIFY(!song->canUndo());
+        QVERIFY(redo->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(redo, "trigger"));
+        QVERIFY(song->canUndo());
+
+        // While the user types in the title field, the field's own undo comes first.
+        auto *title = qobject_cast<QQuickItem *>(findItem(view(main, "editView"), "songTitle"));
+        QVERIFY(title);
+        title->forceActiveFocus();
+        QTRY_VERIFY(title->hasActiveFocus());
+        QTest::keyClick(main, Qt::Key_X);
+        QVERIFY(title->property("canUndo").toBool());
+        QVERIFY(QMetaObject::invokeMethod(undo, "trigger"));
+        QCOMPARE(title->property("text").toString(), QStringLiteral("Amazing Grace"));
+        QVERIFY(song->canUndo());   // the song's edit is still there
     }
 
     // #177: direct per-slide CRUD on SongEditor keeps Group::slides and Group::slideOverrides
