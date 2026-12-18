@@ -770,11 +770,11 @@ private slots:
         QVERIFY(m_media->removeAsset(id));
     }
 
-    // #495: the media tile's Play Once and the transport's loop button save the choice on the
-    // asset, and the background player hears of it so it applies at once.
+    // #495: the media tile's Play Once item and the transport's loop button save the end action on
+    // the asset. The media library notifies the background player, which applies it at once.
     void theEndActionIsSavedAndAnnounced()
     {
-        // Videos don't import offscreen, so the row is saved as an import would leave it.
+        // Videos don't import offscreen, so the test saves the row as an import would.
         MediaStore store(*m_songs->library());
         MediaAsset video;
         video.contentHash = QString(64, 'a');
@@ -793,7 +793,8 @@ private slots:
         QCOMPARE(announced.first().at(0).value<QUuid>(), video.id);
         QCOMPARE(announced.first().at(1).value<MediaAsset::AtEnd>(), MediaAsset::AtEnd::Hold);
 
-        // Never lost silently: a library another program holds says so, and nothing changes.
+        // A failed save is never silent. When another program holds the library, the report says so
+        // and nothing changes.
         {
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
@@ -804,12 +805,12 @@ private slots:
         QCOMPARE(asset("Countdown.mp4").value("atEnd"), QVariant("hold"));
         QCOMPARE(announced.count(), 1);
 
-        // Nor when the asset was deleted meanwhile.
+        // Nothing changes either when the asset was deleted in the meantime.
         QVERIFY(!m_media->setAtEnd(QUuid::createUuid().toString(), "hold"));
         QVERIFY2(m_media->report().contains("no longer in the library"), qPrintable(m_media->report()));
         QCOMPARE(announced.count(), 1);
 
-        // A choice this build doesn't know is refused, not stored.
+        // An end action this build doesn't know is refused, not stored.
         QVERIFY(!m_media->setAtEnd(id, "next"));
         QVERIFY2(m_media->report().contains("\"next\""), qPrintable(m_media->report()));
         QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);

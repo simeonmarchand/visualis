@@ -41,8 +41,9 @@ class MediaLibrary : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY assetsChanged)
-    // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details, atEnd
-    // ("loop"|"hold")} matching the search, by name.
+    // Returns the assets matching the search, sorted by name. Each map has id, name, kind,
+    // thumbnail, details, and atEnd. kind is "image" or "video", thumbnail is a file URL or empty,
+    // and atEnd is "loop" or "hold".
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
@@ -69,9 +70,9 @@ public:
     // asset has that id.
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
-    // Sets what the video does at its end, "loop" or "hold" (#495), and emits atEndChanged.
-    // When it can't (an unknown choice, the library is busy, the asset is gone or isn't a
-    // video), the report says why.
+    // Sets the video's end action to "loop" or "hold" (#495) and emits atEndChanged. The save fails
+    // when the end action is unknown, the library is busy, or the asset was deleted or isn't a
+    // video. The report then gives the reason.
     Q_INVOKABLE bool setAtEnd(const QString &id, const QString &atEnd);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The
@@ -126,7 +127,7 @@ signals:
     void importingChanged();
     void importProgressChanged();
     void importFinished();
-    // An asset's end action was saved; the background player applies it at once.
+    // Emitted when an asset's end action is saved. The background player applies it at once.
     void atEndChanged(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
 
 private:

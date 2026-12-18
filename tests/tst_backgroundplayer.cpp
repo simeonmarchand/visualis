@@ -517,7 +517,7 @@ private slots:
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
 
-    // #495: each video loads looping or playing once, as its asset says.
+    // #495: each video loads with its asset's end action, looping or playing once.
     void aVideoLoopsOrPlaysOnceAsItsAssetSays()
     {
         const QUuid looping = add(true, "/media/loop"), once = add(true, "/media/once");
@@ -546,14 +546,14 @@ private slots:
         QVERIFY(m_live->toggleBackgroundPaused());
         QVERIFY(!sourceFor("/media/a")->isPaused);   // the engine plays it from the beginning
 
-        // The old video ending while the next loads doesn't pause the next.
+        // The old video ending while the next one loads doesn't pause the next one.
         QVERIFY(m_live->setBackground(b, kCut));
         sourceFor("/media/a")->end();
         QVERIFY(!m_live->background().paused);
     }
 
-    // #495: changing the choice reaches the showing video, and one loading, at once and with no
-    // reload.
+    // #495: a changed end action applies at once, without a reload, to the video on screen and to a
+    // video still loading.
     void changingTheChoiceAppliesAtOnce()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), other = add(true, "/media/other");

@@ -142,8 +142,8 @@ void VideoEngine::startPlayer()
 void VideoEngine::applyPlayState()
 {
     if (m_ended) {
-        // Paused at the end changes nothing on screen: the last frame stays, and so does "Ended".
-        // A pause() here could show the first frame instead.
+        // Pausing at the end changes nothing on screen. The last frame stays, and the status stays
+        // "Ended". Calling pause() here may show the first frame instead.
         if (m_paused)
             return;
         m_ended = false;
@@ -247,7 +247,8 @@ void VideoEngine::seek(qint64 ms)
         return;
     m_player->setPosition(ms);
     if (m_ended) {
-        // Scrubbed back from the end: it shows the frame there, as any paused video does.
+        // After a scrub back from the end, the player shows the frame at the new position, like any
+        // paused video.
         m_ended = false;
         applyPlayState();
     }
@@ -270,7 +271,7 @@ int VideoEngine::loops() const
 
 void VideoEngine::onEnded()
 {
-    // Nothing blanks the outputs: they keep the last frame, as onFrame ignores the empty one.
+    // The outputs keep the last frame, because onFrame skips the empty frame.
     m_ended = true;
     m_watchdog.stop();   // no frames now is on purpose
     setStatus(QStringLiteral("Ended"), m_alert);

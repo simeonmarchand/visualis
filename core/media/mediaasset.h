@@ -13,8 +13,8 @@ namespace visualis {
 // breaks nothing.
 struct MediaAsset {
     enum class Kind { Image, Video };
-    // What a video background does when it reaches its end (#495). Stored by name, so #420 can
-    // add "next" without a new column.
+    // The video background's end action (#495). The library stores it by name, so #420 can add
+    // "next" without a new column.
     enum class AtEnd { Loop, Hold };
 
     QUuid id;
@@ -32,9 +32,9 @@ struct MediaAsset {
 };
 
 QString kindName(MediaAsset::Kind kind);
-// "loop" or "hold", as the library stores it.
+// Returns "loop" or "hold", the name the library stores.
 QString atEndName(MediaAsset::AtEnd atEnd);
-// Empty for a name this build doesn't know.
+// Returns empty for a name this build doesn't know.
 std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name);
 // A length rounded to the nearest second, as m:ss, or as h:mm:ss from one hour up: "5:05",
 // "1:02:03".

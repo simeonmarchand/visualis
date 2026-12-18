@@ -268,7 +268,8 @@ ColumnLayout {
         property string mediaTitle: ""
         property bool isVideo: false
         property bool playOnce: false
-        // On a video, every item leaves room for Play Once's check, so the labels line up.
+        // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
+        // line up.
         VMenuItem {
             objectName: "addMediaToService"
             inChoiceList: tileMenu.isVideo

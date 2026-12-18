@@ -227,8 +227,9 @@ private slots:
         QTRY_VERIFY(!marker->isVisible());
     }
 
-    // #495: Play Once in a video tile's menu saves the choice on the asset. Videos don't import
-    // offscreen, so the menu is shown on an image's tile and pointed at a video saved directly.
+    // #495: Play Once in a video tile's menu saves the end action on the asset. Videos don't import
+    // offscreen, so the test opens the menu on an image's tile and points it at a video row saved
+    // directly.
     void playOnceInTheMediaTileMenuSavesTheChoice()
     {
         const QString cross = importImage("Cross");
@@ -256,9 +257,9 @@ private slots:
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
     }
 
-    // #495: the loop button in the background transport changes the showing background's choice.
-    // The row shows over a still here, as videos don't decode offscreen, so the save is refused,
-    // and the button's tooltip says why.
+    // #495: the loop button in the background transport changes the end action of the background on
+    // screen. Videos don't decode offscreen, so here the transport row shows over a still image.
+    // The save is refused, and the button's tooltip gives the reason.
     void theLoopButtonChangesTheShowingBackground()
     {
         const QString sunrise = importImage("Sunrise");

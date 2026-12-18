@@ -34,8 +34,8 @@ public:
     // Inserts a new asset (giving it an id and a created time) or updates an existing one.
     // Refuses a second asset with the same content hash, and a file that isn't the hash's.
     Result save(MediaAsset &asset);
-    // Sets what the video does at its end (#495), changing nothing else on the row. Refuses a
-    // still.
+    // Sets the video's end action (#495) and changes nothing else on the row. Refuses a still
+    // image.
     Result setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd);
     // Loading checks each row: one whose file isn't exactly its hash's path ("../..", an
     // absolute path) comes back with an empty `file`, so nothing is ever opened or deleted

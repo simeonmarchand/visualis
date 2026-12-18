@@ -77,7 +77,8 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
                 if (isShowing(n, source))
                     emit positionChanged();
             });
-            // LiveState ignores the end of a video that isn't the layer's any more.
+            // LiveState does nothing when a video ends after the layer has moved to another
+            // background.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
                 if (m_live && isShowing(n, source))
                     m_live->backgroundEnded(m_slots[n]->asset);

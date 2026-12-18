@@ -299,8 +299,8 @@ private slots:
         QVERIFY2(qAbs(engine.position() - 1500) < 100, qPrintable(QString::number(engine.position())));
     }
 
-    // #495: a video set to play once stops on its last frame, without the watchdog taking the
-    // end for a stall, and Play starts it over from the beginning.
+    // #495: a video set to play once stops on its last frame, and the watchdog doesn't report the
+    // end as a stall. Play starts the video over from the beginning.
     void aVideoSetToPlayOnceHoldsItsLastFrameUntilPlayedAgain()
     {
         VideoEngine engine;
@@ -325,10 +325,10 @@ private slots:
         QCOMPARE(sink.videoFrame().startTime(), lastUs);
         QCOMPARE(ended.count(), 1);
 
-        // The layer pauses at the end (LiveState::backgroundEnded), which changes nothing on screen.
+        // LiveState::backgroundEnded pauses the layer at the end, which changes nothing on screen.
         engine.setPaused(true);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
-        // Waking the displays leaves it on its last frame: a restart would play it again.
+        // Waking the displays leaves the video on its last frame. A restart would play it again.
         engine.setDisplaysAsleep(true);
         engine.setDisplaysAsleep(false);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
@@ -342,7 +342,7 @@ private slots:
         QCOMPARE(engine.restartCount(), 0);
     }
 
-    // #495: changing the choice applies to the playing video at once, with no restart.
+    // #495: a changed end action applies to the playing video at once, without a restart.
     void switchingToPlayOnceEndsThePassInProgress()
     {
         VideoEngine engine;
@@ -358,7 +358,8 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
         QCOMPARE(engine.restartCount(), 0);
 
-        // Back to looping: Play starts it over, and it keeps going past the end.
+        // After a switch back to looping, Play starts the video over, and it keeps playing past the
+        // end.
         engine.setPlayOnce(false);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
         engine.setPaused(true);
@@ -369,7 +370,8 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
-    // #495: scrubbing an ended video shows the frame there, paused, and Play goes on from it.
+    // #495: scrubbing an ended video shows the frame at the new position, paused, and Play
+    // continues from that frame.
     void scrubbingAnEndedVideoPausesItThere()
     {
         VideoEngine engine;

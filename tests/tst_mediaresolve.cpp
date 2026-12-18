@@ -81,7 +81,7 @@ private slots:
         QVERIFY(c.message.isEmpty());
     }
 
-    // #495: the background player learns from the check what a video does at its end.
+    // #495: the check returns the video's end action to the background player.
     void theCheckSaysWhatAVideoDoesAtItsEnd()
     {
         const MediaAsset looping = add("Loop.mp4", "loop frames", MediaAsset::Kind::Video);

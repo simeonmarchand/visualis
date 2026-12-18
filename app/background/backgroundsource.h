@@ -12,8 +12,8 @@
 
 class QVideoSink;
 
-// What plays one slot of the background player (GLOSSARY.md "Background player"): a video or
-// a still image. The player has a video and a still source for each of its two slots,
+// Plays one slot of the background player, either a video or a still image. GLOSSARY.md defines
+// "Background player". The player has a video source and a still source for each of its two slots,
 // and tests swap in fakes.
 class BackgroundSource : public QObject
 {
@@ -43,7 +43,7 @@ public:
     virtual qint64 position() const { return 0; }
     virtual qint64 duration() const { return 0; }
     virtual void seek(qint64) {}
-    // A video plays once and holds its last frame instead of looping (#495).
+    // When set, the video plays once and holds its last frame instead of looping (#495).
     virtual void setPlayOnce(bool) {}
 
 signals:
@@ -53,14 +53,15 @@ signals:
     // Emitted when the paused state or the duration changes.
     void transportChanged();
     void positionChanged();
-    // A video set to play once reached its end.
+    // Emitted when a video set to play once reaches its end.
     void ended();
 };
 
-// A video, looping or played once, through its own VideoEngine (ADR 0001: one decoder per
-// background). It's ready at its first frame, so a cut or a fade never shows a blank in
-// between. A video that never delivers one (no output to show it in, or a file that won't
-// play) stays loading, with VideoEngine's watchdog alert saying why.
+// Plays a video, looping or once, through its own VideoEngine. ADR 0001 gives each background one
+// decoder. The source is ready when its first frame arrives, so a cut or a fade never shows a blank
+// frame between backgrounds. A video that never delivers a first frame stays loading. That happens
+// when no output shows it or the file won't play, and VideoEngine's watchdog alert gives the
+// reason.
 class VideoSource : public BackgroundSource
 {
     Q_OBJECT

@@ -1290,8 +1290,8 @@ private slots:
         QVERIFY(!live.background().paused);
     }
 
-    // #495: a video that plays once and reaches its end leaves the layer paused on its last
-    // frame, so the transport offers Play, and Play starts it over.
+    // #495: when a video set to play once reaches its end, the layer pauses on its last frame. The
+    // transport then offers Play, and Play starts the video over.
     void aVideoThatEndsLeavesTheLayerPaused()
     {
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();

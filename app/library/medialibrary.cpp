@@ -155,7 +155,7 @@ QString details(const MediaAsset &a)
     return parts.join(QStringLiteral(" · "));
 }
 
-// Why a write to the library failed, for the operator.
+// Returns the reason a library write failed, in words for the operator.
 QString whyNotSaved(const MediaStore::Result &r)
 {
     return r.busy ? QStringLiteral("another program is using the library. Try again.") : r.error;

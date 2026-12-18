@@ -75,7 +75,7 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
-    // The showing background's asset, for the loop button (#495).
+    // The asset of the background on screen, read by the loop button (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
 
 public:
@@ -108,10 +108,11 @@ public:
     QString timeText() const;
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
-    // The showing background's asset id without braces; empty when nothing shows.
+    // The asset id of the background on screen, without braces. Empty when no background is on
+    // screen.
     QString showingId() const;
-    // The asset's end action changed in the media library: it applies to the asset's video at
-    // once, showing or loading, with no reload.
+    // Called when the asset's end action changes in the media library. The new end action applies
+    // at once to the asset's video, on screen or loading, without a reload.
     void setAtEnd(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
@@ -159,7 +160,7 @@ private:
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
-    // Whether `source` is what slot n plays, and slot n is the one showing.
+    // True when slot n plays `source` and slot n is on screen.
     bool isShowing(int n, const BackgroundSource *source) const;
     // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;

@@ -4,16 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Plays, pauses, and scrubs the live background video (#361), and sets it to loop or play once
-// (#495). The buttons don't take focus, like the rail's other controls, so the arrow keys and
-// Space still control the slides.
+// Plays, pauses, and scrubs the live background video (#361). Sets the video to loop or play once
+// (#495). Like the rail's other controls, the buttons don't take focus, so the arrow keys and Space
+// still control the slides.
 RowLayout {
     id: transport
     objectName: "backgroundTransport"
     spacing: Theme.xs + 2
 
     required property BackgroundPlayer player
-    // The showing background's asset, read again whenever the library's assets change.
+    // The asset of the background on screen. It is read again whenever the library's assets change.
     readonly property var asset: MediaLibrary.revision >= 0 ? MediaLibrary.asset(player.showingId) : ({})
 
     VIconButton {
@@ -58,9 +58,9 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
     }
 
-    // Lit while the video loops. The choice is the asset's, so it's saved in the media library.
-    // A change that couldn't be saved says why in the tooltip, where the operator is looking,
-    // until the next click or another background.
+    // Lit while the video loops. The end action belongs to the asset, so the media library saves
+    // it. When a change can't be saved, the tooltip shows the reason, since the operator is looking
+    // at the button. The reason stays until the next click or until another background goes live.
     VIconButton {
         objectName: "backgroundLoop"
         readonly property bool playsOnce: transport.asset.atEnd === "hold"

@@ -468,8 +468,8 @@ private slots:
         QCOMPARE(store.load(a.id)->originalName, a.originalName);
     }
 
-    // #495: what a video background does at its end is the asset's, and it loops unless the
-    // operator says otherwise.
+    // #495: the end action belongs to the asset, and a video loops unless the operator sets it to
+    // play once.
     void aVideoLoopsUntilSetToHoldAtItsEnd()
     {
         QTemporaryDir lib;
@@ -482,7 +482,7 @@ private slots:
         QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Hold).ok);
         QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Hold);
         QCOMPARE(store.list().first().atEnd, MediaAsset::AtEnd::Hold);
-        // A later save of the asset keeps what it carries.
+        // A later save of the asset keeps its end action.
         a = *store.load(a.id);
         a.originalName = "Countdown 5 min.mp4";
         QVERIFY(store.save(a).ok);
@@ -495,7 +495,7 @@ private slots:
         QVERIFY(!gone.ok);
         QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
 
-        // A still has nothing to loop.
+        // A still image has no end action.
         MediaAsset still = asset("Cross.png");
         QVERIFY(store.save(still).ok);
         const MediaStore::Result refused = store.setAtEnd(still.id, MediaAsset::AtEnd::Hold);
@@ -504,7 +504,7 @@ private slots:
         QCOMPARE(store.load(still.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // The column holds the names, so a later choice (#420's "next") needs no new column.
+    // The column stores names, so a new end action such as "next" from #420 needs no new column.
     void endActionsAreStoredByName()
     {
         QCOMPARE(atEndName(MediaAsset::AtEnd::Loop), QStringLiteral("loop"));
@@ -524,7 +524,7 @@ private slots:
         QVERIFY(q.exec(QStringLiteral("SELECT end_action FROM media_asset")) && q.next());
         QCOMPARE(q.value(0).toString(), QStringLiteral("hold"));
 
-        // A value this build doesn't know (a newer build's) loads as a loop rather than failing.
+        // A value that only a newer build knows loads as "loop" instead of failing.
         QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET end_action = 'next'")));
         QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
@@ -750,7 +750,7 @@ private slots:
         QVERIFY(store.save(a).ok);
     }
 
-    // #495: videos imported before the end-action choice existed keep looping.
+    // #495: videos imported before the end action existed keep looping.
     void videosFromBeforeTheEndActionKeepLooping()
     {
         QTemporaryDir dir;

@@ -33,7 +33,8 @@ MediaAsset fromRow(const QSqlQuery &q)
     a.frameRate = q.value(8).toDouble();
     a.codec = q.value(9).toString();
     a.created = QDateTime::fromString(q.value(10).toString(), Qt::ISODateWithMs);
-    // A value only a newer build knows loops, the safe default, rather than failing the row.
+    // A value that only a newer build knows loads as "loop", the safe default, instead of failing
+    // the row.
     a.atEnd = atEndFromName(q.value(11).toString()).value_or(MediaAsset::AtEnd::Loop);
     return a;
 }
