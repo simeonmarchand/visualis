@@ -2,7 +2,6 @@
 #include "operatorharness.h"
 #include "service/servicestore.h"
 
-#include <QStyleHints>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -415,28 +414,6 @@ private:
             qFatal("couldn't open the test service");
         m_songs->select(QString());
         m_services->select(-1);
-    }
-
-    // A click on item `index`'s row in the sidebar: the operator picking it.
-    [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
-    {
-        // Not a double-click with the test's last click there, which doesn't select.
-        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
-        // Looked up after the wait: the sidebar rebuilds its rows whenever they
-        // change, so a row found before it could be deleted by now (#268).
-        QQuickItem *list = item(window, "serviceItems");
-        QQuickItem *row = waitForPlacedNamed(list, QStringLiteral("serviceItem%1").arg(index));
-        if (!row)
-            return false;
-        // Scroll it into view, however tall the list is. A menu bar drawn in the window takes up
-        // some of the height.
-        const QRectF inList = row->mapRectToItem(list, QRectF(0, 0, row->width(), row->height()));
-        if (const qreal below = inList.bottom() - list->height(); below > 0)
-            list->setProperty("contentY", list->property("contentY").toReal() + below);
-        else if (inList.top() < 0)
-            list->setProperty("contentY", list->property("contentY").toReal() + inList.top());
-        click(window, row);
-        return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
     }
 
     // As the sidebar's song list does.

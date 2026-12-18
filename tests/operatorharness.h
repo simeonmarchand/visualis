@@ -13,6 +13,7 @@
 #include <QQuickWindow>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -254,6 +255,28 @@ protected:
     // Looks up the item named `name` at call time and clicks it. Any wait can rebuild a list row,
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
+
+    // A click on item `index`'s row in the sidebar: the operator picking it.
+    [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
+    {
+        // Not a double-click with the test's last click there, which doesn't select.
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        // Looked up after the wait: the sidebar rebuilds its rows whenever they
+        // change, so a row found before it could be deleted by now (#268).
+        QQuickItem *list = item(window, "serviceItems");
+        QQuickItem *row = waitForPlacedNamed(list, QStringLiteral("serviceItem%1").arg(index));
+        if (!row)
+            return false;
+        // Scroll it into view, however tall the list is. A menu bar drawn in the window takes up
+        // some of the height.
+        const QRectF inList = row->mapRectToItem(list, QRectF(0, 0, row->width(), row->height()));
+        if (const qreal below = inList.bottom() - list->height(); below > 0)
+            list->setProperty("contentY", list->property("contentY").toReal() + below);
+        else if (inList.top() < 0)
+            list->setProperty("contentY", list->property("contentY").toReal() + inList.top());
+        click(window, row);
+        return QTest::qWaitFor([&] { return m_services->selectedIndex() == index && m_services->inGrid(); }, 2000);
+    }
 
     // Opens `popup` over the live 3-slide song at slide 0, using liveOperatorWindow. Checks that
     // the popup blocks Main's output keys: Space, Right, PgDown, C and B do nothing, Esc closes
