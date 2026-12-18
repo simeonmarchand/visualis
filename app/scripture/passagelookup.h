@@ -32,8 +32,9 @@ class PassageLookup : public QObject
     // entries, with each passage once.
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     // Whether Show mode lists the last looked-up passage, plus that passage's reference, slides
-    // and live item id. The slides are in slideMaps form and use the current templates and
-    // Bibles. Compare the id with LiveState.itemId.
+    // and live item id. The slides are in slideMaps form. While the passage is live they are the
+    // live item's own. Otherwise they use the current templates and Bibles. Compare the id with
+    // LiveState.itemId.
     Q_PROPERTY(bool shown READ shown NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QVariantList slides READ slides NOTIFY changed)
@@ -78,9 +79,14 @@ private:
     // stays empty when it can.
     visualis::LiveItem render(const visualis::ServiceItem &item, QString *refusal = nullptr) const;
     void remember(const QString &reference, const QString &query);
+    bool refuse(const QString &why);   // reports it; false
+    void report(const QStringList &warnings);   // what the banner says about the passage now
+    bool isLive() const;   // the listed passage is what's on screen
 
     QPointer<ServiceList> m_services;
     QPointer<visualis::LiveState> m_live;
     bool m_wasShown = false;   // what `changed` last announced
+    bool m_wasLive = false;
+    bool m_warned = false;   // the last report was a warning about the live passage
     visualis::ServiceItem m_item;   // the passage looked up last; a null id before the first
 };

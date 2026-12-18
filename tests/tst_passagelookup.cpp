@@ -222,9 +222,9 @@ private slots:
         QCOMPARE(app.services.showSource(), ServiceList::ShowSource::Passage);
     }
 
-    // Review: the listed passage follows the church's current translation. Its previews change
-    // at once. On screen it stays as it went live, as a live reading does, so no verse changes
-    // while someone reads it. A tile takes the new translation live.
+    // Review: a new default translation changes the previews of a listed passage that isn't
+    // live, and a tile takes the new translation live. While the passage is live, its tiles are
+    // the slides on screen, as a service reading's are, so a tile never sends another verse.
     void theListedPassageFollowsANewDefaultTranslation()
     {
         App app(buildBibles({"KJV", "BSB"}));
@@ -238,11 +238,100 @@ private slots:
 
         QVERIFY(app.bibles.setDefaultTranslation("BSB"));
 
-        QVERIFY(!changed.isEmpty());
-        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("BSB"));
+        // Live: the tiles stay what's on screen.
+        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("KJV"));
         QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("KJV"));
+
+        // Another item takes the screen: the previews follow the church's translation.
+        changed.clear();
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        QVERIFY(app.live.show(liveSong(song, {}, app.songs.templates(), app.songs.ccliLicense())));
+        QVERIFY(!changed.isEmpty());   // so a grid bound to slides reads them again
+        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("BSB"));
         QVERIFY(app.lookup.goLive(0));
         QCOMPARE(app.live.content().regions.value("attribution").text, QStringLiteral("BSB"));
+        QCOMPARE(attribution(app.lookup.slides()), QStringLiteral("BSB"));
+    }
+
+    // Review: after a crash without the Bibles, the listed live passage still has its slides.
+    void theLivePassageIsListedWithoutTheBibles()
+    {
+        const QString library = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString bibles = buildBibles({"KJV"});
+        {
+            App app(bibles);
+            QVERIFY(app.songs.openLibrary(library));
+            Recovery recovery;
+            recovery.start(journal, &app.live);
+            QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36-38")));
+        }   // no finish(): the process died
+
+        App app(m_dir.filePath(QStringLiteral("no-bibles.sqlite")));
+        QVERIFY(app.songs.openLibrary(library));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &app.live));
+        app.services.resumeLive();
+        QVERIFY(app.lookup.listLive());
+        QCOMPARE(app.lookup.slides().size(), app.live.slideCount());
+        QVERIFY(app.live.slideCount() > 0);
+    }
+
+    // Review: a lookup's warning is about what's on screen. It is cleared once the passage
+    // leaves the screen. A refusal is about an action and stays.
+    void aWarningGoesWhenThePassageLeavesTheScreen()
+    {
+        App app(buildBibles({"KJV", "BSB"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        BibleTranslation pasted;
+        pasted.abbrev = QStringLiteral("NIV");
+        pasted.name = QStringLiteral("Pasted");
+        pasted.source = QStringLiteral("pasted");
+        pasted.licenseBasis = QStringLiteral("quotation_limits");
+        pasted.attributionShort = QStringLiteral("NIV");
+        QVERIFY(TranslationStore(*app.songs.library()).save(pasted).ok);
+        QVERIFY(app.bibles.setDefaultTranslation("NIV"));
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        QVERIFY(app.songs.saveSong(song).ok);
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        QCOMPARE(reported.size(), 1);
+        QVERIFY(!reported.last().first().toString().isEmpty());
+        QVERIFY(app.live.goToSlide(0));   // moving within the passage keeps it
+        QCOMPARE(reported.size(), 1);
+
+        QVERIFY(app.live.show(liveSong(song, {}, app.songs.templates(), app.songs.ccliLicense())));
+        QCOMPARE(reported.size(), 2);
+        QCOMPARE(reported.last().first().toString(), QString());
+        QVERIFY(app.live.goToSlide(0));
+        QCOMPARE(reported.size(), 2);   // once
+
+        // A refusal stays up when something else goes live.
+        QVERIFY(!app.lookup.show(QStringLiteral("Hezekiah 3:1")));
+        QCOMPARE(reported.size(), 3);
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));   // live again, with its warning
+        QVERIFY(!app.lookup.show(QStringLiteral("Hezekiah 3:1")));   // the refusal replaced the warning
+        const int before = reported.size();
+        QVERIFY(app.live.show(liveSong(song, {}, app.songs.templates(), app.songs.ccliLicense())));
+        QCOMPARE(reported.size(), before);
+    }
+
+    // Review: a tile that can't take its slide live says why, as Show does.
+    void aFailedTileReportsWhy()
+    {
+        App app(buildBibles({"KJV"}));
+        QVERIFY(app.songs.openLibrary(newLibrary()));
+        QVERIFY(app.lookup.show(QStringLiteral("Acts 8:36")));
+        QSignalSpy reported(&app.lookup, &PassageLookup::reported);
+        QVERIFY(!app.lookup.goLive(99));
+        QCOMPARE(reported.size(), 1);
+        QVERIFY(reported.first().first().toString().startsWith(QStringLiteral("Nothing was shown")));
     }
 
     // Review: the live passage is listed again where the reader is, without going live again

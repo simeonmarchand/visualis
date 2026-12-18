@@ -31,6 +31,21 @@ PassageLookup::PassageLookup(ServiceList *services, LiveState *live, BibleLibrar
         });
     if (bibles)   // the previews; what's on screen stays, as a live reading does
         connect(bibles, &BibleLibrary::changed, this, &PassageLookup::changed);
+    // The passage coming onto or leaving the screen changes which slides are listed, and a
+    // warning about it no longer applies once it has left.
+    if (live)
+        connect(live, &LiveState::changed, this, [this] {
+            const bool onScreen = isLive();
+            if (onScreen == m_wasLive)
+                return;
+            m_wasLive = onScreen;
+            if (!onScreen && m_warned) {
+                m_warned = false;
+                emit reported(QString());
+            }
+            if (shown())
+                emit changed();
+        });
 }
 
 PassageLookup *PassageLookup::create(QQmlEngine *qml, QJSEngine *)
@@ -45,26 +60,23 @@ bool PassageLookup::show(const QString &reference)
     if (!m_services || !m_live)
         return false;
     const ReadReference read = readReference(reference);
-    if (!read.ok()) {
-        emit reported(tr("Nothing was shown: %1").arg(read.error));
-        return false;
-    }
+    if (!read.ok())
+        return refuse(read.error);
     ServiceItem item;
     item.id = QUuid::createUuid();
     item.kind = ServiceItem::Kind::Scripture;
     setReadingReference(item, read);
     QString refusal;
     const LiveItem live = render(item, &refusal);
-    if (!refusal.isEmpty()) {
-        emit reported(tr("Nothing was shown: %1").arg(refusal));
-        return false;
-    }
+    if (!refusal.isEmpty())
+        return refuse(refusal);
     if (!m_live->show(live))   // LiveState says why itself (refused)
         return false;
     // A reading in a service keeps these on its item. A looked-up passage has no item.
-    emit reported(live.warnings.join(QLatin1Char(' ')));
-    remember(item.title, item.body);
     m_item = item;
+    m_wasLive = true;
+    report(live.warnings);
+    remember(item.title, item.body);
     m_services->showPassage();
     emit changed();
     return true;
@@ -89,7 +101,15 @@ bool PassageLookup::goLive(int slide)
         return false;
     QString refusal;
     const LiveItem live = render(m_item, &refusal);
-    return refusal.isEmpty() && slide < live.slides.size() && m_live->show(live, slide);
+    if (refusal.isEmpty() && slide >= live.slides.size())
+        refusal = tr("%1 has no slide %2.").arg(m_item.title).arg(slide + 1);
+    if (!refusal.isEmpty())
+        return refuse(refusal);
+    if (!m_live->show(live, slide))   // LiveState says why itself (refused)
+        return false;
+    m_wasLive = true;
+    report(live.warnings);
+    return true;
 }
 
 bool PassageLookup::listLive()
@@ -97,6 +117,7 @@ bool PassageLookup::listLive()
     if (!m_live || !m_services || !m_live->fromNoService())
         return false;
     m_item = *m_live->item().source;   // after a crash, the one recovered
+    m_wasLive = true;
     m_services->showPassage();
     emit changed();
     return true;
@@ -109,7 +130,7 @@ bool PassageLookup::addToService()
 
 QVariantList PassageLookup::history() const
 {
-    // Only what can be looked up again: another version or a hand edit may have left more.
+    // Another version or a hand edit may have left entries that aren't a reference and a query.
     QVariantList kept;
     for (const QVariant &entry : QSettings().value(kHistoryKey).toList()) {
         const QVariantMap e = entry.toMap();
@@ -133,7 +154,29 @@ QString PassageLookup::title() const
 
 QVariantList PassageLookup::slides() const
 {
-    return shown() ? slideMaps(render(m_item).slides, /*songGroups=*/false) : QVariantList();
+    if (!shown())
+        return {};
+    // On screen, the slides are the live item's, as a service reading's grid shows its live
+    // copy: a tile then sends the verse it shows, whatever the Bibles say now.
+    return slideMaps(isLive() ? m_live->item().slides : render(m_item).slides, /*songGroups=*/false);
+}
+
+bool PassageLookup::refuse(const QString &why)
+{
+    m_warned = false;   // a refusal is about an action: it stays up, and replaces a warning
+    emit reported(tr("Nothing was shown: %1").arg(why));
+    return false;
+}
+
+void PassageLookup::report(const QStringList &warnings)
+{
+    m_warned = !warnings.isEmpty();
+    emit reported(warnings.join(QLatin1Char(' ')));
+}
+
+bool PassageLookup::isLive() const
+{
+    return m_live && !m_item.id.isNull() && m_live->itemId() == m_item.id;
 }
 
 QString PassageLookup::itemId() const
