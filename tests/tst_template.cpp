@@ -127,6 +127,41 @@ private slots:
         QCOMPARE(r.tmpl->transitions.background.kind, TransitionKind::Cut);
     }
 
+    // #414: dip and push go through a template file on either layer, under the names the
+    // file and QML use.
+    void everyTransitionKindRoundTrips_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("cut") << "cut" << TransitionKind::Cut;
+        QTest::newRow("fade") << "fade" << TransitionKind::Fade;
+        QTest::newRow("dip") << "dip" << TransitionKind::Dip;
+        QTest::newRow("push") << "push" << TransitionKind::Push;
+    }
+
+    void everyTransitionKindRoundTrips()
+    {
+        QFETCH(QString, name);
+        QFETCH(TransitionKind, kind);
+        Template t = sample();
+        t.transitions.content = {kind, 450};
+        t.transitions.background = {kind, 700};
+        QCOMPARE(t.transitions.content.kindName(), name);
+        const QByteArray json = templateToJson(t);
+        QCOMPARE(QJsonDocument::fromJson(json)["transitions"]["content"]["kind"].toString(), name);
+        const TemplateJsonResult r = templateFromJson(json);
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QVERIFY(r.warnings.isEmpty());
+        QCOMPARE(r.tmpl->transitions, t.transitions);
+        QCOMPARE(transitionKindFromName(name), std::optional(kind));
+    }
+
+    void anUnknownTransitionKindNameIsNone()
+    {
+        QCOMPARE(transitionKindFromName(QStringLiteral("wipe")), std::nullopt);
+        QCOMPARE(transitionKindFromName(QString()), std::nullopt);
+    }
+
     void jsonRoundTrips()
     {
         Template t = sample();

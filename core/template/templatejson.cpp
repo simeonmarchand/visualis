@@ -168,7 +168,6 @@ private:
 const QStringList kHAligns = {"left", "center", "right", "justify"};
 const QStringList kVAligns = {"top", "center", "bottom"};
 const QStringList kCapitalizations = {"none", "all_caps", "title_case"};
-const QStringList kTransitionKinds = {"cut", "fade"};
 
 // `known` laid over `kept`, recursing into objects both have, so unknown keys at any depth
 // survive a write.
@@ -205,7 +204,7 @@ void readShadow(Reader &r, Shadow &s)
 
 QJsonObject transitionToJson(const Transition &t)
 {
-    return {{"kind", kTransitionKinds.value(int(t.kind))}, {"ms", t.ms}};
+    return {{"kind", transitionKindName(t.kind)}, {"ms", t.ms}};
 }
 
 Transition applyTransition(const Transition &base, const QJsonObject &json, const QString &where, QStringList *warnings)
@@ -214,9 +213,9 @@ Transition applyTransition(const Transition &base, const QJsonObject &json, cons
     Reader r(json, where, warnings);
     const QJsonValue kind = json.value("kind");
     if (!kind.isUndefined()) {
-        const qsizetype i = kind.isString() ? kTransitionKinds.indexOf(kind.toString()) : -1;
-        t.kind = i < 0 ? TransitionKind::Cut : TransitionKind(i);
-        if (i < 0)
+        const std::optional<TransitionKind> known = transitionKindFromName(kind.toString());
+        t.kind = known.value_or(TransitionKind::Cut);
+        if (!known)
             r.report(QStringLiteral("%1 is %2, which this version doesn't know; using a cut").arg(r.where("kind"), show(kind)));
     }
     r.integer("ms", 0, templatelimits::kMaxTransitionMs, t.ms);

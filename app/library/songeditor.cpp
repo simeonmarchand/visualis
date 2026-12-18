@@ -528,9 +528,9 @@ double SongEditor::safeAreaY() const
 QString SongEditor::templateTransitionText() const
 {
     const Transition t = songTemplate().transitions.content;
-    return t.kind == TransitionKind::Fade
-        ? QStringLiteral("Fade · %1 ms").arg(t.ms)
-        : QStringLiteral("Cut");
+    QString kind = t.kindName();
+    kind[0] = kind[0].toUpper();
+    return t.kind == TransitionKind::Cut ? kind : QStringLiteral("%1 · %2 ms").arg(kind).arg(t.ms);
 }
 
 void SongEditor::selectRegion(const QString &id)

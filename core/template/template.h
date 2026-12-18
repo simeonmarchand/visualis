@@ -233,12 +233,17 @@ struct TextRegion {
 };
 
 // How one layer changes (#96). Kinds Visualis doesn't know read as Cut, with a warning, so
-// later kinds (slide, dissolve) can be added without breaking older files.
-enum class TransitionKind { Cut, Fade };
+// later kinds (wipe) can be added without breaking older files. Fade crossfades; Dip fades the
+// old out and then the new in (a background dips through black); Push moves the new in from
+// the right as the old leaves to the left (#414).
+enum class TransitionKind { Cut, Fade, Dip, Push };
+
+QString transitionKindName(TransitionKind kind);   // "cut", "fade", "dip", "push"
+std::optional<TransitionKind> transitionKindFromName(const QString &name);
 
 struct Transition {
     Q_GADGET
-    Q_PROPERTY(QString kind READ kindName)   // "cut" or "fade"
+    Q_PROPERTY(QString kind READ kindName)   // transitionKindName
     Q_PROPERTY(int ms MEMBER ms)
 
 public:
@@ -247,7 +252,7 @@ public:
 
     bool operator==(const Transition &) const = default;
 
-    QString kindName() const { return kind == TransitionKind::Fade ? QStringLiteral("fade") : QStringLiteral("cut"); }
+    QString kindName() const { return transitionKindName(kind); }
 };
 
 struct Transitions {

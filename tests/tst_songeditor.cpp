@@ -909,6 +909,28 @@ private slots:
         QCOMPARE(storedOverride(2), QJsonObject());
     }
 
+    // #414: the inspector names every kind of the template's transition, with its length.
+    void theTemplatesTransitionIsNamed_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("cut") << TransitionKind::Cut << "Cut";
+        QTest::newRow("fade") << TransitionKind::Fade << "Fade · 450 ms";
+        QTest::newRow("dip") << TransitionKind::Dip << "Dip · 450 ms";
+        QTest::newRow("push") << TransitionKind::Push << "Push · 450 ms";
+    }
+
+    void theTemplatesTransitionIsNamed()
+    {
+        QFETCH(TransitionKind, kind);
+        QFETCH(QString, text);
+        Template t = saveTemplate("Ours");
+        t.transitions.content = {kind, 450};
+        QVERIFY(m_templates->save(t).ok);
+        m_editor->setTemplateId(idText(t.id));
+        QCOMPARE(m_editor->templateTransitionText(), text);
+    }
+
     // #96: a slide overrides its text transition; the rest follow the template's.
     void aSlideOverridesItsTransition()
     {

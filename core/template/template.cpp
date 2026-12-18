@@ -17,6 +17,7 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
+const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
@@ -513,6 +514,19 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name)
     if (i < 0)
         return std::nullopt;
     return CreditSlides(i);
+}
+
+QString transitionKindName(TransitionKind kind)
+{
+    return kTransitionKindNames.value(int(kind));
+}
+
+std::optional<TransitionKind> transitionKindFromName(const QString &name)
+{
+    const qsizetype i = kTransitionKindNames.indexOf(name);
+    if (i < 0)
+        return std::nullopt;
+    return TransitionKind(i);
 }
 
 std::optional<TemplateKind> templateKindFromName(const QString &name)
