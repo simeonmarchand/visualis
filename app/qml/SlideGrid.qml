@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Slides in play order: the library's selected song (Show mode lists a service's items in
-// ServiceGridView, #156).
+// Lists the slides of the library's selected song or a looked-up passage, in play order
+// (#416). Show mode lists a service's items in ServiceGridView instead (#156).
 // Each tile renders the slide's content, as the audience output does, under its group's
 // color accent and label. Clicking a tile takes it live. The grid marks the live and next slides.
 Rectangle {
@@ -16,6 +16,7 @@ Rectangle {
     property string title: ""
     property var slides: []
     property string songId: ""   // for Edit…; empty when what's shown isn't a library song
+    property bool addable: false   // offers "Add to service" (a passage looked up)
     // Whether what's shown here is what's live, so the live slide is outlined.
     property bool showingLive: false
     property bool arrangementsOpen: false
@@ -25,6 +26,7 @@ Rectangle {
 
     signal tileClicked(int index)
     signal editRequested(string songId)
+    signal addRequested()
 
     onSongIdChanged: {
         if (songId === "")
@@ -115,6 +117,18 @@ Rectangle {
                     visible: pane.songId !== ""
                     Layout.alignment: Qt.AlignVCenter
                     onClicked: pane.editRequested(pane.songId)
+                }
+                VButton {
+                    objectName: "addPassageToService"
+                    text: "Add to service"
+                    variant: "ghost"
+                    compact: true
+                    iconName: "plus"
+                    focusPolicy: Qt.NoFocus
+                    visible: pane.addable
+                    enabled: ServiceList.openId !== ""
+                    Layout.alignment: Qt.AlignVCenter
+                    onClicked: pane.addRequested()
                 }
             }
 

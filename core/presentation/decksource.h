@@ -11,7 +11,8 @@ namespace visualis {
 // import it again before the service. A different size or modified time counts as a change. An
 // editor saving the deck changes the time. Comparing the stamp doesn't read the deck's contents.
 
-// The file at `path` as it is now, or null when there's no file there.
+// The file at `path` as it is now, or null when no file exists there. For a folder of slide
+// images (#515), the images in it as they are now.
 DeckStamp stampOf(const QString &path);
 
 enum class DeckState {

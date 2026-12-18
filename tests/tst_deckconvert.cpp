@@ -126,6 +126,21 @@ private slots:
         QVERIFY(presentationExtensions().contains("odp"));
     }
 
+    // A folder is a folder of slide images (#515) unless it's named like a deck or PDF. Keynote
+    // can save a deck as a package, which is a folder named like Sermon.key.
+    void theKindOfAPresentationSourceComesFromItsNameAndWhetherItsAFolder()
+    {
+        QCOMPARE(deckKindOf("/decks/Sermon.pptx", false), DeckKind::Deck);
+        QCOMPARE(deckKindOf("/decks/Sermon.KEY", false), DeckKind::Deck);
+        QCOMPARE(deckKindOf("/decks/Announcements.pdf", false), DeckKind::Pdf);
+        QCOMPARE(deckKindOf("/decks/Sermon slides", true), DeckKind::SlideImages);
+        QCOMPARE(deckKindOf("/decks/Easter 2027.final", true), DeckKind::SlideImages);
+        QCOMPARE(deckKindOf("/decks/Sermon.key", true), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Easter.pdf", true), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Sermon.mp4", false), DeckKind::None);
+        QCOMPARE(deckKindOf("/decks/Sermon slides", false), DeckKind::None);
+    }
+
     // #484 asks for PowerPoint decks; Keynote and OpenDocument decks aren't checked.
     void onlyPowerPointDecksHaveTheirFontsChecked()
     {

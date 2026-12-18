@@ -78,13 +78,14 @@ class ServiceList : public QObject
     Q_PROPERTY(QString selectedSongId READ selectedSongId NOTIFY selectionChanged)
     // {text, groupLabel, groupColor} per slide of the selected item, as LiveState steps them.
     Q_PROPERTY(QVariantList selectedSlides READ selectedSlides NOTIFY selectionChanged)
-    // Whether an item is selected and the operator hasn't picked a library song since: what
-    // Return takes live.
+    // Whether an item is selected and Show mode lists the service, not a library song or a
+    // looked-up passage picked since: what Return takes live.
     Q_PROPERTY(bool inGrid READ inGrid NOTIFY selectionChanged)
-    // Whether Show mode shows the library's song (true) or the whole open service (#156):
-    // the song once the operator picks one, the service again once they pick an item or
-    // open a service.
-    Q_PROPERTY(bool showsLibrarySong READ showsLibrarySong NOTIFY selectionChanged)
+    // Show mode lists one of these: the whole open service (#156), the library song the
+    // operator picked, or a looked-up passage (#416). It goes back to the service when the
+    // operator picks a service item or opens a service, when a service item goes live, or
+    // when another library opens.
+    Q_PROPERTY(ShowSource showSource READ showSource NOTIFY selectionChanged)
     // What the last change or import did, when it's worth saying.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The full text for `report` when the line alone is incomplete (#348). It holds advice for
@@ -163,6 +164,8 @@ public:
     // sweep removes them (#114).
     visualis::ServiceStore::Result addPresentation(const QString &serviceId, visualis::Presentation presentation,
                                                    const QStringList &partials, const Placement &where);
+    enum class ShowSource { Service, LibrarySong, Passage };
+    Q_ENUM(ShowSource)
     enum class PresentationSave { Add, Reimport };
     // Reports that a deck wasn't added or re-imported, and why. For a re-import, `title` is the
     // item's title, or "" when the title isn't known. `advice` tells the operator what to do and
@@ -230,6 +233,9 @@ public:
     };
     // Reading `itemId` of the open service, for the passage editor; none for another kind.
     std::optional<Reading> reading(const QUuid &itemId) const;
+    // A reading expanded and rendered with the library's templates, the same way the service's
+    // readings are. It also works for a reading in no service (#416).
+    Reading expandReading(const visualis::ServiceItem &item) const;
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
     // imported song remembers its Planning Center id on the library song, so it matches at
@@ -307,6 +313,8 @@ public:
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);
     // The library's song is in the grid now, not the service item.
     Q_INVOKABLE void showLibrarySong();
+    // PassageLookup's passage is now in the grid.
+    void showPassage();
 
     // Every *.visualis-service.json in a folder, as exported (plan 5.9). Services already in
     // the library are skipped. Opens the last one imported. Songs should be imported first,
@@ -340,8 +348,9 @@ public:
     QString selectedTitle() const;
     QString selectedSongId() const;
     QVariantList selectedSlides() const;
-    bool inGrid() const { return m_selected >= 0 && !m_libraryShown; }
-    bool showsLibrarySong() const { return m_libraryShown; }
+    bool inGrid() const { return m_selected >= 0 && m_shows == ShowSource::Service; }
+    ShowSource showSource() const { return m_shows; }
+    bool showsLibrarySong() const { return m_shows == ShowSource::LibrarySong; }
     QString report() const { return m_report; }
     QString reportDetails() const { return m_reportDetails; }
     bool preflightChecking() const;
@@ -453,6 +462,7 @@ private:
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     void setReport(const QString &report, const QString &details = {});
+    void show(ShowSource source);
     // Emits serviceChanged, then collapsedChanged if the open service's collapsed items changed.
     void announceService();
     // What opening the live service does with its live item. Keep: the operator came back to
@@ -492,7 +502,7 @@ private:
     QTimer *m_recheck = nullptr;   // runs the preflight once the media library has gone quiet
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
-    bool m_libraryShown = false;
+    ShowSource m_shows = ShowSource::Service;
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
     // goes live (#176): its service was reloaded, after another program may have changed it.
