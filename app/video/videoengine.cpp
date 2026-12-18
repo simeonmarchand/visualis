@@ -1,10 +1,13 @@
 #include "video/videoengine.h"
 
+#include <QAudioOutput>
 #include <QMediaPlayer>
 #include <QMutexLocker>
 #include <QTimer>
 #include <QVideoFrame>
 #include <rhi/qrhi.h>
+
+#include <algorithm>
 
 using namespace visualis;
 using namespace std::chrono;
@@ -25,6 +28,9 @@ VideoEngine::VideoEngine(QObject *parent)
     connect(&m_watchdog, &FrameWatchdog::stalled, this, &VideoEngine::onStalled);
     m_displaysAsleep = m_sleepWatcher.displaysAsleep();
     connect(&m_sleepWatcher, &DisplaySleepWatcher::displaysAsleepChanged, this, &VideoEngine::setDisplaysAsleep);
+    m_audioDevice = QMediaDevices::defaultAudioOutput();
+    connect(&m_devices, &QMediaDevices::audioOutputsChanged, this,
+            [this] { setAudioDevice(QMediaDevices::defaultAudioOutput()); });
 }
 
 VideoEngine::~VideoEngine()
@@ -124,9 +130,14 @@ void VideoEngine::startPlayer()
     });
     connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::positionChanged);
     connect(m_player, &QMediaPlayer::durationChanged, this, &VideoEngine::transportChanged);
-    m_player->setLoops(QMediaPlayer::Infinite);
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status == QMediaPlayer::EndOfMedia)
+            onEnded();
+    });
+    m_player->setLoops(loops());
     m_player->setVideoSink(m_hub.get());
-    m_player->setSource(m_source);   // no audio output: backgrounds are silent
+    applyAudio();
+    m_player->setSource(m_source);
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
     // If the engine was paused while a restart was pending, the new player starts from the
@@ -137,6 +148,14 @@ void VideoEngine::startPlayer()
 
 void VideoEngine::applyPlayState()
 {
+    if (m_ended) {
+        // Pausing at the end changes nothing on screen. The last frame stays, and the status stays
+        // "Ended". Calling pause() here may show the first frame instead.
+        if (m_paused)
+            return;
+        m_ended = false;
+        m_player->setPosition(0);   // Play starts it over
+    }
     if (m_paused) {
         m_watchdog.stop();   // no frames now is on purpose
         m_player->pause();
@@ -157,6 +176,7 @@ void VideoEngine::stopPlayer()
         m_player->stop();
         delete m_player;   // before the hub it renders into
         m_player = nullptr;
+        m_ended = false;
         emit transportChanged();
     }
     m_hub.reset();
@@ -207,7 +227,9 @@ void VideoEngine::onFrame(const QVideoFrame &frame)
 
 void VideoEngine::setPaused(bool paused)
 {
-    if (paused == m_paused)
+    // An ended video that was never paused (it ended after the layer moved on, and was picked
+    // again) still starts over when asked to play.
+    if (paused == m_paused && !(m_ended && !paused))
         return;
     m_paused = paused;
     qCInfo(lcVideo) << (paused ? "paused" : "resumed");
@@ -230,8 +252,76 @@ qint64 VideoEngine::duration() const
 
 void VideoEngine::seek(qint64 ms)
 {
+    if (!m_player)
+        return;
+    m_player->setPosition(ms);
+    if (m_ended) {
+        // After a scrub back from the end, the player shows the frame at the new position, like any
+        // paused video.
+        m_ended = false;
+        applyPlayState();
+    }
+}
+
+void VideoEngine::setPlayOnce(bool playOnce)
+{
+    if (playOnce == m_playOnce)
+        return;
+    m_playOnce = playOnce;
+    qCInfo(lcVideo) << (playOnce ? "plays once" : "loops");
     if (m_player)
-        m_player->setPosition(ms);
+        m_player->setLoops(loops());
+}
+
+int VideoEngine::loops() const
+{
+    return m_playOnce ? QMediaPlayer::Once : QMediaPlayer::Infinite;
+}
+
+void VideoEngine::onEnded()
+{
+    // A looping video only ends if it can't loop (Qt loops only a seekable source). It stays the
+    // watchdog's, which restarts it and tells the operator, as before #495.
+    if (!m_playOnce)
+        return;
+    // The outputs keep the last frame, because onFrame skips the empty frame.
+    m_ended = true;
+    m_watchdog.stop();   // no frames now is on purpose
+    setStatus(QStringLiteral("Ended"), m_alert);
+    emit ended();
+}
+
+void VideoEngine::setVolume(float volume)
+{
+    volume = std::clamp(volume, 0.0f, 1.0f);
+    if (volume == m_volume)
+        return;
+    m_volume = volume;
+    applyAudio();
+}
+
+void VideoEngine::setAudioDevice(const QAudioDevice &device)
+{
+    if (device == m_audioDevice)
+        return;
+    m_audioDevice = device;
+    qCInfo(lcVideo).noquote() << "audio output:" << (device.isNull() ? QStringLiteral("none") : device.description());
+    applyAudio();   // the player plays on
+}
+
+void VideoEngine::applyAudio()
+{
+    if (m_audioDevice.isNull() || (!m_audio && m_volume == 0)) {
+        if (m_player)
+            m_player->setAudioOutput(nullptr);
+        return;
+    }
+    if (!m_audio)
+        m_audio = new QAudioOutput(this);
+    m_audio->setDevice(m_audioDevice);
+    m_audio->setVolume(m_volume);
+    if (m_player && m_player->audioOutput() != m_audio)
+        m_player->setAudioOutput(m_audio);
 }
 
 void VideoEngine::setDisplaysAsleep(bool asleep)
@@ -245,8 +335,8 @@ void VideoEngine::setDisplaysAsleep(bool asleep)
     // Don't wait out a backoff timer: whatever stalled while asleep wasn't the file's fault.
     // Restarting also covers a player that stopped without the watchdog noticing yet.
     m_failuresInARow = 0;
-    // A paused player's frame is still on the outputs, so keep its position.
-    if (!m_source.isEmpty() && !(m_paused && m_player)) {
+    // A paused or ended player's frame is still on the outputs, so keep its position.
+    if (!m_source.isEmpty() && !(m_player && (m_paused || m_ended))) {
         stopPlayer();
         startPlayer();
     }

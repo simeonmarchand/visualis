@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/edithistory.h"
 #include "library/slidesession.h"
 #include "song/grouplist.h"
 #include "song/song.h"
@@ -57,6 +58,10 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
     Q_PROPERTY(QStringList warnings READ warnings NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    // Edit > Undo and Redo (#404) step through the song's edits since it opened and save each
+    // step. Opening another song, or a change to this song outside the editor, resets the history.
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
 
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
@@ -109,6 +114,19 @@ public:
     int maxSlideNotesLength() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
+    bool canUndo() const { return m_history.canUndo() || hasRefusedEdit(); }
+    bool canRedo() const { return m_history.canRedo(); }
+
+    // Restores the song to its state before the last edit, or after the last undone edit, selects
+    // the slides that edit changed, and saves the song. The editor records an edit once the
+    // library keeps it, either saved or waiting on a busy library. It doesn't record an edit the
+    // library refuses. If the library's copy changed outside the editor, the editor shows that
+    // copy and resets its history instead, so an undo never overwrites another program's change.
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    // Ends the undo step that Reflow's typing is adding to. Reflow calls this when the text
+    // cursor moves to another slide or the text loses focus, so the next typing is a new step.
+    Q_INVOKABLE void endTypingStep();
 
     Q_INVOKABLE void setTitle(const QString &title);
     // Sets each credit named in `fields` to its trimmed value. The names are the keys of
@@ -134,6 +152,8 @@ public:
     QString addSlide(const QString &groupId = {}, int afterIndex = -1) override;
     // Adds a new group with one blank slide (defaulting color by label when empty), appends
     // it to the shown arrangement if one is active, selects its slide 0, returns its group id.
+    // If the song already has a group of the label's kind and language, an unnumbered label
+    // gets the next number, so "Verse" becomes "Verse 2".
     QString addGroup(const QString &label, const QString &color = {}) override;
     // Copies the slide's text and slideOverrides right after `key`; returns the copy's key.
     QString duplicateSlide(const QString &key) override;
@@ -217,13 +237,13 @@ public:
 signals:
     void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
+    void historyChanged();
 
 private:
     SongLibrary *library() const;
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
-    void save();
     visualis::Template songTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
     QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
@@ -233,6 +253,14 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
+    using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
+    // Reflow applies typing 600 ms after each pause, so the gap between two applies is the typing
+    // time plus that. Applies within this window make one undo step.
+    static constexpr int kTypingMergeMs = 5000;
+    // Saves all of m_song. Unless the library refused the save, records the edit with
+    // `selectedBefore` as its selection, or else the slides selected now.
+    void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {},
+              qint64 mergeMs = History::kMergeMs);
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const;
@@ -242,9 +270,22 @@ private:
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
-    bool editSelected(const std::function<QString(QJsonObject &)> &edit);
+    bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
     void fitRegion();        // m_regionId to one the song's template has
-    void styleEdited();
+    void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
+    void styleEdited(const QString &mergeKey);
+    // Drags, nudges and size field changes that move the same box make one undo step while they
+    // come in quick succession.
+    QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
+
+    void resetHistory();   // another song, or another copy of this one
+    void showStep(std::optional<History::Step> step);
+    // Saves a pending edit, then compares the library's copy with m_song. If something outside the
+    // editor changed or deleted the song, shows the library's copy and returns true.
+    bool takeOutsideChange();
+    // Shows the library's copy with `error` and resets the history. If the library has no copy,
+    // the song was deleted.
+    void showStored(const std::optional<visualis::Song> &stored, const QString &error);
 
     // What of m_song the library doesn't have yet.
     enum class Pending {
@@ -258,6 +299,8 @@ private:
     // m_error first: it says whether a save that ended was refused.
     void setPending(Pending next);
     bool holdsBusyEdit() const;   // an edit the busy library hasn't taken yet keeps the editor here
+    // A whole-song edit the library refused, in m_song but not in the history, which undo drops.
+    bool hasRefusedEdit() const;
     void openWantedSong();        // the song picked while a busy save held the editor here
 
     visualis::Song m_song;
@@ -274,4 +317,5 @@ private:
     QTimer m_styleSave;
     QTimer m_songRetry;
     std::optional<QString> m_wantedSongId;   // picked while a busy save kept the editor on this song
+    History m_history;
 };

@@ -81,6 +81,15 @@ QHash<int, QByteArray> GroupLibrary::roleNames() const
     return {{NameRole, "name"}, {ColorRole, "color"}, {HotKeyRole, "hotKey"}};
 }
 
+QStringList GroupLibrary::names() const
+{
+    QStringList out;
+    out.reserve(groups().size());
+    for (const GroupPreset &p : groups())
+        out << p.name;
+    return out;
+}
+
 QString GroupLibrary::hotKeyFor(const QString &label) const
 {
     return m_groups.hotKey(label);

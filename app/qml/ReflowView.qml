@@ -32,6 +32,16 @@ SongSessionView {
         }
     }
 
+    // Applies the typing waiting for a pause and ends its undo step (#404): the next typing, on
+    // another slide or after the text loses focus, undoes on its own. A key of "" is text not yet
+    // applied, such as a new slide being typed: the pause applies it, and the step ends when the
+    // key settles on that slide.
+    function endTypingStep() {
+        applyPendingLyrics()
+        view.session.endTypingStep()
+    }
+    onCursorKeyChanged: if (cursorKey !== "") endTypingStep()
+
     // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
     // Through `groups` too, so it's found again once a typing pause applies the text: a new
     // group has a slide then.
@@ -105,7 +115,7 @@ SongSessionView {
                     // The song may have opened before this view was made, missing its lyricsReset.
                     Component.onCompleted: text = view.session.lyrics
                     onTextChanged: if (activeFocus) lyricsDirty.restart()
-                    onActiveFocusChanged: if (!activeFocus) view.applyPendingLyrics()
+                    onActiveFocusChanged: if (!activeFocus) view.endTypingStep()
                 }
             }
 

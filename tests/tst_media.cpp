@@ -468,6 +468,67 @@ private slots:
         QCOMPARE(store.load(a.id)->originalName, a.originalName);
     }
 
+    // #495: the end action belongs to the asset, and a video loops unless the operator sets it to
+    // play once.
+    void aVideoLoopsUntilSetToHoldAtItsEnd()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset a = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        QVERIFY(store.save(a).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
+
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Hold).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(store.list().first().atEnd, MediaAsset::AtEnd::Hold);
+        // A later save of the asset keeps its end action.
+        a = *store.load(a.id);
+        a.originalName = "Countdown 5 min.mp4";
+        QVERIFY(store.save(a).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Hold);
+
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Loop).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
+
+        const MediaStore::Result gone = store.setAtEnd(QUuid::createUuid(), MediaAsset::AtEnd::Hold);
+        QVERIFY(!gone.ok);
+        QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
+
+        // A still image has no end action.
+        MediaAsset still = asset("Cross.png");
+        QVERIFY(store.save(still).ok);
+        const MediaStore::Result refused = store.setAtEnd(still.id, MediaAsset::AtEnd::Hold);
+        QVERIFY(!refused.ok);
+        QVERIFY2(refused.error.contains("Only a video"), qPrintable(refused.error));
+        QCOMPARE(store.load(still.id)->atEnd, MediaAsset::AtEnd::Loop);
+    }
+
+    // The column stores names, so a new end action such as "next" from #420 needs no new column.
+    void endActionsAreStoredByName()
+    {
+        QCOMPARE(atEndName(MediaAsset::AtEnd::Loop), QStringLiteral("loop"));
+        QCOMPARE(atEndName(MediaAsset::AtEnd::Hold), QStringLiteral("hold"));
+        QCOMPARE(atEndFromName("loop"), std::optional(MediaAsset::AtEnd::Loop));
+        QCOMPARE(atEndFromName("hold"), std::optional(MediaAsset::AtEnd::Hold));
+        QVERIFY(!atEndFromName("next"));
+        QVERIFY(!atEndFromName(""));
+
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset a = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        QVERIFY(store.save(a).ok);
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Hold).ok);
+        QSqlQuery q(library->database());
+        QVERIFY(q.exec(QStringLiteral("SELECT end_action FROM media_asset")) && q.next());
+        QCOMPARE(q.value(0).toString(), QStringLiteral("hold"));
+
+        // A value that only a newer build knows loads as "loop" instead of failing.
+        QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET end_action = 'next'")));
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
+    }
+
     // H1: another program holding the write lock makes a save fail at once with `busy`, so the
     // GUI thread retries later instead of waiting out the 5 s busy timeout.
     void aSaveWhileAnotherProgramWritesIsBusyAtOnce()
@@ -687,6 +748,35 @@ private slots:
         QVERIFY(store.list().isEmpty());
         MediaAsset a = asset("Cross.png");
         QVERIFY(store.save(a).ok);
+    }
+
+    // #495: videos imported before the end action existed keep looping.
+    void videosFromBeforeTheEndActionKeepLooping()
+    {
+        QTemporaryDir dir;
+        const std::vector<Migration> &all = Library::migrations();
+        const auto before = std::find_if(all.begin(), all.end(), [](const Migration &m) {
+            return m.statements.join(' ').contains("end_action");
+        });
+        QVERIFY(before != all.end());
+        const QUuid id = QUuid::createUuid();
+        {
+            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), before));
+            QVERIFY2(old.library, qPrintable(old.message));
+            const QString hash = sha256("old video");
+            QSqlQuery q(old.library->database());
+            q.prepare("INSERT INTO media_asset (id, content_hash, file, kind, created_at) VALUES (?, ?, ?, 'video', '')");
+            q.addBindValue(id.toString(QUuid::WithoutBraces));
+            q.addBindValue(hash);
+            q.addBindValue(mediaFileFor(hash, "mp4"));
+            QVERIFY(q.exec());
+        }
+        auto now = Library::open(dir.path());
+        QVERIFY2(now.library, qPrintable(now.message));
+        const std::optional<MediaAsset> loaded = MediaStore(*now.library).load(id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->kind, MediaAsset::Kind::Video);
+        QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
     }
 };
 

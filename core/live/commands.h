@@ -19,6 +19,7 @@ class LiveState;
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
 //              LiveState::toggleBackgroundPaused; on a still, play_pause_background returns
 //              true and flips a flag that has no effect there),
+//   mute_background (#506, see LiveState::toggleBackgroundMuted),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
@@ -26,5 +27,11 @@ class LiveState;
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
+
+// What a command's argument is, so Settings (#381) can offer the right field.
+enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey };
+CommandArgument commandArgument(const QString &name);
+// The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
+QString commandTitle(const QString &name);
 
 } // namespace visualis
