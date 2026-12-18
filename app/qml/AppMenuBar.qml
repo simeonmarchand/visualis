@@ -28,6 +28,16 @@ MenuBar {
         const f = frontWindow ? frontWindow.activeFocusItem : null
         return f instanceof TextInput || f instanceof TextEdit ? f : null
     }
+    // The editor for the operator window's current mode, which has its own undo history (#404),
+    // or null. It is a SongEditor or a TemplateEditor, and the two share no type. Main sets it.
+    property var editHistory: null
+    readonly property var _history: frontWindow === operatorWindow ? editHistory : null
+    // Undo and Redo act on the field being typed in while it has something to undo or redo, else
+    // on that editor. This is null when neither has anything to undo or redo.
+    readonly property var _undoTarget: (focusedText?.canUndo ?? false) ? focusedText
+                                       : (_history?.canUndo ?? false) ? _history : null
+    readonly property var _redoTarget: (focusedText?.canRedo ?? false) ? focusedText
+                                       : (_history?.canRedo ?? false) ? _history : null
 
     Menu {
         title: "&File"
@@ -63,6 +73,14 @@ MenuBar {
             shortcut: StandardKey.Preferences
             onTriggered: bar.settingsWindow.bringToFront("")
         }
+        // ProPresenter has this in the app menu, but Qt moves only Settings…, About and Quit there.
+        // ProPresenter's Option+K would stop "˚" being typed in text fields, so it's Cmd+Option+K.
+        Action {
+            objectName: "keyMappingsAction"
+            text: "Key Mappings…"
+            shortcut: "Ctrl+Alt+K"
+            onTriggered: bar.settingsWindow.bringToFront("Mappings")
+        }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
         // Only Settings closes this way: closing the operator window quits the app.
         Action {
@@ -80,8 +98,20 @@ MenuBar {
     }
     Menu {
         title: "&Edit"
-        Action { text: "Undo"; shortcut: StandardKey.Undo; enabled: bar.focusedText?.canUndo ?? false; onTriggered: bar.focusedText.undo() }
-        Action { text: "Redo"; shortcut: StandardKey.Redo; enabled: bar.focusedText?.canRedo ?? false; onTriggered: bar.focusedText.redo() }
+        Action {
+            objectName: "undoAction"
+            text: "Undo"
+            shortcut: StandardKey.Undo
+            enabled: bar._undoTarget !== null
+            onTriggered: bar._undoTarget.undo()
+        }
+        Action {
+            objectName: "redoAction"
+            text: "Redo"
+            shortcut: StandardKey.Redo
+            enabled: bar._redoTarget !== null
+            onTriggered: bar._redoTarget.redo()
+        }
         MenuSeparator {}
         Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.cut() }
         Action { text: "Copy"; shortcut: StandardKey.Copy; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.copy() }

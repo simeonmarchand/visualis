@@ -15,5 +15,8 @@ QString deckAdvice(DeckFailure failure);
 // fonts weren't checked, and say why the notes are missing or cut. Returns "" when there are
 // no warnings, and for a deck whose fonts and notes Visualis doesn't read (fontsAreChecked).
 QString deckWarnings(const QString &deck, const FontReport &fonts, const QString &notesProblem);
+// Warnings for an added folder of slide images (#515). They list the `skipped` files and say
+// that the slides have no speaker notes.
+QString imageFolderWarnings(const QStringList &skipped);
 
 } // namespace visualis

@@ -770,6 +770,53 @@ private slots:
         QVERIFY(m_media->removeAsset(id));
     }
 
+    // #495: the media tile's Play Once item and the transport's loop button save the end action on
+    // the asset. The media library notifies the background player, which applies it at once.
+    void theEndActionIsSavedAndAnnounced()
+    {
+        // Videos don't import offscreen, so the test saves the row as an import would.
+        MediaStore store(*m_songs->library());
+        MediaAsset video;
+        video.contentHash = QString(64, 'a');
+        video.file = mediaFileFor(video.contentHash, "mp4");
+        video.originalName = "Countdown.mp4";
+        video.kind = MediaAsset::Kind::Video;
+        QVERIFY(store.save(video).ok);
+        const QString id = video.id.toString(QUuid::WithoutBraces);
+        QSignalSpy announced(m_media.get(), &MediaLibrary::atEndChanged);
+
+        QVERIFY(m_media->setAtEnd(id, "hold"));
+        QCOMPARE(asset("Countdown.mp4").value("atEnd"), QVariant("hold"));
+        QCOMPARE(m_media->snapshot().assets.value(video.id).atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(announced.count(), 1);
+        QCOMPARE(announced.first().at(0).value<QUuid>(), video.id);
+        QCOMPARE(announced.first().at(1).value<MediaAsset::AtEnd>(), MediaAsset::AtEnd::Hold);
+
+        // A failed save is never silent. When another program holds the library, the report says so
+        // and nothing changes.
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!m_media->setAtEnd(id, "loop"));
+        }
+        QVERIFY2(m_media->report().contains("Couldn't change \"Countdown.mp4\" to loop: another program"),
+                 qPrintable(m_media->report()));
+        QCOMPARE(asset("Countdown.mp4").value("atEnd"), QVariant("hold"));
+        QCOMPARE(announced.count(), 1);
+
+        // Nothing changes either when the asset was deleted in the meantime.
+        QVERIFY(!m_media->setAtEnd(QUuid::createUuid().toString(), "hold"));
+        QVERIFY2(m_media->report().contains("no longer in the library"), qPrintable(m_media->report()));
+        QCOMPARE(announced.count(), 1);
+
+        // An end action this build doesn't know is refused, not stored.
+        QVERIFY(!m_media->setAtEnd(id, "next"));
+        QVERIFY2(m_media->report().contains("\"next\""), qPrintable(m_media->report()));
+        QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(announced.count(), 1);
+    }
+
     // Opening another library mid-import drops what's left for the old one.
     void switchingLibrariesStopsTheImport()
     {

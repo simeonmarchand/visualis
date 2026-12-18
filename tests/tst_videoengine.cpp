@@ -1,10 +1,13 @@
+#include "background/backgroundsource.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
+#include <QAudioOutput>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QPointer>
 #include <QProcess>
@@ -87,6 +90,13 @@ private slots:
         QProcess p;
         p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
                          "-c:v", "libx264", "-pix_fmt", "yuv420p", m_clip});
+        QVERIFY(p.waitForFinished(30000));
+        QCOMPARE(p.exitCode(), 0);
+        // The same with an audio track of silence (#506), so the tests make no sound.
+        m_audioClip = m_dir.filePath("pattern-audio.mp4");
+        p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
+                         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
+                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", m_audioClip});
         QVERIFY(p.waitForFinished(30000));
         QCOMPARE(p.exitCode(), 0);
     }
@@ -299,6 +309,140 @@ private slots:
         QVERIFY2(qAbs(engine.position() - 1500) < 100, qPrintable(QString::number(engine.position())));
     }
 
+    // #495: a video set to play once stops on its last frame, and the watchdog doesn't report the
+    // end as a stall. Play starts the video over from the beginning.
+    void aVideoSetToPlayOnceHoldsItsLastFrameUntilPlayedAgain()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setPlayOnce(true);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QTest::qWait(200);   // a frame already decoded may still land
+        QVERIFY(sink.videoFrame().isValid());
+        const qint64 lastUs = sink.videoFrame().startTime();
+        QVERIFY2(lastUs > 1'800'000, qPrintable(QString::number(lastUs)));
+        QTest::qWait(1500);   // past the watchdog's 1 s
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QVERIFY(engine.alert().isEmpty());
+        QVERIFY(sink.videoFrame().isValid());
+        QCOMPARE(sink.videoFrame().startTime(), lastUs);
+        QCOMPARE(ended.count(), 1);
+
+        // LiveState::backgroundEnded pauses the layer at the end, which changes nothing on screen.
+        engine.setPaused(true);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        // Waking the displays leaves the video on its last frame. A restart would play it again.
+        engine.setDisplaysAsleep(true);
+        engine.setDisplaysAsleep(false);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QTest::qWait(300);
+        QCOMPARE(sink.videoFrame().startTime(), lastUs);
+
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() < 1'000'000, 5000);
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);   // and plays once again
+        QCOMPARE(engine.restartCount(), 0);
+    }
+
+    // #495: to the background player, a video that played once to its end is paused. A refused
+    // pick puts the old background back with the source's paused state, so the transport then
+    // offers Play, and Play starts the video over.
+    void anEndedVideoSourceCountsAsPaused()
+    {
+        VideoSource source;
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        QSignalSpy ended(&source, &BackgroundSource::ended);
+        source.load(m_clip);
+        QTRY_COMPARE_WITH_TIMEOUT(source.status(), QStringLiteral("Playing"), 10000);
+        QVERIFY(!source.paused());
+
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QVERIFY(source.paused());
+
+        source.setPaused(true);    // the layer, put back paused
+        source.setPaused(false);   // Play
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QVERIFY(!source.paused());
+    }
+
+    // #495: a video that ended while the layer had moved on is still unpaused. Picking it again
+    // asks it to play, and that starts it over rather than leaving Pause over its last frame.
+    void playingAnEndedVideoThatWasNeverPausedStartsItOver()
+    {
+        VideoSource source;
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        QSignalSpy ended(&source, &BackgroundSource::ended);
+        source.load(m_clip);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QCOMPARE(source.status(), QStringLiteral("Ended"));
+
+        source.setPaused(false);
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().isValid() && sink.videoFrame().startTime() < 1'000'000, 5000);
+        QVERIFY(!source.paused());
+    }
+
+    // #495: a changed end action applies to the playing video at once, without a restart.
+    void switchingToPlayOnceEndsThePassInProgress()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTest::qWait(2500);   // past a loop point
+
+        engine.setPlayOnce(true);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 5000);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QCOMPARE(engine.restartCount(), 0);
+
+        // After a switch back to looping, Play starts the video over, and it keeps playing past the
+        // end.
+        engine.setPlayOnce(false);
+        QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        engine.setPaused(true);
+        engine.setPaused(false);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 5000);
+        QTest::qWait(3000);   // past the end of the clip
+        QCOMPARE(ended.count(), 1);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
+    // #495: scrubbing an ended video shows the frame at the new position, paused, and Play
+    // continues from that frame.
+    void scrubbingAnEndedVideoPausesItThere()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setPlayOnce(true);
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 15000);
+        engine.setPaused(true);
+
+        engine.seek(500);
+        QCOMPARE(engine.status(), QStringLiteral("Paused"));
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 500) < 100, 5000);
+        engine.setPaused(false);
+        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() / 1000 > 700, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);
+    }
+
     void aNewSourceStartsPlaying()
     {
         VideoEngine engine;
@@ -312,6 +456,102 @@ private slots:
         QVERIFY(!engine.paused());
         engine.setSource(QUrl::fromLocalFile(m_clip));
         QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+    }
+
+    // #506: a video plays its sound once the volume is above 0. The player gets an audio output on
+    // the default device, at that volume.
+    void aVolumeAboveZeroPlaysTheAudioTrack()
+    {
+        const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+        if (device.isNull())
+            QSKIP("no audio output device");
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setVolume(0.5f);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        auto *player = engine.findChild<QMediaPlayer *>();
+        QVERIFY(player && player->audioOutput());
+        QCOMPARE(player->audioOutput()->device(), device);
+        QCOMPARE(player->audioOutput()->volume(), 0.5f);
+
+        engine.setVolume(0.2f);
+        QCOMPARE(player->audioOutput()->volume(), 0.2f);
+    }
+
+    // A looping background is silent, as before #506. At volume 0, the default, the player gets no
+    // audio output at all.
+    void atZeroVolumeThePlayerHasNoAudioOutput()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        auto *player = engine.findChild<QMediaPlayer *>();
+        QVERIFY(player);
+        QVERIFY(!player->audioOutput());
+    }
+
+    // With no audio device, as on a Mac whose only output was unplugged, the video plays silently.
+    void withNoAudioDeviceTheVideoPlaysSilently()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setAudioDevice(QAudioDevice());
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QVERIFY(!engine.findChild<QMediaPlayer *>()->audioOutput());
+        QTRY_VERIFY(*frames > 10);
+    }
+
+    // Unplugging the audio device mid-video, or plugging one in, changes only the sound. The video
+    // plays on without a restart.
+    void anAudioDeviceChangeNeverStallsTheVideo()
+    {
+        const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+        if (device.isNull())
+            QSKIP("no audio output device");
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QPointer<QMediaPlayer> player = engine.findChild<QMediaPlayer *>();
+
+        engine.setAudioDevice(QAudioDevice());
+        QVERIFY(!player->audioOutput());
+        int before = *frames;
+        QTRY_VERIFY(*frames > before + 10);
+
+        engine.setAudioDevice(device);
+        QVERIFY(player->audioOutput());
+        QCOMPARE(player->audioOutput()->device(), device);
+        before = *frames;
+        QTRY_VERIFY(*frames > before + 10);
+        QVERIFY(player);   // the same player throughout
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
+    // A video with no audio track plays with the sound up, and loops as before.
+    void aVideoWithNoAudioTrackPlaysWithTheSoundUp()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTest::qWait(2500);   // past a loop point
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
     void aMissingFileIsReportedNotFatal()
@@ -337,6 +577,7 @@ private:
 
     QTemporaryDir m_dir;
     QString m_clip;
+    QString m_audioClip;
     DisplaySleepBlocker m_awake;
 };
 

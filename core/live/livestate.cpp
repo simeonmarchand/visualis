@@ -27,7 +27,8 @@ bool LiveState::show(const LiveItem &item, int index)
 void LiveState::enterItem(const LiveItem &item, int index)
 {
     m_live = item;
-    m_liveService = item.source ? m_serviceId : QUuid();
+    // A library song or a looked-up passage (#416) came from no service.
+    m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
     m_heldBack.clear();
     m_failedDefault = QUuid();   // one try per item: the file may be back
     m_index = index;
@@ -37,7 +38,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
                         const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService,
-                        Cover cover)
+                        Cover cover, bool fromNoService)
 {
     if (!acceptable(item))
         return false;
@@ -48,7 +49,7 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     }
     m_serviceId = service;
     m_live = item;
-    m_liveService = item.source ? (liveService.isNull() ? service : liveService) : QUuid();
+    m_liveService = item.source && !fromNoService ? (liveService.isNull() ? service : liveService) : QUuid();
     m_heldBack.clear();
     // A Logo cover with no logo set would have nothing to press to take it down.
     m_cover = cover == Cover::Logo && m_logo.isNull() ? Cover::Black : cover;
@@ -367,6 +368,15 @@ bool LiveState::toggleBackgroundPaused()
     return true;
 }
 
+bool LiveState::toggleBackgroundMuted()
+{
+    if (m_background.asset.isNull() || m_background.asset != m_showing)
+        return false;
+    m_background.muted = !m_background.muted.value_or(m_showingLoops);
+    emit changed();
+    return true;
+}
+
 MediaCheck LiveState::checkMedia(const QUuid &asset) const
 {
     if (m_check)
@@ -423,6 +433,20 @@ void LiveState::backgroundFailed(const QUuid &asset, const BackgroundLayer &show
     m_background = showing;
     m_backgroundAlert = why;
     emit changed();
+}
+
+void LiveState::backgroundEnded(const QUuid &asset)
+{
+    if (asset.isNull() || asset != m_background.asset || m_background.paused)
+        return;
+    m_background.paused = true;
+    emit changed();
+}
+
+void LiveState::backgroundShowing(const QUuid &asset, bool loops)
+{
+    m_showing = asset;
+    m_showingLoops = loops;
 }
 
 void LiveState::restoreBackground(const BackgroundLayer &layer)

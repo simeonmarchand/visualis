@@ -4,9 +4,12 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QUuid>
+
+#include <optional>
 
 // Overrides (GLOSSARY.md "Override"; plan 5.2, 5.4): a stored partial set of template
 // properties, on a service item (ServiceItem::overrides) or a slide (Group::slideOverrides).
@@ -33,13 +36,17 @@
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
 //    Fed to Stage Display templates with a RegionSource::Notes region.
+//  - "regions": {"<id>": {"text": "..."}} on a slide (#504): the slide's own text for a
+//    fixed-text box, in place of the template's text. "" is a blank box on that slide. This is
+//    content, not style, so it isn't a region property and resetAll keeps it.
 // Layers apply in order, later winning: the item's overrides, then the slide's. liveItem()
-// (live/liveitem.h) is the only reader, and this is the only code that edits them.
+// (live/liveitem.h) applies them, and this is the only code that edits them.
 //
 // Each function edits one override. With several slides selected, the caller loops.
 namespace visualis::overrides {
 
 constexpr int kMaxNotesLength = 2000;
+constexpr int kMaxRegionTextLength = 1000;
 
 // Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
 const QStringList &regionProperties();
@@ -59,8 +66,9 @@ int propertyCount(const QJsonObject &overrides);
 QString setProperty(QJsonObject &overrides, const QString &regionId, const QString &path, const QJsonValue &value);
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);
-// Removes every region property, the transition, and the template choice. The background
-// isn't style, so it stays, as do keys outside "regions" that Visualis doesn't know.
+// Removes every region property, the transition, and the template choice. The background and
+// a slide's region text aren't style, so they stay, as do keys outside "regions" that Visualis
+// doesn't know.
 void resetAll(QJsonObject &overrides);
 
 // A service item's template; a null id removes the choice.
@@ -79,6 +87,20 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 // `notes` cut to kMaxNotesLength, never between the two halves of a surrogate pair, for notes
 // that come from elsewhere, such as a deck's (#346).
 QString notesWithinLimit(const QString &notes);
+
+// Whether a slide can set its own text for `region` (#504). Only a fixed-text box added to the
+// template can take it.
+bool takesSlideText(const TextRegion &region);
+// A slide's own text for each region id (#504), each cut to kMaxRegionTextLength. It leaves out
+// a stored value that isn't text.
+QMap<QString, QString> regionTexts(const QJsonObject &overrides);
+// The slide's own text for `regionId`, or none if the slide has none.
+std::optional<QString> regionText(const QJsonObject &overrides, const QString &regionId);
+// Returns empty on success. Otherwise it returns the reason, such as a bad region id or text
+// over kMaxRegionTextLength, and leaves `overrides` unchanged.
+QString setRegionText(QJsonObject &overrides, const QString &regionId, const QString &text);
+// Removes it, and any object that the removal leaves empty, so the template's text shows.
+void resetRegionText(QJsonObject &overrides, const QString &regionId);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either
 // alone). Empty when set; otherwise why not (a kind this version doesn't know, a length out of

@@ -64,6 +64,8 @@ class LiveState : public QObject
     // The service the live item came from (#156): unlike serviceId, opening another service
     // doesn't change it while that item is on screen. Empty for a library song or nothing.
     Q_PROPERTY(QString liveServiceId READ liveServiceIdString NOTIFY changed)
+    // A service item from no service is live. This is a looked-up passage (#416).
+    Q_PROPERTY(bool fromNoService READ fromNoService NOTIFY changed)
     // Where next() goes: the service item (-1 when Next stays in a live item that isn't in
     // the service, or goes nowhere) and its slide (-1 when it goes nowhere).
     Q_PROPERTY(int nextItemIndex READ nextItemIndex NOTIFY changed)
@@ -92,9 +94,10 @@ public:
     // Takes the item live at the given slide (liveSong() for a song from the library). Shows
     // the text again if it was cleared. Returns false, with no slide showing, when the index
     // is out of range or the item has no slides; the item is still live so the operator can
-    // pick another slide. An item that isn't in the service (a library song) stops Next at
-    // its last slide. An item with an error (a song over the size limits, songlimits.h)
-    // isn't taken live at all: what's live stays, refused() says why, and it returns false.
+    // pick another slide. An item that isn't in the service, such as a library song or a
+    // looked-up passage (#416), stops Next at its last slide and names no service. An item with
+    // an error, such as a song over the size limits in songlimits.h, isn't taken live at all.
+    // What's live stays, refused() says why, and the call returns false.
     bool show(const LiveItem &item, int index = 0);
 
     // Puts back a state saved earlier (crash recovery, #25): the item at that slide with its
@@ -109,10 +112,11 @@ public:
     // `service` is the one being run; `liveService` the one the item came from, when another
     // has been opened since (null: `service`).
     // `cover` puts back black or the logo (#360), so a hidden slide stays hidden. A Logo cover
-    // with no logo set comes back black.
+    // with no logo set comes back black. `fromNoService` is the value fromNoService() reported.
+    // It is true when the item came from no service, as a looked-up passage does (#416).
     bool restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background = {},
                  const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt,
-                 const QUuid &liveService = {}, Cover cover = Cover::None);
+                 const QUuid &liveService = {}, Cover cover = Cover::None, bool fromNoService = false);
 
     // Swaps in a new rendering of the live item (after its song or template changed), keeping
     // the slide index, clamped to the slides it has now. The live item is the one with the
@@ -178,6 +182,12 @@ public:
     // Pauses the background's video, or plays it again (#361 play_pause_background). A still
     // ignores it. A new background starts playing. Returns false when there is no background.
     bool toggleBackgroundPaused();
+    // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
+    // a video that loops is muted and one that plays once is heard. A new background starts from its
+    // own end action. Returns false, and does nothing, when there is no background or while it isn't
+    // on screen yet (see backgroundShowing), so a press during a load never changes the next video's
+    // sound.
+    bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
     // keep changing underneath. A second press or any slide taken live uncovers it.
@@ -212,6 +222,13 @@ public:
     // and backgroundAlert() says why. Asking for `asset` again tries again. Nothing changes
     // when the layer has moved on from `asset` already.
     void backgroundFailed(const QUuid &asset, const BackgroundLayer &showing, const QString &why);
+    // Called when the player's video of `asset` plays once to its end and holds its last frame
+    // (#495). Pauses the layer, so Play starts the video again. Does nothing when the layer has
+    // moved to another background.
+    void backgroundEnded(const QUuid &asset);
+    // Called by the background player when `asset` is on screen (#506), and whether its video loops,
+    // which sets whether it's muted until the operator chooses. A null asset: nothing is on screen.
+    void backgroundShowing(const QUuid &asset, bool loops);
     // Puts back a journal's background on its own, checked as setBackground() does: for when
     // the journal's item was refused but its background can still show.
     void restoreBackground(const BackgroundLayer &layer);
@@ -281,6 +298,7 @@ public:
     int itemIndex() const;
     QUuid liveServiceId() const { return m_liveService; }
     QString liveServiceIdString() const { return braceless(m_liveService); }
+    bool fromNoService() const { return m_live.source && m_liveService.isNull(); }
     int nextItemIndex() const;
     int nextSlideIndex() const;
     QString nextItemIdString() const;
@@ -365,6 +383,8 @@ private:
     QUuid m_liveService;   // the service m_live came from; null for a library song
     QList<LiveItem> m_items;
     Cover m_cover = Cover::None;
+    QUuid m_showing;              // the background on screen, as the player reports it (#506)
+    bool m_showingLoops = false;  // whether its video loops
     QUuid m_logo;
     QUrl m_logoSource;
     QString m_logoAlert;

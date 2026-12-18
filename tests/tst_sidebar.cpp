@@ -4,9 +4,12 @@
 #include "testpco.h"
 
 #include "library/medialibrary.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "service/servicestore.h"
 
 #include <QImage>
+#include <QQmlProperty>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -222,6 +225,55 @@ private slots:
         QTRY_VERIFY(marker->isVisible());
         QVERIFY(m_services->removeService(easter));
         QTRY_VERIFY(!marker->isVisible());
+    }
+
+    // #495: Play Once in a video tile's menu saves the end action on the asset. Videos don't import
+    // offscreen, so the test opens the menu on an image's tile and points it at a video row saved
+    // directly.
+    void playOnceInTheMediaTileMenuSavesTheChoice()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        MediaAsset video;
+        video.contentHash = QString(64, 'b');
+        video.file = mediaFileFor(video.contentHash, "mp4");
+        video.originalName = "Countdown.mp4";
+        video.kind = MediaAsset::Kind::Video;
+        QVERIFY(MediaStore(*m_songs->library()).save(video).ok);
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *playOnce = window->findChild<QObject *>("mediaPlayOnce");
+        QVERIFY(menu && playOnce);
+        click(window, item(window, "mediaTab"));
+        rightClick(window, mediaTile(window, cross));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!playOnce->property("visible").toBool());   // an image has nothing to loop
+        menu->setProperty("assetId", video.id.toString(QUuid::WithoutBraces));
+        menu->setProperty("isVideo", true);
+        QVERIFY(playOnce->property("visible").toBool());
+        QVERIFY(!playOnce->property("chosen").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
+        QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
+    }
+
+    // #495: the loop button in the background transport changes the end action of the background on
+    // screen. Videos don't decode offscreen, so here the transport row shows over a still image.
+    // The save is refused, and the button's tooltip gives the reason.
+    void theLoopButtonChangesTheShowingBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *player = m_engine->singletonInstance<QObject *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(m_live->pickBackground(sunrise));
+        QTRY_COMPARE(player->property("showingId").toString(), sunrise);
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+        QQuickItem *loop = item(window, "backgroundLoop");
+        QVERIFY(loop->property("active").toBool());   // it loops
+
+        click(window, loop);
+        const QString tooltip = loop->property("tooltipText").toString();
+        QVERIFY2(tooltip.contains("Couldn't change \"Sunrise.png\" to play once: Only a video"), qPrintable(tooltip));
     }
 
     // #263: right-click a song or a media file to add it after the selected item of the open

@@ -49,6 +49,21 @@ QJsonObject without(QJsonObject o, QStringList keys)
     return o;
 }
 
+// Returns `text` cut to `limit`, never between the two halves of a surrogate pair.
+QString withinLimit(const QString &text, int limit)
+{
+    if (text.size() <= limit)
+        return text;
+    const bool splitsAPair = text.at(limit - 1).isHighSurrogate();
+    return text.left(limit - (splitsAPair ? 1 : 0));
+}
+
+// Whether `id` can name a region in an override.
+bool isRegionId(const QString &id)
+{
+    return !id.trimmed().isEmpty() && id.size() <= templatelimits::kTextLength;
+}
+
 } // namespace
 
 const QStringList &regionProperties()
@@ -92,7 +107,7 @@ int propertyCount(const QJsonObject &overrides)
 
 QString setProperty(QJsonObject &overrides, const QString &regionId, const QString &path, const QJsonValue &value)
 {
-    if (regionId.trimmed().isEmpty() || regionId.size() > templatelimits::kTextLength)
+    if (!isRegionId(regionId))
         return QStringLiteral("\"%1\" isn't a region id").arg(regionId.left(40));
     if (!regionProperties().contains(path))
         return QStringLiteral("\"%1\" isn't a template property").arg(path.left(40));
@@ -113,7 +128,16 @@ void resetProperty(QJsonObject &overrides, const QString &regionId, const QStrin
 
 void resetAll(QJsonObject &overrides)
 {
-    overrides.remove("regions");
+    QJsonObject texts;
+    const QJsonObject regions = overrides.value("regions").toObject();
+    for (auto it = regions.begin(); it != regions.end(); ++it) {
+        if (const QJsonValue text = it->toObject().value("text"); text.isString())
+            texts[it.key()] = QJsonObject{{"text", text}};
+    }
+    if (texts.isEmpty())
+        overrides.remove("regions");
+    else
+        overrides["regions"] = texts;
     overrides.remove("template");
     resetTransition(overrides);
 }
@@ -156,10 +180,7 @@ QString slideNotes(const QJsonObject &overrides)
 
 QString notesWithinLimit(const QString &notes)
 {
-    if (notes.size() <= kMaxNotesLength)
-        return notes;
-    const bool splitsAPair = notes.at(kMaxNotesLength - 1).isHighSurrogate();
-    return notes.left(kMaxNotesLength - (splitsAPair ? 1 : 0));
+    return withinLimit(notes, kMaxNotesLength);
 }
 
 QString setSlideNotes(QJsonObject &overrides, const QString &notes)
@@ -171,6 +192,45 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes)
     else
         overrides["notes"] = notes;
     return {};
+}
+
+bool takesSlideText(const TextRegion &region)
+{
+    return region.source == RegionSource::FixedText;
+}
+
+QMap<QString, QString> regionTexts(const QJsonObject &overrides)
+{
+    QMap<QString, QString> out;
+    const QJsonObject regions = overrides.value("regions").toObject();
+    for (auto it = regions.begin(); it != regions.end(); ++it) {
+        if (const QJsonValue text = it->toObject().value("text"); text.isString())
+            out.insert(it.key(), withinLimit(text.toString(), kMaxRegionTextLength));
+    }
+    return out;
+}
+
+std::optional<QString> regionText(const QJsonObject &overrides, const QString &regionId)
+{
+    const QJsonValue text = overrides.value("regions").toObject().value(regionId).toObject().value("text");
+    if (!text.isString())
+        return std::nullopt;
+    return withinLimit(text.toString(), kMaxRegionTextLength);
+}
+
+QString setRegionText(QJsonObject &overrides, const QString &regionId, const QString &text)
+{
+    if (!isRegionId(regionId))
+        return QStringLiteral("\"%1\" isn't a region id").arg(regionId.left(40));
+    if (text.size() > kMaxRegionTextLength)
+        return QStringLiteral("A box's text on a slide can be at most %1 characters.").arg(kMaxRegionTextLength);
+    overrides = withValue(overrides, {QStringLiteral("regions"), regionId, QStringLiteral("text")}, text);
+    return {};
+}
+
+void resetRegionText(QJsonObject &overrides, const QString &regionId)
+{
+    overrides = without(overrides, {QStringLiteral("regions"), regionId, QStringLiteral("text")});
 }
 
 QString setTransition(QJsonObject &overrides, const QJsonObject &transition)

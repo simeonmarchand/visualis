@@ -49,8 +49,9 @@ public:
 
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
 // by region id, with the slide's text in "main", and its group's region text or a fixed-text
-// region's own text in the others. The presentation slide's image draws under the regions.
-// The transition is the one the slide changes with.
+// region's text in the others, which is the slide's own (#504) or else the template's. The
+// presentation slide's image draws under the regions. The transition is the one the slide
+// changes with.
 struct Content {
     Q_GADGET
     // For QML: content.regions.main.style.fontFamily.
@@ -79,6 +80,8 @@ struct BackgroundLayer {
     Transition transition = Transitions{}.background;
     bool paused = false;      // its video holds its frame (#361); a new background plays
     bool forceFade = false;   // the last clear or show was fade_background: it fades even if the transition cuts
+    // The operator's mute for its video (#506). When unset, the video is muted if it loops.
+    std::optional<bool> muted;
 
     bool operator==(const BackgroundLayer &) const = default;
 
@@ -114,6 +117,9 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
+    // The reading's reference template (#417), if one draws its reference. The journal stores it
+    // unless it's a built-in.
+    std::optional<Template> referenceTmpl;
     QString ccliLicense;           // the license its credit line shows (#362), kept for the journal
     bool templateFellBack = false; // the one it asked for wasn't available
     // What went wrong rendering it (a missing template, bad override values), each once,
@@ -124,6 +130,9 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
+    // The template the item's slides draw with. It is `tmpl`, except that a reading takes its
+    // reference region from `referenceTmpl` when it has one.
+    Template drawnTemplate() const;
 };
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its

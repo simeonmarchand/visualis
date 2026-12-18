@@ -42,6 +42,15 @@ bool isPresentationFile(const QString &fileName)
     return presentationExtensions().contains(QFileInfo(fileName).suffix(), Qt::CaseInsensitive);
 }
 
+DeckKind deckKindOf(const QString &path, bool isFolder)
+{
+    if (!isPresentationFile(path))
+        return isFolder ? DeckKind::SlideImages : DeckKind::None;
+    if (isFolder)
+        return DeckKind::None;
+    return isPdfFile(path) ? DeckKind::Pdf : DeckKind::Deck;
+}
+
 namespace {
 
 // Decks whose fonts can be read straight from the file.

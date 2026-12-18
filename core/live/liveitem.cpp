@@ -1,8 +1,11 @@
 #include "live/liveitem.h"
 
+#include "scripture/itempassage.h"
 #include "song/labels.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
+
+#include <QMap>
 
 #include <algorithm>
 
@@ -79,10 +82,12 @@ const std::pair<QString, QString> kPassageAttributions[] = {
 };
 
 // The text of `region` on slide `s`. This is the group's region text as StyledText, if the
-// group has any. Otherwise it is the slide's own plain text for "main", and the region's own
-// text for a fixed-text region (#397). A template with no region for a passage's attribution
-// gets the attribution at the end of the passage (#205), so the attribution always shows.
-ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region)
+// group has any. Otherwise it is the slide's own plain text for "main". For a fixed-text
+// region it is the slide's own text for the region (#504), else the region's own text (#397).
+// A template with no region for a passage's attribution gets the attribution at the end of the
+// passage (#205), so the attribution always shows.
+ContentRegion contentRegion(const Template &t, const SongSlide &s, const TextRegion &region,
+                            const QJsonObject &slideOverride)
 {
     const QString &regionId = region.id;
     ContentRegion out;
@@ -90,8 +95,8 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion
         out = {*it, {}, true};
     else if (regionId == QLatin1String("main"))
         out.text = s.text;
-    else if (region.source == RegionSource::FixedText)
-        out.text = region.text;
+    else if (overrides::takesSlideText(region))
+        out.text = overrides::regionText(slideOverride, regionId).value_or(region.text);
     for (const auto &[passageId, attributionId] : kPassageAttributions) {
         const QString attribution = s.regionText.value(attributionId);
         if (regionId == passageId && !attribution.isEmpty() && !t.region(attributionId)) {
@@ -99,6 +104,27 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion
             out = {passage.isEmpty() ? attribution : passage + QStringLiteral("<br>") + attribution, {}, true};
         }
     }
+    return out;
+}
+
+// One warning for each region of `t` that's gone while slides of `song` still have their own
+// text for it (#504). The text stays stored, so it shows again if the region comes back.
+QStringList lostRegionTextWarnings(const Template &t, const Song &song)
+{
+    QMap<QString, int> slidesByRegion;   // sorted, so the warnings come in the same order each time
+    for (const Group &g : song.groups) {
+        for (qsizetype i = 0; i < g.slides.size(); ++i) {
+            for (const QString &id : overrides::regionTexts(slideOverrideAsShown(g.slideOverride(i))).keys()) {
+                if (!t.region(id))
+                    ++slidesByRegion[id];
+            }
+        }
+    }
+    QStringList out;
+    for (auto it = slidesByRegion.cbegin(); it != slidesByRegion.cend(); ++it)
+        out << QStringLiteral("Its template \"%1\" has no region \"%2\", so %3 text for it doesn't show.")
+                   .arg(t.name, it.key(),
+                        it.value() == 1 ? QStringLiteral("1 slide's") : QStringLiteral("%1 slides'").arg(it.value()));
     return out;
 }
 
@@ -124,15 +150,40 @@ void placeCredit(LiveItem &live, const Template &t)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
+// Picks a reading's reference template (#417) for `live`. It uses the template the passage names
+// when that template is in `templates` and has a reference region. Otherwise the verse template's
+// reference region stays, and `warnings` gets the reason.
+void takeReferenceTemplate(LiveItem &live, const TemplateSet &templates, QStringList &warnings)
+{
+    if (!live.source || live.source->kind != ServiceItem::Kind::Scripture)
+        return;
+    const QUuid wanted = itempassage::referenceTemplate(live.source->passage);
+    if (wanted.isNull())
+        return;
+    const auto found = templates.constFind(wanted);
+    if (found != templates.cend() && found->region(kReferenceRegionId)) {
+        live.referenceTmpl = *found;
+        return;
+    }
+    live.templateFellBack = true;
+    warnings << (found == templates.cend()
+                     ? QStringLiteral("Its reference template isn't in the library, so the reference shows with its "
+                                      "template's.")
+                     : QStringLiteral("Its reference template \"%1\" has no reference region, so the reference shows "
+                                      "with its template's.").arg(found->name));
+}
+
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
-// the background, and the credit.
+// the background, and the credit. A reading's reference template supplies its reference region.
 void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
             const QString &ccliLicense, bool includeDisabled = false)
 {
     live.ccliLicense = ccliLicense;
     QStringList warnings;
-    const Template &t = takeTemplate(live, templates, wanted, warnings);
+    takeTemplate(live, templates, wanted, warnings);
+    takeReferenceTemplate(live, templates, warnings);
+    const Template t = live.drawnTemplate();
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
@@ -160,7 +211,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (int i = 0; i < t.regions.size(); ++i) {
             const TextRegion &region = t.regions[i];
-            ContentRegion r = regionText(t, s, region);
+            ContentRegion r = contentRegion(t, s, region, slideOverride);
             r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
             r.order = i;
             content.regions.insert(region.id, r);
@@ -169,6 +220,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
                                  overrides::slideNotes(slideOverride), enabled};
     }
     placeCredit(live, t);
+    warnings << lostRegionTextWarnings(t, live.song);
     warnings.removeDuplicates();   // an item's bad override reads the same on every slide
     live.warnings << warnings;
 }
@@ -200,6 +252,17 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
                          : QStringLiteral("Its template \"%1\" has no main text region, so it shows with the built-in \"%2\" template.")
                                .arg(found->name, builtIn.name)};
+}
+
+Template LiveItem::drawnTemplate() const
+{
+    const TextRegion *reference = referenceTmpl ? referenceTmpl->region(kReferenceRegionId) : nullptr;
+    if (!reference)
+        return tmpl;
+    Template drawn = tmpl;
+    drawn.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
+    drawn.regions << *reference;   // last, so it draws on top
+    return drawn;
 }
 
 QVariantMap Content::regionMap() const

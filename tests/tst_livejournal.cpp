@@ -313,8 +313,8 @@ private slots:
         s.arrangement = s.song->arrangements[0].id;
         s.slideIndex = 2;
         s.textCleared = true;
-        // Paused (#361): a crash during a held frame comes back held.
-        s.background = {QUuid::createUuid(), false, Transition{TransitionKind::Fade, 900}, true};
+        // Paused (#361): a crash during a held frame comes back held. Unmuted (#506) stays unmuted.
+        s.background = {QUuid::createUuid(), false, Transition{TransitionKind::Fade, 900}, true, false, false};
         s.savedAt = QDateTime::currentDateTimeUtc();
 
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
@@ -369,6 +369,13 @@ private slots:
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QCOMPARE(r.snapshot->service, s.service);
         QCOMPARE(r.snapshot->item, s.item);
+        QVERIFY(!r.snapshot->fromNoService);
+
+        // A passage looked up while that service ran (#416) came from no service.
+        s.fromNoService = true;
+        const SnapshotResult lookedUp = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(lookedUp.snapshot, qPrintable(lookedUp.error));
+        QVERIFY(lookedUp.snapshot->fromNoService);
     }
 
     void aBackgroundAloneIsKept()
@@ -393,6 +400,7 @@ private slots:
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QCOMPARE(r.snapshot->background.asset, asset);
         QVERIFY(!r.snapshot->background.paused);
+        QCOMPARE(r.snapshot->background.muted, std::nullopt);   // as its end action says (#506)
     }
 
     // #98: before the background layer, a journal held the background video's file URL. It

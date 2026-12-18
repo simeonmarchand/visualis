@@ -603,6 +603,85 @@ private slots:
         QVERIFY(!services.setReadingLayout(services.openId(), id, QStringLiteral("diagonal")));
     }
 
+    // #417: a reading's reference can take its look from a second template, and the choice saves at once.
+    void aReadingsReferenceTemplateCanBeChosen()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+        look.name = QStringLiteral("Lower left");
+        look.region(QStringLiteral("reference"))->style.fontFamily = QStringLiteral("Menlo");
+        QVERIFY(songs.templateLibrary()->save(look).ok);
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        const QString lookId = look.id.toString(QUuid::WithoutBraces);
+        auto referenceFont = [&] {
+            return services.slidesFor(0).value(0).toMap().value("content").value<Content>().regions["reference"].style.fontFamily;
+        };
+        auto stored = [&] { return ServiceStore(*songs.library()).load(QUuid::fromString(services.openId()))->items[0].passage; };
+
+        QVERIFY(services.setReadingReferenceTemplate(services.openId(), id, lookId));
+        QCOMPARE(stored(), (QJsonObject{{"referenceTemplate", lookId}}));
+        QCOMPARE(services.items().value(0).toMap().value("referenceTemplateId").toString(), lookId);
+        QCOMPARE(referenceFont(), QStringLiteral("Menlo"));
+
+        // "" restores the verse template's reference.
+        QVERIFY(services.setReadingReferenceTemplate(services.openId(), id, QString()));
+        QCOMPARE(stored(), QJsonObject());
+        QCOMPARE(services.items().value(0).toMap().value("referenceTemplateId").toString(), QString());
+        QCOMPARE(referenceFont(), builtInScriptureTemplate().region("reference")->style.fontFamily);
+
+        // Rejects an invalid id and an item that isn't a reading, and gives the reason.
+        QVERIFY(!services.setReadingReferenceTemplate(services.openId(), id, QStringLiteral("lower left")));
+        QVERIFY2(services.report().startsWith("Nothing was changed"), qPrintable(services.report()));
+        QVERIFY(services.addHeader(services.openId(), QStringLiteral("Word")));
+        const QString header = services.items().value(1).toMap().value("id").toString();
+        QVERIFY(!services.setReadingReferenceTemplate(services.openId(), header, lookId));
+        QCOMPARE(stored(), QJsonObject());
+    }
+
+    // #417: Edit lists and selects the reference a reference template draws, even when the
+    // verse template has no reference region of its own.
+    void thePassageEditorSelectsAReferenceTemplatesRegion()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template versesOnly = builtInScriptureTemplate();
+        versesOnly.id = QUuid::createUuid();
+        versesOnly.name = QStringLiteral("Verses only");
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+        look.name = QStringLiteral("Lower left");
+        QVERIFY(songs.templateLibrary()->save(versesOnly).ok);
+        QVERIFY(songs.templateLibrary()->save(look).ok);
+        QVERIFY(services.createService(QStringLiteral("Sunday")));
+        QVERIFY(services.addScripture(services.openId(), QStringLiteral("Acts 8:36")));
+        const QString id = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setItemTemplate(services.openId(), id, versesOnly.id.toString(QUuid::WithoutBraces)));
+        QVERIFY(services.setReadingReferenceTemplate(services.openId(), id, look.id.toString(QUuid::WithoutBraces)));
+
+        PassageEditor editor(&songs, &services, &bibles);
+        editor.setItemId(id);
+        QVERIFY(editor.loaded());
+        QStringList ids;
+        for (const QVariant &r : editor.regions())
+            ids << r.toMap().value("id").toString();
+        QVERIFY2(ids.contains("reference"), qPrintable(ids.join(", ")));
+        editor.selectRegion(QStringLiteral("reference"));
+        QCOMPARE(editor.regionId(), QStringLiteral("reference"));
+    }
+
     // #206: Reflow mode moves a reading's slide breaks; they survive the next split.
     void aReadingsSlideBreaksCanBeMoved()
     {

@@ -68,4 +68,17 @@ QString deckWarnings(const QString &deck, const FontReport &fonts, const QString
     return parts.join(QStringLiteral("\n\n"));
 }
 
+QString imageFolderWarnings(const QStringList &skipped)
+{
+    const QString noNotes = QStringLiteral("Slide images have no speaker notes, so the stage display shows none for "
+                                           "these slides.");
+    if (skipped.isEmpty())
+        return noNotes;
+    QString list;
+    for (const QString &file : skipped)
+        list += QStringLiteral("    ") + file + QLatin1Char('\n');
+    return QStringLiteral("These files in the folder aren't PNG or JPEG images, so they were left out:\n") + list
+         + QLatin1Char('\n') + noNotes;
+}
+
 } // namespace visualis

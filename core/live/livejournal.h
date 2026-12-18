@@ -31,10 +31,15 @@ struct LiveSnapshot
     // The service that item came from (#156), when another has been opened since. Older
     // journals don't have it: it's `service` then.
     QUuid liveService;
+    // True when the live item is a service item in no service, which is a looked-up passage
+    // (#416). Without this flag, a null liveService would read as `service`. Older journals
+    // lack the flag, so it reads as false.
+    bool fromNoService = false;
     // What recovery renders the song with again (#93): the service item, overrides and all,
     // and the template, unless it's a built-in. Older journals have neither.
     std::optional<ServiceItem> serviceItem;
     std::optional<Template> tmpl;
+    std::optional<Template> referenceTmpl;   // a reading's reference template (#417), unless it's a built-in
     QString ccliLicense;        // what its credit line showed (#362); older journals: none
     // The text layer held on screen under a slide that carries none (a media item, #128).
     // Older journals don't have it.

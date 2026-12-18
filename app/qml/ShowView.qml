@@ -3,7 +3,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Show mode: the whole open service (#156), or the library song the operator picked.
+// Show mode lists the whole open service (#156), the library song the operator picked, or a
+// looked-up passage (#416).
 Rectangle {
     id: view
     objectName: "showView"
@@ -24,22 +25,25 @@ Rectangle {
             return ServiceList.totals   // as the sidebar counts them: headers aren't items (#409)
         const parts = []
         if (slideGrid.title !== "")
-            parts.push("Library")
+            parts.push(slideGrid.passage ? "Looked up" : "Library")
         const count = slideGrid.slides ? slideGrid.slides.length : 0
         if (count > 0)
             parts.push(count === 1 ? "1 slide" : count + " slides")
         return parts.join("  \u00b7  ")
     }
 
-    readonly property bool showsService: ServiceList.openId !== "" && !ServiceList.showsLibrarySong
+    readonly property bool showsService: ServiceList.openId !== "" && ServiceList.showSource === ServiceList.Service
 
     // What's on screen when it isn't from this service: another service's item (still up after
-    // that one was closed for this) or a library song. Next steps through that, not this
-    // service, until something here goes live, so the operator is told. "" otherwise.
+    // that one was closed for this), a library song, or a looked-up passage. Until something in
+    // this view goes live, Next steps through that item and not this service, so the operator
+    // is told. It is "" otherwise.
     readonly property string liveElsewhereText: {
         if (LiveState.itemId === "")
             return LiveState.songId !== "" ? "Live: " + LiveState.songTitle + ", from the library" : ""
         const id = LiveState.liveServiceId
+        if (LiveState.fromNoService)
+            return "Live: " + LiveState.songTitle + ", looked up"
         if (id === "" || id === ServiceList.openId)
             return ""
         const service = ServiceList.services.find(s => s.id === id)
@@ -49,7 +53,9 @@ Rectangle {
     VCallout {
         id: liveElsewhere
         objectName: "liveElsewhere"
-        visible: view.showsService && text !== ""
+        // Over the service, or over a library song while no passage is listed, where the
+        // button below is the way back to the passage on screen (#416).
+        visible: text !== "" && (view.showsService || (LiveState.fromNoService && !slideGrid.passage))
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -60,6 +66,17 @@ Rectangle {
         text: view.liveElsewhereText
         font: Theme.fontBodyMedium
         singleLine: true
+
+        // Its slides back in view where the reader is, without taking it live again (#416).
+        VButton {
+            objectName: "listLivePassage"
+            visible: LiveState.fromNoService
+            text: "Show slides"
+            variant: "secondary"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            onClicked: PassageLookup.listLive()
+        }
     }
 
     ServiceGridView {
@@ -127,24 +144,34 @@ Rectangle {
         }
     }
 
-    // A library song the operator picked (the whole service shows its items).
+    // A library song or a looked-up passage. When the whole service is shown, it lists the
+    // service's items instead.
     SlideGrid {
         id: slideGrid
+        readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.margins: Theme.md
-        title: SongLibrary.selectedTitle
-        slides: SongLibrary.selectedSlides
-        songId: SongLibrary.selectedId
+        title: passage ? PassageLookup.title : SongLibrary.selectedTitle
+        slides: passage ? PassageLookup.slides : SongLibrary.selectedSlides
+        songId: passage ? "" : SongLibrary.selectedId
+        addable: passage
         // A song live from a service item may use another arrangement than the library's,
         // so it's only the live one here when it went live from the library.
-        showingLive: LiveState.songId !== "" && LiveState.itemId === "" && LiveState.songId === SongLibrary.selectedId
+        showingLive: passage ? LiveState.itemId === PassageLookup.itemId
+            : LiveState.songId !== "" && LiveState.itemId === "" && LiveState.songId === SongLibrary.selectedId
         onTileClicked: index => {
             if (showingLive)
                 Commands.run("goto_slide", index)
+            else if (passage)
+                PassageLookup.goLive(index)   // in no service: no command names it
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
         onEditRequested: songId => view.editRequested(songId)
+        onAddRequested: PassageLookup.addToService()
     }
 }

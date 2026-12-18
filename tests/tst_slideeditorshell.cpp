@@ -34,12 +34,17 @@ public:
             {"main", "Main", {0.1, 0.1, 0.8, 0.5}},
             {"reference", "Reference", {0.1, 0.65, 0.8, 0.1}},
             {"attribution", "Attribution", {0.5, 0.8, 0.4, 0.1}},
+            {"label", "Label", {0.05, 0.02, 0.3, 0.06}},   // a box added to the template (#504)
         };
         for (const auto &region : regions) {
             TextRegion r;
             r.id = QString::fromLatin1(region.id);
             r.name = QString::fromLatin1(region.name);
             r.style.frame = region.frame;
+            if (r.id == QStringLiteral("label")) {
+                r.source = RegionSource::FixedText;
+                r.text = QStringLiteral("Sing along");
+            }
             m_template.regions << r;
         }
         m_slides << QStringLiteral("In the beginning was the Word") << QStringLiteral("and the Word was with God");
@@ -53,6 +58,9 @@ public:
     QList<QVariantList> resizes;        // each size field edit: orientation, size, keepAspect (#400)
     QRectF draggedFrame;         // where the last committed drag put the frame
     QStringList textWrites;      // "<document>: <text>" per setSlideText
+    QStringList regionTextWrites;   // "<region>: <text>" per setSlideRegionText (#504)
+    int regionTextResets = 0;       // resetSlideRegionText calls
+    bool ownRegionText = false;     // what slideRegionTextOverridden says
 
     // Opens another document the way SongEditor::setSongId does: leavingDocument while the
     // old one is still open, then changed.
@@ -73,7 +81,10 @@ public:
         for (int i = 0; i < m_slides.size(); ++i) {
             Content content;
             for (const TextRegion &r : m_template.regions)
-                content.regions.insert(r.id, {r.id == QStringLiteral("main") ? m_slides[i] : r.name, r.style});
+                content.regions.insert(r.id, {r.id == QStringLiteral("main") ? m_slides[i]
+                                              : r.source == RegionSource::FixedText ? r.text
+                                                                                    : r.name,
+                                              r.style});
             live << LiveSlide{SongSlide{m_slides[i], m_group, QStringLiteral("Passage"), {}, 0, i, int(m_slides.size())}, content};
         }
         QVariantList list = slideMaps(live, /*songGroups=*/false);
@@ -98,7 +109,7 @@ public:
     {
         QVariantList list;
         for (const TextRegion &r : m_template.regions)
-            list.append(QVariantMap{{"id", r.id}, {"name", r.name}});
+            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"takesSlideText", r.source == RegionSource::FixedText}});
         return list;
     }
     double safeAreaX() const override { return m_template.safeAreaX; }
@@ -133,6 +144,8 @@ public:
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 4000; }
+    bool regionTakesSlideText() const override { return m_regionId == QStringLiteral("label"); }
+    bool slideRegionTextOverridden() const override { return ownRegionText; }
 
     QString addSlide(const QString &, int) override { return {}; }
     QString addGroup(const QString &, const QString &) override { return {}; }
@@ -144,6 +157,12 @@ public:
         return true;
     }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
+    bool setSlideRegionText(const QString &, const QString &regionId, const QString &text) override
+    {
+        regionTextWrites << regionId + ": " + text;
+        return true;
+    }
+    void resetSlideRegionText() override { ++regionTextResets; }
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
                                double thresholdX, double thresholdY, bool keepAspect) override
     {
@@ -618,6 +637,44 @@ private slots:
         QVERIFY(applied() > before);
     }
 
+    // #504: an added box's row in Objects shows the box's text on the active slide.
+    void anAddedBoxsObjectShowsItsText()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_label"));
+        QQuickItem *row = findItem(m_shell, "slideObject_label");
+        QCOMPARE(row->property("excerpt").toString(), QStringLiteral("Sing along"));
+        QCOMPARE(findItem(m_shell, "slideObject_reference")->property("excerpt").toString(), QStringLiteral("Reference"));
+    }
+
+    // #504: Return on an added box edits the slide's own text for it, through setSlideRegionText.
+    void returnOnAnAddedBoxEditsTheSlidesTextForIt()
+    {
+        pickLabelBox();
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        QQuickItem *inlineEditor = findItem(m_shell, "inlineSlideEditor");
+        QVERIFY(inlineEditor);
+        QTRY_VERIFY(inlineEditor->isVisible());
+        QCOMPARE(inlineEditor->property("text").toString(), QStringLiteral("Sing along"));
+        QTest::keyClick(m_window.get(), Qt::Key_Exclam);
+        QTest::keyClick(m_window.get(), Qt::Key_Escape);
+        QCOMPARE(m_session->regionTextWrites, QStringList{"label: Sing along!"});
+        QVERIFY(m_session->textWrites.isEmpty());
+    }
+
+    // #504: "Use template's text" shows while a selected slide has its own text for the box, and
+    // calls resetSlideRegionText.
+    void useTemplatesTextResetsTheSlidesBoxText()
+    {
+        pickLabelBox();
+        m_session->ownRegionText = true;
+        emit m_session->selectionChanged();
+        QQuickItem *button = findItem(findItem(m_shell, "textInspectorTab"), "useTemplateText");
+        QVERIFY(button);
+        QTRY_VERIFY(button->isVisible());
+        click(m_window.get(), button);
+        QCOMPARE(m_session->regionTextResets, 1);
+    }
+
     // Folded sections belong to one document: another one opens with none folded.
     void openingAnotherDocumentUnfoldsTheStrip()
     {
@@ -692,6 +749,17 @@ private slots:
     }
 
 private:
+    // Selects the added box as the object, using its box on the canvas.
+    void pickLabelBox()
+    {
+        m_session->selectRegion(QStringLiteral("label"));
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(box);
+        QTRY_VERIFY(box->isVisible());
+        click(m_window.get(), box);
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+    }
+
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     std::unique_ptr<FakeSlideSession> m_session;
     std::unique_ptr<QQuickWindow> m_window;

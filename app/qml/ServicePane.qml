@@ -375,8 +375,9 @@ ColumnLayout {
             }
         }
 
-        // Accepts a song or media item dragged from the library, and a deck or PDF dragged in from
-        // Finder (#345, #344). It becomes a presentation item at the drop position.
+        // Accepts a song or media item dragged from the library, and a deck, PDF or folder of slide
+        // images dragged in from Finder (#345, #344, #515). A deck, PDF or folder becomes a
+        // presentation item at the drop position.
         DropArea {
             objectName: "serviceLibraryDrop"
             anchors.fill: parent
@@ -694,6 +695,17 @@ ColumnLayout {
                 deckDialog.open()
             }
         }
+        // A folder of PNG or JPEG slides exported by the program that made the deck. The slides
+        // keep the deck's fonts (#515).
+        VMenuItem {
+            objectName: "addSlideImages"
+            text: "Folder of slide images…"
+            enabled: addMenu.serviceId !== "" && !DeckImporter.busy
+            onTriggered: {
+                slideImagesDialog.serviceId = addMenu.serviceId
+                slideImagesDialog.open()
+            }
+        }
     }
 
     FileDialog {
@@ -705,52 +717,57 @@ ColumnLayout {
         onAccepted: DeckImporter.importDeck(serviceId, selectedFile, -1)
     }
 
+    FolderDialog {
+        id: slideImagesDialog
+        objectName: "slideImagesDialog"
+        property string serviceId
+        title: "Choose a folder of slide images"
+        onAccepted: DeckImporter.importDeck(serviceId, selectedFolder, -1)
+    }
+
     ServiceMenu {
         id: itemMenu
         objectName: "itemMenu"
         forItem: true
         // The template for this service only (#95); the song keeps its own.
-        VMenu {
+        TemplateChoiceMenu {
             id: templateMenu
             objectName: "itemTemplateMenu"
             title: "Template"
-            minimumWidth: 200
-            readonly property string chosen: itemMenu.item?.templateId ?? ""
             // The kind of template the item draws with, from templateKindFor.
             readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
-
-            VMenuItem {
-                objectName: "itemTemplateOwn"
-                text: ({ scripture: "The reading's default", title: "The built-in Title" })[templateMenu.kind] ?? "The song's own"
-                inChoiceList: true
-                chosen: templateMenu.chosen === ""
-                enabled: itemMenu.itemId !== ""
-                onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, "")
+            chosen: itemMenu.item?.templateId ?? ""
+            ownText: ({ scripture: "The reading's default", title: "The built-in Title" })[kind] ?? "The song's own"
+            ownObjectName: "itemTemplateOwn"
+            entryObjectNamePrefix: "itemTemplate_"
+            canChoose: itemMenu.itemId !== ""
+            // Lists templates of the item's own kind, so a reading's attribution has a region to go in.
+            // The menu also lists and checks a template of another kind if the item already uses it,
+            // so the operator sees it. A text item made before title templates existed can use one (#363).
+            templates: {
+                const kind = templateMenu.kind
+                // The entry "The built-in Title" above is already that template.
+                return allTemplates.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
             }
-            VMenuSeparator {}
-            Instantiator {
-                // Templates of the item's own kind, so a reading's attribution has a region to go in.
-                // The menu also lists and checks a template of another kind if the item already uses it,
-                // so the operator sees it. A text item made before title templates can use one (#363).
-                model: {
-                    const kind = templateMenu.kind
-                    const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
-                    // "The built-in Title" above is that template already.
-                    const list = all.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
-                    const chosen = all.find(t => t.id === templateMenu.chosen)
-                    return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
-                }
-                delegate: VMenuItem {
-                    required property var modelData
-                    text: modelData.name
-                    inChoiceList: true
-                    chosen: templateMenu.chosen === modelData.id
-                    enabled: itemMenu.itemId !== ""
-                    onTriggered: ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, modelData.id)
-                }
-                onObjectAdded: (index, object) => templateMenu.insertItem(index + 2, object)
-                onObjectRemoved: (index, object) => templateMenu.removeItem(object)
-            }
+            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
+            onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
+        }
+        // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
+        TemplateChoiceMenu {
+            objectName: "itemReferenceMenu"
+            title: "Reference"
+            enabled: itemMenu.item?.kind === "scripture"
+            chosen: itemMenu.item?.referenceTemplateId ?? ""
+            ownText: "Same as the verse"
+            ownObjectName: "itemReferenceOwn"
+            entryObjectNamePrefix: "itemReference_"
+            canChoose: itemMenu.itemId !== ""
+            // Scripture templates with a reference region. The one already chosen is listed and
+            // checked even if it can't draw the reference now, so the operator sees what's chosen.
+            templates: TemplateLibrary.entries.filter(t => t.kind === "scripture" && t.hasReference)
+            allTemplates: TemplateLibrary.entries
+            onChose: templateId => ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
+                                                                           templateId)
         }
         // Over the song's and its groups' own, for this service only (#99).
         VMenuItem {
