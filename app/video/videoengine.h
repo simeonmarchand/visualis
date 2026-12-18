@@ -27,8 +27,9 @@ Q_DECLARE_LOGGING_CATEGORY(lcVideoFrames)
 
 // Plays the background video, looping or once (#495), on every output that shows it, and its sound
 // at the volume the background player sets (#506). Per ADR 0001, one decoder feeds a hub sink that
-// has its own GPU context, and the hub sink passes each frame to every output's sink. Frame copies share the GPU texture, so the outputs always show the same
-// frame and nothing is copied. Slide changes never touch it (plan 5.6).
+// has its own GPU context, and the hub sink passes each frame to every output's sink. Frame copies
+// share the GPU texture, so the outputs always show the same frame and nothing is copied. Slide
+// changes never touch it (plan 5.6).
 //
 // A watchdog restarts the player if frames stop arriving and tells the operator. While
 // every display is asleep AVFoundation delivers no frames at all, so stalls then aren't
@@ -79,7 +80,8 @@ public:
     void setPlayOnce(bool playOnce);
 
     // How loud the video's audio track plays (#506), linear from 0 to 1. At 0, the default, the player
-    // has no audio output, so the video is silent as before. Takes effect on the playing video at once.
+    // has no audio output until the video is first heard, so a muted video plays as before. Takes
+    // effect on the playing video at once.
     void setVolume(float volume);
     // Follows the system's default audio output; public so tests can simulate a device change. With
     // no device the video plays silently. A change never restarts the player.
@@ -107,7 +109,8 @@ private:
     // an ended video starts it from the beginning.
     void applyPlayState();
     int loops() const;
-    // Gives the player an audio output at m_volume once the volume is above 0 and there is a device.
+    // The one place that decides the player's audio output: made the first time the volume is above
+    // 0, then kept at m_volume on m_audioDevice; detached while there is no device.
     void applyAudio();
     void onEnded();
     void onFrame(const QVideoFrame &frame);   // decoder thread
@@ -124,8 +127,7 @@ private:
     bool m_hubRhiFailed = false;
     std::unique_ptr<QVideoSink> m_hub;
     QMediaPlayer *m_player = nullptr;   // a child, so tests can find it
-    // Made the first time the video is to be heard, and kept for the next players. Null while
-    // silent, or with no audio device.
+    // Made the first time the video is to be heard, and kept for the next players.
     QAudioOutput *m_audio = nullptr;
     QAudioDevice m_audioDevice;
     QMediaDevices m_devices;

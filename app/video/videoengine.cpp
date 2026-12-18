@@ -306,24 +306,19 @@ void VideoEngine::setAudioDevice(const QAudioDevice &device)
         return;
     m_audioDevice = device;
     qCInfo(lcVideo).noquote() << "audio output:" << (device.isNull() ? QStringLiteral("none") : device.description());
-    if (m_audio && device.isNull()) {
-        if (m_player)
-            m_player->setAudioOutput(nullptr);
-        delete m_audio;
-        m_audio = nullptr;
-    } else if (m_audio) {
-        m_audio->setDevice(device);   // the player plays on
-    }
-    applyAudio();
+    applyAudio();   // the player plays on
 }
 
 void VideoEngine::applyAudio()
 {
-    if (!m_audio) {
-        if (m_volume == 0 || m_audioDevice.isNull())
-            return;
-        m_audio = new QAudioOutput(m_audioDevice, this);
+    if (m_audioDevice.isNull() || (!m_audio && m_volume == 0)) {
+        if (m_player)
+            m_player->setAudioOutput(nullptr);
+        return;
     }
+    if (!m_audio)
+        m_audio = new QAudioOutput(this);
+    m_audio->setDevice(m_audioDevice);
     m_audio->setVolume(m_volume);
     if (m_player && m_player->audioOutput() != m_audio)
         m_player->setAudioOutput(m_audio);
