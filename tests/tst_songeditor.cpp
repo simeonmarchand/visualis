@@ -2466,8 +2466,17 @@ private slots:
         QVERIFY(m_editor->flush());
         QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
 
-        // A drop on a slide the song doesn't have, or on a song the library doesn't have, changes nothing.
+        // A drop on a slide the song doesn't have, in this song or another, or on a song the library
+        // doesn't have, changes nothing and is logged. Edit keeps its song and its history.
+        const QRegularExpression refused("background dropped on a slide of .* wasn't set");
+        const QUuid firstGroup = m_songs->loadSong(QUuid::fromString(first))->groups[0].id;
+        QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->setSlideBackgroundOf(other, visualis::slideKey(song.groups[0].id, 9), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(firstGroup, 9), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(song.groups[0].id, 0), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
@@ -2489,6 +2498,30 @@ private slots:
         }
         QTRY_COMPARE(m_editor->songId(), third);
         QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
+    }
+
+    // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
+    // busy save doesn't replace the dropped one, which keeps its undo step (#513).
+    void aDropOpensItsSongOverOneEditWasWaitingFor()
+    {
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString waiting = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Third", kLyrics));
+        const QString dropped = m_songs->selectedId();
+        const QString key = visualis::slideKey(m_songs->loadSong(QUuid::fromString(dropped))->groups[0].id, 0);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(waiting);
+            QVERIFY(program.releaseLock());
+        }
+        // Before the busy save's retry: the drop saves it on the way.
+        QVERIFY(m_editor->setSlideBackgroundOf(dropped, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(m_editor->flush());
+        QTest::qWait(300);   // a queued open of the waiting song would have run
+        QCOMPARE(m_editor->songId(), dropped);
+        QVERIFY(m_editor->canUndo());
     }
 
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the

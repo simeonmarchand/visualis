@@ -282,7 +282,9 @@ private:
               qint64 mergeMs = History::kMergeMs);
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
-    std::optional<SlideRef> parseSlideKey(const QString &key) const;
+    std::optional<SlideRef> parseSlideKey(const QString &key) const { return parseSlideKey(m_song, key); }
+    // The slide `key` names in `song`, if `song` has it.
+    static std::optional<SlideRef> parseSlideKey(const visualis::Song &song, const QString &key);
     bool commitSlideMutation(visualis::Song &&candidate, const QList<SlideRef> &nextSelection);
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone

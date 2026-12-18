@@ -596,12 +596,13 @@ const Group *SongEditor::groupOf(const SlideRef &slide) const
     return g && slide.index >= 0 && slide.index < g->slides.size() ? g : nullptr;
 }
 
-std::optional<SongEditor::SlideRef> SongEditor::parseSlideKey(const QString &key) const
+std::optional<SongEditor::SlideRef> SongEditor::parseSlideKey(const Song &song, const QString &key)
 {
     const QStringList parts = key.split(QLatin1Char('/'));
     bool ok = false;
     const SlideRef slide{QUuid::fromString(parts.value(0)), parts.value(1).toInt(&ok)};
-    if (parts.size() != 2 || !ok || !groupOf(slide))
+    const Group *g = song.group(slide.group);
+    if (parts.size() != 2 || !ok || !g || slide.index < 0 || slide.index >= g->slides.size())
         return std::nullopt;
     return slide;
 }
@@ -1311,24 +1312,28 @@ void SongEditor::setSlideBackground(const QString &assetId)
 bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
 {
     const QUuid id = QUuid::fromString(songId);
-    if (id.isNull())
+    const auto refuse = [&songId](const QString &why) {
+        qCWarning(lcSongEditor).noquote()
+            << QStringLiteral("the background dropped on a slide of %1 wasn't set: %2").arg(songId, why);
         return false;
-    if (id != m_song.id) {
+    };
+    if (id.isNull() || id != m_song.id) {
+        // Checked before leaving this song, so a drop that can't land leaves Edit as it was.
         SongLibrary *lib = library();
-        const std::optional<Song> song = lib ? lib->loadSong(id) : std::nullopt;
+        const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
-            return false;   // a song that's gone would leave Edit with nothing open
+            return refuse(QStringLiteral("the song isn't in the library"));
+        if (!parseSlideKey(*song, slideKey))
+            return refuse(QStringLiteral("the song has no such slide"));
         followLibrary();
         // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit is waiting to open.
-        if (!leaveSong()) {
-            qCWarning(lcSongEditor).noquote()
-                << QStringLiteral("the background dropped on a slide of \"%1\" wasn't set: the library is busy").arg(song->title);
-            return false;
-        }
+        if (!leaveSong())
+            return refuse(QStringLiteral("the library is busy"));
+        m_wantedSongId.reset();   // the drop is the operator's latest choice
         showSong(song, {});
+    } else if (!parseSlideKey(slideKey)) {
+        return refuse(QStringLiteral("the song has no such slide"));
     }
-    if (!parseSlideKey(slideKey))
-        return false;
     selectSlide(slideKey, false);
     return setSelectedBackground(QUuid::fromString(assetId));
 }
