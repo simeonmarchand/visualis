@@ -1875,6 +1875,17 @@ private slots:
         QTRY_VERIFY((missing = window->findChild<QObject *>("itemReference_" + deletedId)));
         QVERIFY(missing->property("chosen").toBool());
         QCOMPARE(missing->property("text").toString(), QStringLiteral("Missing template"));
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // "Same as the verse" is no template: only its own entry is checked, and nothing is added.
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), QString()));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QTRY_VERIFY(!window->findChild<QObject *>("itemReference_" + deletedId));
+        QVERIFY(!window->findChild<QObject *>("itemReference_"));
+        QVERIFY(window->findChild<QObject *>("itemReferenceOwn")->property("chosen").toBool());
     }
 
     // Clicking the template the item already uses keeps its check (#281). A checkable item would
