@@ -47,7 +47,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             QString refusal;
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
             if (s.song || s.serviceItem) {
-                // Rendered again the way it was: the same expansion, with the journal's templates.
+                // Renders it again as it was, with the same expansion and the journal's templates.
                 QList<Template> journaled;
                 if (s.tmpl)
                     journaled << *s.tmpl;
@@ -125,7 +125,7 @@ void Recovery::write()
     if (m_live->liveServiceId() != m_live->serviceId())
         s.liveService = m_live->liveServiceId();
     s.serviceItem = m_live->item().source;
-    // Built-ins aren't journaled: recovery's templateSet has them.
+    // The journal doesn't store built-ins because recovery's templateSet already has them.
     const LiveItem &shown = m_live->item();
     if ((s.song || s.serviceItem) && !isBuiltInTemplate(shown.templateId()))
         s.tmpl = shown.tmpl;

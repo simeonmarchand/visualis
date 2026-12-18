@@ -146,8 +146,8 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     }
     return content;
 }
-// The template the journal keeps under `key`; none when it has none, or when it can't be read,
-// with a warning saying so.
+// Returns the template the journal stores under `key`. Returns none if the journal has none,
+// or none with a warning if the template can't be read.
 std::optional<Template> templateFromJournal(const QJsonObject &o, const QString &key, QStringList *warnings)
 {
     if (!o.contains(key))

@@ -205,7 +205,7 @@ private slots:
     }
 
     // #417: a reading can take its reference look from a second scripture template. Only the
-    // reference moves; the passage and its attribution stay with the verse template.
+    // reference changes. The passage and its attribution keep the verse template's look.
     void aReadingsReferenceTemplateDrawsItsReference()
     {
         Template look = builtInScriptureTemplate();
@@ -257,8 +257,8 @@ private slots:
         QCOMPARE(live.slides[0].content->regions["reference"].style, look.region("reference")->style);
     }
 
-    // A reference template that's gone, or has no reference region: the verse template's
-    // reference shows, and the operator is told. Preflight counts it as a missing template.
+    // If the reference template is gone or has no reference region, the verse template's
+    // reference shows and a warning tells the operator. Preflight counts it as a missing template.
     void aMissingReferenceTemplateFallsBackToTheVerseTemplates()
     {
         const Template verse = builtInScriptureTemplate();
@@ -283,7 +283,7 @@ private slots:
         QCOMPARE(lacking.slides[0].content->regions["reference"].style, verse.region("reference")->style);
     }
 
-    // Only a reading has a reference template: one stored on another kind's passage is ignored.
+    // Only a reading has a reference template. One stored on another kind's passage is ignored.
     void onlyAReadingTakesAReferenceTemplate()
     {
         ServiceItem text;

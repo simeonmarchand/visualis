@@ -22,7 +22,7 @@ class TemplateLibrary : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // {id, name, kind, builtIn, hasReference} for the editors' lists: built-ins first, then by name.
+    // {id, name, kind, builtIn, hasReference} for the editors' lists. Built-ins come first, then the rest by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
     // This list leaves out stage and title templates, which have their own lists.

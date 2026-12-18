@@ -603,7 +603,7 @@ private slots:
         QVERIFY(!services.setReadingLayout(services.openId(), id, QStringLiteral("diagonal")));
     }
 
-    // #417: a reading's reference can take its look from a second template, saved at once.
+    // #417: a reading's reference can take its look from a second template, and the choice saves at once.
     void aReadingsReferenceTemplateCanBeChosen()
     {
         SongLibrary songs;
@@ -631,13 +631,13 @@ private slots:
         QCOMPARE(services.items().value(0).toMap().value("referenceTemplateId").toString(), lookId);
         QCOMPARE(referenceFont(), QStringLiteral("Menlo"));
 
-        // "": the verse template's again.
+        // "" restores the verse template's reference.
         QVERIFY(services.setReadingReferenceTemplate(services.openId(), id, QString()));
         QCOMPARE(stored(), QJsonObject());
         QCOMPARE(services.items().value(0).toMap().value("referenceTemplateId").toString(), QString());
         QCOMPARE(referenceFont(), builtInScriptureTemplate().region("reference")->style.fontFamily);
 
-        // Refused, with the reason: an id that isn't one, and an item that isn't a reading.
+        // Rejects an invalid id and an item that isn't a reading, and gives the reason.
         QVERIFY(!services.setReadingReferenceTemplate(services.openId(), id, QStringLiteral("lower left")));
         QVERIFY2(services.report().startsWith("Nothing was changed"), qPrintable(services.report()));
         QVERIFY(services.addHeader(services.openId(), QStringLiteral("Word")));

@@ -1792,7 +1792,7 @@ private slots:
         QCOMPARE(m_services->items().size(), 2);
     }
 
-    // #417: a reading's item menu picks its reference look; the menu is off for other kinds.
+    // #417: the operator picks a reading's reference look from its item menu. Other kinds have the menu disabled.
     void theReferenceMenuPicksAReadingsReferenceTemplate()
     {
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");

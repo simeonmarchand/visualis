@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The item menu's submenu for one template choice: an entry for none of the item's own, then
-// `templates` ({id, name} from TemplateLibrary), with the `chosen` one checked.
+// The item menu's submenu for one template choice. It starts with an entry for no template of the
+// item's own, then lists `templates` as {id, name} from TemplateLibrary, and checks the `chosen` one.
 VMenu {
     id: choiceMenu
 

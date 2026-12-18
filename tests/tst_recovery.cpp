@@ -320,7 +320,7 @@ private slots:
         QCOMPARE(live.item().templateId(), builtInScriptureTemplateId());
     }
 
-    // #417: a reading's reference template comes back with it, so its reference shows where it did.
+    // #417: recovery restores a reading's reference template, so the reference shows as it did before.
     void aReadingsReferenceTemplateComesBack()
     {
         Template look = builtInScriptureTemplate();

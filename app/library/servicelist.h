@@ -208,7 +208,8 @@ public:
                                               bool chosen);
     // "single", "side_by_side" or "alternating" (itempassage.h).
     Q_INVOKABLE bool setReadingLayout(const QString &serviceId, const QString &itemId, const QString &layout);
-    // The template whose reference region draws its reference (#417); "" for its own template's.
+    // The template whose reference region draws the reading's reference (#417). "" means the
+    // reading's own template draws it.
     Q_INVOKABLE bool setReadingReferenceTemplate(const QString &serviceId, const QString &itemId,
                                                  const QString &templateId);
     // Reflow mode: whether the verse starts a slide (true) or joins the slide before (false).

@@ -125,9 +125,9 @@ void placeCredit(LiveItem &live, const Template &t)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
-// Takes a reading's reference template (#417) for `live`: the one its passage names, when it is
-// in `templates` and has a reference region. Otherwise the verse template's reference region
-// stays, with `warnings` saying why.
+// Picks a reading's reference template (#417) for `live`. It uses the template the passage names
+// when that template is in `templates` and has a reference region. Otherwise the verse template's
+// reference region stays, and `warnings` gets the reason.
 void takeReferenceTemplate(LiveItem &live, const TemplateSet &templates, QStringList &warnings)
 {
     if (!live.source || live.source->kind != ServiceItem::Kind::Scripture)

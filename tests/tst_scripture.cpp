@@ -1064,7 +1064,7 @@ private slots:
         QCOMPARE(edited.value("layout"), QJsonValue("alternating"));
     }
 
-    // #417: the template whose reference region draws the reading's reference; none: the verse template's.
+    // #417: the template whose reference region draws the reading's reference. With none, the verse template draws it.
     void aPassageKeepsItsReferenceTemplate()
     {
         QVERIFY(itempassage::referenceTemplate({}).isNull());
@@ -1078,7 +1078,7 @@ private slots:
         itempassage::setReferenceTemplate(p, {});
         QCOMPARE(p, (QJsonObject{{"future", true}}));
 
-        // Hand-edited or from another build: what isn't a uuid is none.
+        // A value that isn't a uuid, from a hand edit or another build, reads as none.
         QVERIFY(itempassage::referenceTemplate(QJsonObject{{"referenceTemplate", "lower left"}}).isNull());
         QVERIFY(itempassage::referenceTemplate(QJsonObject{{"referenceTemplate", 7}}).isNull());
     }

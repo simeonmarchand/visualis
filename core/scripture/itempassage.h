@@ -33,7 +33,7 @@
 //  - "breaks": slide breaks the operator moved in Reflow mode, by verseId (passage.h), as
 //    SplitOptions::breaks has them. Verse ids are the same in every translation.
 //  - "referenceTemplate": the template whose "reference" region draws the reference (#417).
-//    Missing: the reading's own template draws it, as it draws the verses and attribution.
+//    If missing, the reading's own template draws the reference, as it draws the verses and attribution.
 // This is the only code that reads or writes it.
 namespace visualis {
 
@@ -56,7 +56,7 @@ void chooseTranslation(QJsonObject &passage, const QString &abbrev, bool chosen,
 PassageLayout layout(const QJsonObject &passage);
 void setLayout(QJsonObject &passage, PassageLayout layout);
 
-// Null: none of its own. A value that isn't a uuid reads as none.
+// Null if the item has none of its own. A value that isn't a uuid reads as none.
 QUuid referenceTemplate(const QJsonObject &passage);
 void setReferenceTemplate(QJsonObject &passage, const QUuid &templateId);
 

@@ -721,20 +721,20 @@ ColumnLayout {
             ownObjectName: "itemTemplateOwn"
             entryObjectNamePrefix: "itemTemplate_"
             canChoose: itemMenu.itemId !== ""
-            // Templates of the item's own kind, so a reading's attribution has a region to go in.
+            // Lists templates of the item's own kind, so a reading's attribution has a region to go in.
             // The menu also lists and checks a template of another kind if the item already uses it,
-            // so the operator sees it. A text item made before title templates can use one (#363).
+            // so the operator sees it. A text item made before title templates existed can use one (#363).
             templates: {
                 const kind = templateMenu.kind
                 const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
-                // "The built-in Title" above is that template already.
+                // The entry "The built-in Title" above is already that template.
                 const list = all.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
                 const chosen = all.find(t => t.id === templateMenu.chosen)
                 return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
             }
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
         }
-        // A reading's reference look (#417): the chosen template's reference region draws it.
+        // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
         TemplateChoiceMenu {
             objectName: "itemReferenceMenu"
             title: "Reference"
