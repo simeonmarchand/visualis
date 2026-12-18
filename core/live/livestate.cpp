@@ -281,7 +281,6 @@ void LiveState::takeContent()
 {
     const LiveSlide *s = currentLiveSlide();
     m_content = s ? contentAfter(*s) : Content{};
-    m_content.transition = m_operatorContent.value_or(m_content.transition);
 }
 
 Content LiveState::contentAfter(const LiveSlide &s) const
@@ -349,7 +348,6 @@ void LiveState::showBackground()
         return;
     m_background.cleared = false;
     m_background.forceFade = false;
-    m_background.transition = m_operatorBackground.value_or(m_background.transition);
     emit changed();
 }
 
@@ -409,14 +407,12 @@ bool LiveState::takeBackground(const QUuid &asset, const Transition &transition)
 {
     if (asset == m_background.asset) {
         // Already live: no restart and no new transition, but a cleared one comes back.
-        if (m_background.cleared)
-            m_background.transition = m_operatorBackground.value_or(m_background.transition);
         m_background.cleared = false;
         m_background.forceFade = false;
         m_backgroundAlert.clear();
         return true;
     }
-    return applyBackground({asset, false, m_operatorBackground.value_or(transition)});
+    return applyBackground({asset, false, transition});
 }
 
 bool LiveState::setBackground(const QUuid &asset, const Transition &transition)
@@ -510,6 +506,20 @@ QVariantMap LiveState::operatorTransitionsMap() const
     return map;
 }
 
+Content LiveState::content() const
+{
+    Content c = m_content;
+    c.transition = m_operatorContent.value_or(c.transition);
+    return c;
+}
+
+BackgroundLayer LiveState::background() const
+{
+    BackgroundLayer b = m_background;
+    b.transition = m_operatorBackground.value_or(b.transition);
+    return b;
+}
+
 int LiveState::maxTransitionMs()
 {
     return templatelimits::kMaxTransitionMs;
@@ -520,7 +530,6 @@ void LiveState::clearText()
     if (m_textCleared)
         return;
     m_textCleared = true;
-    m_content.transition = m_operatorContent.value_or(m_content.transition);
     emit changed();
 }
 
@@ -530,7 +539,6 @@ void LiveState::clearBackground()
         return;
     m_background.cleared = true;
     m_background.forceFade = false;
-    m_background.transition = m_operatorBackground.value_or(m_background.transition);
     emit changed();
 }
 
@@ -539,13 +547,9 @@ void LiveState::clearAll()
     if (m_textCleared && m_background.cleared && m_cover == Cover::None)
         return;
     m_cover = Cover::None;
-    if (!m_textCleared)
-        m_content.transition = m_operatorContent.value_or(m_content.transition);
     m_textCleared = true;
-    if (!m_background.cleared) {
+    if (!m_background.cleared)
         m_background.forceFade = false;
-        m_background.transition = m_operatorBackground.value_or(m_background.transition);
-    }
     m_background.cleared = true;
     emit changed();
 }

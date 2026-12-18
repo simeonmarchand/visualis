@@ -210,10 +210,11 @@ public:
     void recheckLogo();
 
     // The operator's transition for a layer (GLOSSARY.md "Operator transition", #414). While set,
-    // it replaces the transition of whatever goes on or off that layer: a new slide or clearing the
-    // text, a new background, Clear and Show. What's on screen already stays as it went up, and
-    // fadeBackground still fades. Unset, the default, each change uses its slide's or template's
-    // transition. Not saved: the app starts with none, and taking another service keeps them.
+    // content() and background() report it in place of the layer's own, so it is the transition of
+    // whatever goes on or off that layer next: a new slide or clearing the text, a new background,
+    // Clear and Show. The layers keep their own, which come back when it's unset. Setting it emits
+    // only operatorTransitionsChanged, so what's on screen stays as it is. fadeBackground still
+    // fades. Not saved: the app starts with none, and taking another service keeps them.
     void setOperatorTransition(Layer layer, const std::optional<Transition> &transition);
     std::optional<Transition> operatorTransition(Layer layer) const;
     // For QML: `layer` is "content" or "background", `kind` a transitionKindName or empty to let
@@ -234,7 +235,11 @@ public:
     // The operator picked `assetId` (empty for none) from the media library: it changes with
     // the live item's template's background transition.
     Q_INVOKABLE bool pickBackground(const QString &assetId);
-    const BackgroundLayer &background() const { return m_background; }
+    // The background layer, with the operator's transition (#414) when set: the one its next
+    // change uses.
+    BackgroundLayer background() const;
+    // The layer with the transition it arrived with, for the crash journal.
+    const BackgroundLayer &storedBackground() const { return m_background; }
     // The player couldn't show `asset` after all (its file went, or it won't decode) and is
     // still showing `showing`'s asset: the layer goes back to `showing` (its cleared state and
     // transition from before the pick too), so it says what the outputs show,
@@ -263,7 +268,8 @@ public:
     QUuid arrangementId() const { return m_live.arrangement; }   // null for the default
     const QList<LiveSlide> &slides() const { return m_live.slides; }
     const SongSlide *currentSlide() const;   // null when no slide is showing
-    Content content() const { return m_content; }
+    // The text layer, with the operator's transition (#414) when set: the one its next change uses.
+    Content content() const;
     // The text layer when the current slide carries none (a media item) and it isn't empty;
     // nullopt when the current slide owns the text layer or no slide is showing (#128).
     std::optional<Content> heldContent() const;
