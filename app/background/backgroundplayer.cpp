@@ -110,7 +110,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         Slot &out = back();
         switch (in.transition.kind) {
         case TransitionKind::Dip:   // out over the first half, in over the second
-            out.opacity = m_dipOutFrom * std::max(0.0, 1 - 2 * t);
+            out.opacity = m_outFrom * std::max(0.0, 1 - 2 * t);
             in.opacity = std::max(0.0, 2 * t - 1);
             break;
         case TransitionKind::Push:
@@ -120,7 +120,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         default:
             in.opacity = t;
             if (in.asset.isNull())   // fading to nothing: the old one fades out over black instead
-                out.opacity = 1 - t;
+                out.opacity = m_outFrom * (1 - t);
         }
         applyAudio();
         emit slotsChanged();
@@ -357,10 +357,11 @@ void BackgroundPlayer::swapIn()
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
     if (transition.kind != TransitionKind::Cut && transition.ms > 0) {
-        // A push slides in opaque. A dip fades out the old one as it is now: cleared, it stays hidden.
+        // A push slides in opaque. A dip, or a fade to nothing, fades the old one out from how it
+        // is now: cleared, it stays hidden.
         in.opacity = transition.kind == TransitionKind::Push ? 1 : 0;
         in.offset = transition.kind == TransitionKind::Push ? 1 : 0;
-        m_dipOutFrom = m_slots[old]->opacity;
+        m_outFrom = m_slots[old]->opacity;
         m_fadeProgress = 0;
         m_fade.setDuration(transition.ms);
         m_fade.start();

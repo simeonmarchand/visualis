@@ -200,7 +200,7 @@ private:
     QTimer m_loadTimer;
     QVariantAnimation m_fade;           // the front slot coming in: a fade, dip or push
     double m_fadeProgress = 0;          // m_fade's value, 0 to 1
-    double m_dipOutFrom = 1;            // the old slot's opacity when a dip began
+    double m_outFrom = 1;               // the old slot's opacity when a change began: 0 if cleared
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
     // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is

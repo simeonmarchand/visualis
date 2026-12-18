@@ -267,6 +267,24 @@ private slots:
         QVERIFY(front().opacity > 0);
     }
 
+    // Fading to no background from a cleared one fades over black: the cleared one never comes
+    // back to fade out.
+    void aFadeToNothingFromAClearedBackgroundKeepsItHidden()
+    {
+        const QUuid a = add(false, "/media/a");
+        show(a, kCut);
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground({}, Transition{TransitionKind::Fade, 1000}));
+        QVERIFY(m_player->fading());
+        QElapsedTimer waited;
+        waited.start();
+        while (m_player->fading() && waited.elapsed() < 10'000) {
+            QCOMPARE(back().opacity, 0.0);
+            QTest::qWait(20);
+        }
+        QVERIFY(!m_player->fading());
+    }
+
     // #414: a push moves the new background in from the right while the old one leaves to the
     // left, side by side, both opaque.
     void aPushMovesTheNewInAsTheOldLeaves()
