@@ -1490,7 +1490,7 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
-    // Edit mode's Add Group menu adds through the editor, so the add is one undo step (#508).
+    // Edit mode's Add Group menu adds groups through the editor, so each add is one undo step (#508).
     void anAddedGroupIsUndone()
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
@@ -1505,8 +1505,8 @@ private slots:
     }
 
     // The Add Group menu offers bare names like "Verse". A second group of a kind gets the next
-    // number, so Planning Center sequences can still tell the groups apart (#508). An unnumbered
-    // group counts as 1, as sequence matching reads it.
+    // number, so Planning Center sequences can still tell the groups apart (#508). Sequence
+    // matching counts an unnumbered group as 1.
     void anAddedGroupIsNumberedAfterItsKind()
     {
         auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
@@ -2376,7 +2376,7 @@ private slots:
         QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
         QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
 
-        // The Add Group menu lists the groups from Settings and follows their edits (#508).
+        // The Add Group menu lists the groups from Settings and updates when the user edits them (#508).
         auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
         QVERIFY(groups->setName(int(groups->names().indexOf("Bridge")), "Spontaneous"));
         QVERIFY(openMenu());
