@@ -36,17 +36,16 @@ Item {
     readonly property bool videoShowing: background.kind === "video" && LiveState.backgroundId === background.id
                                          && !LiveState.backgroundCleared
 
-    // Show mode's grid takes media dropped on a song slide's tile as the slide's own background (#513).
-    property bool acceptsMedia: false
+    // Something dragged over the tile would land on it if dropped (#513).
+    property bool dropHighlighted: false
 
     signal clicked(int modifiers)
-    signal mediaDropped(string assetId)
 
     readonly property color accentColor: Theme.groupFill(groupColor)
     // The live border is orange and thicker, the next border is teal, and the selection border is
     // blue, so no two states look alike.
-    readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext || mediaDrop.containsDrag) ? 2 : 1
-    readonly property color borderColor: mediaDrop.containsDrag ? Theme.accent
+    readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext || tile.dropHighlighted) ? 2 : 1
+    readonly property color borderColor: tile.dropHighlighted ? Theme.accent
                                         : tile.isCurrent ? Theme.live
                                         : tile.isSelected ? Theme.accent
                                         : tile.isNext ? Theme.next
@@ -253,25 +252,6 @@ Item {
                 duration: Theme.durationFast
                 easing.type: Theme.easingType
             }
-        }
-    }
-
-    // An image or video from the media bin (MediaDrag); other library items aren't backgrounds.
-    DropArea {
-        id: mediaDrop
-        anchors.fill: parent
-        enabled: tile.acceptsMedia
-        keys: ["application/x-visualis-library-item"]   // LibraryDrag's
-        onEntered: drag => {
-            const source = drag.source as MediaDrag
-            drag.accepted = source !== null && (source.kind === "image" || source.kind === "video")
-        }
-        onDropped: drop => {
-            const source = drop.source as MediaDrag
-            if (!source)
-                return
-            tile.mediaDropped(source.assetId)
-            drop.accept()
         }
     }
 

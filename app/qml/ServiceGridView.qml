@@ -360,9 +360,28 @@ ListView {
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
-                            acceptsMedia: slideData ? slideData.slideKey !== "" : false
-                            onMediaDropped: assetId => list.slideBackgroundDropped(
-                                ServiceList.items[slideRow.itemIndex].songId, tile.slideData.slideKey, assetId)
+                            dropHighlighted: mediaDrop.containsDrag
+
+                            // An image or video from the media bin set as a song slide's own background
+                            // (#513). Other library items aren't backgrounds.
+                            DropArea {
+                                id: mediaDrop
+                                anchors.fill: parent
+                                enabled: tile.slideData ? tile.slideData.slideKey !== "" : false
+                                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                                function assetOf(source: var): string {
+                                    const media = source as MediaDrag
+                                    return media && (media.kind === "image" || media.kind === "video") ? media.assetId : ""
+                                }
+                                onEntered: drag => drag.accepted = assetOf(drag.source) !== ""
+                                onDropped: drop => {
+                                    const asset = assetOf(drop.source)
+                                    if (asset === "")
+                                        return
+                                    list.slideBackgroundDropped(tile.slideData.songId, tile.slideData.slideKey, asset)
+                                    drop.accept()
+                                }
+                            }
                         }
                     }
                 }
