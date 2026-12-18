@@ -70,12 +70,18 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
                     [this, n, source](const QString &why) { sourceFailed(n, source, why); });
             connect(source, &BackgroundSource::statusChanged, this, &BackgroundPlayer::statusChanged);
             connect(source, &BackgroundSource::transportChanged, this, [this, n, source] {
-                if (n == m_front && m_slots[n]->source() == source)
+                if (isShowing(n, source))
                     emit transportChanged();
             });
             connect(source, &BackgroundSource::positionChanged, this, [this, n, source] {
-                if (n == m_front && m_slots[n]->source() == source)
+                if (isShowing(n, source))
                     emit positionChanged();
+            });
+            // LiveState does nothing when a video ends after the layer has moved to another
+            // background.
+            connect(source, &BackgroundSource::ended, this, [this, n, source] {
+                if (m_live && isShowing(n, source))
+                    m_live->backgroundEnded(m_slots[n]->asset);
             });
         }
         m_slots[n] = std::move(slot);
@@ -133,6 +139,7 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
             const QString why = player ? player->whyInUse(asset) : QString();
             return why.isEmpty() ? why : why + QStringLiteral(". Pick another background before deleting it.");
         });
+        connect(media, &MediaLibrary::atEndChanged, player, &BackgroundPlayer::setAtEnd);
     }
     return player;
 }
@@ -232,6 +239,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     next.asset = asset;
     next.kind = check.kind;
+    next.video->setPlayOnce(check.atEnd != MediaAsset::AtEnd::Loop);
     m_pending = Pending{asset, transition};
     next.source()->load(check.path);
     m_loadTimer.start();
@@ -403,6 +411,24 @@ void BackgroundPlayer::seek(qint64 ms)
 {
     if (BackgroundSource *t = transport())
         t->seek(ms);
+}
+
+QString BackgroundPlayer::showingId() const
+{
+    return showing().isNull() ? QString() : showing().toString(QUuid::WithoutBraces);
+}
+
+void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
+{
+    for (const auto &s : m_slots) {
+        if (!asset.isNull() && s->asset == asset)
+            s->video->setPlayOnce(atEnd != MediaAsset::AtEnd::Loop);
+    }
+}
+
+bool BackgroundPlayer::isShowing(int n, const BackgroundSource *source) const
+{
+    return n == m_front && m_slots[n]->source() == source;
 }
 
 QImage BackgroundPlayer::image(int n) const
