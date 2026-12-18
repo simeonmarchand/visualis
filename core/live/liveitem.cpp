@@ -230,11 +230,12 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 
 Template LiveItem::drawnTemplate() const
 {
-    if (!referenceTmpl)
+    const TextRegion *reference = referenceTmpl ? referenceTmpl->region(kReferenceRegionId) : nullptr;
+    if (!reference)
         return tmpl;
     Template drawn = tmpl;
     drawn.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
-    drawn.regions << *referenceTmpl->region(kReferenceRegionId);   // last, so it draws on top
+    drawn.regions << *reference;   // last, so it draws on top
     return drawn;
 }
 

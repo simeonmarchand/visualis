@@ -283,6 +283,18 @@ private slots:
         QCOMPARE(lacking.slides[0].content->regions["reference"].style, verse.region("reference")->style);
     }
 
+    // A reference template set by hand without a reference region changes nothing, rather
+    // than drawing from a region that isn't there.
+    void aReferenceTemplateWithoutTheRegionDrawsTheVerseTemplate()
+    {
+        LiveItem live;
+        live.tmpl = builtInScriptureTemplate();
+        Template versesOnly = builtInScriptureTemplate();
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        live.referenceTmpl = versesOnly;
+        QCOMPARE(live.drawnTemplate(), live.tmpl);
+    }
+
     // Only a reading has a reference template. One stored on another kind's passage is ignored.
     void onlyAReadingTakesAReferenceTemplate()
     {
