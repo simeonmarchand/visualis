@@ -16,4 +16,11 @@ public:
     explicit Commands(QObject *parent = nullptr) : QObject(parent) {}
 
     Q_INVOKABLE bool run(const QString &name, const QVariant &arg = {});
+    // Runs a command that a cue from outside the operator window asked for, such as a MIDI
+    // message (#381). `origin` describes the cue. A cue with nothing to do, such as an item the
+    // service doesn't have, logs a warning, since no one saw it fail.
+    bool runCue(const QString &origin, const QString &name, const QVariant &arg);
+
+private:
+    bool runFrom(const QString &origin, const QString &name, const QVariant &arg);
 };

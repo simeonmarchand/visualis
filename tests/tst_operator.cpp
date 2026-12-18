@@ -1,4 +1,5 @@
 #include "background/backgroundplayer.h"
+#include "input/inputmappings.h"
 #include "library/cclilicense.h"
 #include "library/churchlogo.h"
 #include "library/grouplibrary.h"
@@ -16,6 +17,7 @@
 #include "service/servicejson.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "live/commands.h"
 #include "live/livestate.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
@@ -404,6 +406,58 @@ private slots:
         QVERIFY(!m_live->textCleared());
         QTest::keyClick(window, Qt::Key_Escape);
         QVERIFY(m_live->textCleared() && m_live->backgroundCleared());
+    }
+
+    // #381: the live keys come from the mapping profile in use, so an edit in Settings changes
+    // them at once.
+    void aRemappedKeyRunsItsCommand()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        int right = -1;
+        for (int row = 0; row < mappings->rowCount(); ++row) {
+            if (mappings->profiles()[0].mappings[row].key == "Right")
+                right = row;
+        }
+        QVERIFY(mappings->setRow(right, {{"key", "N"}}));
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(window, Qt::Key_N);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // The keys fixed in Main.qml and the menus can't be mapped, or two shortcuts would share a key
+    // and neither would fire (thermo #3). A fixed key must be one the profile in use maps, such as
+    // Esc. Esc leaves a text field while the operator types and clears all otherwise.
+    void theFixedKeysAreTheOnesMappingsRefuse()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QStringList mapped;
+        for (const QVariant &row : mappings->keyRows())
+            mapped << row.toMap()["key"].toString();
+        QStringList fixed;
+        const auto addKey = [&](const QVariant &v) {
+            if (v.metaType().id() == QMetaType::QString)
+                fixed << QKeySequence(v.toString()).toString(QKeySequence::PortableText);
+            else if (v.metaType().id() == QMetaType::QKeySequence)
+                fixed << v.value<QKeySequence>().toString(QKeySequence::PortableText);
+        };
+        for (QObject *o : window->findChildren<QObject *>()) {
+            if (o->inherits("QQuickShortcut")) {
+                addKey(o->property("sequence"));
+                for (const QVariant &v : o->property("sequences").toList())
+                    addKey(v);
+            } else if (o->inherits("QQuickAction")) {
+                addKey(o->property("shortcut"));   // a StandardKey comes as an int: those all use Cmd
+            }
+        }
+        fixed.removeAll(QString());
+        QVERIFY(fixed.contains("Return") && fixed.contains("Ctrl+Alt+K") && fixed.contains("Shift+C"));
+        for (const QString &key : std::as_const(fixed)) {
+            if (!mapped.contains(key))
+                QVERIFY2(!InputMappings::reservedKeyProblem(key).isEmpty(), qPrintable(key));
+        }
     }
 
     // #360. This has one smoke test per entry point, and LiveState's tests cover the cases.
@@ -3929,7 +3983,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Groups", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -4006,6 +4060,119 @@ private slots:
         QVERIFY(focused);
         QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
         QVERIFY(!focused->property("checked").toBool());
+    }
+
+    // #381: File > Key Mappings… opens Settings at the Mappings pane. There a key row takes the
+    // next key pressed, and the buttons and the profile choice reach InputMappings.
+    void keyMappingsEditsTheProfileInUse()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier | Qt::AltModifier);
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        // The first row is Right. Click it, then press N. A modifier pressed alone waits for the key.
+        QQuickItem *key = findItem(pane, "mappingKey0");
+        QVERIFY(key);
+        QCOMPARE(key->property("text").toString(), "Right");
+        click(settings, key);
+        QCOMPARE(key->property("text").toString(), "Press a key…");
+        QTest::keyClick(settings, Qt::Key_Shift);
+        QTest::keyClick(settings, Qt::Key_N);
+        QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
+        QCOMPARE(key->property("text").toString(), "N");
+        // The keys pressed after that type nothing and change nothing.
+        QTest::keyClick(settings, Qt::Key_M);
+        QCOMPARE(mappings->activeProfile().mappings[0].key, "N");
+
+        const int before = mappings->rowCount();
+        click(settings, findItem(pane, "addMidiMapping"));
+        QCOMPARE(mappings->rowCount(), before + 1);
+        QVERIFY(mappings->activeProfile().mappings.last().isMidi());
+
+        click(settings, findItem(pane, "addMappingProfile"));
+        QCOMPARE(mappings->profileNames().size(), 2);
+        QCOMPARE(findItem(pane, "mappingProfileChoice")->property("currentIndex").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "mappingProfileChoice"), "activated", Q_ARG(int, 0)));
+        QCOMPARE(mappings->activeIndex(), 0);
+
+        click(settings, findItem(pane, "duplicateMappingProfile"));
+        QCOMPARE(mappings->profileNames().last(), "Default Copy");
+        QCOMPARE(mappings->activeIndex(), 2);
+        auto *rename = pane->findChild<QObject *>("renameProfileDialog");
+        click(settings, findItem(pane, "renameMappingProfile"));
+        QTRY_VERIFY(rename->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(rename, "chosen", Q_ARG(QString, "Rehearsal"), Q_ARG(QString, QString())));
+        QCOMPARE(mappings->profileNames().last(), "Rehearsal");
+        QVERIFY(QMetaObject::invokeMethod(rename, "reject"));
+        auto *remove = pane->findChild<QObject *>("deleteProfileDialog");
+        click(settings, findItem(pane, "deleteMappingProfile"));
+        QTRY_VERIFY(remove->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(remove, "accept"));
+        QCOMPARE(mappings->profileNames(), (QStringList{"Default", "New Profile"}));
+        settings->close();
+    }
+
+    // #381: each control on a mapping row reaches InputMappings. InputMappings' own tests cover
+    // what each edit does.
+    void mappingRowControlsEditTheirRow()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+        const auto row = [&](int r) { return mappings->activeProfile().mappings.value(r); };
+        const auto control = [&](const QString &name, int r) { return findItem(pane, name + QString::number(r)); };
+        const auto activate = [&](const QString &name, int r, int index) {
+            QVERIFY(QMetaObject::invokeMethod(control(name, r), "activated", Q_ARG(int, index)));
+        };
+
+        click(settings, findItem(pane, "addKeyMapping"));
+        const int key = mappings->rowCount() - 1;
+        QVERIFY(!row(key).isMidi());
+        QTRY_VERIFY(control("mappingCommand", key));
+        activate("mappingCommand", key, int(commandNames().indexOf("goto_slide")));
+        QCOMPARE(row(key).command, "goto_slide");
+        QVERIFY(QMetaObject::invokeMethod(control("mappingArgument", key), "valueEdited", Q_ARG(double, 3)));
+        QCOMPARE(row(key).argument, QVariant(2));   // shown counting from 1
+        activate("mappingCommand", key, int(commandNames().indexOf("goto_group")));
+        QQuickItem *group = control("mappingGroupKey", key);
+        group->setProperty("text", "c");
+        QVERIFY(QMetaObject::invokeMethod(group, "editingFinished"));
+        QCOMPARE(row(key).argument, QVariant("C"));
+
+        click(settings, findItem(pane, "addMidiMapping"));
+        const int midi = mappings->rowCount() - 1;
+        QTRY_VERIFY(control("mappingSource", midi));
+        activate("mappingChannel", midi, 3);
+        QCOMPARE(row(midi).channel, 3);
+        QVERIFY(QMetaObject::invokeMethod(control("mappingNumber", midi), "valueEdited", Q_ARG(double, 70)));
+        QCOMPARE(row(midi).number, 70);
+        activate("mappingCommand", midi, int(commandNames().indexOf("goto_item")));
+        QCOMPARE(row(midi).command, "goto_item");
+        activate("mappingPass", midi, 2);
+        QCOMPARE(row(midi).pass, Mapping::Pass::ItemAndSlide);
+        activate("mappingCountFrom", midi, 1);
+        QCOMPARE(row(midi).countFrom, 1);
+        activate("mappingSource", midi, 2);
+        QCOMPARE(row(midi).source, Mapping::Source::ControlChange);
+
+        QVERIFY(QMetaObject::invokeMethod(control("mappingRemove", midi), "clicked"));
+        QCOMPARE(mappings->rowCount(), midi);
+        settings->close();
     }
 
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
