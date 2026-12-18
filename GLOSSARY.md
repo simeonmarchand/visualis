@@ -12,7 +12,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Reading**: a scripture item in a service: its reference as written in `body`, and its passage. `ServiceList::addScripture` adds one; `PassageEditor` (`app/scripture/passageeditor.h`) edits it in Edit and Reflow.
 
-**Item passage**: what a reading keeps besides its reference: its translations, layout, pasted text and the slide breaks the operator moved. `ServiceItem::passage`, read and written only through `core/scripture/itempassage.h`, which documents the keys.
+**Item passage**: the data a reading keeps besides its reference. It holds the reading's translations, layout, pasted text, the slide breaks the operator moved, and its reference template (#417). The reference template is the template whose `reference` region draws the reading's reference. The item passage is stored in `ServiceItem::passage`. Code reads and writes it only through `core/scripture/itempassage.h`, which documents the keys.
 
 **Expansion**: turning a scripture item into a Song before `liveItem` runs: the passage looked up, split into slides, one group per slide. The journal keeps that Song, so recovery needs no lookup. `expandScripture` in `core/scripture/expansion.h`.
 

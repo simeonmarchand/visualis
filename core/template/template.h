@@ -267,6 +267,8 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name);
 inline const QString kCreditRegionId = QStringLiteral("credit");
 // The id of the region a slide's own text goes in.
 inline const QString kMainRegionId = QStringLiteral("main");
+// The id of the region a reading's reference goes in.
+inline const QString kReferenceRegionId = QStringLiteral("reference");
 
 struct Template {
     QUuid id;                       // null until first saved

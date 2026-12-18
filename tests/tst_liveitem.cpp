@@ -1,6 +1,7 @@
 #include "live/liveitem.h"
 #include "media/mediafiles.h"
 #include "presentation/presentationsong.h"
+#include "scripture/itempassage.h"
 #include "song/songjson.h"
 #include "template/overrides.h"
 #include "template/template.h"
@@ -201,6 +202,111 @@ private slots:
         QCOMPARE(choice.tmpl.id, builtInScriptureTemplateId());
         QVERIFY2(!choice.problem.contains("lyrics") && choice.problem.contains("main text region"),
                  qPrintable(choice.problem));
+    }
+
+    // #417: a reading can take its reference look from a second scripture template. Only the
+    // reference changes. The passage and its attribution keep the verse template's look.
+    void aReadingsReferenceTemplateDrawsItsReference()
+    {
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+        look.name = "Lower left";
+        look.regions[0].style.fontFamily = "Georgia";   // its main region doesn't count
+        TextRegion &lookRef = *std::find_if(look.regions.begin(), look.regions.end(),
+                                            [](const TextRegion &r) { return r.id == "reference"; });
+        lookRef.style.frame = QRectF(0.05, 0.85, 0.4, 0.1);
+        lookRef.style.fontFamily = "Menlo";
+        const RegionStyle lookRefStyle = lookRef.style;
+
+        ServiceItem reading = scriptureItem();
+        itempassage::setReferenceTemplate(reading.passage, look.id);
+        const Template verse = builtInScriptureTemplate();
+        const LiveItem live = liveItem(reading, scriptureSong(), templateSet({look}), {});
+        QVERIFY2(live.warnings.isEmpty(), qPrintable(live.warnings.join('\n')));
+        QVERIFY(!live.templateFellBack);
+        QCOMPARE(live.templateId(), verse.id);
+        const Content &c = *live.slides[1].content;
+        QCOMPARE(c.regions["reference"].text, QStringLiteral("John 3:17"));
+        QCOMPARE(c.regions["reference"].style, lookRefStyle);
+        QCOMPARE(c.regions["reference"].order, int(verse.regions.size()) - 1);   // the top region
+        QCOMPARE(c.regions["main"].style, verse.region("main")->style);
+        QCOMPARE(c.regions["attribution"].style, verse.region("attribution")->style);
+
+        // The item's own override of the reference still applies over the chosen look.
+        reading.overrides = QJsonObject{{"regions", QJsonObject{{"reference", QJsonObject{{"color", "#ff0000"}}}}}};
+        const LiveItem overridden = liveItem(reading, scriptureSong(), templateSet({look}), {});
+        QCOMPARE(overridden.slides[0].content->regions["reference"].style.color, QStringLiteral("#ff0000"));
+        QCOMPARE(overridden.slides[0].content->regions["reference"].style.frame, lookRefStyle.frame);
+    }
+
+    // A verse template with no reference region still shows the reference in the chosen look.
+    void aReferenceTemplateShowsTheReferenceAVerseTemplateLacks()
+    {
+        Template plain = builtInScriptureTemplate();
+        plain.id = QUuid::createUuid();
+        plain.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid::createUuid();
+
+        ServiceItem reading = scriptureItem();
+        reading.overrides = pick(plain);
+        itempassage::setReferenceTemplate(reading.passage, look.id);
+        const LiveItem live = liveItem(reading, scriptureSong(), templateSet({plain, look}), {});
+        QCOMPARE(live.templateId(), plain.id);
+        QCOMPARE(live.slides[0].content->regions["reference"].text, QStringLiteral("John 3:16"));
+        QCOMPARE(live.slides[0].content->regions["reference"].style, look.region("reference")->style);
+    }
+
+    // If the reference template is gone or has no reference region, the verse template's
+    // reference shows and a warning tells the operator. Preflight counts it as a missing template.
+    void aMissingReferenceTemplateFallsBackToTheVerseTemplates()
+    {
+        const Template verse = builtInScriptureTemplate();
+        ServiceItem reading = scriptureItem();
+        itempassage::setReferenceTemplate(reading.passage, QUuid::createUuid());
+        const LiveItem gone = liveItem(reading, scriptureSong(), templateSet({}), {});
+        QVERIFY(gone.templateFellBack);
+        QCOMPARE(gone.warnings.size(), 1);
+        QVERIFY2(gone.warnings[0].contains("reference template isn't in the library"), qPrintable(gone.warnings[0]));
+        QCOMPARE(gone.slides[0].content->regions["reference"].style, verse.region("reference")->style);
+        QCOMPARE(gone.slides[0].content->regions["reference"].text, QStringLiteral("John 3:16"));
+
+        Template noReference = builtInScriptureTemplate();
+        noReference.id = QUuid::createUuid();
+        noReference.name = "Verses only";
+        noReference.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        itempassage::setReferenceTemplate(reading.passage, noReference.id);
+        const LiveItem lacking = liveItem(reading, scriptureSong(), templateSet({noReference}), {});
+        QVERIFY(lacking.templateFellBack);
+        QCOMPARE(lacking.warnings.size(), 1);
+        QVERIFY2(lacking.warnings[0].contains("\"Verses only\" has no reference region"), qPrintable(lacking.warnings[0]));
+        QCOMPARE(lacking.slides[0].content->regions["reference"].style, verse.region("reference")->style);
+    }
+
+    // A reference template set by hand without a reference region changes nothing, rather
+    // than drawing from a region that isn't there.
+    void aReferenceTemplateWithoutTheRegionDrawsTheVerseTemplate()
+    {
+        LiveItem live;
+        live.tmpl = builtInScriptureTemplate();
+        Template versesOnly = builtInScriptureTemplate();
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        live.referenceTmpl = versesOnly;
+        QCOMPARE(live.drawnTemplate(), live.tmpl);
+    }
+
+    // Only a reading has a reference template. One stored on another kind's passage is ignored.
+    void onlyAReadingTakesAReferenceTemplate()
+    {
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = "Welcome";
+        text.body = "Welcome";
+        itempassage::setReferenceTemplate(text.passage, QUuid::createUuid());
+        const LiveItem live = liveItem(text, std::nullopt, templateSet({}), {});
+        QVERIFY(live.warnings.isEmpty());
+        QVERIFY(!live.templateFellBack);
     }
 
     // A text box added to a lyrics or scripture template shows its fixed text, plain, on every
