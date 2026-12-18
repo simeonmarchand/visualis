@@ -1862,6 +1862,19 @@ private slots:
         QObject *stale = nullptr;
         QTRY_VERIFY((stale = window->findChild<QObject *>("itemReference_" + versesOnlyId)));
         QVERIFY(stale->property("chosen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // A deleted one shows, checked, as missing.
+        const QString deletedId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), deletedId));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QObject *missing = nullptr;
+        QTRY_VERIFY((missing = window->findChild<QObject *>("itemReference_" + deletedId)));
+        QVERIFY(missing->property("chosen").toBool());
+        QCOMPARE(missing->property("text").toString(), QStringLiteral("Missing template"));
     }
 
     // Clicking the template the item already uses keeps its check (#281). A checkable item would

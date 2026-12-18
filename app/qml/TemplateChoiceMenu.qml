@@ -13,7 +13,7 @@ VMenu {
     property string entryObjectNamePrefix   // followed by the template's id
     property var templates: []
     // Where the chosen template is found when `templates` doesn't list it. It's then listed last,
-    // checked, so the operator sees what the item uses.
+    // checked, so the operator sees what the item uses: as "Missing template" if it isn't there.
     property var allTemplates: []
     property bool canChoose: true
 
@@ -22,8 +22,10 @@ VMenu {
     readonly property var unlistedChosen: {
         if (choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
             return []
+        if (choiceMenu.chosen === "")
+            return []
         const found = choiceMenu.allTemplates.find(t => t.id === choiceMenu.chosen)
-        return found ? [found] : []
+        return [found ?? { id: choiceMenu.chosen, name: "Missing template" }]
     }
 
     signal chose(string templateId)   // "" for none
