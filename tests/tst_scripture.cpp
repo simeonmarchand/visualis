@@ -1064,6 +1064,25 @@ private slots:
         QCOMPARE(edited.value("layout"), QJsonValue("alternating"));
     }
 
+    // #417: the template whose reference region draws the reading's reference. With none, the verse template draws it.
+    void aPassageKeepsItsReferenceTemplate()
+    {
+        QVERIFY(itempassage::referenceTemplate({}).isNull());
+
+        QJsonObject p{{"future", true}};
+        const QUuid chosen = QUuid::fromString(QStringLiteral("6f1c9a4e-2b1d-4e8a-9c3f-0a1b2c3d4e5f"));
+        itempassage::setReferenceTemplate(p, chosen);
+        QCOMPARE(p, (QJsonObject{{"future", true}, {"referenceTemplate", "6f1c9a4e-2b1d-4e8a-9c3f-0a1b2c3d4e5f"}}));
+        QCOMPARE(itempassage::referenceTemplate(p), chosen);
+
+        itempassage::setReferenceTemplate(p, {});
+        QCOMPARE(p, (QJsonObject{{"future", true}}));
+
+        // A value that isn't a uuid, from a hand edit or another build, reads as none.
+        QVERIFY(itempassage::referenceTemplate(QJsonObject{{"referenceTemplate", "lower left"}}).isNull());
+        QVERIFY(itempassage::referenceTemplate(QJsonObject{{"referenceTemplate", 7}}).isNull());
+    }
+
     // The Reading tab's picker: one translation in the single layout, several in the others.
     void choosingATranslation()
     {

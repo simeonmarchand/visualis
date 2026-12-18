@@ -1846,6 +1846,102 @@ private slots:
         QCOMPARE(m_services->items().size(), 2);
     }
 
+    // #417: the operator picks a reading's reference look from its item menu. Other kinds have the menu disabled.
+    void theReferenceMenuPicksAReadingsReferenceTemplate()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid();
+        look.name = "Lower left";
+        QVERIFY(templates->save(look).ok);
+        const QUuid lookId = look.id;   // save gives it one
+        QVERIFY(!lookId.isNull());
+        Template versesOnly = builtInScriptureTemplate();   // nothing to draw the reference with
+        versesOnly.id = QUuid();
+        versesOnly.name = "Verses only";
+        versesOnly.regions.removeIf([](const TextRegion &r) { return r.id == "reference"; });
+        QVERIFY(templates->save(versesOnly).ok);
+        Service s;
+        s.title = "Sunday";
+        ServiceItem song;
+        song.id = QUuid::createUuid();
+        song.kind = ServiceItem::Kind::Song;
+        song.title = "Grace";
+        song.ref = QUuid::createUuid();
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.title = reading.body = "John 3:16";
+        s.items = {song, reading};
+        QVERIFY(ServiceStore(*m_songs->library()).save(s).ok);
+        QVERIFY(m_services->openService(s.id.toString(QUuid::WithoutBraces)));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *referenceMenu = window->findChild<QObject *>("itemReferenceMenu");
+        QVERIFY(itemMenu && referenceMenu);
+        auto openItemMenu = [&](int index) {
+            m_services->select(index);
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+            QTRY_VERIFY(itemMenu->property("opened").toBool());
+        };
+
+        openItemMenu(0);
+        QVERIFY(!referenceMenu->property("enabled").toBool());   // a song has no reference
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        openItemMenu(1);
+        QVERIFY(referenceMenu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        const QString lookName = "itemReference_" + lookId.toString(QUuid::WithoutBraces);
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = qobject_cast<QQuickItem *>(window->findChild<QObject *>(lookName))) && entry->width() > 0
+                    && entry->height() > 0);
+        QVERIFY(!window->findChild<QObject *>("itemReference_" + versesOnly.id.toString(QUuid::WithoutBraces)));
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(item(1)["referenceTemplateId"].toString(), lookId.toString(QUuid::WithoutBraces));
+
+        // A chosen template that can't draw the reference (its box was removed) still shows, checked.
+        const QString versesOnlyId = versesOnly.id.toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), versesOnlyId));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QObject *stale = nullptr;
+        QTRY_VERIFY((stale = window->findChild<QObject *>("itemReference_" + versesOnlyId)));
+        QVERIFY(stale->property("chosen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // A deleted one shows, checked, as missing.
+        const QString deletedId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), deletedId));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QObject *missing = nullptr;
+        QTRY_VERIFY((missing = window->findChild<QObject *>("itemReference_" + deletedId)));
+        QVERIFY(missing->property("chosen").toBool());
+        QCOMPARE(missing->property("text").toString(), QStringLiteral("Missing template"));
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // "Same as the verse" is no template: only its own entry is checked, and nothing is added.
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), QString()));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QTRY_VERIFY(!window->findChild<QObject *>("itemReference_" + deletedId));
+        QVERIFY(!window->findChild<QObject *>("itemReference_"));
+        QVERIFY(window->findChild<QObject *>("itemReferenceOwn")->property("chosen").toBool());
+    }
+
     // Clicking the template the item already uses keeps its check (#281). A checkable item would
     // toggle its check off on that click. The template doesn't change, so nothing would turn the
     // check back on.

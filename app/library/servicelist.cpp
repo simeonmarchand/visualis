@@ -672,6 +672,23 @@ bool ServiceList::setReadingLayout(const QString &serviceId, const QString &item
         tr("The layout wasn't changed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::setReadingReferenceTemplate(const QString &serviceId, const QString &itemId,
+                                              const QString &templateId)
+{
+    const QUuid chosen = QUuid::fromString(templateId);
+    if (!templateId.isEmpty() && chosen.isNull()) {
+        setReport(tr("Nothing was changed: that template id isn't valid."));
+        return false;
+    }
+    return applyToReading(
+        serviceId, itemId,
+        [&](ServiceItem &item) {
+            itempassage::setReferenceTemplate(item.passage, chosen);
+            return QString();
+        },
+        tr("The reference template wasn't changed: the library is in use by another program. Try again."));
+}
+
 bool ServiceList::setReadingBreak(const QString &serviceId, const QString &itemId, const QString &verseId,
                                   bool startsSlide)
 {
@@ -1680,6 +1697,9 @@ QVariantList ServiceList::items() const
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"templateKind", templateKindName(templateKindFor(it.kind))},
+                                {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
+                                                            ? braceless(itempassage::referenceTemplate(it.passage))
+                                                            : QString()},
                                 {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
                                 {"canHaveBackground", canHaveBackground(it)},
                                 {"duration", length > 0 ? durationText(length) : QString()},
