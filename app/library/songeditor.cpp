@@ -49,6 +49,8 @@ QString slideKey(const QUuid &group, int index)
 // Returns `label` as it should appear on a new group in `song`. If `label` has no number and
 // the song already has a group of that kind and language, the label gets the next number so
 // sequence matching can tell the groups apart. matchSequence counts an unnumbered group as 1.
+// The number goes at the end ("Spanish - Bridge 2"), or before a language written last
+// ("Bridge 2 Tamil"), where parseLabel reads it. A label neither form parses back stays as it is.
 QString numberedLabel(const QString &label, const Song &song)
 {
     const SectionLabel wanted = parseLabel(label);
@@ -60,7 +62,18 @@ QString numberedLabel(const QString &label, const Song &song)
         if (other.kind == wanted.kind && other.language == wanted.language)
             highest = std::max(highest, other.number.value_or(1));
     }
-    return highest == 0 ? label : label + QLatin1Char(' ') + QString::number(highest + 1);
+    if (highest == 0)
+        return label;
+    const QString number = QString::number(highest + 1);
+    const qsizetype lastSpace = label.lastIndexOf(QLatin1Char(' '));
+    QStringList candidates{label + QLatin1Char(' ') + number};
+    if (lastSpace > 0)
+        candidates << label.left(lastSpace) + QLatin1Char(' ') + number + label.mid(lastSpace);
+    for (const QString &candidate : std::as_const(candidates)) {
+        if (parseLabel(candidate) == SectionLabel{wanted.kind, highest + 1, wanted.language, wanted.known})
+            return candidate;
+    }
+    return label;
 }
 
 } // namespace

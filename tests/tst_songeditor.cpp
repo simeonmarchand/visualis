@@ -1526,6 +1526,11 @@ private slots:
         QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge");
         QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge 2");
         QCOMPARE(label(m_editor->addGroup("Spanish - Bridge")).value("label").toString(), "Spanish - Bridge");
+        QCOMPARE(label(m_editor->addGroup("Spanish - Bridge")).value("label").toString(), "Spanish - Bridge 2");
+        // A language after the name stays last, where parseLabel looks for it.
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge Tamil");
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge 2 Tamil");
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge 3 Tamil");
         QCOMPARE(label(m_editor->addGroup("Chorus 5")).value("label").toString(), "Chorus 5");   // a number is kept
     }
 
