@@ -1,5 +1,6 @@
 #include "library/songeditor.h"
 #include "library/cclilicense.h"
+#include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -1489,6 +1490,20 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
+    // Edit mode's Add Group menu adds through the editor, so the add is one undo step (#508).
+    void anAddedGroupIsUndone()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        const Song original = *m_songs->loadSong(id);
+        QVERIFY(!m_editor->addGroup("Bridge").isEmpty());
+        QVERIFY(strings(m_editor->groups(), "label").contains("Bridge"));
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_songs->loadSong(id)->groups, original.groups);
+        QCOMPARE(m_songs->loadSong(id)->arrangements, original.arrangements);
+        QVERIFY(!m_editor->canUndo());
+    }
+
     // Reflow applies typing at each pause, and one undo reverts all the pauses of one burst.
     void lyricsTypedInOneGoAreOneStep()
     {
@@ -2336,11 +2351,16 @@ private slots:
         QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
         QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
 
+        // The Add Group menu lists Settings' groups, and a new group gets its color (#508).
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        const int bridge = int(groups->names().indexOf("Bridge"));
+        QVERIFY(groups->setName(bridge, "Spontaneous") && groups->setColor(bridge, "#0A0B0C"));
         QVERIFY(openMenu());
         QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
         QTRY_VERIFY(groupMenu->property("opened").toBool());
-        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Bridge")));
-        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Bridge"));
+        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Spontaneous")));
+        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Spontaneous"));
+        QCOMPARE(windowEditor->groups().last().toMap().value("color").toString(), "#0A0B0C");
     }
 
     void aSlidesContextMenuReachesTheEditor()

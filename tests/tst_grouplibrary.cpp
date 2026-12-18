@@ -61,6 +61,30 @@ private slots:
         QCOMPARE(roleData(m_groups, 0, "hotKey").toString(), "V");
     }
 
+    // Edit mode's Add Group menu lists these names (#508).
+    void namesFollowTheList()
+    {
+        const QStringList builtIn = names(builtInGroups());
+        QCOMPARE(m_groups->names(), builtIn);
+
+        QSignalSpy changed(m_groups, &GroupLibrary::groupsChanged);
+        QVERIFY(m_groups->setName(2, "Spoken Word"));   // Chorus
+        const int added = m_groups->add();
+        QVERIFY(m_groups->remove(0));   // Verse
+        QCOMPARE(changed.count(), 3);
+        QStringList expected = builtIn;
+        expected[2] = "Spoken Word";
+        expected << "New Group";
+        expected.removeFirst();
+        QCOMPARE(added, builtIn.size());
+        QCOMPARE(m_groups->names(), expected);
+        QCOMPARE(m_groups->property("names").toStringList(), expected);
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        QCOMPARE(changed.count(), 4);
+        QCOMPARE(m_groups->names(), builtIn);
+    }
+
     // An edit changes only its own row, so Settings keeps the other rows' fields and the field
     // Tab moved to, instead of rebuilding them all (thermo #8).
     void anEditChangesOnlyItsRow()
