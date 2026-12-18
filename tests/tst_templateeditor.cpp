@@ -447,6 +447,87 @@ private slots:
         QCOMPARE(m_editor->fixedText(), QString());
     }
 
+    // A stage box can be hidden and shown again without deleting it (#522). The editor still lists
+    // it, selects it, saves it, and undoes the change.
+    void aHiddenBoxStaysListedAndIsUndone()
+    {
+        m_editor->create("Band", "stage");
+        const QStringList ids = regionIds(*m_editor);
+        m_editor->setRegionHidden("clock", true);
+        QVERIFY(m_editor->error().isEmpty());
+        QCOMPARE(m_editor->regionId(), QStringLiteral("clock"));
+        QCOMPARE(regionIds(*m_editor), ids);
+        QVERIFY(m_editor->regions()[ids.indexOf("clock")].toMap().value("hidden").toBool());
+        QVERIFY(!m_editor->regions()[0].toMap().value("hidden").toBool());
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().region("clock")->hidden);
+
+        m_editor->undo();
+        QVERIFY(!m_editor->regions()[ids.indexOf("clock")].toMap().value("hidden").toBool());
+        QVERIFY(m_editor->flush());
+        QVERIFY(!stored().region("clock")->hidden);
+    }
+
+    void onlyAnEditableStageBoxCanBeHidden()
+    {
+        m_editor->create("Ours");
+        m_editor->setRegionHidden("main", true);
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(!m_editor->regions()[0].toMap().value("hidden").toBool());
+
+        m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));
+        m_editor->setRegionHidden("clock", true);
+        QVERIFY(!m_editor->error().isEmpty());
+        for (const QVariant &r : m_editor->regions())
+            QVERIFY(!r.toMap().value("hidden").toBool());
+
+        m_editor->create("Band", "stage");
+        m_editor->setRegionHidden("no such box", true);
+        QVERIFY(m_editor->error().isEmpty());
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // The canvas captions each stage box (#522): its name, then what it shows when the name doesn't
+    // say, and whether it's hidden.
+    void aStageBoxsCaptionSaysWhatItShows()
+    {
+        m_editor->create("Band", "stage");
+        auto caption = [this](const QString &id) {
+            for (const QVariant &r : m_editor->regions()) {
+                if (r.toMap().value("id") == id)
+                    return r.toMap().value("caption").toString();
+            }
+            return QStringLiteral("(no box)");
+        };
+        QCOMPARE(caption("current"), QStringLiteral("Current slide"));
+        m_editor->selectRegion("current");
+        m_editor->renameRegion("Lyrics");
+        QCOMPARE(caption("current"), QStringLiteral("Lyrics · Current slide"));
+        m_editor->setRegionHidden("current", true);
+        QCOMPARE(caption("current"), QStringLiteral("Lyrics · Current slide · hidden"));
+
+        m_editor->addRegion("fixed_text");
+        QCOMPARE(caption("fixed_text"), QStringLiteral("Fixed text"));
+    }
+
+    // A group name draws on a pill whose text color comes from the group (#379), so the editor
+    // says when the selected box is one (#519).
+    void theEditorSaysWhenTheSelectedBoxIsOnAPill()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->selectRegion("group");
+        QVERIFY(m_editor->regionOnPill());
+        m_editor->selectRegion("title");
+        QVERIFY(!m_editor->regionOnPill());
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setRegionSource("next_arrangement_group");
+        QVERIFY(changed.count() > 0);
+        QVERIFY(m_editor->regionOnPill());
+
+        m_editor->create("Ours");
+        QVERIFY(!m_editor->regionOnPill());
+    }
+
     // A stage template's background color (#395) changes and saves, and the stage draws it.
     void theStageBackgroundChangesAndPersists()
     {
@@ -2322,6 +2403,112 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/stage-template-editor.png");
         }
+    }
+
+    // #522: a stage template's Objects list selects a box on a click, hides it with the eye,
+    // renames it on a double-click and moves it with a drag.
+    void theStageObjectsListReachesTheEditor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        QQuickItem *objects = nullptr;
+        QTRY_VERIFY((objects = themeItem(window, "stageObjects")) && objects->isVisible());
+
+        QQuickItem *title = nullptr;
+        QTRY_VERIFY((title = themeItem(window, "stageObject_title")));
+        click(window, title);
+        QCOMPARE(editor->regionId(), QStringLiteral("title"));
+
+        // Hidden: the stage preview doesn't draw it, and its caption says so.
+        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        QTRY_VERIFY(!findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
+        QVERIFY(themeItem(window, "stageCaption_clock")->property("text").toString().endsWith("hidden"));
+        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        QTRY_VERIFY(findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
+
+        title = themeItem(window, "stageObject_title");
+        QTest::mouseDClick(window, Qt::LeftButton, {}, title->mapToScene(QPointF(20, title->height() / 2)).toPoint());
+        QQuickItem *rename = nullptr;
+        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_title")) && rename->hasActiveFocus());
+        for (const QChar c : QStringLiteral("Song"))
+            QTest::keyClick(window, c.toLatin1());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(editor->regionName(), QStringLiteral("Song"));
+        QCOMPARE(editor->regionId(), QStringLiteral("title"));
+
+        // Dragged up a row, "current" draws under the clock box no more.
+        QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
+        QQuickItem *current = themeItem(window, "stageObject_current");
+        QVERIFY(current);
+        const QPoint from = current->mapToScene(QPointF(30, current->height() / 2)).toPoint();
+        const QPoint to = from - QPoint(0, int(current->height()));
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QTRY_COMPARE(regionIds(*editor), (QStringList{"group", "title", "current", "clock", "next"}));
+        QCOMPARE(editor->regionId(), QStringLiteral("current"));
+    }
+
+    // #519: a group pill sets its own text color and has no outline, so those controls give way to
+    // a note saying why.
+    void aPillBoxShowsWhyItHasNoTextColor()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        editor->selectRegion("group");
+        QQuickItem *note = nullptr;
+        QTRY_VERIFY((note = themeItem(window, "textColorNote")) && note->isVisible());
+        QVERIFY(!themeItem(window, "textColorRow")->isVisible());
+        QVERIFY(!themeItem(window, "outlineSectionHeader")->isVisible());
+
+        editor->selectRegion("title");
+        QTRY_VERIFY(themeItem(window, "textColorRow")->isVisible());
+        QVERIFY(themeItem(window, "outlineSectionHeader")->isVisible());
+        QVERIFY(!note->isVisible());
+    }
+
+    // #522: a box against the screen's edge keeps its handles and caption in view on the pasteboard,
+    // and a stage template shows and sets the safe area the align buttons use.
+    void theStageCanvasShowsItsEdgesAndSafeArea()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        editor->selectRegion("group");
+        editor->setStyle(map("{'frame': {'x': 0, 'y': 0}}"));
+        QVERIFY(editor->warnings().isEmpty());
+
+        auto *pasteboard = themeItem(window, "templatePasteboard");
+        auto *screen = themeItem(window, "templatePreview");
+        QQuickItem *handle = nullptr;
+        QTRY_VERIFY((handle = findItem(themeItem(window, "regionFrame"), "handle_nw")));
+        auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        window->grabWindow();
+        QVERIFY(!rect(screen).contains(rect(handle)));
+        QVERIFY(rect(pasteboard).contains(rect(handle)));
+        auto *caption = themeItem(window, "stageCaption_group");
+        QVERIFY(caption);
+        QVERIFY(rect(caption).bottom() <= rect(screen).top() + 0.5);
+        QVERIFY(rect(pasteboard).contains(rect(caption)));
+
+        QVERIFY(themeItem(window, "safeAreaGuide"));
+        QQuickItem *sides = scrolledTo(window, themeItem(window, "safeAreaX"));
+        QVERIFY(sides && sides->isVisible());
+        QVERIFY(typeInto(window, sides, "5"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(editor->safeAreaX(), 0.05);
     }
 
     // Theme mode's box controls add, name, move and delete a lyrics template's text boxes (#397).

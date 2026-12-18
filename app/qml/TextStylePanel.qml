@@ -22,6 +22,11 @@ ColumnLayout {
     // False for a template that can't be edited: only Copy Style and the region picker work.
     property bool editable: true
     property int refHeight: 1080
+    // False where the editor lists its regions itself, as Theme mode's Objects list does (#522).
+    property bool regionPickerVisible: true
+    // Why the region sets its own text color and draws no outline, as a stage group pill does
+    // (#519). When set, the note shows in place of Text Color and Outline, so no edit there is lost.
+    property string colorNote: ""
 
     property bool outlineExpanded: false
     property bool shadowExpanded: false
@@ -93,7 +98,7 @@ ColumnLayout {
     // Multi-region picker (shown only when the template defines > 1 region).
     VComboBox {
         Layout.fillWidth: true
-        visible: panel.regions.length > 1
+        visible: panel.regionPickerVisible && panel.regions.length > 1
         model: panel.regions
         textRole: "name"
         valueRole: "id"
@@ -345,8 +350,19 @@ ColumnLayout {
         }
     }
 
+    Label {
+        objectName: "textColorNote"
+        Layout.fillWidth: true
+        visible: panel.colorNote !== ""
+        text: panel.colorNote
+        wrapMode: Text.WordWrap
+        color: Theme.textSecondary
+    }
+
     // Text Color (preserves objectName "reset_color" for tst_songeditor).
     VInspectorRow {
+        objectName: "textColorRow"
+        visible: panel.colorNote === ""
         enabled: panel.editable
         Layout.fillWidth: true
         label: "Text Color"
@@ -481,6 +497,7 @@ ColumnLayout {
     // Collapsible Outline (Stroke) section.
     CollapsibleHeader {
         objectName: "outlineSectionHeader"
+        visible: panel.colorNote === ""
         title: "Outline"
         expanded: panel.outlineExpanded
         hasOverride: panel.outlineOverridden
@@ -491,7 +508,7 @@ ColumnLayout {
         enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
-        visible: panel.outlineExpanded
+        visible: panel.outlineExpanded && panel.colorNote === ""
         spacing: Theme.xs
 
         VInspectorRow {

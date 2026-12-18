@@ -160,7 +160,23 @@ bool TemplateEditor::builtIn() const
 
 QVariantList TemplateEditor::regions() const
 {
-    return stageRegionMaps(m_tmpl);
+    QVariantList regions = stageRegionMaps(m_tmpl, HiddenRegions::Include);
+    for (qsizetype i = 0; i < regions.size(); ++i) {
+        const TextRegion &r = m_tmpl.regions[i];
+        QString caption = r.name;
+        if (m_tmpl.kind == TemplateKind::Stage) {
+            const QString shows = r.source == RegionSource::Unknown ? QStringLiteral("from a later version")
+                                                                   : regionSourceLabel(r.source);
+            if (r.name != shows)
+                caption += QStringLiteral(" · ") + shows;
+            if (r.hidden)
+                caption += QStringLiteral(" · hidden");
+        }
+        QVariantMap map = regions[i].toMap();
+        map.insert(QStringLiteral("caption"), caption);
+        regions[i] = map;
+    }
+    return regions;
 }
 
 void TemplateEditor::selectRegion(const QString &id)
@@ -288,6 +304,12 @@ QString TemplateEditor::regionSource() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
     return r ? regionSourceName(r->source) : QString();
+}
+
+bool TemplateEditor::regionOnPill() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r && m_tmpl.kind == TemplateKind::Stage && regionSourceLook(r->source) == SourceLook::Pill;
 }
 
 bool TemplateEditor::requireEditable()
@@ -557,6 +579,18 @@ void TemplateEditor::setRegionSource(const QString &source)
         return;
     }
     r->source = src;
+    edited();
+}
+
+void TemplateEditor::setRegionHidden(const QString &id, bool hidden)
+{
+    if (!m_tmpl.region(id) || !requireStage(QStringLiteral("Only a stage template's boxes can be hidden.")))
+        return;
+    selectRegion(id);
+    TextRegion *r = m_tmpl.region(id);
+    if (r->hidden == hidden)
+        return;
+    r->hidden = hidden;
     edited();
 }
 
