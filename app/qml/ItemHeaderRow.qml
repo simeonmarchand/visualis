@@ -20,6 +20,7 @@ Item {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)
+    signal textEditRequested(string itemId)
     signal arrangementsToggled(string itemId)
     signal focusRestored()
     signal settingsRequested(string itemId, Item button)
@@ -30,6 +31,7 @@ Item {
     readonly property bool hasCustomSequence: !!(item.hasCustomSequence)
     readonly property bool isHeader: item.kind === "header"
     readonly property bool isReading: item.kind === "scripture"
+    readonly property bool isText: item.kind === "text"
     readonly property string fill: isHeader ? (item.color ?? "") : ""
     readonly property bool filled: fill !== ""
     readonly property color textOnFill: filled ? Theme.textOn(fill) : Theme.textSecondary
@@ -111,7 +113,7 @@ Item {
 
                 VButton {
                     objectName: "gridEdit" + header.itemIndex
-                    visible: header.songId !== "" || header.isReading
+                    visible: header.songId !== "" || header.isReading || header.isText
                     text: "Edit…"
                     variant: "ghost"
                     compact: true
@@ -120,6 +122,8 @@ Item {
                     onClicked: {
                         if (header.isReading)
                             header.readingEditRequested(header.itemId)
+                        else if (header.isText)
+                            header.textEditRequested(header.itemId)
                         else
                             header.editRequested(header.songId)
                     }

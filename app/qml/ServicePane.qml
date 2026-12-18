@@ -729,6 +729,19 @@ ColumnLayout {
         id: itemMenu
         objectName: "itemMenu"
         forItem: true
+        VMenuItem {
+            objectName: "editTextItem"
+            text: "Edit text…"
+            enabled: itemMenu.item?.kind === "text"
+            onTriggered: {
+                const serviceId = itemMenu.serviceId
+                const itemId = itemMenu.itemId
+                pane.ask("Edit text slide", "Title", true, itemMenu.item?.title ?? "",
+                         (name, body) => ServiceList.editText(serviceId, itemId, name, body),
+                         { body: itemMenu.item?.body ?? "" })
+            }
+        }
+        VMenuSeparator {}
         // The template for this service only (#95); the song keeps its own.
         TemplateChoiceMenu {
             id: templateMenu
@@ -876,12 +889,13 @@ ColumnLayout {
     }
 
     property var pendingChoice: null
-    // `options`: {label, check} as NameDialog's nameLabel and check; both optional.
+    // `options`: {label, body, check} as NameDialog's nameLabel, initialBody and check; all optional.
     function ask(title: string, placeholder: string, withBody: bool, initial: string, then: var, options: var) {
         nameDialog.title = title
         nameDialog.placeholder = placeholder
         nameDialog.withBody = withBody
         nameDialog.initialName = initial
+        nameDialog.initialBody = options?.body ?? ""
         nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
         nameDialog.check = options?.check ?? null
         pane.pendingChoice = then
