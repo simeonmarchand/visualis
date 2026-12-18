@@ -292,8 +292,30 @@ void syncFolder(const QString &folder)
 
 // The backup folders whose lock this process holds. A lock naming this process that isn't in
 // here was left behind, because the drive went away before the lock could be deleted.
-QMutex g_lockedMutex;
-QSet<QString> g_locked;   // guarded by g_lockedMutex
+struct HeldRoots
+{
+    QMutex mutex;
+    QSet<QString> roots;   // guarded by mutex
+};
+
+// Never destroyed: a backup still running at quit can reach ~RootLock after the static
+// destructors, and would find a freed set.
+HeldRoots &heldRoots()
+{
+    static HeldRoots *held = new HeldRoots;
+    return *held;
+}
+
+// The host name QLockFile writes into a lock: %COMPUTERNAME% on Windows, which differs from the
+// DNS name machineHostName() returns there.
+QString lockHostName()
+{
+#ifdef Q_OS_WIN
+    return qEnvironmentVariable("COMPUTERNAME");
+#else
+    return QSysInfo::machineHostName();
+#endif
+}
 
 // Holds backup.lock in `root` until destroyed, or says why it couldn't.
 class RootLock
@@ -306,21 +328,22 @@ public:
         // Stale only when the process that took it is gone, never by age: a first backup can run
         // for many minutes. A crashed Visualis's lock is taken over.
         m_lock.setStaleLockTime(0);
-        QMutexLocker locked(&g_lockedMutex);
+        HeldRoots &roots = heldRoots();
+        QMutexLocker locked(&roots.mutex);
         qint64 pid = 0;
         QString host;
         bool held = m_lock.tryLock(0);
         if (!held && m_lock.error() == QLockFile::LockFailedError && m_lock.getLockInfo(&pid, &host, nullptr)
-            && pid == QCoreApplication::applicationPid() && host == QSysInfo::machineHostName()
-            && !g_locked.contains(m_root)) {
+            && pid == QCoreApplication::applicationPid() && host == lockHostName()
+            && !roots.roots.contains(m_root)) {
             m_lock.removeStaleLockFile();
             held = m_lock.tryLock(0);
         }
         if (held) {
-            g_locked.insert(m_root);
+            roots.roots.insert(m_root);
         } else if (m_lock.error() != QLockFile::LockFailedError) {
             m_error = QStringLiteral("can't write to %1. The drive may be read-only.").arg(QDir::toNativeSeparators(backupFolder));
-        } else if (!host.isEmpty() && host != QSysInfo::machineHostName()) {
+        } else if (!host.isEmpty() && host != lockHostName()) {
             m_error = QStringLiteral("another backup into %1 is running on %2. If that Mac isn't running "
                                      "Visualis, delete backup.lock in the Visualis Backups folder.")
                           .arg(QDir::toNativeSeparators(backupFolder), host);
@@ -333,9 +356,10 @@ public:
     {
         if (!m_error.isEmpty())
             return;
-        QMutexLocker locked(&g_lockedMutex);
+        HeldRoots &roots = heldRoots();
+        QMutexLocker locked(&roots.mutex);
         m_lock.unlock();
-        g_locked.remove(m_root);
+        roots.roots.remove(m_root);
     }
     RootLock(const RootLock &) = delete;
     RootLock &operator=(const RootLock &) = delete;

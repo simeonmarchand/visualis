@@ -283,8 +283,7 @@ void LibraryBackup::finish()
         // A backup that failed as another library opened is still the church's to know about.
         if (run->backUp && !result.ok())
             setReport(tr("The backup of the library in %1 failed: %2")
-                          .arg(QDir::toNativeSeparators(run->libraryFolder),
-                               result.cancelled ? tr("it was stopped.") : result.error),
+                          .arg(QDir::toNativeSeparators(run->libraryFolder), result.error),
                       true);
         else
             emit reportChanged();
