@@ -110,9 +110,9 @@ public:
     Q_INVOKABLE void seek(qint64 ms);
     // The showing background's asset id without braces; empty when nothing shows.
     QString showingId() const;
-    // The asset's play-once choice changed in the media library: it applies to the asset's
-    // video at once, showing or loading, with no reload.
-    void setPlayOnce(const QUuid &asset, bool playOnce);
+    // The asset's end action changed in the media library: it applies to the asset's video at
+    // once, showing or loading, with no reload.
+    void setAtEnd(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.

@@ -15,7 +15,7 @@ QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
 const char *kColumns = "id, content_hash, file, original_name, kind, width, height, duration_ms, frame_rate, codec, "
-                       "created_at, play_once";
+                       "created_at, end_action";
 
 MediaAsset fromRow(const QSqlQuery &q)
 {
@@ -33,7 +33,8 @@ MediaAsset fromRow(const QSqlQuery &q)
     a.frameRate = q.value(8).toDouble();
     a.codec = q.value(9).toString();
     a.created = QDateTime::fromString(q.value(10).toString(), Qt::ISODateWithMs);
-    a.playOnce = q.value(11).toBool();
+    // A value only a newer build knows loops, the safe default, rather than failing the row.
+    a.atEnd = atEndFromName(q.value(11).toString()).value_or(MediaAsset::AtEnd::Loop);
     return a;
 }
 
@@ -87,11 +88,11 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
                           .arg(QLatin1String(kColumns))
                     : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
                                      "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
-                                     "created_at = ?, play_once = ? WHERE id = ?"));
+                                     "created_at = ?, end_action = ? WHERE id = ?"));
     for (const QVariant &v : QVariantList{key(saved.id), saved.contentHash, saved.file, text(saved.originalName),
                                           kindName(saved.kind), saved.width, saved.height, saved.durationMs,
                                           saved.frameRate, text(saved.codec), timestamp(saved.created),
-                                          saved.playOnce ? 1 : 0})
+                                          atEndName(saved.atEnd)})
         q.addBindValue(v);
     if (!isNew)
         q.addBindValue(key(saved.id));
@@ -104,17 +105,17 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
     return {};
 }
 
-MediaStore::Result MediaStore::setPlayOnce(const QUuid &id, bool playOnce)
+MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd)
 {
     QSqlQuery q(m_library.database());
-    q.prepare("UPDATE media_asset SET play_once = ? WHERE id = ? AND kind = 'video'");
-    q.addBindValue(playOnce ? 1 : 0);
+    q.prepare("UPDATE media_asset SET end_action = ? WHERE id = ? AND kind = 'video'");
+    q.addBindValue(atEndName(atEnd));
     q.addBindValue(key(id));
     int rows = 0;
     if (Result r = write(m_library.database(), q, &rows); !r.ok)
         return r;
     if (rows == 0)
-        return {false, load(id) ? QStringLiteral("Only a video can play once.")
+        return {false, load(id) ? QStringLiteral("Only a video can loop or play once.")
                                 : QStringLiteral("This media is no longer in the library.")};
     return {};
 }

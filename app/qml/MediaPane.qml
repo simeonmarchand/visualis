@@ -142,7 +142,7 @@ ColumnLayout {
                     tileMenu.assetId = tile.modelData.id
                     tileMenu.mediaTitle = dragged.mediaTitle
                     tileMenu.isVideo = tile.modelData.kind === "video"
-                    tileMenu.playOnce = tile.modelData.playOnce
+                    tileMenu.playOnce = tile.modelData.atEnd === "hold"
                     deleteDialog.assetId = tile.modelData.id
                     deleteDialog.assetName = tile.modelData.name
                     tileMenu.popup()
@@ -284,7 +284,7 @@ ColumnLayout {
             height: visible ? implicitHeight : 0   // no gap in an image's menu
             inChoiceList: true
             chosen: tileMenu.playOnce
-            onTriggered: MediaLibrary.setPlayOnce(tileMenu.assetId, !tileMenu.playOnce)
+            onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
         }
         VMenuItem { text: "Delete…"; inChoiceList: tileMenu.isVideo; onTriggered: deleteDialog.ask() }
     }

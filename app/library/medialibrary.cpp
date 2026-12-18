@@ -523,20 +523,25 @@ bool MediaLibrary::removeAsset(const QString &id)
     return true;
 }
 
-bool MediaLibrary::setPlayOnce(const QString &id, bool playOnce)
+bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
 {
     if (!m_store)
         return false;
+    const std::optional<MediaAsset::AtEnd> choice = atEndFromName(atEnd);
+    if (!choice) {
+        setReport(QStringLiteral("Couldn't change what the video does at its end: \"%1\" isn't a choice.").arg(atEnd));
+        return false;
+    }
     const QUuid asset = QUuid::fromString(id);
-    if (const MediaStore::Result r = m_store->setPlayOnce(asset, playOnce); !r.ok) {
+    if (const MediaStore::Result r = m_store->setAtEnd(asset, *choice); !r.ok) {
         const std::optional<MediaAsset> found = m_store->load(asset);
-        const QString choice = playOnce ? QStringLiteral("play once") : QStringLiteral("loop");
+        const QString what = *choice == MediaAsset::AtEnd::Hold ? QStringLiteral("play once") : QStringLiteral("loop");
         setReport(QStringLiteral("Couldn't change \"%1\" to %2: %3")
-                      .arg(found ? found->originalName : QStringLiteral("it"), choice, whyNotSaved(r)));
+                      .arg(found ? found->originalName : QStringLiteral("it"), what, whyNotSaved(r)));
         return false;
     }
     reloadAssets();
-    emit playOnceChanged(asset, playOnce);
+    emit atEndChanged(asset, *choice);
     return true;
 }
 
@@ -618,7 +623,7 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
         {"kind", kindName(a.kind)},
         {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},
-        {"playOnce", a.playOnce},
+        {"atEnd", atEndName(a.atEnd)},
     };
 }
 

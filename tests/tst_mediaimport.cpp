@@ -772,7 +772,7 @@ private slots:
 
     // #495: the media tile's Play Once and the transport's loop button save the choice on the
     // asset, and the background player hears of it so it applies at once.
-    void playOnceIsSavedAndAnnounced()
+    void theEndActionIsSavedAndAnnounced()
     {
         // Videos don't import offscreen, so the row is saved as an import would leave it.
         MediaStore store(*m_songs->library());
@@ -783,29 +783,36 @@ private slots:
         video.kind = MediaAsset::Kind::Video;
         QVERIFY(store.save(video).ok);
         const QString id = video.id.toString(QUuid::WithoutBraces);
-        QSignalSpy announced(m_media.get(), &MediaLibrary::playOnceChanged);
+        QSignalSpy announced(m_media.get(), &MediaLibrary::atEndChanged);
 
-        QVERIFY(m_media->setPlayOnce(id, true));
-        QCOMPARE(asset("Countdown.mp4").value("playOnce"), QVariant(true));
-        QVERIFY(m_media->snapshot().assets.value(video.id).playOnce);
-        QVERIFY(store.load(video.id)->playOnce);
+        QVERIFY(m_media->setAtEnd(id, "hold"));
+        QCOMPARE(asset("Countdown.mp4").value("atEnd"), QVariant("hold"));
+        QCOMPARE(m_media->snapshot().assets.value(video.id).atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
         QCOMPARE(announced.count(), 1);
-        QCOMPARE(announced.first(), (QVariantList{video.id, true}));
+        QCOMPARE(announced.first().at(0).value<QUuid>(), video.id);
+        QCOMPARE(announced.first().at(1).value<MediaAsset::AtEnd>(), MediaAsset::AtEnd::Hold);
 
         // Never lost silently: a library another program holds says so, and nothing changes.
         {
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
-            QVERIFY(!m_media->setPlayOnce(id, false));
+            QVERIFY(!m_media->setAtEnd(id, "loop"));
         }
         QVERIFY2(m_media->report().contains("Couldn't change \"Countdown.mp4\" to loop: another program"),
                  qPrintable(m_media->report()));
-        QCOMPARE(asset("Countdown.mp4").value("playOnce"), QVariant(true));
+        QCOMPARE(asset("Countdown.mp4").value("atEnd"), QVariant("hold"));
         QCOMPARE(announced.count(), 1);
 
         // Nor when the asset was deleted meanwhile.
-        QVERIFY(!m_media->setPlayOnce(QUuid::createUuid().toString(), true));
+        QVERIFY(!m_media->setAtEnd(QUuid::createUuid().toString(), "hold"));
         QVERIFY2(m_media->report().contains("no longer in the library"), qPrintable(m_media->report()));
+        QCOMPARE(announced.count(), 1);
+
+        // A choice this build doesn't know is refused, not stored.
+        QVERIFY(!m_media->setAtEnd(id, "next"));
+        QVERIFY2(m_media->report().contains("\"next\""), qPrintable(m_media->report()));
+        QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
         QCOMPARE(announced.count(), 1);
     }
 

@@ -468,40 +468,65 @@ private slots:
         QCOMPARE(store.load(a.id)->originalName, a.originalName);
     }
 
-    // #495: whether a video background loops or plays once is the asset's, and loops unless the
+    // #495: what a video background does at its end is the asset's, and it loops unless the
     // operator says otherwise.
-    void aVideoLoopsUntilSetToPlayOnce()
+    void aVideoLoopsUntilSetToHoldAtItsEnd()
     {
         QTemporaryDir lib;
         auto library = Library::open(lib.path()).library;
         MediaStore store(*library);
         MediaAsset a = asset("Countdown.mp4", MediaAsset::Kind::Video);
         QVERIFY(store.save(a).ok);
-        QVERIFY(!store.load(a.id)->playOnce);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
 
-        QVERIFY(store.setPlayOnce(a.id, true).ok);
-        QVERIFY(store.load(a.id)->playOnce);
-        QVERIFY(store.list().first().playOnce);
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Hold).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(store.list().first().atEnd, MediaAsset::AtEnd::Hold);
         // A later save of the asset keeps what it carries.
         a = *store.load(a.id);
         a.originalName = "Countdown 5 min.mp4";
         QVERIFY(store.save(a).ok);
-        QVERIFY(store.load(a.id)->playOnce);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Hold);
 
-        QVERIFY(store.setPlayOnce(a.id, false).ok);
-        QVERIFY(!store.load(a.id)->playOnce);
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Loop).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
 
-        const MediaStore::Result gone = store.setPlayOnce(QUuid::createUuid(), true);
+        const MediaStore::Result gone = store.setAtEnd(QUuid::createUuid(), MediaAsset::AtEnd::Hold);
         QVERIFY(!gone.ok);
         QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
 
         // A still has nothing to loop.
         MediaAsset still = asset("Cross.png");
         QVERIFY(store.save(still).ok);
-        const MediaStore::Result refused = store.setPlayOnce(still.id, true);
+        const MediaStore::Result refused = store.setAtEnd(still.id, MediaAsset::AtEnd::Hold);
         QVERIFY(!refused.ok);
         QVERIFY2(refused.error.contains("Only a video"), qPrintable(refused.error));
-        QVERIFY(!store.load(still.id)->playOnce);
+        QCOMPARE(store.load(still.id)->atEnd, MediaAsset::AtEnd::Loop);
+    }
+
+    // The column holds the names, so a later choice (#420's "next") needs no new column.
+    void endActionsAreStoredByName()
+    {
+        QCOMPARE(atEndName(MediaAsset::AtEnd::Loop), QStringLiteral("loop"));
+        QCOMPARE(atEndName(MediaAsset::AtEnd::Hold), QStringLiteral("hold"));
+        QCOMPARE(atEndFromName("loop"), std::optional(MediaAsset::AtEnd::Loop));
+        QCOMPARE(atEndFromName("hold"), std::optional(MediaAsset::AtEnd::Hold));
+        QVERIFY(!atEndFromName("next"));
+        QVERIFY(!atEndFromName(""));
+
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset a = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        QVERIFY(store.save(a).ok);
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Hold).ok);
+        QSqlQuery q(library->database());
+        QVERIFY(q.exec(QStringLiteral("SELECT end_action FROM media_asset")) && q.next());
+        QCOMPARE(q.value(0).toString(), QStringLiteral("hold"));
+
+        // A value this build doesn't know (a newer build's) loads as a loop rather than failing.
+        QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET end_action = 'next'")));
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
     // H1: another program holding the write lock makes a save fail at once with `busy`, so the
@@ -725,13 +750,13 @@ private slots:
         QVERIFY(store.save(a).ok);
     }
 
-    // #495: videos imported before the play-once choice existed keep looping.
-    void videosFromBeforePlayOnceKeepLooping()
+    // #495: videos imported before the end-action choice existed keep looping.
+    void videosFromBeforeTheEndActionKeepLooping()
     {
         QTemporaryDir dir;
         const std::vector<Migration> &all = Library::migrations();
         const auto before = std::find_if(all.begin(), all.end(), [](const Migration &m) {
-            return m.statements.join(' ').contains("play_once");
+            return m.statements.join(' ').contains("end_action");
         });
         QVERIFY(before != all.end());
         const QUuid id = QUuid::createUuid();
@@ -751,7 +776,7 @@ private slots:
         const std::optional<MediaAsset> loaded = MediaStore(*now.library).load(id);
         QVERIFY(loaded);
         QCOMPARE(loaded->kind, MediaAsset::Kind::Video);
-        QVERIFY(!loaded->playOnce);
+        QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
     }
 };
 

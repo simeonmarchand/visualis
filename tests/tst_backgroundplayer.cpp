@@ -132,7 +132,7 @@ private slots:
                 return c;
             }
             c.status = MediaStatus::Ok;
-            c.playOnce = m_playOnce.contains(id);
+            c.atEnd = m_playOnce.contains(id) ? MediaAsset::AtEnd::Hold : MediaAsset::AtEnd::Loop;
             c.kind = m_media[id].first;
             c.path = m_media[id].second;
             return c;
@@ -561,17 +561,17 @@ private slots:
         FakeSource *showing = sourceFor("/media/a");
         const int loads = showing->loads;
 
-        m_player->setPlayOnce(other, true);   // not showing: nothing to change
+        m_player->setAtEnd(other, MediaAsset::AtEnd::Hold);   // not showing: nothing to change
         QVERIFY(!showing->playOnce);
 
-        m_player->setPlayOnce(a, true);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
         QVERIFY(showing->playOnce);
         QCOMPARE(showing->loads, loads);
 
         QVERIFY(m_live->setBackground(b, kCut));
-        m_player->setPlayOnce(b, true);
+        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);
         QVERIFY(sourceFor("/media/b")->playOnce);
-        m_player->setPlayOnce(a, false);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
         QVERIFY(!showing->playOnce);
         QVERIFY(sourceFor("/media/b")->playOnce);
     }
@@ -807,7 +807,7 @@ private:
     std::unique_ptr<BackgroundPlayer> m_player;
     QList<FakeSource *> m_sources;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
-    QSet<QUuid> m_playOnce;   // the videos set to play once
+    QSet<QUuid> m_playOnce;   // the videos set to hold their last frame at the end
 };
 
 QTEST_MAIN(BackgroundPlayerTest)

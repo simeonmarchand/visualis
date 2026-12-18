@@ -253,7 +253,7 @@ private slots:
         QVERIFY(!playOnce->property("chosen").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
-        QVERIFY(media->asset(video.id.toString()).value("playOnce").toBool());
+        QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
     }
 
     // #495: the loop button in the background transport changes the showing background's choice.

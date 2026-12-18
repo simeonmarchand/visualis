@@ -63,7 +63,7 @@ RowLayout {
     // until the next click or another background.
     VIconButton {
         objectName: "backgroundLoop"
-        readonly property bool playsOnce: transport.asset.playOnce === true
+        readonly property bool playsOnce: transport.asset.atEnd === "hold"
         property string failure: ""
         property string failedFor: ""
         iconName: "repeat"
@@ -74,7 +74,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         onClicked: {
             const id = transport.player.showingId
-            const saved = MediaLibrary.setPlayOnce(id, !playsOnce)
+            const saved = MediaLibrary.setAtEnd(id, playsOnce ? "loop" : "hold")
             failedFor = saved ? "" : id
             failure = saved ? "" : MediaLibrary.report
         }

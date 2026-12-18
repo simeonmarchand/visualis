@@ -41,8 +41,8 @@ class MediaLibrary : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY assetsChanged)
-    // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details, playOnce}
-    // matching the search, by name.
+    // {id, name, kind ("image"|"video"), thumbnail (file URL, or empty), details, atEnd
+    // ("loop"|"hold")} matching the search, by name.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
@@ -69,9 +69,10 @@ public:
     // asset has that id.
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
-    // Sets whether the video plays once or loops (#495), and emits playOnceChanged. When it
-    // can't (the library is busy, the asset is gone or isn't a video), the report says why.
-    Q_INVOKABLE bool setPlayOnce(const QString &id, bool playOnce);
+    // Sets what the video does at its end, "loop" or "hold" (#495), and emits atEndChanged.
+    // When it can't (an unknown choice, the library is busy, the asset is gone or isn't a
+    // video), the report says why.
+    Q_INVOKABLE bool setAtEnd(const QString &id, const QString &atEnd);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The
     // thumbnail copy is empty unless the thumbnail is missing too.
@@ -125,8 +126,8 @@ signals:
     void importingChanged();
     void importProgressChanged();
     void importFinished();
-    // An asset's play-once choice was saved; the background player applies it at once.
-    void playOnceChanged(const QUuid &asset, bool playOnce);
+    // An asset's end action was saved; the background player applies it at once.
+    void atEndChanged(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
 
 private:
     struct ImportState;

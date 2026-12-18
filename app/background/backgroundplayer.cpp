@@ -138,7 +138,7 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
             const QString why = player ? player->whyInUse(asset) : QString();
             return why.isEmpty() ? why : why + QStringLiteral(". Pick another background before deleting it.");
         });
-        connect(media, &MediaLibrary::playOnceChanged, player, &BackgroundPlayer::setPlayOnce);
+        connect(media, &MediaLibrary::atEndChanged, player, &BackgroundPlayer::setAtEnd);
     }
     return player;
 }
@@ -238,7 +238,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     next.asset = asset;
     next.kind = check.kind;
-    next.video->setPlayOnce(check.playOnce);
+    next.video->setPlayOnce(check.atEnd != MediaAsset::AtEnd::Loop);
     m_pending = Pending{asset, transition};
     next.source()->load(check.path);
     m_loadTimer.start();
@@ -417,11 +417,11 @@ QString BackgroundPlayer::showingId() const
     return showing().isNull() ? QString() : showing().toString(QUuid::WithoutBraces);
 }
 
-void BackgroundPlayer::setPlayOnce(const QUuid &asset, bool playOnce)
+void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
 {
     for (const auto &s : m_slots) {
         if (!asset.isNull() && s->asset == asset)
-            s->video->setPlayOnce(playOnce);
+            s->video->setPlayOnce(atEnd != MediaAsset::AtEnd::Loop);
     }
 }
 
