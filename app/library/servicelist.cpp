@@ -1773,7 +1773,7 @@ QVariantList ServiceList::slidesFor(int index) const
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &slide = item.slides[i];
         const bool media = !slide.content;
-        const bool drawn = slide.background && (media || slide.background->ownSlide);
+        const bool drawn = slide.background && (media || slide.background->own);
         const QUuid asset = drawn ? slide.background->asset : QUuid();
         auto still = m_stills.constFind(asset);
         if (still == m_stills.constEnd()) {
@@ -1783,8 +1783,8 @@ QVariantList ServiceList::slidesFor(int index) const
         const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
-        // A song slide the editor can set a background on. A lyricless step has no group, so it isn't one.
-        const bool editable = song && !slide.slide.groupId.isNull();
+        // A song slide the editor can set a background on.
+        const bool editable = song && isStoredSongSlide(item, slide);
         map.insert("songId", editable ? braceless(item.source->ref) : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("background", QVariantMap{

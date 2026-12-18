@@ -896,11 +896,11 @@ private slots:
     }
 
     // Show mode's tiles (#407) draw a media item's background from its thumbnail. A text slide's
-    // tile doesn't draw the service's default background (#513). Once the preflight finds that a
-    // media item's file is missing, the tile shows the file as missing.
+    // tile draws the background set on its item, but not the service's default (#513). Once the
+    // preflight finds that a background's file is missing, the tile shows the file as missing.
     void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
     {
-        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Dove.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
@@ -932,6 +932,18 @@ private slots:
         QVERIFY(m_services->runPreflight(service));
         QTRY_VERIFY(changed.count() > 0);
         QCOMPARE(background(1).value("trouble").toString(), QString());
+
+        // A background set on the text item shows on its tile, and is marked when it's missing.
+        const QString text = itemId(1);
+        QVERIFY(m_services->setItemBackground(service, text, ids[2]));
+        QCOMPARE(background(1).value("id").toString(), ids[2]);
+        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[2]).value("thumbnail").toUrl());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
+        QVERIFY(m_services->setItemBackground(service, text, ids[1]));
+        QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
+        QVERIFY(m_services->setItemBackground(service, text, QString()));
+        QCOMPARE(background(1).value("id").toString(), QString());
+        QCOMPARE(background(1).value("still").toUrl(), QUrl());
 
         // A deleted asset's thumbnail goes with it; the tile no longer knows its kind.
         QVERIFY(!background(0).value("still").toUrl().isEmpty());
