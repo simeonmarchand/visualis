@@ -117,6 +117,12 @@ int ServiceGridModel::rowOf(int itemIndex, int slideIndex) const
     return -1;
 }
 
+int ServiceGridModel::pickRow(int itemIndex) const
+{
+    const int first = rowOf(itemIndex, 0);
+    return first >= 0 ? first : rowOf(itemIndex, -1);
+}
+
 int ServiceGridModel::itemIndexAt(int row) const
 {
     return row >= 0 && row < m_rows.size() ? m_rows[row].item : -1;

@@ -67,7 +67,11 @@ ListView {
 
     // Like reveal, at `mode`, a ListView.PositionMode.
     function revealAt(itemIndex: int, slide: int, mode: int) {
-        const row = gridModel.rowOf(itemIndex, slide)
+        showRow(gridModel.rowOf(itemIndex, slide), mode)
+    }
+
+    // Scrolls row `row` of the model to `mode`, a ListView.PositionMode.
+    function showRow(row: int, mode: int) {
         if (row < 0)
             return
         // Rows of two heights: the list's length is a guess from the rows made so far, and
@@ -78,22 +82,35 @@ ListView {
         positionViewAtIndex(row, mode)
     }
 
-    // An item the operator picks comes into view: its header, or the live slide when it's the
-    // live item. A pick always counts, even of the item already selected.
+    // The item the operator last picked, by id; "" for none. Its first slide is marked until the
+    // next live change (#512).
+    property string pickedItemId: ""
+    readonly property int pickedItem: indexOfItem(pickedItemId)
+
+    // An item the operator picks goes to the top with its first slide marked, or its header when it
+    // has no slides on show (#512). The live item shows its live slide instead. Nothing goes live.
+    // A pick always counts, even of the item already selected.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
-            if (index >= 0 && index === list.liveItem)
+            list.pickedItemId = ""
+            if (index >= 0 && index === list.liveItem) {
                 list.reveal(list.liveItem, list.liveSlide)
-            else if (index >= 0)
-                list.reveal(index, -1)
+            } else if (index >= 0) {
+                list.pickedItemId = ServiceList.items[index].id
+                list.showRow(gridModel.pickRow(index), ListView.Beginning)
+            }
         }
     }
 
     // Every live change brings the live slide into view, however the operator scrolled or
     // picked before (#184).
-    onLiveItemChanged: scrollToLive()
-    onLiveSlideChanged: scrollToLive()
+    onLiveItemChanged: followLive()
+    onLiveSlideChanged: followLive()
+    function followLive() {
+        pickedItemId = ""
+        scrollToLive()
+    }
     // The operator's view and tile size go through these, not straight to ServiceGridSettings.
     // Picking another view, or a size that changes the columns, remakes the rows in new places.
     // Once they're remade, the live slide is found again or, with nothing live, the item that was
@@ -336,6 +353,7 @@ ListView {
                             groupStart: slideData ? slideData.groupStart : false
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
+                            isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                         }
                     }
@@ -382,6 +400,7 @@ ListView {
                     slideNumber: slideItem.firstSlide + 1
                     isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
+                    isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
                 }
             }
