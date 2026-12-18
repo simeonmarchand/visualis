@@ -332,6 +332,67 @@ private slots:
         QVERIFY(overrides::slideEnabled(parse("{'enabled': 'false'}")));
         QCOMPARE(overrides::slideNotes(parse("{'notes': 42}")), QString());
     }
+
+    // #504: a slide's own text for an added box.
+    void aSlidesRegionTextIsSetReadAndReset()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::regionText(o, "label"), std::nullopt);
+
+        QCOMPARE(overrides::setRegionText(o, "label", "Communion\nTake and eat"), QString());
+        QCOMPARE(overrides::regionText(o, "label"), QStringLiteral("Communion\nTake and eat"));
+        QCOMPARE(o, parse("{'regions': {'label': {'text': 'Communion\\nTake and eat'}}}"));
+        QCOMPARE(overrides::propertyCount(o), 0);   // text isn't style
+        QVERIFY(overrides::overriddenProperties(o, "label").isEmpty());
+
+        // Empty text is the slide's own too: a blank box on this slide.
+        QCOMPARE(overrides::setRegionText(o, "label", ""), QString());
+        QCOMPARE(overrides::regionText(o, "label"), QString(""));
+
+        // Reset takes the text and the objects it leaves empty, keeping the region's style.
+        overrides::setProperty(o, "label", "color", "#ffcc00");
+        overrides::resetRegionText(o, "label");
+        QCOMPARE(overrides::regionText(o, "label"), std::nullopt);
+        QCOMPARE(o, parse("{'regions': {'label': {'color': '#ffcc00'}}}"));
+        overrides::resetProperty(o, "label", "color");
+        QCOMPARE(o, QJsonObject());
+    }
+
+    void aBadRegionTextIsRefusedAndNothingChanges()
+    {
+        QJsonObject o;
+        overrides::setRegionText(o, "label", "Before");
+        QVERIFY(!overrides::setRegionText(o, "label", QString(overrides::kMaxRegionTextLength + 1, 'a')).isEmpty());
+        QVERIFY(!overrides::setRegionText(o, " ", "x").isEmpty());
+        QCOMPARE(o, parse("{'regions': {'label': {'text': 'Before'}}}"));
+        QCOMPARE(overrides::setRegionText(o, "label", QString(overrides::kMaxRegionTextLength, 'a')), QString());
+
+        // A stored one that isn't text reads as none; one too long reads cut to the limit.
+        QCOMPARE(overrides::regionText(parse("{'regions': {'label': {'text': 42}}}"), "label"), std::nullopt);
+        QJsonObject tooLong;
+        tooLong["regions"] = QJsonObject{{"label", QJsonObject{{"text", QString(overrides::kMaxRegionTextLength + 5, 'b')}}}};
+        QCOMPARE(overrides::regionText(tooLong, "label")->size(), overrides::kMaxRegionTextLength);
+    }
+
+    void resettingTheStyleKeepsTheSlidesRegionText()
+    {
+        QJsonObject o;
+        overrides::setRegionText(o, "label", "Offering");
+        overrides::setProperty(o, "label", "color", "#ffcc00");
+        overrides::setProperty(o, "main", "color", "#ffcc00");
+        overrides::resetAll(o);
+        QCOMPARE(o, parse("{'regions': {'label': {'text': 'Offering'}}}"));
+    }
+
+    void regionTextIdsListsTheRegionsASlideHasTextFor()
+    {
+        QJsonObject o;
+        QVERIFY(overrides::regionTextIds(o).isEmpty());
+        overrides::setRegionText(o, "b", "B");
+        overrides::setRegionText(o, "a", "");
+        overrides::setProperty(o, "main", "color", "#ffcc00");
+        QCOMPARE(overrides::regionTextIds(o), (QStringList{"a", "b"}));
+    }
 };
 
 QTEST_MAIN(OverridesTest)

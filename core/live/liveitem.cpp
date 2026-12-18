@@ -5,6 +5,8 @@
 #include "song/songlimits.h"
 #include "template/overrides.h"
 
+#include <QMap>
+
 #include <algorithm>
 
 namespace visualis {
@@ -80,10 +82,12 @@ const std::pair<QString, QString> kPassageAttributions[] = {
 };
 
 // The text of `region` on slide `s`. This is the group's region text as StyledText, if the
-// group has any. Otherwise it is the slide's own plain text for "main", and the region's own
-// text for a fixed-text region (#397). A template with no region for a passage's attribution
-// gets the attribution at the end of the passage (#205), so the attribution always shows.
-ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region)
+// group has any. Otherwise it is the slide's own plain text for "main", and for a fixed-text
+// region the slide's own text for it (#504), else the region's own text (#397). A template with
+// no region for a passage's attribution gets the attribution at the end of the passage (#205),
+// so the attribution always shows.
+ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region,
+                         const QJsonObject &slideOverride)
 {
     const QString &regionId = region.id;
     ContentRegion out;
@@ -92,7 +96,7 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion
     else if (regionId == QLatin1String("main"))
         out.text = s.text;
     else if (region.source == RegionSource::FixedText)
-        out.text = region.text;
+        out.text = overrides::regionText(slideOverride, regionId).value_or(region.text);
     for (const auto &[passageId, attributionId] : kPassageAttributions) {
         const QString attribution = s.regionText.value(attributionId);
         if (regionId == passageId && !attribution.isEmpty() && !t.region(attributionId)) {
@@ -100,6 +104,27 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion
             out = {passage.isEmpty() ? attribution : passage + QStringLiteral("<br>") + attribution, {}, true};
         }
     }
+    return out;
+}
+
+// One warning per region of `t` that's gone while slides of `song` keep their own text for it
+// (#504). The text stays stored, so it shows again if the region comes back.
+QStringList lostRegionTextWarnings(const Template &t, const Song &song)
+{
+    QMap<QString, int> slidesByRegion;   // sorted, so the warnings come in the same order each time
+    for (const Group &g : song.groups) {
+        for (qsizetype i = 0; i < g.slides.size(); ++i) {
+            for (const QString &id : overrides::regionTextIds(slideOverrideAsShown(g.slideOverride(i)))) {
+                if (!t.region(id))
+                    ++slidesByRegion[id];
+            }
+        }
+    }
+    QStringList out;
+    for (auto it = slidesByRegion.cbegin(); it != slidesByRegion.cend(); ++it)
+        out << QStringLiteral("Its template \"%1\" has no region \"%2\", so %3 text for it doesn't show.")
+                   .arg(t.name, it.key(),
+                        it.value() == 1 ? QStringLiteral("1 slide's") : QStringLiteral("%1 slides'").arg(it.value()));
     return out;
 }
 
@@ -186,7 +211,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (int i = 0; i < t.regions.size(); ++i) {
             const TextRegion &region = t.regions[i];
-            ContentRegion r = regionText(t, s, region);
+            ContentRegion r = regionText(t, s, region, slideOverride);
             r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
             r.order = i;
             content.regions.insert(region.id, r);
@@ -195,6 +220,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
                                  overrides::slideNotes(slideOverride), enabled};
     }
     placeCredit(live, t);
+    warnings << lostRegionTextWarnings(t, live.song);
     warnings.removeDuplicates();   // an item's bad override reads the same on every slide
     live.warnings << warnings;
 }
