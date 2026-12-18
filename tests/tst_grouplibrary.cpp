@@ -61,6 +61,31 @@ private slots:
         QCOMPARE(roleData(m_groups, 0, "hotKey").toString(), "V");
     }
 
+    // Edit mode's Add Group menu lists these names (#508).
+    void namesFollowTheList()
+    {
+        const QStringList builtIn = names(builtInGroups());
+        QCOMPARE(m_groups->names(), builtIn);
+
+        QSignalSpy changed(m_groups, &GroupLibrary::groupsChanged);
+        QStringList expected = builtIn;
+        QVERIFY(m_groups->setName(2, "Spoken Word"));   // Chorus
+        expected[2] = "Spoken Word";
+        QCOMPARE(m_groups->names(), expected);
+        QCOMPARE(m_groups->add(), builtIn.size());
+        expected << "New Group";
+        QCOMPARE(m_groups->names(), expected);
+        QVERIFY(m_groups->remove(0));   // Verse
+        expected.removeFirst();
+        QCOMPARE(m_groups->names(), expected);
+        QCOMPARE(m_groups->property("names").toStringList(), expected);
+        QCOMPARE(changed.count(), 3);
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
+        QCOMPARE(changed.count(), 4);
+        QCOMPARE(m_groups->names(), builtIn);
+    }
+
     // An edit changes only its own row, so Settings keeps the other rows' fields and the field
     // Tab moved to, instead of rebuilding them all (thermo #8).
     void anEditChangesOnlyItsRow()
@@ -99,7 +124,7 @@ private slots:
         const GroupList list = m_groups->groups();
         QCOMPARE(list.first(), (GroupPreset{"Strophe", "#00FF00", "S"}));
         QCOMPARE(list.last().name, "Spoken Word");
-        QVERIFY(!names(m_groups->groups()).contains("Pre-Chorus"));
+        QVERIFY(!m_groups->names().contains("Pre-Chorus"));
         QVERIFY(m_groups->report().isEmpty());
     }
 

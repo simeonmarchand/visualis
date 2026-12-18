@@ -152,6 +152,8 @@ public:
     QString addSlide(const QString &groupId = {}, int afterIndex = -1) override;
     // Adds a new group with one blank slide (defaulting color by label when empty), appends
     // it to the shown arrangement if one is active, selects its slide 0, returns its group id.
+    // If the song already has a group of the label's kind and language, an unnumbered label
+    // gets the next number, so "Verse" becomes "Verse 2".
     QString addGroup(const QString &label, const QString &color = {}) override;
     // Copies the slide's text and slideOverrides right after `key`; returns the copy's key.
     QString duplicateSlide(const QString &key) override;
