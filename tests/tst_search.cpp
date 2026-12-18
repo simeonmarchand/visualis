@@ -201,6 +201,27 @@ private slots:
                  QStringLiteral("Feed me now / Take and eat / Remember"));
     }
 
+    // Box text saved with the slide overrides alone, as Edit mode saves it, reaches search too:
+    // new text is found, and text taken back is no longer found.
+    void boxTextSavedWithTheOverridesIsSearchedAfresh()
+    {
+        Song s = song("Communion Hymn", {{"Bread of heaven", "Feed me now"}});
+        QVERIFY(m_songs->saveSong(s, Library::Transaction::Lock::Wait).ok);
+        m_search->setQuery("bread of heaven");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Communion Hymn"}));   // the cache is built
+        m_search->setQuery("take and eat");
+        QTRY_VERIFY(m_search->songs().isEmpty());
+
+        s.groups[0].fitSlideOverrides();
+        overrides::setRegionText(s.groups[0].slideOverrides[1], "label", "Take and eat");
+        QVERIFY(m_songs->saveSlideOverrides(s, Library::Transaction::Lock::Wait).ok);
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Communion Hymn"}));
+
+        overrides::resetRegionText(s.groups[0].slideOverrides[1], "label");
+        QVERIFY(m_songs->saveSlideOverrides(s, Library::Transaction::Lock::Wait).ok);
+        QTRY_VERIFY(m_search->songs().isEmpty());
+    }
+
     // Abbreviated, reordered and mistyped titles find the song meant, first, among others
     // that also match.
     void fuzzyAndMistypedQueriesFindTheSongMeantFirst_data()

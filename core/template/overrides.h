@@ -40,7 +40,7 @@
 //    fixed-text box, in place of the template's text. "" is a blank box on that slide. This is
 //    content, not style, so it isn't a region property and resetAll keeps it.
 // Layers apply in order, later winning: the item's overrides, then the slide's. liveItem()
-// (live/liveitem.h) is the only reader, and this is the only code that edits them.
+// (live/liveitem.h) applies them, and this is the only code that edits them.
 //
 // Each function edits one override. With several slides selected, the caller loops.
 namespace visualis::overrides {

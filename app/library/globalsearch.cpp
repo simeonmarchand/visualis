@@ -48,11 +48,11 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
     m_buildStep.setSingleShot(true);
     connect(&m_buildStep, &QTimer::timeout, this, &GlobalSearch::buildSome);
     if (m_songs) {
-        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
-            m_songCacheStale = true;
-            if (m_building)
-                startBuild();   // what it has read so far may be out of date
-            refreshSoon();
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, &GlobalSearch::songsStored);
+        // Style edits save often and don't change what's searched; box text does.
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
+            if (searchesDifferently(song))
+                songsStored();
         });
     }
     if (m_media)
@@ -62,6 +62,32 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
 }
 
 GlobalSearch::~GlobalSearch() = default;
+
+void GlobalSearch::songsStored()
+{
+    m_songCacheStale = true;
+    if (m_building)
+        startBuild();   // what it has read so far may be out of date
+    refreshSoon();
+}
+
+bool GlobalSearch::searchesDifferently(const Song &song) const
+{
+    if (m_songCacheStale || m_building)
+        return true;
+    const auto cached = std::find_if(m_songCache.cbegin(), m_songCache.cend(),
+                                     [&](const CachedSong &c) { return c.id == song.id; });
+    if (cached == m_songCache.cend())
+        return true;
+    SongText text{song.id, song.title, {}, {}};
+    for (const Group &g : song.groups) {
+        QList<QJsonObject> slideOverrides = g.slideOverrides;
+        slideOverrides.resize(g.slides.size());
+        text.slides += g.slides;
+        text.slideOverrides += slideOverrides;
+    }
+    return searchedSlides(text) != cached->slides;
+}
 
 GlobalSearch *GlobalSearch::create(QQmlEngine *qml, QJSEngine *)
 {

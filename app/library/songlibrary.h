@@ -139,6 +139,9 @@ signals:
     // The stored songs changed (another library, an import, a save, a delete), not just the
     // search; always followed by songsChanged.
     void storedSongsChanged();
+    // Only these slide overrides were saved (saveSlideOverrides: Edit mode's style, notes and
+    // box text). The song list doesn't change, so it's apart from storedSongsChanged.
+    void slideOverridesSaved(const visualis::Song &song);
     void selectionChanged();
     void templatesChanged();
     void reportChanged();
