@@ -106,7 +106,7 @@ private slots:
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         QVERIFY(pickRow(window, 7));
-        QTRY_VERIFY(atTop(grid, 7));
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QTRY_VERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
         QVERIFY(!item(window, "serviceTile7_1")->property("isSelected").toBool());
         QVERIFY(!m_live->hasSlide());
@@ -121,16 +121,16 @@ private slots:
         QVERIFY(m_services->addHeader(m_services->openId(), "Sermon"));   // at 5, after the selected item
         QQuickItem *grid = item(window, "serviceGrid");
         m_services->select(9);
-        QTRY_VERIFY(atTop(grid, 9));
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
         m_services->select(0);
-        QTRY_VERIFY(atTop(grid, 0));
+        QTRY_VERIFY(firstSlideAtTop(grid, 0));
 
         m_services->select(9);
-        QTRY_VERIFY(atTop(grid, 9));
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
         QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
         m_services->showLibrarySong();
         m_services->select(9);
-        QTRY_VERIFY(atTop(grid, 9));
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
 
         m_services->select(5);
         QTRY_VERIFY(headerAtTop(grid, 5));
@@ -146,7 +146,7 @@ private slots:
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickItem *grid = item(window, "serviceGrid");
         m_services->select(7);
-        QTRY_VERIFY(atTop(grid, 7));
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QTRY_VERIFY(item(window, row + "7_0")->property("isSelected").toBool());
         QVERIFY(!item(window, row + "7_1")->property("isSelected").toBool());
     }
@@ -346,12 +346,34 @@ private slots:
         QVERIFY(m_services->goLive(0, 0));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
         m_services->select(7);
-        QTRY_VERIFY(atTop(grid, 7));
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
 
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+    }
+
+    // The mark stays while the items move with nothing new live, and goes when the live item is
+    // picked (#512).
+    void aPickKeepsItsMarkUntilTheLiveItemIsPicked()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 0));
+        m_services->select(7);
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
+        QVERIFY(m_services->moveItem(0, 3));   // the live item's index changes
+        QTRY_COMPARE(grid->property("liveItem").toInt(), 3);
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
+
+        m_services->select(3);
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile3_0")));
         QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
         QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
         QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
@@ -742,26 +764,19 @@ private:
         return window;
     }
 
-    // Whether item `itemIndex`'s header row is the row at the top of the service grid. It asks the
-    // grid for the row, since a header waiting to be reused keeps its name.
-    static bool headerAtTop(QQuickItem *grid, int itemIndex)
+    // Whether the row showing item `itemIndex`'s slide `slide` (-1: its header) is the row at the
+    // top of the service grid. It asks the grid for the row, since a row waiting to be reused keeps
+    // its name.
+    static bool rowAtTop(QQuickItem *grid, int itemIndex, int slide)
     {
         int row = -1;
         QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, -1));
-        QQuickItem *header = row >= 0 ? placedItem(grid, row) : nullptr;
-        return header && qAbs(header->mapToItem(grid, QPointF(0, 0)).y()) < 1;
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *placed = row >= 0 ? placedItem(grid, row) : nullptr;
+        return placed && qAbs(placed->mapToItem(grid, QPointF(0, 0)).y()) < 1;
     }
-
-    // Whether item `itemIndex`'s first slide row is the row at the top of the service grid.
-    static bool atTop(QQuickItem *grid, int itemIndex)
-    {
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, 0));
-        QQuickItem *first = row >= 0 ? placedItem(grid, row) : nullptr;
-        return first && qAbs(first->mapToItem(grid, QPointF(0, 0)).y()) < 1;
-    }
+    static bool headerAtTop(QQuickItem *grid, int itemIndex) { return rowAtTop(grid, itemIndex, -1); }
+    static bool firstSlideAtTop(QQuickItem *grid, int itemIndex) { return rowAtTop(grid, itemIndex, 0); }
 
     // Whether `item` is on show inside the list's viewport.
     static bool inView(QQuickItem *list, QQuickItem *item)

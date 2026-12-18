@@ -349,9 +349,9 @@ private slots:
         QCOMPARE(grid.rowOf(1, 0), 2);
     }
 
-    // Where a pick in the sidebar scrolls to (#512): the item's first slide, or its header when it
+    // Where a pick scrolls to (#512): the item's first slide, or its header when it
     // has no slides or is collapsed.
-    void pickRowIsAnItemsFirstSlideOrItsHeader()
+    void firstRowOfIsAnItemsFirstSlideOrItsHeader()
     {
         QVERIFY(m_services->createService("Sunday"));
         const QString service = m_services->openId();
@@ -362,15 +362,15 @@ private slots:
         grid.setColumns(2);
         grid.setServices(m_services);
 
-        QCOMPARE(grid.pickRow(0), 1);
-        QCOMPARE(grid.pickRow(1), 5);
-        QCOMPARE(grid.pickRow(2), 6);   // a header: its header row
-        QCOMPARE(grid.pickRow(3), -1);
-        QCOMPARE(grid.pickRow(-1), -1);
+        QCOMPARE(grid.firstRowOf(0), 1);
+        QCOMPARE(grid.firstRowOf(1), 5);
+        QCOMPARE(grid.firstRowOf(2), 6);   // a header: its header row
+        QCOMPARE(grid.firstRowOf(3), -1);
+        QCOMPARE(grid.firstRowOf(-1), -1);
 
         m_services->setCollapsed(itemId(0), true);
-        QCOMPARE(grid.pickRow(0), 0);
-        QCOMPARE(grid.pickRow(1), 2);
+        QCOMPARE(grid.firstRowOf(0), 0);
+        QCOMPARE(grid.firstRowOf(1), 2);
     }
 
     // Moving an item moves its rows, collapsed or not, and the indexes follow.

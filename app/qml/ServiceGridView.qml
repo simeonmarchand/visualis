@@ -45,6 +45,14 @@ ListView {
     // Where Next goes: the NEXT mark.
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
+    // The item last picked, by id; "" for none. Its first slide is marked until something goes
+    // live or another service opens (#512).
+    property string pickedItemId: ""
+    readonly property int pickedItem: indexOfItem(pickedItemId)
+    // What ends the mark, by identity: a reorder moves liveItem with nothing new live.
+    readonly property string liveAndOpen: [ServiceList.openId, LiveState.serviceId, LiveState.itemId,
+                                           LiveState.slideIndex].join(" ")
+    onLiveAndOpenChanged: pickedItemId = ""
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
     // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
@@ -62,12 +70,7 @@ ListView {
 
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {
-        revealAt(itemIndex, slide, ListView.Contain)
-    }
-
-    // Like reveal, at `mode`, a ListView.PositionMode.
-    function revealAt(itemIndex: int, slide: int, mode: int) {
-        showRow(gridModel.rowOf(itemIndex, slide), mode)
+        showRow(gridModel.rowOf(itemIndex, slide), ListView.Contain)
     }
 
     // Scrolls row `row` of the model to `mode`, a ListView.PositionMode.
@@ -82,14 +85,11 @@ ListView {
         positionViewAtIndex(row, mode)
     }
 
-    // The item the operator last picked, by id; "" for none. Its first slide is marked until the
-    // next live change (#512).
-    property string pickedItemId: ""
-    readonly property int pickedItem: indexOfItem(pickedItemId)
-
-    // An item the operator picks goes to the top with its first slide marked, or its header when it
-    // has no slides on show (#512). The live item shows its live slide instead. Nothing goes live.
-    // A pick always counts, even of the item already selected.
+    // A picked item goes to the top with its first slide marked, or its header when it has no
+    // slides on show (#512). That's the operator's pick in the sidebar, and also an item added,
+    // relinked or left blank, and the live item when its service opens (ServiceList::select). The
+    // live item shows its live slide instead. Nothing goes live. A pick always counts, even of the
+    // item already selected.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
@@ -98,19 +98,15 @@ ListView {
                 list.reveal(list.liveItem, list.liveSlide)
             } else if (index >= 0) {
                 list.pickedItemId = ServiceList.items[index].id
-                list.showRow(gridModel.pickRow(index), ListView.Beginning)
+                list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
             }
         }
     }
 
     // Every live change brings the live slide into view, however the operator scrolled or
     // picked before (#184).
-    onLiveItemChanged: followLive()
-    onLiveSlideChanged: followLive()
-    function followLive() {
-        pickedItemId = ""
-        scrollToLive()
-    }
+    onLiveItemChanged: scrollToLive()
+    onLiveSlideChanged: scrollToLive()
     // The operator's view and tile size go through these, not straight to ServiceGridSettings.
     // Picking another view, or a size that changes the columns, remakes the rows in new places.
     // Once they're remade, the live slide is found again or, with nothing live, the item that was
@@ -148,7 +144,7 @@ ListView {
             if (liveItem >= 0)
                 scrollToLive()
             else if (place >= 0)
-                revealAt(place, -1, ListView.Beginning)
+                showRow(gridModel.rowOf(place, -1), ListView.Beginning)
         })
     }
     function scrollToLive() {

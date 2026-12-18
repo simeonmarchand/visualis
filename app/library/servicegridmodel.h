@@ -43,9 +43,9 @@ public:
     // The row showing item `itemIndex`'s slide `slideIndex`: its header's when the item is
     // collapsed or `slideIndex` is -1; -1 when there's no such slide. For following what's live.
     Q_INVOKABLE int rowOf(int itemIndex, int slideIndex) const;
-    // The row a pick of item `itemIndex` scrolls to (#512): its first slide's, or its header's
-    // when it has no slides or is collapsed; -1 when there's no such item.
-    Q_INVOKABLE int pickRow(int itemIndex) const;
+    // Item `itemIndex`'s first slide row, or its header's when it has no slides or is collapsed;
+    // -1 when there's no such item.
+    Q_INVOKABLE int firstRowOf(int itemIndex) const;
     // The item row `row` shows, header or slides; -1 when there's no such row.
     Q_INVOKABLE int itemIndexAt(int row) const;
 
