@@ -1115,6 +1115,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
+    // #414: a push draws the new still coming in from the right beside the old one leaving left.
+    void aPushDrawsTheStillsSideBySide()
+    {
+        QQuickWindow *w = output("audience");
+        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        QVERIFY(m_live->setBackground(addStill(Qt::blue), Transition{TransitionKind::Push, 3000}));
+        const auto midPush = [w] {
+            const QImage image = w->grabWindow();
+            const int y = image.height() / 2;
+            return matches(image.pixelColor(2, y), Qt::red) && matches(image.pixelColor(image.width() - 3, y), Qt::blue);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(midPush(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
+    }
+
     // The background follows the player's opacity, so clearing the player hides the background.
     // tst_backgroundplayer's clearingUsesTheLayersTransition tests the transitions.
     void clearingTheBackgroundHidesIt()

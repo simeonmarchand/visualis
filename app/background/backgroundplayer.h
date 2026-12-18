@@ -29,12 +29,16 @@ struct BackgroundSlot {
     Q_PROPERTY(QString kind MEMBER kind)      // "none", "video", or "image"
     Q_PROPERTY(QUrl image MEMBER image)       // a still's picture, from the "background" image provider
     Q_PROPERTY(double opacity MEMBER opacity)
+    // Where it's drawn across the output, in output widths: 0 in place, 1 just off the right
+    // edge. Only a push moves it (#414).
+    Q_PROPERTY(double offset MEMBER offset)
     Q_PROPERTY(bool front MEMBER front)       // drawn on top: the one showing, or fading in
 
 public:
     QString kind = QStringLiteral("none");
     QUrl image;
     double opacity = 0;
+    double offset = 0;
     bool front = false;
 };
 
@@ -43,12 +47,13 @@ public:
 // of two slots. Outputs only draw the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
-// goes black in between, and swaps in once it has a picture: at once for a cut, or fading in
-// over the old one for a fade. Afterwards the old slot is stopped, so a still never keeps a
+// goes black in between, and swaps in once it has a picture: at once for a cut, fading in over
+// the old one for a fade, after the old one fades out for a dip, or sliding in from the right
+// as the old one leaves for a push (#414). Afterwards the old slot is stopped, so a still never keeps a
 // video decoder running, and two decoders run only while a video-to-video fade overlaps them
 // (ADR 0001). A background that can't be shown leaves the old one up and is handed back to
 // LiveState::backgroundFailed(), so the layer says what's showing and why.
-// Clearing fades the whole layer out (or cuts) with the layer's transition, and keeps it playing
+// Clearing fades the whole layer out (or cuts; a dip or push fades) with the layer's transition, and keeps it playing
 // so showing it again is instant.
 class BackgroundPlayer : public QObject
 {
@@ -193,7 +198,9 @@ private:
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
     std::optional<Pending> m_pending;   // loading in the back slot
     QTimer m_loadTimer;
-    QVariantAnimation m_fade;           // the front slot fading in
+    QVariantAnimation m_fade;           // the front slot coming in: a fade, dip or push
+    double m_fadeProgress = 0;          // m_fade's value, 0 to 1
+    double m_dipOutFrom = 1;            // the old slot's opacity when a dip began
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
     // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is

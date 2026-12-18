@@ -18,6 +18,7 @@ struct BackgroundPlayer::Slot {
     QUuid asset;   // null when empty
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     double opacity = 0;
+    double offset = 0;              // BackgroundSlot::offset
     Transition transition;          // the one it arrived with, for LiveState if the next fails
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
     bool playsOnce = false;
@@ -104,10 +105,23 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     m_fade.setEndValue(1.0);
     connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         const double t = value.toDouble();
+        m_fadeProgress = t;
         Slot &in = *m_slots[m_front];
-        in.opacity = t;
-        if (in.asset.isNull())   // fading to nothing: the old one fades out over black instead
-            back().opacity = 1 - t;
+        Slot &out = back();
+        switch (in.transition.kind) {
+        case TransitionKind::Dip:   // out over the first half, in over the second
+            out.opacity = m_dipOutFrom * std::max(0.0, 1 - 2 * t);
+            in.opacity = std::max(0.0, 2 * t - 1);
+            break;
+        case TransitionKind::Push:
+            in.offset = 1 - t;
+            out.offset = -t;
+            break;
+        default:
+            in.opacity = t;
+            if (in.asset.isNull())   // fading to nothing: the old one fades out over black instead
+                out.opacity = 1 - t;
+        }
         applyAudio();
         emit slotsChanged();
     });
@@ -213,7 +227,8 @@ void BackgroundPlayer::layerChanged()
         m_clearFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
         const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
-        if ((layer.forceFade || layer.transition.kind == TransitionKind::Fade) && ms > 0) {
+        // A dip or a push clears and shows the whole layer with a fade.
+        if ((layer.forceFade || layer.transition.kind != TransitionKind::Cut) && ms > 0) {
             m_clearFade.setStartValue(m_opacity);
             m_clearFade.setEndValue(target);
             m_clearFade.setDuration(ms);
@@ -341,8 +356,12 @@ void BackgroundPlayer::swapIn()
     in.transition = transition;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
-    if (transition.kind == TransitionKind::Fade && transition.ms > 0) {
-        in.opacity = 0;
+    if (transition.kind != TransitionKind::Cut && transition.ms > 0) {
+        // A push slides in opaque. A dip fades out the old one as it is now: cleared, it stays hidden.
+        in.opacity = transition.kind == TransitionKind::Push ? 1 : 0;
+        in.offset = transition.kind == TransitionKind::Push ? 1 : 0;
+        m_dipOutFrom = m_slots[old]->opacity;
+        m_fadeProgress = 0;
         m_fade.setDuration(transition.ms);
         m_fade.start();
     } else {
@@ -369,6 +388,7 @@ void BackgroundPlayer::finishFade()
 void BackgroundPlayer::endFade()
 {
     m_slots[m_front]->opacity = 1;
+    m_slots[m_front]->offset = 0;
     retire(1 - m_front);
     applyAudio();
     emit slotsChanged();
@@ -390,6 +410,7 @@ void BackgroundPlayer::retire(int n)
     s.still->stop();
     s.asset = QUuid();
     s.opacity = 0;
+    s.offset = 0;
 }
 
 QString BackgroundPlayer::status() const
@@ -504,7 +525,8 @@ void BackgroundPlayer::applyAudio()
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
-    const double in = m_slots[m_front]->opacity;
+    // How far a change between backgrounds has got, whatever its kind: a push keeps both opaque.
+    const double in = fading() ? m_fadeProgress : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
         const double share = n == m_front ? in : fading() ? 1 - in : 0;
@@ -536,6 +558,7 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
     const Slot &s = *m_slots[n];
     BackgroundSlot out;
     out.opacity = s.opacity;
+    out.offset = s.offset;
     out.front = n == m_front;
     if (s.asset.isNull())
         return out;

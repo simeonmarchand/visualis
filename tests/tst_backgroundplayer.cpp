@@ -14,6 +14,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
+#include <QElapsedTimer>
 #include <QtTest>
 
 #include "quickitems.h"
@@ -227,6 +228,63 @@ private slots:
         QCOMPARE(back().opacity, 1.0);   // the old one stays opaque beneath until the end
         QTRY_COMPARE(runningVideos(), 1);
         QCOMPARE(front().opacity, 1.0);
+    }
+
+    // #414: a dip fades the old background out before the new one fades in, so the two never
+    // overlap, and the screen goes black between them.
+    void aDipFadesTheOldOutThenTheNewIn()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing(), b);
+        QVERIFY(m_player->fading());
+        QTRY_VERIFY(back().opacity > 0 && back().opacity < 1 && front().opacity == 0);
+        QTRY_VERIFY(front().opacity > 0 && front().opacity < 1 && back().opacity == 0);
+        QTRY_VERIFY(!m_player->fading());
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(back().kind, QStringLiteral("none"));
+        QCOMPARE(running(), QStringList{"/media/b"});
+    }
+
+    // #414: a dip from a cleared background never brings the cleared one back while it fades out.
+    void aDipFromAClearedBackgroundKeepsItHidden()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->fading());
+        // Watched through the first half, where the old one would show if it came back.
+        QElapsedTimer waited;
+        waited.start();
+        while (front().opacity == 0 && waited.elapsed() < 10'000) {
+            QCOMPARE(back().opacity, 0.0);
+            QTest::qWait(20);
+        }
+        QVERIFY(front().opacity > 0);
+    }
+
+    // #414: a push moves the new background in from the right while the old one leaves to the
+    // left, side by side, both opaque.
+    void aPushMovesTheNewInAsTheOldLeaves()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QCOMPARE(front().offset, 0.0);
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Push, 2000}));
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing(), b);
+        QTRY_VERIFY(front().offset > 0 && front().offset < 1);
+        const BackgroundSlot in = front(), out = back();
+        QVERIFY(qAbs(out.offset - (in.offset - 1)) < 1e-9);   // the old one's right edge meets the new one's left
+        QCOMPARE(in.opacity, 1.0);
+        QCOMPARE(out.opacity, 1.0);
+        QTRY_VERIFY(!m_player->fading());
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().kind, QStringLiteral("none"));
     }
 
     void aFadeInterruptedByTheNextBackgroundEndsOnTheNewest()
@@ -654,14 +712,23 @@ private slots:
     }
 
     // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
-    // sound fades out as the new one's fades in. With a cut, the sound switches at once.
+    // sound fades out as the new one's fades in, and with a dip or a push too (#414). With a cut,
+    // the sound switches at once.
+    void theSoundChangesWithTheBackgroundsTransition_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("fade") << TransitionKind::Fade;
+        QTest::newRow("dip") << TransitionKind::Dip;
+        QTest::newRow("push") << TransitionKind::Push;
+    }
     void theSoundChangesWithTheBackgroundsTransition()
     {
+        QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
         m_playOnce << a << b << c;
         show(a, kCut);
         FakeSource *oldOne = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        QVERIFY(m_live->setBackground(b, Transition{kind, 400}));
         FakeSource *newOne = sourceFor("/media/b");
         QCOMPARE(newOne->volume, 0.0);   // loading
         QCOMPARE(oldOne->volume, 1.0);
@@ -797,6 +864,26 @@ private slots:
 
         m_live->clearBackground();   // the layer's own clear still cuts
         QCOMPARE(m_player->opacity(), 0.0);
+    }
+
+    // #414: Clear and Show fade the whole layer with a dip or a push, as with a fade.
+    void aDipOrPushClearFadesTheLayer_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("dip") << TransitionKind::Dip;
+        QTest::newRow("push") << TransitionKind::Push;
+    }
+    void aDipOrPushClearFadesTheLayer()
+    {
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(true, "/media/a");
+        show(a, Transition{kind, 1000});
+        m_live->clearBackground();
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+        m_live->showBackground();
+        QTRY_VERIFY(m_player->opacity() > 0 && m_player->opacity() < 1);
+        QTRY_COMPARE(m_player->opacity(), 1.0);
     }
 
     void fadeBackgroundNeverCutsAZeroLengthTransition()
