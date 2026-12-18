@@ -2522,6 +2522,24 @@ private slots:
         QTest::qWait(300);   // a queued open of the waiting song would have run
         QCOMPARE(m_editor->songId(), dropped);
         QVERIFY(m_editor->canUndo());
+
+        // The same for a drop on the song already open. While the busy library holds its edit, the
+        // drop is refused, as for another song.
+        const QString droppedKey = visualis::slideKey(m_songs->loadSong(QUuid::fromString(dropped))->groups[0].id, 0);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(waiting);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set: the library is busy"));
+            QVERIFY(!m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QVERIFY(program.releaseLock());
+        }
+        QVERIFY(m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(m_editor->flush());
+        QTest::qWait(300);
+        QCOMPARE(m_editor->songId(), dropped);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{droppedKey});
     }
 
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
