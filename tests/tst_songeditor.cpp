@@ -1,5 +1,6 @@
 #include "library/songeditor.h"
 #include "library/cclilicense.h"
+#include "library/grouplibrary.h"
 #include "library/medialibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -1489,6 +1490,50 @@ private slots:
         QVERIFY(!m_editor->canUndo());
     }
 
+    // Edit mode's Add Group menu adds groups through the editor, so each add is one undo step (#508).
+    void anAddedGroupIsUndone()
+    {
+        const QUuid id = QUuid::fromString(m_editor->songId());
+        const Song original = *m_songs->loadSong(id);
+        QVERIFY(!m_editor->addGroup("Bridge").isEmpty());
+        QVERIFY(strings(m_editor->groups(), "label").contains("Bridge"));
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_songs->loadSong(id)->groups, original.groups);
+        QCOMPARE(m_songs->loadSong(id)->arrangements, original.arrangements);
+        QVERIFY(!m_editor->canUndo());
+    }
+
+    // The Add Group menu offers bare names like "Verse". A second group of a kind gets the next
+    // number, so Planning Center sequences can still tell the groups apart (#508). Sequence
+    // matching counts an unnumbered group as 1.
+    void anAddedGroupIsNumberedAfterItsKind()
+    {
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->setColor(int(groups->names().indexOf("Verse")), "#0A0B0C"));
+        const auto label = [&](const QString &id) {
+            for (const QVariant &g : m_editor->groups()) {
+                if (g.toMap().value("id").toString() == id)
+                    return g.toMap();
+            }
+            return QVariantMap();
+        };
+
+        const QVariantMap verse = label(m_editor->addGroup("Verse"));   // the song has Verse 1
+        QCOMPARE(verse.value("label").toString(), "Verse 2");
+        QCOMPARE(verse.value("color").toString(), "#0A0B0C");
+        QCOMPARE(label(m_editor->addGroup("verse")).value("label").toString(), "verse 3");
+        QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge");
+        QCOMPARE(label(m_editor->addGroup("Bridge")).value("label").toString(), "Bridge 2");
+        QCOMPARE(label(m_editor->addGroup("Spanish - Bridge")).value("label").toString(), "Spanish - Bridge");
+        QCOMPARE(label(m_editor->addGroup("Spanish - Bridge")).value("label").toString(), "Spanish - Bridge 2");
+        // A language after the name stays last, where parseLabel looks for it.
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge Tamil");
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge 2 Tamil");
+        QCOMPARE(label(m_editor->addGroup("Bridge Tamil")).value("label").toString(), "Bridge 3 Tamil");
+        QCOMPARE(label(m_editor->addGroup("Chorus 5")).value("label").toString(), "Chorus 5");   // a number is kept
+    }
+
     // Reflow applies typing at each pause, and one undo reverts all the pauses of one burst.
     void lyricsTypedInOneGoAreOneStep()
     {
@@ -2336,11 +2381,14 @@ private slots:
         QVERIFY(clickCentre(main, popupItem(menu, "addSlideMenuItem")));
         QTRY_VERIFY(windowEditor->previewSlides().size() > slides);
 
+        // The Add Group menu lists the groups from Settings and updates when the user edits them (#508).
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->setName(int(groups->names().indexOf("Bridge")), "Spontaneous"));
         QVERIFY(openMenu());
         QVERIFY(clickCentre(main, submenuItem(menu, groupMenu)));
         QTRY_VERIFY(groupMenu->property("opened").toBool());
-        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Bridge")));
-        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Bridge"));
+        QVERIFY(clickCentre(main, popupItem(groupMenu, "addGroup_Spontaneous")));
+        QTRY_VERIFY(strings(windowEditor->groups(), "label").contains("Spontaneous"));
     }
 
     void aSlidesContextMenuReachesTheEditor()

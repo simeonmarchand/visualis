@@ -507,7 +507,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 13);
+        QCOMPARE(commandNames().size(), 14);
     }
 
     void songIdNamesTheLiveSong()
@@ -1299,6 +1299,59 @@ private slots:
         QVERIFY(runCommand(live, "play_pause_background"));
         QVERIFY(runCommand(live, "play_pause_background"));
         QVERIFY(!live.background().paused);
+    }
+
+    // #506: mute_background mutes or unmutes the layer's video until another background replaces
+    // it. Until the operator chooses, a video that loops is muted and one that plays once is heard,
+    // as the background player reports when the video shows.
+    void muteBackgroundLastsUntilReplaced()
+    {
+        const QUuid loops = QUuid::createUuid(), once = QUuid::createUuid();
+        LiveState live;
+        FakeMedia media{{loops, once}};
+        live.setMediaCheck(media.fn());
+        QVERIFY(!runCommand(live, "mute_background"));   // no background
+        live.setBackground(loops, Transition{});
+        live.backgroundShowing(loops, true);
+        QCOMPARE(live.background().muted, std::nullopt);
+        QSignalSpy changed(&live, &LiveState::changed);
+        const int checks = *media.calls;
+
+        QVERIFY(runCommand(live, "mute_background"));
+        QCOMPARE(live.background().muted, std::optional(false));   // it loops, so it was muted
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(*media.calls, checks);   // the file isn't checked: it may sit on a sleeping drive
+        live.clearBackground();
+        live.showBackground();
+        QVERIFY(live.setBackground(loops, Transition{}));
+        QCOMPARE(live.background().muted, std::optional(false));   // clearing, showing and picking it again keep it
+
+        QVERIFY(live.setBackground(once, Transition{}));
+        live.backgroundShowing(once, false);
+        QCOMPARE(live.background().muted, std::nullopt);
+        QVERIFY(runCommand(live, "mute_background"));
+        QCOMPARE(live.background().muted, std::optional(true));   // it plays once, so it was heard
+        QVERIFY(runCommand(live, "mute_background"));
+        QCOMPARE(live.background().muted, std::optional(false));
+    }
+
+    // #506: while the layer's next background loads, the speaker button still shows the video on
+    // screen. mute_background does nothing until the background shows, so a press is never applied to
+    // the next video by mistake.
+    void muteBackgroundDoesNothingUntilTheBackgroundShows()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b}}.fn());
+        live.setBackground(a, Transition{});
+        QVERIFY(!runCommand(live, "mute_background"));   // not on screen yet
+        live.backgroundShowing(a, false);
+        live.setBackground(b, Transition{});
+        QVERIFY(!runCommand(live, "mute_background"));
+        QCOMPARE(live.background().muted, std::nullopt);
+        live.backgroundShowing(b, true);
+        QVERIFY(runCommand(live, "mute_background"));
+        QCOMPARE(live.background().muted, std::optional(false));
     }
 
     // #495: when a video set to play once reaches its end, the layer pauses on its last frame. The

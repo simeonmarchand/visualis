@@ -45,6 +45,8 @@ public:
     virtual void seek(qint64) {}
     // When set, the video plays once and holds its last frame instead of looping (#495).
     virtual void setPlayOnce(bool) {}
+    // How loud a video's audio track plays (#506), linear from 0 to 1, where 0 is silent.
+    virtual void setVolume(double) {}
 
 signals:
     void ready();
@@ -82,6 +84,7 @@ public:
     qint64 duration() const override { return m_engine.duration(); }
     void seek(qint64 ms) override { m_engine.seek(ms); }
     void setPlayOnce(bool playOnce) override { m_engine.setPlayOnce(playOnce); }
+    void setVolume(double volume) override { m_engine.setVolume(float(volume)); }
 
 private:
     VideoEngine m_engine;

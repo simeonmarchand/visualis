@@ -182,6 +182,12 @@ public:
     // Pauses the background's video, or plays it again (#361 play_pause_background). A still
     // ignores it. A new background starts playing. Returns false when there is no background.
     bool toggleBackgroundPaused();
+    // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
+    // a video that loops is muted and one that plays once is heard. A new background starts from its
+    // own end action. Returns false, and does nothing, when there is no background or while it isn't
+    // on screen yet (see backgroundShowing), so a press during a load never changes the next video's
+    // sound.
+    bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
     // keep changing underneath. A second press or any slide taken live uncovers it.
@@ -220,6 +226,9 @@ public:
     // (#495). Pauses the layer, so Play starts the video again. Does nothing when the layer has
     // moved to another background.
     void backgroundEnded(const QUuid &asset);
+    // Called by the background player when `asset` is on screen (#506), and whether its video loops,
+    // which sets whether it's muted until the operator chooses. A null asset: nothing is on screen.
+    void backgroundShowing(const QUuid &asset, bool loops);
     // Puts back a journal's background on its own, checked as setBackground() does: for when
     // the journal's item was refused but its background can still show.
     void restoreBackground(const BackgroundLayer &layer);
@@ -374,6 +383,8 @@ private:
     QUuid m_liveService;   // the service m_live came from; null for a library song
     QList<LiveItem> m_items;
     Cover m_cover = Cover::None;
+    QUuid m_showing;              // the background on screen, as the player reports it (#506)
+    bool m_showingLoops = false;  // whether its video loops
     QUuid m_logo;
     QUrl m_logoSource;
     QString m_logoAlert;

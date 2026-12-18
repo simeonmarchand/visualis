@@ -1,0 +1,130 @@
+# Operator quick start
+
+This guide is for the volunteer running Visualis during a service. It covers the controls you need on a Sunday morning. Keys are for a Mac keyboard. ⌘ is Command, ⌥ is Option, and ⇧ is Shift.
+
+The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. Outside a text field, Esc is Clear All. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
+
+The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window's title bar before you press a key or the clicker.
+
+Edit mode never shows the right rail with the preview and the clear buttons. Press ⌘1 to get back to Show mode. If the rail is hidden in Show mode, click the toolbar button whose tooltip says **Show Preview & Outputs**.
+
+**Headers and items.** A service is a list of items, such as songs, readings, media and presentations. Headers are dividers that group the items, for example "Worship" or "Sermon". A header never shows on the audience or stage output, and Next skips over it. In the sidebar, click the arrow next to a header to hide or show the items under it. In the center, click the arrow on an item's title row to hide or show its slides.
+
+## Before the service
+
+1. **Check the outputs.** In the toolbar, the **Audience** and **Stage** buttons are green when each output is on its display. If either button is amber and reads "Off", click it to turn the output back on. If either is grey, Visualis can't find its display. Check the cable. To pick which display each output uses, open Settings (⌘,) and choose Displays.
+2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, press ⌘1, or click the first mode button in the toolbar (its tooltip says Show).
+3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. If **Relink media…** is greyed out, the missing file is the song's own background: the tooltip says so, and you fix it in the song editor. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.
+4. **Pick a background** if the first item doesn't have its own. In the right rail, under **Background**, click **Choose…**. The background you pick goes on the audience output at once.
+
+## Running the service
+
+1. **Go live.** Click any slide tile, and it goes to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. The **Live Output** preview in the right rail shows what the audience sees.
+2. **Step through slides.** Use these keys:
+   - Next slide: Right Arrow, Down Arrow, Space or Page Down
+   - Previous slide: Left Arrow, Up Arrow or Page Up
+
+   After the last slide of an item, Next moves to the first slide of the next item. Most clickers send Page Down and Page Up, so they work without any setup.
+3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
+4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Each result has buttons on its right:
+   - **Show** (the play button) takes a song or a Bible verse live at once. It isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
+   - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
+
+   Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
+
+## Clearing the screen
+
+Each button is in the right rail under the preview. The keys work in Show mode.
+
+| Action | Button | Key | What it does |
+| --- | --- | --- | --- |
+| Clear everything | **Clear All** | Esc | Clears the text and the background, and turns off black or the logo. |
+| Clear the text | **Clear Text** | C | Removes the text. The background stays. |
+| Clear the background | **Clear Bg** | B | Removes the background. The text stays. The button then reads **Show Bg**. Click it to bring the background back. |
+| Go to black | **Black** | . (period) | Covers the audience output with black. Press again to turn it off. |
+| Go to the logo | **Logo** | F12 or L | Covers the audience output with the church logo. Press again to turn it off. |
+
+Taking any slide live also turns off black or the logo. Black and the logo never cover the slides on the stage output. If the stage template has a box that mirrors the audience output, that box shows black or the logo, as the audience sees it.
+
+The **Logo** button reads **No Logo** until someone sets a logo in Settings, under General. If it reads **Logo Missing**, the logo's file is gone, and the audience output shows black instead of the logo.
+
+On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't work. On many clickers the blank button sends a period, so it goes to black. If yours removes the background instead, it sends B: use the **Black** button or the period key.
+
+The toolbar also has a red **Clear All** icon near its right end.
+
+## Backgrounds and video
+
+The **Background** card in the right rail controls the live background:
+
+- **Choose…** picks a still image or a video from the media library.
+- **None** removes the background and forgets it.
+- **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
+- **Show** appears after you clear the background. It brings the background back at once.
+
+For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. The loop button, lit while the video loops, switches between looping and playing once. A looping video starts muted, and one that plays once starts with sound. The speaker button mutes it or brings the sound back, and the slider below sets the volume. These controls don't take keyboard focus, so the arrow keys still step through slides after you click them.
+
+When a media item in the service goes live, it changes only the background. The text on screen stays.
+
+## Stage output
+
+The stage output shows the musicians and the speaker what comes next. For example, it can show the current and next slide, the speaker notes and a clock. The stage template sets what it shows.
+
+- To change the stage template, open Settings, choose Displays, and pick one under **Stage template**.
+- To see a stage template in the operator window, pick it in the menu above the **Live Output** preview. This changes only the preview, not the stage output.
+- Black and the logo never cover the slides on the stage output. A box in the stage template that mirrors the audience output shows black or the logo, as the audience sees it.
+
+## When something goes wrong
+
+### An output is black
+
+Check these in order:
+
+1. **Black or the logo is on.** The **Black** or **Logo** button is red. Press the same key again, or take the next slide live. If the Logo button reads **Logo Missing**, the logo's file is gone, so the audience output shows black. Fix it in Settings, under General, after the service.
+2. **The output is turned off.** The **Audience** or **Stage** button in the toolbar is amber and reads "Off". Click it, or press ⌘⇧1 for the audience output or ⌘⇧2 for the stage output.
+3. **Everything is cleared.** The preview says **Output Clear** (when the menu above the preview is set to the audience). Take a slide live, or click **Show Bg** to bring the background back.
+4. **The background file is missing or won't play.** A banner above the panes says so. Choose another background with **Choose…**.
+5. **Visualis looks fine.** If the preview shows the slide and the **Audience** button is green, Visualis is sending it. Check that the projector or TV is on and on the right input, and that its cable is in.
+
+### A display is unplugged
+
+The other outputs keep running. A banner tells you which output stopped, for example "Stage isn't showing: its display isn't connected." When you plug the display back in, a banner says "Displays are reconnecting…", and the output returns to that display on its own. If it doesn't, click **Displays…** in the banner and check which display the output uses. Then close Settings, so the keys and the clicker work again.
+
+If a banner says "Identical displays", two displays report the same name, so Visualis may mix them up. Click **Displays…** and check that each output is on the right display. If they are, click **They're right**.
+
+### Visualis froze, quit or crashed
+
+1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. A banner starts with "Visualis didn't quit normally last time" and names the slide it reopened on.
+3. Check the preview, then click **OK** on the banner and carry on.
+
+If the banner says the live slide "wasn't restored", the slide stays off and only the background comes back. If black or the logo was on, the output comes back as black. Click the slide you need to take it live again.
+
+If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
+
+## All keys
+
+These are the default keys. Settings, under Mappings, can change the Show mode keys, so check there if a key does something else.
+
+### In Show mode, when you aren't typing
+
+| Key | Action |
+| --- | --- |
+| Right Arrow, Down Arrow, Space, Page Down | Next slide |
+| Left Arrow, Up Arrow, Page Up | Previous slide |
+| Return | Take the item selected in the sidebar live |
+| Shift + letter | Next group with that hot key |
+| Esc | Clear All |
+| C | Clear Text |
+| B | Clear Bg |
+| . (period) | Black |
+| F12 or L | Logo |
+
+### In every mode
+
+| Key | Action |
+| --- | --- |
+| ⌘⇧1 / ⌘⇧2 | Turn the audience / stage output off or on |
+| ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
+| ⌘F | Search |
+| ⌘, | Settings |
+| ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. Doesn't work while you type. |
