@@ -12,7 +12,19 @@ VMenu {
     property string ownObjectName
     property string entryObjectNamePrefix   // followed by the template's id
     property var templates: []
+    // Where the chosen template is found when `templates` doesn't list it. It's then listed last,
+    // checked, so the operator sees what the item uses.
+    property var allTemplates: []
     property bool canChoose: true
+
+    // Kept apart from `templates`, so choosing one doesn't rebuild the list under the click: the
+    // rebuilt entries would leave the menu open.
+    readonly property var unlistedChosen: {
+        if (choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
+            return []
+        const found = choiceMenu.allTemplates.find(t => t.id === choiceMenu.chosen)
+        return found ? [found] : []
+    }
 
     signal chose(string templateId)   // "" for none
 
@@ -27,9 +39,9 @@ VMenu {
         onTriggered: choiceMenu.chose("")
     }
     VMenuSeparator {}
-    Instantiator {
-        model: choiceMenu.templates
-        delegate: VMenuItem {
+    Component {
+        id: entry
+        VMenuItem {
             required property var modelData
             objectName: choiceMenu.entryObjectNamePrefix + modelData.id
             text: modelData.name
@@ -38,7 +50,18 @@ VMenu {
             enabled: choiceMenu.canChoose
             onTriggered: choiceMenu.chose(modelData.id)
         }
+    }
+    Instantiator {
+        id: listed
+        model: choiceMenu.templates
+        delegate: entry
         onObjectAdded: (index, object) => choiceMenu.insertItem(index + 2, object)
+        onObjectRemoved: (index, object) => choiceMenu.removeItem(object)
+    }
+    Instantiator {
+        model: choiceMenu.unlistedChosen
+        delegate: entry
+        onObjectAdded: (index, object) => choiceMenu.insertItem(listed.count + 2 + index, object)
         onObjectRemoved: (index, object) => choiceMenu.removeItem(object)
     }
 }

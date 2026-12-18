@@ -1852,6 +1852,16 @@ private slots:
                           entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
         QCOMPARE(item(1)["referenceTemplateId"].toString(), lookId.toString(QUuid::WithoutBraces));
+
+        // A chosen template that can't draw the reference (its box was removed) still shows, checked.
+        const QString versesOnlyId = versesOnly.id.toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setReadingReferenceTemplate(m_services->openId(), itemId(1), versesOnlyId));
+        openItemMenu(1);
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        QObject *stale = nullptr;
+        QTRY_VERIFY((stale = window->findChild<QObject *>("itemReference_" + versesOnlyId)));
+        QVERIFY(stale->property("chosen").toBool());
     }
 
     // Clicking the template the item already uses keeps its check (#281). A checkable item would

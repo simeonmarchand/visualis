@@ -726,12 +726,10 @@ ColumnLayout {
             // so the operator sees it. A text item made before title templates existed can use one (#363).
             templates: {
                 const kind = templateMenu.kind
-                const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
                 // The entry "The built-in Title" above is already that template.
-                const list = all.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
-                const chosen = all.find(t => t.id === templateMenu.chosen)
-                return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
+                return allTemplates.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
             }
+            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
         }
         // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
@@ -744,7 +742,10 @@ ColumnLayout {
             ownObjectName: "itemReferenceOwn"
             entryObjectNamePrefix: "itemReference_"
             canChoose: itemMenu.itemId !== ""
+            // Scripture templates with a reference region. The one already chosen is listed and
+            // checked even if it can't draw the reference now, so the operator sees what's chosen.
             templates: TemplateLibrary.entries.filter(t => t.kind === "scripture" && t.hasReference)
+            allTemplates: TemplateLibrary.entries
             onChose: templateId => ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
                                                                            templateId)
         }
