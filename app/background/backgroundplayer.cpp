@@ -351,6 +351,7 @@ void BackgroundPlayer::swapIn()
     }
     applyPaused();
     applyAudio();
+    reportShowing();
     emit slotsChanged();
     emit statusChanged();
     emit transportChanged();
@@ -468,6 +469,13 @@ void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
             s->setPlaysOnce(atEnd != MediaAsset::AtEnd::Loop);
     }
     applyAudio();
+    reportShowing();
+}
+
+void BackgroundPlayer::reportShowing()
+{
+    if (m_live)
+        m_live->backgroundShowing(showing(), !m_slots[m_front]->playsOnce);
 }
 
 bool BackgroundPlayer::muted() const

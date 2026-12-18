@@ -180,6 +180,8 @@ private:
     void applyPaused();
     // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
+    // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
+    void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }
 
     QPointer<visualis::LiveState> m_live;

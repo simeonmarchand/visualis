@@ -589,6 +589,29 @@ private slots:
         QCOMPARE(sourceFor("/media/a")->volume, 1.0);
     }
 
+    // #506: a mute pressed while the next background loads does nothing. The button still shows the
+    // video on screen, so changing the next one's sound would do the opposite of what was meant.
+    void aMutePressedWhileTheNextLoadsDoesNothing()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(!m_live->toggleBackgroundMuted());
+        QCOMPARE(heard->volume, 1.0);
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->muted());   // b loops
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+
+        QVERIFY(m_live->toggleBackgroundMuted());   // on screen now
+        QCOMPARE(sourceFor("/media/b")->volume, 1.0);
+        m_playOnce << b;
+        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QCOMPARE(m_live->background().muted, std::optional(true));
+    }
+
     // #506: until the operator mutes or unmutes it, a video's sound follows its end action, which can
     // change while it plays (#495).
     void theSoundFollowsTheEndActionUntilTheOperatorChooses()
