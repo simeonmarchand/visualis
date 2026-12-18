@@ -234,6 +234,10 @@ Expansion turns the spike's markup into Qt `StyledText`.
 - **Service list.** Add `ServiceList::addScripture(serviceId, reference, at)`. The add menu in `ServicePane.qml` gets "Scripture…".
 - **Global search.** Search gets a **Bible group**. When the query parses as a reference, it offers "Add Romans 8:28–39 (KJV)" in the church's default translation. This fills the place reserved in `GlobalSearch`.
 
+### Looking up a passage (#416)
+
+Added 2026-12-15. D14 still rules out a separate Bible mode. In search, the Bible and Verses rows have a Show action, as song rows do. Show puts the passage live in the church's default translation and does not add it to the service. Show mode lists the passage's slides with an "Add to service" button. When the search field is empty, search lists the last 20 passages the user looked up. The app keeps this list across launches. If a reference has no text to show, the app refuses it and reports the error, and whatever is live stays live.
+
 ### Editing
 
 This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
