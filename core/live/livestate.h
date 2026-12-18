@@ -87,6 +87,7 @@ class LiveState : public QObject
     // The operator's transitions (#414), keyed "content" and "background" as in a template's
     // transitions, each {kind, ms}. A layer that follows its slides has no key.
     Q_PROPERTY(QVariantMap operatorTransitions READ operatorTransitionsMap NOTIFY operatorTransitionsChanged)
+    Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
 
 public:
     enum class Cover { None, Black, Logo };
@@ -220,6 +221,7 @@ public:
     // doesn't know.
     Q_INVOKABLE bool setOperatorTransition(const QString &layer, const QString &kind, int ms);
     QVariantMap operatorTransitionsMap() const;
+    static int maxTransitionMs();
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,

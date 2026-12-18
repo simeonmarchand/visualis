@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -91,18 +92,73 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
     }
 
-    // The view buttons and the grid's tile size control go under the service, as in ProPresenter
-    // (#410).
+    // The operator's transition for one layer (#414): a button naming it, which opens the kind and
+    // length above it. Highlighted while set, since it overrides every slide's.
+    component OperatorTransitionButton: VButton {
+        id: button
+        required property string liveLayer   // as LiveState.setOperatorTransition names it
+        required property string label
+        required property int defaultMs
+        readonly property var chosen: LiveState.operatorTransitions[liveLayer]
+        property int lastMs: defaultMs   // the length offered while it follows the templates
+        objectName: liveLayer + "OperatorTransition"
+        compact: true
+        focusPolicy: Qt.NoFocus   // the arrow keys keep stepping through slides after a click
+        variant: chosen ? "primary" : "secondary"
+        text: label + ": " + (chosen ? chosen.kind.charAt(0).toUpperCase() + chosen.kind.slice(1)
+                                       + (chosen.kind === "cut" ? "" : " " + chosen.ms + " ms")
+                                     : "Template")
+        onClicked: popup.opened ? popup.close() : popup.open()
+
+        VTooltip {
+            visible: button.hovered && !popup.opened
+            text: "The " + button.label.toLowerCase() + " transition for what goes live next, over every slide's own"
+        }
+
+        Popup {
+            id: popup
+            objectName: button.liveLayer + "OperatorTransitionPopup"
+            y: -height - 4
+            padding: Theme.sm + 2
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+            background: Rectangle {
+                radius: Theme.radiusMd
+                color: Theme.bgElevated
+                border.width: 1
+                border.color: Theme.borderDefault
+            }
+            contentItem: TransitionControls {
+                objectName: button.liveLayer + "TransitionControls"
+                label: button.label
+                labelWidth: implicitWidth
+                followText: "Template"
+                maxMs: LiveState.maxTransitionMs
+                transition: button.chosen ?? {kind: "", ms: button.lastMs}
+                onEdited: change => {
+                    const now = transition
+                    const ms = change.ms ?? now.ms
+                    button.lastMs = ms
+                    LiveState.setOperatorTransition(button.liveLayer, change.kind ?? now.kind, ms)
+                }
+            }
+        }
+    }
+
+    // The operator's transitions, the view buttons and the grid's tile size control go under the
+    // service, as in ProPresenter (#410). The transitions show under a library song or a passage
+    // too; on a narrow pane they take a line of their own.
     Rectangle {
         id: serviceBar
         objectName: "serviceBar"
         // Opaque: header icons have been seen drawing past the grid's clip in offscreen grabs.
         color: Theme.bgPanel
-        visible: view.showsService
+        readonly property int lineHeight: 36
+        readonly property bool stacked: viewControls.visible
+            && transitionButtons.implicitWidth + viewControls.implicitWidth + 3 * Theme.md > width
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: visible ? 36 : 0
+        height: stacked ? 2 * lineHeight : lineHeight
 
         Rectangle {
             anchors.left: parent.left
@@ -113,9 +169,23 @@ Rectangle {
         }
 
         RowLayout {
+            id: transitionButtons
+            objectName: "operatorTransitions"
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.md
+            y: Math.round((serviceBar.lineHeight - height) / 2)
+            spacing: Theme.sm
+
+            OperatorTransitionButton { liveLayer: "content"; label: "Text"; defaultMs: 300 }
+            OperatorTransitionButton { liveLayer: "background"; label: "Background"; defaultMs: 600 }
+        }
+
+        RowLayout {
+            id: viewControls
+            visible: view.showsService
             anchors.right: parent.right
             anchors.rightMargin: Theme.md
-            anchors.verticalCenter: parent.verticalCenter
+            y: Math.round((serviceBar.lineHeight - height) / 2) + (serviceBar.stacked ? serviceBar.lineHeight : 0)
             spacing: Theme.sm
 
             ThumbnailSizeControl {
@@ -152,7 +222,7 @@ Rectangle {
         visible: !view.showsService
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.bottom: serviceBar.top
         anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.margins: Theme.md
         title: passage ? PassageLookup.title : SongLibrary.selectedTitle

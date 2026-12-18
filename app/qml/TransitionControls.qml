@@ -2,19 +2,24 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// One layer's transition (#96, plan 5.4): a cut, or a fade of some length. For a template's
-// layers in the template editor and a slide's override in the song editor, which passes
-// `overridden` (highlighted, with a reset) and `mixed` (selected slides differ).
+// One layer's transition (#96, plan 5.4): a cut, or a fade, dip or push of some length (#414).
+// For a template's layers in the template editor, a slide's override in the song editor, which
+// passes `overridden` (highlighted, with a reset) and `mixed` (selected slides differ), and the
+// operator's transitions in Show mode, which pass `followText` for the choice that sets none.
 RowLayout {
     id: controls
     spacing: 6
 
     required property string label
-    // As in the template JSON: {kind: "cut" | "fade", ms}.
+    property real labelWidth: 90
+    // As in the template JSON: {kind: "cut" | "fade" | "dip" | "push", ms}. Kind "" is the
+    // `followText` choice.
     property var transition: ({kind: "cut", ms: 300})
     property bool overridden: false
     property bool mixed: false
     required property int maxMs
+    // When set, the first choice, kind "": follow what the slides and templates set.
+    property string followText: ""
 
     // Only the field that changed, {kind} or {ms}, so a mixed selection keeps the rest.
     signal edited(var change)
@@ -24,22 +29,24 @@ RowLayout {
         text: controls.label + (controls.mixed ? " (mixed)" : "")
         color: controls.overridden ? Theme.warning : Theme.textPrimary
         font.italic: controls.mixed
-        Layout.preferredWidth: 90
+        Layout.preferredWidth: controls.labelWidth
     }
     VComboBox {
         id: kind
         objectName: "transitionKind"
-        model: [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}]
+        model: (controls.followText !== "" ? [{value: "", text: controls.followText}] : []).concat(
+            [{value: "cut", text: "Cut"}, {value: "fade", text: "Fade"}, {value: "dip", text: "Dip"},
+             {value: "push", text: "Push"}])
         textRole: "text"
         valueRole: "value"
-        // Stays as wide as "Fade" whatever the choice, so the row doesn't shift when the choice
-        // changes. VComboBox's implicitWidth follows the current text, and ComboBox.WidestText
-        // only measures a TextInput.
-        Layout.preferredWidth: Math.ceil(widest.advanceWidth) + leftPadding + rightPadding
-        TextMetrics {
-            id: widest
+        // Stays as wide as the widest choice whatever the choice, so the row doesn't shift when
+        // the choice changes. VComboBox's implicitWidth follows the current text, and
+        // ComboBox.WidestText only measures a TextInput.
+        Layout.preferredWidth: Math.ceil(Math.max(...model.map(choice => metrics.advanceWidth(choice.text))))
+                               + leftPadding + rightPadding
+        FontMetrics {
+            id: metrics
             font: kind.font
-            text: "Fade"
         }
         currentIndex: indexOfValue(controls.transition.kind ?? "cut")
         onActivated: controls.edited({kind: currentValue})
@@ -47,7 +54,7 @@ RowLayout {
     VStepper {
         id: length
         objectName: "transitionMs"
-        enabled: kind.currentValue === "fade"
+        enabled: kind.currentValue !== "cut" && kind.currentValue !== ""
         // Shrinks so the row fits a narrow panel, as in Theme mode at 1150 to 1280 px.
         Layout.fillWidth: true
         Layout.minimumWidth: 110

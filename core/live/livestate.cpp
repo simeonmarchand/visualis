@@ -510,6 +510,11 @@ QVariantMap LiveState::operatorTransitionsMap() const
     return map;
 }
 
+int LiveState::maxTransitionMs()
+{
+    return templatelimits::kMaxTransitionMs;
+}
+
 void LiveState::clearText()
 {
     if (m_textCleared)
