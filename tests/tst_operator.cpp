@@ -1792,6 +1792,62 @@ private slots:
         QCOMPARE(m_services->items().size(), 2);
     }
 
+    // #417: a reading's item menu picks its reference look; the menu is off for other kinds.
+    void theReferenceMenuPicksAReadingsReferenceTemplate()
+    {
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        Template look = builtInScriptureTemplate();
+        look.id = QUuid();
+        look.name = "Lower left";
+        QVERIFY(templates->save(look).ok);
+        const QUuid lookId = look.id;   // save gives it one
+        QVERIFY(!lookId.isNull());
+        Service s;
+        s.title = "Sunday";
+        ServiceItem song;
+        song.id = QUuid::createUuid();
+        song.kind = ServiceItem::Kind::Song;
+        song.title = "Grace";
+        song.ref = QUuid::createUuid();
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.title = reading.body = "John 3:16";
+        s.items = {song, reading};
+        QVERIFY(ServiceStore(*m_songs->library()).save(s).ok);
+        QVERIFY(m_services->openService(s.id.toString(QUuid::WithoutBraces)));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QObject *itemMenu = window->findChild<QObject *>("itemMenu");
+        QObject *referenceMenu = window->findChild<QObject *>("itemReferenceMenu");
+        QVERIFY(itemMenu && referenceMenu);
+        auto openItemMenu = [&](int index) {
+            m_services->select(index);
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+            QTRY_VERIFY(itemMenu->property("opened").toBool());
+        };
+
+        openItemMenu(0);
+        QVERIFY(!referenceMenu->property("enabled").toBool());   // a song has no reference
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "close"));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        openItemMenu(1);
+        QVERIFY(referenceMenu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(referenceMenu, "open"));
+        QTRY_VERIFY(referenceMenu->property("opened").toBool());
+        const QString lookName = "itemReference_" + lookId.toString(QUuid::WithoutBraces);
+        QQuickItem *entry = nullptr;
+        QTRY_VERIFY((entry = qobject_cast<QQuickItem *>(window->findChild<QObject *>(lookName))) && entry->width() > 0
+                    && entry->height() > 0);
+        QTest::mouseClick(window, Qt::LeftButton, {},
+                          entry->mapToScene(QPointF(entry->width() / 2, entry->height() / 2)).toPoint());
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+        QCOMPARE(item(1)["referenceTemplateId"].toString(), lookId.toString(QUuid::WithoutBraces));
+    }
+
     // Clicking the template the item already uses keeps its check (#281). A checkable item would
     // toggle its check off on that click. The template doesn't change, so nothing would turn the
     // check back on.

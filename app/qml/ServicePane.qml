@@ -752,6 +752,46 @@ ColumnLayout {
                 onObjectRemoved: (index, object) => templateMenu.removeItem(object)
             }
         }
+        // A reading's reference look (#417): the chosen template's reference region draws it.
+        VMenu {
+            id: referenceMenu
+            objectName: "itemReferenceMenu"
+            title: "Reference"
+            minimumWidth: 200
+            enabled: itemMenu.item?.kind === "scripture"
+            readonly property string chosen: itemMenu.item?.referenceTemplateId ?? ""
+
+            VMenuItem {
+                objectName: "itemReferenceOwn"
+                text: "Same as the verse"
+                inChoiceList: true
+                chosen: referenceMenu.chosen === ""
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId, "")
+            }
+            VMenuSeparator {}
+            Instantiator {
+                // Scripture templates, and the chosen one if it's of another kind, so the operator sees it.
+                model: {
+                    const all = TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
+                    const list = all.filter(t => t.kind === "scripture")
+                    const chosen = all.find(t => t.id === referenceMenu.chosen)
+                    return chosen && !list.includes(chosen) ? list.concat([chosen]) : list
+                }
+                delegate: VMenuItem {
+                    required property var modelData
+                    objectName: "itemReference_" + modelData.id
+                    text: modelData.name
+                    inChoiceList: true
+                    chosen: referenceMenu.chosen === modelData.id
+                    enabled: itemMenu.itemId !== ""
+                    onTriggered: ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
+                                                                         modelData.id)
+                }
+                onObjectAdded: (index, object) => referenceMenu.insertItem(index + 2, object)
+                onObjectRemoved: (index, object) => referenceMenu.removeItem(object)
+            }
+        }
         // Over the song's and its groups' own, for this service only (#99).
         VMenuItem {
             objectName: "itemBackground"

@@ -208,6 +208,8 @@ After a crash on a scripture slide, the app recovers the slide with no network a
 
 `builtInScriptureTemplate()` has the regions `main`, `reference` and `attribution`. A side-by-side variant adds `main_2` and `attribution_2`. Both go in `builtInTemplates()`, so `templateSet()` and recovery's built-in check find them.
 
+**A separate reference look (#417).** The item menu's Reference submenu picks a second scripture template for a reading. Its `reference` region draws the reference, on top of the verse template's regions; the passage and attribution stay with the verse template. "Same as the verse" (the default) uses the verse template's own. If the chosen template is gone or has no `reference` region, the verse template's shows and the item gets a warning.
+
 **Attribution can't silently disappear.** If the template chosen for a Scripture item has no `attribution` region (a lyrics template, say), expansion appends the attribution to the end of `main` and the item gets a warning.
 
 | Template option | Default |
@@ -252,6 +254,7 @@ This builds on #181. `PassageDocumentPanel` in `SlideEditorShell` has:
 - the layout
 - pasted text for each translation
 - slide breaks the operator moved
+- the reference template, if it has one (#417)
 
 `body` stays the reference as written. The keys, and the only code that reads or writes them, are in `core/scripture/itempassage.h`; the column came in migration v10 (#206).
 
