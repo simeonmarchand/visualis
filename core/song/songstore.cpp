@@ -3,6 +3,7 @@
 #include "labels.h"
 #include "lyricspaste.h"
 #include "songlimits.h"
+#include "template/overrides.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,6 +12,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
+
+#include <algorithm>
 
 namespace visualis {
 
@@ -467,7 +470,7 @@ std::optional<QList<SongText>> SongStore::texts(const QUuid &after, int limit) c
 {
     QSqlQuery q(m_library.database());
     q.setForwardOnly(true);
-    q.prepare("SELECT s.id, s.title, g.slides "
+    q.prepare("SELECT s.id, s.title, g.slides, g.slide_overrides "
               "FROM (SELECT id, title FROM song WHERE id > ? ORDER BY id LIMIT ?) s "
               "LEFT JOIN song_group g ON g.song_id = s.id ORDER BY s.id, g.position");
     q.addBindValue(after.isNull() ? QStringLiteral("") : key(after));
@@ -480,8 +483,19 @@ std::optional<QList<SongText>> SongStore::texts(const QUuid &after, int limit) c
         const QUuid id = uuid(q.value(0));
         if (out.isEmpty() || out.last().id != id)
             out << SongText{id, q.value(1).toString(), {}};
-        if (!q.isNull(2))
-            out.last().slides += slidesFromJson(q.value(2));
+        if (q.isNull(2))
+            continue;
+        QStringList slides = slidesFromJson(q.value(2));
+        const QList<QJsonObject> slideOverrides = overridesFromJson(q.value(3));
+        // A slide's own text for its template's added boxes (#504) is searched as part of it.
+        for (qsizetype i = 0; i < std::min(slides.size(), slideOverrides.size()); ++i) {
+            const QJsonObject shown = slideOverrideAsShown(slideOverrides[i]);
+            for (const QString &id : overrides::regionTextIds(shown)) {
+                if (const QString text = *overrides::regionText(shown, id); !text.isEmpty())
+                    slides[i] += QLatin1Char('\n') + text;
+            }
+        }
+        out.last().slides += slides;
     }
     if (q.lastError().isValid())
         return std::nullopt;

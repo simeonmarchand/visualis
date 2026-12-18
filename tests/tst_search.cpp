@@ -8,6 +8,7 @@
 #include "scripture/reference.h"
 #include "scripture/usfx.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 #include "testbibles.h"
 
 #include <QElapsedTimer>
@@ -182,6 +183,22 @@ private slots:
         m_search->setQuery("cornerstone");
         QTRY_COMPARE(titles(m_search->songs()), QStringList({"Cornerstone"}));
         QCOMPARE(m_search->songs()[0].toMap().value("id").toString(), m_songs->songs()[1].toMap().value("id").toString());
+    }
+
+    // #504: a slide's own text for an added box is searched as part of that slide, and the
+    // snippet shows it after the slide's lyric.
+    void aSlidesBoxTextFindsItsSong()
+    {
+        Song s = song("Communion Hymn", {{"Bread of heaven", "Feed me now"}});
+        s.groups[0].fitSlideOverrides();
+        overrides::setRegionText(s.groups[0].slideOverrides[1], "label", "Take and eat\nRemember");
+        QVERIFY(m_songs->saveSong(s, Library::Transaction::Lock::Wait).ok);
+        addSong("Other", {{"Take and"}});
+
+        m_search->setQuery("take and eat");
+        QTRY_COMPARE(titles(m_search->songs()), QStringList({"Communion Hymn"}));
+        QCOMPARE(m_search->songs()[0].toMap().value("snippet").toString(),
+                 QStringLiteral("Feed me now / Take and eat / Remember"));
     }
 
     // Abbreviated, reordered and mistyped titles find the song meant, first, among others
