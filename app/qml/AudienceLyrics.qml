@@ -7,11 +7,13 @@ import Visualis.Ui
 // region's text is plain unless the content marks it as styled, as scripture's markup does
 // (#205). A presentation slide's image (#345) is drawn under the text. Two layers take turns,
 // and each keeps its own slide's text, style and image. With a "fade"
-// transition the new slide fades in on one while the old one fades out on the other; with
-// "cut" the swap is instant, with no animation frames. Clearing the text uses the live
-// slide's transition (#96).
+// transition the new slide fades in on one while the old one fades out on the other; a "dip"
+// fades the old one out and then the new one in; a "push" slides the new one in from the right
+// as the old one leaves to the left (#414). With "cut" the swap is instant, with no animation
+// frames. Clearing the text uses the live slide's transition (#96).
 Item {
     id: root
+    clip: push.running   // a pushed layer stays inside a preview of the live output
 
     // What to draw: the live slide's content by default; a preview passes its own.
     property slideContent content: LiveState.content
@@ -86,6 +88,11 @@ Item {
         }
         const incoming = root.showingA ? layerB : layerA
         fade.stop()
+        dip.stop()
+        // A slide cut short mid-push lands in place, so the next change starts from there.
+        push.stop()
+        shown.shift = 0
+        incoming.shift = 0
         // A Next mid-fade lands on the slide still fading out: it goes at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
@@ -104,11 +111,23 @@ Item {
         const shown = root.showingA ? layerA : layerB
         root.showingA = !root.showingA
         const transition = root.content.transition
-        if (root.showsLive && transition.kind === "fade" && transition.ms > 0) {
+        const animates = root.showsLive && transition.ms > 0
+        if (animates && transition.kind === "fade") {
             fadeIn.target = incoming
             fadeOut.target = shown
             fade.duration = transition.ms
             fade.start()
+        } else if (animates && transition.kind === "dip") {
+            dipIn.target = incoming
+            dipOut.target = shown
+            dip.duration = transition.ms
+            dip.start()
+        } else if (animates && transition.kind === "push") {
+            incoming.lyricOpacity = 1
+            pushIn.target = incoming
+            pushOut.target = shown
+            push.duration = transition.ms
+            push.start()
         } else {
             incoming.lyricOpacity = 1
             shown.lyricOpacity = 0
@@ -130,6 +149,29 @@ Item {
         property int duration
         NumberAnimation { id: fadeIn; property: "lyricOpacity"; to: 1; duration: fade.duration }
         NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
+    }
+
+    SequentialAnimation {
+        id: dip
+        property int duration
+        NumberAnimation { id: dipOut; property: "lyricOpacity"; to: 0; duration: dip.duration / 2 }
+        NumberAnimation { id: dipIn; property: "lyricOpacity"; to: 1; duration: dip.duration / 2 }
+    }
+
+    SequentialAnimation {
+        id: push
+        property int duration
+        ParallelAnimation {
+            NumberAnimation { id: pushIn; property: "shift"; from: 1; to: 0; duration: push.duration }
+            NumberAnimation { id: pushOut; property: "shift"; from: 0; to: -1; duration: push.duration }
+        }
+        // Gone off the left edge: hidden, and back in place for its next slide.
+        ScriptAction {
+            script: {
+                pushOut.target.lyricOpacity = 0
+                pushOut.target.shift = 0
+            }
+        }
     }
 
     // Draws one region's text in the region's frame and style, over its box, with the text's shadow.
@@ -197,6 +239,7 @@ Item {
     component Layer: Item {
         id: textLayer
         required property string lyricName
+        objectName: lyricName + "Layer"
         property string text
         property regionStyle textStyle
         property int textOrder   // main's place in the template; regions draw in that order
@@ -205,9 +248,12 @@ Item {
         property string textKey
         property url image
         property real lyricOpacity
+        property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property bool ready: slideImage.status !== Image.Loading
-        anchors.fill: parent
+        x: shift * width
+        width: parent.width
+        height: parent.height
         visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
 
         onReadyChanged: root.reveal()
