@@ -86,8 +86,8 @@ const std::pair<QString, QString> kPassageAttributions[] = {
 // region the slide's own text for it (#504), else the region's own text (#397). A template with
 // no region for a passage's attribution gets the attribution at the end of the passage (#205),
 // so the attribution always shows.
-ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion &region,
-                         const QJsonObject &slideOverride)
+ContentRegion contentRegion(const Template &t, const SongSlide &s, const TextRegion &region,
+                            const QJsonObject &slideOverride)
 {
     const QString &regionId = region.id;
     ContentRegion out;
@@ -95,7 +95,7 @@ ContentRegion regionText(const Template &t, const SongSlide &s, const TextRegion
         out = {*it, {}, true};
     else if (regionId == QLatin1String("main"))
         out.text = s.text;
-    else if (region.source == RegionSource::FixedText)
+    else if (overrides::takesSlideText(region))
         out.text = overrides::regionText(slideOverride, regionId).value_or(region.text);
     for (const auto &[passageId, attributionId] : kPassageAttributions) {
         const QString attribution = s.regionText.value(attributionId);
@@ -114,7 +114,7 @@ QStringList lostRegionTextWarnings(const Template &t, const Song &song)
     QMap<QString, int> slidesByRegion;   // sorted, so the warnings come in the same order each time
     for (const Group &g : song.groups) {
         for (qsizetype i = 0; i < g.slides.size(); ++i) {
-            for (const QString &id : overrides::regionTextIds(slideOverrideAsShown(g.slideOverride(i)))) {
+            for (const QString &id : overrides::regionTexts(slideOverrideAsShown(g.slideOverride(i))).keys()) {
                 if (!t.region(id))
                     ++slidesByRegion[id];
             }
@@ -211,7 +211,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
         for (int i = 0; i < t.regions.size(); ++i) {
             const TextRegion &region = t.regions[i];
-            ContentRegion r = regionText(t, s, region, slideOverride);
+            ContentRegion r = contentRegion(t, s, region, slideOverride);
             r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
             r.order = i;
             content.regions.insert(region.id, r);

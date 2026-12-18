@@ -23,9 +23,9 @@ struct SongSummary {
 struct SongText {
     QUuid id;
     QString title;
-    // Every group's slides, groups in order, each followed by its own text for the template's
-    // added boxes (#504) on lines of its own.
-    QStringList slides;
+    QStringList slides;   // every group's slides, groups in order
+    // Their overrides, parallel to `slides` ({} for none), for each slide's own box text (#504).
+    QList<QJsonObject> slideOverrides;
 };
 
 // Reads and writes songs in a Library. A song is saved whole, in one transaction, so a

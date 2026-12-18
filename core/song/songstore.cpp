@@ -3,7 +3,6 @@
 #include "labels.h"
 #include "lyricspaste.h"
 #include "songlimits.h"
-#include "template/overrides.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -12,8 +11,6 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
-
-#include <algorithm>
 
 namespace visualis {
 
@@ -485,17 +482,11 @@ std::optional<QList<SongText>> SongStore::texts(const QUuid &after, int limit) c
             out << SongText{id, q.value(1).toString(), {}};
         if (q.isNull(2))
             continue;
-        QStringList slides = slidesFromJson(q.value(2));
-        const QList<QJsonObject> slideOverrides = overridesFromJson(q.value(3));
-        // A slide's own text for its template's added boxes (#504) is searched as part of it.
-        for (qsizetype i = 0; i < std::min(slides.size(), slideOverrides.size()); ++i) {
-            const QJsonObject shown = slideOverrideAsShown(slideOverrides[i]);
-            for (const QString &id : overrides::regionTextIds(shown)) {
-                if (const QString text = *overrides::regionText(shown, id); !text.isEmpty())
-                    slides[i] += QLatin1Char('\n') + text;
-            }
-        }
+        const QStringList slides = slidesFromJson(q.value(2));
+        QList<QJsonObject> slideOverrides = overridesFromJson(q.value(3));
+        slideOverrides.resize(slides.size());
         out.last().slides += slides;
+        out.last().slideOverrides += slideOverrides;
     }
     if (q.lastError().isValid())
         return std::nullopt;

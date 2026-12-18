@@ -129,8 +129,11 @@ void resetProperty(QJsonObject &overrides, const QString &regionId, const QStrin
 void resetAll(QJsonObject &overrides)
 {
     QJsonObject texts;
-    for (const QString &id : regionTextIds(overrides))
-        texts[id] = QJsonObject{{"text", overrides.value("regions").toObject().value(id).toObject().value("text")}};
+    const QJsonObject regions = overrides.value("regions").toObject();
+    for (auto it = regions.begin(); it != regions.end(); ++it) {
+        if (const QJsonValue text = it->toObject().value("text"); text.isString())
+            texts[it.key()] = QJsonObject{{"text", text}};
+    }
     if (texts.isEmpty())
         overrides.remove("regions");
     else
@@ -191,12 +194,28 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes)
     return {};
 }
 
+bool takesSlideText(const TextRegion &region)
+{
+    return region.source == RegionSource::FixedText;
+}
+
+QMap<QString, QString> regionTexts(const QJsonObject &overrides)
+{
+    QMap<QString, QString> out;
+    const QJsonObject regions = overrides.value("regions").toObject();
+    for (auto it = regions.begin(); it != regions.end(); ++it) {
+        if (const QJsonValue text = it->toObject().value("text"); text.isString())
+            out.insert(it.key(), withinLimit(text.toString(), kMaxRegionTextLength));
+    }
+    return out;
+}
+
 std::optional<QString> regionText(const QJsonObject &overrides, const QString &regionId)
 {
-    const QJsonValue v = propertyValue(overrides.value("regions").toObject().value(regionId).toObject(), "text");
-    if (!v.isString())
+    const QJsonValue text = overrides.value("regions").toObject().value(regionId).toObject().value("text");
+    if (!text.isString())
         return std::nullopt;
-    return withinLimit(v.toString(), kMaxRegionTextLength);
+    return withinLimit(text.toString(), kMaxRegionTextLength);
 }
 
 QString setRegionText(QJsonObject &overrides, const QString &regionId, const QString &text)
@@ -212,17 +231,6 @@ QString setRegionText(QJsonObject &overrides, const QString &regionId, const QSt
 void resetRegionText(QJsonObject &overrides, const QString &regionId)
 {
     overrides = without(overrides, {QStringLiteral("regions"), regionId, QStringLiteral("text")});
-}
-
-QStringList regionTextIds(const QJsonObject &overrides)
-{
-    QStringList out;
-    const QJsonObject regions = overrides.value("regions").toObject();
-    for (auto it = regions.begin(); it != regions.end(); ++it) {
-        if (it->toObject().value("text").isString())
-            out << it.key();
-    }
-    return out;   // QJsonObject keys come sorted
 }
 
 QString setTransition(QJsonObject &overrides, const QJsonObject &transition)

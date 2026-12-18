@@ -384,14 +384,15 @@ private slots:
         QCOMPARE(o, parse("{'regions': {'label': {'text': 'Offering'}}}"));
     }
 
-    void regionTextIdsListsTheRegionsASlideHasTextFor()
+    void regionTextsListsASlidesTextByRegion()
     {
         QJsonObject o;
-        QVERIFY(overrides::regionTextIds(o).isEmpty());
+        QVERIFY(overrides::regionTexts(o).isEmpty());
         overrides::setRegionText(o, "b", "B");
         overrides::setRegionText(o, "a", "");
         overrides::setProperty(o, "main", "color", "#ffcc00");
-        QCOMPARE(overrides::regionTextIds(o), (QStringList{"a", "b"}));
+        QCOMPARE(overrides::regionTexts(o), (QMap<QString, QString>{{"a", ""}, {"b", "B"}}));
+        QVERIFY(overrides::regionTexts(parse("{'regions': {'label': {'text': 42}}}")).isEmpty());
     }
 };
 

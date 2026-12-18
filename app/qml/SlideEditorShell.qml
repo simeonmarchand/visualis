@@ -105,8 +105,7 @@ FocusScope {
             SplitView.maximumWidth: 320
             session: shell.session
             aspect: shell.aspect
-            activeSlideText: shell.activeSlide ? shell.activeSlide.text : ""
-            activeSlideContent: shell.activeSlide ? shell.activeSlide.content : null
+            activeSlide: shell.activeSlide
             objectSelected: shell.objectSelected
             groupPresets: shell.groupPresets
             onBeforeMutate: {

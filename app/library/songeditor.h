@@ -112,6 +112,7 @@ public:
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
+    bool regionTakesSlideText() const override;
     bool slideRegionTextOverridden() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
@@ -165,8 +166,9 @@ public:
     // Replaces one slide's text in place without touching its slideOverrides.
     bool setSlideText(const QString &key, const QString &text) override;
     // Sets one slide's own text for a fixed-text region in place of the template's, without
-    // touching its lyric. Refused, with `warnings` saying why, for any other region or text over
-    // overrides::kMaxRegionTextLength. The text the box shows already changes nothing.
+    // touching its lyric. It saves as style edits do. Refused, with `warnings` saying why, for any
+    // other region or text over overrides::kMaxRegionTextLength. The text the box shows already
+    // changes nothing.
     bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) override;
     void resetSlideRegionText() override;
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving
@@ -277,6 +279,9 @@ private:
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
+    // The same for `slides`, which needn't be the selection.
+    bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
+                    const QString &mergeKey = {});
     void fitRegion();        // m_regionId to one the song's template has
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);

@@ -27,6 +27,14 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
+// Typed or pasted text with every line break as "\n".
+QString normalizedNewlines(QString text)
+{
+    text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    text.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    return text;
+}
+
 QString idText(const QUuid &id)
 {
     return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces);
@@ -511,7 +519,7 @@ QVariantList SongEditor::regions() const
 {
     QVariantList list;
     for (const TextRegion &r : songTemplate().regions)
-        list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"fixedText", r.source == RegionSource::FixedText}});
+        list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"takesSlideText", overrides::takesSlideText(r)}});
     return list;
 }
 
@@ -767,9 +775,7 @@ bool SongEditor::setSlideText(const QString &key, const QString &text)
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return false;
-    QString normalized = text;
-    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const QString normalized = normalizedNewlines(text);
     const Group *current = m_song.group(ref->group);
     if (current->slides[ref->index] == normalized)
         return true;
@@ -787,27 +793,15 @@ bool SongEditor::setSlideRegionText(const QString &key, const QString &regionId,
         return false;
     const Template t = songTemplate();
     const TextRegion *region = t.region(regionId);
-    auto refuse = [this](const QString &why) {
-        m_warnings = {why};
-        emit changed();
-        return false;
-    };
-    if (!region || region->source != RegionSource::FixedText)
-        return refuse(QStringLiteral("Only a box added to the template takes a slide's own text."));
-    QString normalized = text;
-    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
-    QJsonObject next = slideOverrideAsShown(m_song.group(ref->group)->slideOverride(ref->index));
-    if (overrides::regionText(next, regionId).value_or(region->text) == normalized)
-        return true;
-    if (const QString why = overrides::setRegionText(next, regionId, normalized); !why.isEmpty())
-        return refuse(why);
-    m_warnings.clear();   // a refusal before this one no longer holds
-    Song candidate = m_song;
-    Group *g = candidate.group(ref->group);
-    g->fitSlideOverrides();
-    g->slideOverrides[ref->index] = next;
-    return commitSlideMutation(std::move(candidate), m_selected);
+    const QString normalized = normalizedNewlines(text);
+    // No merge key: commits on two slides are two undo steps.
+    return editSlides({*ref}, [&](QJsonObject &o) -> QString {
+        if (!region || !overrides::takesSlideText(*region))
+            return QStringLiteral("Only a box added to the template takes a slide's own text.");
+        if (overrides::regionText(o, regionId).value_or(region->text) == normalized)
+            return {};
+        return overrides::setRegionText(o, regionId, normalized);
+    });
 }
 
 void SongEditor::resetSlideRegionText()
@@ -831,9 +825,7 @@ QString SongEditor::splitSlideText(const QString &key, const QString &text, int 
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return {};
-    QString normalized = text;
-    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const QString normalized = normalizedNewlines(text);
     Song candidate = m_song;
     Group *g = candidate.group(ref->group);
     g->fitSlideOverrides();
@@ -1182,6 +1174,13 @@ bool SongEditor::slideNotesMixed() const
                        [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
 }
 
+bool SongEditor::regionTakesSlideText() const
+{
+    const Template t = songTemplate();
+    const TextRegion *region = t.region(m_regionId);
+    return region && overrides::takesSlideText(*region);
+}
+
 bool SongEditor::slideRegionTextOverridden() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
@@ -1196,12 +1195,18 @@ int SongEditor::maxSlideNotesLength() const
 
 bool SongEditor::editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey)
 {
+    return editSlides(m_selected, edit, mergeKey);
+}
+
+bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
+                            const QString &mergeKey)
+{
     if (!loaded())
         return false;
     const Template t = songTemplate();
     QList<std::pair<SlideRef, QJsonObject>> edited;
     QStringList problems;
-    for (const SlideRef &s : std::as_const(m_selected)) {
+    for (const SlideRef &s : slides) {
         const Group *g = groupOf(s);
         if (!g)
             continue;
@@ -1297,9 +1302,7 @@ void SongEditor::setSlideBackground(const QString &assetId)
 
 void SongEditor::setSlideNotes(const QString &notes)
 {
-    QString normalized = notes;
-    normalized.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-    normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
+    const QString normalized = normalizedNewlines(notes);
     editSelected([&normalized](QJsonObject &o) {
         return overrides::setSlideNotes(o, normalized);
     }, QStringLiteral("notes"));

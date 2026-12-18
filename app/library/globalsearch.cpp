@@ -9,6 +9,7 @@
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 
 #include <QElapsedTimer>
 #include <QQmlEngine>
@@ -19,6 +20,20 @@
 using namespace visualis;
 
 namespace {
+
+// Each slide as search finds it: its lyric, then its own text for the template's added boxes
+// (#504) on lines of their own, so the snippet shows them after the lyric.
+QStringList searchedSlides(const SongText &t)
+{
+    QStringList out = t.slides;
+    for (qsizetype i = 0; i < out.size(); ++i) {
+        for (const QString &text : overrides::regionTexts(t.slideOverrides.value(i))) {
+            if (!text.isEmpty())
+                out[i] += QLatin1Char('\n') + text;
+        }
+    }
+    return out;
+}
 
 QString braceless(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 
@@ -159,9 +174,9 @@ void GlobalSearch::buildSome()
         }
         const QList<SongText> &texts = *read;
         for (const SongText &t : texts) {
-            CachedSong song{t.id, t.title, searchKey(t.title), t.slides, {}};
-            song.slideKeys.reserve(t.slides.size());
-            for (const QString &slide : t.slides)
+            CachedSong song{t.id, t.title, searchKey(t.title), searchedSlides(t), {}};
+            song.slideKeys.reserve(song.slides.size());
+            for (const QString &slide : std::as_const(song.slides))
                 song.slideKeys << searchKey(slide);
             m_built << std::move(song);
         }

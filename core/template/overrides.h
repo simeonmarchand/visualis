@@ -4,6 +4,7 @@
 
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QUuid>
@@ -87,16 +88,18 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 // that come from elsewhere, such as a deck's (#346).
 QString notesWithinLimit(const QString &notes);
 
-// A slide's own text for region `regionId` (#504), cut to kMaxRegionTextLength; none when it
-// has none, or what's stored isn't text.
+// Whether a slide can set its own text for `region` (#504): a fixed-text box added to the template.
+bool takesSlideText(const TextRegion &region);
+// A slide's own text per region id (#504), each cut to kMaxRegionTextLength. A stored value that
+// isn't text is left out.
+QMap<QString, QString> regionTexts(const QJsonObject &overrides);
+// One of those; none when the slide has none for `regionId`.
 std::optional<QString> regionText(const QJsonObject &overrides, const QString &regionId);
 // Empty when set; otherwise why not (a bad region id, text over kMaxRegionTextLength), and
 // `overrides` is unchanged.
 QString setRegionText(QJsonObject &overrides, const QString &regionId, const QString &text);
 // Removes it, and any object that leaves empty, so the template's text shows.
 void resetRegionText(QJsonObject &overrides, const QString &regionId);
-// The region ids a slide has its own text for, sorted.
-QStringList regionTextIds(const QJsonObject &overrides);
 
 // Sets the text's transition, on a slide or an item, from `transition` ({"kind", "ms"}, either
 // alone). Empty when set; otherwise why not (a kind this version doesn't know, a length out of

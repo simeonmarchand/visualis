@@ -52,16 +52,6 @@ FocusScope {
     readonly property int refWidth: Math.max(1, Math.round(1080 * canvas.aspect))
     readonly property int refHeight: 1080
 
-    // Whether the selected region is a box a slide sets its own text for (#504).
-    readonly property bool selectedRegionIsBox: {
-        const regions = canvas.session.regions
-        for (let i = 0; i < regions.length; ++i) {
-            if (regions[i].id === canvas.session.regionId)
-                return regions[i].fixedText === true
-        }
-        return false
-    }
-
     readonly property var activeRegionContent: {
         if (!canvas.activeSlide || !canvas.activeSlide.content)
             return null
@@ -95,7 +85,7 @@ FocusScope {
 
     function startInlineEdit() {
         const region = canvas.session.regionId
-        if (!canvas.activeSlide || (region !== "main" && !canvas.selectedRegionIsBox) || !canvas.session.slidesEditable)
+        if (!canvas.activeSlide || (region !== "main" && !canvas.session.regionTakesSlideText) || !canvas.session.slidesEditable)
             return
         if (canvas.session.selectedKeys.length === 0) {
             canvas.beforeMutate()

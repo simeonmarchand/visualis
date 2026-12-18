@@ -109,7 +109,7 @@ public:
     {
         QVariantList list;
         for (const TextRegion &r : m_template.regions)
-            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"fixedText", r.source == RegionSource::FixedText}});
+            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"takesSlideText", r.source == RegionSource::FixedText}});
         return list;
     }
     double safeAreaX() const override { return m_template.safeAreaX; }
@@ -144,6 +144,7 @@ public:
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 4000; }
+    bool regionTakesSlideText() const override { return m_regionId == QStringLiteral("label"); }
     bool slideRegionTextOverridden() const override { return ownRegionText; }
 
     QString addSlide(const QString &, int) override { return {}; }

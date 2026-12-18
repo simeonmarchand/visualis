@@ -1033,17 +1033,21 @@ private slots:
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
-    // #504: a slide sets its own text for a box added to its template. It saves at once, and
-    // undoes as one step. Other slides keep the template's text.
+    // #504: a slide sets its own text for a box added to its template. It saves as a style edit
+    // does, and undoes as one step. Other slides keep the template's text.
     void aSlideSetsItsOwnTextForAnAddedBox()
     {
         useTemplateWithBox();
-        QCOMPARE(regionOf(m_editor->regions(), "text").value("fixedText").toBool(), true);
-        QCOMPARE(regionOf(m_editor->regions(), "main").value("fixedText").toBool(), false);
+        QCOMPARE(regionOf(m_editor->regions(), "text").value("takesSlideText").toBool(), true);
+        QCOMPARE(regionOf(m_editor->regions(), "main").value("takesSlideText").toBool(), false);
+        QVERIFY(!m_editor->regionTakesSlideText());   // "main" is selected
+        m_editor->selectRegion("text");
+        QVERIFY(m_editor->regionTakesSlideText());
 
         QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "Communion\r\nTake and eat"));
         QCOMPARE(boxText(1), QStringLiteral("Communion\nTake and eat"));
         QCOMPARE(boxText(2), QStringLiteral("Sing along"));
+        QVERIFY(m_editor->flush());
         QCOMPARE(overrides::regionText(storedOverride(1), "text"), QStringLiteral("Communion\nTake and eat"));
         QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
 
@@ -1053,6 +1057,17 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
         m_editor->redo();
         QCOMPARE(boxText(1), QStringLiteral("Communion\nTake and eat"));
+    }
+
+    // Text typed into the box on two slides, however quickly, undoes slide by slide.
+    void eachSlidesBoxTextIsItsOwnUndoStep()
+    {
+        useTemplateWithBox();
+        QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "One"));
+        QVERIFY(m_editor->setSlideRegionText(slideKey(2), "text", "Two"));
+        m_editor->undo();
+        QCOMPARE(boxText(1), QStringLiteral("One"));
+        QCOMPARE(boxText(2), QStringLiteral("Sing along"));
     }
 
     // Committing the text the box already shows changes nothing, so opening the box and leaving

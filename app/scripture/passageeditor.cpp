@@ -6,6 +6,7 @@
 #include "scripture/itempassage.h"
 #include "scripture/reference.h"
 #include "scripture/translationstore.h"
+#include "template/overrides.h"
 
 #include <QQmlEngine>
 
@@ -317,7 +318,7 @@ QVariantList PassageEditor::regions() const
     if (m_reading) {
         const Template drawn = m_reading->live.drawnTemplate();
         for (const TextRegion &r : drawn.regions)
-            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"fixedText", r.source == RegionSource::FixedText}});
+            list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"takesSlideText", overrides::takesSlideText(r)}});
     }
     return list;
 }

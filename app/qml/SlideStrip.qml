@@ -14,9 +14,8 @@ Rectangle {
 
     required property SlideSession session
     property real aspect: 16 / 9
-    property string activeSlideText: ""
-    // The active slide's content, for the text its added boxes show (#504).
-    property var activeSlideContent: null
+    // The slide on the canvas (a previewSlides entry), or null.
+    property var activeSlide: null
     property bool objectSelected: false
 
     signal beforeMutate()
@@ -512,8 +511,8 @@ Rectangle {
                             // The text the region shows on the active slide: the lyric in "main", and
                             // an added box's text; else the region's name.
                             readonly property string excerpt: {
-                                const shown = modelData.id === "main" ? strip.activeSlideText
-                                            : modelData.fixedText ? (strip.activeSlideContent?.regions[modelData.id]?.text ?? "")
+                                const shown = modelData.id === "main" ? (strip.activeSlide?.text ?? "")
+                                            : modelData.takesSlideText ? (strip.activeSlide?.content?.regions[modelData.id]?.text ?? "")
                                             : ""
                                 if (shown.trim() !== "")
                                     return shown.trim().replace(/\s+/g, " ")

@@ -32,8 +32,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
     // The slide on the stage: the first selected, else the first in play order ("" for none).
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
-    // {id, name, fixedText} per region of the document's template. A fixedText region is a box
-    // whose text a slide can set (#504).
+    // {id, name, takesSlideText} per region of the document's template. takesSlideText: a slide
+    // can set its own text for the region (#504).
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
@@ -57,7 +57,9 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
-    // Whether any selected slide has its own text for the selected region (#504).
+    // Whether the selected region takes a slide's own text, and whether any selected slide has
+    // its own text for it (#504).
+    Q_PROPERTY(bool regionTakesSlideText READ regionTakesSlideText NOTIFY selectionChanged)
     Q_PROPERTY(bool slideRegionTextOverridden READ slideRegionTextOverridden NOTIFY selectionChanged)
 
 public:
@@ -90,6 +92,7 @@ public:
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
     virtual int maxSlideNotesLength() const = 0;
+    virtual bool regionTakesSlideText() const = 0;
     virtual bool slideRegionTextOverridden() const = 0;
 
     // Slide CRUD. Keys are the previewSlides keys; "" or false when refused.
@@ -179,6 +182,7 @@ public:
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 0; }
+    bool regionTakesSlideText() const override { return false; }
     bool slideRegionTextOverridden() const override { return false; }
 
     QString addSlide(const QString &, int) override { return {}; }
