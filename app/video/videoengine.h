@@ -3,8 +3,10 @@
 #include "output/platformdisplay.h"
 #include "video/framewatchdog.h"
 
+#include <QAudioDevice>
 #include <QElapsedTimer>
 #include <QLoggingCategory>
+#include <QMediaDevices>
 #include <QMutex>
 #include <QObject>
 #include <QUrl>
@@ -14,6 +16,7 @@
 #include <memory>
 #include <vector>
 
+class QAudioOutput;
 class QMediaPlayer;
 class QRhi;
 
@@ -75,6 +78,13 @@ public:
     // playing video at once.
     void setPlayOnce(bool playOnce);
 
+    // How loud the video's audio track plays (#506), linear from 0 to 1. At 0, the default, the player
+    // has no audio output, so the video is silent as before. Takes effect on the playing video at once.
+    void setVolume(float volume);
+    // Follows the system's default audio output; public so tests can simulate a device change. With
+    // no device the video plays silently. A change never restarts the player.
+    void setAudioDevice(const QAudioDevice &device);
+
     // Follows DisplaySleepWatcher; public so tests can simulate sleep and wake.
     void setDisplaysAsleep(bool asleep);
 
@@ -97,6 +107,8 @@ private:
     // an ended video starts it from the beginning.
     void applyPlayState();
     int loops() const;
+    // Gives the player an audio output at m_volume once the volume is above 0 and there is a device.
+    void applyAudio();
     void onEnded();
     void onFrame(const QVideoFrame &frame);   // decoder thread
     void onStalled(std::chrono::milliseconds silence);
@@ -112,6 +124,12 @@ private:
     bool m_hubRhiFailed = false;
     std::unique_ptr<QVideoSink> m_hub;
     QMediaPlayer *m_player = nullptr;   // a child, so tests can find it
+    // Made the first time the video is to be heard, and kept for the next players. Null while
+    // silent, or with no audio device.
+    QAudioOutput *m_audio = nullptr;
+    QAudioDevice m_audioDevice;
+    QMediaDevices m_devices;
+    float m_volume = 0;
     visualis::FrameWatchdog m_watchdog;
     DisplaySleepWatcher m_sleepWatcher;
     bool m_displaysAsleep = false;

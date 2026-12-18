@@ -2,10 +2,12 @@
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
+#include <QAudioOutput>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QMediaDevices>
 #include <QMediaPlayer>
 #include <QPointer>
 #include <QProcess>
@@ -88,6 +90,13 @@ private slots:
         QProcess p;
         p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
                          "-c:v", "libx264", "-pix_fmt", "yuv420p", m_clip});
+        QVERIFY(p.waitForFinished(30000));
+        QCOMPARE(p.exitCode(), 0);
+        // The same with an audio track of silence (#506), so the tests make no sound.
+        m_audioClip = m_dir.filePath("pattern-audio.mp4");
+        p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
+                         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
+                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", m_audioClip});
         QVERIFY(p.waitForFinished(30000));
         QCOMPARE(p.exitCode(), 0);
     }
@@ -449,6 +458,102 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
     }
 
+    // #506: a video plays its sound once the volume is above 0. The player gets an audio output on
+    // the default device, at that volume.
+    void aVolumeAboveZeroPlaysTheAudioTrack()
+    {
+        const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+        if (device.isNull())
+            QSKIP("no audio output device");
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setVolume(0.5f);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        auto *player = engine.findChild<QMediaPlayer *>();
+        QVERIFY(player && player->audioOutput());
+        QCOMPARE(player->audioOutput()->device(), device);
+        QCOMPARE(player->audioOutput()->volume(), 0.5f);
+
+        engine.setVolume(0.2f);
+        QCOMPARE(player->audioOutput()->volume(), 0.2f);
+    }
+
+    // A looping background is silent, as before #506: at volume 0, the default, the player gets no
+    // audio output at all.
+    void atZeroVolumeThePlayerHasNoAudioOutput()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        auto *player = engine.findChild<QMediaPlayer *>();
+        QVERIFY(player);
+        QVERIFY(!player->audioOutput());
+    }
+
+    // With no audio device, as on a Mac whose only output was unplugged, the video plays silently.
+    void withNoAudioDeviceTheVideoPlaysSilently()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setAudioDevice(QAudioDevice());
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QVERIFY(!engine.findChild<QMediaPlayer *>()->audioOutput());
+        QTRY_VERIFY(*frames > 10);
+    }
+
+    // Unplugging the audio device mid-video, or plugging one in, changes only the sound. The video
+    // plays on without a restart.
+    void anAudioDeviceChangeNeverStallsTheVideo()
+    {
+        const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+        if (device.isNull())
+            QSKIP("no audio output device");
+        VideoEngine engine;
+        QVideoSink sink;
+        auto frames = countFrames(&sink);
+        engine.addTarget(&sink);
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_audioClip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QPointer<QMediaPlayer> player = engine.findChild<QMediaPlayer *>();
+
+        engine.setAudioDevice(QAudioDevice());
+        QVERIFY(!player->audioOutput());
+        int before = *frames;
+        QTRY_VERIFY(*frames > before + 10);
+
+        engine.setAudioDevice(device);
+        QVERIFY(player->audioOutput());
+        QCOMPARE(player->audioOutput()->device(), device);
+        before = *frames;
+        QTRY_VERIFY(*frames > before + 10);
+        QVERIFY(player);   // the same player throughout
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
+    // A video with no audio track plays with the sound up, and loops as before.
+    void aVideoWithNoAudioTrackPlaysWithTheSoundUp()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setVolume(1);
+        engine.setSource(QUrl::fromLocalFile(m_clip));
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        QTest::qWait(2500);   // past a loop point
+        QCOMPARE(engine.restartCount(), 0);
+        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
     void aMissingFileIsReportedNotFatal()
     {
         VideoEngine engine;
@@ -472,6 +577,7 @@ private:
 
     QTemporaryDir m_dir;
     QString m_clip;
+    QString m_audioClip;
     DisplaySleepBlocker m_awake;
 };
 

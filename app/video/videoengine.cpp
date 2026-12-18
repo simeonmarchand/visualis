@@ -1,10 +1,13 @@
 #include "video/videoengine.h"
 
+#include <QAudioOutput>
 #include <QMediaPlayer>
 #include <QMutexLocker>
 #include <QTimer>
 #include <QVideoFrame>
 #include <rhi/qrhi.h>
+
+#include <algorithm>
 
 using namespace visualis;
 using namespace std::chrono;
@@ -25,6 +28,9 @@ VideoEngine::VideoEngine(QObject *parent)
     connect(&m_watchdog, &FrameWatchdog::stalled, this, &VideoEngine::onStalled);
     m_displaysAsleep = m_sleepWatcher.displaysAsleep();
     connect(&m_sleepWatcher, &DisplaySleepWatcher::displaysAsleepChanged, this, &VideoEngine::setDisplaysAsleep);
+    m_audioDevice = QMediaDevices::defaultAudioOutput();
+    connect(&m_devices, &QMediaDevices::audioOutputsChanged, this,
+            [this] { setAudioDevice(QMediaDevices::defaultAudioOutput()); });
 }
 
 VideoEngine::~VideoEngine()
@@ -130,7 +136,8 @@ void VideoEngine::startPlayer()
     });
     m_player->setLoops(loops());
     m_player->setVideoSink(m_hub.get());
-    m_player->setSource(m_source);   // no audio output: backgrounds are silent
+    applyAudio();
+    m_player->setSource(m_source);
     m_loggedFirstFrame = false;
     m_lastStartUs = -1;
     // If the engine was paused while a restart was pending, the new player starts from the
@@ -282,6 +289,44 @@ void VideoEngine::onEnded()
     m_watchdog.stop();   // no frames now is on purpose
     setStatus(QStringLiteral("Ended"), m_alert);
     emit ended();
+}
+
+void VideoEngine::setVolume(float volume)
+{
+    volume = std::clamp(volume, 0.0f, 1.0f);
+    if (volume == m_volume)
+        return;
+    m_volume = volume;
+    applyAudio();
+}
+
+void VideoEngine::setAudioDevice(const QAudioDevice &device)
+{
+    if (device == m_audioDevice)
+        return;
+    m_audioDevice = device;
+    qCInfo(lcVideo).noquote() << "audio output:" << (device.isNull() ? QStringLiteral("none") : device.description());
+    if (m_audio && device.isNull()) {
+        if (m_player)
+            m_player->setAudioOutput(nullptr);
+        delete m_audio;
+        m_audio = nullptr;
+    } else if (m_audio) {
+        m_audio->setDevice(device);   // the player plays on
+    }
+    applyAudio();
+}
+
+void VideoEngine::applyAudio()
+{
+    if (!m_audio) {
+        if (m_volume == 0 || m_audioDevice.isNull())
+            return;
+        m_audio = new QAudioOutput(m_audioDevice, this);
+    }
+    m_audio->setVolume(m_volume);
+    if (m_player && m_player->audioOutput() != m_audio)
+        m_player->setAudioOutput(m_audio);
 }
 
 void VideoEngine::setDisplaysAsleep(bool asleep)
