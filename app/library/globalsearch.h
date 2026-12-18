@@ -108,8 +108,8 @@ private:
 
     // The stored songs changed: the cache is rebuilt for the next search.
     void songsStored();
-    // Whether `song` now searches differently from its cached copy (a slide's box text, #504).
-    // True when there's no cached copy to compare with.
+    // Whether `song` now searches differently from the copy search has read (a slide's box text,
+    // #504), so the cache needs rebuilding.
     bool searchesDifferently(const visualis::Song &song) const;
     void refreshSoon();
     void run();

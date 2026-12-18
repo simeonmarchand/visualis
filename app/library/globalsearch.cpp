@@ -73,12 +73,14 @@ void GlobalSearch::songsStored()
 
 bool GlobalSearch::searchesDifferently(const Song &song) const
 {
-    if (m_songCacheStale || m_building)
-        return true;
-    const auto cached = std::find_if(m_songCache.cbegin(), m_songCache.cend(),
-                                     [&](const CachedSong &c) { return c.id == song.id; });
-    if (cached == m_songCache.cend())
-        return true;
+    // A stale cache is rebuilt by the next search anyway. A rebuild under way reads a song it
+    // hasn't reached yet as it is now, so only a song it has already read can be out of date.
+    if (m_songCacheStale && !m_building)
+        return false;
+    const QList<CachedSong> &songs = m_building ? m_built : m_songCache;
+    const auto cached = std::find_if(songs.cbegin(), songs.cend(), [&](const CachedSong &c) { return c.id == song.id; });
+    if (cached == songs.cend())
+        return !m_building;
     SongText text{song.id, song.title, {}, {}};
     for (const Group &g : song.groups) {
         QList<QJsonObject> slideOverrides = g.slideOverrides;
