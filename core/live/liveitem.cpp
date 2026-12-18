@@ -137,8 +137,10 @@ const Template *takeReferenceTemplate(LiveItem &live, const TemplateSet &templat
     if (wanted.isNull())
         return nullptr;
     const auto found = templates.constFind(wanted);
-    if (found != templates.cend() && found->region(kReferenceRegionId))
-        return &*found;
+    if (found != templates.cend() && found->region(kReferenceRegionId)) {
+        live.referenceTmpl = *found;
+        return &*live.referenceTmpl;
+    }
     live.templateFellBack = true;
     warnings << (found == templates.cend()
                      ? QStringLiteral("Its reference template isn't in the library, so the reference shows with its "

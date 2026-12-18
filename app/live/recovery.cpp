@@ -48,7 +48,12 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
             if (s.song || s.serviceItem) {
                 // Rendered again the way it was: the same expansion, with the journal's template.
-                const TemplateSet templates = templateSet(s.tmpl ? QList<Template>{*s.tmpl} : QList<Template>{});
+                QList<Template> journaled;
+                for (const std::optional<Template> &t : {s.tmpl, s.referenceTmpl}) {
+                    if (t)
+                        journaled << *t;
+                }
+                const TemplateSet templates = templateSet(journaled);
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
                                               : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
                 if (!s.serviceItem && !s.item.isNull()) {   // a journal from before #93
@@ -122,6 +127,8 @@ void Recovery::write()
     s.serviceItem = m_live->item().source;
     if ((s.song || s.serviceItem) && !isBuiltInTemplate(m_live->item().templateId()))
         s.tmpl = m_live->item().tmpl;
+    if (const std::optional<Template> &t = m_live->item().referenceTmpl; t && !isBuiltInTemplate(t->id))
+        s.referenceTmpl = t;
     s.ccliLicense = m_live->item().ccliLicense;
     s.heldContent = m_live->heldContent();
     s.cover = m_live->cover();
