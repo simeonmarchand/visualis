@@ -75,7 +75,8 @@ public:
     void removeTarget(QVideoSink *sink) override { m_engine.removeTarget(sink); }
     QString status() const override { return m_engine.status(); }
     QString alert() const override { return m_engine.alert(); }
-    bool paused() const override { return m_engine.paused(); }
+    // A video that played once to its end shows Play, like a paused one (#495).
+    bool paused() const override { return m_engine.paused() || m_engine.hasEnded(); }
     void setPaused(bool paused) override { m_engine.setPaused(paused); }
     qint64 position() const override { return m_engine.position(); }
     qint64 duration() const override { return m_engine.duration(); }

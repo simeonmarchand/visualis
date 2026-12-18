@@ -1,3 +1,4 @@
+#include "background/backgroundsource.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
@@ -340,6 +341,29 @@ private slots:
         QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
         QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);   // and plays once again
         QCOMPARE(engine.restartCount(), 0);
+    }
+
+    // #495: to the background player, a video that played once to its end is paused. A refused
+    // pick puts the old background back with the source's paused state, so the transport then
+    // offers Play, and Play starts the video over.
+    void anEndedVideoSourceCountsAsPaused()
+    {
+        VideoSource source;
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        QSignalSpy ended(&source, &BackgroundSource::ended);
+        source.load(m_clip);
+        QTRY_COMPARE_WITH_TIMEOUT(source.status(), QStringLiteral("Playing"), 10000);
+        QVERIFY(!source.paused());
+
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        QVERIFY(source.paused());
+
+        source.setPaused(true);    // the layer, put back paused
+        source.setPaused(false);   // Play
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QVERIFY(!source.paused());
     }
 
     // #495: a changed end action applies to the playing video at once, without a restart.

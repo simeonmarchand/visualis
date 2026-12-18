@@ -63,6 +63,8 @@ public:
 
     // The transport (#361), in milliseconds.
     bool paused() const { return m_paused; }
+    // Played once to its end, holding the last frame until Play starts it over.
+    bool hasEnded() const { return m_ended; }
     // Holds the current frame on the outputs. The watchdog doesn't count a pause as a stall. A new
     // source starts playing.
     void setPaused(bool paused);
