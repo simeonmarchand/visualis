@@ -57,6 +57,7 @@ public:
         emit positionChanged();
     }
     void setPlayOnce(bool once) override { playOnce = once; }
+    void setVolume(double v) override { volume = v; }
     void addTarget(QVideoSink *sink) override { targets << sink; }
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
@@ -69,6 +70,7 @@ public:
     int loads = 0;
     bool isPaused = false;
     bool playOnce = false;
+    double volume = 0;
     qint64 at = 0;
     qint64 length = 30'000;
     QList<QVideoSink *> targets;
@@ -532,6 +534,207 @@ private slots:
         QVERIFY(sourceFor("/media/once")->playOnce);
     }
 
+    // #506: a looping motion background is silent, and a video that plays once, such as an
+    // announcement, plays its sound.
+    void aLoopingVideoIsSilentAndAPlayOnceVideoIsHeard()
+    {
+        const QUuid looping = add(true, "/media/loop"), once = add(true, "/media/once");
+        m_playOnce << once;
+        show(looping, kCut);
+        QVERIFY(m_player->muted());
+        QCOMPARE(sourceFor("/media/loop")->volume, 0.0);
+
+        show(once, kCut);
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/once")->volume, 1.0);
+    }
+
+    // #506: mute_background mutes or unmutes the video on screen while it stays on screen. The next
+    // video starts muted or not by its own end action.
+    void theOperatorMutesOrUnmutesTheVideoOnScreen()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::mutedChanged);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        QCOMPARE(changed.count(), 1);
+        m_live->clearBackground();
+        m_live->showBackground();
+        QVERIFY(!m_player->muted());   // still the same video
+
+        show(b, kCut);
+        QVERIFY(m_player->muted());
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+        show(a, kCut);
+        QVERIFY(m_player->muted());   // back on screen anew
+    }
+
+    // #506: while the next background loads, the video on screen keeps the operator's mute, and a
+    // failed pick returns the mute to the layer.
+    void aFailedPickKeepsTheOldOnesMute()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QVERIFY(m_live->setBackground(b, kCut));
+        QCOMPARE(m_live->background().muted, std::nullopt);   // a new background starts from its end action
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().muted, std::optional(false));
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+    }
+
+    // #506: a mute pressed while the next background loads does nothing. The button still shows the
+    // video on screen, so changing the next one's sound would do the opposite of what was meant.
+    void aMutePressedWhileTheNextLoadsDoesNothing()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(!m_live->toggleBackgroundMuted());
+        QCOMPARE(heard->volume, 1.0);
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->muted());   // b loops
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+
+        m_playOnce << b;
+        m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);   // now heard by default
+        QVERIFY(m_live->toggleBackgroundMuted());   // on screen now
+        QCOMPARE(m_live->background().muted, std::optional(true));
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+    }
+
+    // #506: until the operator mutes or unmutes it, a video's sound follows its end action, which can
+    // change while it plays (#495).
+    void theSoundFollowsTheEndActionUntilTheOperatorChooses()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::mutedChanged);
+        m_playOnce << a;   // as the media library saves it
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        QVERIFY(!m_player->muted());
+        QCOMPARE(sourceFor("/media/a")->volume, 1.0);
+        QCOMPARE(changed.count(), 1);
+
+        QVERIFY(m_live->toggleBackgroundMuted());
+        m_playOnce.remove(a);
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
+        m_playOnce << a;
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        QVERIFY(m_player->muted());   // the operator's choice stands
+        QCOMPARE(sourceFor("/media/a")->volume, 0.0);
+    }
+
+    // #506: the volume slider sets how loud a heard video plays. The slider is perceptual and uses
+    // Qt's logarithmic volume scale. Half way is about 15% of full amplitude.
+    void theVolumeSetsHowLoudAHeardVideoPlays()
+    {
+        const QUuid once = add(true, "/media/once");
+        m_playOnce << once;
+        show(once, kCut);
+        QCOMPARE(m_player->volume(), 1.0);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::volumeChanged);
+        m_player->setVolume(0.5);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY2(qAbs(sourceFor("/media/once")->volume - 0.1505) < 0.001,
+                 qPrintable(QString::number(sourceFor("/media/once")->volume)));
+        m_player->setVolume(0);
+        QCOMPARE(sourceFor("/media/once")->volume, 0.0);
+        m_player->setVolume(2);
+        QCOMPARE(m_player->volume(), 1.0);
+        QCOMPARE(sourceFor("/media/once")->volume, 1.0);
+    }
+
+    // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
+    // sound fades out as the new one's fades in. With a cut, the sound switches at once.
+    void theSoundChangesWithTheBackgroundsTransition()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << b << c;
+        show(a, kCut);
+        FakeSource *oldOne = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        FakeSource *newOne = sourceFor("/media/b");
+        QCOMPARE(newOne->volume, 0.0);   // loading
+        QCOMPARE(oldOne->volume, 1.0);
+
+        newOne->becomeReady();
+        QTRY_VERIFY(newOne->volume > 0 && newOne->volume < 1);
+        QCOMPARE(oldOne->volume + newOne->volume, 1.0);
+        QTRY_VERIFY(!m_player->fading());
+        QCOMPARE(newOne->volume, 1.0);
+        QCOMPARE(oldOne->volume, 0.0);
+
+        QVERIFY(m_live->setBackground(c, kCut));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
+        QCOMPARE(newOne->volume, 0.0);
+    }
+
+    // #506: clearing the background fades its sound out with the picture. A cut clears the picture
+    // at once, but the sound still fades out quickly, so it doesn't click off. fade_background and
+    // Clear All clear it too. Showing it again brings the sound back.
+    void clearingTheBackgroundTakesItsSoundWithIt()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, Transition{TransitionKind::Fade, 300});
+        FakeSource *video = sourceFor("/media/a");
+        m_live->clearBackground();
+        QTRY_VERIFY(video->volume > 0 && video->volume < 1);
+        QTRY_COMPARE(video->volume, 0.0);
+        m_live->showBackground();
+        QTRY_COMPARE(video->volume, 1.0);
+        m_live->clearAll();
+        QTRY_COMPARE(video->volume, 0.0);
+
+        show(b, kCut);   // a new background un-clears the layer, and its sound fades in quickly
+        video = sourceFor("/media/b");
+        QTRY_COMPARE(video->volume, 1.0);
+        m_live->clearBackground();
+        QCOMPARE(m_player->opacity(), 0.0);   // a cut clears the picture at once...
+        QVERIFY(video->volume > 0);           // ...and fades the sound
+        QTRY_COMPARE(video->volume, 0.0);
+        m_live->showBackground();
+        QTRY_COMPARE(video->volume, 1.0);
+        m_live->clearBackground();
+        QTRY_COMPARE(video->volume, 0.0);
+        QVERIFY(m_live->fadeBackground());
+        QTRY_VERIFY(video->volume > 0 && video->volume < 1);
+        QTRY_COMPARE(video->volume, 1.0);
+        QVERIFY(m_live->fadeBackground());
+        QTRY_COMPARE(video->volume, 0.0);
+    }
+
+    // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
+    // click off. The sound comes back when the cover goes.
+    void blackAndTheLogoSilenceTheSound()
+    {
+        const QUuid a = add(true, "/media/a"), logo = add(false, "/media/logo");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *video = sourceFor("/media/a");
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(video->volume > 0);   // fading, not cut
+        QTRY_COMPARE(video->volume, 0.0);
+        QVERIFY(m_live->goToBlack());
+        QTRY_COMPARE(video->volume, 1.0);
+
+        m_live->setLogo(logo);
+        QVERIFY(m_live->goToLogo());
+        QTRY_COMPARE(video->volume, 0.0);
+        QVERIFY(m_live->goToLogo());
+        QTRY_COMPARE(video->volume, 1.0);
+    }
+
     // #495: a video that plays once to its end pauses the layer, so Play starts it over.
     void theEndOfAVideoPausesTheLayer()
     {
@@ -612,20 +815,9 @@ private slots:
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData("import QtQuick\n"
-                          "import Visualis.Ui\n"
-                          "Window {\n"
-                          "    id: win\n"
-                          "    width: 400; height: 60; visible: true\n"
-                          "    required property BackgroundPlayer player\n"
-                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
-                          "}\n",
-                          {});
-        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
-        QVERIFY2(root, qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root = transportWindow(engine);
         auto *window = qobject_cast<QQuickWindow *>(root.get());
-        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
 
         QQuickItem *scrubber = findItem(window->contentItem(), "backgroundScrubber");
         QVERIFY(scrubber);
@@ -637,6 +829,26 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, {}, centreOf(*scrubber));
         const qint64 at = sourceFor("/media/a")->at;
         QVERIFY2(qAbs(at - 15'000) < 3'000, qPrintable(QString::number(at)));   // about halfway
+    }
+
+    // #506: the volume slider reaches the player. The mute button runs mute_background, so its smoke
+    // test is in tst_operator.
+    void theVolumeSliderSetsThePlayersVolume()
+    {
+        const QUuid a = add(true, "/media/a");
+        show(a, kCut);
+        QQmlEngine engine;
+        std::unique_ptr<QObject> root = transportWindow(engine);
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+
+        QQuickItem *volume = findItem(window->contentItem(), "backgroundVolume");
+        QVERIFY(volume);
+        QCOMPARE(volume->property("value").toDouble(), 1.0);
+        QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*volume));
+        QVERIFY2(qAbs(m_player->volume() - 0.5) < 0.1, qPrintable(QString::number(m_player->volume())));
+        m_player->setVolume(0.2);
+        QCOMPARE(volume->property("value").toDouble(), 0.2);
     }
 
     void aPlayerMadeLaterShowsWhatsLive()
@@ -674,6 +886,23 @@ private slots:
         auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
         QVERIFY(next);
         QCOMPARE(next->fillMode(), QStringLiteral("fit"));
+    }
+
+    void theVolumeIsSavedAndTheNextStartReadsIt()
+    {
+        const auto restore = qScopeGuard([] { QSettings().remove("background/volume"); });
+        {
+            QQmlEngine engine;
+            auto *player = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+            QVERIFY(player);
+            QCOMPARE(player->volume(), 1.0);
+            player->setVolume(0.25);
+            QCOMPARE(QSettings().value("background/volume").toDouble(), 0.25);
+        }
+        QQmlEngine engine;
+        auto *next = engine.singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(next);
+        QCOMPARE(next->volume(), 0.25);
     }
 
     // The still adapter's decoding (#98): at output size, never full resolution, turned as
@@ -753,6 +982,25 @@ private:
         const QUuid id = QUuid::createUuid();
         m_media[id] = {video ? MediaAsset::Kind::Video : MediaAsset::Kind::Image, path};
         return id;
+    }
+
+    // A window with the background transport for m_player.
+    std::unique_ptr<QObject> transportWindow(QQmlEngine &engine)
+    {
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: win\n"
+                          "    width: 400; height: 80; visible: true\n"
+                          "    required property BackgroundPlayer player\n"
+                          "    BackgroundTransport { anchors.fill: parent; player: win.player }\n"
+                          "}\n",
+                          {});
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"player", QVariant::fromValue(m_player.get())}}));
+        if (!root)
+            qWarning().noquote() << component.errorString();
+        return root;
     }
 
     // Sets the background and lets it load.

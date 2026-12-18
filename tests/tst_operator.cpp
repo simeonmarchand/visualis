@@ -3731,6 +3731,23 @@ private slots:
         QVERIFY(!m_live->background().paused);
     }
 
+    // #506: the transport's speaker button runs mute_background. The test runs over a still, as above.
+    void theMuteButtonMutesTheBackground()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *player = m_engine->singletonInstance<QObject *>("Visualis.Ui", "BackgroundPlayer");
+        QVERIFY(m_live->pickBackground(sunrise));
+        QTRY_COMPARE(player->property("showingId").toString(), sunrise);   // mute waits for it to show
+        QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));   // drops the binding
+        window->grabWindow();   // runs the layouts' polish, which places the transport's second row
+
+        click(window, "backgroundMute");
+        QCOMPARE(m_live->background().muted, std::optional(false));
+        click(window, "backgroundMute");
+        QCOMPARE(m_live->background().muted, std::optional(true));
+    }
+
     // #361: the rail's Fade Out clears the background layer, and Fade In shows it again.
     void theFadeButtonClearsAndShowsTheBackground()
     {
