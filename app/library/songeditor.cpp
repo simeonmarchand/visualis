@@ -142,39 +142,57 @@ QString SongEditor::songId() const
 
 void SongEditor::setSongId(const QString &id)
 {
+    followLibrary();
+    m_wantedSongId.reset();
+    if (!leaveSong()) {
+        m_wantedSongId = id;   // stay with the edit the busy library hasn't taken yet, then open it
+        return;
+    }
+    SongLibrary *lib = library();
+    const std::optional<Song> song = lib ? lib->loadSong(QUuid::fromString(id)) : std::nullopt;
+    showSong(song, song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library."));
+}
+
+void SongEditor::followLibrary()
+{
     SongLibrary *lib = library();
     // Here, not in the constructor: the library comes from the QML engine, set after it.
-    if (lib && !m_followsTemplates) {
-        connect(lib, &SongLibrary::templatesChanged, this, [this] {   // the preview, and the region edited
-            fitRegion();
-            emit changed();
-        });
-        connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
-        // Undo mustn't write the old library's edits into another one, even one with this song.
-        connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
-        m_followsTemplates = true;
-        m_library = lib;
-    }
-    m_wantedSongId.reset();
+    if (!lib || m_followsTemplates)
+        return;
+    connect(lib, &SongLibrary::templatesChanged, this, [this] {   // the preview, and the region edited
+        fitRegion();
+        emit changed();
+    });
+    connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
+    // Undo mustn't write the old library's edits into another one, even one with this song.
+    connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
+    m_followsTemplates = true;
+    m_library = lib;
+}
+
+bool SongEditor::leaveSong()
+{
     emit leavingDocument();   // typing not yet applied is applied now, to this song
     flush();
     if (m_pending == Pending::SongBusy)
         save();   // one more try before leaving it
-    if (holdsBusyEdit()) {
-        m_wantedSongId = id;   // stay with the edit the busy library hasn't taken yet, then open it
-        return;
-    }
+    if (holdsBusyEdit())
+        return false;
     if (m_pending == Pending::SongRefused)
         qCWarning(lcSongEditor).noquote() << QStringLiteral("the last edits to \"%1\" were not saved: %2").arg(m_song.title, m_error);
     setPending(Pending::None);
-    const std::optional<Song> song = lib ? lib->loadSong(QUuid::fromString(id)) : std::nullopt;
+    return true;
+}
+
+void SongEditor::showSong(const std::optional<Song> &song, const QString &error)
+{
     m_song = song.value_or(Song{});
     m_selected.clear();
     fitRegion();
     m_arrangement = openingArrangement(m_song);
     // Kept as stored, but left out of what shows: say so.
     m_warnings = oversizedSlideOverrideWarnings(m_song);
-    m_error = song || id.isEmpty() ? QString() : QStringLiteral("That song is no longer in the library.");
+    m_error = error;
     resetHistory();
     emit changed();
     emit fieldsReset();
@@ -1287,31 +1305,37 @@ void SongEditor::setSlideEnabled(bool enabled)
 
 void SongEditor::setSlideBackground(const QString &assetId)
 {
-    const QUuid asset = QUuid::fromString(assetId);
-    editSelected([asset](QJsonObject &o) {
-        overrides::setBackground(o, asset);
-        return QString();
-    });
+    setSelectedBackground(QUuid::fromString(assetId));
 }
 
 bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
 {
     const QUuid id = QUuid::fromString(songId);
-    SongLibrary *lib = library();
-    // A song that's gone would leave Edit with nothing open.
-    if (id != m_song.id && lib && lib->loadSong(id)) {
-        setSongId(songId);
-        if (m_wantedSongId) {
-            m_wantedSongId.reset();   // a drop that failed doesn't switch the song later either
+    if (id.isNull())
+        return false;
+    if (id != m_song.id) {
+        SongLibrary *lib = library();
+        const std::optional<Song> song = lib ? lib->loadSong(id) : std::nullopt;
+        if (!song)
+            return false;   // a song that's gone would leave Edit with nothing open
+        followLibrary();
+        // Unlike setSongId, a busy edit refuses the drop and leaves any song Edit waits to open.
+        if (!leaveSong()) {
             qCWarning(lcSongEditor).noquote()
-                << QStringLiteral("the background dropped on a slide of %1 wasn't set: the library is busy").arg(songId);
+                << QStringLiteral("the background dropped on a slide of \"%1\" wasn't set: the library is busy").arg(song->title);
             return false;
         }
+        showSong(song, {});
     }
-    if (id.isNull() || id != m_song.id || !parseSlideKey(slideKey))
+    if (!parseSlideKey(slideKey))
         return false;
     selectSlide(slideKey, false);
-    return editSelected([asset = QUuid::fromString(assetId)](QJsonObject &o) {
+    return setSelectedBackground(QUuid::fromString(assetId));
+}
+
+bool SongEditor::setSelectedBackground(const QUuid &asset)
+{
+    return editSelected([&asset](QJsonObject &o) {
         overrides::setBackground(o, asset);
         return QString();
     });

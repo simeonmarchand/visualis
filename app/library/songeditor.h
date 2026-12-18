@@ -253,6 +253,12 @@ signals:
 
 private:
     SongLibrary *library() const;
+    void followLibrary();   // the library's template and license changes, once it's known
+    // Saves what's waiting for this song before another opens. False while a busy library holds
+    // an edit to it, which keeps the editor here.
+    bool leaveSong();
+    void showSong(const std::optional<visualis::Song> &song, const QString &error);
+    bool setSelectedBackground(const QUuid &asset);
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);

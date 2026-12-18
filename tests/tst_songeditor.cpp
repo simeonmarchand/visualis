@@ -2453,7 +2453,7 @@ private slots:
         QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
         const QString other = m_songs->selectedId();
         const Song song = *m_songs->loadSong(QUuid::fromString(other));
-        const QString key = song.groups[0].id.toString(QUuid::WithoutBraces) + "/0";
+        const QString key = visualis::slideKey(song.groups[0].id, 0);
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
         QVERIFY(m_editor->setSlideBackgroundOf(other, key, asset));
@@ -2467,25 +2467,28 @@ private slots:
         QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
 
         // A slide the song doesn't have, or a song the library doesn't, changes nothing.
-        QVERIFY(!m_editor->setSlideBackgroundOf(other, song.groups[0].id.toString(QUuid::WithoutBraces) + "/9", asset));
+        QVERIFY(!m_editor->setSlideBackgroundOf(other, visualis::slideKey(song.groups[0].id, 9), asset));
         QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
 
-        // While a busy library holds an edit to this song, the other can't open: the drop is
-        // refused and logged.
+        // While a busy library holds an edit to this song, no other song opens: the drop is
+        // refused and logged. A song Edit was already waiting to open still opens afterwards.
+        QVERIFY(m_songs->createFromPaste("Third", kLyrics));
+        const QString third = m_songs->selectedId();
         {
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
             QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(asset);
+            m_editor->setSongId(third);
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set"));
-            const QString firstKey = m_songs->loadSong(QUuid::fromString(first))->groups[0].id.toString(QUuid::WithoutBraces) + "/0";
+            const QString firstKey = visualis::slideKey(m_songs->loadSong(QUuid::fromString(first))->groups[0].id, 0);
             QVERIFY(!m_editor->setSlideBackgroundOf(first, firstKey, asset));
+            QCOMPARE(m_editor->songId(), other);
             QVERIFY(program.releaseLock());
         }
-        QTRY_COMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
-        QTest::qWait(200);   // the busy save's retry has landed; the editor stays
-        QCOMPARE(m_editor->songId(), other);
+        QTRY_COMPARE(m_editor->songId(), third);
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
     }
 
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
