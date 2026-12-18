@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "ui/servicegridsettings.h"
 
@@ -717,11 +718,12 @@ private slots:
 
     // Media dragged from the media bin onto a song slide's tile becomes the background set on that
     // slide (#513). The drop goes through the song editor, as in Edit, and the tile draws the new
-    // background.
+    // background. Edit then opens on the dropped song, though another item was picked before.
     void droppingMediaOnASlideSetsItsBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();
         const QString still = importStill("Dawn.png", Qt::darkGreen);
+        m_services->pick(1);   // Song 2, in the sidebar
         click(window, item(window, "mediaTab"));
         QQuickItem *from = item(window, "mediaTile0");
         QQuickItem *tile = serviceTile(window, 0, 1);
@@ -739,6 +741,13 @@ private slots:
         QCOMPARE(overrideBackgroundId(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())),
                  QUuid::fromString(still));
         QCOMPARE(findItem(serviceTile(window, 0, 0), "slideStill")->property("source").toUrl(), QUrl());
+
+        QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, QStringLiteral("edit")));
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(session);
+        QCOMPARE(session->songId(), itemField(0, "songId"));
+        QCOMPARE(session->selectedKeys(), QStringList{key.join('/')});
+        QVERIFY(session->canUndo());
     }
 
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
