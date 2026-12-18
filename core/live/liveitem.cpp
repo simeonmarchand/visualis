@@ -1,5 +1,6 @@
 #include "live/liveitem.h"
 
+#include "scripture/itempassage.h"
 #include "song/labels.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
@@ -124,15 +125,40 @@ void placeCredit(LiveItem &live, const Template &t)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
+// The region a reading's reference goes in (expansion.cpp).
+const QString kReferenceRegionId = QStringLiteral("reference");
+
+// A reading's reference template (#417): the template whose reference region draws the
+// reference, when it is in `templates` and has one. Otherwise none, and the verse template's
+// reference region stays, with `warnings` saying why.
+const Template *takeReferenceTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted,
+                                      QStringList &warnings)
+{
+    if (wanted.isNull())
+        return nullptr;
+    const auto found = templates.constFind(wanted);
+    if (found != templates.cend() && found->region(kReferenceRegionId))
+        return &*found;
+    live.templateFellBack = true;
+    warnings << (found == templates.cend()
+                     ? QStringLiteral("Its reference template isn't in the library, so the reference shows with its "
+                                      "template's.")
+                     : QStringLiteral("Its reference template \"%1\" has no reference region, so the reference shows "
+                                      "with its template's.").arg(found->name));
+    return nullptr;
+}
+
 // The slides with their layers, in template `wanted` (null: the built-in): the content with
 // the item's overrides and then each slide's applied, to the style and the transition alike,
-// the background, and the credit.
+// the background, and the credit. A reading's reference takes its region from
+// `referenceWanted` (null: from `wanted`'s), drawn on top.
 void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
-            const QString &ccliLicense, bool includeDisabled = false)
+            const QString &ccliLicense, bool includeDisabled = false, const QUuid &referenceWanted = {})
 {
     live.ccliLicense = ccliLicense;
     QStringList warnings;
     const Template &t = takeTemplate(live, templates, wanted, warnings);
+    const Template *referenceT = takeReferenceTemplate(live, templates, referenceWanted, warnings);
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
@@ -163,6 +189,13 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             ContentRegion r = regionText(t, s, region);
             r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
             r.order = i;
+            content.regions.insert(region.id, r);
+        }
+        if (referenceT) {
+            const TextRegion &region = *referenceT->region(kReferenceRegionId);
+            ContentRegion r = regionText(*referenceT, s, region);
+            r.style = effectiveStyle(*referenceT, region.id, layers, &warnings).value_or(region.style);
+            r.order = int(t.regions.size());
             content.regions.insert(region.id, r);
         }
         live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
@@ -322,7 +355,9 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     QUuid wanted = overrideTemplateId(item.overrides);
     if (wanted.isNull() && item.kind != ServiceItem::Kind::Text)
         wanted = live.song.defaultTemplate;
-    render(live, templates, wanted, item.overrides, ccliLicense);
+    const QUuid referenceWanted =
+        item.kind == ServiceItem::Kind::Scripture ? itempassage::referenceTemplate(item.passage) : QUuid();
+    render(live, templates, wanted, item.overrides, ccliLicense, false, referenceWanted);
     return live;
 }
 

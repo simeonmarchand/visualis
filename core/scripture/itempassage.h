@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QUuid>
 
 #include <optional>
 
@@ -16,7 +17,8 @@
 //   {"translations": ["KJV", "WEB"],
 //    "layout": "single" | "side_by_side" | "alternating",
 //    "pasted": {"NLT": {"text": "16 For God so loved the world…", "for": "John 3:16"}},
-//    "breaks": {"JHN.3.17": "before", "JHN.3.18": "not_before"}}
+//    "breaks": {"JHN.3.17": "before", "JHN.3.18": "not_before"},
+//    "referenceTemplate": "6f1c9a4e-…"}
 //
 // Every key is optional, and a reading at the defaults is {}. Keys Visualis doesn't know are
 // kept through every edit.
@@ -30,6 +32,8 @@
 //    since verse numbers alone can't tell John 3:16 from John 4:16 (#210).
 //  - "breaks": slide breaks the operator moved in Reflow mode, by verseId (passage.h), as
 //    SplitOptions::breaks has them. Verse ids are the same in every translation.
+//  - "referenceTemplate": the template whose "reference" region draws the reference (#417).
+//    Missing: the reading's own template draws it, as it draws the verses and attribution.
 // This is the only code that reads or writes it.
 namespace visualis {
 
@@ -51,6 +55,10 @@ void chooseTranslation(QJsonObject &passage, const QString &abbrev, bool chosen,
 
 PassageLayout layout(const QJsonObject &passage);
 void setLayout(QJsonObject &passage, PassageLayout layout);
+
+// Null: none of its own. A value that isn't a uuid reads as none.
+QUuid referenceTemplate(const QJsonObject &passage);
+void setReferenceTemplate(QJsonObject &passage, const QUuid &templateId);
 
 // Caps on what a reading stores, so one passage can't make the live journal too big to read
 // after a crash (it refuses files over 4 MB): about 1 MB of pasted text at most, and far more
