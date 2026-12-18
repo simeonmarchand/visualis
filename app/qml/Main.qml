@@ -164,50 +164,19 @@ ApplicationWindow {
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
     onModeChanged: OpenDialogs.cancelColorPickers()
 
-    Shortcut {
-        sequences: ["Right", "Down", "Space", "PgDown"]   // clickers send Page Down / Page Up
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("next_slide")
-    }
-    Shortcut {
-        sequences: ["Left", "Up", "PgUp"]
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("prev_slide")
-    }
-    Shortcut {
-        sequence: "C"
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("clear_text")
-    }
-    Shortcut {
-        sequence: "B"
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("clear_background")
-    }
-    Shortcut {
-        sequence: "Esc"   // the panic key
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("clear_all")
-    }
-    // Go to black and go to logo (#360). The blank button on clickers often sends a period. B is
-    // Clear Background here. F12 is ProPresenter's logo key. By default a Mac sends F12 only with
-    // Fn held, so L works too.
-    Shortcut {
-        sequence: "."
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("black")
-    }
-    Shortcut {
-        sequences: ["F12", "L"]
-        context: Qt.ApplicationShortcut
-        enabled: root.liveKeysEnabled
-        onActivated: Commands.run("logo")
+    // The live keys come from the mapping profile this computer uses (#381), which the Mappings
+    // pane in Settings edits. The default profile has the keys Visualis always had. The arrows,
+    // Space, Page Down and Page Up step, and clickers send Page Down and Page Up. C, B and Esc
+    // clear, period shows black, and F12 and L show the logo.
+    Instantiator {
+        model: InputMappings.keyRows
+        delegate: Shortcut {
+            required property var modelData
+            sequence: modelData.key
+            context: Qt.ApplicationShortcut
+            enabled: root.liveKeysEnabled
+            onActivated: Commands.run(modelData.command, modelData.argument)
+        }
     }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
     Shortcut {
@@ -292,6 +261,12 @@ ApplicationWindow {
         // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
         // keep an imported service, as for the Services +.
         importEnabled: !root.dialogOpen && SongLibrary.error === ""
+        // A reading's slides aren't editable, so a reading has no undo history. A modal dialog
+        // doesn't block the native menu bar, so the editor's history is off while one is open. A
+        // text field in the dialog keeps its own undo.
+        editHistory: root.dialogOpen ? null
+            : root.mode === "theme" ? themeView.templateEditor
+            : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
         // Both open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
             root.bringForward()

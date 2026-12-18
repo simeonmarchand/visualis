@@ -18,6 +18,8 @@ Item {
     property bool available: true
     // The Box controls' aspect-ratio lock (#400). It applies to both the canvas and the size fields and isn't saved.
     property bool aspectLocked: false
+    // Used by Edit > Undo and Redo (#404).
+    readonly property TemplateEditor templateEditor: editor
 
     // Out of every field first, so a number or name still being typed is applied (a close
     // or a click on a list row or icon button doesn't take focus, and the next key would

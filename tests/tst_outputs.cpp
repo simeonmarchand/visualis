@@ -876,6 +876,60 @@ private slots:
                  theme->property("groupNone").value<QColor>());
     }
 
+    // #379: a group label on a pill picks dark or light text from the pill's fill, like the operator
+    // UI's slide labels. A label off a pill keeps the template's color.
+    void stagePillLabelContrastsWithItsFill()
+    {
+        QQuickWindow *stage = output("stage");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto labelColor = [&](const char *name) {
+            return findItem(stage, name)->property("color").value<QColor>();
+        };
+
+        Song light = oneSlide("Light");
+        light.groups[0].color = "#f2f2f2";
+        m_live->show(libraryItem(light), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Light"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnBright").value<QColor>());
+        QCOMPARE(labelColor("stageText_title"), QColor("#9aa4b2"));   // the built-in stage template's title color
+
+        Song dark = oneSlide("Dark");
+        dark.groups[0].color = "#202020";
+        m_live->show(libraryItem(dark), 0);
+        QTRY_COMPARE(text(stage, "stageText_current"), QStringLiteral("Dark"));
+        QCOMPARE(labelColor("stageText_group"), theme->property("textOnAccent").value<QColor>());
+        QCOMPARE(labelColor("stageText_title"), QColor("#9aa4b2"));
+    }
+
+    // #379: a template's outline can lower the contrast of a label on a pill, so that label has no
+    // outline. A label off a pill keeps the template's outline.
+    void aStagePillLabelDrawsNoOutline()
+    {
+        openLibrary();
+        Template t;
+        t.name = "Outlined";
+        t.kind = TemplateKind::Stage;
+        RegionStyle outlined;
+        outlined.outline = Outline{"#000000", 0.005};
+        outlined.frame = QRectF(0.05, 0.05, 0.3, 0.1);
+        TextRegion group{"pill", "Group", outlined, {}};
+        group.source = RegionSource::GroupName;
+        outlined.frame = QRectF(0.05, 0.3, 0.6, 0.1);
+        TextRegion title{"plain", "Title", outlined, {}};
+        title.source = RegionSource::ItemTitle;
+        t.regions << group << title;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+
+        QQuickWindow *stage = output("stage");
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+        m_live->show(libraryItem(sample()), 1);
+        QTRY_COMPARE(text(stage, "stageText_pill"), QStringLiteral("Verse 1"));
+        enum { Normal = 0, Outline = 1 };   // QML's Text.style values
+        QCOMPARE(findItem(stage, "stageText_pill")->property("style").toInt(), int(Normal));
+        QCOMPARE(findItem(stage, "stageText_plain")->property("style").toInt(), int(Outline));
+    }
+
     void stageSaysNextIsBlankNotTheEnd()
     {
         // Verse, then the blank intro: the next slide is "" but the song isn't over.

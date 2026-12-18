@@ -426,6 +426,14 @@ void LiveState::backgroundFailed(const QUuid &asset, const BackgroundLayer &show
     emit changed();
 }
 
+void LiveState::backgroundEnded(const QUuid &asset)
+{
+    if (asset.isNull() || asset != m_background.asset || m_background.paused)
+        return;
+    m_background.paused = true;
+    emit changed();
+}
+
 void LiveState::restoreBackground(const BackgroundLayer &layer)
 {
     applyBackground(layer);

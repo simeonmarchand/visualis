@@ -368,7 +368,10 @@ double shrinkToFitMinSize(double maxSize)
 
 TextRegion *Template::region(const QString &id)
 {
-    return const_cast<TextRegion *>(std::as_const(*this).region(id));
+    // Goes through the non-const list, which detaches this copy from any copy sharing the list
+    // before the box changes.
+    const auto it = std::find_if(regions.begin(), regions.end(), [&id](const TextRegion &r) { return r.id == id; });
+    return it == regions.end() ? nullptr : &*it;
 }
 
 QString templateKindName(TemplateKind kind)
@@ -854,6 +857,20 @@ Transition effectiveTransition(const Transition &content, const QList<QJsonObjec
         t = applyTransition(t, mine.toObject(), QStringLiteral("override's transition"), warnings);
     }
     return t;
+}
+
+bool sameContent(const Template &a, const Template &b)
+{
+    Template c = a;
+    keepStoreFields(c, b);
+    return c == b;
+}
+
+void keepStoreFields(Template &to, const Template &from)
+{
+    to.revision = from.revision;
+    to.created = from.created;
+    to.updated = from.updated;
 }
 
 } // namespace visualis
