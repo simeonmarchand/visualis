@@ -56,8 +56,9 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
-    // #528: a song deleted while its service is open leaves a placeholder that the preflight
-    // reports at once, as reopening the service would.
+    // #528: the preflight reports a song deleted while its service is open at once. The item
+    // stays a song until the service loads again, so Edit still names the song and says it's
+    // gone (tst_editmodeentry).
     void aSongDeletedFromTheOpenServiceIsReported()
     {
         const QStringList songs = makeSongs({"Amazing Grace", "Holy Spirit"});
@@ -66,8 +67,7 @@ private slots:
         QVERIFY(m_services->addSong(songs[1]));
 
         QVERIFY(m_songs->removeSong(songs[0]));
-        QCOMPARE(item(0).value("kind").toString(), QStringLiteral("placeholder"));
-        QCOMPARE(item(0).value("title").toString(), QStringLiteral("Amazing Grace"));
+        QCOMPARE(item(0).value("kind").toString(), QStringLiteral("song"));
         QVERIFY2(item(0).value("missing").toString().contains("isn't in the library"),
                  qPrintable(item(0).value("missing").toString()));
         QCOMPARE(item(1).value("missing").toString(), QString());

@@ -191,10 +191,10 @@ private slots:
         QCOMPARE(preflightSummary({items[4]}, BackgroundRef::media(fine.id), checks), QString());
     }
 
-    // #528: a placeholder left where a deleted song or presentation was shows nothing on Sunday,
-    // so the preflight reports it with the media. A placeholder from Planning Center has its
-    // import snapshot and its own way to pick a song, so it isn't one.
-    void aPlaceholderThatLostItsSongOrPresentationIsReported()
+    // #528: an item whose song or presentation was deleted shows nothing on Sunday, so the
+    // preflight reports it apart from the media. A placeholder from Planning Center (a plan note,
+    // or a song not linked yet) isn't one.
+    void anItemThatLostItsSongOrPresentationIsReported()
     {
         const ServiceItem lost{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Placeholder, .title = "Sermon"};
         ServiceItem fromPco{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Placeholder, .title = "Welcome"};
@@ -207,6 +207,16 @@ private slots:
         QVERIFY(!p.canRelink);
         QCOMPARE(itemPreflight(live(fromPco), {}), ItemPreflight{});
         QCOMPARE(itemPreflight(live(songItem(song), song), {}), ItemPreflight{});
+
+        // Deleted while its service is open: the item is still a song or a presentation until the
+        // service loads again, and nothing was found for it.
+        QVERIFY(!itemPreflight(live(songItem(song)), {}).missing.isEmpty());
+        const ServiceItem deck{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Presentation, .title = "Sermon",
+                               .ref = QUuid::createUuid()};
+        QVERIFY(!itemPreflight(live(deck), {}).missing.isEmpty());
+        // A reading with no passage expanded yet is no lost item.
+        const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "John 3:16"};
+        QCOMPARE(itemPreflight(live(reading), {}), ItemPreflight{});
 
         QCOMPARE(preflightSummary({live(lost), live(fromPco)}, {}, {}),
                  QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));

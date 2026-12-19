@@ -624,10 +624,6 @@ void ServiceList::presentationsDeleted()
 
 void ServiceList::refreshShownServices()
 {
-    // The open service is kept in memory, so the items whose song or presentation was deleted
-    // become placeholders here, as a load would make them (#528).
-    if (m_open && m_store)
-        m_store->markDeletedAsPlaceholders(*m_open);
     if (m_open || (m_live && !m_live->serviceId().isNull()))
         refresh(true);
 }

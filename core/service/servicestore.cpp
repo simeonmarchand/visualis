@@ -67,6 +67,21 @@ bool presentationExists(QSqlDatabase db, const QUuid &id)
     return q.exec() && q.next();
 }
 
+// Turns each song or presentation item whose song or presentation is no longer in the library
+// into a placeholder. It keeps the place and the title, so the operator sees what's gone.
+void markDeletedAsPlaceholders(QSqlDatabase db, Service &service)
+{
+    for (ServiceItem &it : service.items) {
+        const bool deleted = (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref))
+                             || (it.kind == ServiceItem::Kind::Presentation && !presentationExists(db, it.ref));
+        if (!deleted)
+            continue;
+        it.kind = ServiceItem::Kind::Placeholder;
+        it.ref = QUuid();
+        it.arrangement = QUuid();
+    }
+}
+
 } // namespace
 
 ServiceStore::ServiceStore(Library &library)
@@ -298,7 +313,7 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         it.color = items.value(13).toString();
         s.items << it;
     }
-    markDeletedAsPlaceholders(s);
+    markDeletedAsPlaceholders(db, s);
     QSqlQuery removed(db);
     removed.prepare("SELECT pco_item_id, import_snapshot FROM service_removed_pco_item WHERE service_id = ?");
     removed.addBindValue(key(id));
@@ -306,21 +321,6 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     while (removed.next())
         s.removedPcoItems.insert(removed.value(0).toString(), objectFrom(removed.value(1)));
     return s;
-}
-
-void ServiceStore::markDeletedAsPlaceholders(Service &service) const
-{
-    QSqlDatabase db = m_library.database();
-    for (ServiceItem &it : service.items) {
-        const bool deleted = (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref))
-                             || (it.kind == ServiceItem::Kind::Presentation && !presentationExists(db, it.ref));
-        if (!deleted)
-            continue;
-        // Keep the place and the title, so the operator sees what's gone.
-        it.kind = ServiceItem::Kind::Placeholder;
-        it.ref = QUuid();
-        it.arrangement = QUuid();
-    }
 }
 
 bool lostFromLibrary(const ServiceItem &item)

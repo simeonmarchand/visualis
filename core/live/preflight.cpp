@@ -1,6 +1,5 @@
 #include "live/preflight.h"
 
-#include "service/servicestore.h"
 #include "template/overrides.h"
 
 #include <QSet>
@@ -64,7 +63,7 @@ QList<QUuid> preflightAssets(const QList<LiveItem> &items, const BackgroundRef &
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
 {
     ItemPreflight out;
-    if (item.source && lostFromLibrary(*item.source))
+    if (item.notInLibrary)
         out.missing = QStringLiteral("Shows nothing: its song or presentation isn't in the library. "
                                      "Add it again, or remove this item.");
     for (const MediaUse &use : mediaUses(item)) {

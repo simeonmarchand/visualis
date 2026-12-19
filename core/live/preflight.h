@@ -44,8 +44,8 @@ struct ItemPreflight {
     enum class OwnMedia { None, Media, Background };
 
     QStringList problems;     // one line per broken asset, for the operator
-    // For a placeholder whose song or presentation isn't in the library (#528): the line telling
-    // the operator it shows nothing. Empty otherwise.
+    // For an item whose song or presentation isn't in the library (#528): the line telling the
+    // operator it shows nothing. Empty otherwise.
     QString missing;
     bool canRelink = false;   // the broken one is the item's own, so the service list can relink it
     QUuid brokenAsset;        // when canRelink: the item's own asset that failed verification
@@ -55,8 +55,8 @@ struct ItemPreflight {
 };
 
 // What's wrong with the item's media as `checks` found it. An asset not checked yet, or
-// whose check was stopped, is no problem yet. Also whether it lost its song or presentation
-// (lostFromLibrary).
+// whose check was stopped, is no problem yet. Also whether it shows nothing because its song or
+// presentation isn't in the library (LiveItem::notInLibrary).
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
 // The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset

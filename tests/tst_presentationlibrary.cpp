@@ -113,8 +113,8 @@ private slots:
     }
 
     // Before deleting a presentation, the library names the services that show it. The delete
-    // removes its slide files. Its items stay as placeholders with their titles (#528), and the
-    // preflight says they show nothing.
+    // removes its slide files. Its items stay, and the preflight says they show nothing (#528).
+    // Once the service loads again they're placeholders with their titles.
     void deletingAPresentationDeletesItsSlidesAndLeavesPlaceholders()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -128,12 +128,15 @@ private slots:
         QVERIFY(!QFile::exists(slide));
         QCOMPARE(itemTitles(), QStringList{"Sermon"});
         QVERIFY(!row(0).value("hasSlides").toBool());
-        QCOMPARE(row(0).value("kind").toString(), QStringLiteral("placeholder"));
         const QString missing = row(0).value("missing").toString();
         QVERIFY2(missing.contains("isn't in the library"), qPrintable(missing));
         QCOMPARE(row(0).value("mediaWarnings").toString(), QString());   // it has no media to check
         QCOMPARE(m_services->preflightSummary(),
                  QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+
+        QVERIFY(m_services->openService(m_services->openId()));
+        QCOMPARE(row(0).value("kind").toString(), QStringLiteral("placeholder"));
+        QCOMPARE(row(0).value("missing").toString(), missing);
     }
 
     // The service list's red marker and Show mode's service grid mark the item a deleted
