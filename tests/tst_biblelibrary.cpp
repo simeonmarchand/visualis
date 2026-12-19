@@ -493,6 +493,59 @@ private slots:
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
     }
 
+    // #509 review: a reading live on a 4:3 projector at a crash comes back with its warnings.
+    // main() gives ServiceList the audience's shape before the library opens, so resumeLive
+    // splits the reading as it was on screen and doesn't take it for one split since.
+    void aReadingRecoveredOnA4By3ProjectorKeepsItsWarnings()
+    {
+        const QString folder = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString biblesPath = buildBibles({"KJV", "BSB"});
+        constexpr qreal kNarrow = 4.0 / 3.0;
+        qsizetype shownSlides = 0;
+        {
+            SongLibrary songs;
+            LiveState live;
+            BibleLibrary bibles(&songs, biblesPath);
+            ServiceList services(&songs, &live);
+            services.followBibles(&bibles);
+            services.setAudienceAspect(kNarrow);
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation pasted;
+            pasted.abbrev = QStringLiteral("NIV");
+            pasted.name = QStringLiteral("Pasted");
+            pasted.source = QStringLiteral("pasted");
+            pasted.licenseBasis = QStringLiteral("quotation_limits");
+            pasted.attributionShort = QStringLiteral("NIV");
+            QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
+            QVERIFY(bibles.setDefaultTranslation("NIV"));   // shows in BSB, with a warning
+            Template big = builtInScriptureTemplate();
+            big.id = QUuid();
+            big.name = QStringLiteral("Big");
+            big.region("main")->style.maxSize = big.region("main")->style.minSize = 0.2;   // 2 slides at 16:9, 3 at 4:3
+            QVERIFY(songs.templateLibrary()->save(big).ok);
+            Recovery recovery;
+            recovery.start(journal, &live);
+            openReading(songs, services, QStringLiteral("Acts 8:36-38"), {{"template", big.id.toString(QUuid::WithoutBraces)}});
+            QVERIFY(services.goLive(0));
+            QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+            shownSlides = services.slidesFor(0).size();
+        }   // no finish(): the process died
+
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, biblesPath);
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        services.setAudienceAspect(kNarrow);   // as main() does, before the library opens
+        QVERIFY(songs.openLibrary(folder));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(services.slidesFor(0).size(), shownSlides);
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+    }
+
     // #226 review round 2: a reading frozen through a Bibles change when the app crashed
     // comes back frozen, so a later song or template save doesn't swap in the new translation.
     void aReadingFrozenAtACrashComesBackFrozen()
