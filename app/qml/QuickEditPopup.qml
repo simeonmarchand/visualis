@@ -18,13 +18,17 @@ Popup {
     property string songId: ""
     property string slideKey: ""
     property string failure: ""
-    property string loadedText: ""   // the slide's text when the box opened
+    // The slide's text as the session last had it from this box: on opening, then after each save.
+    property string loadedText: ""
+    // Whether the session holds the text for a busy library to save. The box closes once it's saved.
+    property bool waiting: false
 
     // Opens over `source`, the tile or row that was right-clicked.
     function openFor(songId: string, slideKey: string, source: Item) {
         popup.songId = songId
         popup.slideKey = slideKey
         popup.failure = ""
+        popup.waiting = false
         popup.loadedText = popup.session.slideText(slideKey)
         quickText.text = popup.loadedText
         const area = Overlay.overlay
@@ -37,13 +41,22 @@ Popup {
     }
 
     // Returns whether the session took the text. A busy library takes it and saves it when it can;
-    // the box then stays open and says so.
+    // the box then stays open and says so until it's saved.
     function save(): bool {
         // Edit may have opened another song since the popup opened. The key would then name a slide
         // in that song.
         if (popup.session.songId !== popup.songId) {
             popup.failure = "The song was closed, so this text wasn't saved."
             return false
+        }
+        // A restore can bring back a different slide under the same key.
+        if (popup.session.slideText(popup.slideKey) !== popup.loadedText) {
+            popup.failure = "The slide changed while this box was open, so this text wasn't saved."
+            return false
+        }
+        if (quickText.text === popup.loadedText) {
+            popup.close()
+            return true
         }
         const errorBefore = popup.session.error
         if (!popup.session.setSlideText(popup.slideKey, quickText.text)) {
@@ -52,10 +65,25 @@ Popup {
             popup.failure = error !== "" && error !== errorBefore ? error : "Couldn't save the text."
             return false
         }
-        popup.failure = popup.session.error
-        if (popup.failure === "")
+        popup.loadedText = quickText.text
+        popup.waiting = popup.session.error !== ""
+        if (popup.waiting)
+            popup.failure = popup.session.error + " The text saves once the library is free, and this box closes then."
+        else
             popup.close()
         return true
+    }
+
+    // A busy library's retry saved the text, or was refused.
+    Connections {
+        target: popup.session
+        enabled: popup.waiting
+        function onChanged() {
+            if (popup.session.error === "")
+                popup.close()
+            else
+                popup.failure = popup.session.error
+        }
     }
 
     // Saves the typing before the app quits (Main calls each view's commitPending), and logs it if
@@ -71,6 +99,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     padding: Theme.sm
     onOpened: quickText.forceActiveFocus()
+    onClosed: popup.waiting = false
 
     CountsAsOpen { open: popup.visible }
 
@@ -134,7 +163,8 @@ Popup {
             Item { Layout.fillWidth: true }
             VButton {
                 objectName: "showSlideQuickEditCancel"
-                text: "Cancel"
+                // The session already holds a waiting text, so closing doesn't drop it.
+                text: popup.waiting ? "Close" : "Cancel"
                 variant: "secondary"
                 compact: true
                 onClicked: popup.close()
