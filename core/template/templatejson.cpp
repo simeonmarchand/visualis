@@ -109,6 +109,18 @@ public:
         out = v.toString();
     }
 
+    // A media asset's id or "#rrggbb" (#399); "" is none.
+    void background(const char *key, BackgroundRef &out)
+    {
+        const QJsonValue v = m_o.value(QLatin1String(key));
+        if (v.isUndefined())
+            return;
+        const std::optional<BackgroundRef> b = v.isString() ? parseBackground(v.toString()) : std::nullopt;
+        if (!b)
+            return bad(key, v, QStringLiteral("none"));
+        out = *b;
+    }
+
     // "#rrggbb" or "#aarrggbb".
     void color(const char *key, QString &out) { colorWhere(key, out, isColor); }
     // "#rrggbb" only.
@@ -391,6 +403,8 @@ QByteArray templateToJson(const Template &t)
     });
     if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
+    if (writesKey(false, !t.background.isNull(), t.extra, "background"))
+        o["background"] = t.background.toString();
     o.remove("created");
     o.remove("updated");
     if (t.created.isValid())
@@ -471,6 +485,7 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
     }
 
     r.opaqueColor("backgroundColor", t.backgroundColor);
+    r.background("background", t.background);
 
     const QJsonValue regionsValue = o.value("regions");
     if (!regionsValue.isUndefined() && !regionsValue.isArray())
