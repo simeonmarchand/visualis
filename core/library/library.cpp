@@ -396,12 +396,22 @@ Library::~Library()
 
 QString Library::databasePath() const
 {
-    return QDir(m_folder).filePath(kDatabaseFile);
+    return databasePath(m_folder);
 }
 
 QString Library::mediaPath() const
 {
-    return QDir(m_folder).filePath(kMediaFolder);
+    return mediaPath(m_folder);
+}
+
+QString Library::databasePath(const QString &folder)
+{
+    return QDir(folder).filePath(kDatabaseFile);
+}
+
+QString Library::mediaPath(const QString &folder)
+{
+    return QDir(folder).filePath(kMediaFolder);
 }
 
 QSqlDatabase Library::database() const

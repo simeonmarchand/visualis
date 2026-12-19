@@ -85,6 +85,9 @@ public:
     QString folder() const { return m_folder; }
     QString databasePath() const;
     QString mediaPath() const;
+    // Where those are in the library in `folder`, open or not.
+    static QString databasePath(const QString &folder);
+    static QString mediaPath(const QString &folder);
     int schemaVersion() const;
     QSqlDatabase database() const;
 

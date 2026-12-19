@@ -109,6 +109,12 @@ std::vector<visualis::Migration> olderSchema(int version)
     return {all.begin(), all.begin() + version};
 }
 
+// Finishes a restore into the closed library in `folder`, backing it up into `backupFolder` first.
+visualis::FinishResult finish(const QString &folder, const QString &backupFolder)
+{
+    return visualis::finishRestore(folder, QStringLiteral("library-b"), backupFolder, 10, kSunday.addDays(7));
+}
+
 QStringList songTitles(Library &library)
 {
     QStringList titles;
@@ -283,6 +289,22 @@ private slots:
         QVERIFY2(staged.ok(), qPrintable(staged.error));
     }
 
+    // The restore backs the library up into the backup folder first, so a read-only one is refused
+    // at once, and says why.
+    void aReadOnlyBackupFolderIsRefusedClearly()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        const QString root = backups.filePath("Visualis Backups");
+        const QFile::Permissions was = QFile::permissions(root);
+        QVERIFY(QFile::setPermissions(root, QFile::ReadOwner | QFile::ExeOwner));
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, mac2.folder);
+        QFile::setPermissions(root, was);
+        QVERIFY(!staged.ok());
+        QVERIFY2(staged.error.contains("read-only"), qPrintable(staged.error));
+    }
+
     void stagingABackupFromANewerVisualisChangesNothing()
     {
         TestLibrary newer(newerSchema()), lib;
@@ -309,11 +331,72 @@ private slots:
         QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
         mac2.library.reset();
 
-        QCOMPARE(visualis::finishRestore(mac2.folder), QString());
+        const visualis::FinishResult finished = finish(mac2.folder, backups.path());
+        QVERIFY2(finished.ok(), qPrintable(finished.error));
         QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
         auto reopened = Library::open(mac2.folder);
         QVERIFY2(reopened.library, qPrintable(reopened.message));
         QCOMPARE(songTitles(*reopened.library), QStringList{"Amazing Grace"});
+    }
+
+    // The library as it was is backed up first, and restoring that backup undoes the restore.
+    void restoringTheBackupMadeFirstUndoesARestore()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        QVERIFY(mac1.addSong("Amazing Grace"));
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(mac2.addSong("Mac 2's own"));
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        mac2.library.reset();
+        const visualis::FinishResult finished = finish(mac2.folder, backups.path());
+        QVERIFY2(finished.ok(), qPrintable(finished.error));
+
+        const QList<visualis::BackupEntry> all = visualis::listBackups(backups.path());
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(all[0].path, finished.before.snapshot);
+        QCOMPARE(all[0].libraryId, QStringLiteral("library-b"));
+        QVERIFY(all[0].beforeRestore);
+        const visualis::RestoreResult undo = visualis::stageRestore(finished.before.snapshot, mac2.folder);
+        QVERIFY2(undo.ok(), qPrintable(undo.error));
+        const visualis::FinishResult undone = finish(mac2.folder, backups.path());
+        QVERIFY2(undone.ok(), qPrintable(undone.error));
+        auto reopened = Library::open(mac2.folder);
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
+    }
+
+    // The library stays closed only while its database is backed up: staging already put its
+    // media in the backup folder.
+    void theBackupMadeWithTheLibraryClosedHasNoMediaLeftToCopy()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        const QString video = mac2.addMedia("Mac 2's video");
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        QCOMPARE(readAll(backups.filePath("Visualis Backups/media/" + video)), QByteArray("Mac 2's video"));
+        mac2.library.reset();
+
+        const visualis::FinishResult finished = finish(mac2.folder, backups.path());
+        QVERIFY2(finished.ok(), qPrintable(finished.error));
+        QCOMPARE(finished.before.filesCopied, 0);
+    }
+
+    void aLibraryThatCantBeBackedUpFirstIsntReplaced()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(mac2.addSong("Mac 2's own"));
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        mac2.library.reset();
+
+        const visualis::FinishResult finished = finish(mac2.folder, backups.filePath("unplugged drive"));
+        QVERIFY(!finished.ok());
+        QVERIFY(!finished.before.ok());
+        QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
+        auto reopened = Library::open(mac2.folder);
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
     }
 
     // An older backup is brought up to this schema while staged, so a failed step never touches
@@ -329,7 +412,7 @@ private slots:
         QVERIFY2(staged.ok(), qPrintable(staged.error));
         lib.library.reset();
 
-        QCOMPARE(visualis::finishRestore(lib.folder), QString());
+        QVERIFY(finish(lib.folder, backups.path()).ok());
         auto reopened = Library::open(lib.folder);
         QVERIFY2(reopened.library, qPrintable(reopened.message));
         QCOMPARE(reopened.library->schemaVersion(), Library::latestVersion());
@@ -349,7 +432,8 @@ private slots:
         mac2.library.reset();
         QVERIFY(writeFile(mac2.folder + "/library.sqlite-wal", "another program's changes"));
 
-        QVERIFY(!visualis::finishRestore(mac2.folder).isEmpty());
+        QVERIFY(!finish(mac2.folder, backups.path()).ok());
+        QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
         QVERIFY(QFile::remove(mac2.folder + "/library.sqlite-wal"));
         auto reopened = Library::open(mac2.folder);
         QVERIFY2(reopened.library, qPrintable(reopened.message));
@@ -361,7 +445,8 @@ private slots:
         TestLibrary lib;
         QVERIFY(lib.addSong("Kept"));
         lib.library.reset();
-        QVERIFY(!visualis::finishRestore(lib.folder).isEmpty());
+        QTemporaryDir backups;
+        QVERIFY(!finish(lib.folder, backups.path()).ok());
         auto reopened = Library::open(lib.folder);
         QCOMPARE(songTitles(*reopened.library), QStringList{"Kept"});
     }
@@ -397,7 +482,7 @@ private slots:
         QVERIFY(visualis::inspectBackup(found[0].path).ok());
         QVERIFY(visualis::stageRestore(found[0].path, secondMac.folder).ok());
         secondMac.library.reset();
-        QCOMPARE(visualis::finishRestore(secondMac.folder), QString());
+        QVERIFY(finish(secondMac.folder, drive.path()).ok());
 
         auto restored = Library::open(secondMac.folder);
         QVERIFY2(restored.library, qPrintable(restored.message));

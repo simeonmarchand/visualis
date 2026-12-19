@@ -58,13 +58,12 @@ struct BackupEntry {
     bool beforeRestore = false;   // see BackupSource
 };
 
-// The complete backups of library `libraryId` in `backupFolder`, newest first. A folder without
-// a readable manifest doesn't count. It is a backup in progress, or something Visualis didn't
-// write.
-QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
-// Every library's backups in `backupFolder`, newest first. A second Mac restores another
-// library's backup.
+// The complete backups of every library in `backupFolder`, newest first. A second Mac restores
+// another library's backup. A folder without a readable manifest doesn't count. It is a backup
+// in progress, or something Visualis didn't write.
 QList<BackupEntry> listBackups(const QString &backupFolder);
+// Only library `libraryId`'s. The tests use it.
+QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
 
 // What a library holds, as the restore's confirmation shows it (#351).
 struct LibraryCounts {
@@ -102,17 +101,28 @@ struct RestoreResult {
 
 // The first step of restoring `backup` into the library in `libraryFolder`. The library stays
 // open meanwhile. Copies the backup's database into the library's restore.partial folder, brings
-// it to this schema and checks it, then copies the media its manifest lists into the library's
-// media folder, by hash, so it fits whatever path the library has on this Mac. Holds the backup
-// folder's lock, so a backup's cleanup can't remove media this reads. Media a failed restore
-// copied stays until the library's next open removes the files no row uses. Safe to call from
-// any thread.
+// it to this schema and checks it. Copies the library's own new media into the backup folder, so
+// finishRestore's backup has little to copy. Then copies the media the backup's manifest lists
+// into the library's media folder, by hash, so it fits whatever path the library has on this Mac.
+// Holds the backup folder's lock, so a backup's cleanup can't remove media this reads. Media a
+// failed restore copied stays until the library's next open removes the files no row uses. Safe
+// to call from any thread.
 RestoreResult stageRestore(const QString &backup, const QString &libraryFolder,
                            const std::atomic_bool *stop = nullptr);
-// The last step: replaces the library's database with the staged one. The library must be
-// closed. The replacement is one rename, so a crash leaves either database whole. Returns why it
-// failed, leaving the library as it was, or empty on success.
-QString finishRestore(const QString &libraryFolder);
+
+struct FinishResult {
+    BackupResult before;   // the library as it was, backed up first: restoring it undoes this
+    QString error;         // for the operator; empty when the backup was restored
+    bool ok() const { return error.isEmpty(); }
+};
+
+// The last step, with the library in `libraryFolder` closed. Backs the library up into
+// `backupFolder` as library `libraryId`, marked as made before a restore, then replaces its
+// database with the staged one. The replacement is one rename, so a crash leaves either database
+// whole. On failure the library is as it was. Removes what stageRestore staged either way. Safe to
+// call from any thread.
+FinishResult finishRestore(const QString &libraryFolder, const QString &libraryId, const QString &backupFolder,
+                           int keep, const QDateTime &now);
 // Removes what stageRestore staged when the restore won't finish.
 void discardRestore(const QString &libraryFolder);
 
