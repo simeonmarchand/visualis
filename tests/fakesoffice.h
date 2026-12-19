@@ -41,7 +41,7 @@ namespace fakesoffice {
 //   hang-pptx  hangs when asked for a .pptx, and converts as `convert` does otherwise
 //   crash-on-embedded-fonts  dies by a signal while the input file's bytes hold
 //              "embedTrueTypeFonts", as LibreOffice does on a broken embedded font (#518), and
-//              converts as `convert` does otherwise. Store the test deck's parts, don't deflate them.
+//              converts as `convert` does otherwise. Store the test deck's parts uncompressed.
 //   fail-on-embedded-fonts  the same, but exits with 1, as soffice may on Linux and Windows
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".

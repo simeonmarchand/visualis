@@ -70,8 +70,8 @@ bool fontsAreChecked(const QString &fileName);
 // fontconfig sorts first (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
 QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules = {});
 
-// Whether this LibreOffice version is known to draw a .pptx's embedded fonts (#518): 26.8 and
-// later. Only 26.8.3 was tested (spike #516). An empty or unreadable version isn't.
+// Whether this LibreOffice version is known to draw a .pptx's embedded fonts (#518). That means
+// 26.8 and later. Only 26.8.3 was tested (spike #516). An empty or unreadable version isn't known.
 bool drawsEmbeddedFonts(const QString &libreOfficeVersion);
 
 struct PdfOptions {
@@ -117,7 +117,7 @@ struct PdfConversion {
 // aren't missing when options.libreOfficeVersion draws them (#518).
 //
 // When LibreOffice crashes or fails on a .pptx, .pptm or .ppsx that embeds fonts, it converts
-// the copy once more without them, and `fonts.warning` says so: a broken embedded font makes
+// the copy once more without them, and `fonts.warning` says so. A broken embedded font makes
 // LibreOffice abort (spike #516). All LibreOffice runs share `options.timeoutMs`. The .pptx run
 // of an old .ppt gets at most half of it, which still covers a cold start.
 //

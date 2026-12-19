@@ -81,7 +81,7 @@ private slots:
         QCOMPARE(deckWarnings("Sermon.ppt", {{}, "Couldn't check the deck's fonts: " + why},
                               "Couldn't read the deck's notes: " + why),
                  "Couldn't read the deck's fonts or notes: " + why);
-        // Different reasons are each listed.
+        // Each different reason is listed.
         QCOMPARE(deckWarnings("Sermon.pptx", {{}, "Couldn't check the deck's fonts: it's damaged."},
                               "Couldn't read the deck's notes: one is too long."),
                  QStringLiteral("Couldn't check the deck's fonts: it's damaged.\n\n"
@@ -93,8 +93,8 @@ private slots:
         QCOMPARE(deckWarnings("Sermon.pptx", {}, {}), QString());
     }
 
-    // Visualis reads fonts and notes from PowerPoint decks only. That isn't a warning about a
-    // Keynote or OpenDocument deck, or every one of them would come in "with warnings".
+    // Visualis reads fonts and notes from PowerPoint decks only. Not reading them isn't a warning
+    // for a Keynote or OpenDocument deck. Otherwise every such deck would come in "with warnings".
     void aDeckWhoseFontsArentReadHasNoWarnings()
     {
         const QString why = QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.");

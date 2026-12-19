@@ -62,7 +62,7 @@ std::optional<Directory> readDirectoryOf(QFile &file)
     return Directory{directory, tail.mid(end, zf::end::kSize)};
 }
 
-// The records of a central directory, in order, up to the first that's damaged.
+// The records of a central directory, in order, up to the first damaged record.
 struct CentralRecords {
     QList<QByteArrayView> records;
     bool complete = false;   // every record was read, to the end of the directory
@@ -87,8 +87,8 @@ CentralRecords centralRecords(const QByteArray &directory)
     return result;
 }
 
-// Where an entry's data starts in the file, after the local header at `localHeader`. -1 when
-// there's no local header there.
+// Where an entry's data starts in the file, after the local header at `localHeader`. Returns -1
+// when there's no local header there.
 qint64 dataOffset(QFile &file, qint64 localHeader)
 {
     const QByteArray local = readAt(file, localHeader, zf::local::kSize);
@@ -111,7 +111,7 @@ void ZipReader::readDirectory()
     const std::optional<Directory> found = readDirectoryOf(m_file);
     if (!found)
         return;
-    // A damaged record ends the directory. The entries before it still read.
+    // A damaged record ends the directory. The entries before it can still be read.
     for (const QByteArrayView record : centralRecords(found->records).records) {
         const char *header = record.data();
         const quint16 nameLength = u16(header, zf::central::kNameLength);
@@ -152,8 +152,8 @@ QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atom
     const auto entry = m_entries.constFind(name);
     if (entry == m_entries.cend() || entry->compressed > maxBytes)
         return {};
-    // Up to one byte past the cap: a stream that would pass the cap stops at that byte, and the
-    // rest of it is never inflated.
+    // Inflate up to one byte past the cap. A stream that would pass the cap stops at that byte,
+    // and the rest of it is never inflated.
     Inflation inflation = readEntry(*entry, entry->compressed, maxBytes + 1, cancel);
     if (inflation.stop != Inflation::Stop::Ended || inflation.bytes.size() > maxBytes)
         return {};
@@ -218,8 +218,8 @@ Inflation inflateUpTo(QByteArrayView deflated, qint64 limit, const std::atomic_b
 
 QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel, qint64 *inflated)
 {
-    // Up to one byte past the cap: a stream that would pass the cap stops at that byte, and the
-    // rest of it is never inflated.
+    // Inflate up to one byte past the cap. A stream that would pass the cap stops at that byte,
+    // and the rest of it is never inflated.
     const Inflation inflation = inflateUpTo(deflated, maxBytes + 1, cancel);
     if (inflated)
         *inflated = inflation.bytes.size();
@@ -245,7 +245,7 @@ QString replaceZipEntry(const QString &path, const QString &name, const QByteArr
         return out.errorString();
 
     // Each entry gets a new local header made from its directory entry, which states the sizes
-    // up front, and the directory entry gets the new header's offset.
+    // up front. The directory entry gets the new header's offset.
     const CentralRecords records = centralRecords(directory->records);
     if (!records.complete)
         return damaged();

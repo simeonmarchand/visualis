@@ -37,12 +37,13 @@ struct EmbeddedFonts {
     bool listed = false;
     // The names LibreOffice registers the fonts it can draw under: the family name and the full
     // name in each EOT header. A list entry counts only when it has a part and every part it
-    // refers to is an EOT LibreOffice reads: not MicroType Express, which is untested.
+    // refers to is an EOT that LibreOffice reads. MicroType Express parts don't count, because
+    // they're untested.
     QStringList names;
 };
 
-// The size of the start of each font part embeddedFontsIn reads. The header's four names must
-// fit in it, so a font whose header runs past it counts as not embedded.
+// How many bytes embeddedFontsIn reads from the start of each font part. The header's four names
+// must fit in it, so a font whose header runs past it counts as not embedded.
 inline constexpr qint64 kMaxEmbeddedFontHeaderBytes = 64 * 1024;
 
 // Reads the deck's embedded-font list and the start of each part it refers to. A font part that
@@ -53,9 +54,9 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &deck);
 
 // Removes embedTrueTypeFonts from `<p:presentation>` in the .pptx at `pptx`, so LibreOffice
 // ignores its embedded fonts (spike #516). The list stays, so the file differs in that one
-// attribute. Returns whether it removed it; it doesn't when the deck has no such attribute, its
-// presentation part isn't UTF-8, or the zip can't be rewritten (replaceZipEntry). Only for a
-// copy: it rewrites the file.
+// attribute. Returns whether it removed it. It doesn't when the deck has no such attribute, its
+// presentation part isn't UTF-8, or the zip can't be rewritten (replaceZipEntry). Call it only
+// on a copy, because it rewrites the file.
 bool dropEmbeddedFonts(const QString &pptx);
 
 // One installed face: a family and one of its styles, as the font file names them.
@@ -87,9 +88,10 @@ struct FontCheck {
     QList<FontRule> rules;   // for libreOfficeFontsConfig
 };
 
-// Resolves each of a deck's fonts with resolveFont. A font that isn't installed isn't missing
-// either when its name matches one of `embedded`, the names of the fonts LibreOffice draws from
-// the deck itself (EmbeddedFonts::names), as resolveFont compares names.
+// Resolves each of a deck's fonts with resolveFont. A font that isn't installed still isn't
+// missing when its name matches one of `embedded`. `embedded` holds the names of the fonts
+// LibreOffice draws from the deck itself (EmbeddedFonts::names). Names are compared the way
+// resolveFont compares them.
 FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded = {});
 
 } // namespace visualis

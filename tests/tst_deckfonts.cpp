@@ -323,7 +323,7 @@ private slots:
     }
 
     // #518: after LibreOffice crashes on a deck's embedded fonts, the work copy loses
-    // embedTrueTypeFonts, so LibreOffice ignores the list, and nothing else changes.
+    // embedTrueTypeFonts, so LibreOffice ignores the list. Nothing else in the copy changes.
     void droppingTheEmbeddedFontsRemovesOnlyTheFlag_data()
     {
         QTest::addColumn<QByteArray>("presentation");
@@ -378,7 +378,7 @@ private slots:
         QCOMPARE(package.error(), QString());
     }
 
-    // A false warning is better than a silent substitution: a font stays missing unless
+    // A false warning is better than a silent substitution. A font stays missing unless
     // LibreOffice 26.8 is known to draw it (spike #516).
     void anEmbeddedFontLibreOfficeWontDrawIsMissing_data()
     {
@@ -408,7 +408,7 @@ private slots:
         QTest::newRow("another name in the header") << deckWith({{"Lobster", {{"regular", eot("Pacifico", "Pacifico")}}}})
                                                     << true;
         QTest::newRow("a header cut short") << deckWith({{"Lobster", {{"regular", lobster.first(90)}}}}) << true;
-        // The full name starts past the 64 KB the check reads of each part.
+        // The full name starts past the first 64 KB of the part, which is all the check reads.
         QTest::newRow("a header over the cap")
             << deckWith({{"Lobster", {{"regular", eot(QString(32000, 'f'), "Lobster", 0, syntheticdeck::kEot22, QString(32000, 's'))}}}})
             << true;

@@ -684,8 +684,8 @@ private slots:
         QVERIFY(!import.property("fontCheckError").toString().isEmpty());
     }
 
-    // #518: the import tells the check which LibreOffice it found, which decides whether the
-    // deck's embedded fonts count.
+    // #518: the import tells the check which LibreOffice version it found. The version decides
+    // whether the deck's embedded fonts count.
     void anImportCountsEmbeddedFontsForTheLibreOfficeItFound()
     {
 #ifndef Q_OS_MACOS

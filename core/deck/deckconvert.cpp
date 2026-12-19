@@ -280,7 +280,8 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
     PptxRead read{.fonts = fontsIn(package), .notes = notesIn(package), .error = package.error()};
     if (!read.error.isEmpty())
         return {.error = read.error};
-    // Read after the fonts and notes, so the fonts can't use up the read budget before them.
+    // Read the embedded font parts after the deck's fonts and notes, so the font parts can't use up
+    // the read budget first.
     // LibreOffice makes a .ppt's PDF from the .ppt, so the .pptx it made says nothing about the
     // fonts the PDF shows.
     if (pptx == copy)

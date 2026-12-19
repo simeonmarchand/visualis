@@ -196,15 +196,15 @@ inline QMap<QString, QByteArray> deckWithNotes(const QList<NotesSlide> &slides)
     return parts;
 }
 
-// EOT versions (#518): 1.0, 2.1 and 2.2, the one LibreOffice writes.
+// EOT versions (#518): 1.0, 2.1 and 2.2. LibreOffice writes 2.2.
 constexpr quint32 kEot10 = 0x00010000;
 constexpr quint32 kEot21 = 0x00020001;
 constexpr quint32 kEot22 = 0x00020002;
 constexpr quint32 kEotMtx = 0x4;          // TTEMBED_TTCOMPRESSED: MicroType Express
 constexpr quint32 kEotXor = 0x10000000;   // TTEMBED_XORENCRYPTDATA
 
-// An Embedded OpenType font part (#518): the header with these names and flags, then `data` in
-// place of the font, which no reader in Visualis decodes.
+// An Embedded OpenType font part (#518). It has the header with these names and flags, then
+// `data` in place of the font. No reader in Visualis decodes the font.
 inline QByteArray eot(const QString &family, const QString &fullName, quint32 flags = 0, quint32 version = kEot22,
                       const QString &style = QStringLiteral("Regular"), const QByteArray &data = "font data")
 {
@@ -247,8 +247,8 @@ inline QByteArray eot(const QString &family, const QString &fullName, quint32 fl
 // One `<p:embeddedFont>` of a deck built by withEmbeddedFonts.
 struct EmbeddedFont {
     QString typeface;
-    // Each part's style ("regular", "bold", "italic" or "boldItalic") and bytes. Empty bytes: a
-    // relationship to a part that doesn't exist.
+    // Each part's style ("regular", "bold", "italic" or "boldItalic") and bytes. Empty bytes make
+    // a relationship to a part that doesn't exist.
     QList<QPair<QString, QByteArray>> parts;
 };
 

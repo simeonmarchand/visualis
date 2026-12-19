@@ -108,7 +108,8 @@ private:
 
     void readDirectory();
     // Reads `compressedBytes` of the entry's data and inflates up to `inflateLimit` bytes of it,
-    // counting both in bytesRead. A stored entry stops at Ended when that's all of it, or Limit.
+    // counting both in bytesRead. A stored entry stops at Ended when `compressedBytes` covers all
+    // of it, and at Limit otherwise.
     Inflation readEntry(const Entry &entry, qint64 compressedBytes, qint64 inflateLimit, const std::atomic_bool *cancel);
 
     QFile m_file;
@@ -118,8 +119,9 @@ private:
 
 // Replaces the entry `name` of the zip at `path` with `bytes`, stored uncompressed (#518). Copies
 // every other entry's data as it is, without inflating it. Writes a new zip and puts it in place
-// of the old one only once it's whole. Returns empty when it did, or why it didn't, in which case
-// the file is unchanged: there's no such entry, the file isn't a zip, or it's damaged or Zip64.
+// of the old one only once the new zip is whole. Returns empty on success. Otherwise it returns
+// the reason and leaves the file unchanged. The reasons are: no such entry, not a zip, damaged,
+// or Zip64.
 QString replaceZipEntry(const QString &path, const QString &name, const QByteArray &bytes);
 
 // Inflates a raw deflate stream, one without a zlib header. Returns empty when the stream is

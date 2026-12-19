@@ -385,7 +385,7 @@ private slots:
     }
 
     // #518: only LibreOffice 26.8.3 was tested drawing embedded fonts (spike #516), so 26.8 is
-    // the first version trusted to. An unknown version isn't trusted.
+    // the first version trusted to draw them. An unknown version isn't trusted.
     void libreOffice268AndLaterDrawEmbeddedFonts_data()
     {
         QTest::addColumn<QString>("version");
@@ -457,7 +457,7 @@ private slots:
         QTest::newRow("single quotes and true") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts = 'true'"
                                                 << "26.8.3.1";
         // Only 26.8.3 was tested (spike #516). An older version may decode the fonts too, so it
-        // gets the retry, and the warning doesn't claim the fonts were why it failed.
+        // gets the retry, and the warning doesn't claim the fonts caused the failure.
         QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1";
     }
 
@@ -483,15 +483,16 @@ private slots:
         QCOMPARE(pdf.fonts.missing, QStringList{"Lobster"});
         QVERIFY(original.seek(0));
         QCOMPARE(original.readAll(), deckBytes);   // the user's file is never changed
-        // The copy keeps the list and its other settings; LibreOffice ignores the list without the flag.
+        // The copy keeps the list and its other settings. LibreOffice ignores the list without the
+        // flag.
         const QByteArray presentation = ZipReader(m_work + "/deck.pptx").read("ppt/presentation.xml", 100000);
         QVERIFY2(!presentation.contains("embedTrueTypeFonts"), presentation.constData());
         QVERIFY2(presentation.contains("saveSubsetFonts=\"1\"") && presentation.contains("<p:embeddedFontLst>"),
                  presentation.constData());
     }
 
-    // The retry is for a crash on embedded fonts. Without them, or when the retry crashes too, the
-    // crash is reported as before.
+    // The retry is for a crash on embedded fonts. Without embedded fonts, or when the retry crashes
+    // too, the crash is reported as before.
     void aCrashIsReportedWhenTheEmbeddedFontsArentWhyItCrashed_data()
     {
         QTest::addColumn<QString>("flag");

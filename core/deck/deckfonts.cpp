@@ -235,10 +235,11 @@ constexpr quint16 kMagic = 0x504C;
 constexpr quint32 kCompressed = 0x4;   // TTEMBED_TTCOMPRESSED: MicroType Express
 } // namespace eot
 
-// Returns the family name and full name in the EOT header at the start of `bytes`, or nothing
-// when it doesn't start with an EOT LibreOffice 26.8 is known to draw: version 1.0, 2.1 or 2.2,
-// not compressed with MicroType Express (spike #516: untested), and with all four of its names
-// within `bytes`. LibreOffice ignores a bare TrueType part.
+// Returns the family name and full name in the EOT header at the start of `bytes`. Returns
+// nothing when `bytes` doesn't start with an EOT that LibreOffice 26.8 is known to draw. That
+// EOT must be version 1.0, 2.1 or 2.2, must not be compressed with MicroType Express (untested
+// in spike #516), and must have all four of its names within `bytes`. LibreOffice ignores a
+// bare TrueType part.
 std::optional<QStringList> eotNames(const QByteArray &bytes)
 {
     const auto u16 = [&](qsizetype at) { return qFromLittleEndian<quint16>(bytes.constData() + at); };
