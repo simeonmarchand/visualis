@@ -374,15 +374,30 @@ Item {
                             border.width: 1
                         }
 
-                        // A lyrics template: the sample text over the audience's background now,
-                        // if any. It loads only while visible, so dragging a stage box doesn't render
-                        // the lyrics preview on every move.
+                        // A lyrics template: the sample text over the template's background, else
+                        // the audience's background now, if any. It loads only while visible, so
+                        // dragging a stage box doesn't render the lyrics preview on every move.
                         Loader {
                             anchors.fill: parent
                             active: !view.stageKind
                             clip: true
                             sourceComponent: Item {
-                                BackgroundView { anchors.fill: parent }
+                                readonly property string backgroundColor: editor.backgroundId.startsWith("#") ? editor.backgroundId : ""
+                                BackgroundView { anchors.fill: parent; visible: editor.backgroundId === "" }
+                                Rectangle {
+                                    objectName: "templateBackgroundColor"
+                                    anchors.fill: parent
+                                    visible: parent.backgroundColor !== ""
+                                    color: parent.backgroundColor || "black"
+                                }
+                                Image {
+                                    objectName: "templateBackgroundStill"
+                                    anchors.fill: parent
+                                    source: MediaLibrary.revision >= 0 && editor.backgroundId !== "" && parent.backgroundColor === ""
+                                            ? MediaLibrary.asset(editor.backgroundId).thumbnail ?? "" : ""
+                                    fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
                                 AudienceLyrics {
                                     anchors.fill: parent
                                     content: editor.preview
@@ -878,12 +893,38 @@ Item {
                         }
                     }
 
-                    // Transitions, for a lyrics template only. The stage draws its boxes without transitions.
+                    // The background and transitions, for any template but a stage template. The stage
+                    // draws its boxes on its own color (above), without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
+
+                        // #535
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: Theme.sm
+                            spacing: Theme.sm
+                            Label { text: "Background"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                            VButton {
+                                objectName: "templateBackground"
+                                text: editor.backgroundId !== "" ? "Background set ✓" : "Choose background…"
+                                iconName: "image"
+                                compact: true
+                                onClicked: templateBackgroundPicker.pick(editor.backgroundId, id => editor.setBackgroundId(id))
+                            }
+                            BackgroundPicker {
+                                id: templateBackgroundPicker
+                                objectName: "templateBackgroundPicker"
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Slides show it when the service item, the slide, and the song have no background."
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondary
+                        }
 
                         Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                         TransitionControls {

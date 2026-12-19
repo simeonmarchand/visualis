@@ -1687,6 +1687,34 @@ private slots:
         QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
     }
 
+    // #535: the Background button opens the shared picker, and its choice reaches the editor.
+    void theBackgroundButtonSetsTheTemplatesBackground()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = themeItem(window, "templateBackground")));
+        QTRY_VERIFY(button->isVisible());
+        auto *picker = window->findChild<QObject *>("templateBackgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QStringLiteral("#336699"))));
+        QCOMPARE(editor->backgroundId(), QStringLiteral("#336699"));
+        // The preview shows the slides over it.
+        auto *preview = themeItem(window, "templatePreview");
+        QVERIFY(preview);
+        QQuickItem *color = nullptr;
+        QTRY_VERIFY((color = findItem(preview, "templateBackgroundColor")) && color->isVisible());
+        QCOMPARE(color->property("color").value<QColor>(), QColor("#336699"));
+
+        editor->create("Band", "stage");   // the stage has its color swatch instead
+        QTRY_VERIFY(!button->isVisible());
+    }
+
     // In Theme mode, Edit > Undo and Redo act on the template editor (#404).
     void theEditMenusUndoReachesTheTemplateEditor()
     {
