@@ -816,7 +816,7 @@ private slots:
 
     // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
     // sound fades out as the new one's fades in, with a dip or a push as well (#414). With a cut,
-    // the sound switches at once.
+    // the new one's sound starts at once and the old one's ramps out quickly (#525).
     void theSoundChangesWithTheBackgroundsTransition_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -846,7 +846,7 @@ private slots:
         QVERIFY(m_live->setBackground(c, kCut));
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);
-        QCOMPARE(newOne->volume, 0.0);
+        QTRY_COMPARE(newOne->volume, 0.0);   // ramped out (#525)
     }
 
     // #414: after a pick mid-dip drops the unseen background, the old video's sound carries on
@@ -884,6 +884,100 @@ private slots:
             QCOMPARE(old->volume, 0.0);
             QTest::qWait(20);
         }
+    }
+
+    // #525: a cut away from a heard video cuts its picture at once, but its sound ramps out quickly,
+    // as a cut clear's does, so it doesn't click off. Then its decoder stops.
+    void aCutAwayFromAHeardVideoRampsItsSoundOut_data()
+    {
+        QTest::addColumn<QString>("to");
+        QTest::newRow("to a still") << "still";
+        QTest::newRow("to a video") << "video";
+        QTest::newRow("to no background") << "none";
+    }
+    void aCutAwayFromAHeardVideoRampsItsSoundOut()
+    {
+        QFETCH(QString, to);
+        const QUuid a = add(true, "/media/a");
+        const QUuid b = to == "none" ? QUuid() : add(to == "video", "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, kCut));
+        if (FakeSource *next = sourceFor("/media/b"))
+            next->becomeReady();
+        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(back().kind, QStringLiteral("none"));   // the picture cuts at once
+        QCOMPARE(back().opacity, 0.0);
+        QVERIFY(old->running);
+        QCOMPARE(runningVideos(), to == "video" ? 2 : 1);
+
+        QTRY_VERIFY(old->volume > 0 && old->volume < 1);
+        double last = old->volume;
+        QElapsedTimer waited;
+        waited.start();
+        while (old->running) {
+            QVERIFY(waited.elapsed() < 5000);
+            QVERIFY2(old->volume <= last, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(last)));
+            last = old->volume;
+            QTest::qWait(10);
+        }
+        QCOMPARE(old->volume, 0.0);
+        QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
+    }
+
+    // #525: a pick while a cut-away video's sound ramps out needs its slot, so the ramp ends there,
+    // as a pick mid-fade ends the fade. The new background loads and stays.
+    void aPickDuringTheRampStopsTheOldVideoAndLoadsTheNext()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << c;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        show(b, kCut);
+        QVERIFY(old->running);   // ramping out
+
+        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(!old->running || old->path == "/media/c");
+        QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
+        QCOMPARE(m_player->showing(), b);
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
+        QTest::qWait(500);   // past where the old ramp would have ended
+        QCOMPARE(running(), QStringList{"/media/c"});
+        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
+    }
+
+    // #525: a cut away from a video that isn't heard stops it at once: nothing to ramp out, so it
+    // never keeps a second decoder running.
+    void aCutAwayFromASilentVideoStopsItAtOnce_data()
+    {
+        QTest::addColumn<QString>("why");
+        QTest::newRow("it loops") << "loops";
+        QTest::newRow("the operator muted it") << "muted";
+        QTest::newRow("it's paused") << "paused";
+        QTest::newRow("under black") << "black";
+    }
+    void aCutAwayFromASilentVideoStopsItAtOnce()
+    {
+        QFETCH(QString, why);
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        if (why != "loops")
+            m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        if (why == "muted")
+            QVERIFY(m_live->toggleBackgroundMuted());
+        if (why == "paused")
+            QVERIFY(m_live->toggleBackgroundPaused());
+        if (why == "black")
+            QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(old->isPaused || old->volume == 0);
+        show(b, kCut);
+        QVERIFY(!old->running);
+        QCOMPARE(running(), QStringList{"/media/b"});
     }
 
     // #506: clearing the background fades its sound out with the picture. A cut clears the picture

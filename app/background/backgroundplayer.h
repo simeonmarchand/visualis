@@ -185,6 +185,9 @@ private:
     void cancelPending();
     // Stops slot n's sources and empties it.
     void retire(int n);
+    // Takes slot n off screen at once after a cut. A heard video keeps playing unseen while its
+    // sound ramps out, so it doesn't click off (#525); anything else is retired at once.
+    void cutAway(int n);
     BackgroundSlot slot(int n) const;
     // True when slot n plays `source` and slot n is on screen.
     bool isShowing(int n, const BackgroundSource *source) const;
@@ -218,6 +221,11 @@ private:
     bool m_audible = true;
     double m_sound = 1;
     QVariantAnimation m_soundFade;
+    // The slot a cut took off screen while its video's sound ramps out (#525), or -1, and that
+    // video's share of the sound, ramping from where it was to 0.
+    int m_cutAway = -1;
+    double m_cutAwaySound = 0;
+    QVariantAnimation m_cutAwayFade;
     bool m_mutedShown = true;   // muted(), last emitted
     double m_volume = 1;
     QString m_fillMode;
