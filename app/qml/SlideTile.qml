@@ -40,6 +40,7 @@ Item {
     property bool dropHighlighted: false
 
     signal clicked(int modifiers)
+    signal rightClicked()
 
     readonly property color accentColor: Theme.groupFill(groupColor)
     // The live border is orange and thicker, the next border is teal, and the selection border is
@@ -260,6 +261,12 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => tile.clicked(mouse.modifiers)
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton)
+                tile.rightClicked()
+            else
+                tile.clicked(mouse.modifiers)
+        }
     }
 }

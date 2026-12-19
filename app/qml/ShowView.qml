@@ -18,6 +18,10 @@ Rectangle {
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
+    signal slideSelectRequested(string songId, string slideKey)   // #514
+
+    // Edit's song session, which the slide menu edits through (#514).
+    required property SongEditor session
 
     // What the toolbar names: the service, or the library song shown.
     readonly property string title: showsService ? ServiceList.openTitle
@@ -92,6 +96,14 @@ Rectangle {
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
+        onSlideMenuRequested: (songId, slideKey) => slideMenu.openFor(songId, slideKey)
+    }
+
+    SlideContextMenu {
+        id: slideMenu
+        session: view.session
+        onSelectRequested: (songId, slideKey) => view.slideSelectRequested(songId, slideKey)
+        onEditRequested: songId => view.editRequested(songId)
     }
 
     // The operator's transition for one layer (#414). A button shows its name and opens the kind

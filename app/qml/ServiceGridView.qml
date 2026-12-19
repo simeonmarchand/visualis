@@ -26,6 +26,9 @@ ListView {
     signal readingEditRequested(string itemId)   // #206
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
+    // A slide's tile or row was right-clicked (#514). `songId` and `slideKey` are "" for a slide that
+    // isn't a song slide.
+    signal slideMenuRequested(string songId, string slideKey)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -382,6 +385,7 @@ ListView {
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
+                            onRightClicked: list.slideMenuRequested(tile.slideData.songId, tile.slideData.slideKey)
                             dropHighlighted: mediaDrop.containsDrag
 
                             // Accepts an image or video from the media bin as the background set on
@@ -451,6 +455,7 @@ ListView {
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
                     isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
+                    onRightClicked: list.slideMenuRequested(slideItem.slideData.songId, slideItem.slideData.slideKey)
                 }
             }
         }

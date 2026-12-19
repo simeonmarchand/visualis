@@ -134,8 +134,19 @@ ApplicationWindow {
     // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop. An earlier pick in
     // the sidebar, or a reading Edit showed, no longer takes its place.
     function setSlideBackground(songId: string, slideKey: string, assetId: string) {
-        if (!songSession.setSlideBackgroundOf(songId, slideKey, assetId))
-            return
+        if (songSession.setSlideBackgroundOf(songId, slideKey, assetId))
+            showEditing(songId)
+    }
+
+    // A slide right-clicked in Show mode (#514) is selected in the song session the same way, so its
+    // menu edits it there.
+    function selectSlide(songId: string, slideKey: string) {
+        if (songSession.selectSlideOf(songId, slideKey))
+            showEditing(songId)
+    }
+
+    // Edit shows the song session's song `songId` after a slide in Show mode was edited or selected.
+    function showEditing(songId: string) {
         leaveReading()
         pickedServiceSong = ""
         pickedServiceReading = ""
@@ -400,6 +411,8 @@ ApplicationWindow {
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
+                    onSlideSelectRequested: (songId, slideKey) => root.selectSlide(songId, slideKey)
+                    session: songSession
                 }
                 EditView {
                     id: editView

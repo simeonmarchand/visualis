@@ -825,6 +825,113 @@ private slots:
         QVERIFY(session->canUndo());
     }
 
+    // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable reaches
+    // the song editor, which stores the slide disabled, so it leaves the service's slides.
+    void aTilesMenuDisablesItsSlide()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("slideMenu");
+        QVERIFY(menu);
+        const qsizetype slides = m_services->slidesFor(0).size();
+        const QString key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QTest::mouseClick(window, Qt::RightButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        auto *session = window->findChild<SongEditor *>();
+        QCOMPARE(session->songId(), itemField(0, "songId"));
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuDisable")));
+        QTRY_VERIFY(!session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
+
+        // A slide that isn't a song slide gets the menu with its items disabled.
+        QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
+        QQuickItem *media = serviceTile(window, 5, 0);
+        QVERIFY(media);
+        QTest::mouseClick(window, Qt::RightButton, {}, media->mapToScene(QPointF(media->width() / 2, media->height() / 2)).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "slideMenuDisable")->isEnabled());
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+    }
+
+    // Each other item of the slide menu reaches its action (#514). The C++ cases are in tst_songeditor.
+    void eachSlideMenuItemReachesItsAction()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("slideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && session);
+        const auto openOn = [&](int slide) {
+            QQuickItem *tile = serviceTile(window, 0, slide);
+            QTest::mouseClick(window, Qt::RightButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
+            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        const auto opens = [&](const char *itemName, const char *dialogName) {
+            auto *dialog = window->findChild<QObject *>(dialogName);
+            if (!openOn(0) || !dialog || !clickCentre(window, popupItem(menu, itemName))
+                || !QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }))
+                return false;
+            QMetaObject::invokeMethod(dialog, "close");
+            return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); });
+        };
+        QVERIFY(opens("slideMenuTransitions", "slideTransitionDialog"));
+        QVERIFY(opens("slideMenuMedia", "slideMenuBackgroundPicker"));
+
+        QVERIFY(openOn(0));
+        QVERIFY(!popupItem(menu, "slideMenuPasteStyle")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuCopyStyle")));
+        QTRY_VERIFY(session->hasCopiedStyle());
+
+        // Group: song 1's first slide goes to the end of its last group.
+        const QVariantList groups = session->groups();
+        const QVariantMap last = groups.constLast().toMap();
+        QVERIFY(openOn(0));
+        auto *groupMenu = menu->findChild<QObject *>("slideMenuGroup");
+        QVERIFY(clickCentre(window, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        // Offscreen, a click on a submenu's item doesn't reach it, as with the header's colors in
+        // tst_serviceedits.
+        QVERIFY(QMetaObject::invokeMethod(popupItem(groupMenu, "slideMenuGroup_" + last.value("label").toString()), "triggered"));
+        QTRY_COMPARE(session->selectedKeys(),
+                     QStringList{last.value("id").toString() + '/' + last.value("slideCount").toString()});
+
+        // Delete asks first.
+        const qsizetype slides = m_services->slidesFor(0).size();
+        auto *confirm = window->findChild<QObject *>("slideDeleteDialog");
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuDelete")));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
+        QMetaObject::invokeMethod(confirm, "accept");
+        QVERIFY(session->flush());
+        QTRY_VERIFY(m_services->slidesFor(0).size() < slides);
+
+        // Edit Slide opens Edit on it.
+        QVERIFY(openOn(0));
+        const QStringList selected = session->selectedKeys();
+        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuEdit")));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session->selectedKeys(), selected);
+    }
+
+    // In the list view, right-clicking a row opens the menu on its slide (#514).
+    void aListRowsMenuIsForItsSlide()
+    {
+        gridSettings()->setView(ServiceGridSettings::List);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("slideMenu");
+        QVERIFY(menu);
+        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
+        QQuickItem *row = serviceTile(window, 0, 0, "serviceListRow");
+        QVERIFY(row);
+        QTest::mouseClick(window, Qt::RightButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(window->findChild<SongEditor *>()->selectedKeys(), QStringList{key});
+        QVERIFY(popupItem(menu, "slideMenuDisable")->isEnabled());
+    }
+
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
     void aTileMarksMissingMedia()
     {
