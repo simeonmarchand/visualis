@@ -14,6 +14,7 @@
 #include <functional>
 
 class Commands;
+class MidiInputs;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -114,8 +115,8 @@ public:
     void setLearnTimeout(int ms) { m_learnTimer.setInterval(ms); }
 
     // Runs the command the active profile maps the message to, through Commands::runCue. In learn
-    // mode the message fills in the learning row instead. It then adds the message to the cue log
-    // (#383) with what it did.
+    // mode the message fills in the learning row instead. While MIDI is off (#384) it runs nothing,
+    // but learn mode still learns. It then adds the message to the cue log (#383) with what it did.
     void handleMidi(const visualis::MidiMessage &message);
 
 signals:
@@ -169,4 +170,5 @@ private:
     bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
     QPointer<MidiCueLog> m_cueLog;
+    QPointer<MidiInputs> m_midi;
 };

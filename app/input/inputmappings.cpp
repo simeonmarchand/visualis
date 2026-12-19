@@ -105,8 +105,9 @@ InputMappings *InputMappings::create(QQmlEngine *qml, QJSEngine *)
     auto *mappings = new InputMappings(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
     mappings->m_commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
     mappings->m_cueLog = qml->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
-    if (auto *midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
-        connect(midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
+    mappings->m_midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
+    if (mappings->m_midi)
+        connect(mappings->m_midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
     return mappings;
 }
 
@@ -499,6 +500,8 @@ InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (!call)
         return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
+    if (m_midi && !m_midi->enabled())
+        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(commandText(call->command, call->argument))};
     const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
     return {ran ? Outcome::Ran : Outcome::NothingToDo, commandText(call->command, call->argument)};
 }

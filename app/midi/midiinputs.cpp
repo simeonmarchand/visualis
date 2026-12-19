@@ -11,6 +11,7 @@ namespace {
 
 // Saved per computer, beside the output settings (plan 7).
 const QString kSettingsKey = QStringLiteral("midi/inputs");
+const QString kOffKey = QStringLiteral("midi/off");
 
 std::function<std::unique_ptr<MidiBackend>()> &qmlBackendFactory()
 {
@@ -43,6 +44,7 @@ MidiInputs::MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent)
     connect(&m_receivingTimer, &QTimer::timeout, this, [this] { setReceiving(false); });
 
     QSettings settings;
+    m_enabled = !settings.value(kOffKey, false).toBool();
     if (settings.contains(kSettingsKey + QStringLiteral("/size"))) {
         QList<Picked> picked;
         const int count = settings.beginReadArray(kSettingsKey);
@@ -73,6 +75,21 @@ void MidiInputs::setQmlBackendFactory(std::function<std::unique_ptr<MidiBackend>
 void MidiInputs::start()
 {
     m_backend->start();
+}
+
+void MidiInputs::setEnabled(bool enabled)
+{
+    if (m_enabled == enabled)
+        return;
+    m_enabled = enabled;
+    QSettings settings;
+    if (enabled)
+        settings.remove(kOffKey);
+    else
+        settings.setValue(kOffKey, true);
+    // Logged so a missed cue can be traced to MIDI being off at the time.
+    qCInfo(lcMidi) << (enabled ? "MIDI turned on" : "MIDI turned off");
+    emit enabledChanged();
 }
 
 void MidiInputs::setPresent(const QList<MidiInputInfo> &present)

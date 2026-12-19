@@ -357,7 +357,6 @@ ApplicationWindow {
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: settings.bringToFront("Displays")
-            onMidiRequested: settings.bringToFront("MIDI")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()
             onSongEditRequested: songId => root.editSong(songId)

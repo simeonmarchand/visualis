@@ -22,7 +22,6 @@ Rectangle {
     signal modeRequested(string mode)
     signal templatesRequested()
     signal outputsRequested()
-    signal midiRequested()
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
@@ -237,29 +236,36 @@ Rectangle {
 
             // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
             // dim green while one is connected. It warns when MIDI couldn't start, and is hidden
-            // where the platform has no MIDI yet.
+            // where the platform has no MIDI yet. A click turns MIDI off and on (#384), like the
+            // output pills beside it: off, it's amber with "MIDI Off" and doesn't flash.
             DotPill {
                 id: midiLight
                 readonly property bool failed: MidiInputs.unavailableReason !== ""
+                readonly property bool off: !MidiInputs.enabled
                 objectName: "midiActivityLight"
                 visible: MidiInputs.supported
-                text: "MIDI"
-                dotColor: failed ? Theme.warning
+                text: off ? "MIDI Off" : "MIDI"
+                dotColor: failed || off ? Theme.warning
                         : MidiInputs.receiving ? Theme.success
                         : MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary
-                labelColor: hovered ? Theme.textPrimary : Theme.textSecondary
-                onClicked: toolbar.midiRequested()
+                labelColor: off ? Theme.warning : (hovered ? Theme.textPrimary : Theme.textSecondary)
+                onClicked: MidiInputs.enabled = !MidiInputs.enabled
 
                 background: Rectangle {
                     radius: Theme.radiusPill
-                    color: midiLight.down ? Theme.bgSurfacePressed : (midiLight.hovered ? Theme.bgSurfaceHover : "transparent")
+                    color: midiLight.off ? Qt.alpha(Theme.warning, midiLight.down ? 0.30 : (midiLight.hovered ? 0.25 : 0.18))
+                         : midiLight.down ? Theme.bgSurfacePressed : (midiLight.hovered ? Theme.bgSurfaceHover : "transparent")
+                    border.width: midiLight.off ? 1 : 0
+                    border.color: Qt.alpha(Theme.warning, midiLight.hovered ? 0.55 : 0.35)
                 }
 
                 VTooltip {
                     visible: midiLight.hovered
-                    text: midiLight.failed ? MidiInputs.unavailableReason
-                          : (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected.")
-                            + " Click for the inputs and the cue log."
+                    text: (midiLight.off ? "MIDI is off: cues are logged but run nothing. Click to turn it on."
+                           : (midiLight.failed ? MidiInputs.unavailableReason
+                              : (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected."))
+                             + " Click to turn MIDI off.")
+                          + " Settings \u2192 MIDI has the inputs and the cue log."
                 }
             }
 

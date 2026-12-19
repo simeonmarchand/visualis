@@ -35,6 +35,10 @@ class MidiInputs : public QObject
     Q_PROPERTY(bool listening READ listening NOTIFY inputsChanged)
     // On for a moment after each message from a chosen input, so the MIDI light flashes.
     Q_PROPERTY(bool receiving READ receiving NOTIFY receivingChanged)
+    // Whether MIDI cues run (#384). The operator turns MIDI off from the toolbar's MIDI light, and
+    // it stays off on this computer until turned on. Messages still come through while it's off,
+    // so the cue log and learn mode see them; InputMappings runs no command for them.
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
 
 public:
     struct Input
@@ -61,6 +65,8 @@ public:
     bool supported() const { return m_backend->isSupported(); }
     bool listening() const { return !m_listening.isEmpty(); }
     bool receiving() const { return m_receiving; }
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool enabled);
     // The input's name. A chosen input keeps its name while disconnected. An unlisted input shows its key.
     QString nameOf(const QString &key) const;
     Q_INVOKABLE void setChosen(const QString &key, bool chosen);
@@ -68,6 +74,7 @@ public:
 signals:
     void inputsChanged();
     void receivingChanged();
+    void enabledChanged();
     // A message from a chosen input, with the time it arrived. MIDI cues run from these.
     void messageReceived(const visualis::MidiMessage &message);
 
@@ -98,5 +105,6 @@ private:
     QStringList m_listening;
     QString m_unavailableReason;
     bool m_receiving = false;
+    bool m_enabled = true;
     QTimer m_receivingTimer;
 };

@@ -601,6 +601,51 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
     }
 
+    // While MIDI is off (#384) a mapped cue runs nothing, and the cue log says MIDI was off and
+    // what didn't run. Turning MIDI on runs the next cue.
+    void aCueWhileMidiIsOffRunsNothing()
+    {
+        startMidi();
+        auto *midi = m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"channel", 1}, {"number", 20}, {"command", "next_slide"}}));
+
+        midi->setEnabled(false);
+        m_backend->send(kVirtual.key, noteOn(1, 20));
+        QTRY_COMPARE(log->rowCount(), 1);
+        QCOMPARE(live->slideIndex(), 0);
+        QCOMPARE(roleData(log, 0, "result").toString(), "MIDI off, so Next Slide didn't run");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::MidiOff));
+
+        // An unmapped message would run nothing either way, so the log says what it says with MIDI on.
+        m_backend->send(kVirtual.key, noteOn(1, 22));
+        QTRY_COMPARE(log->rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
+
+        midi->setEnabled(true);
+        m_backend->send(kVirtual.key, noteOn(1, 20));
+        QTRY_COMPARE(live->slideIndex(), 1);
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
+    }
+
+    // Learn runs no command, so it works while MIDI is off: the operator can set up a row
+    // during a service without the band's cues running.
+    void learnWorksWhileMidiIsOff()
+    {
+        startMidi();
+        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->setEnabled(false);
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+        m_backend->send(kVirtual.key, noteOn(3, 45));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(roleData(m_mappings, row, "channel").toInt(), 3);
+        QCOMPARE(roleData(m_mappings, row, "number").toInt(), 45);
+    }
+
     void learnIsOnlyForMidiRows()
     {
         QVERIFY(!m_mappings->learn(rowWithKey(m_mappings, "Right")));

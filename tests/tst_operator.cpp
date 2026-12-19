@@ -4295,9 +4295,10 @@ private slots:
         QVERIFY(!focused->property("checked").toBool());
     }
 
-    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it opens
-    // Settings at the MIDI pane, whose cue log lists the message.
-    void theMidiLightOpensTheCueLog()
+    // The MIDI light (#383) in the toolbar flashes when a message arrives, and the cue log in
+    // Settings > MIDI lists the message. Clicking the light turns MIDI off and on (#384): off,
+    // it's amber and says so.
+    void theMidiLightFlashesAndTurnsMidiOff()
     {
         FakeMidiBackend *backend = nullptr;
         MidiInputs::setQmlBackendFactory([&backend] {
@@ -4320,15 +4321,26 @@ private slots:
         backend->send("virtual", note);
         QCOMPARE(dot->property("color").value<QColor>(), success);
 
-        click(window, item(window, "midiActivityLight"));
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
-        QTRY_VERIFY(settings->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "MIDI")));
         QQuickItem *pane = findItem(settings->contentItem(), "midiPane");
         QVERIFY(pane);
         QTRY_VERIFY(pane->isVisible());
         QQuickItem *result = nullptr;
         QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
         QCOMPARE(result->property("text").toString(), "Unmapped");
+        settings->close();
+
+        auto *midi = m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
+        const auto turnOn = qScopeGuard([midi] { midi->setEnabled(true); });   // saved per computer
+        QQuickItem *light = item(window, "midiActivityLight");
+        click(window, light);
+        QVERIFY(!midi->enabled());
+        QCOMPARE(light->property("text").toString(), "MIDI Off");
+        QCOMPARE(dot->property("color").value<QColor>(), theme->property("warning").value<QColor>());
+        click(window, light);
+        QVERIFY(midi->enabled());
+        QCOMPARE(light->property("text").toString(), "MIDI");
     }
 
     // When CoreMIDI fails to start, the MIDI light stays in the toolbar as a warning, so the
