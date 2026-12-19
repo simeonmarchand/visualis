@@ -62,6 +62,11 @@ public:
     // more than `maxBytes` compressed or inflated, or once `cancel` turns true.
     QByteArray read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
 
+    // Returns the entry's first `maxBytes` bytes, or all of it when it's shorter, reading and
+    // inflating little more than that. Returns empty when the entry is missing or damaged, or
+    // once `cancel` turns true.
+    QByteArray readStart(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel = nullptr);
+
     // The bytes read so far: each entry's bytes as read from the file, plus what they inflated to
     // when deflated. Counts entries that read empty because they passed `maxBytes`, were damaged,
     // or ran past the end of the file.
@@ -75,6 +80,9 @@ private:
     };
 
     QByteArray readAt(qint64 offset, qint64 size);
+    // Where the entry's data starts in the file, after its local header. -1 when there's no
+    // local header at the offset the directory gives.
+    qint64 dataOffset(const Entry &entry);
     void readDirectory();
 
     QFile m_file;

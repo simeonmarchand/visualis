@@ -113,6 +113,36 @@ private slots:
         QVERIFY(reader.read("ppt/slides/slide2.xml", 1000).isEmpty());
     }
 
+    // #518: the font check reads only the header at the start of a large embedded font.
+    void theStartOfAnEntryReadsWithoutTheRest_data()
+    {
+        QTest::addColumn<bool>("compress");
+        QTest::newRow("deflated") << true;
+        QTest::newRow("stored") << false;
+    }
+
+    void theStartOfAnEntryReadsWithoutTheRest()
+    {
+        QFETCH(bool, compress);
+        QByteArray font;   // doesn't deflate much, as font data doesn't
+        for (quint32 x = 1; font.size() < 1000000;) {
+            x = x * 1103515245 + 12345;
+            font += char(x >> 16);
+        }
+        ZipReader reader(zip({{"ppt/fonts/font1.fntdata", font}, {"short.xml", "<a/>"}}, compress));
+        QCOMPARE(reader.readStart("ppt/fonts/font1.fntdata", 1000), font.first(1000));
+        QVERIFY2(reader.bytesRead() < 100000, QByteArray::number(reader.bytesRead()));
+        QCOMPARE(reader.readStart("short.xml", 1000), QByteArray("<a/>"));
+        QVERIFY(reader.readStart("missing.xml", 1000).isEmpty());
+    }
+
+    void theStartOfADamagedStreamReadsEmpty()
+    {
+        QVERIFY(ZipReader(deflatedEntry("not deflate at all")).readStart("a.xml", 1000).isEmpty());
+        const std::atomic_bool cancel = true;
+        QVERIFY(ZipReader(zip({{"a.xml", "<a/>"}})).readStart("a.xml", 1000, &cancel).isEmpty());
+    }
+
     // The cap is exact to the byte, whatever size the headers state.
     void anEntryOverTheCapReadsEmptyWhateverSizeItStates()
     {

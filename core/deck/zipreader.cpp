@@ -24,6 +24,58 @@ quint32 u32(const char *record, int field) { return qFromLittleEndian<quint32>(r
 
 bool isCancelled(const std::atomic_bool *cancel) { return cancel && cancel->load(); }
 
+struct Inflation {
+    enum class Stop {
+        Ended,        // the stream ended
+        Limit,        // the output reached the limit
+        InputEnded,   // the input ran out first
+        Failed,       // damaged, or cancelled
+    };
+    QByteArray bytes;   // what was inflated, even when it stopped early
+    Stop stop = Stop::Failed;
+};
+
+// Inflates a raw deflate stream, one without a zlib header, until it ends or the output holds
+// `limit` bytes.
+Inflation inflateUpTo(QByteArrayView deflated, qint64 limit, const std::atomic_bool *cancel)
+{
+    using Stop = Inflation::Stop;
+    Inflation result;
+    z_stream stream{};
+    if (deflated.size() > std::numeric_limits<uInt>::max())   // zlib takes its input size as a uInt
+        return result;
+    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)   // raw deflate, with no zlib header
+        return result;
+    const auto end = qScopeGuard([&] { inflateEnd(&stream); });
+    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(deflated.data()));   // zlib doesn't write to it
+    stream.avail_in = uInt(deflated.size());
+
+    // Grows the output buffer in steps, up to the limit.
+    QByteArray &out = result.bytes;
+    while (out.size() < limit) {
+        if (isCancelled(cancel)) {
+            result.stop = Stop::Failed;
+            return result;
+        }
+        const qsizetype used = out.size();
+        out.resize(qMin<qint64>(used + kInflateStepBytes, limit));
+        stream.next_out = reinterpret_cast<Bytef *>(out.data() + used);
+        stream.avail_out = uInt(out.size() - used);
+        const int status = inflate(&stream, Z_NO_FLUSH);
+        out.resize(out.size() - stream.avail_out);
+        if (status == Z_STREAM_END) {
+            result.stop = Stop::Ended;
+            return result;
+        }
+        if (status != Z_OK) {   // damaged, or out of input (Z_BUF_ERROR)
+            result.stop = status == Z_BUF_ERROR && stream.avail_in == 0 ? Stop::InputEnded : Stop::Failed;
+            return result;
+        }
+    }
+    result.stop = Stop::Limit;
+    return result;
+}
+
 } // namespace
 
 ZipReader::ZipReader(const QString &path)
@@ -77,6 +129,15 @@ void ZipReader::readDirectory()
     }
 }
 
+qint64 ZipReader::dataOffset(const Entry &entry)
+{
+    const QByteArray local = readAt(entry.localHeader, zf::local::kSize);
+    if (local.size() < zf::local::kSize || u32(local.constData(), 0) != zf::local::kSignature)
+        return -1;
+    return entry.localHeader + zf::local::kSize + u16(local.constData(), zf::local::kNameLength)
+           + u16(local.constData(), zf::local::kExtraLength);
+}
+
 QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
 {
     // Deflate adds at most a few bytes per 64 KB to data it can't shrink. An entry over the cap
@@ -84,11 +145,9 @@ QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atom
     const auto entry = m_entries.constFind(name);
     if (entry == m_entries.cend() || entry->compressed > maxBytes || isCancelled(cancel))
         return {};
-    const QByteArray local = readAt(entry->localHeader, zf::local::kSize);
-    if (local.size() < zf::local::kSize || u32(local.constData(), 0) != zf::local::kSignature)
+    const qint64 data = dataOffset(*entry);
+    if (data < 0)
         return {};
-    const qint64 data = entry->localHeader + zf::local::kSize + u16(local.constData(), zf::local::kNameLength)
-                        + u16(local.constData(), zf::local::kExtraLength);
     const QByteArray raw = readAt(data, entry->compressed);
     m_bytesRead += raw.size();
     if (raw.size() != entry->compressed)
@@ -101,39 +160,43 @@ QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atom
     return bytes;
 }
 
+QByteArray ZipReader::readStart(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
+{
+    const auto entry = m_entries.constFind(name);
+    if (entry == m_entries.cend() || isCancelled(cancel))
+        return {};
+    const qint64 data = dataOffset(*entry);
+    if (data < 0)
+        return {};
+    // Deflate adds at most a few bytes per 64 KB to data it can't shrink, so this much of the
+    // stream inflates to at least `maxBytes`.
+    const qint64 wanted = qMin(entry->compressed, entry->method == zf::kStored ? maxBytes : maxBytes + maxBytes / 64 + 1024);
+    const QByteArray raw = readAt(data, wanted);
+    m_bytesRead += raw.size();
+    if (raw.size() != wanted)
+        return {};   // the file ends first
+    if (entry->method == zf::kStored)
+        return raw;
+    const Inflation inflation = inflateUpTo(raw, maxBytes, cancel);
+    m_bytesRead += inflation.bytes.size();
+    // Running out of input is fine when the input was cut here, not when the entry ends early.
+    const bool cut = wanted < entry->compressed;
+    if (inflation.stop == Inflation::Stop::Ended || inflation.stop == Inflation::Stop::Limit
+        || (inflation.stop == Inflation::Stop::InputEnded && cut))
+        return inflation.bytes;
+    return {};
+}
+
 QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel, qint64 *inflated)
 {
+    // Up to one byte past the cap: a stream that would pass the cap stops at that byte, and the
+    // rest of it is never inflated.
+    const Inflation inflation = inflateUpTo(deflated, maxBytes + 1, cancel);
     if (inflated)
-        *inflated = 0;
-    z_stream stream{};
-    if (deflated.size() > std::numeric_limits<uInt>::max())   // zlib takes its input size as a uInt
+        *inflated = inflation.bytes.size();
+    if (inflation.stop != Inflation::Stop::Ended || inflation.bytes.size() > maxBytes)
         return {};
-    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)   // raw deflate, with no zlib header
-        return {};
-    const auto end = qScopeGuard([&] { inflateEnd(&stream); });
-    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(deflated.data()));   // zlib doesn't write to it
-    stream.avail_in = uInt(deflated.size());
-
-    // Grows the output buffer in steps, up to one byte past the cap. A stream that would pass the
-    // cap stops at that byte, and the rest of it is never inflated.
-    QByteArray out;
-    for (int status = Z_OK; status != Z_STREAM_END;) {
-        if (isCancelled(cancel))
-            return {};
-        const qsizetype used = out.size();
-        out.resize(qMin<qint64>(used + kInflateStepBytes, maxBytes + 1));
-        stream.next_out = reinterpret_cast<Bytef *>(out.data() + used);
-        stream.avail_out = uInt(out.size() - used);
-        status = inflate(&stream, Z_NO_FLUSH);
-        out.resize(out.size() - stream.avail_out);
-        if (inflated)
-            *inflated = out.size();
-        if (status != Z_OK && status != Z_STREAM_END)
-            return {};   // damaged, or it ends early (Z_BUF_ERROR)
-        if (out.size() > maxBytes)
-            return {};
-    }
-    return out;
+    return inflation.bytes;
 }
 
 } // namespace visualis
