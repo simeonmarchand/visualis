@@ -67,9 +67,9 @@ public:
     // Opens (or creates) the library. On failure the list is empty and `error` says why;
     // the rest of the app keeps working.
     Q_INVOKABLE bool openLibrary(const QString &folder);
-    // Asks the open song editors to save the edits they hold, before a restore (#351) closes the
-    // library. Returns the titles of songs whose edits stay held because another program has the
-    // library busy; empty when everything is saved.
+    // Asks the open song and template editors to save the edits they hold, before a restore
+    // (#351) closes the library. Returns the titles of the songs and templates whose edits stay
+    // held because another program has the library busy; empty when everything is saved.
     QStringList saveHeldEdits();
     // Closes the library, leaving no library open and no error, so a restore (#351) can replace
     // its database. openLibrary opens it again.
@@ -150,8 +150,8 @@ signals:
     // box text). The song list doesn't change, so it's apart from storedSongsChanged.
     void slideOverridesSaved(const visualis::Song &song);
     void selectionChanged();
-    // For saveHeldEdits: an editor saves the edits it holds, and adds its song's title to `held`
-    // when the busy library won't take them yet.
+    // For saveHeldEdits: an editor saves the edits it holds, and adds its song's title or
+    // template's name to `held` when the busy library won't take them yet.
     void heldEditsWanted(QStringList *held);
     void templatesChanged();
     void reportChanged();

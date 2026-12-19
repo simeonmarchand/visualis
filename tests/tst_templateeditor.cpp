@@ -1272,6 +1272,23 @@ private slots:
         QVERIFY(m_editor->error().isEmpty());
     }
 
+    // #351. Before a restore closes the library, the editor saves the edit it holds, or names
+    // the template while the busy library won't take it. Closing would drop it, and the backup
+    // made before the restore would miss it.
+    void aHeldEditIsSavedBeforeTheLibraryCloses()
+    {
+        m_editor->create("Ours");
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            m_editor->setStyle(map("{'color': '#ffcc00'}"));
+            QCOMPARE(m_songs->saveHeldEdits(), QStringList{"Ours"});
+            QVERIFY(other.releaseLock());
+        }
+        QCOMPARE(m_songs->saveHeldEdits(), QStringList());
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
+    }
+
     // #161: adding, removing and re-sourcing boxes doesn't wait on a busy library either.
     void aBusyLibraryKeepsBoxEditsAndSavesThemLater()
     {

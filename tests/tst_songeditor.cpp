@@ -593,6 +593,22 @@ private slots:
         QCOMPARE(m_songs->loadSong(songId)->title, QStringLiteral("Amazing Grace (last week)"));
     }
 
+    // A style edit made while a restore has the library closed is refused, but the editor keeps
+    // the song, so it shows again, as stored, when the library reopens.
+    void aStyleEditWhileTheLibraryIsClosedKeepsTheSong()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QString id = m_editor->songId();
+        m_songs->closeLibrary();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(!m_editor->flush());
+        QCOMPARE(m_editor->songId(), id);
+        QVERIFY(m_songs->openLibrary(folder));
+        QCOMPARE(m_editor->songId(), id);
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+    }
+
     // An edit the busy library hadn't taken when the library closed isn't retried into the
     // library that opens after.
     void anEditHeldWhenTheLibraryClosesIsntSavedIntoTheNextOne()

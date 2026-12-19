@@ -1429,7 +1429,12 @@ bool SongEditor::flush()
     qCWarning(lcSongEditor).noquote() << QStringLiteral("the style edit to \"%1\" was not saved: %2").arg(m_song.title, r.error);
     m_error = r.error;
     setPending(Pending::None);   // with m_error set, a song picked meanwhile is dropped
-    showStored(lib ? lib->loadSong(m_song.id) : std::nullopt, r.error);
+    if (!lib || !lib->library()) {
+        // Closed for a restore (#351): keep the song, which shows as stored when a library opens.
+        emit changed();
+        return false;
+    }
+    showStored(lib->loadSong(m_song.id), r.error);
     return false;
 }
 

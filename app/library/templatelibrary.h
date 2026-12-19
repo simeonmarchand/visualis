@@ -61,6 +61,9 @@ public:
 signals:
     // Another library is open (or none): sent before its templates are read.
     void libraryChanged();
+    // SongLibrary::heldEditsWanted, for the template editors: an editor saves the edit it holds,
+    // and adds its template's name to `held` when the busy library won't take it yet.
+    void heldEditsWanted(QStringList *held);
     void templatesChanged();
     void entriesChanged();
 
