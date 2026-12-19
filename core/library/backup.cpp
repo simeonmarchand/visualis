@@ -548,8 +548,12 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     }
     // The parts an interrupted backup left behind, for example when the Mac slept or someone
     // pulled the drive.
-    for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks))
-        QDir(dir.absoluteFilePath()).removeRecursively();
+    // Only this backup's own kind of name: an export (#352) may be staging in the same folder.
+    static const QRegularExpression ownPartial(QStringLiteral(R"(^\d{4}-\d{2}-\d{2} \d{6}( \d+)?\.partial$)"));
+    for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks)) {
+        if (ownPartial.match(dir.fileName()).hasMatch())
+            QDir(dir.absoluteFilePath()).removeRecursively();
+    }
     removeStalePartialCopies(pool, std::chrono::seconds(0));
 
     StagedFolder staged(root.path(), now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));

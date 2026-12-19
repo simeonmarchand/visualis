@@ -166,6 +166,10 @@ private slots:
     void fileNames()
     {
         QCOMPARE(songFileName("Amazing Grace"), QStringLiteral("Amazing Grace.visualis-song.json"));
+        // Windows takes these names, whatever follows the first dot, for devices.
+        QCOMPARE(songFileName("Nul"), QStringLiteral("Nul_.visualis-song.json"));
+        QCOMPARE(songFileName("com1.live"), QStringLiteral("com1_.live.visualis-song.json"));
+        QCOMPARE(songFileName("Console"), QStringLiteral("Console.visualis-song.json"));
         QCOMPARE(songFileName("AC/DC: Live?"), QStringLiteral("AC-DC- Live-.visualis-song.json"));
         QCOMPARE(songFileName("  "), QStringLiteral("Untitled.visualis-song.json"));
         QCOMPARE(songFileName("..hidden"), QStringLiteral("hidden.visualis-song.json"));

@@ -27,6 +27,13 @@ namespace {
 
 const QString kPartialSuffix = QStringLiteral(".partial");
 
+// The key a file name takes in FolderWriter: APFS treats names that differ only in case or
+// Unicode form as one file.
+QString sameFileKey(const QString &name)
+{
+    return name.normalized(QString::NormalizationForm_C).toCaseFolded();
+}
+
 // File systems limit a name to 255 bytes, and APFS and ext4 count UTF-8 bytes. So the stem is
 // budgeted in UTF-8 bytes, with room left for a collision tag " (n)", the longest suffix,
 // ".visualis-presentation.json" at 27 bytes, and QSaveFile's temporary ".XXXXXX".
@@ -53,6 +60,8 @@ QString leftUtf8(const QString &s, qsizetype maxBytes)
 }
 
 } // namespace
+
+const QString kMediaContentMismatch = QStringLiteral("its content doesn't match its name");
 
 void yieldDiskToOthers()
 {
@@ -147,7 +156,7 @@ MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QS
         QString error = copy.error;
         if (copy.ok() && verify && !m.file.startsWith(QStringLiteral("thumbs/")) && copy.hash != hashOf(m.file)) {
             QFile::remove(copy.path);
-            error = QStringLiteral("its content doesn't match its name");
+            error = kMediaContentMismatch;
         } else if (copy.ok()) {
             error = publishPartial(copy.path, to, m.file).error;
         }
@@ -216,6 +225,12 @@ QString fileNameStem(const QString &title)
         name.remove(0, 1);
     if (name.isEmpty())
         name = QStringLiteral("Untitled");
+    // Windows reads the part before the first dot, whatever the extension, as a device.
+    static const QRegularExpression device(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *$"),
+                                           QRegularExpression::CaseInsensitiveOption);
+    const QString base = name.section(u'.', 0, 0);
+    if (device.match(base).hasMatch())
+        name.insert(base.size(), u'_');
     return leftUtf8(name, kMaxStemBytes);
 }
 
@@ -225,13 +240,14 @@ FolderWriter::Written FolderWriter::write(const QString &title, const QByteArray
         return {{}, QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_folder))};
     const QString stem = fileNameStem(title);
     QString name = stem + m_suffix;
-    // The stem's budget leaves room for " (n)", so the tag is never cut off.
-    for (int n = 2; m_used.contains(name.toLower()); ++n) {
+    // The stem's budget leaves room for " (n)", so the tag is never cut off. The folder is new, so
+    // a file already there came from this writer, under a name the file system takes as the same.
+    for (int n = 2; m_used.contains(sameFileKey(name)) || QFileInfo::exists(QDir(m_folder).filePath(name)); ++n) {
         const QString tag = QStringLiteral(" (%1)").arg(n);
         Q_ASSERT(tag.toUtf8().size() <= kMaxTagBytes);
         name = stem + tag + m_suffix;
     }
-    m_used.insert(name.toLower());
+    m_used.insert(sameFileKey(name));
     QSaveFile f(QDir(m_folder).filePath(name));
     if (!f.open(QIODevice::WriteOnly) || f.write(json) < 0 || !f.commit())
         return {{}, f.errorString()};

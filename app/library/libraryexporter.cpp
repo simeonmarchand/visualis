@@ -5,6 +5,7 @@
 #include "library/songlibrary.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QDir>
 #include <QQmlEngine>
@@ -55,11 +56,16 @@ LibraryExporter::~LibraryExporter()
 {
     if (!m_run)
         return;
-    // As with a backup, quitting doesn't wait. The worker stops at its next check and removes the
-    // part it wrote.
+    // Quitting kills a worker that is still running, before it removes its .partial folder, so
+    // stop it and wait. A stopped media copy ends within a chunk, but a database snapshot can't be
+    // stopped part-way, so the wait is bounded. Past it, the folder is left behind.
     m_run->state->stop = true;
     QThread *thread = m_run->thread;
     disconnect(thread, nullptr, this, nullptr);
+    if (thread->wait(QDeadlineTimer(kQuitWaitMs))) {
+        delete thread;
+        return;
+    }
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
     if (thread->isFinished())
         thread->deleteLater();
@@ -80,7 +86,7 @@ bool LibraryExporter::exportTo(const QUrl &folder)
                                      media = library.mediaPath(), parent = QDir::cleanPath(folder.toLocalFile())] {
         visualis::yieldDiskToOthers();
         if (before)
-            before();
+            before(state->stop);
         state->result = visualis::exportLibrary(database, media, parent, QDateTime::currentDateTimeUtc(), &state->stop);
     });
     connect(m_run->thread, &QThread::finished, this, &LibraryExporter::finish);

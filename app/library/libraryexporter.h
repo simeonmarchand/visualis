@@ -5,6 +5,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -33,6 +34,9 @@ public:
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
 
+    // How long quitting waits for a stopped export to remove its folder.
+    static constexpr int kQuitWaitMs = 3000;
+
     explicit LibraryExporter(SongLibrary *songs, QObject *parent = nullptr);
     ~LibraryExporter() override;
     static LibraryExporter *create(QQmlEngine *qml, QJSEngine *);
@@ -51,7 +55,7 @@ public:
     QString folder() const { return m_folder; }
 
     // Tests set this. It runs on the worker thread before the export starts.
-    void setBeforeExport(std::function<void()> before) { m_beforeExport = std::move(before); }
+    void setBeforeExport(std::function<void(const std::atomic_bool &stop)> before) { m_beforeExport = std::move(before); }
 
 signals:
     void statusChanged();
@@ -66,5 +70,5 @@ private:
     Status m_status = Status::Idle;
     QString m_report;
     QString m_folder;
-    std::function<void()> m_beforeExport;
+    std::function<void(const std::atomic_bool &stop)> m_beforeExport;
 };

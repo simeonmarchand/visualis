@@ -18,7 +18,10 @@
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QTemporaryDir>
+
+#include <algorithm>
 
 #include <functional>
 #include <optional>
@@ -161,7 +164,6 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     const QList<MediaAsset> assets = MediaStore(library).list();
     for (const MediaAsset &asset : assets)
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
-    result.media = int(assets.size());
     if (!writeSynced(out.filePath(kMediaListFile), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
     if (stopped())
@@ -170,13 +172,30 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (const QString full = roomError(needed, parentFolder); !full.isEmpty())
         return fail(full);
     const QString mediaOut = out.filePath(kMediaFolder);
+    // As in a backup, a missing or damaged file is the library's problem, so it is reported and
+    // the export goes on. Any other error, such as a full or read-only destination, would fail
+    // every file after it, so the export stops rather than publish a folder without its media.
+    QSet<QString> notCopied;
     const MediaCopy copied = copyMedia(media, mediaFolder, mediaOut, true, stop,
                                        [&](const MediaFile &m, const QString &error) {
+                                           const QString source = QDir(mediaFolder).filePath(m.file);
+                                           if (QFileInfo::exists(source) && error != kMediaContentMismatch) {
+                                               result.error = QStringLiteral("couldn't copy %1 (%2): %3")
+                                                                  .arg(owner.value(m.file), QDir::toNativeSeparators(source), error);
+                                               return false;
+                                           }
                                            result.problems << QStringLiteral("%1: %2").arg(owner.value(m.file), error);
+                                           notCopied.insert(m.file);
                                            return true;
                                        });
     if (copied.cancelled)
         return cancel();
+    if (!result.error.isEmpty())
+        return result;
+    // The report counts the assets exported with their files; the manifest, what media.json lists.
+    result.media = int(std::count_if(assets.begin(), assets.end(), [&](const MediaAsset &a) {
+        return owner.contains(a.file) && !notCopied.contains(a.file);
+    }));
     if (const QString staging = partialFolder(mediaOut, false); !staging.isEmpty())
         QDir().rmdir(staging);   // where copyMedia staged each file; empty now
 
@@ -189,7 +208,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"services", result.services},
                                {"templates", result.templates},
                                {"presentations", result.presentations},
-                               {"media", result.media}}},
+                               {"media", int(assets.size())}}},
     };
     if (!writeSynced(out.filePath(kManifestFile), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the export's summary file"));

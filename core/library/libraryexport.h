@@ -31,7 +31,7 @@ struct LibraryExportResult {
     int services = 0;
     int templates = 0;
     int presentations = 0;
-    int media = 0;        // media assets
+    int media = 0;        // media assets exported with their files
     // What couldn't be exported, one line each, for the operator. Everything else was exported.
     QStringList problems;
     bool ok() const { return error.isEmpty() && !cancelled; }

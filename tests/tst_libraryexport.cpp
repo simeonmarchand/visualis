@@ -16,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -267,6 +268,65 @@ private slots:
         QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(hashOf("kept bytes"), "jpg")});
         QCOMPARE(result.problems.size(), 1);
         QVERIFY2(result.problems.first().contains("Gone.jpg"), qPrintable(result.problems.first()));
+        // The report counts what was exported; the manifest counts what media.json lists.
+        QCOMPARE(result.media, 1);
+        const QJsonObject counts = readObject(result.folder + "/library.visualis-export.json").value("counts").toObject();
+        QCOMPARE(counts.value("media").toInt(), 2);
+    }
+
+    void aDamagedMediaFileIsReportedAndTheRestExported()
+    {
+        TestLibrary lib;
+        const MediaAsset damaged = lib.addMedia("damaged bytes", "jpg", "Damaged.jpg");
+        lib.addMedia("kept bytes", "jpg", "Kept.jpg");
+        QVERIFY(writeFile(lib.library->mediaPath() + u'/' + damaged.file, "not what its name says"));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(hashOf("kept bytes"), "jpg")});
+        QCOMPARE(result.problems.size(), 1);
+        QVERIFY2(result.problems.first().contains("Damaged.jpg"), qPrintable(result.problems.first()));
+        QCOMPARE(result.media, 1);
+    }
+
+    // Any other error, such as a full or read-only destination, would fail every file after it,
+    // so the export stops rather than publish a folder without its media. An unreadable source
+    // stands in for it here, as backups treat it the same way.
+    void aMediaFileThatCantBeCopiedFailsTheExport()
+    {
+        TestLibrary lib;
+        const MediaAsset locked = lib.addMedia("locked bytes", "jpg", "Locked.jpg");
+        const QString path = lib.library->mediaPath() + u'/' + locked.file;
+        QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions()));
+        auto restore = qScopeGuard([&] { QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner); });
+        if (QFile f(path); f.open(QIODevice::ReadOnly))
+            QSKIP("this user can read a file without permissions");
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY(!result.ok());
+        QVERIFY2(result.error.contains("Locked.jpg"), qPrintable(result.error));
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    // APFS treats the composed and decomposed forms of a name as one file, so two titles that
+    // differ only in form must not share a name.
+    void titlesInEitherUnicodeFormGetTheirOwnFiles()
+    {
+        TestLibrary lib;
+        const QString composed = QStringLiteral("Caf\u00e9");
+        lib.addSong(composed);
+        lib.addSong(composed.normalized(QString::NormalizationForm_D));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.songs, 2);
+        QCOMPARE(QDir(result.folder + "/songs").entryList(QDir::Files).size(), 2);
     }
 
     void theManifestIsWrittenWithCounts()

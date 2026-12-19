@@ -5,7 +5,7 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QSemaphore>
+#include <QThread>
 #include <QQmlApplicationEngine>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -14,6 +14,17 @@
 #include <memory>
 
 using namespace visualis;
+
+namespace {
+
+void waitUntilStopped(const std::atomic_bool &stop)
+{
+    QDeadlineTimer deadline(10'000);
+    while (!stop && !deadline.hasExpired())
+        QThread::msleep(5);
+}
+
+} // namespace
 
 // Tests exporting the open library the way File > Export Library… starts it (#352).
 // tst_libraryexport tests what an export contains.
@@ -79,17 +90,32 @@ private slots:
 
     void cancelStopsTheExportAndLeavesNothing()
     {
-        // The worker waits until the test has cancelled, so the export can't finish first.
-        QSemaphore cancelled;
-        m_exporter->setBeforeExport([&cancelled] { cancelled.acquire(); });
+        // The worker waits until the export is stopped, so it can't finish first.
+        m_exporter->setBeforeExport(waitUntilStopped);
         QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
         m_exporter->cancel();
-        cancelled.release();
         QTRY_VERIFY(!m_exporter->running());
 
         QCOMPARE(m_exporter->status(), LibraryExporter::Status::Cancelled);
         QCOMPARE(m_exporter->report(), QStringLiteral("The export was cancelled."));
         QVERIFY(m_exporter->folder().isEmpty());
+        QCOMPARE(QDir(m_exports).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    // Quitting kills a worker that is still running, and with it the cleanup of its .partial
+    // folder, so the exporter stops the export and waits for it.
+    void quittingStopsTheExportAndWaitsForItsCleanup()
+    {
+        std::atomic_bool workerDone = false;
+        m_exporter->setBeforeExport([&workerDone](const std::atomic_bool &stop) {
+            waitUntilStopped(stop);
+            QThread::msleep(300);   // still cleaning up when the exporter would have returned
+            workerDone = true;
+        });
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        m_exporter.reset();
+
+        QVERIFY(workerDone);
         QCOMPARE(QDir(m_exports).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
     }
 

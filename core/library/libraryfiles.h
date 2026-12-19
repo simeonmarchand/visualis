@@ -69,6 +69,9 @@ bool writeSynced(const QString &path, const QByteArray &bytes);
 // sync a folder, and failing every backup there would be worse.
 void syncFolder(const QString &folder);
 
+// copyMedia's reason for a file whose content doesn't match the hash in its name.
+extern const QString kMediaContentMismatch;
+
 struct MediaCopy {
     bool cancelled = false;
     int copied = 0;
@@ -117,13 +120,13 @@ private:
 };
 
 // `title` as a file name without its suffix. Characters that macOS, Windows or Linux won't accept
-// are replaced, and the result is at most 120 UTF-8 bytes, cut between characters, never inside
-// one.
+// are replaced, a name Windows keeps for a device (CON, NUL, COM1…) gets "_", and the result is at
+// most 120 UTF-8 bytes, cut between characters, never inside one.
 QString fileNameStem(const QString &title);
 
 // Writes the files of one export folder, such as songs or services, each named after its item's
-// title with `suffix`. A title used twice, ignoring case, gets " (2)". The folder is created with
-// the first file.
+// title with `suffix`. A title used twice gets " (2)", ignoring case and Unicode form, as APFS
+// does. The folder is created with the first file.
 class FolderWriter
 {
 public:
@@ -139,7 +142,7 @@ public:
 private:
     QString m_folder;
     QString m_suffix;
-    QSet<QString> m_used;   // lower case
+    QSet<QString> m_used;   // NFC, case-folded
 };
 
 } // namespace visualis
