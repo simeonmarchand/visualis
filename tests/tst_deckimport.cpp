@@ -850,6 +850,21 @@ private slots:
                  QStringLiteral("Couldn't check the deck's fonts: it's damaged."));
     }
 
+    // #518: a deck converted without its embedded fonts says so before the fonts that were replaced.
+    void theWarningsSayTheEmbeddedFontsWereLeftOut()
+    {
+        const FontReport fonts{{"Lobster"}, {}, "LibreOffice crashed on the fonts embedded in the deck, so Visualis "
+                                                "converted it without them."};
+        QCOMPARE(deckWarnings("Sermon.pptx", fonts, {}),
+                 QStringLiteral("LibreOffice crashed on the fonts embedded in the deck, so Visualis converted it without "
+                                "them.\n\n"
+                                "These fonts in the deck aren't installed on this computer, so LibreOffice drew their "
+                                "text in another font. Lines may wrap or sit differently than in the deck:\n"
+                                "    Lobster\n"
+                                "Install them, then re-import the deck. Or export the deck as a PDF on the computer "
+                                "that made it, and add the PDF."));
+    }
+
     // A PowerPoint deck whose package can't be read gives one reason for its fonts and notes.
     void oneReasonForFontsAndNotesIsGivenOnce()
     {

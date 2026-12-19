@@ -85,6 +85,7 @@ struct PdfOptions {
 struct FontReport {
     QStringList missing;   // fonts the deck uses that aren't installed, which LibreOffice replaced
     QString error;         // why the fonts weren't checked, when they weren't
+    QString warning;       // set when LibreOffice drew the deck without its embedded fonts (#518)
 };
 
 // The deck's speaker notes (#346), for the stage display.
@@ -112,9 +113,13 @@ struct PdfConversion {
 // checkFonts, and it reads each slide's speaker notes with notesIn. LibreOffice first
 // converts an old .ppt or .pps to .pptx, so both can read it. It doesn't check Keynote or
 // OpenDocument decks, or read their notes. The check only warns, so it never
-// fails the conversion. When the check can't run, `fonts.error` says why. Both LibreOffice runs
-// share `options.timeoutMs`. The .pptx run gets at most half of it, which still covers a cold
-// start.
+// fails the conversion. When the check can't run, `fonts.error` says why. Fonts a .pptx embeds
+// aren't missing when options.libreOfficeVersion draws them (#518).
+//
+// When LibreOffice crashes or fails on a .pptx, .pptm or .ppsx that embeds fonts, it converts
+// the copy once more without them, and `fonts.warning` says so: a broken embedded font makes
+// LibreOffice abort (spike #516). All LibreOffice runs share `options.timeoutMs`. The .pptx run
+// of an old .ppt gets at most half of it, which still covers a cold start.
 //
 // Blocks for seconds, so call it off the GUI thread. Setting `cancel` stops LibreOffice.
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
