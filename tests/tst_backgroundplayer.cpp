@@ -58,7 +58,11 @@ public:
         emit positionChanged();
     }
     void setPlayOnce(bool once) override { playOnce = once; }
-    void setVolume(double v) override { volume = v; }
+    void setVolume(double v) override
+    {
+        volume = v;
+        volumes << v;
+    }
     void addTarget(QVideoSink *sink) override { targets << sink; }
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
@@ -72,6 +76,7 @@ public:
     bool isPaused = false;
     bool playOnce = false;
     double volume = 0;
+    QList<double> volumes;   // every volume set, so a test sees a blip between event loop turns
     qint64 at = 0;
     qint64 length = 30'000;
     QList<QVideoSink *> targets;
@@ -1008,22 +1013,29 @@ private slots:
     void aPickMidChangeRampsTheHeardOldVideoOut_data()
     {
         QTest::addColumn<TransitionKind>("kind");
-        QTest::newRow("mid-fade") << TransitionKind::Fade;
-        QTest::newRow("mid-push") << TransitionKind::Push;
-        QTest::newRow("during a cut's ramp") << TransitionKind::Cut;
+        QTest::addColumn<bool>("heardIn");   // the one coming in is a heard video too
+        QTest::newRow("mid-fade") << TransitionKind::Fade << false;
+        QTest::newRow("mid-push") << TransitionKind::Push << false;
+        QTest::newRow("during a cut's ramp") << TransitionKind::Cut << false;
+        QTest::newRow("mid-fade to a heard video") << TransitionKind::Fade << true;
+        QTest::newRow("mid-push to a heard video") << TransitionKind::Push << true;
     }
     void aPickMidChangeRampsTheHeardOldVideoOut()
     {
         QFETCH(TransitionKind, kind);
-        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
-        m_playOnce << a << c;
+        QFETCH(bool, heardIn);
+        const QUuid a = add(true, "/media/a"), b = add(heardIn, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << b << c;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, kind == TransitionKind::Cut ? 0 : 4000}));
-        sourceFor("/media/b")->becomeReady();
+        FakeSource *in = sourceFor("/media/b");
+        in->becomeReady();
         QVERIFY(m_player->changing());
         if (kind != TransitionKind::Cut)
             QTRY_VERIFY(old->volume < 1);   // partway
+        old->volumes = {old->volume};
+        in->volumes = {in->volume};
 
         QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         QCOMPARE(m_player->showing().mediaAsset(), b);
@@ -1032,22 +1044,26 @@ private slots:
         QCOMPARE(back().opacity, 0.0);
         QCOMPARE(sourceFor("/media/a"), old);   // c will load in its slot once it's free
         QVERIFY(old->volume > 0);
-        double last = old->volume;
+        if (heardIn)
+            QVERIFY(in->volume < 1);   // rises on from where it was
         QElapsedTimer waited;
         waited.start();
         while (sourceFor("/media/a")) {
             QVERIFY(waited.elapsed() < 5000);
-            QVERIFY2(old->volume <= last, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(last)));
             QVERIFY(!sourceFor("/media/c"));   // waits for the old one's slot
-            last = old->volume;
             QTest::qWait(10);
         }
+        // Every volume set since the pick: the old one's only falls, the new one's only rises.
+        for (qsizetype i = 1; i < old->volumes.size(); ++i)
+            QVERIFY2(old->volumes[i] <= old->volumes[i - 1], qPrintable(QStringLiteral("old: %1 after %2").arg(old->volumes[i]).arg(old->volumes[i - 1])));
+        for (qsizetype i = 1; heardIn && i < in->volumes.size(); ++i)
+            QVERIFY2(in->volumes[i] >= in->volumes[i - 1], qPrintable(QStringLiteral("new: %1 after %2").arg(in->volumes[i]).arg(in->volumes[i - 1])));
         QCOMPARE(old->volume, 0.0);
         QVERIFY(sourceFor("/media/c"));
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(m_player->showing().mediaAsset(), c);
-        QCOMPARE(running(), QStringList{"/media/c"});
-        QCOMPARE(sourceFor("/media/c")->volume, 1.0);   // heard in full
+        QTRY_COMPARE(running(), QStringList{"/media/c"});   // after b's own ramp, when heard
+        QTRY_COMPARE(sourceFor("/media/c")->volume, 1.0);   // heard in full
     }
 
     // #529: picks made while an earlier pick waits for a ramping video's slot. Only the newest pick

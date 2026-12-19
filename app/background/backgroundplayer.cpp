@@ -106,6 +106,10 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     }
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        // Setting the start or the duration of a stopped change emits too. Each caller draws the
+        // change itself before it starts, and the audio must not jump to the stopped state between.
+        if (!changing())
+            return;
         drawChange(value.toDouble());
         applyAudio();
         emit slotsChanged();
@@ -303,7 +307,7 @@ void BackgroundPlayer::loadPending()
 {
     m_pending->stage = Pending::Stage::Loading;
     Slot &next = back();
-    const MediaCheck &check = m_pending->check;
+    const MediaCheck check = m_pending->check;   // swapIn() and giveUp() reset m_pending
     const bool hasAsset = !m_pending->background.mediaAsset().isNull();
     if (hasAsset)
         next.kind = check.kind;
@@ -447,11 +451,14 @@ void BackgroundPlayer::endChangeForPick()
     // Each slot's sound continues from its current level. The old slot's sound falls from its
     // share, and the new slot's sound rises from its share.
     const double progress = m_change.currentValue().toDouble();
+    // The ramp takes the minimum fade, or less if the change had less time left, so the pick never
+    // waits longer than the change would have run.
+    const int ms = std::clamp(m_change.duration() - m_change.currentTime(), 1, kMinFadeMs);
     m_change.stop();
     m_changeKind = TransitionKind::Cut;
     drawChange(progress);
     m_change.setStartValue(progress);
-    m_change.setDuration(kMinFadeMs);
+    m_change.setDuration(ms);
     m_change.start();
     applyAudio();
     emit slotsChanged();
@@ -632,8 +639,9 @@ double BackgroundPlayer::share(int n) const
     // A dip goes through black, so each slot's sound follows its own picture (#529).
     if (m_changeKind == TransitionKind::Dip)
         return s.opacity;
-    // In a fade the old picture stays opaque beneath the new picture, and in a push both pictures
-    // stay opaque. In both, the sound follows the change's progress. The old slot's sound starts
+    // In a fade the old picture stays opaque beneath the new picture, or fades out when there's no
+    // new picture. In a push both pictures stay opaque. In both, the sound follows the change's
+    // progress. The old slot's sound starts
     // from its current level, as the old picture does (m_outFrom).
     const double in = m_change.currentValue().toDouble();
     return n == m_front ? in : m_outFrom * (1 - in);
