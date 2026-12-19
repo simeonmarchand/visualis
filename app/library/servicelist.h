@@ -267,11 +267,12 @@ public:
     // waits on another program's lock: if one holds it, nothing changes and `report` says so.
     Q_INVOKABLE bool setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId);
     // The item's background in this service (#99), "" for none of its own (songs and text
-    // only), and the default of the service it names, whether or not it is open (#466).
+    // only), and the default of the service it names, whether or not it is open (#466). Each is
+    // an asset id or a colour "#RRGGBB" (#399).
     // Neither waits on another program's lock, the same as setItemTemplate. The live output
     // changes on the next slide, not immediately.
-    Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId);
-    Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &assetId);
+    Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId);
+    Q_INVOKABLE bool setServiceBackground(const QString &serviceId, const QString &backgroundId);
     // The arrangement a song item plays in this service (#189); "" uses the song's default.
     // Clears any Planning Center custom sequence on the item. Never waits on another program's lock.
     Q_INVOKABLE bool setItemArrangement(const QString &serviceId, const QString &itemId, const QString &arrangementId);

@@ -333,6 +333,27 @@ private slots:
         QVERIFY(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.isNull());
     }
 
+    // #399: a solid colour is set on the song, a group and a slide as an asset is, by the
+    // "#RRGGBB" the picker hands over.
+    void aSolidColorIsSetOnTheSongItsGroupsAndASlide()
+    {
+        const QString chorusId = strings(m_editor->groups(), "id")[2];
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_editor->setBackgroundId("#336699");
+        m_editor->setGroupBackground(chorusId, "#cc0000");
+        QCOMPARE(m_editor->backgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], QStringLiteral("#CC0000"));
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, colorBackground("#336699"));
+        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground,
+                 colorBackground("#CC0000"));
+
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideBackground("#FFFFFF");
+        QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
+        QCOMPARE(previewSlide(1)["backgroundId"].toString(), QStringLiteral("#FFFFFF"));
+        QVERIFY(m_editor->flush());
+    }
+
     // PR #127 review: picking a background mid-service never waits on another program's lock.
     // The pick stays in the editor and saves when the library is free.
     void aBusyLibraryKeepsTheBackgroundsAndSavesThemLater()

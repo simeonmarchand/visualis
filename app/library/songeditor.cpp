@@ -381,13 +381,13 @@ void SongEditor::setGroupColor(const QString &id, const QString &color)
     save();
 }
 
-void SongEditor::setGroupBackground(const QString &id, const QString &assetId)
+void SongEditor::setGroupBackground(const QString &id, const QString &backgroundId)
 {
     Group *g = m_song.group(QUuid::fromString(id));
-    const QUuid asset = QUuid::fromString(assetId);
-    if (!g || asset == g->defaultBackground)
+    const BackgroundRef background = backgroundFromString(backgroundId);
+    if (!g || background == g->defaultBackground)
         return;
-    g->defaultBackground = asset;
+    g->defaultBackground = background;
     save();
 }
 
@@ -398,10 +398,10 @@ QString SongEditor::backgroundId() const
 
 void SongEditor::setBackgroundId(const QString &id)
 {
-    const QUuid asset = QUuid::fromString(id);
-    if (!loaded() || asset == m_song.defaultBackground)
+    const BackgroundRef background = backgroundFromString(id);
+    if (!loaded() || background == m_song.defaultBackground)
         return;
-    m_song.defaultBackground = asset;
+    m_song.defaultBackground = background;
     save();
 }
 
@@ -1301,9 +1301,9 @@ void SongEditor::setSlideEnabled(bool enabled)
     });
 }
 
-void SongEditor::setSlideBackground(const QString &assetId)
+void SongEditor::setSlideBackground(const QString &backgroundId)
 {
-    setSelectedBackground(QUuid::fromString(assetId));
+    setSelectedBackground(backgroundFromString(backgroundId));
 }
 
 bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
@@ -1346,10 +1346,10 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
     return setSelectedBackground(QUuid::fromString(assetId));
 }
 
-bool SongEditor::setSelectedBackground(const QUuid &asset)
+bool SongEditor::setSelectedBackground(const BackgroundRef &background)
 {
-    return editSelected([&asset](QJsonObject &o) {
-        overrides::setBackground(o, asset);
+    return editSelected([&background](QJsonObject &o) {
+        overrides::setBackground(o, background);
         return QString();
     });
 }

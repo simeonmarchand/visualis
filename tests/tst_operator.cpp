@@ -1170,6 +1170,30 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
+    // #399: an item's background and the service's default can be a solid colour, as the picker
+    // hands it over, and go live without a media check.
+    void anItemAndAServiceCanHaveAColorBackground()
+    {
+        const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        QVERIFY(m_services->addSong(ids[1]));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->setItemBackground(service, itemId(0), "#336699"));
+        QVERIFY(m_services->setServiceBackground(service, "#000000"));
+        QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), QStringLiteral("#336699"));
+        QCOMPARE(m_services->serviceBackgroundId(), QStringLiteral("#000000"));
+        const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(service));
+        QCOMPARE(overrideBackground(stored.items[0].overrides), colorBackground("#336699"));
+        QCOMPARE(stored.defaultBackground, colorBackground("#000000"));
+
+        QVERIFY(m_services->goLive(0));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
+        QVERIFY(m_live->pickBackground(""));
+        QVERIFY(m_services->goLive(1));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#000000"));   // the default fills the empty layer
+    }
+
     // Adding items requires the open service's id (#130). The service list refuses any
     // other id, writes a report, and changes neither service. Service-level edits act on
     // any service (#466, tst_serviceedits).

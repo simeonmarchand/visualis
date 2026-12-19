@@ -975,12 +975,12 @@ bool ServiceList::setItemTemplate(const QString &serviceId, const QString &itemI
         tr("The template wasn't changed: the library is in use by another program. Try again."));
 }
 
-bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId)
+bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    const QUuid chosen = QUuid::fromString(assetId);
+    const BackgroundRef chosen = backgroundFromString(backgroundId);
     return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
@@ -1138,9 +1138,9 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
     return saved;
 }
 
-bool ServiceList::setServiceBackground(const QString &serviceId, const QString &assetId)
+bool ServiceList::setServiceBackground(const QString &serviceId, const QString &backgroundId)
 {
-    const QUuid chosen = QUuid::fromString(assetId);
+    const BackgroundRef chosen = backgroundFromString(backgroundId);
     if (!applyTo(
             QUuid::fromString(serviceId),
             [&](Service &s) {
