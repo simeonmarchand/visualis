@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -8,8 +7,8 @@ import Visualis.Ui
 // edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
 // opens it selects the slide first. Every item is disabled when the session doesn't hold that slide
 // alone, which happens for a slide that isn't a song slide or a selection the session refused. The
-// items that come with later issues aren't listed: Themes (#531), Hot Key (#532), Go to Next Timer (#377), Add Action (#428) and Label (#405). Edit's own
-// slide menu is SlideStrip's slideContextMenu.
+// items that come with later issues aren't listed: Themes (#531), Hot Key (#532), Go to Next Timer
+// (#377), Add Action (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
 Item {
     id: root
 
@@ -59,7 +58,7 @@ Item {
         root.selected = slide.selected
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
-        root.source = slide.source ?? null
+        root.source = slide.source
         menu.popup()
     }
 
@@ -168,10 +167,7 @@ Item {
             text: "Paste"
             enabled: root.ready && root.session.hasCopiedSlide && !root.pasteChangesAir
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's on screen now." : ""
-            onTriggered: {
-                if (!root.pasteChangesAir)
-                    root.session.pasteSlide(root.slideKey)
-            }
+            onTriggered: root.session.pasteSlide(root.slideKey)
         }
         VMenuItem {
             objectName: "showSlideMenuDelete"
@@ -229,7 +225,7 @@ Item {
         id: cutDialog
         objectName: "showSlideCutDialog"
         title: "Cut this slide?"
-        message: "It's removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it back, and so does Undo in Edit."
+        message: "It's removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you right-click, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
             if (root.ready && !root.removalChangesAir)
@@ -237,118 +233,8 @@ Item {
         }
     }
 
-    // Quick Edit's editor (#530): the slide's text in a box over its tile. Done or Command-Return saves
-    // it through setSlideText. Escape and Cancel drop the typing. A click outside doesn't close it, so
-    // typing is only dropped when the operator chooses to drop it, and a save that fails keeps it open.
-    Popup {
+    QuickEditPopup {
         id: quickEdit
-        objectName: "showSlideQuickEdit"
-
-        property string songId: ""
-        property string slideKey: ""
-        property string failure: ""
-
-        function openFor(songId: string, slideKey: string, source: Item) {
-            quickEdit.songId = songId
-            quickEdit.slideKey = slideKey
-            quickEdit.failure = ""
-            quickText.text = root.session.slideText(slideKey)
-            const area = Overlay.overlay
-            const margin = Theme.md
-            quickEdit.width = Math.min(Math.max(source ? source.width : 0, 320), area.width - 2 * margin)
-            const at = source ? source.mapToItem(area, 0, 0) : Qt.point((area.width - quickEdit.width) / 2, area.height / 3)
-            quickEdit.x = Math.max(margin, Math.min(at.x, area.width - quickEdit.width - margin))
-            quickEdit.y = Math.max(margin, Math.min(at.y, area.height - quickEdit.implicitHeight - margin))
-            quickEdit.open()
-        }
-
-        function save() {
-            // The session may have opened another song, whose slide the key would name.
-            if (root.session.songId === quickEdit.songId && root.session.setSlideText(quickEdit.slideKey, quickText.text))
-                quickEdit.close()
-            else
-                quickEdit.failure = root.session.error !== "" ? root.session.error : "Couldn't save the text."
-        }
-
-        parent: Overlay.overlay
-        modal: true
-        closePolicy: Popup.CloseOnEscape
-        padding: Theme.sm
-        onOpened: quickText.forceActiveFocus()
-
-        CountsAsOpen { open: quickEdit.visible }
-
-        Overlay.modal: Rectangle {
-            color: Theme.scrim
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusLg
-            color: Theme.bgElevated
-            border.width: 1
-            border.color: Theme.borderDefault
-        }
-
-        contentItem: ColumnLayout {
-            spacing: Theme.sm
-
-            ScrollView {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 140
-                clip: true
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical: VScrollBar {}
-
-                TextArea {
-                    id: quickText
-                    objectName: "showSlideQuickEditText"
-                    font: Theme.fontBody
-                    color: Theme.textPrimary
-                    selectionColor: Theme.accentMuted
-                    selectedTextColor: Theme.textPrimary
-                    selectByMouse: true
-                    wrapMode: TextArea.Wrap
-                    Keys.onPressed: event => {
-                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                                && (event.modifiers & Qt.ControlModifier)) {
-                            event.accepted = true
-                            quickEdit.save()
-                        }
-                    }
-                    background: Rectangle {
-                        radius: Theme.radiusSm
-                        color: Theme.bgPanel
-                        border.width: quickText.activeFocus ? 1.5 : 1
-                        border.color: quickText.activeFocus ? Theme.accent : Theme.borderDefault
-                    }
-                }
-            }
-
-            Label {
-                Layout.fillWidth: true
-                visible: quickEdit.failure !== ""
-                text: quickEdit.failure
-                font: Theme.fontCaption
-                color: Theme.danger
-                wrapMode: Text.WordWrap
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                VButton {
-                    text: "Cancel"
-                    variant: "secondary"
-                    compact: true
-                    onClicked: quickEdit.close()
-                }
-                VButton {
-                    objectName: "showSlideQuickEditDone"
-                    text: "Done"
-                    compact: true
-                    onClicked: quickEdit.save()
-                }
-            }
-        }
+        session: root.session
     }
 }

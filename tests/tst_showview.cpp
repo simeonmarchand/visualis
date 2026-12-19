@@ -1092,6 +1092,33 @@ private slots:
                      QStringLiteral("Quick line one\nQuick line two"));
     }
 
+    // When Edit opens another song while Quick Edit is open, Done doesn't save the text into that song.
+    // The box stays open and says why (#530).
+    void quickEditDoesntSaveIntoAnotherSong()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && editor && session);
+        const QVariantMap slide = m_services->slidesFor(0).value(0).toMap();
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOther line"));
+        const QString other = m_songs->selectedId();
+        const Song stored = *m_songs->loadSong(QUuid::fromString(other));
+        QVERIFY(session->selectSlideOf(other, visualis::slideKey(stored.groups[0].id, 0)));
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Not for this song");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(editor->property("failure").toString().contains("closed"));
+        QCOMPARE(*m_songs->loadSong(QUuid::fromString(other)), stored);
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), slide.value("text").toString());
+    }
+
     // The slide on air can't be disabled or deleted from the menu, nor moved to another group, and
     // neither can an earlier slide of its group, whose removal renumbers it (#514). Which slide is on
     // air is LiveState's call (tst_livestate); this is the smoke test that the menu follows it.
