@@ -5,6 +5,7 @@
 #include <QQmlEngine>
 #include <QTime>
 
+#include <algorithm>
 #include <chrono>
 
 using namespace visualis;
