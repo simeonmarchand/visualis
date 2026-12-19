@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -30,16 +29,22 @@ Item {
     property var shownGroups: []
     // Whether the service item has its own background, which shows over the slide's.
     property bool itemBackground: false
-    // Whether the slide is on air now. Disable, Delete and Group would take it off the screen or
-    // out from under the operator's place in the service, so they're off for it.
-    property bool live: false
     // Whether the session holds the slide alone, so the items act on it.
     readonly property bool ready: selected && slideKey !== "" && session.songId === songId
         && session.selectedKeys.length === 1 && session.selectedKeys[0] === slideKey
-    readonly property string liveTip: "This slide is on screen now."
+    // Whether the slide is on air now, from this item, another item or service, or the library.
+    // Disable and Delete would take it off the screen, so they're off for it (#514). Reading
+    // LiveState.slideKey first makes the binding follow LiveState's changes.
+    readonly property bool live: LiveState.slideKey !== "" && LiveState.isOnAir(songId, slideKey)
+    // Whether Delete and Group would change what's on air: the slide on air, or an earlier one in
+    // its group, which renumbers it.
+    readonly property bool removalChangesAir: LiveState.slideKey !== ""
+        && LiveState.removingChangesAir(songId, slideKey)
+    readonly property string removeTip: live ? "This slide is on screen now."
+        : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
-    // `slide` has the properties above, from songId to live. Its ids are "" for a slide
+    // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
     function openFor(slide: var) {
         root.songId = slide.songId
@@ -48,7 +53,6 @@ Item {
         root.selected = slide.selected
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
-        root.live = slide.live
         menu.popup()
     }
 
@@ -69,7 +73,7 @@ Item {
             objectName: "showSlideMenuDisable"
             text: "Disable"
             enabled: root.ready && !root.live
-            toolTip: root.live ? root.liveTip : ""
+            toolTip: root.live ? root.removeTip : ""
             onTriggered: root.session.setSlideEnabled(false)
         }
         VMenuSeparator {}
@@ -94,7 +98,7 @@ Item {
             objectName: "showSlideMenuGroup"
             title: "Group"
             // Moving a group's only slide would delete the group from the song.
-            enabled: root.ownGroup !== undefined && root.ownGroup.slideCount > 1 && !root.live
+            enabled: root.ownGroup !== undefined && root.ownGroup.slideCount > 1 && !root.removalChangesAir
             minimumWidth: 160
 
             Repeater {
@@ -133,8 +137,8 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuDelete"
             text: "Delete"
-            enabled: root.ready && !root.live
-            toolTip: root.live ? root.liveTip : ""
+            enabled: root.ready && !root.removalChangesAir
+            toolTip: root.removeTip
             onTriggered: deleteDialog.open()
         }
     }
@@ -177,7 +181,7 @@ Item {
         title: "Delete this slide?"
         message: "It's deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {
-            if (root.ready)
+            if (root.ready && !root.removalChangesAir)
                 root.session.removeSlide(root.slideKey)
         }
     }

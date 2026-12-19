@@ -1003,39 +1003,64 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
-    // The slide on air can't be disabled, deleted or moved to another group from the menu (#514).
+    // The slide on air can't be disabled or deleted from the menu, nor moved to another group, and
+    // neither can an earlier slide of its group, whose removal renumbers it (#514). Which slide is on
+    // air is LiveState's call (tst_livestate); this is the smoke test that the menu follows it.
     // Every other slide's menu, and the live slide's other items, work as before. Disable and Delete
     // say why in a tooltip, as Add Media does. Group is a submenu, which has none.
     void theLiveSlidesMenuKeepsItOnScreen()
     {
         QQuickWindow *window = serviceOperatorWindow();
         auto *menu = window->findChild<QObject *>("showSlideMenu");
-        QVERIFY(menu);
-        QVERIFY(m_services->goLive(0, 0));
+        auto *groupMenu = window->findChild<QObject *>("showSlideMenuGroup");
+        QVERIFY(menu && groupMenu);
+        const auto openOn = [&](int slide) {
+            const bool opened = clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                                && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+            return opened;
+        };
+        const auto close = [&] {
+            QMetaObject::invokeMethod(menu, "close");
+            return QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        const auto tipOf = [&](const char *name) {
+            QQuickItem *item = popupItem(menu, name);
+            QTest::mouseMove(window, centreOf(*item));
+            auto *tip = item->findChild<QObject *>("menuItemToolTip");
+            return tip && QTest::qWaitFor([tip] { return tip->property("visible").toBool(); })
+                       ? tip->property("text").toString() : QString();
+        };
 
-        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
+        // Verse 1's second slide is on air.
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(openOn(1));
         QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
-        QVERIFY(!submenuItem(menu, window->findChild<QObject *>("showSlideMenuGroup"))->isEnabled());
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuEdit")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuCopyStyle")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuMedia")->isEnabled());
+        QCOMPARE(tipOf("showSlideMenuDisable"), QStringLiteral("This slide is on screen now."));
+        QVERIFY(close());
 
-        QQuickItem *disable = popupItem(menu, "showSlideMenuDisable");
-        QTest::mouseMove(window, centreOf(*disable));
-        auto *tip = disable->findChild<QObject *>("menuItemToolTip");
-        QVERIFY(tip);
-        QTRY_VERIFY(tip->property("visible").toBool());
-        QCOMPARE(tip->property("text").toString(), QStringLiteral("This slide is on screen now."));
-        QMetaObject::invokeMethod(menu, "close");
-        QTRY_VERIFY(!menu->property("visible").toBool());
+        // The slide before it in the group: disabling leaves the live one alone, deleting renumbers it.
+        QVERIFY(openOn(0));
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
+        QVERIFY(tipOf("showSlideMenuDelete").contains("would change"));
+        QVERIFY(close());
 
-        QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
+        // The menu follows the live slide while it's open and after it moves on.
+        QVERIFY(m_services->goLive(0, 2));
+        QVERIFY(openOn(0));
         QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(submenuItem(menu, groupMenu)->isEnabled());
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(close());
     }
 
     // In the list view, right-clicking a row opens the menu on its slide (#514).

@@ -1,5 +1,6 @@
 #include "livestate.h"
 
+#include "song/slidelist.h"
 #include "template/templatejson.h"
 
 namespace visualis {
@@ -638,6 +639,33 @@ const SongSlide *LiveState::currentSlide() const
 {
     const LiveSlide *s = currentLiveSlide();
     return s ? &s->slide : nullptr;
+}
+
+QString LiveState::slideKey() const
+{
+    // A text, reading or media item's slide carries its item id as its group id, with no song.
+    const SongSlide *s = currentSlide();
+    return s && !m_live.song.id.isNull() && !s->groupId.isNull() ? visualis::slideKey(s->groupId, s->indexInGroup)
+                                                                  : QString();
+}
+
+bool LiveState::isOnAir(const QString &songId, const QString &slideKey) const
+{
+    return !songId.isEmpty() && !slideKey.isEmpty() && songId == this->songId() && slideKey == this->slideKey();
+}
+
+bool LiveState::removingChangesAir(const QString &songId, const QString &slideKey) const
+{
+    if (isOnAir(songId, slideKey))
+        return true;
+    const SongSlide *live = currentSlide();
+    const qsizetype slash = slideKey.indexOf(QLatin1Char('/'));
+    if (!live || this->slideKey().isEmpty() || slash < 0 || songId != this->songId())
+        return false;
+    bool ok = false;
+    const int index = QStringView(slideKey).mid(slash + 1).toInt(&ok);
+    return ok && QStringView(slideKey).left(slash) == live->groupId.toString(QUuid::WithoutBraces)
+           && index <= live->indexInGroup;
 }
 
 QString LiveState::currentText() const

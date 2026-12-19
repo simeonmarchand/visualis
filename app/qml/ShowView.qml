@@ -99,7 +99,7 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (itemIndex, slide, live) => {
+        onSlideMenuRequested: (itemIndex, slide) => {
             const item = ServiceList.items[itemIndex]
             slideMenu.openFor({
                 songId: slide.songId,
@@ -107,8 +107,7 @@ Rectangle {
                 groupId: slide.groupId,
                 selected: slide.slideKey !== "" && view.selectSlide(slide.songId, slide.slideKey),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
-                itemBackground: item !== undefined && item.backgroundId !== "",
-                live: live
+                itemBackground: item !== undefined && item.backgroundId !== ""
             })
         }
     }
