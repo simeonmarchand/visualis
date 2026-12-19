@@ -286,6 +286,51 @@ private slots:
         QTRY_VERIFY(!popup->property("visible").toBool());
     }
 
+    // #396: the operator can switch the active stage display's layout from the right rail during
+    // a service without stealing keyboard focus from the live slides, and the rail reflects both
+    // external changes (Settings -> Displays) and missing-template warnings.
+    void theRightRailSwitchesTheStageLayout()
+    {
+        const QString band = saveStageTemplate("Band");
+        const QString sermon = saveStageTemplate("Sermon");
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Slide 1", "First"));
+        QVERIFY(m_services->addText(sunday, "Slide 2", "Second"));
+        QVERIFY(m_services->goLive(0));
+
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QQuickItem *picker = item(window, "railStageLayoutChoice");
+        QVERIFY(picker);
+        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Default"));
+
+        QVERIFY(pickWithMouse(window, picker, "Band"));
+        QCOMPARE(stageLayout()->drawnId(), band);
+        QCOMPARE(stageLayout()->name(), QStringLiteral("Band"));
+        QCOMPARE(picker->property("currentText").toString(), QStringLiteral("Band"));
+
+        // Switching the stage layout leaves slide navigation keys working.
+        QTest::keyClick(window, Qt::Key_Right);
+        QTRY_COMPARE(m_live->itemIndex(), 1);
+
+        // Changes made elsewhere (e.g. Settings -> Displays) update the right rail's picker.
+        stageLayout()->choose(sermon);
+        QTRY_COMPARE(picker->property("currentText").toString(), QStringLiteral("Sermon"));
+
+        // Deleting the chosen template falls back to Default and surfaces StageLayout.problem.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library"));
+        QVERIFY(templates()->remove(QUuid::fromString(sermon)).ok);
+        QTRY_COMPARE(picker->property("currentText").toString(), QStringLiteral("Default"));
+        QQuickItem *problem = item(window, "railStageLayoutProblem");
+        QVERIFY(problem);
+        QTRY_VERIFY(problem->isVisible());
+        QVERIFY2(problem->property("text").toString().contains("isn't in the library"),
+                 qPrintable(problem->property("text").toString()));
+    }
+
 private:
     // Picks `name` in the rail's picker with the mouse.
     void pick(QQuickWindow *window, const QString &name)
