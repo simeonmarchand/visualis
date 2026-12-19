@@ -68,7 +68,8 @@ bool presentationExists(QSqlDatabase db, const QUuid &id)
 }
 
 // Turns each song or presentation item whose song or presentation is no longer in the library
-// into a placeholder. It keeps the place and the title, so the operator sees what's gone.
+// into a placeholder. The placeholder keeps the item's place and title, so the operator sees
+// what's gone.
 void markDeletedAsPlaceholders(QSqlDatabase db, Service &service)
 {
     for (ServiceItem &it : service.items) {

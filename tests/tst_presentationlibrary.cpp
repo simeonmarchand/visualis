@@ -114,7 +114,7 @@ private slots:
 
     // Before deleting a presentation, the library names the services that show it. The delete
     // removes its slide files. Its items stay, and the preflight says they show nothing (#528).
-    // Once the service loads again they're placeholders with their titles.
+    // Once the service loads again, they're placeholders with their titles.
     void deletingAPresentationDeletesItsSlidesAndLeavesPlaceholders()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -139,8 +139,8 @@ private slots:
         QCOMPARE(row(0).value("missing").toString(), missing);
     }
 
-    // The service list's red marker and Show mode's service grid mark the item a deleted
-    // presentation left (#528), and only that one.
+    // The service list's red marker and Show mode's service grid mark only the item that a
+    // deleted presentation left (#528).
     void theItemOfADeletedPresentationIsMarked()
     {
         QVERIFY(m_services->createService("Sunday"));

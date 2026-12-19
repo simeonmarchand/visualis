@@ -56,9 +56,9 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
-    // #528: the preflight reports a song deleted while its service is open at once. The item
-    // stays a song until the service loads again, so Edit still names the song and says it's
-    // gone (tst_editmodeentry).
+    // #528: when the operator deletes a song while its service is open, the preflight reports it
+    // right away. The item stays a song until the service loads again, so Edit still names the
+    // song and says it's gone, as tst_editmodeentry checks.
     void aSongDeletedFromTheOpenServiceIsReported()
     {
         const QStringList songs = makeSongs({"Amazing Grace", "Holy Spirit"});

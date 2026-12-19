@@ -245,8 +245,8 @@ ColumnLayout {
                 // The item shows, but not as configured (#93), for example with a missing template or
                 // a bad override, or a presentation's deck changed since it was imported (#347). The
                 // marker is red when the preflight found the item's media missing or damaged (#100),
-                // or found that its song or presentation isn't in the library, so it shows nothing
-                // (#528). Click it to fix the problem.
+                // or found that the item's song or presentation isn't in the library (#528), so the
+                // item shows nothing. Click the marker to fix the problem.
                 Rectangle {
                     id: warning
                     objectName: "itemWarning" + row.itemIndex

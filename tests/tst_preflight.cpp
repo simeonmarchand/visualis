@@ -192,8 +192,8 @@ private slots:
     }
 
     // #528: an item whose song or presentation was deleted shows nothing on Sunday, so the
-    // preflight reports it apart from the media. A placeholder from Planning Center (a plan note,
-    // or a song not linked yet) isn't one.
+    // preflight reports it separately from media problems. A placeholder from Planning Center,
+    // such as a plan note or a song not linked yet, isn't a lost item.
     void anItemThatLostItsSongOrPresentationIsReported()
     {
         const ServiceItem lost{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Placeholder, .title = "Sermon"};
@@ -208,13 +208,14 @@ private slots:
         QCOMPARE(itemPreflight(live(fromPco), {}), ItemPreflight{});
         QCOMPARE(itemPreflight(live(songItem(song), song), {}), ItemPreflight{});
 
-        // Deleted while its service is open: the item is still a song or a presentation until the
-        // service loads again, and nothing was found for it.
+        // The song or presentation was deleted while its service was open. The item stays a song
+        // or presentation item until the service loads again, and the library returned nothing
+        // for it.
         QVERIFY(!itemPreflight(live(songItem(song)), {}).missing.isEmpty());
         const ServiceItem deck{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Presentation, .title = "Sermon",
                                .ref = QUuid::createUuid()};
         QVERIFY(!itemPreflight(live(deck), {}).missing.isEmpty());
-        // A reading with no passage expanded yet is no lost item.
+        // A reading whose passage isn't expanded yet isn't a lost item.
         const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "John 3:16"};
         QCOMPARE(itemPreflight(live(reading), {}), ItemPreflight{});
 

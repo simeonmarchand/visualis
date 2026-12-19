@@ -57,8 +57,8 @@ public:
     };
     using Decide = std::function<std::optional<Decision>(const Service &current)>;
     Result applyWithoutWaiting(const QUuid &id, const Decide &decide, Service *saved = nullptr);
-    // A song or presentation item whose song or presentation is no longer in the library comes
-    // back as a placeholder with its title (#528), so a service never points at nothing.
+    // A song or presentation item whose song or presentation is no longer in the library loads
+    // as a placeholder with its title (#528), so no item in a service refers to a missing song.
     std::optional<Service> load(const QUuid &id) const;
     // Deletes the service and its cascaded items with Library::writeNow so it never waits
     // on a lock. Not ok if the library is busy (`busy` set) or if there was no such service.
@@ -77,11 +77,12 @@ private:
     Library &m_library;
 };
 
-// Whether `item` is a placeholder that load() left for a deleted song or presentation: one that
-// didn't come from Planning Center, so it shows nothing because what it showed isn't in the library.
-// An item of a kind this build doesn't know also loads as such a placeholder. A Planning Center
-// placeholder is a plan note or a song not linked yet; one left by a deleted song looks the same,
-// so it isn't counted.
+// Whether `item` is a placeholder that load() left for a deleted song or presentation. Such a
+// placeholder didn't come from Planning Center, and it shows nothing because the song or
+// presentation it showed isn't in the library. An item of a kind this build doesn't know also
+// loads as this kind of placeholder. A placeholder from Planning Center is a plan note or a song
+// not linked yet. A Planning Center placeholder whose song was deleted looks the same, so this
+// function doesn't count it.
 bool lostFromLibrary(const ServiceItem &item);
 
 } // namespace visualis
