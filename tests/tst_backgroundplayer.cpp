@@ -899,6 +899,7 @@ private slots:
         QTest::newRow("to a still") << "still" << TransitionKind::Cut;
         QTest::newRow("to a video") << "video" << TransitionKind::Cut;
         QTest::newRow("to no background") << "none" << TransitionKind::Cut;
+        QTest::newRow("to a colour") << "color" << TransitionKind::Cut;   // #399
         QTest::newRow("a 0 ms fade") << "video" << TransitionKind::Fade;
         QTest::newRow("a 0 ms dip") << "video" << TransitionKind::Dip;
     }
@@ -907,7 +908,9 @@ private slots:
         QFETCH(QString, to);
         QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a");
-        const QUuid b = to == "none" ? QUuid() : add(to == "video", "/media/b");
+        const BackgroundRef b = to == "none"    ? BackgroundRef()
+                                : to == "color" ? colorBackground("#336699")
+                                                : BackgroundRef(add(to == "video", "/media/b"));
         m_playOnce << a;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
@@ -932,6 +935,42 @@ private slots:
         }
         QCOMPARE(old->volume, 0.0);
         QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
+    }
+
+    // #399: a solid colour needs nothing loaded, so it's in front at once, in a slot of its own kind,
+    // and the still before it stops. It has no transport. A colour changes to and from other
+    // backgrounds with the layer's transition, like a still.
+    void aColorShowsAtOnceAndChangesLikeAStill()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        const BackgroundRef navy = colorBackground("#000080");
+        QVERIFY(m_live->setBackground(navy, kCut));
+        QCOMPARE(m_player->showing(), navy);
+        QCOMPARE(front().kind, QStringLiteral("color"));
+        QCOMPARE(front().color, QStringLiteral("#000080"));
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(back().kind, QStringLiteral("none"));
+        QCOMPARE(running(), QStringList{});
+        QVERIFY(!m_player->hasTransport());
+        QCOMPARE(m_player->showingId(), QStringLiteral("#000080"));
+
+        QVERIFY(m_live->setBackground(b, kFade));
+        QCOMPARE(m_player->showing(), navy);   // stays up while the still loads
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing(), b);
+        QVERIFY(m_player->changing());
+        QCOMPARE(back().kind, QStringLiteral("color"));   // fading out under the still
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(back().kind, QStringLiteral("none"));
+
+        const BackgroundRef red = colorBackground("#CC0000");
+        QVERIFY(m_live->setBackground(red, kFade));
+        QCOMPARE(m_player->showing(), red);
+        QVERIFY(m_player->changing());
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(front().color, QStringLiteral("#CC0000"));
+        QCOMPARE(running(), QStringList{});
     }
 
     // #525: a pick while a cut-away video's sound ramps out needs that video's slot, so the pick ends

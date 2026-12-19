@@ -26,7 +26,8 @@ class QQmlEngine;
 struct BackgroundSlot {
     Q_GADGET
     QML_VALUE_TYPE(backgroundSlot)
-    Q_PROPERTY(QString kind MEMBER kind)      // "none", "video", or "image"
+    Q_PROPERTY(QString kind MEMBER kind)      // "none", "video", "image", or "color" (#399)
+    Q_PROPERTY(QString color MEMBER color)    // a colour's "#RRGGBB"
     Q_PROPERTY(QUrl image MEMBER image)       // a still's picture, from the "background" image provider
     Q_PROPERTY(double opacity MEMBER opacity)
     // Where it's drawn across the output, in output widths: 0 in place, 1 just off the right
@@ -36,6 +37,7 @@ struct BackgroundSlot {
 
 public:
     QString kind = QStringLiteral("none");
+    QString color;
     QUrl image;
     double opacity = 0;
     double offset = 0;
@@ -44,7 +46,8 @@ public:
 
 // Plays the live background layer (GLOSSARY.md "Background player", #98). It watches
 // LiveState, resolves the layer's asset, and plays it through a video or a still source in one
-// of two slots. Outputs only draw the slots, so they stay views of the live state (plan 5.2).
+// of two slots. A solid colour (#399) needs no source, so it is ready at once. Outputs only draw
+// the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
 // goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
@@ -83,7 +86,7 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
-    // The asset of the background on screen, read by the loop button (#495).
+    // The background on screen as LiveState.backgroundId writes it, read by the loop button (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
     // Whether the video on screen is muted (#506). LiveState owns muting through mute_background. A
     // video that loops is muted until the operator unmutes it, and one that plays once is heard.
@@ -122,8 +125,8 @@ public:
     QString timeText() const;
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
-    // The asset id of the background on screen, without braces. Empty when no background is on
-    // screen.
+    // The background on screen: an asset id without braces or a colour "#RRGGBB" (#399). Empty when
+    // no background is on screen.
     QString showingId() const;
     // Called when the asset's end action changes in the media library. The new end action applies
     // at once to the asset's video, on screen or loading, without a reload.
@@ -142,7 +145,7 @@ public:
     QImage image(int n) const;
     // For tests.
     int frontSlot() const { return m_front; }
-    QUuid showing() const;
+    visualis::BackgroundRef showing() const;
     // A change between backgrounds is in progress: a fade, dip or push, or the sound of a cut away
     // from a heard video ramping (#525).
     bool changing() const { return m_change.state() == QAbstractAnimation::Running; }
@@ -160,13 +163,14 @@ signals:
 private:
     struct Slot;
     struct Pending {
-        QUuid asset;
+        visualis::BackgroundRef background;
         visualis::Transition own;     // the layer's, which a failed pick hands back
         visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
     };
 
     void layerChanged();
-    void play(const QUuid &asset, const visualis::Transition &own, const visualis::Transition &drawn);
+    void play(const visualis::BackgroundRef &background, const visualis::Transition &own,
+              const visualis::Transition &drawn);
     // Slot n's source became ready or failed; ignored unless it's the one loading.
     void sourceReady(int n, BackgroundSource *source);
     void sourceFailed(int n, BackgroundSource *source, const QString &why);
@@ -204,7 +208,7 @@ private:
     QPointer<visualis::LiveState> m_live;
     std::array<std::unique_ptr<Slot>, 2> m_slots;
     int m_front = 0;
-    QUuid m_wanted;   // the layer's asset last seen
+    visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;
     bool m_paused = false;   // the layer's, last seen
     bool m_frontCleared = false;   // the cleared state that goes with what's showing

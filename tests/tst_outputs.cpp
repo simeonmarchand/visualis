@@ -1179,6 +1179,16 @@ private slots:
         QCOMPARE(background->opacity(), 1.0);
     }
 
+    // #399: a solid colour background fills the output, whatever the still fill mode.
+    void aColorBackgroundFillsTheOutput()
+    {
+        const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
+        QQuickWindow *w = output("audience");
+        player()->setFillMode("fit");
+        QVERIFY(m_live->setBackground(colorBackground("#0000FF"), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
+    }
+
     void fillOrFitIsTheStillsFillMode()
     {
         QQuickWindow *w = output("audience");
