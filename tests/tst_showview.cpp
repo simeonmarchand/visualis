@@ -1153,9 +1153,31 @@ private slots:
         QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
         QVERIFY(editor->property("visible").toBool());
         QVERIFY(editor->property("failure").toString().startsWith("Not saved yet"));
+        QTest::qWait(400);   // a few retries, which keep the note that the box closes once it's saved
+        QVERIFY(editor->property("failure").toString().contains("closes then"));
         QVERIFY(other.releaseLock());
         QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Typed while busy"));
         QTRY_VERIFY(!editor->property("visible").toBool());
+
+        // Typing after a busy Done keeps the box open once the first text saves, so it isn't lost.
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QVERIFY(other.holdWriteLock());
+        auto *text = popupItem(editor, "showSlideQuickEditText");
+        text->setProperty("text", "First fix");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("failure").toString().startsWith("Not saved yet"));
+        text->setProperty("text", "Second fix");
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("First fix"));
+        QTRY_COMPARE(editor->property("failure").toString(), QString());
+        QVERIFY(editor->property("visible").toBool());
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Second fix"));
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Second fix"));
     }
 
     // If the slide changes while Quick Edit is open, as a restore can change it, Done doesn't write the

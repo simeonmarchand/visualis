@@ -74,15 +74,23 @@ Popup {
         return true
     }
 
-    // A busy library's retry saved the text, or was refused.
+    // A busy library's retry saved the text, or was refused. Typing added since Done keeps the box
+    // open, so it isn't dropped. Each retry that finds the library still busy repeats its error, so
+    // the note that the box closes stays until the error changes.
     Connections {
         target: popup.session
         enabled: popup.waiting
         function onChanged() {
-            if (popup.session.error === "")
-                popup.close()
-            else
+            if (popup.session.error === "") {
+                if (quickText.text === popup.loadedText) {
+                    popup.close()
+                } else {
+                    popup.waiting = false
+                    popup.failure = ""
+                }
+            } else if (!popup.failure.startsWith(popup.session.error)) {
                 popup.failure = popup.session.error
+            }
         }
     }
 
@@ -163,8 +171,8 @@ Popup {
             Item { Layout.fillWidth: true }
             VButton {
                 objectName: "showSlideQuickEditCancel"
-                // The session already holds a waiting text, so closing doesn't drop it.
-                text: popup.waiting ? "Close" : "Cancel"
+                // The session already holds a waiting text, so closing drops only newer typing.
+                text: popup.waiting && quickText.text === popup.loadedText ? "Close" : "Cancel"
                 variant: "secondary"
                 compact: true
                 onClicked: popup.close()
