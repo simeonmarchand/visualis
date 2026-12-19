@@ -1326,19 +1326,23 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (!parseSlideKey(*song, slideKey))
             return refuse(QStringLiteral("the song has no such slide"));
         followLibrary();
-        // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit is waiting to open.
+        // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit
+        // is waiting to open.
         if (!leaveSong())
             return refuse(QStringLiteral("the library is busy"));
         showSong(song, {});
     } else {
         if (!parseSlideKey(slideKey))
             return refuse(QStringLiteral("the song has no such slide"));
-        // While the busy library holds an edit, the open song isn't the stored one the tile showed.
+        // While the library holds or refused an edit, the open song isn't the stored one the tile
+        // showed.
         flush();
         if (m_pending == Pending::SongBusy)
             save();   // one more try, as before leaving a song
         if (holdsBusyEdit())
             return refuse(QStringLiteral("the library is busy"));
+        if (m_pending == Pending::SongRefused)
+            return refuse(QStringLiteral("the open song has edits that weren't saved"));
     }
     m_wantedSongId.reset();   // the drop is the operator's latest choice
     selectSlide(slideKey, false);

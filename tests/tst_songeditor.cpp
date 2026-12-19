@@ -2542,6 +2542,34 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{droppedKey});
     }
 
+    // A drop on the song already open saves a style edit still waiting on its timer first, so both
+    // land (#513). After a whole-song edit the library refused, Edit's copy isn't the stored song the
+    // tile showed, so the drop is refused and logged.
+    void aDropOnTheOpenSongSavesOrRefusesItsWaitingEdit()
+    {
+        const QString song = m_editor->songId();
+        const QString key = slideKey(0);
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_editor->selectSlide(key, false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->setSlideBackgroundOf(song, key, asset));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QVERIFY(storedOverride(0).contains("regions"));
+
+        const QString tooLong = m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a'));
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->applyLyrics(tooLong);   // busy now; refused once the library is free
+            QVERIFY(program.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't set: the open song has edits that weren't saved"));
+        QVERIFY(!m_editor->setSlideBackgroundOf(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+    }
+
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
     // canvas zoom menu are VMenus. A click on their items still reaches the editor.
     void theSlideStripAddMenuReachesTheEditor()
