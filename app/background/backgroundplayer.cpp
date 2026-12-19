@@ -560,23 +560,33 @@ void BackgroundPlayer::applyAudio()
     Slot &front = *m_slots[m_front];
     if (m_live && front.source() && front.background == m_live->background().background)
         front.layerMuted = m_live->background().muted;
-    // Clearing and covering the layer fade both slots' sound. During a fade between backgrounds the
-    // old one's sound fades out as the new one's fades in. A video loading in the back slot is silent.
+    // Clearing and covering the layer fade both slots' sound.
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
-    // How far a change between backgrounds has progressed, for any kind. A push keeps both opaque.
-    const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
-        // The old one's sound goes from where it was, as its picture does (m_outFrom).
-        const double share = n == m_front ? in : changing() ? m_outFrom * (1 - in) : 0;
-        s.video->setVolume(s.muted() ? 0 : level * share);
+        s.video->setVolume(s.muted() ? 0 : level * share(n));
     }
     if (muted() != m_mutedShown) {
         m_mutedShown = muted();
         emit mutedChanged();
     }
+}
+
+double BackgroundPlayer::share(int n) const
+{
+    const Slot &s = *m_slots[n];
+    if (!changing())
+        return n == m_front ? s.opacity : 0;   // a video loading in the back slot is silent
+    // A dip goes through black, so each slot's sound follows its own picture (#529).
+    if (m_changeKind == TransitionKind::Dip)
+        return s.opacity;
+    // A fade keeps the old picture opaque beneath the new one, and a push keeps both opaque, so the
+    // sound follows the change's progress. The old one's goes from where it was, as its picture
+    // does (m_outFrom).
+    const double in = m_change.currentValue().toDouble();
+    return n == m_front ? in : m_outFrom * (1 - in);
 }
 
 bool BackgroundPlayer::isShowing(int n, const BackgroundSource *source) const

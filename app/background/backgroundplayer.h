@@ -201,6 +201,8 @@ private:
     void applyPaused();
     // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
+    // Slot n's share of the layer's sound, 0 to 1, before mute and volume.
+    double share(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }

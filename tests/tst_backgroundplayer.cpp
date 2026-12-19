@@ -839,7 +839,8 @@ private slots:
 
         newOne->becomeReady();
         QTRY_VERIFY(newOne->volume > 0 && newOne->volume < 1);
-        QCOMPARE(oldOne->volume + newOne->volume, 1.0);
+        if (kind != TransitionKind::Dip)   // a dip's sound goes through silence (#529)
+            QCOMPARE(oldOne->volume + newOne->volume, 1.0);
         QTRY_VERIFY(!m_player->changing());
         QCOMPARE(newOne->volume, 1.0);
         QCOMPARE(oldOne->volume, 0.0);
@@ -869,6 +870,29 @@ private slots:
         QVERIFY(dropped < 1);
         sourceFor("/media/c")->becomeReady();
         QVERIFY2(old->volume <= dropped, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(dropped)));
+    }
+
+    // #529: a dip's sound follows each picture through black. The new video stays silent while the
+    // old picture dips out, and the old one is gone before the new one rises.
+    void aDipsSoundFollowsItsPictures()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        FakeSource *oldOne = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 400}));
+        FakeSource *newOne = sourceFor("/media/b");
+        newOne->becomeReady();
+        QVERIFY(m_player->changing());
+        bool sawFirstHalf = false;
+        while (m_player->changing()) {
+            sawFirstHalf |= front().opacity == 0 && back().opacity > 0;
+            QCOMPARE(newOne->volume, front().opacity);
+            QCOMPARE(oldOne->volume, back().opacity);
+            QTest::qWait(10);
+        }
+        QVERIFY(sawFirstHalf);
+        QCOMPARE(newOne->volume, 1.0);
     }
 
     // #414: a cleared video stays silent while the next background fades in over it: its sound
