@@ -9,6 +9,8 @@
 #include <QQmlEngine>
 #include <QUrl>
 
+#include <algorithm>
+
 using namespace visualis;
 
 namespace {
