@@ -27,6 +27,9 @@ using namespace visualis;
 
 namespace {
 
+// A 16:9 audience output, as ServiceList passes it until it's told another shape.
+const QSize kWide(1920, 1080);
+
 // The row for `abbrev` in a list of translations, in the form BibleLibrary and PassageEditor return.
 QVariantMap rowOf(const QVariantList &rows, const QString &abbrev)
 {
@@ -385,6 +388,11 @@ private slots:
         services.setAudienceAspect(4.0 / 3.0);
         const qsizetype narrow = services.slidesFor(0).size();
         QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
+        // A shape that isn't one is ignored.
+        for (const qreal bad : {0.0, -1.0, std::numeric_limits<qreal>::quiet_NaN(), std::numeric_limits<qreal>::infinity()}) {
+            services.setAudienceAspect(bad);
+            QCOMPARE(services.slidesFor(0).size(), narrow);
+        }
 
         QVERIFY(services.goLive(0));
         const LiveItem shown = live.item();
@@ -1503,7 +1511,7 @@ private slots:
         };
 
         const ScriptureExpansion e =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInSideBySideScriptureTemplateId());
@@ -1522,16 +1530,16 @@ private slots:
         QCOMPARE(content.regions.value("attribution_2").text, QStringLiteral("WEB"));
 
         // The layout and the translations are part of what's kept.
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(single.song);
         QCOMPARE(single.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(columns(single, "main_2").trimmed(), QString());
         const ScriptureExpansion swapped =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide);
         QVERIFY(swapped.song);
         QVERIFY(columns(swapped, "main").contains("Web doxology one."));
         const ScriptureExpansion alternating =
-            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY(alternating.song);
         QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
 
@@ -1541,9 +1549,9 @@ private slots:
         fixed.overrides = QJsonObject{
             {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
         const ScriptureExpansion pairedUp =
-            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
         const ScriptureExpansion takingTurns =
-            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY(pairedUp.song && takingTurns.song);
         QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
         QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
@@ -1563,13 +1571,13 @@ private slots:
         // Columns whose text is so large that each verse needs a slide of its own.
         for (TextRegion &r : templates[builtInSideBySideScriptureTemplateId()].regions) {
             if (r.id.startsWith(QLatin1String("main")))
-                r.style.maxSize = r.style.minSize = 0.16;
+                r.style.maxSize = r.style.minSize = 0.3;
         }
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(single.song);
 
         itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
-        const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
@@ -1588,24 +1596,16 @@ private slots:
         TemplateSet templates = templateSet({});
         templates[builtInScriptureTemplateId()].region("main")->style.maxSize = 0.16;
         templates[builtInScriptureTemplateId()].region("main")->style.minSize = 0.16;
-        const auto slides = [&] {
-            const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+        const auto slides = [&](QSize outputSize) {
+            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize);
             return e.song ? e.song->groups.size() : 0;
         };
 
-        const qsizetype wide = slides();   // 16:9 until told otherwise
+        const qsizetype wide = slides(kWide);
         QVERIFY(wide > 0);
-        expander.setAspect(4.0 / 3.0);
-        const qsizetype square = slides();
-        QVERIFY2(square > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(square).arg(wide)));
-        expander.setAspect(16.0 / 9.0);
-        QCOMPARE(slides(), wide);
-
-        // A shape that isn't one is ignored.
-        for (const qreal bad : {0.0, -1.0, std::numeric_limits<qreal>::quiet_NaN(), std::numeric_limits<qreal>::infinity()}) {
-            expander.setAspect(bad);
-            QCOMPARE(slides(), wide);
-        }
+        const qsizetype narrow = slides(QSize(1440, 1080));
+        QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
+        QCOMPARE(slides(kWide), wide);   // kept by size, not mixed up with the 4:3 one
     }
 };
 

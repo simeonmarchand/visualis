@@ -12,7 +12,6 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
-#include "output/outputcontroller.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
 #include "presentation/presentationstore.h"
@@ -215,13 +214,6 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
     return list;
 }
 
-void ServiceList::followOutputs(OutputController *outputs)
-{
-    setAudienceAspect(outputs->audienceAspect());
-    connect(outputs, &OutputController::placementChanged, this,
-            [this, outputs] { setAudienceAspect(outputs->audienceAspect()); });
-}
-
 void ServiceList::followMissingSearch(MissingMediaSearch *search)
 {
     if (m_missingSearch)
@@ -236,8 +228,6 @@ void ServiceList::followBibles(BibleLibrary *bibles)
     disconnect(m_biblesChanged);
     m_bibles = bibles;
     m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
-    if (m_scripture)
-        m_scripture->setAspect(m_audienceAspect);
     if (bibles)
         m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
     biblesChanged();
@@ -245,10 +235,8 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 
 void ServiceList::biblesChanged()
 {
-    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath()) {
+    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
         m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
-        m_scripture->setAspect(m_audienceAspect);
-    }
     expandReadingsAgain();
 }
 
@@ -257,9 +245,12 @@ void ServiceList::setAudienceAspect(qreal aspect)
     if (!std::isfinite(aspect) || aspect <= 0 || qFuzzyCompare(aspect, m_audienceAspect))
         return;
     m_audienceAspect = aspect;
-    if (m_scripture)
-        m_scripture->setAspect(aspect);
     expandReadingsAgain();
+}
+
+QSize ServiceList::audienceSize() const
+{
+    return QSize(qMax(1, qRound(1080 * m_audienceAspect)), 1080);
 }
 
 void ServiceList::expandReadingsAgain()
@@ -772,7 +763,7 @@ ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const T
 {
     Reading r{item, {}, {}};
     if (m_scripture)
-        r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
+        r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize());
     r.live = liveItem(item, r.expansion.song, templates, m_songs ? m_songs->ccliLicense() : QString());
     r.live.warnings = r.expansion.warnings + r.live.warnings;
     return r;
@@ -1423,7 +1414,8 @@ void ServiceList::resumeLive()
     // another, it was frozen through a Bibles change before the crash, and stays frozen.
     if (complete && source->kind == ServiceItem::Kind::Scripture && m_scripture) {
         const ScriptureExpansion again = m_scripture->expand(*source, m_songs ? m_songs->library() : nullptr,
-                                                             m_songs ? m_songs->templates() : templateSet({}));
+                                                             m_songs ? m_songs->templates() : templateSet({}),
+                                                             audienceSize());
         if (again.song == m_live->item().song)
             m_keptWarnings = again.warnings;
         else

@@ -96,8 +96,8 @@ Item {
     // One kind's templates: a header with New / Duplicate / Delete, clear of the sample text
     // however narrow the column is (#165), then the list. Stage objects are named
     // "stageTemplate…" and "…StageTemplateButton", and title and scripture ones likewise; lyrics
-    // ones are "template…" and "…TemplateButton". A list that
-    // sets `fills` takes the column's height. The other lists are as tall as their rows.
+    // ones are "template…" and "…TemplateButton". A list that sets `fills` takes the column's
+    // height. The other lists are as tall as their rows.
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind

@@ -759,8 +759,11 @@ ColumnLayout {
             // so the operator sees it. A text item made before title templates existed can use one (#363).
             templates: {
                 const kind = templateMenu.kind
-                // The entry "The built-in Title" above is already that template.
-                return allTemplates.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
+                // The entry "The built-in Title" above is already that template. Lyrics and lower
+                // thirds share TemplateLibrary.entries.
+                const ofKind = { scripture: TemplateLibrary.scriptureEntries,
+                                 title: TemplateLibrary.titleEntries.filter(t => !t.builtIn) }
+                return ofKind[kind] ?? TemplateLibrary.entries.filter(t => t.kind === kind)
             }
             allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries, TemplateLibrary.titleEntries)
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)

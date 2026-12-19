@@ -142,9 +142,9 @@ public:
     QString error() const { return m_error; }
     bool hasCopiedStyle() const { return m_copiedStyle.has_value(); }
 
+    // Creates a template that copies the built-in one of `kind`, then saves and selects it.
     // `kind` is "lyrics", "scripture", "title", or "stage". "scripture" copies the single-translation
     // Scripture template, and "stage" copies the Default stage layout.
-    // `kind` is "lyrics", "title", or "stage". "stage" copies the Default stage layout.
     // Returns the new id, or "" if the save failed or `kind` is none of those.
     Q_INVOKABLE QString create(const QString &name, const QString &kind = QStringLiteral("lyrics"));
     // A copy of the selected template, edits and all, saved and selected.

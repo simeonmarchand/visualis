@@ -14,6 +14,7 @@
 #include <QUrl>
 #include <QHash>
 #include <QSet>
+#include <QSize>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -29,7 +30,6 @@ class MissingMediaSearch;
 class ServiceMediaCheck;
 class QJSEngine;
 class QQmlEngine;
-class OutputController;
 class QTimer;
 class SongLibrary;
 namespace visualis {
@@ -113,11 +113,9 @@ public:
     void followBibles(BibleLibrary *bibles);
     // The audience output's width / height (#509). Readings are split to fit that shape, and a
     // change splits them again, except a live reading, as with a change of translation.
-    // 16:9 until set.
+    // 16:9 until set; a value that isn't a positive number is ignored. main() follows
+    // OutputController.audienceAspect with it.
     void setAudienceAspect(qreal aspect);
-    // Follows `outputs`' audienceAspect. main() calls it rather than create(), so making the
-    // service list doesn't make an OutputController, which reads its saved choices as it's made.
-    void followOutputs(OutputController *outputs);
     // The search for files the preflight finds missing (#421). The search's result becomes the
     // report line. Until this is set, the preflight doesn't search.
     void followMissingSearch(MissingMediaSearch *search);
@@ -475,6 +473,8 @@ private:
     void biblesChanged();
     // The service's readings expanded again, but a live one is kept as it is on screen.
     void expandReadingsAgain();
+    // The audience's shape at 1080 lines, for ScriptureExpander.
+    QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     void setReport(const QString &report, const QString &details = {});

@@ -127,8 +127,11 @@ int main(int argc, char *argv[])
     }
 
     if (auto *outputs = engine.singletonInstance<OutputController *>("Visualis.Ui", "OutputController")) {
-        if (services)
-            services->followOutputs(outputs);   // readings split for the audience's shape (#509)
+        if (services) {   // readings are split for the audience's shape (#509)
+            services->setAudienceAspect(outputs->audienceAspect());
+            QObject::connect(outputs, &OutputController::placementChanged, services,
+                             [services, outputs] { services->setAudienceAspect(outputs->audienceAspect()); });
+        }
         for (const QString &a : parser.values(assignOpt)) {
             const QString role = a.section('=', 0, 0);
             const QString name = a.section('=', 1);

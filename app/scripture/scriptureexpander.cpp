@@ -8,8 +8,6 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
-#include <cmath>
-
 namespace visualis {
 
 namespace {
@@ -85,13 +83,8 @@ ScriptureExpander::ScriptureExpander(QString biblesPath)
 
 ScriptureExpander::~ScriptureExpander() = default;
 
-void ScriptureExpander::setAspect(qreal aspect)
-{
-    if (std::isfinite(aspect) && aspect > 0)
-        m_outputSize = QSize(qMax(1, qRound(1080 * aspect)), 1080);
-}
-
-ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates)
+ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
+                                             QSize outputSize)
 {
     const PassageLayout layout = itempassage::layout(item.passage);
     if (!m_source)
@@ -113,7 +106,7 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
                                 QString::number(tmpl.revision), QString::number(int(layout)),
                                 single ? QString::number(single->revision) : QString(),
-                                QString::number(m_outputSize.width())})
+                                QString::number(outputSize.width()), QString::number(outputSize.height())})
         hash.addData((part + QChar(0)).toUtf8());
     hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
     hash.addData(QJsonDocument(item.passage).toJson(QJsonDocument::Compact));
@@ -131,13 +124,13 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
     const auto expandWith = [&](const Template &with) {
         const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
-        const LayoutTextMeasure measure(main, m_outputSize);
+        const LayoutTextMeasure measure(main, outputSize);
         // Side by side fits each slide to both columns; without a second column it alternates.
         std::optional<LayoutTextMeasure> secondMeasure;
         std::optional<BothColumns> both;
         if (layout == PassageLayout::SideBySide) {
             if (const auto second = effectiveStyle(with, QStringLiteral("main_2"), item.overrides)) {
-                secondMeasure.emplace(*second, m_outputSize);
+                secondMeasure.emplace(*second, outputSize);
                 both.emplace(measure, *secondMeasure);
             }
         }

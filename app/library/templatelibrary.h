@@ -3,6 +3,7 @@
 #include "template/template.h"
 #include "template/templatestore.h"
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -42,10 +43,10 @@ public:
     // Every readable stored template, and the built-ins. A stored template that can't be read
     // is left out (and logged), so items using it fall back to the built-in.
     const visualis::TemplateSet &templates() const { return m_templates; }
-    QVariantList entries() const { return m_entries; }
-    QVariantList scriptureEntries() const { return m_scriptureEntries; }
-    QVariantList stageEntries() const { return m_stageEntries; }
-    QVariantList titleEntries() const { return m_titleEntries; }
+    QVariantList entries() const { return m_lists.value(visualis::TemplateKind::Lyrics); }
+    QVariantList scriptureEntries() const { return m_lists.value(visualis::TemplateKind::Scripture); }
+    QVariantList stageEntries() const { return m_lists.value(visualis::TemplateKind::Stage); }
+    QVariantList titleEntries() const { return m_lists.value(visualis::TemplateKind::Title); }
 
     // As TemplateStore's, and the snapshot is re-read. Not ok when the library isn't open,
     // the change is refused, or (`busy`) another program is writing to the library.
@@ -67,8 +68,6 @@ private:
 
     QPointer<SongLibrary> m_songs;
     visualis::TemplateSet m_templates;
-    QVariantList m_entries;
-    QVariantList m_scriptureEntries;
-    QVariantList m_stageEntries;
-    QVariantList m_titleEntries;
+    // The editors' lists by kind. Lower thirds are listed with the lyrics templates.
+    QHash<visualis::TemplateKind, QVariantList> m_lists;
 };
