@@ -290,6 +290,38 @@ private slots:
         QCOMPARE(running(), QStringList{"/media/c"});
     }
 
+    // #414: Clear during a change, then a new pick: the cleared layer's background is the one
+    // coming in, so it stays the layer's (hidden) background, and the one it was replacing never
+    // comes back. If the new pick then fails, the layer goes back to the cleared one.
+    void aClearMidChangeThenAPickKeepsTheClearedBackground_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("dip") << TransitionKind::Dip;    // in its first half: the new one unseen
+        QTest::newRow("fade") << TransitionKind::Fade;  // partway: the new one partly shown
+    }
+    void aClearMidChangeThenAPickKeepsTheClearedBackground()
+    {
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, Transition{kind, 4000}));
+        sourceFor("/media/b")->becomeReady();
+        if (kind == TransitionKind::Dip)
+            QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);
+        else
+            QTRY_VERIFY(front().opacity > 0);
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(c, kCut));
+        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(front().opacity, 0.0);
+        QCOMPARE(back().opacity, 0.0);
+        QVERIFY(!running().contains("/media/a"));
+
+        sourceFor("/media/c")->fail("no frames");
+        QCOMPARE(m_live->storedBackground().asset, b);
+        QVERIFY(m_live->storedBackground().cleared);
+    }
+
     // #414: going back to the background that was fading out shows it fully again.
     void aPickBackMidDipShowsTheOldOneAgain()
     {
@@ -798,6 +830,24 @@ private slots:
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);
         QCOMPARE(newOne->volume, 0.0);
+    }
+
+    // #414: after a pick mid-dip drops the unseen background, the old video's sound carries on
+    // from where it was into the next change: it never jumps back up.
+    void theSoundNeverJumpsBackAfterADroppedDip()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << b << c;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        sourceFor("/media/b")->becomeReady();
+        QTRY_VERIFY(back().opacity < 0.9 && front().opacity == 0);
+        QVERIFY(m_live->setBackground(c, Transition{TransitionKind::Fade, 4000}));   // drops b
+        const double dropped = old->volume;
+        QVERIFY(dropped < 1);
+        sourceFor("/media/c")->becomeReady();
+        QVERIFY2(old->volume <= dropped, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(dropped)));
     }
 
     // #506: clearing the background fades its sound out with the picture. A cut clears the picture

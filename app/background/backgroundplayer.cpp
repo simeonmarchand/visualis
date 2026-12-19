@@ -196,10 +196,15 @@ void BackgroundPlayer::layerChanged()
     int soundMs = kMinFadeMs;
     if (newAsset && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
-    // A new background un-clears the layer; the cleared one mustn't show while it loads.
-    if (m_cleared && !layer.cleared && newAsset && m_slots[m_front]->opacity > 0) {
-        m_slots[m_front]->opacity = 0;
-        emit slotsChanged();
+    // A new background un-clears the layer; the cleared one mustn't show while it loads. A change
+    // under way ends first, unseen since the layer is cleared, so the cleared background stays the
+    // one in front and the one it was replacing can't come back.
+    if (m_cleared && !layer.cleared && newAsset) {
+        finishChange();
+        if (m_slots[m_front]->opacity > 0) {
+            m_slots[m_front]->opacity = 0;
+            emit slotsChanged();
+        }
     }
     if (layer.cleared != m_cleared) {
         m_cleared = layer.cleared;
@@ -389,6 +394,7 @@ void BackgroundPlayer::dropUnseenChange()
     reportShowing();
     emit slotsChanged();
     emit transportChanged();
+    emit positionChanged();
 }
 
 void BackgroundPlayer::finishChange()
@@ -542,7 +548,8 @@ void BackgroundPlayer::applyAudio()
     const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
-        const double share = n == m_front ? in : changing() ? 1 - in : 0;
+        // The old one's sound goes from where it was, as its picture does (m_outFrom).
+        const double share = n == m_front ? in : changing() ? m_outFrom * (1 - in) : 0;
         s.video->setVolume(s.muted() ? 0 : level * share);
     }
     if (muted() != m_mutedShown) {
