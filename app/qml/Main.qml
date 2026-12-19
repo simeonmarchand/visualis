@@ -180,6 +180,7 @@ ApplicationWindow {
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
+                                              || livestreamOutput.active
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
     // A colour picker left open would block the output keys (#442), so going back to a window the
@@ -269,6 +270,14 @@ ApplicationWindow {
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("stage")
     }
+    // Cmd+Shift+L turns the livestream output off and on (#386), once it has a display. Cmd+Shift+3 is
+    // the macOS screenshot key, so it never reaches the app.
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        context: Qt.ApplicationShortcut
+        enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
+        onActivated: OutputController.toggle("livestream")
+    }
 
     // Cmd+F: the toolbar search, from any mode (#160).
     Shortcut {
@@ -316,6 +325,9 @@ ApplicationWindow {
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
+    // When off, it shows its own background, because black over a keyed stream would hide the
+    // camera (#386).
+    OutputWindow { id: livestreamOutput; role: "livestream"; offColor: LivestreamLook.backgroundColor }
 
     // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
     // nothing to edit: back to Show.
@@ -351,6 +363,7 @@ ApplicationWindow {
         OutputController.setOperatorWindow(root)
         OutputController.addOutput("audience", audienceOutput)
         OutputController.addOutput("stage", stageOutput)
+        OutputController.addOutput("livestream", livestreamOutput)
     }
 
     ColumnLayout {
@@ -368,7 +381,6 @@ ApplicationWindow {
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: settings.bringToFront("Displays")
-            onMidiRequested: settings.bringToFront("MIDI")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()
             onSongEditRequested: songId => root.editSong(songId)

@@ -30,6 +30,7 @@ public:
         NoMapping,     // no row maps it, or no row can map its kind
         Learn,         // learn mode learned or refused it (#382), so it ran nothing
         LearnSkipped,  // learn mode skipped it, such as Bank Select or a Note Off
+        MidiOff,       // a row maps it, but MIDI was off (#384), so it ran nothing
     };
     Q_ENUM(Outcome)
 

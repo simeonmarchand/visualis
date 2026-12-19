@@ -43,6 +43,10 @@ class InputMappings : public QAbstractListModel
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The MIDI row that the next MIDI message fills in (#382), or -1.
     Q_PROPERTY(int learningRow READ learningRow NOTIFY learningChanged)
+    // Whether MIDI cues run (#384). The MIDI light in the toolbar turns MIDI off and on. MIDI stays
+    // off on this computer until the operator turns it on. While MIDI is off, the cue log still records
+    // cues, and learn mode still learns.
+    Q_PROPERTY(bool midiEnabled READ midiEnabled WRITE setMidiEnabled NOTIFY midiEnabledChanged)
 
 public:
     enum Role {
@@ -71,6 +75,8 @@ public:
     QVariantList commands() const;
     QString report() const { return m_report; }
     int learningRow() const { return m_learningRow; }
+    bool midiEnabled() const { return m_midiEnabled; }
+    void setMidiEnabled(bool enabled);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -114,8 +120,8 @@ public:
     void setLearnTimeout(int ms) { m_learnTimer.setInterval(ms); }
 
     // Runs the command the active profile maps the message to, through Commands::runCue. In learn
-    // mode the message fills in the learning row instead. It then adds the message to the cue log
-    // (#383) with what it did.
+    // mode the message fills in the learning row instead. While MIDI is off (#384) it runs nothing,
+    // but learn mode still learns. It then adds the message to the cue log (#383) with what it did.
     void handleMidi(const visualis::MidiMessage &message);
 
 signals:
@@ -123,6 +129,7 @@ signals:
     void mappingsChanged();
     void reportChanged();
     void learningChanged();
+    void midiEnabledChanged();
 
 private:
     // What a MIDI message did, for the cue log.
@@ -169,4 +176,5 @@ private:
     bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
     QPointer<MidiCueLog> m_cueLog;
+    bool m_midiEnabled = true;
 };

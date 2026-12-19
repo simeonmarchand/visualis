@@ -49,6 +49,7 @@ qt_add_qml_module(visualis_ui
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
+        qml/LivestreamDisplay.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
@@ -141,6 +142,7 @@ qt_add_qml_module(visualis_ui
         output/latencyprobe.h output/latencyprobe.cpp
         output/previewlayout.h output/previewlayout.cpp
         output/stagelayout.h output/stagelayout.cpp
+        output/livestreamlook.h output/livestreamlook.cpp
         video/videoengine.h video/videoengine.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
         background/backgroundsource.h background/backgroundsource.cpp
