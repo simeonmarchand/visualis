@@ -65,16 +65,14 @@ QString backupReport(const visualis::BackupResult &result)
     return report;
 }
 
-// Lowers the worker's disk priority so the outputs' video reads go first on a shared disk.
-// Time Machine does the same (#350).
+} // namespace
+
 void yieldDiskToOthers()
 {
 #ifdef Q_OS_MACOS
     setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE);
 #endif
 }
-
-} // namespace
 
 // A worker that reads the folder or makes a backup. It uses only its lambda captures and
 // `state`, so Visualis can quit without waiting for it to finish.
