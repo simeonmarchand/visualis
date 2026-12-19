@@ -658,7 +658,8 @@ private slots:
         QVERIFY(live.error.isEmpty());
         QCOMPARE(live.slides.size(), 1);
         QVERIFY(!live.slides[0].content);
-        QCOMPARE(live.slides[0].background, (SlideBackground{BackgroundRef::media(media.ref), builtInLyricsTemplate().transitions.background}));
+        QCOMPARE(live.slides[0].background, (SlideBackground{BackgroundRef::media(media.ref), builtInLyricsTemplate().transitions.background,
+                                                             SlideBackground::Source::Item}));
         QCOMPARE(live.slides[0].slide.groupLabel, QStringLiteral("Countdown"));
         QCOMPARE(live.song.title, QStringLiteral("Countdown"));   // the journal keeps it
         QCOMPARE(liveItem(media, live.song, templateSet({}), {}), live);   // recovery renders it the same
@@ -925,7 +926,7 @@ private slots:
         QCOMPARE(itemOv.value("background").toString(), QStringLiteral("#CC0000"));
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})),
                  (QList<BackgroundRef>{red, red, red}));
-        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own);
+        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own());
     }
 
     // A slide's background records whether it is set on the slide itself or on its service item,
@@ -941,7 +942,7 @@ private slots:
         auto own = [](const LiveItem &live) {
             QList<bool> out;
             for (const LiveSlide &s : live.slides)
-                out << (s.background && s.background->own);
+                out << (s.background && s.background->own());
             return out;
         };
         QCOMPARE(own(liveItem(songItem(song), song, templateSet({}), {})), (QList<bool>{false, true, false}));
@@ -998,9 +999,10 @@ private slots:
         const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
         const Transition cut{TransitionKind::Cut, 0};
 
-        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(serviceBg), cut), (SlideBackground{BackgroundRef::media(serviceBg), cut}));
+        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(serviceBg), cut),
+                 (SlideBackground{BackgroundRef::media(serviceBg), cut, SlideBackground::Source::Service}));
         QCOMPARE(backgroundOrDefault(live.slides[2], BackgroundRef::media(serviceBg), cut),
-                 (SlideBackground{BackgroundRef::media(groupBg), Transition{TransitionKind::Fade, 700}}));
+                 (SlideBackground{BackgroundRef::media(groupBg), Transition{TransitionKind::Fade, 700}, SlideBackground::Source::Group}));
         QCOMPARE(backgroundOrDefault(live.slides[0], {}, cut), std::nullopt);
         QCOMPARE(backgroundOrDefault(live.slides[2], {}, cut)->background.mediaAsset(), groupBg);
     }
@@ -1025,7 +1027,8 @@ private slots:
         };
 
         const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
-        QCOMPARE(live.slides[0].background, (SlideBackground{tmplBg, Transition{TransitionKind::Fade, 700}, false}));
+        QCOMPARE(live.slides[0].background, (SlideBackground{tmplBg, Transition{TransitionKind::Fade, 700}, SlideBackground::Source::Template}));
+        QVERIFY(!live.slides[0].background->own());
         QCOMPARE(backgrounds(song), (QList<BackgroundRef>{tmplBg, tmplBg, tmplBg}));
 
         song.groups[1].defaultBackground = groupBg;

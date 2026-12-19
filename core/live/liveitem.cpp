@@ -69,19 +69,19 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
 std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides,
                                                const QJsonObject &slideOverride, const Group *group, const Song &song)
 {
-    BackgroundRef asset = overrideBackground(itemOverrides);
-    if (asset.isNull())
-        asset = overrideBackground(slideOverride);
-    const bool own = !asset.isNull();   // the item's or the slide's, not inherited
-    if (asset.isNull() && group)
-        asset = group->defaultBackground;
-    if (asset.isNull())
-        asset = song.defaultBackground;
-    if (asset.isNull())
-        asset = t.background;
-    if (asset.isNull())
-        return std::nullopt;
-    return SlideBackground{asset, t.transitions.background, own};
+    using Source = SlideBackground::Source;
+    const std::pair<BackgroundRef, Source> layers[] = {
+        {overrideBackground(itemOverrides), Source::Item},
+        {overrideBackground(slideOverride), Source::Slide},
+        {group ? group->defaultBackground : BackgroundRef(), Source::Group},
+        {song.defaultBackground, Source::Song},
+        {t.background, Source::Template},
+    };
+    for (const auto &[background, source] : layers) {
+        if (!background.isNull())
+            return SlideBackground{background, t.transitions.background, source};
+    }
+    return std::nullopt;
 }
 
 // A passage region and the attribution that goes with it: scripture's "main", and side by
@@ -310,7 +310,7 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
         return s.background;
     if (serviceDefault.isNull())
         return std::nullopt;
-    return SlideBackground{serviceDefault, defaultTransition};
+    return SlideBackground{serviceDefault, defaultTransition, SlideBackground::Source::Service};
 }
 
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
