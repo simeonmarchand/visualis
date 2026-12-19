@@ -1099,6 +1099,30 @@ private slots:
 
     // A presentation item (#345) shows its deck's slides. Each slide is an image on the content
     // layer with no text and no background, so the background layer doesn't change.
+    // A deck's slides leave the background layer alone (#345), even in a template with a
+    // background (#535): it would play behind an opaque slide and show around a 4:3 one.
+    void aPresentationItemIgnoresItsTemplatesBackground()
+    {
+        QTemporaryDir media;
+        const QString one = QString(64, 'a');
+        Presentation deck;
+        deck.id = QUuid::createUuid();
+        deck.slides = {{one, mediaFileFor(one, "png"), {1920, 1080}}};
+        Template t = named("Avenir");
+        t.background = BackgroundRef::media(QUuid::createUuid());
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        item.title = "Sermon";
+        item.ref = deck.id;
+        overrides::setTemplate(item.overrides, t.id);
+
+        const LiveItem live = liveItem(item, presentationSong(item, deck, media.path()), templateSet({t}), {});
+        QCOMPARE(live.tmpl.id, t.id);
+        QCOMPARE(live.slides.size(), 1);
+        QVERIFY(!live.slides[0].background);
+    }
+
     void aPresentationItemShowsOneImagePerSlide()
     {
         QTemporaryDir media;

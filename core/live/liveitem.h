@@ -186,7 +186,8 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // no slides. `templates` must include the built-ins (templateSet()).
 // Each slide's background (#99, #180), resolved here so LiveState only applies it: the item's
 // override, else the slide's override, else its group's default, else the song's, else the
-// template's (#535), else none, with the template's background transition and where it was set.
+// template's (#535; not for a presentation item), else none, with the template's background
+// transition and where it was set.
 // A media item's transition comes from its template choice, else the built-in. Live playback
 // skips disabled slides.
 // `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
