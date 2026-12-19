@@ -98,6 +98,20 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
 {
     if (songs)
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+    // Learn mode points at a row, so it ends whenever rows can move: another profile, a reload
+    // or a removed row.
+    connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
+    connect(this, &QAbstractItemModel::rowsAboutToBeRemoved, this, &InputMappings::cancelLearn);
+    m_learnTimer.setSingleShot(true);
+    m_learnTimer.setInterval(std::chrono::minutes(1));
+    connect(&m_learnTimer, &QTimer::timeout, this, [this] {
+        cancelLearn();
+        setReport(m_skippedBankSelect
+                      ? QStringLiteral("Learn stopped after a minute. It skips Bank Select (Control Change 0 and 32), "
+                                       "which is all that came; set those on the row by hand.")
+                      : QStringLiteral("No MIDI message came in a minute, so Learn stopped. Check the inputs ticked in "
+                                       "the MIDI tab."));
+    });
     reload();
 }
 
@@ -448,11 +462,15 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
     if (fields.contains("argument"))
         m.argument = fields["argument"];
 
-    m = fitted(m, activeProfile().mappings[row]);
-    if (const QString problem = rowProblem(m, row); !problem.isEmpty())
+    return storeRow(row, fitted(m, activeProfile().mappings[row]));
+}
+
+bool InputMappings::storeRow(int row, const Mapping &mapping)
+{
+    if (const QString problem = rowProblem(mapping, row); !problem.isEmpty())
         return refuse(problem);
     QList<Mapping> next = activeProfile().mappings;
-    next[row] = m;
+    next[row] = mapping;
     return editRows(next, [&] {
         m_profiles[m_active].mappings = next;
         emit dataChanged(index(row), index(row));
@@ -478,7 +496,59 @@ QString InputMappings::keyText(int key, int modifiers)
 
 void InputMappings::handleMidi(const MidiMessage &message)
 {
+    // Only setRow, not Settings, can make the learning row a key row. Cues then run as usual.
+    if (m_learningRow >= 0 && !activeProfile().mappings[m_learningRow].isMidi())
+        cancelLearn();
+    if (m_learningRow >= 0) {
+        // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
+        // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
+        if (isBankSelect(message)) {
+            qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << cueText(message);
+            m_skippedBankSelect = true;
+        } else if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
+            const int row = m_learningRow;
+            setLearningRow(-1);
+            // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
+            if (storeRow(row, *m)) {
+                qCInfo(lcMappings).noquote() << "Learned" << cueText(message) << "for row" << row + 1;
+            } else {
+                qCWarning(lcMappings).noquote()
+                    << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(cueText(message), m_report);
+                setReport(QStringLiteral("Couldn't learn %1. %2").arg(cueText(message), m_report));
+            }
+        }
+        return;
+    }
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (call && m_commands)
         m_commands->runCue(cueText(message), call->command, call->argument);
+}
+
+bool InputMappings::learn(int row)
+{
+    if (row < 0 || row >= rowCount())
+        return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    if (!activeProfile().mappings[row].isMidi())
+        return refuse(QStringLiteral("Learn is for MIDI rows. For a key row, click its key, then press the key."));
+    setReport({});
+    m_skippedBankSelect = false;
+    setLearningRow(row);
+    return true;
+}
+
+void InputMappings::cancelLearn()
+{
+    setLearningRow(-1);
+}
+
+void InputMappings::setLearningRow(int row)
+{
+    if (row >= 0)
+        m_learnTimer.start();
+    else
+        m_learnTimer.stop();
+    if (m_learningRow != row) {
+        m_learningRow = row;
+        emit learningChanged();
+    }
 }

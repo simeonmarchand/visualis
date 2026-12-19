@@ -1,9 +1,11 @@
 #include "deck/deckconvert.h"
+#include "deck/zipreader.h"
 #include "fakesoffice.h"
 #include "syntheticdeck.h"
 
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
@@ -32,6 +34,10 @@ void writeFile(const QString &path, const QByteArray &bytes)
 
 } // namespace
 
+// How a retry test protects its source deck.
+enum class Lock { None, ReadOnly, Locked };
+Q_DECLARE_METATYPE(Lock)
+
 // Tests the first step of turning a deck into slides (#343): LibreOffice converts it to PDF.
 class DeckConvertTest : public QObject
 {
@@ -55,6 +61,53 @@ class DeckConvertTest : public QObject
         return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
     }
 
+    // Bytes that don't compress, like video.
+    static QByteArray noise(qsizetype size)
+    {
+        QByteArray bytes;
+        bytes.reserve(size);
+        for (quint32 x = 1; bytes.size() < size;) {
+            x = x * 1103515245 + 12345;
+            bytes += char(x >> 16);
+        }
+        return bytes;
+    }
+
+    // Finder's "Locked" (UF_IMMUTABLE). Always unlocked off macOS.
+    static bool setLocked(const QString &path, bool locked)
+    {
+#ifdef Q_OS_DARWIN
+        struct stat info {};
+        const QByteArray name = QFile::encodeName(path);
+        if (::stat(name.constData(), &info) != 0)
+            return false;
+        return ::chflags(name.constData(), locked ? info.st_flags | UF_IMMUTABLE : info.st_flags & ~UF_IMMUTABLE) == 0;
+#else
+        Q_UNUSED(path)
+        return !locked;
+#endif
+    }
+
+    static bool isLocked(const QString &path)
+    {
+#ifdef Q_OS_DARWIN
+        struct stat info {};
+        return ::stat(QFile::encodeName(path).constData(), &info) == 0 && (info.st_flags & UF_IMMUTABLE);
+#else
+        Q_UNUSED(path)
+        return false;
+#endif
+    }
+
+    // The --convert-to format of each fake LibreOffice run, once kRuns is set.
+    QStringList runs() const
+    {
+        QFile file(m_dir.filePath("runs.log"));
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
+    }
+
 private slots:
     void init()
     {
@@ -72,7 +125,12 @@ private slots:
 
     void cleanup()
     {
+        // Unlock everything a locked row left, including a copier's temp files, so init can
+        // remove it and no locked folder stays in the temp folder.
+        for (QDirIterator it(m_dir.path(), QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories); it.hasNext();)
+            setLocked(it.next(), false);
         qunsetenv(fakesoffice::kPptx);
+        qunsetenv(fakesoffice::kRuns);
     }
 
     void cleanupTestCase()
@@ -333,6 +391,28 @@ private slots:
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 
+    // The work copy is the deck byte for byte, across the steps it's copied in.
+    void aLargeDeckIsCopiedWhole()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QFile deck(m_deck);
+        QFile copy(m_work + "/deck.pptx");
+        QVERIFY(deck.open(QIODevice::ReadOnly) && copy.open(QIODevice::ReadOnly));
+        QVERIFY(copy.readAll() == deck.readAll());
+    }
+
+    // A deck with video can take seconds to copy, so a cancel stops the copy too.
+    void cancellingStopsTheCopy()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
+        const std::atomic_bool cancel = true;
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {}, &cancel);
+        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        QVERIFY(QFileInfo(m_work + "/deck.pptx").size() < QFileInfo(m_deck).size());
+    }
+
     void cancellingStopsTheConversion()
     {
         fake("hang");
@@ -381,6 +461,158 @@ private slots:
         QCOMPARE(pdf.fonts.missing, QStringList{"League Gothic"});
         // LibreOffice still makes the PDF from the .ppt itself, as in the spike.
         QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
+    }
+
+    // #518: only LibreOffice 26.8.3 was tested drawing embedded fonts (spike #516), so 26.8 is
+    // the first version trusted to draw them. An unknown version isn't trusted.
+    void libreOffice268AndLaterDrawEmbeddedFonts_data()
+    {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<bool>("draws");
+        QTest::newRow("26.8.3.1") << "26.8.3.1" << true;
+        QTest::newRow("26.8") << "26.8" << true;
+        QTest::newRow("26.10") << "26.10.0.1" << true;
+        QTest::newRow("27.2") << "27.2.1.2" << true;
+        QTest::newRow("26.2") << "26.2.4.2" << false;
+        QTest::newRow("25.8") << "25.8.4.2" << false;
+        QTest::newRow("7.6") << "7.6.4.1" << false;
+        QTest::newRow("no minor") << "26" << false;
+        QTest::newRow("empty") << "" << false;
+        QTest::newRow("not a version") << "unknown" << false;
+    }
+
+    void libreOffice268AndLaterDrawEmbeddedFonts()
+    {
+        QFETCH(QString, version);
+        QFETCH(bool, draws);
+        QCOMPARE(drawsEmbeddedFonts(version), draws);
+    }
+
+    void aFontTheDeckEmbedsIsntReportedMissing_data()
+    {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<QStringList>("missing");
+        QTest::newRow("LibreOffice 26.8") << "26.8.3.1" << QStringList{"No Such Font"};
+        QTest::newRow("an older LibreOffice") << "25.8.4.2" << QStringList{"Lobster", "No Such Font"};
+        QTest::newRow("an unknown version") << "" << QStringList{"Lobster", "No Such Font"};
+    }
+
+    void aFontTheDeckEmbedsIsntReportedMissing()
+    {
+        QFETCH(QString, version);
+        QFETCH(QStringList, missing);
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster", "No Such Font"}),
+                                                                              {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.fonts.missing, missing);
+    }
+
+    // LibreOffice makes the PDF of a .ppt from the .ppt, not from the .pptx it makes of it, so
+    // the .pptx's embedded fonts say nothing about what the PDF shows.
+    void anOldPptsEmbeddedFontsStillCountAsMissing()
+    {
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const QString pptx = m_dir.filePath("converted.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
+                                                                            {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
+        qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.libreOfficeVersion = "26.8.3.1"});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.fonts.missing, QStringList{"Lobster"});
+    }
+
+    // #518: a broken embedded font makes LibreOffice abort (spike #516), which would lose the
+    // deck. The import converts it once more without the embedded fonts, and says so.
+    void aDeckWhoseEmbeddedFontsCrashLibreOfficeIsConvertedWithoutThem_data()
+    {
+        QTest::addColumn<QByteArray>("mode");
+        QTest::addColumn<QString>("flag");
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<Lock>("lock");
+        const QString flag = "embedTrueTypeFonts=\"1\"";
+        QTest::newRow("crash") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::None;
+        QTest::newRow("exit code") << QByteArray("fail-on-embedded-fonts") << flag << "26.8.3.1" << Lock::None;
+        QTest::newRow("single quotes and true") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts = 'true'"
+                                                << "26.8.3.1" << Lock::None;
+        // Only 26.8.3 was tested (spike #516). An older version may decode the fonts too, so it
+        // gets the retry, and the warning doesn't claim the fonts caused the failure.
+        QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1" << Lock::None;
+        // A copy that kept a read-only deck's mode couldn't be rewritten for the retry.
+        QTest::newRow("a read-only deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::ReadOnly;
+#ifdef Q_OS_DARWIN
+        // Finder's "Locked" sets UF_IMMUTABLE. A copy that kept it couldn't be finished.
+        QTest::newRow("a locked deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::Locked;
+#endif
+    }
+
+    void aDeckWhoseEmbeddedFontsCrashLibreOfficeIsConvertedWithoutThem()
+    {
+        QFETCH(QByteArray, mode);
+        QFETCH(QString, flag);
+        QFETCH(QString, version);
+        QFETCH(Lock, lock);
+        fake(mode);
+        // Lobster is a good EOT and Pacifico a broken one. Without the embedded fonts neither is
+        // drawn, so the check after the retry reports both.
+        const auto parts = syntheticdeck::withEmbeddedFonts(
+            syntheticdeck::oneSlide({"Lobster", "Pacifico"}),
+            {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}},
+             {"Pacifico", {{"regular", syntheticdeck::eot("Pacifico", "Pacifico", syntheticdeck::kEotMtx)}}}},
+            "saveSubsetFonts=\"1\" " + flag);
+        QVERIFY(syntheticdeck::write(m_deck, parts, false));
+        if (lock == Lock::ReadOnly)
+            QVERIFY(QFile::setPermissions(m_deck, QFileDevice::ReadOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+        if (lock == Lock::Locked)
+            QVERIFY(setLocked(m_deck, true));
+        const QFileDevice::Permissions permissions = QFile::permissions(m_deck);
+        qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
+        QFile original(m_deck);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const QByteArray deckBytes = original.readAll();
+
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QVERIFY(QFile::exists(pdf.pdf));
+        QCOMPARE(pdf.fonts.warning, QString("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
+                                            "converted it without them."));
+        QCOMPARE(pdf.fonts.missing, (QStringList{"Lobster", "Pacifico"}));
+        QCOMPARE(runs(), (QStringList{"pdf", "pdf"}));
+        QVERIFY(original.seek(0));
+        QCOMPARE(original.readAll(), deckBytes);   // the user's file is never changed
+        QCOMPARE(QFile::permissions(m_deck), permissions);
+        QCOMPARE(isLocked(m_deck), lock == Lock::Locked);
+        // The copy keeps the list and its other settings. LibreOffice ignores the list without the
+        // flag.
+        const QByteArray presentation = ZipReader(m_work + "/deck.pptx").read("ppt/presentation.xml", 100000);
+        QVERIFY2(!presentation.contains("embedTrueTypeFonts"), presentation.constData());
+        QVERIFY2(presentation.contains("saveSubsetFonts=\"1\"") && presentation.contains("<p:embeddedFontLst>"),
+                 presentation.constData());
+    }
+
+    // The retry is for a crash on embedded fonts. Without embedded fonts, or when the retry crashes
+    // too, the crash is reported as before.
+    void aCrashIsReportedWhenTheEmbeddedFontsArentWhyItCrashed_data()
+    {
+        QTest::addColumn<QString>("flag");
+        QTest::addColumn<int>("pdfRuns");
+        QTest::newRow("no embedTrueTypeFonts") << "" << 1;
+        QTest::newRow("the retry crashes too") << "embedTrueTypeFonts=\"1\"" << 2;
+    }
+
+    void aCrashIsReportedWhenTheEmbeddedFontsArentWhyItCrashed()
+    {
+        QFETCH(QString, flag);
+        QFETCH(int, pdfRuns);
+        fake("crash");
+        qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
+                                                                              {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}}, flag)));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QCOMPARE(pdf.failure, DeckFailure::ConverterFailed);
+        QVERIFY2(pdf.error.contains("crashed"), qPrintable(pdf.error));
+        QCOMPARE(runs(), QStringList(pdfRuns, "pdf"));
     }
 
     // The stage display shows each slide's notes (#346). They're read from the same .pptx as the fonts.

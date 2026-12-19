@@ -1,6 +1,9 @@
 #include "deck/zipreader.h"
 #include "syntheticdeck.h"
 
+#include <QDir>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
@@ -94,6 +97,18 @@ class ZipReaderTest : public QObject
         return path;
     }
 
+    // Checks every entry's CRC and the headers with the system's unzip, an independent reader.
+    static void verifyWithUnzip(const QString &path)
+    {
+        const QString unzip = QStandardPaths::findExecutable("unzip");
+        if (unzip.isEmpty())
+            return;   // the checks above still ran
+        QProcess process;
+        process.start(unzip, {"-tq", path});
+        QVERIFY(process.waitForFinished(30000));
+        QVERIFY2(process.exitCode() == 0, process.readAllStandardOutput() + process.readAllStandardError());
+    }
+
 private slots:
     void anEntryReadsBackItsBytes_data()
     {
@@ -111,6 +126,36 @@ private slots:
         QCOMPARE(reader.read("ppt/slides/slide1.xml", text.size()), text);
         QCOMPARE(reader.read("[Content_Types].xml", 1000), QByteArray("<Types/>"));
         QVERIFY(reader.read("ppt/slides/slide2.xml", 1000).isEmpty());
+    }
+
+    // #518: the font check reads only the header at the start of a large embedded font.
+    void theStartOfAnEntryReadsWithoutTheRest_data()
+    {
+        QTest::addColumn<bool>("compress");
+        QTest::newRow("deflated") << true;
+        QTest::newRow("stored") << false;
+    }
+
+    void theStartOfAnEntryReadsWithoutTheRest()
+    {
+        QFETCH(bool, compress);
+        QByteArray font;   // doesn't deflate much, as font data doesn't
+        for (quint32 x = 1; font.size() < 1000000;) {
+            x = x * 1103515245 + 12345;
+            font += char(x >> 16);
+        }
+        ZipReader reader(zip({{"ppt/fonts/font1.fntdata", font}, {"short.xml", "<a/>"}}, compress));
+        QCOMPARE(reader.readStart("ppt/fonts/font1.fntdata", 1000), font.first(1000));
+        QVERIFY2(reader.bytesRead() < 100000, QByteArray::number(reader.bytesRead()));
+        QCOMPARE(reader.readStart("short.xml", 1000), QByteArray("<a/>"));
+        QVERIFY(reader.readStart("missing.xml", 1000).isEmpty());
+    }
+
+    void theStartOfADamagedStreamReadsEmpty()
+    {
+        QVERIFY(ZipReader(deflatedEntry("not deflate at all")).readStart("a.xml", 1000).isEmpty());
+        const std::atomic_bool cancel = true;
+        QVERIFY(ZipReader(zip({{"a.xml", "<a/>"}})).readStart("a.xml", 1000, &cancel).isEmpty());
     }
 
     // The cap is exact to the byte, whatever size the headers state.
@@ -220,6 +265,135 @@ private slots:
         const std::atomic_bool cancel = true;
         QVERIFY(reader.read("a.xml", 1000, &cancel).isEmpty());
         QVERIFY(inflateCapped(deflateByHand("hello", 1), 1000, &cancel).isEmpty());
+    }
+
+    // #518: the import retries a deck whose embedded fonts crash LibreOffice, with its work copy's
+    // presentation.xml changed. Every other entry keeps its bytes.
+    void replacingAnEntryKeepsTheOthers_data()
+    {
+        QTest::addColumn<bool>("compress");
+        QTest::newRow("deflated") << true;
+        QTest::newRow("stored") << false;
+    }
+
+    void replacingAnEntryKeepsTheOthers()
+    {
+        QFETCH(bool, compress);
+        const QByteArray slide = QByteArray("<p:sld/>").repeated(1000);
+        const QByteArray font(300000, 'f');
+        const QString path = zip({{"ppt/presentation.xml", "<p:presentation embedTrueTypeFonts=\"1\"/>"},
+                                  {"ppt/slides/slide1.xml", slide},
+                                  {"ppt/fonts/font1.fntdata", font}},
+                                 compress);
+        QCOMPARE(replaceZipEntry(path, "ppt/presentation.xml", "<p:presentation/>"), QString());
+        ZipReader reader(path);
+        QCOMPARE(reader.names(), (QStringList{"ppt/fonts/font1.fntdata", "ppt/presentation.xml", "ppt/slides/slide1.xml"}));
+        QCOMPARE(reader.read("ppt/presentation.xml", 1000), QByteArray("<p:presentation/>"));
+        QCOMPARE(reader.read("ppt/slides/slide1.xml", 1000000), slide);
+        QCOMPARE(reader.read("ppt/fonts/font1.fntdata", 1000000), font);
+        verifyWithUnzip(path);
+    }
+
+    // Some zip writers put each entry's sizes after its data. The new zip states them up front.
+    void anEntryWithItsSizesAfterItsDataIsCopied()
+    {
+        const QByteArray b = QByteArray("<b/>").repeated(100);
+        const QString path = zip({{"a.xml", "<a/>"}, {"b.xml", b}, {"c.xml", "<c/>"}});
+        // Rewrite b.xml as streaming writers do: no CRC or sizes in its local header, and a signed
+        // data descriptor holding them after its data. Later offsets move by the descriptor's size.
+        QByteArray bytes = contents(path);
+        const qsizetype local = syntheticdeck::headerOf(bytes, "b.xml", true);
+        const char *central = bytes.constData() + syntheticdeck::headerOf(bytes, "b.xml", false);
+        const quint32 crc = qFromLittleEndian<quint32>(central + zf::central::kCrc);
+        const quint32 compressed = qFromLittleEndian<quint32>(central + zf::central::kCompressedSize);
+        const quint32 uncompressed = qFromLittleEndian<quint32>(central + zf::central::kUncompressedSize);
+        QByteArray descriptor(16, '\0');
+        set32(descriptor, 0, 0x08074b50);
+        set32(descriptor, 4, crc);
+        set32(descriptor, 8, compressed);
+        set32(descriptor, 12, uncompressed);
+        const qsizetype dataEnd = local + zf::local::kSize
+                                  + qFromLittleEndian<quint16>(bytes.constData() + local + zf::local::kNameLength)
+                                  + qFromLittleEndian<quint16>(bytes.constData() + local + zf::local::kExtraLength) + compressed;
+        bytes.insert(dataEnd, descriptor);
+        set16(bytes, local + zf::local::kFlags, zf::kSizesAfter);
+        for (const int field : {zf::local::kCrc, zf::local::kCompressedSize, zf::local::kUncompressedSize})
+            set32(bytes, local + field, 0);
+        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", false) + zf::central::kFlags, zf::kSizesAfter);
+        const qsizetype cCentral = syntheticdeck::headerOf(bytes, "c.xml", false);
+        set32(bytes, cCentral + zf::central::kLocalHeaderOffset,
+              qFromLittleEndian<quint32>(bytes.constData() + cCentral + zf::central::kLocalHeaderOffset) + 16);
+        const qsizetype end = bytes.size() - zf::end::kSize;   // the zip has no comment
+        set32(bytes, end + zf::end::kDirectoryOffset, qFromLittleEndian<quint32>(bytes.constData() + end + zf::end::kDirectoryOffset) + 16);
+        overwrite(path, bytes);
+        verifyWithUnzip(path);   // so the layout is one a real reader accepts
+        QCOMPARE(ZipReader(path).read("c.xml", 1000), QByteArray("<c/>"));
+
+        QCOMPARE(replaceZipEntry(path, "a.xml", "<new/>"), QString());
+        const QByteArray replaced = contents(path);
+        QCOMPARE(qFromLittleEndian<quint16>(replaced.constData() + syntheticdeck::headerOf(replaced, "b.xml", false)
+                                            + zf::central::kFlags), 0);
+        QCOMPARE(replaced.indexOf(descriptor.first(4)), -1);   // the descriptor isn't copied
+        ZipReader reader(path);
+        QCOMPARE(reader.read("a.xml", 1000), QByteArray("<new/>"));
+        QCOMPARE(reader.read("b.xml", 1000), b);
+        QCOMPARE(reader.read("c.xml", 1000), QByteArray("<c/>"));
+        verifyWithUnzip(path);
+    }
+
+    // A crafted zip can list one entry's data many times. Copying each would write far more than
+    // the zip holds, so the rewrite stops once it passes the input's size.
+    void entriesThatShareTheirDataArentCopiedOverAndOver()
+    {
+        const QString path = zip({{"a.xml", QByteArray(10000, 'a')}, {"b.xml", "<b/>"}}, false);
+        QByteArray bytes = contents(path);
+        const qsizetype record = syntheticdeck::headerOf(bytes, "a.xml", false);
+        const qsizetype recordSize = zf::central::kSize + 5;   // the name, and no extra field or comment
+        const QByteArray copy = bytes.mid(record, recordSize);
+        for (int i = 0; i < 10; ++i)
+            bytes.insert(record + recordSize, copy);
+        const qsizetype end = bytes.size() - zf::end::kSize;
+        set16(bytes, end + zf::end::kEntriesOnDisk, 12);
+        set16(bytes, end + zf::end::kEntries, 12);
+        set32(bytes, end + zf::end::kDirectorySize, qFromLittleEndian<quint32>(bytes.constData() + end + zf::end::kDirectorySize)
+                                                        + 10 * recordSize);
+        overwrite(path, bytes);
+        QCOMPARE(ZipReader(path).read("a.xml", 100000), QByteArray(10000, 'a'));   // still a zip
+
+        QVERIFY(!replaceZipEntry(path, "b.xml", "<new/>").isEmpty());
+        QCOMPARE(contents(path), bytes);
+    }
+
+    // A zip it can't rewrite stays as it was.
+    void aZipThatCantBeRewrittenIsLeftAlone_data()
+    {
+        using Damage = std::function<void(QByteArray &)>;
+        QTest::addColumn<Damage>("damage");
+        QTest::addColumn<QString>("entry");
+        const auto central = [](const QByteArray &zip) { return syntheticdeck::headerOf(zip, "a.xml", false); };
+        QTest::newRow("no such entry") << Damage([](QByteArray &) {}) << "c.xml";
+        QTest::newRow("not a zip") << Damage([](QByteArray &zip) { zip = "not a zip"; }) << "a.xml";
+        QTest::newRow("Zip64")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kCompressedSize, 0xffffffff); }) << "b.xml";
+        QTest::newRow("entry not at a local header")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kLocalHeaderOffset, 1); }) << "b.xml";
+        QTest::newRow("entry longer than the file")
+            << Damage([=](QByteArray &zip) { set32(zip, central(zip) + zf::central::kCompressedSize, 0x00ffffff); }) << "b.xml";
+    }
+
+    void aZipThatCantBeRewrittenIsLeftAlone()
+    {
+        using Damage = std::function<void(QByteArray &)>;
+        QFETCH(Damage, damage);
+        QFETCH(QString, entry);
+        const QString path = zip({{"a.xml", "<a/>"}, {"b.xml", "<b/>"}});
+        QByteArray bytes = contents(path);
+        damage(bytes);
+        overwrite(path, bytes);
+        QVERIFY(!replaceZipEntry(path, entry, "<new/>").isEmpty());
+        QCOMPARE(contents(path), bytes);
+        QCOMPARE(QDir(m_dir.path()).entryList(QDir::Files | QDir::Hidden).filter(QFileInfo(path).fileName()),
+                 QStringList{QFileInfo(path).fileName()});
     }
 
     // A damaged zip reads as no entries, or as entries that read empty. It never causes a crash
