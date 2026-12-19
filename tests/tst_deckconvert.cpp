@@ -5,6 +5,7 @@
 
 #include <QDeadlineTimer>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
@@ -60,6 +61,18 @@ class DeckConvertTest : public QObject
         return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
     }
 
+    // Bytes that don't compress, like video.
+    static QByteArray noise(qsizetype size)
+    {
+        QByteArray bytes;
+        bytes.reserve(size);
+        for (quint32 x = 1; bytes.size() < size;) {
+            x = x * 1103515245 + 12345;
+            bytes += char(x >> 16);
+        }
+        return bytes;
+    }
+
     // Finder's "Locked" (UF_IMMUTABLE). Always unlocked off macOS.
     static bool setLocked(const QString &path, bool locked)
     {
@@ -112,8 +125,10 @@ private slots:
 
     void cleanup()
     {
-        setLocked(m_deck, false);   // so init can remove it
-        setLocked(m_work + "/deck.pptx", false);
+        // Unlock everything a locked row left, including a copier's temp files, so init can
+        // remove it and no locked folder stays in the temp folder.
+        for (QDirIterator it(m_dir.path(), QDir::Files | QDir::Hidden | QDir::System, QDirIterator::Subdirectories); it.hasNext();)
+            setLocked(it.next(), false);
         qunsetenv(fakesoffice::kPptx);
         qunsetenv(fakesoffice::kRuns);
     }
@@ -376,6 +391,28 @@ private slots:
         QVERIFY2(t.elapsed() < 10000, QByteArray::number(t.elapsed()));
     }
 
+    // The work copy is the deck byte for byte, across the steps it's copied in.
+    void aLargeDeckIsCopiedWhole()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QFile deck(m_deck);
+        QFile copy(m_work + "/deck.pptx");
+        QVERIFY(deck.open(QIODevice::ReadOnly) && copy.open(QIODevice::ReadOnly));
+        QVERIFY(copy.readAll() == deck.readAll());
+    }
+
+    // A deck with video can take seconds to copy, so a cancel stops the copy too.
+    void cancellingStopsTheCopy()
+    {
+        QVERIFY(syntheticdeck::write(m_deck, {{"ppt/media/video.mp4", noise(3 * 1024 * 1024)}}, false));
+        const std::atomic_bool cancel = true;
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {}, &cancel);
+        QCOMPARE(pdf.failure, DeckFailure::Cancelled);
+        QVERIFY(QFileInfo(m_work + "/deck.pptx").size() < QFileInfo(m_deck).size());
+    }
+
     void cancellingStopsTheConversion()
     {
         fake("hang");
@@ -502,11 +539,10 @@ private slots:
         // Only 26.8.3 was tested (spike #516). An older version may decode the fonts too, so it
         // gets the retry, and the warning doesn't claim the fonts caused the failure.
         QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1" << Lock::None;
-        // QFile::copy keeps the source's permissions, and a deck from a read-only share has none
-        // to write.
+        // A copy that kept a read-only deck's mode couldn't be rewritten for the retry.
         QTest::newRow("a read-only deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::ReadOnly;
 #ifdef Q_OS_DARWIN
-        // Finder's "Locked" sets UF_IMMUTABLE, and the APFS clone QFile::copy makes keeps it.
+        // Finder's "Locked" sets UF_IMMUTABLE. A copy that kept it couldn't be finished.
         QTest::newRow("a locked deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::Locked;
 #endif
     }

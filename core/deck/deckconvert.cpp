@@ -289,27 +289,40 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
     return read;
 }
 
-// Copies `deck` into a new file at `copy`, which Visualis can rewrite for the retry. Returns why
-// it couldn't, or empty. Not QFile::copy: on APFS that clones the file with its flags and
-// permissions. A Finder-locked deck then gives a locked clone that QFile::copy can't finish, and
-// a read-only deck gives a copy the retry can't rewrite.
-QString copyDeck(const QString &deck, const QString &copy)
+// Copies `deck`, named `name`, into a new file at `copy`, which Visualis can rewrite for the
+// retry. Not QFile::copy: on APFS that clones the file with its flags and permissions. A
+// Finder-locked deck then gives a locked clone that QFile::copy can't finish, and a read-only
+// deck gives a copy the retry can't rewrite. Setting `cancel` stops the copy.
+PdfConversion copyDeck(const QString &deck, const QString &copy, const QString &name, const std::atomic_bool *cancel)
 {
     constexpr qint64 kStepBytes = 1024 * 1024;
+    const auto unreadable = [&](const QString &why) {
+        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, why));
+    };
+    const auto unwritable = [&](const QFile &target) {
+        // A write cut short by a full disk sets no error.
+        const QString why = target.error() == QFileDevice::NoError ? QStringLiteral("the disk may be full.") : target.errorString();
+        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't copy \"%1\" to a temporary folder: %2").arg(name, why));
+    };
     QFile source(deck);
     if (!source.open(QIODevice::ReadOnly))
-        return source.errorString();
+        return unreadable(source.errorString());
     QFile target(copy);
     if (!target.open(QIODevice::WriteOnly))
-        return target.errorString();
-    for (QByteArray chunk = source.read(kStepBytes); !chunk.isEmpty(); chunk = source.read(kStepBytes)) {
+        return unwritable(target);
+    for (;;) {
+        if (cancel && cancel->load())
+            return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
+        const QByteArray chunk = source.read(kStepBytes);
+        if (chunk.isEmpty())
+            break;
         if (target.write(chunk) != chunk.size())
-            return target.errorString();
+            return unwritable(target);
     }
     if (source.error() != QFileDevice::NoError)
-        return source.errorString();
+        return unreadable(source.errorString());
     if (!target.flush())
-        return target.errorString();
+        return unwritable(target);
     return {};
 }
 
@@ -331,8 +344,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be found.").arg(name));
     const QDir work(workFolder);
     const QString copy = work.filePath(QStringLiteral("deck.") + QFileInfo(deck).suffix().toLower());
-    if (const QString error = copyDeck(deck, copy); !error.isEmpty())
-        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, error));
+    if (PdfConversion copied = copyDeck(deck, copy, name, cancel); !copied.ok())
+        return copied;
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
