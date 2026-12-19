@@ -1,11 +1,15 @@
 #include "deck/zipreader.h"
 
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QScopeGuard>
 #include <QtEndian>
 
 #include <zlib.h>
 
 #include <limits>
+#include <optional>
+#include <utility>
 
 namespace visualis {
 
@@ -18,11 +22,45 @@ namespace zf = zipformat;
 constexpr qint64 kMaxDirectoryBytes = 16 * 1024 * 1024;
 
 constexpr qint64 kInflateStepBytes = 64 * 1024;
+constexpr qint64 kCopyStepBytes = 1024 * 1024;
 
 quint16 u16(const char *record, int field) { return qFromLittleEndian<quint16>(record + field); }
 quint32 u32(const char *record, int field) { return qFromLittleEndian<quint32>(record + field); }
+quint16 u16(const QByteArray &record, int field) { return u16(record.constData(), field); }
+quint32 u32(const QByteArray &record, int field) { return u32(record.constData(), field); }
 
 bool isCancelled(const std::atomic_bool *cancel) { return cancel && cancel->load(); }
+
+QByteArray readAt(QFile &file, qint64 offset, qint64 size)
+{
+    return file.seek(offset) ? file.read(size) : QByteArray();
+}
+
+struct Directory {
+    QByteArray records;   // the central directory
+    QByteArray end;       // the end-of-central-directory record, without its comment
+};
+
+std::optional<Directory> readDirectoryOf(QFile &file)
+{
+    const qint64 tailSize = qMin<qint64>(file.size(), zf::end::kSize + 0xffff);   // the record and the longest comment
+    const QByteArray tail = readAt(file, file.size() - tailSize, tailSize);
+    if (tail.size() < zf::end::kSize)
+        return std::nullopt;   // lastIndexOf would count a negative start from the end
+    char signature[4];
+    qToLittleEndian(zf::end::kSignature, signature);
+    const qsizetype end = tail.lastIndexOf(QByteArrayView(signature, 4), tail.size() - zf::end::kSize);
+    if (end < 0)
+        return std::nullopt;
+    const char *record = tail.constData() + end;
+    const qint64 size = u32(record, zf::end::kDirectorySize);
+    if (size > kMaxDirectoryBytes)
+        return std::nullopt;
+    QByteArray directory = readAt(file, u32(record, zf::end::kDirectoryOffset), size);
+    if (directory.size() != size)
+        return std::nullopt;   // it doesn't fit in the file
+    return Directory{directory, tail.mid(end, zf::end::kSize)};
+}
 
 struct Inflation {
     enum class Stop {
@@ -87,28 +125,15 @@ ZipReader::ZipReader(const QString &path)
 
 QByteArray ZipReader::readAt(qint64 offset, qint64 size)
 {
-    return m_file.seek(offset) ? m_file.read(size) : QByteArray();
+    return visualis::readAt(m_file, offset, size);
 }
 
 void ZipReader::readDirectory()
 {
-    const qint64 tailSize = qMin<qint64>(m_file.size(), zf::end::kSize + 0xffff);   // the record and the longest comment
-    const QByteArray tail = readAt(m_file.size() - tailSize, tailSize);
-    if (tail.size() < zf::end::kSize)
-        return;   // lastIndexOf would count a negative start from the end
-    char signature[4];
-    qToLittleEndian(zf::end::kSignature, signature);
-    const qsizetype end = tail.lastIndexOf(QByteArrayView(signature, 4), tail.size() - zf::end::kSize);
-    if (end < 0)
+    const std::optional<Directory> found = readDirectoryOf(m_file);
+    if (!found)
         return;
-    const char *record = tail.constData() + end;
-    const qint64 size = u32(record, zf::end::kDirectorySize);
-    if (size > kMaxDirectoryBytes)
-        return;
-    const QByteArray directory = readAt(u32(record, zf::end::kDirectoryOffset), size);
-    if (directory.size() != size)
-        return;   // it doesn't fit in the file
-
+    const QByteArray &directory = found->records;
     for (qsizetype at = 0; directory.size() - at >= zf::central::kSize;) {
         const char *header = directory.constData() + at;
         if (u32(header, 0) != zf::central::kSignature)
@@ -197,6 +222,106 @@ QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::at
     if (inflation.stop != Inflation::Stop::Ended || inflation.bytes.size() > maxBytes)
         return {};
     return inflation.bytes;
+}
+
+QString replaceZipEntry(const QString &path, const QString &name, const QByteArray &bytes)
+{
+    const auto put16 = [](QByteArray &record, int field, quint16 value) { qToLittleEndian(value, record.data() + field); };
+    const auto put32 = [](QByteArray &record, int field, quint32 value) { qToLittleEndian(value, record.data() + field); };
+    const auto damaged = [&] { return QStringLiteral("\"%1\" is damaged or uses Zip64.").arg(QFileInfo(path).fileName()); };
+
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly))
+        return in.errorString();
+    const std::optional<Directory> directory = readDirectoryOf(in);
+    if (!directory)
+        return QStringLiteral("\"%1\" isn't a zip.").arg(QFileInfo(path).fileName());
+    QSaveFile out(path);   // removes what it wrote unless committed
+    if (!out.open(QIODevice::WriteOnly))
+        return out.errorString();
+
+    // Each entry gets a new local header made from its directory entry, which states the sizes
+    // up front, and the directory entry gets the new header's offset.
+    QByteArray newDirectory;
+    bool replaced = false;
+    const QByteArray &records = directory->records;
+    for (qsizetype at = 0; at < records.size();) {
+        if (records.size() - at < zf::central::kSize || u32(records.constData() + at, 0) != zf::central::kSignature)
+            return damaged();
+        const char *header = records.constData() + at;
+        const quint16 nameLength = u16(header, zf::central::kNameLength);
+        const qsizetype size = zf::central::kSize + nameLength + u16(header, zf::central::kExtraLength)
+                               + u16(header, zf::central::kCommentLength);
+        if (at + size > records.size())
+            return damaged();
+        QByteArray record = records.mid(at, size);
+        at += size;
+        const QByteArray entryName = record.mid(zf::central::kSize, nameLength);
+        const quint32 compressed = u32(record, zf::central::kCompressedSize);
+        const quint32 localHeader = u32(record, zf::central::kLocalHeaderOffset);
+        if (compressed == 0xffffffff || u32(record, zf::central::kUncompressedSize) == 0xffffffff || localHeader == 0xffffffff)
+            return damaged();   // Zip64
+        const QByteArray local = readAt(in, localHeader, zf::local::kSize);
+        if (local.size() < zf::local::kSize || u32(local, 0) != zf::local::kSignature)
+            return damaged();
+        const qint64 data = qint64(localHeader) + zf::local::kSize + u16(local, zf::local::kNameLength)
+                            + u16(local, zf::local::kExtraLength);
+        const qint64 newLocalHeader = out.pos();
+        if (newLocalHeader >= 0xffffffff)
+            return damaged();
+
+        const bool replacing = entryName == name.toUtf8();
+        put16(record, zf::central::kFlags, u16(record, zf::central::kFlags) & ~zf::kSizesAfter);
+        if (replacing) {
+            put16(record, zf::central::kMethod, zf::kStored);
+            put32(record, zf::central::kCrc, crc32(0, reinterpret_cast<const Bytef *>(bytes.constData()), uInt(bytes.size())));
+            put32(record, zf::central::kCompressedSize, quint32(bytes.size()));
+            put32(record, zf::central::kUncompressedSize, quint32(bytes.size()));
+        }
+        put32(record, zf::central::kLocalHeaderOffset, quint32(newLocalHeader));
+        QByteArray newLocal(zf::local::kSize, '\0');
+        put32(newLocal, 0, zf::local::kSignature);
+        for (const auto [from, to] : {std::pair(zf::central::kVersionNeeded, zf::local::kVersionNeeded),
+                                      std::pair(zf::central::kFlags, zf::local::kFlags),
+                                      std::pair(zf::central::kMethod, zf::local::kMethod),
+                                      std::pair(zf::central::kTime, zf::local::kTime),
+                                      std::pair(zf::central::kDate, zf::local::kDate)})
+            put16(newLocal, to, u16(record, from));
+        for (const auto [from, to] : {std::pair(zf::central::kCrc, zf::local::kCrc),
+                                      std::pair(zf::central::kCompressedSize, zf::local::kCompressedSize),
+                                      std::pair(zf::central::kUncompressedSize, zf::local::kUncompressedSize)})
+            put32(newLocal, to, u32(record, from));
+        put16(newLocal, zf::local::kNameLength, nameLength);
+        out.write(newLocal + entryName);
+
+        if (replacing) {
+            out.write(bytes);
+            replaced = true;
+        } else {
+            if (!in.seek(data))
+                return damaged();
+            for (qint64 left = compressed; left > 0;) {
+                const QByteArray chunk = in.read(qMin<qint64>(left, kCopyStepBytes));
+                if (chunk.isEmpty())
+                    return damaged();   // the file ends first
+                out.write(chunk);
+                left -= chunk.size();
+            }
+        }
+        newDirectory += record;
+    }
+    if (!replaced)
+        return QStringLiteral("\"%1\" has no \"%2\".").arg(QFileInfo(path).fileName(), name);
+
+    QByteArray end = directory->end;
+    put16(end, zf::end::kCommentLength, 0);
+    put32(end, zf::end::kDirectoryOffset, quint32(out.pos()));
+    put32(end, zf::end::kDirectorySize, quint32(newDirectory.size()));
+    out.write(newDirectory + end);
+    in.close();   // Windows can't replace a file that's open
+    if (!out.commit())
+        return out.errorString();
+    return {};
 }
 
 } // namespace visualis
