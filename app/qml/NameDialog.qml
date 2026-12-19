@@ -14,6 +14,7 @@ VDialog {
     property string placeholder: "Name"
     property bool withBody: false
     property string initialName: ""
+    property string initialBody: ""
     property string nameLabel: withBody ? "Title" : "Name"
     // Reads the name as it's typed: (text) => {ok, message}. The message shows under the field
     // (what it reads as, or why it can't be read), and OK waits until it's ok.
@@ -24,7 +25,7 @@ VDialog {
 
     onOpened: {
         nameField.text = initialName
-        bodyArea.text = ""
+        bodyArea.text = initialBody
         nameField.selectAll()
         nameField.forceActiveFocus()
     }
@@ -129,6 +130,7 @@ VDialog {
 
                     TextArea {
                         id: bodyArea
+                        objectName: "bodyField"
                         font: Theme.fontBody
                         color: Theme.textPrimary
                         placeholderTextColor: Theme.textTertiary

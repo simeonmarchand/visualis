@@ -24,6 +24,8 @@ ListView {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
+    // Media dropped on slide `slideKey` of song `songId` (#513).
+    signal slideBackgroundDropped(string songId, string slideKey, string assetId)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -280,6 +282,27 @@ ListView {
         onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
     }
 
+    NameDialog {
+        id: textEditDialog
+        objectName: "textEditDialog"
+        title: "Edit text slide"
+        placeholder: "Title"
+        withBody: true
+        property string serviceId: ""
+        property string itemId: ""
+        function openFor(id: string) {
+            const item = ServiceList.items[list.indexOfItem(id)]
+            if (!item || item.kind !== "text")
+                return
+            serviceId = ServiceList.openId
+            itemId = id
+            initialName = item.title ?? ""
+            initialBody = item.body ?? ""
+            open()
+        }
+        onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList
@@ -305,6 +328,7 @@ ListView {
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+            onTextEditRequested: itemId => textEditDialog.openFor(itemId)
             onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
         }
     }
@@ -358,6 +382,28 @@ ListView {
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
+                            dropHighlighted: mediaDrop.containsDrag
+
+                            // Accepts an image or video from the media bin as the background set on
+                            // a song slide itself (#513). Other library items can't be backgrounds.
+                            DropArea {
+                                id: mediaDrop
+                                anchors.fill: parent
+                                enabled: tile.slideData ? tile.slideData.slideKey !== "" : false
+                                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                                function assetOf(source: var): string {
+                                    const media = source as MediaDrag
+                                    return media && (media.kind === "image" || media.kind === "video") ? media.assetId : ""
+                                }
+                                onEntered: drag => drag.accepted = assetOf(drag.source) !== ""
+                                onDropped: drop => {
+                                    const asset = assetOf(drop.source)
+                                    if (asset === "")
+                                        return
+                                    list.slideBackgroundDropped(tile.slideData.songId, tile.slideData.slideKey, asset)
+                                    drop.accept()
+                                }
+                            }
                         }
                     }
                 }

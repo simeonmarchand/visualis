@@ -2445,6 +2445,131 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
+    // Media dropped on a Show mode tile sets the background on that slide, in whichever song holds
+    // the slide, as setting a background in Edit does (#513). The drop is one undo step.
+    void aBackgroundDroppedOnASlideIsItsOwn()
+    {
+        const QString first = m_editor->songId();
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const Song song = *m_songs->loadSong(QUuid::fromString(other));
+        const QString key = visualis::slideKey(song.groups[0].id, 0);
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+
+        QVERIFY(m_editor->setSlideBackgroundOf(other, key, asset));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QVERIFY(m_editor->canUndo());
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
+
+        // A drop on a slide the song doesn't have, in this song or another, or on a song the library
+        // doesn't have, changes nothing and is logged. Edit keeps its song and its history.
+        const QRegularExpression refused("background dropped on a slide of .* wasn't set");
+        const QUuid firstGroup = m_songs->loadSong(QUuid::fromString(first))->groups[0].id;
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(other, visualis::slideKey(song.groups[0].id, 9), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(firstGroup, 9), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(song.groups[0].id, 0), asset));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
+        QCOMPARE(m_editor->songId(), other);
+        QVERIFY(m_editor->canRedo());
+
+        // While a busy library holds an edit to this song, no other song opens. The editor refuses
+        // and logs the drop. A song that Edit was already waiting to open still opens afterwards.
+        QVERIFY(m_songs->createFromPaste("Third", kLyrics));
+        const QString third = m_songs->selectedId();
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(asset);
+            m_editor->setSongId(third);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set"));
+            const QString firstKey = visualis::slideKey(m_songs->loadSong(QUuid::fromString(first))->groups[0].id, 0);
+            QVERIFY(!m_editor->setSlideBackgroundOf(first, firstKey, asset));
+            QCOMPARE(m_editor->songId(), other);
+            QVERIFY(program.releaseLock());
+        }
+        QTRY_COMPARE(m_editor->songId(), third);
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
+    }
+
+    // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
+    // busy save doesn't replace the dropped one, which keeps its undo step (#513).
+    void aDropOpensItsSongOverOneEditWasWaitingFor()
+    {
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString waiting = m_songs->selectedId();
+        QVERIFY(m_songs->createFromPaste("Third", kLyrics));
+        const QString dropped = m_songs->selectedId();
+        const QString key = visualis::slideKey(m_songs->loadSong(QUuid::fromString(dropped))->groups[0].id, 0);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(waiting);
+            QVERIFY(program.releaseLock());
+        }
+        // Before the busy save's retry: the drop saves it on the way.
+        QVERIFY(m_editor->setSlideBackgroundOf(dropped, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(m_editor->flush());
+        QTest::qWait(300);   // a queued open of the waiting song would have run
+        QCOMPARE(m_editor->songId(), dropped);
+        QVERIFY(m_editor->canUndo());
+
+        // The same for a drop on the song already open. While the busy library holds its edit, the
+        // drop is refused, as for another song.
+        const QString droppedKey = visualis::slideKey(m_songs->loadSong(QUuid::fromString(dropped))->groups[0].id, 0);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            m_editor->setSongId(waiting);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set: the library is busy"));
+            QVERIFY(!m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QVERIFY(program.releaseLock());
+        }
+        QVERIFY(m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(m_editor->flush());
+        QTest::qWait(300);
+        QCOMPARE(m_editor->songId(), dropped);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{droppedKey});
+    }
+
+    // A drop on the song already open saves a style edit still waiting on its timer first, so both
+    // land (#513). After a whole-song edit the library refused, Edit's copy isn't the stored song the
+    // tile showed, so the drop is refused and logged.
+    void aDropOnTheOpenSongSavesOrRefusesItsWaitingEdit()
+    {
+        const QString song = m_editor->songId();
+        const QString key = slideKey(0);
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_editor->selectSlide(key, false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->setSlideBackgroundOf(song, key, asset));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QVERIFY(storedOverride(0).contains("regions"));
+
+        const QString tooLong = m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a'));
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->applyLyrics(tooLong);   // busy now; refused once the library is free
+            QVERIFY(program.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't set: the open song has edits that weren't saved"));
+        QVERIFY(!m_editor->setSlideBackgroundOf(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+    }
+
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
     // canvas zoom menu are VMenus. A click on their items still reaches the editor.
     void theSlideStripAddMenuReachesTheEditor()

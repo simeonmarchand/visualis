@@ -130,6 +130,18 @@ ApplicationWindow {
         openSongIn(songId, "edit")
     }
 
+    // Media dropped on a song slide's tile in Show mode (#513). It goes through the song editor that
+    // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop. An earlier pick in
+    // the sidebar, or a reading Edit showed, no longer takes its place.
+    function setSlideBackground(songId: string, slideKey: string, assetId: string) {
+        if (!songSession.setSlideBackgroundOf(songId, slideKey, assetId))
+            return
+        leaveReading()
+        pickedServiceSong = ""
+        pickedServiceReading = ""
+        SongLibrary.select(songId)   // the sidebar names the song being edited
+    }
+
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
         leaveReading()
@@ -387,6 +399,7 @@ ApplicationWindow {
                     id: showView
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
+                    onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
                 }
                 EditView {
                     id: editView

@@ -13,6 +13,13 @@ namespace visualis {
 
 namespace {
 
+// The id of the blank group customSteps adds for lyricless label `label` of item `itemId`. Named
+// from the item and label, so it's the same id each time the service loads.
+QUuid stepGroupId(const QUuid &itemId, const QString &label)
+{
+    return QUuid::createUuidV5(itemId, label.trimmed().toLower());
+}
+
 // This service's order for a song, from its Planning Center labels (#55). Labels match
 // groups forgivingly (matchSequence: "Pre Chorus 1" finds "PreChorus"). A lyric-less label
 // the song has no group for (Intro, Turnaround, Ending) gets a blank group of its own, added
@@ -29,8 +36,7 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
             steps << match.steps[i];
             any = true;
         } else if (isLyricless(labels[i])) {
-            // Named from the item and label, so it's the same id each time the service loads.
-            const QUuid id = QUuid::createUuidV5(itemId, labels[i].trimmed().toLower());
+            const QUuid id = stepGroupId(itemId, labels[i]);
             if (std::none_of(blanks.cbegin(), blanks.cend(), [&](const Group &g) { return g.id == id; }))
                 blanks << Group{id, labels[i].trimmed(), {}, {QString()}};
             steps << id;
@@ -65,13 +71,14 @@ std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObj
     QUuid asset = overrideBackgroundId(itemOverrides);
     if (asset.isNull())
         asset = overrideBackgroundId(slideOverride);
+    const bool own = !asset.isNull();   // the item's or the slide's, not inherited
     if (asset.isNull() && group)
         asset = group->defaultBackground;
     if (asset.isNull())
         asset = song.defaultBackground;
     if (asset.isNull())
         return std::nullopt;
-    return SlideBackground{asset, t.transitions.background};
+    return SlideBackground{asset, t.transitions.background, own};
 }
 
 // A passage region and the attribution that goes with it: scripture's "main", and side by
@@ -271,6 +278,17 @@ QVariantMap Content::regionMap() const
     for (auto it = regions.cbegin(); it != regions.cend(); ++it)
         out.insert(it.key(), QVariant::fromValue(it.value()));
     return out;
+}
+
+bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
+{
+    const Group *group = live.song.group(s.slide.groupId);
+    if (!group || s.slide.indexInGroup >= group->slides.size())
+        return false;   // the blank slide shown for a group with no slides
+    // Only a custom sequence adds blank groups, and only for lyricless labels, so most slides skip
+    // the hash.
+    return !live.source || live.source->customSequence.isEmpty() || !isLyricless(group->label)
+           || group->id != stepGroupId(live.source->id, group->label);
 }
 
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)

@@ -93,6 +93,9 @@ struct BackgroundLayer {
 struct SlideBackground {
     QUuid asset;
     Transition transition;
+    // Set on the slide itself or on its service item, not inherited from its group or song. Show
+    // mode's tiles draw only these backgrounds (#513).
+    bool own = false;
 
     bool operator==(const SlideBackground &) const = default;
 };
@@ -134,6 +137,11 @@ struct LiveItem {
     // reference region from `referenceTmpl` when it has one.
     Template drawnTemplate() const;
 };
+
+// Whether `s` is one of the stored song's slides in `live`, which the song editor can change. A
+// blank step that the item's custom sequence adds (a Planning Center Intro) isn't, and neither is
+// the blank slide shown for a group with no slides.
+bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s);
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its
 // group differs from the previous slide's, or if it begins a repeat of the group before it.
