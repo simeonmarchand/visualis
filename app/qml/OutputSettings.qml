@@ -4,9 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The live background and Templates…: what the rail keeps for use during a service. Displays,
-// the stage template and Still scaling are set up once per room, in Settings (#261), as are
-// Planning Center and Bibles (#260).
+// The live background, stage layout switcher (#396), and Templates…: what the rail keeps for
+// use during a service. Displays and Still scaling are set up once per room, in Settings (#261),
+// as are Planning Center and Bibles (#260).
 // The background alert is in the banners above the panes, so collapsing the rail never hides it.
 ColumnLayout {
     id: settings
@@ -163,6 +163,51 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             onClicked: settings.templatesRequested()
+        }
+    }
+
+    // Switch the active stage display's layout during a service (#396).
+    SettingsCard {
+        title: "Stage Layout"
+        iconName: "monitor"
+        headerExtra: Label {
+            objectName: "railStageLayoutStatus"
+            readonly property bool stageOff: OutputController.turnedOff.includes("stage")
+            readonly property bool stageOnDisplay: OutputController.onDisplay.includes("stage")
+            text: stageOff ? "Off" : stageOnDisplay ? "On display" : ""
+            visible: text !== ""
+            font: Theme.fontCaption
+            color: stageOff ? Theme.warning : Theme.textSecondary
+        }
+
+        VComboBox {
+            id: stageLayoutChoice
+            objectName: "railStageLayoutChoice"
+            Layout.fillWidth: true
+            focusPolicy: Qt.NoFocus   // arrow keys and Space belong to the slides
+            model: TemplateLibrary.stageEntries
+            textRole: "name"
+            valueRole: "id"
+            currentIndex: drawnIndex()
+            // Reads stageEntries and count so it re-evaluates on renames as well as adds/removes.
+            function drawnIndex(): int {
+                const entries = TemplateLibrary.stageEntries
+                return entries.length > 0 && count > 0 ? indexOfValue(StageLayout.drawnId) : -1
+            }
+            onActivated: {
+                StageLayout.choose(currentValue)
+                currentIndex = Qt.binding(stageLayoutChoice.drawnIndex)
+            }
+        }
+
+        Label {
+            objectName: "railStageLayoutProblem"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: StageLayout.problem
+            color: Theme.warning
+            font: Theme.fontCaption
+            wrapMode: Text.WordWrap
         }
     }
 }
