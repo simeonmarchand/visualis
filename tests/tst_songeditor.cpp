@@ -909,6 +909,16 @@ private slots:
         QCOMPARE(storedOverride(2), QJsonObject());
     }
 
+    // #414: the inspector labels the template's transition of any kind as transitionText does.
+    void theTemplatesTransitionIsNamed()
+    {
+        Template t = saveTemplate("Ours");
+        t.transitions.content = {TransitionKind::Dip, 450};
+        QVERIFY(m_templates->save(t).ok);
+        m_editor->setTemplateId(idText(t.id));
+        QCOMPARE(m_editor->templateTransitionText(), QStringLiteral("Dip · 450 ms"));
+    }
+
     // #96: a slide overrides its text transition; the rest follow the template's.
     void aSlideOverridesItsTransition()
     {

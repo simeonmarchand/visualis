@@ -440,9 +440,7 @@ void TemplateEditor::setTransition(const QString &layer, const QVariantMap &chan
 {
     if (!requireEditable())
         return;
-    Transition *t = layer == QLatin1String("content")      ? &m_tmpl.transitions.content
-                    : layer == QLatin1String("background") ? &m_tmpl.transitions.background
-                                                           : nullptr;
+    Transition *t = m_tmpl.transitions.layer(layer);
     if (!t) {
         qCWarning(lcTemplateEditor).noquote() << QStringLiteral("\"%1\" isn't a layer").arg(layer.left(40));
         return;

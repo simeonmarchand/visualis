@@ -173,7 +173,7 @@ public:
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
-    // that. A kind other than "cut" or "fade", or a length out of range, is refused, with
+    // that. It refuses a kind transitionKindFromName doesn't recognize, or a length out of range, with
     // `warnings` saying why.
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
     // Adds a box showing `source`, placed mid-screen and selected. `source` is a name, as in

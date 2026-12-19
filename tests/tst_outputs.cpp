@@ -181,7 +181,7 @@ private slots:
         QCOMPARE(visibleLyrics(w)->opacity(), 1.0);
         QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
         // #96: a cut has no animation frames: each Text's opacity changed once, straight to its end.
-        QVERIFY(!fade(w)->property("running").toBool());
+        QVERIFY(!change(w)->property("running").toBool());
         QTest::qWait(100);
         QCOMPARE(aChanged.count(), 1);
         QCOMPARE(bChanged.count(), 1);
@@ -584,9 +584,42 @@ private slots:
         m_live->next();
         QTest::qWait(150);
         m_live->clearText();
-        QTRY_VERIFY_WITH_TIMEOUT(!fade(w)->property("running").toBool(), 3 * kLongFadeMs);
+        QTRY_VERIFY_WITH_TIMEOUT(!change(w)->property("running").toBool(), 3 * kLongFadeMs);
         QCOMPARE(shownLyrics(w), QString());
         QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
+    }
+
+    // #414: a push slides the new slide in from the right as the old one leaves to the left, side
+    // by side and both opaque, and ends with the new one in place.
+    void aPushMovesTheNewTextInFromTheRight()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Push, kLongFadeMs}; }), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
+        m_live->next();
+        QTRY_VERIFY_WITH_TIMEOUT(visibleLayer(w)->x() > 0 && visibleLayer(w)->x() < w->width(), kLongFadeMs);
+        QCOMPARE(hiddenLayer(w)->x(), visibleLayer(w)->x() - visibleLayer(w)->width());
+        QCOMPARE(visibleLyrics(w)->opacity(), 1.0);
+        QCOMPARE(hiddenLyrics(w)->opacity(), 1.0);
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLayer(w)->x(), 0.0, 3 * kLongFadeMs);
+        QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
+        QCOMPARE(hiddenLayer(w)->x(), 0.0);
+    }
+
+    // #414: Next mid-push ends with the newest slide in place; the one cut short doesn't stay
+    // off to one side.
+    void aPushInterruptedByNextEndsInPlace()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(throughTemplate(sample(), [](Template &t) { t.transitions.content = {TransitionKind::Push, kLongFadeMs}; }), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
+        m_live->next();
+        QTRY_VERIFY_WITH_TIMEOUT(visibleLayer(w)->x() > 0, kLongFadeMs);
+        m_live->next();
+        QTRY_COMPARE_WITH_TIMEOUT(visibleLayer(w)->x(), 0.0, 3 * kLongFadeMs);
+        QCOMPARE(shownLyrics(w), QStringLiteral("And heaven and nature sing"));
+        QCOMPARE(hiddenLyrics(w)->opacity(), 0.0);
+        QCOMPARE(hiddenLayer(w)->x(), 0.0);
     }
 
     // Clearing uses the layer's transition: the live slide's.
@@ -1115,6 +1148,22 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
+    // #414: a push draws the new still coming in from the right beside the old one leaving left.
+    void aPushDrawsTheStillsSideBySide()
+    {
+        QQuickWindow *w = output("audience");
+        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        QVERIFY(m_live->setBackground(addStill(Qt::blue), Transition{TransitionKind::Push, 3000}));
+        const auto midPush = [w] {
+            const QImage image = w->grabWindow();
+            const int y = image.height() / 2;
+            return matches(image.pixelColor(2, y), Qt::red) && matches(image.pixelColor(image.width() - 3, y), Qt::blue);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(midPush(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
+    }
+
     // The background follows the player's opacity, so clearing the player hides the background.
     // tst_backgroundplayer's clearingUsesTheLayersTransition tests the transitions.
     void clearingTheBackgroundHidesIt()
@@ -1533,7 +1582,17 @@ private:
         loop.exec();
     }
 
-    static QObject *fade(QQuickWindow *w) { return w->findChild<QObject *>("lyricsFade"); }
+    static QObject *change(QQuickWindow *w) { return w->findChild<QObject *>("lyricsChange"); }
+
+    // The layer that holds a slide's regions, which a push moves.
+    static QQuickItem *visibleLayer(QQuickWindow *w)
+    {
+        return w->findChild<QQuickItem *>(visibleLyrics(w)->objectName() + QStringLiteral("Layer"));
+    }
+    static QQuickItem *hiddenLayer(QQuickWindow *w)
+    {
+        return w->findChild<QQuickItem *>(hiddenLyrics(w)->objectName() + QStringLiteral("Layer"));
+    }
 
     static QQuickItem *hiddenLyrics(QQuickWindow *w)
     {
