@@ -22,7 +22,7 @@ Rectangle {
     signal moved(string id, int by)
     signal hiddenToggled(string id, bool hidden)
 
-    readonly property int rowHeight: 30
+    readonly property int rowHeight: 30   // VObjectRow's height
     readonly property bool allHidden: regions.length > 0 && regions.every(r => r.hidden)
 
     color: Theme.bgWindow
@@ -47,27 +47,7 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 26
-            color: Theme.bgPanel
-
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.left: parent.left
-                anchors.leftMargin: Theme.sm + 2
-                text: "Objects"
-                font: Theme.fontSection
-                color: Theme.textSecondary
-            }
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: Theme.borderSubtle
-            }
-        }
+        VObjectsHeader { Layout.fillWidth: true }
 
         Label {
             objectName: "stageObjectsAllHidden"
@@ -91,44 +71,24 @@ Rectangle {
             model: list.regions.length
             ScrollBar.vertical: VScrollBar {}
 
-            delegate: Rectangle {
+            delegate: VObjectRow {
                 id: row
                 required property int index
                 readonly property var region: list.regions[index] ?? {id: "", name: "", source: "", hidden: false}
-                readonly property bool chosen: region.id === list.selectedId
-                readonly property bool hidden: region.hidden ?? false
                 property bool renaming: false
                 // How far a drag has moved the row, in pixels.
                 property real dragDy: 0
 
                 objectName: "stageObject_" + region.id
                 width: rows.width
-                height: list.rowHeight
                 z: drag.active ? 1 : 0
-                color: chosen ? Theme.accent : (hover.hovered ? Theme.bgSurfaceHover : "transparent")
                 transform: Translate { y: row.dragDy }
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Theme.sm + 2
-                    anchors.rightMargin: Theme.xs
-                    spacing: Theme.sm
-
-                    VIcon {
-                        name: list.iconFor(row.region.source)
-                        size: 14
-                        color: row.chosen ? Theme.textOnAccent : Theme.textSecondary
-                        opacity: row.hidden ? 0.5 : 1
-                    }
-                    Label {
-                        objectName: "stageObjectName_" + row.region.id
-                        Layout.fillWidth: true
-                        visible: !row.renaming
-                        text: row.region.name
-                        font: Theme.fontBody
-                        color: row.chosen ? Theme.textOnAccent : (row.hidden ? Theme.textTertiary : Theme.textPrimary)
-                        elide: Text.ElideRight
-                    }
+                iconName: list.iconFor(region.source)
+                text: region.name
+                chosen: region.id === list.selectedId
+                dimmed: region.hidden
+                textVisible: !renaming
+                trailing: [
                     TextField {
                         id: nameEdit
                         objectName: "stageObjectRename_" + row.region.id
@@ -142,19 +102,18 @@ Rectangle {
                             list.renamed(row.region.id, text)
                         }
                         Keys.onEscapePressed: row.renaming = false
-                    }
+                    },
                     VIconButton {
                         objectName: "stageObjectVisibility_" + row.region.id
                         enabled: list.editable
-                        iconName: row.hidden ? "eye-off" : "eye"
+                        iconName: row.region.hidden ? "eye-off" : "eye"
                         iconSize: 14
                         restIconColor: row.chosen ? Theme.textOnAccent : Theme.textSecondary
-                        tooltipText: row.hidden ? "Show on the stage" : "Hide on the stage"
-                        onClicked: list.hiddenToggled(row.region.id, !row.hidden)
+                        tooltipText: row.region.hidden ? "Show on the stage" : "Hide on the stage"
+                        onClicked: list.hiddenToggled(row.region.id, !row.region.hidden)
                     }
-                }
+                ]
 
-                HoverHandler { id: hover }
                 TapHandler {
                     onTapped: list.picked(row.region.id)
                     onDoubleTapped: {

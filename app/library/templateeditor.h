@@ -37,7 +37,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // "lyrics", "title" or "stage" (#161, #363). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
     // {id, name, source, style, hidden, caption, ...} per region of the template, as
-    // stageRegionMaps gives them, hidden boxes included. `source` is its name ("current_slide"),
+    // stageRegionMap gives them, hidden boxes included. `source` is its name ("current_slide"),
     // "" for one this version doesn't know; `style` is the RegionStyle, as StageView draws it.
     // `caption` labels a stage box on the canvas (#522): its name, what it shows when the name
     // doesn't say, and "hidden".
@@ -52,6 +52,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
+    // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
+    // Only an editable stage template's boxes can be hidden; others set `error`.
+    Q_PROPERTY(bool regionHidden READ regionHidden WRITE setRegionHidden NOTIFY templateChanged)
     // True when the selected stage box draws on a group pill, which sets its text color and has no
     // outline (#379, #519).
     Q_PROPERTY(bool regionOnPill READ regionOnPill NOTIFY templateChanged)
@@ -116,6 +119,8 @@ public:
     bool canMoveDown() const;
     QString regionSource() const;
     bool regionOnPill() const;
+    bool regionHidden() const;
+    void setRegionHidden(bool hidden);
     QVariantMap clockFormat() const;
     QString fixedText() const;
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
@@ -190,10 +195,6 @@ public:
     // Sets what the selected box shows, by source name. Only stage templates allow this (#161).
     // Other kinds refuse it and set `error`. An unknown name is refused with a warning.
     Q_INVOKABLE void setRegionSource(const QString &source);
-    // Hides box `id` from the stage, or shows it again (#522), and selects it. The box stays in
-    // the template. Only an editable stage template's boxes can be hidden; others set `error`.
-    // An unknown id changes nothing.
-    Q_INVOKABLE void setRegionHidden(const QString &id, bool hidden);
     // Changes the selected box's clock format by `change`, keyed as in `clockFormat`. A change of
     // {seconds: false} alone changes only seconds. It refuses an invalid value and puts the reason
     // in `warnings`.

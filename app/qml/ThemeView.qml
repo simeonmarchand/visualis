@@ -201,7 +201,6 @@ Item {
     }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
-    readonly property bool selectedHidden: view.regions.some(r => r.id === editor.regionId && r.hidden)
 
     DeleteConfirm {
         id: confirmDelete
@@ -289,7 +288,8 @@ Item {
                 }
                 onHiddenToggled: (id, hidden) => {
                     view.commitPending()
-                    editor.setRegionHidden(id, hidden)
+                    editor.regionId = id
+                    editor.regionHidden = hidden
                 }
             }
         }
@@ -383,19 +383,6 @@ Item {
                             }
                         }
 
-                        // The safe area, which the Box align buttons align to: a guide only, not
-                        // drawn on the outputs.
-                        Rectangle {
-                            objectName: "safeAreaGuide"
-                            x: stage.width * editor.safeAreaX
-                            y: stage.height * editor.safeAreaY
-                            width: stage.width * (1 - 2 * editor.safeAreaX)
-                            height: stage.height * (1 - 2 * editor.safeAreaY)
-                            color: "transparent"
-                            border.color: Theme.accentMuted
-                            border.width: 1
-                        }
-
                         // A stage template as the stage draws it, with sample text, and a box
                         // per region under the selected one's frame. A hidden box isn't drawn,
                         // but keeps its outline and caption.
@@ -439,17 +426,20 @@ Item {
                                     delegate: Item {
                                         id: box
                                         required property int index
-                                        readonly property var region: view.regions[index] ?? {id: "", name: "", style: {frame: Qt.rect(0, 0, 0, 0)}}
+                                        readonly property var region: view.regions[index] ?? {id: "", name: "", caption: "", hidden: false,
+                                                                                              style: {frame: Qt.rect(0, 0, 0, 0)}}
                                         objectName: "stageBox_" + region.id
                                         readonly property rect frame: regionFrame.dragging && region.id === editor.regionId
                                                                       ? regionFrame.dragFrame : region.style.frame
-                                        z: 1 - frame.width * frame.height
+                                        // A box the stage draws stacks above every hidden one, so it takes a press
+                                        // there; a hidden box is pressed where nothing drawn covers it.
+                                        z: (hidden ? 0 : 1) - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
                                         width: stage.width * frame.width
                                         height: stage.height * frame.height
 
-                                        readonly property bool hidden: region.hidden ?? false
+                                        readonly property bool hidden: region.hidden
                                         readonly property bool selected: region.id === editor.regionId
 
                                         Rectangle {
@@ -466,7 +456,7 @@ Item {
                                             x: 0
                                             y: -height - 1
                                             width: Math.max(box.width, 80)
-                                            text: box.region.caption ?? box.region.name
+                                            text: box.region.caption
                                             color: box.selected ? Theme.accent : Theme.textSecondary
                                             opacity: box.hidden ? 0.6 : 1
                                             font: Theme.fontCaption
@@ -474,12 +464,9 @@ Item {
                                             style: Text.Outline
                                             styleColor: Theme.canvasBlack
                                         }
-                                        // A hidden box is picked in the Objects list, so it doesn't take a
-                                        // press meant for the boxes the stage draws.
                                         MouseArea {
                                             id: boxArea
                                             anchors.fill: parent
-                                            enabled: !box.hidden
                                             cursorShape: editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                                             onPressed: mouse => {
                                                 // A MouseArea takes no focus: out of a field first, so a
@@ -500,6 +487,20 @@ Item {
                             }
                         }
 
+                        // The safe area, which the Box align buttons align to: a guide only, not
+                        // drawn on the outputs. It comes after both previews, which paint the
+                        // whole screen.
+                        Rectangle {
+                            objectName: "safeAreaGuide"
+                            x: stage.width * editor.safeAreaX
+                            y: stage.height * editor.safeAreaY
+                            width: stage.width * (1 - 2 * editor.safeAreaX)
+                            height: stage.height * (1 - 2 * editor.safeAreaY)
+                            color: "transparent"
+                            border.color: Theme.accentMuted
+                            border.width: 1
+                        }
+
                         // The region's frame: drag inside to move it, a handle to resize it. Its
                         // handles sit above a stage template's boxes; moving one is the boxes' own
                         // job, so a smaller box inside the selected one can still be pressed. The
@@ -518,8 +519,7 @@ Item {
                             dragKey: editor.templateId + "|" + editor.regionId
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
-                            // A stage box moves by its own press, except a hidden one, which takes none.
-                            moveEnabled: !view.stageKind || view.selectedHidden
+                            moveEnabled: !view.stageKind
                             onDragStarting: view.commitPending()
                         }
                     }

@@ -20,6 +20,20 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
+// A box's caption on the stage canvas (#522): its name, what it shows when the name doesn't say,
+// and whether it's hidden. A source this version doesn't know reads as the source picker shows it.
+QString regionCaption(const TextRegion &r)
+{
+    const QString shows = r.source == RegionSource::Unknown ? QStringLiteral("Unknown (from a later version)")
+                                                           : regionSourceLabel(r.source);
+    QString caption = r.name;
+    if (r.name != shows)
+        caption += QStringLiteral(" · ") + shows;
+    if (r.hidden)
+        caption += QStringLiteral(" · hidden");
+    return caption;
+}
+
 // The sample slide's group. Fixed, so every preview renders the same slide.
 const QUuid kSampleGroup{QStringLiteral("{b0f9c2a4-6a52-4d1e-9a39-3f0c4a1d7e21}")};
 
@@ -160,21 +174,11 @@ bool TemplateEditor::builtIn() const
 
 QVariantList TemplateEditor::regions() const
 {
-    QVariantList regions = stageRegionMaps(m_tmpl, HiddenRegions::Include);
-    for (qsizetype i = 0; i < regions.size(); ++i) {
-        const TextRegion &r = m_tmpl.regions[i];
-        QString caption = r.name;
-        if (m_tmpl.kind == TemplateKind::Stage) {
-            const QString shows = r.source == RegionSource::Unknown ? QStringLiteral("from a later version")
-                                                                   : regionSourceLabel(r.source);
-            if (r.name != shows)
-                caption += QStringLiteral(" · ") + shows;
-            if (r.hidden)
-                caption += QStringLiteral(" · hidden");
-        }
-        QVariantMap map = regions[i].toMap();
-        map.insert(QStringLiteral("caption"), caption);
-        regions[i] = map;
+    QVariantList regions;
+    for (const TextRegion &r : m_tmpl.regions) {
+        QVariantMap map = stageRegionMap(r);
+        map.insert(QStringLiteral("caption"), regionCaption(r));
+        regions.append(map);
     }
     return regions;
 }
@@ -582,12 +586,17 @@ void TemplateEditor::setRegionSource(const QString &source)
     edited();
 }
 
-void TemplateEditor::setRegionHidden(const QString &id, bool hidden)
+bool TemplateEditor::regionHidden() const
 {
-    if (!m_tmpl.region(id) || !requireStage(QStringLiteral("Only a stage template's boxes can be hidden.")))
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r && r->hidden;
+}
+
+void TemplateEditor::setRegionHidden(bool hidden)
+{
+    TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || !requireStage(QStringLiteral("Only a stage template's boxes can be hidden.")))
         return;
-    selectRegion(id);
-    TextRegion *r = m_tmpl.region(id);
     if (r->hidden == hidden)
         return;
     r->hidden = hidden;

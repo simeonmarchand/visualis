@@ -12,12 +12,13 @@ class QJSEngine;
 class QQmlEngine;
 class TemplateLibrary;
 
-// `tmpl`'s regions in drawing order, as {id, name, source, style, clockFormat, text, wraps, onPill,
-// dimsWhenCleared, hidden}.
-// StageView draws these. `wraps` and `onPill` come from the source's look in regionSourceLook.
-// The stage skips a hidden box (#522); the template editor lists it.
-enum class HiddenRegions { Skip, Include };
-QVariantList stageRegionMaps(const visualis::Template &tmpl, HiddenRegions hidden = HiddenRegions::Skip);
+// One region as {id, name, source, style, clockFormat, text, wraps, onPill, dimsWhenCleared, hidden}.
+// `wraps` and `onPill` come from the source's look in regionSourceLook.
+QVariantMap stageRegionMap(const visualis::TextRegion &region);
+// What the stage draws: `tmpl`'s regions in drawing order, as stageRegionMap gives them, without the
+// hidden ones (#522). The template editor lists hidden boxes too, so its canvas leaves them out
+// of its own preview (ThemeView.qml); a change to which boxes the stage draws changes both.
+QVariantList stageRegionMaps(const visualis::Template &tmpl);
 
 // The stage template the stage output draws (#140), chosen in Settings → Displays and saved
 // with the output settings. A missing or unreadable template, or one that isn't a stage template,

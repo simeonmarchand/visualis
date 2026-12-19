@@ -448,21 +448,25 @@ private slots:
     }
 
     // A stage box can be hidden and shown again without deleting it (#522). The editor still lists
-    // it, selects it, saves it, and undoes the change.
+    // it, saves it, and undoes the change.
     void aHiddenBoxStaysListedAndIsUndone()
     {
         m_editor->create("Band", "stage");
         const QStringList ids = regionIds(*m_editor);
-        m_editor->setRegionHidden("clock", true);
+        m_editor->selectRegion("clock");
+        m_editor->setRegionHidden(true);
         QVERIFY(m_editor->error().isEmpty());
-        QCOMPARE(m_editor->regionId(), QStringLiteral("clock"));
+        QVERIFY(m_editor->regionHidden());
         QCOMPARE(regionIds(*m_editor), ids);
         QVERIFY(m_editor->regions()[ids.indexOf("clock")].toMap().value("hidden").toBool());
         QVERIFY(!m_editor->regions()[0].toMap().value("hidden").toBool());
         QVERIFY(m_editor->flush());
         QVERIFY(stored().region("clock")->hidden);
 
+        m_editor->selectRegion("title");
         m_editor->undo();
+        QCOMPARE(m_editor->regionId(), QStringLiteral("clock"));
+        QVERIFY(!m_editor->regionHidden());
         QVERIFY(!m_editor->regions()[ids.indexOf("clock")].toMap().value("hidden").toBool());
         QVERIFY(m_editor->flush());
         QVERIFY(!stored().region("clock")->hidden);
@@ -471,18 +475,20 @@ private slots:
     void onlyAnEditableStageBoxCanBeHidden()
     {
         m_editor->create("Ours");
-        m_editor->setRegionHidden("main", true);
+        m_editor->setRegionHidden(true);
         QVERIFY(!m_editor->error().isEmpty());
         QVERIFY(!m_editor->regions()[0].toMap().value("hidden").toBool());
 
         m_editor->select(builtInStageTemplateId().toString(QUuid::WithoutBraces));
-        m_editor->setRegionHidden("clock", true);
+        m_editor->selectRegion("clock");
+        m_editor->setRegionHidden(true);
         QVERIFY(!m_editor->error().isEmpty());
         for (const QVariant &r : m_editor->regions())
             QVERIFY(!r.toMap().value("hidden").toBool());
 
+        // Showing a box that shows already is no edit.
         m_editor->create("Band", "stage");
-        m_editor->setRegionHidden("no such box", true);
+        m_editor->setRegionHidden(false);
         QVERIFY(m_editor->error().isEmpty());
         QVERIFY(!m_editor->canUndo());
     }
@@ -503,7 +509,7 @@ private slots:
         m_editor->selectRegion("current");
         m_editor->renameRegion("Lyrics");
         QCOMPARE(caption("current"), QStringLiteral("Lyrics · Current slide"));
-        m_editor->setRegionHidden("current", true);
+        m_editor->setRegionHidden(true);
         QCOMPARE(caption("current"), QStringLiteral("Lyrics · Current slide · hidden"));
 
         m_editor->addRegion("fixed_text");
@@ -2503,7 +2509,16 @@ private slots:
         QVERIFY(rect(caption).bottom() <= rect(screen).top() + 0.5);
         QVERIFY(rect(pasteboard).contains(rect(caption)));
 
-        QVERIFY(themeItem(window, "safeAreaGuide"));
+        // The guide paints over the stage's opaque background, not under it.
+        auto *guide = themeItem(window, "safeAreaGuide");
+        QQuickItem *drawn = themeItem(window, "stageTemplatePreview");
+        QVERIFY(guide && drawn);
+        while (drawn && drawn->parentItem() != guide->parentItem())
+            drawn = drawn->parentItem();
+        QVERIFY(drawn);
+        const QList<QQuickItem *> siblings = guide->parentItem()->childItems();
+        QVERIFY2(guide->z() > drawn->z() || (guide->z() == drawn->z() && siblings.indexOf(guide) > siblings.indexOf(drawn)),
+                 "the safe-area guide is drawn under the stage preview");
         QQuickItem *sides = scrolledTo(window, themeItem(window, "safeAreaX"));
         QVERIFY(sides && sides->isVisible());
         QVERIFY(typeInto(window, sides, "5"));

@@ -27,6 +27,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VBadge.qml
         qml/components/VCallout.qml
         qml/components/VListRowBackground.qml
+        qml/components/VObjectsHeader.qml
+        qml/components/VObjectRow.qml
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
         qml/components/VSlider.qml
