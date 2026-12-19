@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -49,6 +50,11 @@ Item {
         && LiveState.insertingAfterChangesAir(songId, slideKey)
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
+    // Saves Quick Edit's typing, for ShowView's commitPending.
+    function commitPending() {
+        quickEdit.commitPending()
+    }
+
     // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
     function openFor(slide: var) {
@@ -68,7 +74,7 @@ Item {
         minimumWidth: 200
 
         // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
-        // slide, the new text goes on air at once, as it does for an edit made in Edit.
+        // slide of a service, the new text goes on air at once, as it does for an edit made in Edit.
         VMenuItem {
             objectName: "showSlideMenuQuickEdit"
             text: "Quick Edit"
@@ -168,7 +174,10 @@ Item {
             text: "Paste"
             enabled: root.ready && root.session.hasCopiedSlide && !root.pasteChangesAir
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's on screen now." : ""
-            onTriggered: root.session.pasteSlide(root.slideKey)
+            onTriggered: {
+                if (root.session.pasteSlide(root.slideKey) === "")
+                    refusedDialog.show("Couldn't paste the slide")
+            }
         }
         VMenuItem {
             objectName: "showSlideMenuDelete"
@@ -229,8 +238,38 @@ Item {
         message: "It's removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you right-click, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
-            if (root.ready && !root.removalChangesAir)
-                root.session.cutSlide(root.slideKey)
+            if (root.ready && !root.removalChangesAir && !root.session.cutSlide(root.slideKey))
+                refusedDialog.show("Couldn't cut the slide")
+        }
+    }
+
+    // Why the session refused a Paste or Cut, such as a song over its size limit or a refused save.
+    VDialog {
+        id: refusedDialog
+        objectName: "showSlideRefusedDialog"
+        iconName: "alert-triangle"
+        iconColor: Theme.danger
+        preferredWidth: 380
+
+        function show(title: string) {
+            refusedDialog.title = title
+            refusedText.text = root.session.error !== "" ? root.session.error : "The song didn't change."
+            refusedDialog.open()
+        }
+
+        contentItem: Label {
+            id: refusedText
+            font: Theme.fontBody
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        footer: VDialogFooter {
+            Item { Layout.fillWidth: true }
+            VButton {
+                text: "OK"
+                onClicked: refusedDialog.close()
+            }
         }
     }
 

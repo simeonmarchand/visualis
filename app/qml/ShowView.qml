@@ -13,7 +13,9 @@ Rectangle {
 
     // The view contract every mode's view keeps (#154).
     property bool available: true
-    function commitPending() {}
+    function commitPending() {
+        slideMenu.commitPending()   // Quick Edit's typing (#530)
+    }
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206

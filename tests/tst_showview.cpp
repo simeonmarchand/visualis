@@ -1051,6 +1051,32 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).size(), slides);
     }
 
+    // A Paste the library refuses says why in a dialog (#530).
+    void aRefusedPasteSaysWhy()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *refused = window->findChild<QObject *>("showSlideRefusedDialog");
+        QVERIFY(menu && refused);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopy")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        const qsizetype slides = m_services->slidesFor(0).size();
+
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuPaste")));
+        QTRY_VERIFY(refused->property("opened").toBool());
+        QCOMPARE(refused->property("title").toString(), QStringLiteral("Couldn't paste the slide"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
+    }
+
     // Quick Edit opens a text box over the tile (#530). The box holds the slide's text and has the
     // focus. Done saves the text through the session, and Escape discards the typing.
     void quickEditChangesTheSlidesTextOverItsTile()
@@ -1090,6 +1116,65 @@ private slots:
         QTRY_VERIFY(!editor->property("visible").toBool());
         QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
                      QStringLiteral("Quick line one\nQuick line two"));
+
+        // Cancel discards the typing.
+        QVERIFY(quickEdit());
+        text->setProperty("text", "Not kept either");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditCancel")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                 QStringLiteral("Quick line one\nQuick line two"));
+
+        // Command-Return saves.
+        QVERIFY(quickEdit());
+        QTRY_VERIFY(text->hasActiveFocus());
+        text->setProperty("text", "Saved by key");
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Saved by key"));
+    }
+
+    // While the library is busy, Quick Edit's Done keeps the box open and says the text isn't saved
+    // yet (#530). The session saves it once the library is free.
+    void quickEditSaysWhenTheLibraryIsBusy()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        QVERIFY(menu && editor);
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Typed while busy");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(editor->property("failure").toString().startsWith("Not saved yet"));
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Typed while busy"));
+    }
+
+    // Quitting saves Quick Edit's typing (#530): Main calls each view's commitPending on close, and Show's
+    // reaches the open box, so the text isn't lost without a word.
+    void quittingSavesQuickEditsTyping()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *view = window->findChild<QObject *>("showView");
+        QVERIFY(menu && editor && view);
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Typed before quitting");
+        QVERIFY(QMetaObject::invokeMethod(view, "commitPending"));
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                     QStringLiteral("Typed before quitting"));
     }
 
     // When Edit opens another song while Quick Edit is open, Done doesn't save the text into that song.

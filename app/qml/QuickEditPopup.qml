@@ -18,13 +18,15 @@ Popup {
     property string songId: ""
     property string slideKey: ""
     property string failure: ""
+    property string loadedText: ""   // the slide's text when the box opened
 
     // Opens over `source`, the tile or row that was right-clicked.
     function openFor(songId: string, slideKey: string, source: Item) {
         popup.songId = songId
         popup.slideKey = slideKey
         popup.failure = ""
-        quickText.text = popup.session.slideText(slideKey)
+        popup.loadedText = popup.session.slideText(slideKey)
+        quickText.text = popup.loadedText
         const area = Overlay.overlay
         const margin = Theme.md
         popup.width = Math.min(Math.max(source.width, 320), area.width - 2 * margin)
@@ -34,15 +36,34 @@ Popup {
         popup.open()
     }
 
-    function save() {
+    // Returns whether the session took the text. A busy library takes it and saves it when it can;
+    // the box then stays open and says so.
+    function save(): bool {
         // Edit may have opened another song since the popup opened. The key would then name a slide
         // in that song.
-        if (popup.session.songId !== popup.songId)
+        if (popup.session.songId !== popup.songId) {
             popup.failure = "The song was closed, so this text wasn't saved."
-        else if (popup.session.setSlideText(popup.slideKey, quickText.text))
+            return false
+        }
+        const errorBefore = popup.session.error
+        if (!popup.session.setSlideText(popup.slideKey, quickText.text)) {
+            // A slide that's gone is refused without a new error, so an earlier one isn't the reason.
+            const error = popup.session.error
+            popup.failure = error !== "" && error !== errorBefore ? error : "Couldn't save the text."
+            return false
+        }
+        popup.failure = popup.session.error
+        if (popup.failure === "")
             popup.close()
-        else
-            popup.failure = popup.session.error !== "" ? popup.session.error : "Couldn't save the text."
+        return true
+    }
+
+    // Saves the typing before the app quits (Main calls each view's commitPending), and logs it if
+    // the session couldn't take it.
+    function commitPending() {
+        if (popup.opened && quickText.text !== popup.loadedText && !popup.save())
+            console.warn("Quick Edit's text for slide " + popup.slideKey + " of song " + popup.songId
+                         + " wasn't saved (" + popup.failure + "): " + quickText.text)
     }
 
     parent: Overlay.overlay
@@ -112,6 +133,7 @@ Popup {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             VButton {
+                objectName: "showSlideQuickEditCancel"
                 text: "Cancel"
                 variant: "secondary"
                 compact: true
