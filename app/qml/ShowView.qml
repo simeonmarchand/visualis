@@ -18,7 +18,8 @@ Rectangle {
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
-    signal slideSelectRequested(string songId, string slideKey)   // #514
+    // Slide `slideKey` of song `songId` was right-clicked: select it in `session` (#514).
+    signal slideSelectRequested(string songId, string slideKey)
 
     // Edit's song session, which the slide menu edits through (#514).
     required property SongEditor session
@@ -96,13 +97,17 @@ Rectangle {
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
-        onSlideMenuRequested: (songId, slideKey) => slideMenu.openFor(songId, slideKey)
+        // The menu edits the slide the session selects, so the slide is selected first.
+        onSlideMenuRequested: (songId, slideKey, groupId) => {
+            if (slideKey !== "")
+                view.slideSelectRequested(songId, slideKey)
+            slideMenu.openFor(songId, slideKey, groupId)
+        }
     }
 
-    SlideContextMenu {
+    ShowSlideMenu {
         id: slideMenu
         session: view.session
-        onSelectRequested: (songId, slideKey) => view.slideSelectRequested(songId, slideKey)
         onEditRequested: songId => view.editRequested(songId)
     }
 

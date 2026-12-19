@@ -1853,6 +1853,7 @@ QVariantList ServiceList::slidesFor(int index) const
         const bool editable = song && isStoredSongSlide(item, slide);
         map.insert("songId", editable ? braceless(item.source->ref) : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
+        map.insert("groupId", editable ? braceless(slide.slide.groupId) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"still", *still},

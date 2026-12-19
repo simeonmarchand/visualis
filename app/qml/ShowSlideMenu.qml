@@ -5,44 +5,42 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. Its items
-// edit a song slide through Edit's song session. Opening the menu selects the slide there, so Undo
-// in Edit reverts every item. A slide that isn't a song slide, or one the session couldn't select,
-// gets the menu with its items disabled. The items that come with later issues aren't listed:
-// Quick Edit, Cut, Copy and Paste (#530), Themes (#531), Hot Key (#532), Go to Next Timer (#377),
-// Add Action (#428) and Label (#405).
+// edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
+// opens it selects the slide first. When the session doesn't hold that slide alone (a slide that
+// isn't a song slide, or a selection the session refused), every item is disabled. The items that
+// come with later issues aren't listed: Quick Edit, Cut, Copy and Paste (#530), Themes (#531),
+// Hot Key (#532), Go to Next Timer (#377), Add Action (#428) and Label (#405). Edit's own slide
+// menu is SlideStrip's slideContextMenu.
 Item {
     id: root
 
     // Edit's song session.
     required property SongEditor session
 
-    // Asks for slide `slideKey` of song `songId` to be selected in the session.
-    signal selectRequested(string songId, string slideKey)
     signal editRequested(string songId)
 
     property string songId: ""
     property string slideKey: ""
+    property string groupId: ""
     // Whether the session holds the slide alone, so the items act on it.
     readonly property bool ready: slideKey !== "" && session.songId === songId
         && session.selectedKeys.length === 1 && session.selectedKeys[0] === slideKey
-    readonly property string groupId: slideKey.split("/")[0]
 
-    // `slideKey` is "" for a slide that isn't a song slide.
-    function openFor(songId: string, slideKey: string) {
+    // The keys are "" for a slide that isn't a song slide.
+    function openFor(songId: string, slideKey: string, groupId: string) {
         root.songId = songId
         root.slideKey = slideKey
-        if (slideKey !== "")
-            root.selectRequested(songId, slideKey)
+        root.groupId = groupId
         menu.popup()
     }
 
     VMenu {
         id: menu
-        objectName: "slideMenu"
+        objectName: "showSlideMenu"
         minimumWidth: 200
 
         VMenuItem {
-            objectName: "slideMenuEdit"
+            objectName: "showSlideMenuEdit"
             text: "Edit Slide"
             enabled: root.ready
             onTriggered: root.editRequested(root.songId)
@@ -50,21 +48,21 @@ Item {
         VMenuSeparator {}
         // Show mode lists only enabled slides, so there's nothing here to enable. Edit can.
         VMenuItem {
-            objectName: "slideMenuDisable"
+            objectName: "showSlideMenuDisable"
             text: "Disable"
             enabled: root.ready
             onTriggered: root.session.setSlideEnabled(false)
         }
         VMenuSeparator {}
         VMenuItem {
-            objectName: "slideMenuTransitions"
+            objectName: "showSlideMenuTransitions"
             text: "Transitions…"
             enabled: root.ready
             onTriggered: transitionDialog.open()
         }
         VMenuSeparator {}
         VMenuItem {
-            objectName: "slideMenuMedia"
+            objectName: "showSlideMenuMedia"
             text: "Add Media Action…"
             enabled: root.ready
             onTriggered: backgroundPicker.pick(root.session.slideBackgroundId,
@@ -73,7 +71,7 @@ Item {
         VMenuSeparator {}
         VMenu {
             id: groupMenu
-            objectName: "slideMenuGroup"
+            objectName: "showSlideMenuGroup"
             title: "Group"
             enabled: root.ready
             minimumWidth: 160
@@ -82,7 +80,7 @@ Item {
                 model: root.ready ? root.session.groups : []
                 delegate: VMenuItem {
                     required property var modelData
-                    objectName: "slideMenuGroup_" + modelData.label
+                    objectName: "showSlideMenuGroup_" + modelData.label
                     text: modelData.label
                     swatch: modelData.color !== "" ? modelData.color : "transparent"
                     inChoiceList: true
@@ -97,20 +95,20 @@ Item {
         }
         VMenuSeparator {}
         VMenuItem {
-            objectName: "slideMenuCopyStyle"
+            objectName: "showSlideMenuCopyStyle"
             text: "Copy Text Style"
             enabled: root.ready
             onTriggered: root.session.copySlideStyle(root.slideKey)
         }
         VMenuItem {
-            objectName: "slideMenuPasteStyle"
+            objectName: "showSlideMenuPasteStyle"
             text: "Paste Text Style"
             enabled: root.ready && root.session.hasCopiedStyle
             onTriggered: root.session.pasteSlideStyle()
         }
         VMenuSeparator {}
         VMenuItem {
-            objectName: "slideMenuDelete"
+            objectName: "showSlideMenuDelete"
             text: "Delete"
             enabled: root.ready
             onTriggered: deleteDialog.open()
@@ -119,13 +117,13 @@ Item {
 
     VDialog {
         id: transitionDialog
-        objectName: "slideTransitionDialog"
+        objectName: "showSlideTransitionDialog"
         title: "Slide transition"
         iconName: "sparkles"
         preferredWidth: 380
 
         contentItem: TransitionControls {
-            objectName: "slideMenuTransitionControls"
+            objectName: "showSlideMenuTransitionControls"
             label: "Text"
             maxMs: root.session.maxTransitionMs
             transition: root.session.slideTransition
@@ -145,13 +143,13 @@ Item {
 
     BackgroundPicker {
         id: backgroundPicker
-        objectName: "slideMenuBackgroundPicker"
+        objectName: "showSlideMenuBackgroundPicker"
     }
 
     // A song slide is the song's, in every service that uses it, as in Edit.
     DeleteConfirm {
         id: deleteDialog
-        objectName: "slideDeleteDialog"
+        objectName: "showSlideDeleteDialog"
         title: "Delete this slide?"
         message: "It's deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {

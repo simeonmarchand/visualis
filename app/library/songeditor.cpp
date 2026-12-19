@@ -1306,59 +1306,44 @@ void SongEditor::setSlideBackground(const QString &assetId)
     setSelectedBackground(QUuid::fromString(assetId));
 }
 
-bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
-{
-    if (const QString why = openSlide(songId, slideKey); !why.isEmpty()) {
-        qCWarning(lcSongEditor).noquote()
-            << QStringLiteral("the background dropped on a slide of %1 wasn't set: %2").arg(songId, why);
-        return false;
-    }
-    return setSelectedBackground(QUuid::fromString(assetId));
-}
-
 bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
 {
-    if (const QString why = openSlide(songId, slideKey); !why.isEmpty()) {
+    const QUuid id = QUuid::fromString(songId);
+    const auto refuse = [&](const QString &why) {
         qCWarning(lcSongEditor).noquote()
             << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);
         return false;
-    }
-    return true;
-}
-
-QString SongEditor::openSlide(const QString &songId, const QString &slideKey)
-{
-    const QUuid id = QUuid::fromString(songId);
+    };
     if (id.isNull() || id != m_song.id) {
-        // Checked before leaving this song, so a slide that can't open leaves Edit as it was.
+        // Checked before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
-            return QStringLiteral("the song isn't in the library");
+            return refuse(QStringLiteral("the song isn't in the library"));
         if (!parseSlideKey(*song, slideKey))
-            return QStringLiteral("the song has no such slide");
+            return refuse(QStringLiteral("the song has no such slide"));
         followLibrary();
         // Unlike setSongId, this refuses while an edit is busy. It keeps any song that Edit is
         // waiting to open.
         if (!leaveSong())
-            return QStringLiteral("the library is busy");
+            return refuse(QStringLiteral("the library is busy"));
         showSong(song, {});
     } else {
         if (!parseSlideKey(slideKey))
-            return QStringLiteral("the song has no such slide");
+            return refuse(QStringLiteral("the song has no such slide"));
         // While the library holds or refused an edit, the open song isn't the stored one the tile
         // showed.
         flush();
         if (m_pending == Pending::SongBusy)
             save();   // one more try, as before leaving a song
         if (holdsBusyEdit())
-            return QStringLiteral("the library is busy");
+            return refuse(QStringLiteral("the library is busy"));
         if (m_pending == Pending::SongRefused)
-            return QStringLiteral("the open song has edits that weren't saved");
+            return refuse(QStringLiteral("the open song has edits that weren't saved"));
     }
     m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);
-    return {};
+    return true;
 }
 
 bool SongEditor::setSelectedBackground(const QUuid &asset)

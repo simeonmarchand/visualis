@@ -830,18 +830,18 @@ private slots:
     void aTilesMenuDisablesItsSlide()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        auto *menu = window->findChild<QObject *>("slideMenu");
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
         QVERIFY(menu);
         const qsizetype slides = m_services->slidesFor(0).size();
         const QString key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
         QQuickItem *tile = serviceTile(window, 0, 1);
-        QTest::mouseClick(window, Qt::RightButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
 
         auto *session = window->findChild<SongEditor *>();
         QCOMPARE(session->songId(), itemField(0, "songId"));
         QCOMPARE(session->selectedKeys(), QStringList{key});
-        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuDisable")));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
         QTRY_VERIFY(!session->slideEnabled());
         QVERIFY(session->flush());
         QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
@@ -850,9 +850,9 @@ private slots:
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QQuickItem *media = serviceTile(window, 5, 0);
         QVERIFY(media);
-        QTest::mouseClick(window, Qt::RightButton, {}, media->mapToScene(QPointF(media->width() / 2, media->height() / 2)).toPoint());
+        QVERIFY(clickCentre(window, media, Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(!popupItem(menu, "slideMenuDisable")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
@@ -860,13 +860,12 @@ private slots:
     void eachSlideMenuItemReachesItsAction()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        auto *menu = window->findChild<QObject *>("slideMenu");
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
         auto *session = window->findChild<SongEditor *>();
         QVERIFY(menu && session);
         const auto openOn = [&](int slide) {
-            QQuickItem *tile = serviceTile(window, 0, slide);
-            QTest::mouseClick(window, Qt::RightButton, {}, tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint());
-            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
         };
         const auto opens = [&](const char *itemName, const char *dialogName) {
             auto *dialog = window->findChild<QObject *>(dialogName);
@@ -876,32 +875,38 @@ private slots:
             QMetaObject::invokeMethod(dialog, "close");
             return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); });
         };
-        QVERIFY(opens("slideMenuTransitions", "slideTransitionDialog"));
-        QVERIFY(opens("slideMenuMedia", "slideMenuBackgroundPicker"));
+        QVERIFY(opens("showSlideMenuTransitions", "showSlideTransitionDialog"));
+        QVERIFY(opens("showSlideMenuMedia", "showSlideMenuBackgroundPicker"));
 
         QVERIFY(openOn(0));
-        QVERIFY(!popupItem(menu, "slideMenuPasteStyle")->isEnabled());
-        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuCopyStyle")));
+        QVERIFY(!popupItem(menu, "showSlideMenuPasteStyle")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopyStyle")));
         QTRY_VERIFY(session->hasCopiedStyle());
 
         // Group: song 1's first slide goes to the end of its last group.
         const QVariantList groups = session->groups();
         const QVariantMap last = groups.constLast().toMap();
         QVERIFY(openOn(0));
-        auto *groupMenu = menu->findChild<QObject *>("slideMenuGroup");
+        auto *groupMenu = menu->findChild<QObject *>("showSlideMenuGroup");
         QVERIFY(clickCentre(window, submenuItem(menu, groupMenu)));
         QTRY_VERIFY(groupMenu->property("opened").toBool());
+        const QString ownGroup = m_services->slidesFor(0).value(0).toMap().value("groupId").toString();
+        for (const QVariant &group : groups) {
+            const QVariantMap g = group.toMap();
+            QCOMPARE(popupItem(groupMenu, "showSlideMenuGroup_" + g.value("label").toString())->property("chosen").toBool(),
+                     g.value("id").toString() == ownGroup);
+        }
         // Offscreen, a click on a submenu's item doesn't reach it, as with the header's colors in
         // tst_serviceedits.
-        QVERIFY(QMetaObject::invokeMethod(popupItem(groupMenu, "slideMenuGroup_" + last.value("label").toString()), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(popupItem(groupMenu, "showSlideMenuGroup_" + last.value("label").toString()), "triggered"));
         QTRY_COMPARE(session->selectedKeys(),
                      QStringList{last.value("id").toString() + '/' + last.value("slideCount").toString()});
 
         // Delete asks first.
         const qsizetype slides = m_services->slidesFor(0).size();
-        auto *confirm = window->findChild<QObject *>("slideDeleteDialog");
+        auto *confirm = window->findChild<QObject *>("showSlideDeleteDialog");
         QVERIFY(openOn(0));
-        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuDelete")));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDelete")));
         QTRY_VERIFY(confirm->property("opened").toBool());
         QCOMPARE(m_services->slidesFor(0).size(), slides);
         QMetaObject::invokeMethod(confirm, "accept");
@@ -911,7 +916,7 @@ private slots:
         // Edit Slide opens Edit on it.
         QVERIFY(openOn(0));
         const QStringList selected = session->selectedKeys();
-        QVERIFY(clickCentre(window, popupItem(menu, "slideMenuEdit")));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuEdit")));
         QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
         QCOMPARE(session->selectedKeys(), selected);
     }
@@ -921,15 +926,24 @@ private slots:
     {
         gridSettings()->setView(ServiceGridSettings::List);
         QQuickWindow *window = serviceOperatorWindow();
-        auto *menu = window->findChild<QObject *>("slideMenu");
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
         QVERIFY(menu);
         const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
         QQuickItem *row = serviceTile(window, 0, 0, "serviceListRow");
         QVERIFY(row);
-        QTest::mouseClick(window, Qt::RightButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        QVERIFY(clickCentre(window, row, Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
-        QCOMPARE(window->findChild<SongEditor *>()->selectedKeys(), QStringList{key});
-        QVERIFY(popupItem(menu, "slideMenuDisable")->isEnabled());
+        auto *session = window->findChild<SongEditor *>();
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // The row's thumbnail opens it too.
+        const QString secondKey = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
+        QVERIFY(clickCentre(window, findItem(serviceTile(window, 0, 1, "serviceListRow"), "serviceListTile"), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(session->selectedKeys(), QStringList{secondKey});
     }
 
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).

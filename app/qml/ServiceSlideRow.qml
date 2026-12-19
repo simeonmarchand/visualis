@@ -54,6 +54,7 @@ Rectangle {
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
+        // The thumbnail takes only left clicks, so this gets its right-clicks too.
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: mouse => mouse.button === Qt.RightButton ? row.rightClicked() : row.clicked()
     }
@@ -90,7 +91,6 @@ Rectangle {
             isNext: row.isNext
             isSelected: row.isSelected
             onClicked: row.clicked()
-            onRightClicked: row.rightClicked()
         }
     }
 
