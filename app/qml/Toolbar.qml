@@ -236,14 +236,17 @@ Rectangle {
             }
 
             // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
-            // dim green while one is connected. It's hidden where MIDI isn't available yet.
+            // dim green while one is connected. It warns when MIDI couldn't start, and is hidden
+            // where the platform has no MIDI yet.
             DotPill {
                 id: midiLight
+                readonly property bool failed: MidiInputs.unavailableReason !== ""
                 objectName: "midiActivityLight"
-                visible: MidiInputs.unavailableReason === ""
+                visible: MidiInputs.supported
                 text: "MIDI"
-                dotColor: MidiInputs.receiving ? Theme.success
-                                               : (MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary)
+                dotColor: failed ? Theme.warning
+                        : MidiInputs.receiving ? Theme.success
+                        : MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary
                 labelColor: hovered ? Theme.textPrimary : Theme.textSecondary
                 onClicked: toolbar.midiRequested()
 
@@ -254,8 +257,9 @@ Rectangle {
 
                 VTooltip {
                     visible: midiLight.hovered
-                    text: (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected.")
-                          + " Click for the inputs and the cue log."
+                    text: midiLight.failed ? MidiInputs.unavailableReason
+                          : (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected.")
+                            + " Click for the inputs and the cue log."
                 }
             }
 

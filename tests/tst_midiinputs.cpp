@@ -302,13 +302,27 @@ private slots:
     void saysWhenMidiIsUnavailable()
     {
         auto backend = std::make_unique<FakeMidiBackend>();
-        backend->setUnavailable("MIDI isn't available on this platform yet.");
+        backend->setUnavailable("MIDI isn't available on this platform yet.", false);
         MidiInputs midi(std::move(backend));
         QSignalSpy changed(&midi, &MidiInputs::inputsChanged);
         midi.start();
         QCOMPARE(midi.unavailableReason(), "MIDI isn't available on this platform yet.");
         QCOMPARE(changed.count(), 1);
         QVERIFY(midi.inputs().isEmpty());
+        QVERIFY(!midi.supported());   // so the toolbar has no MIDI light
+    }
+
+    // MIDI that failed to start on a Mac is still supported, so the MIDI light stays and warns.
+    void midiThatFailedToStartIsStillSupported()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>();
+        backend->setUnavailable("MIDI couldn't start (CoreMIDI error -50). Restart Visualis to try again.");
+        MidiInputs midi(std::move(backend));
+        QVERIFY(midi.supported());
+        midi.start();
+        QVERIFY(midi.supported());
+        QVERIFY(!midi.unavailableReason().isEmpty());
+        QVERIFY(!midi.listening());
     }
 };
 

@@ -129,17 +129,28 @@ QString commandText(const QString &name, const QVariant &arg)
     switch (commandArgument(name)) {
     case CommandArgument::None:
         return title;
-    case CommandArgument::SlideIndex:
-        return QStringLiteral("%1 %2").arg(title).arg(arg.toInt() + 1);
+    case CommandArgument::SlideIndex: {
+        // A missing or unreadable argument isn't shown, rather than read as slide 1.
+        bool ok = false;
+        const int slide = arg.toInt(&ok);
+        return ok ? QStringLiteral("%1 %2").arg(title).arg(slide + 1) : title;
+    }
     case CommandArgument::ItemIndex: {
         const QVariantList parts = itemParts(arg);
-        QString text = QStringLiteral("%1 %2").arg(title).arg(parts.value(0).toInt() + 1);
-        if (parts.size() > 1)
-            text += QStringLiteral(", slide %1").arg(parts[1].toInt() + 1);
+        bool itemOk = false, slideOk = false;
+        const int item = parts.value(0).toInt(&itemOk);
+        if (!itemOk)
+            return title;
+        QString text = QStringLiteral("%1 %2").arg(title).arg(item + 1);
+        const int slide = parts.value(1).toInt(&slideOk);
+        if (slideOk)
+            text += QStringLiteral(", slide %1").arg(slide + 1);
         return text;
     }
-    case CommandArgument::GroupKey:
-        return title + QLatin1Char(' ') + arg.toString();
+    case CommandArgument::GroupKey: {
+        const QString group = arg.toString();
+        return group.isEmpty() ? title : title + QLatin1Char(' ') + group;
+    }
     }
     return title;
 }

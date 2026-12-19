@@ -4283,6 +4283,25 @@ private slots:
         QCOMPARE(result->property("text").toString(), "Unmapped");
     }
 
+    // When CoreMIDI fails to start, the MIDI light stays in the toolbar as a warning, so the
+    // operator sees that cues can't arrive. Where there's no MIDI backend at all it's hidden.
+    void theMidiLightWarnsWhenMidiCantStart()
+    {
+        MidiInputs::setQmlBackendFactory([] {
+            auto fake = std::make_unique<FakeMidiBackend>();
+            fake->setUnavailable("MIDI couldn't start (CoreMIDI error -50). Restart Visualis to try again.");
+            return fake;
+        });
+        const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
+        QQuickWindow *window = liveOperatorWindow();
+        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->start();
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *light = item(window, "midiActivityLight");
+        QVERIFY(light->isVisible());
+        QCOMPARE(item(window, "midiActivityLightDot")->property("color").value<QColor>(),
+                 theme->property("warning").value<QColor>());
+    }
+
     // #381: File > Key Mappings… opens Settings at the Mappings pane. There a key row takes the
     // next key pressed, and the buttons and the profile choice reach InputMappings.
     void keyMappingsEditsTheProfileInUse()

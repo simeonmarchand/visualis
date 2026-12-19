@@ -45,6 +45,9 @@ public:
 
     // Adds the message at the top, and drops the oldest entry past kCapacity. `result` is what
     // it did, such as the command it ran. The log adds "(nothing to do)" for NothingToDo.
+    // An unmapped Control Change, Pitch Bend or pressure message that follows one of the same
+    // kind, channel and input adds to that entry's count instead, so a stream of them, such as
+    // Ableton's automation, can't push the cues out of the log.
     void add(const visualis::MidiMessage &message, Outcome outcome, const QString &result);
 
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -59,7 +62,15 @@ private:
         QString message;
         QString result;
         Outcome outcome;
+        // What a stream's next message must share to be counted in this entry.
+        QString inputKey;
+        visualis::MidiMessage::Kind kind;
+        int channel = 0;
+        int count = 1;
     };
+
+    // Whether `message` continues the stream in the newest entry.
+    bool continuesStream(const visualis::MidiMessage &message, Outcome outcome) const;
 
     QPointer<MidiInputs> m_inputs;
     QList<Entry> m_entries;   // newest first

@@ -18,8 +18,14 @@ public:
             emit inputsChanged(m_present);
     }
 
-    // Starting reports this instead of listing inputs.
-    void setUnavailable(const QString &reason) { m_unavailableReason = reason; }
+    // Starting reports this instead of listing inputs. `supported` false is a platform with no
+    // MIDI backend, true is CoreMIDI failing to start.
+    void setUnavailable(const QString &reason, bool supported = true)
+    {
+        m_unavailableReason = reason;
+        m_supported = supported;
+    }
+    bool isSupported() const override { return m_supported; }
     // A device plugged in, or a sender such as Playback starting.
     void plugIn(const MidiInputInfo &input)
     {
@@ -54,5 +60,6 @@ public:
 private:
     QList<MidiInputInfo> m_present;
     QString m_unavailableReason;
+    bool m_supported = true;
     bool m_started = false;
 };

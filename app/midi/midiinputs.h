@@ -28,6 +28,9 @@ class MidiInputs : public QObject
     Q_PROPERTY(QVariantList inputs READ inputsForQml NOTIFY inputsChanged)
     // Why MIDI can't be used on this computer; "" when it can.
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY inputsChanged)
+    // Whether this platform has MIDI at all; false on Linux and Windows for now. MIDI that's
+    // supported can still be unavailable, as when CoreMIDI fails to start.
+    Q_PROPERTY(bool supported READ supported CONSTANT)
     // Whether a chosen input is connected, so cues can arrive. The MIDI light (#383) shows it.
     Q_PROPERTY(bool listening READ listening NOTIFY inputsChanged)
     // On for a moment after each message from a chosen input, so the MIDI light flashes.
@@ -55,6 +58,7 @@ public:
 
     QList<Input> inputs() const { return m_inputs; }
     QString unavailableReason() const { return m_unavailableReason; }
+    bool supported() const { return m_backend->isSupported(); }
     bool listening() const { return !m_listening.isEmpty(); }
     bool receiving() const { return m_receiving; }
     // The input's name. A chosen input keeps its name while disconnected. An unlisted input shows its key.

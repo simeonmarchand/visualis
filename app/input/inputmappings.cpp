@@ -499,9 +499,8 @@ InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (!call)
         return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
-    const QString text = commandText(call->command, call->argument);
     const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
-    return {ran ? Outcome::Ran : Outcome::NothingToDo, text};
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, commandText(call->command, call->argument)};
 }
 
 InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)

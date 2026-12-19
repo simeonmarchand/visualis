@@ -521,6 +521,12 @@ private slots:
         QCOMPARE(commandText("goto_item", QVariantList{4, 1}), "Go to Item 5, slide 2");
         QCOMPARE(commandText("goto_group", "C"), "Go to Group C");
         QCOMPARE(commandText("launch_rockets", QVariantList{3, 4}), "launch_rockets 3 4");
+        // An argument that's missing or unreadable isn't read as slide or item 1.
+        QCOMPARE(commandText("goto_slide", {}), "Go to Slide");
+        QCOMPARE(commandText("goto_slide", "x"), "Go to Slide");
+        QCOMPARE(commandText("goto_item", QVariantList{}), "Go to Item");
+        QCOMPARE(commandText("goto_item", QVariantList{2, "x"}), "Go to Item 3");
+        QCOMPARE(commandText("goto_group", {}), "Go to Group");
     }
 
     // The app log keeps the name and argument as stored too, for grepping.

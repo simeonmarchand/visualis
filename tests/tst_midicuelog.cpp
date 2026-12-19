@@ -23,6 +23,17 @@ MidiMessage noteOn(int note, const QString &input = kVirtual.key)
     return m;
 }
 
+MidiMessage message(MidiMessage::Kind kind, int channel, int data1, int data2, const QString &input = kVirtual.key)
+{
+    MidiMessage m;
+    m.kind = kind;
+    m.channel = channel;
+    m.data1 = data1;
+    m.data2 = data2;
+    m.input = input;
+    return m;
+}
+
 QVariant roleData(const QAbstractItemModel &model, int row, const QByteArray &role)
 {
     return model.data(model.index(row, 0), int(model.roleNames().key(role, -1)));
@@ -94,6 +105,44 @@ private slots:
         QCOMPARE(log.rowCount(), MidiCueLog::kCapacity);
         QCOMPARE(roleData(log, 0, "result").toString(), QString::number(MidiCueLog::kCapacity + 4));
         QCOMPARE(roleData(log, MidiCueLog::kCapacity - 1, "result").toString(), "5");
+    }
+
+    // A stream that isn't cues, such as Control Change automation or pitch bend from Ableton on
+    // the same port, adds to one counted entry instead of pushing the cues out of the log.
+    void aStreamOfUnmappedMessagesIsCounted()
+    {
+        MidiCueLog log(m_midi.get());
+        log.add(noteOn(60), MidiCueLog::Outcome::Ran, "Next Slide");
+        for (int value = 0; value < 50; ++value) {
+            log.add(message(MidiMessage::Kind::ControlChange, 1, 7, value), MidiCueLog::Outcome::NoMapping, "Unmapped");
+            log.add(message(MidiMessage::Kind::ControlChange, 1, 10, value), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        }
+        QCOMPARE(log.rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "message").toString(), "Control Change 10 = 49, channel 1");   // the latest
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped (100 messages)");
+        QCOMPARE(roleData(log, 1, "result").toString(), "Next Slide");
+
+        // Another channel, kind or input starts a new entry, and so does any message that ran.
+        log.add(message(MidiMessage::Kind::ControlChange, 2, 7, 1), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        log.add(message(MidiMessage::Kind::PitchBend, 2, 0, 64), MidiCueLog::Outcome::NoMapping, "Not a cue");
+        log.add(message(MidiMessage::Kind::PitchBend, 2, 5, 64), MidiCueLog::Outcome::NoMapping, "Not a cue");
+        log.add(message(MidiMessage::Kind::PitchBend, 2, 5, 64, "source:Other"), MidiCueLog::Outcome::NoMapping, "Not a cue");
+        QCOMPARE(log.rowCount(), 5);
+        QCOMPARE(roleData(log, 1, "result").toString(), "Not a cue (2 messages)");
+        QCOMPARE(roleData(log, 2, "result").toString(), "Unmapped");
+    }
+
+    // Notes and program changes are cues, or the Note Offs after them, so each keeps its entry.
+    void unmappedNotesAndProgramChangesAreNotCounted()
+    {
+        MidiCueLog log(m_midi.get());
+        log.add(noteOn(61), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        log.add(noteOn(61), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        log.add(message(MidiMessage::Kind::NoteOff, 1, 61, 0), MidiCueLog::Outcome::NoMapping, "Not a cue");
+        log.add(message(MidiMessage::Kind::NoteOff, 1, 61, 0), MidiCueLog::Outcome::NoMapping, "Not a cue");
+        log.add(message(MidiMessage::Kind::ProgramChange, 1, 3, 0), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        log.add(message(MidiMessage::Kind::ProgramChange, 1, 3, 0), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        QCOMPARE(log.rowCount(), 6);
     }
 
 private:
