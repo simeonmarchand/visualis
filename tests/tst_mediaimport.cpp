@@ -895,8 +895,8 @@ private slots:
         QCOMPARE(m_media->assets().size(), 1);
     }
 
-    // #351: a restore stopped by a quit leaves its staged copy of the library; opening the
-    // library removes it, as it removes stale partial copies.
+    // #351. A restore that a quit stopped leaves its staged copy of the library. Opening the
+    // library removes that copy, as it removes stale partial copies.
     void openingTheLibraryRemovesARestoresLeftovers()
     {
         const QString folder = m_songs->library()->folder();

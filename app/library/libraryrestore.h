@@ -18,13 +18,14 @@ class QQmlEngine;
 class SongLibrary;
 
 // Restores the open library from a backup in the backup folder (#351), from the Backup pane of
-// Settings. inspect() reads the backup and sets `confirmation`; restore() then replaces the
+// Settings. inspect() reads the backup and sets `confirmation`. restore() then replaces the
 // library in two steps on worker threads:
-//   1. Staging, with the library open: stageRestore.
-//   2. Finishing, with the library closed: finishRestore backs the library up as it is, so the
-//      restore can be undone, then swaps the staged database in. The library opens again after.
-// Nothing starts while a service is live or a backup runs, and backups are held until it ends.
-// A service that goes live during step 1 stops the restore before the library is closed.
+//   1. Staging, with the library open, runs stageRestore.
+//   2. Finishing, with the library closed, runs finishRestore. It backs the library up as it
+//      is, so the restore can be undone, then swaps the staged database in. The library opens
+//      again afterward.
+// Nothing starts while a service is live or a backup runs. Backups are held until the restore
+// ends. A service that goes live during step 1 stops the restore before the library is closed.
 class LibraryRestore : public QObject
 {
     Q_OBJECT
@@ -32,13 +33,13 @@ class LibraryRestore : public QObject
     QML_SINGLETON
     // True from inspect() or restore() until the work on the worker thread ends.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
-    // Whether inspect() would start: a library and a backup folder, and no backup or restore
-    // running. inspect() and restore() also refuse while a service is live.
+    // Whether inspect() would start. It needs a library and a backup folder, with no backup or
+    // restore running. inspect() and restore() also refuse while a service is live.
     Q_PROPERTY(bool canRestore READ canRestore NOTIFY canRestoreChanged)
     // What the restore is doing, for the operator, while it runs.
     Q_PROPERTY(QString status READ status NOTIFY runningChanged)
-    // What restoring the inspected backup replaces, for the operator to confirm; empty when no
-    // backup waits for confirmation.
+    // What restoring the inspected backup replaces, for the operator to confirm. It is empty
+    // when no backup waits for confirmation.
     Q_PROPERTY(QString confirmation READ confirmation NOTIFY confirmationChanged)
     // The outcome of the last inspect() or restore(), and whether it failed.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -52,12 +53,13 @@ public:
 
     // Nothing starts while this returns true. The default returns false.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
-    // Reads the backup in folder `backup` (a LibraryBackup::backups path) on the worker thread,
-    // then sets `confirmation`, or `report` if it can't be restored. Returns false when it
-    // can't start.
+    // Reads the backup in folder `backup`, a path from LibraryBackup::backups, on the worker
+    // thread. Then sets `confirmation`, or sets `report` if the backup can't be restored.
+    // Returns false when it can't start.
     Q_INVOKABLE bool inspect(const QString &backup);
-    // Restores the inspected backup. Returns false when nothing waits for confirmation, or, with
-    // `report` saying why, when a service is live or a backup started meanwhile.
+    // Restores the inspected backup. Returns false when nothing waits for confirmation. Also
+    // returns false when a service is live or a backup started meanwhile, and sets `report` to
+    // say why.
     Q_INVOKABLE bool restore();
     // Forgets the inspected backup.
     Q_INVOKABLE void cancel();
@@ -77,28 +79,28 @@ signals:
 
 private:
     enum class Step { Idle, Inspecting, Staging, Finishing };
-    // A backup inspect() read, waiting for the operator to confirm.
+    // A backup that inspect() read, waiting for the operator to confirm.
     struct Pending {
         QString path;
         visualis::BackupSummary summary;
         bool thisLibrary = false;
         visualis::LibraryCounts now;   // the open library's, when the backup was read
     };
-    // What restore() hands on from step to step.
+    // What restore() passes from one step to the next.
     struct Restoring {
         QString libraryFolder;
         QDateTime created;   // the backup's
     };
 
     // Moves to `step` and runs `work` on a new thread, then hands its result to `done` on this
-    // thread. `done` starts the next step or calls end(). `work` must use only its captures: the
-    // thread may outlive this object at quit.
+    // thread. `done` starts the next step or calls end(). `work` must use only its captures,
+    // because the thread may outlive this object at quit.
     template <typename Result>
     void onWorker(Step step, std::function<Result()> work, std::function<void(Result)> done);
     bool serviceLive() const { return m_isLive && m_isLive(); }
     void staged(const Restoring &restoring, const visualis::RestoreResult &result);
     void finished(const Restoring &restoring, const visualis::RestoreResult &staged, const visualis::FinishResult &result);
-    // Back to Idle, with the outcome for the operator.
+    // Returns to Idle and sets the outcome for the operator.
     void end(const QString &report, bool failed);
     void setPending(std::optional<Pending> pending);
 

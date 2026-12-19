@@ -16,10 +16,10 @@ class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
-// Whether a service is live: an output is showing and has a slide or a background on it.
-// Scheduled backups and restores wait while it is.
+// Whether a service is live. A service is live when an output is showing a slide or a
+// background. Scheduled backups and restores wait while one is.
 std::function<bool()> serviceLiveCheck(QQmlEngine *qml);
-// A backup's time as the operator sees it: local, short format.
+// A backup's time as the operator sees it, in local time and short format.
 QString backupTime(const QDateTime &created);
 
 // Backs up the open library to a folder the church chooses (#350, plan 5.9). A backup runs on a
@@ -49,7 +49,7 @@ class LibraryBackup : public QObject
     // has no backup.
     Q_PROPERTY(QString lastBackup READ lastBackup NOTIFY reportChanged)
     // Every backup in the folder, of any library, newest first, for a restore (#351):
-    // {path, created, thisLibrary, beforeRestore}. `created` is the local time, for the operator.
+    // {path, created, thisLibrary, beforeRestore}. `created` is in local time, for the operator.
     Q_PROPERTY(QVariantList backups READ backups NOTIFY reportChanged)
     // A one-line summary of the last backup's outcome, and whether it failed.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -80,7 +80,7 @@ public:
     // Scheduled backups wait while this returns true. The default returns false.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
     // While held, no backup or folder read starts. A restore holds backups while it reads the
-    // backup folder and replaces the library. Letting go checks the schedule at once.
+    // backup folder and replaces the library. Releasing the hold checks the schedule at once.
     void setHeld(bool held);
 
     QString folder() const { return m_folder; }

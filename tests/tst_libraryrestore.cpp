@@ -83,7 +83,8 @@ private slots:
         QCOMPARE(titles(), QStringList{"Amazing Grace"});
         QVERIFY2(m_restore->report().contains("Restored"), qPrintable(m_restore->report()));
 
-        // The library as it was is a backup of its own, so the restore can be undone.
+        // The library as it was before the restore gets its own backup, so the restore can be
+        // undone.
         QTRY_VERIFY(!m_backup->checking());
         QTRY_VERIFY(std::any_of(m_backup->backups().begin(), m_backup->backups().end(),
                                 [](const QVariant &b) { return b.toMap().value("beforeRestore").toBool(); }));
@@ -115,7 +116,8 @@ private slots:
         QVERIFY(!m_restore->inspect(backup));
     }
 
-    // The copy can take minutes; the library isn't closed under a service that went live.
+    // The copy can take minutes. If a service goes live meanwhile, the restore stops before it
+    // closes the library.
     void aServiceGoingLiveDuringTheCopyStopsTheRestore()
     {
         const QString backup = backUpAnotherLibrary({"Amazing Grace"});
@@ -133,7 +135,7 @@ private slots:
         QVERIFY(m_backup->canBackUp());
     }
 
-    // A scheduled backup can start while the confirmation is open. Pressing Restore then says
+    // A scheduled backup can start while the confirmation is open. Pressing Restore then reports
     // why nothing happened.
     void aBackupStartedDuringTheConfirmationIsReported()
     {
@@ -160,7 +162,7 @@ private slots:
     }
 
 private:
-    // Backs up a library with these songs, as another Mac would, into the backup folder. Returns
+    // Backs up a library with these songs into the backup folder, as another Mac would. Returns
     // the backup's folder.
     QString backUpAnotherLibrary(const QStringList &songs,
                                  const std::vector<visualis::Migration> &migrations = visualis::Library::migrations())

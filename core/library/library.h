@@ -85,7 +85,7 @@ public:
     QString folder() const { return m_folder; }
     QString databasePath() const;
     QString mediaPath() const;
-    // Where those are in the library in `folder`, open or not.
+    // Where those are in the library in `folder`, whether the library is open or not.
     static QString databasePath(const QString &folder);
     static QString mediaPath(const QString &folder);
     int schemaVersion() const;

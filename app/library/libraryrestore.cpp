@@ -50,7 +50,8 @@ LibraryRestore::LibraryRestore(SongLibrary *songs, LibraryBackup *backup, QObjec
 
 LibraryRestore::~LibraryRestore()
 {
-    // A worker still copying stops; one finishing the restore runs to the end on its own.
+    // A worker that is still copying stops. A worker that is finishing the restore runs to the
+    // end on its own.
     *m_stop = true;
 }
 
@@ -196,7 +197,8 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
         end(stopped, true);
         return;
     }
-    // Closed, so the backup finishRestore makes is the library exactly as it's replaced.
+    // The library is closed, so the backup that finishRestore makes matches the library exactly
+    // as it is replaced.
     m_songs->closeLibrary();
     onWorker<visualis::FinishResult>(
         Step::Finishing,

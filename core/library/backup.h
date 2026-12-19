@@ -18,13 +18,14 @@ class Library;
 //                        lists the media files the backup needs from media/ and names the
 //                        library it came from.
 // Restoring (#351) stages a backup's library.sqlite beside the library, copies the files its
-// manifest lists into the library's media/, then swaps the database in (stageRestore).
+// manifest lists into the library's media/, then swaps the database in. See stageRestore.
 
 struct BackupSource {
     QString databasePath;
     QString mediaFolder;
     QString libraryId;   // backupLibraryId(); a folder may hold backups of several libraries
-    // Made by a restore (#351) of the library as it was just before, so the restore can be undone.
+    // A restore (#351) made this backup of the library as it was just before, so the restore can
+    // be undone.
     bool beforeRestore = false;
 };
 
@@ -58,11 +59,11 @@ struct BackupEntry {
     bool beforeRestore = false;   // see BackupSource
 };
 
-// The complete backups of every library in `backupFolder`, newest first. A second Mac restores
-// another library's backup. A folder without a readable manifest doesn't count. It is a backup
-// in progress, or something Visualis didn't write.
+// The complete backups of every library in `backupFolder`, newest first. Every library counts,
+// because a second Mac restores another library's backup. A folder without a readable manifest
+// doesn't count, because it is a backup in progress or something Visualis didn't write.
 QList<BackupEntry> listBackups(const QString &backupFolder);
-// Only library `libraryId`'s. The tests use it.
+// Only the backups of library `libraryId`. The tests use it.
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
 
 // What a library holds, as the restore's confirmation shows it (#351).
@@ -85,9 +86,9 @@ struct BackupSummary {
     bool ok() const { return error.isEmpty(); }
 };
 
-// Reads the backup in folder `backup` (a BackupEntry's path) for the restore's confirmation.
-// Refuses one a newer Visualis made. Reads the database read-only and changes nothing. Safe to
-// call from any thread.
+// Reads the backup in folder `backup`, a BackupEntry's path, for the restore's confirmation.
+// Refuses a backup that a newer Visualis made. Reads the database read-only and changes
+// nothing. Safe to call from any thread.
 BackupSummary inspectBackup(const QString &backup);
 
 struct RestoreResult {
@@ -100,13 +101,14 @@ struct RestoreResult {
 };
 
 // The first step of restoring `backup` into the library in `libraryFolder`. The library stays
-// open meanwhile. Copies the backup's database into the library's restore.partial folder, brings
-// it to this schema and checks it. Copies the library's own new media into the backup folder, so
-// finishRestore's backup has little to copy. Then copies the media the backup's manifest lists
-// into the library's media folder, by hash, so it fits whatever path the library has on this Mac.
-// Holds the backup folder's lock, so a backup's cleanup can't remove media this reads. Media a
-// failed restore copied stays until the library's next open removes the files no row uses. Safe
-// to call from any thread.
+// open during this step. Copies the backup's database into the library's restore.partial
+// folder, migrates it to this schema and checks it. Copies the library's own new media into the
+// backup folder, so finishRestore's backup has little to copy. Then copies the media that the
+// backup's manifest lists into the library's media folder by hash, so the media works at
+// whatever path the library has on this Mac. Holds the backup folder's lock, so a backup's
+// cleanup can't remove media while this step reads it. Media that a failed restore copied stays
+// until the library next opens and removes the files that no row uses. Safe to call from any
+// thread.
 RestoreResult stageRestore(const QString &backup, const QString &libraryFolder,
                            const std::atomic_bool *stop = nullptr);
 
@@ -119,8 +121,8 @@ struct FinishResult {
 // The last step, with the library in `libraryFolder` closed. Backs the library up into
 // `backupFolder` as library `libraryId`, marked as made before a restore, then replaces its
 // database with the staged one. The replacement is one rename, so a crash leaves either database
-// whole. On failure the library is as it was. Removes what stageRestore staged either way. Safe to
-// call from any thread.
+// whole. On failure, the library stays as it was. Removes what stageRestore staged whether it
+// succeeds or fails. Safe to call from any thread.
 FinishResult finishRestore(const QString &libraryFolder, const QString &libraryId, const QString &backupFolder,
                            int keep, const QDateTime &now);
 // Removes what stageRestore staged when the restore won't finish.

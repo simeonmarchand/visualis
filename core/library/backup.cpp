@@ -172,7 +172,7 @@ struct Manifest {
 };
 
 // The manifest in backup folder `folder`, or nothing when it's missing, damaged, or of a format
-// this Visualis can't read.
+// this version of Visualis can't read.
 std::optional<Manifest> readManifest(const QDir &folder)
 {
     QFile f(folder.filePath(kManifestFile));
@@ -188,7 +188,7 @@ std::optional<Manifest> readManifest(const QDir &folder)
         const QJsonObject entry = v.toObject();
         const QString file = entry.value(QStringLiteral("file")).toString();
         m.hashes.insert(hashOf(file));
-        // A name it doesn't give is never joined to a path.
+        // A name Visualis doesn't give is never joined to a path.
         if (isMediaName(file))
             m.media << MediaFile{file, entry.value(QStringLiteral("size")).toInteger()};
     }
@@ -286,11 +286,12 @@ struct MediaCopy {
     int copied = 0;
 };
 
-// Copies the files of `media` that the folder `to` doesn't have yet from the folder `from`. Like an
-// import into a library, each file goes through the .partial folder of `to` and is synced to the
-// disk, and so are the folders it lands in (see mediafiles.h). With `verify`, a copy whose content
-// doesn't match the hash in its name fails. A thumbnail is named by its video's hash, so it isn't
-// checked. When a file fails, `failed` gets it and the reason, and returns whether to go on.
+// Copies from folder `from` the files of `media` that folder `to` doesn't have yet. As in an
+// import into a library, each file goes through the .partial folder of `to` and is synced to
+// disk. So are the folders it is copied into. See mediafiles.h. With `verify`, a copy whose
+// content doesn't match the hash in its name fails. A thumbnail is named by its video's hash,
+// so it isn't checked. When a file fails, the copy calls `failed` with the file and the reason.
+// `failed` returns whether to go on.
 MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QString &to, bool verify,
                     const std::atomic_bool *stop, const std::function<bool(const MediaFile &, const QString &)> &failed)
 {
@@ -326,8 +327,8 @@ MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QS
     return out;
 }
 
-// Why `needed` bytes of media don't fit on the disk of `folder`, or empty when they do or its free
-// space can't be read.
+// Why `needed` bytes of media don't fit on the disk of `folder`. Empty when they fit or the
+// disk's free space can't be read.
 QString roomError(qint64 needed, const QString &folder)
 {
     const qint64 free = QStorageInfo(folder).bytesAvailable();
@@ -345,9 +346,9 @@ struct PoolCopy {
     QSet<QString> gone;   // deleted from the library since it was listed: no longer in it
 };
 
-// Copies the library's media files that the shared folder `pool` doesn't have yet into it, for a
-// backup into `backupFolder`. Fails at the first file it can't copy, unless the file is gone from
-// the library.
+// For a backup into `backupFolder`, copies into the shared folder `pool` the library's media
+// files that `pool` doesn't have yet. Fails at the first file it can't copy, unless that file
+// is gone from the library.
 PoolCopy copyToPool(const QList<MediaFile> &media, const QString &mediaFolder, const QString &pool,
                     const QString &backupFolder, const std::atomic_bool *stop)
 {
@@ -464,7 +465,7 @@ private:
     QString m_error;
 };
 
-// Counts what the database on `db` holds. A table an older schema lacks counts 0.
+// Counts what the database on `db` holds. A table that an older schema lacks counts as 0.
 LibraryCounts countTables(const QSqlDatabase &db)
 {
     auto count = [&](const QString &table) {
@@ -523,8 +524,8 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
         return result;
     }
     const QDir root = backupRoot(folder);
-    // A read-only folder fails here with a clear message. The restore backs the library up into
-    // the same folder before it replaces it, so it needs to write there anyway.
+    // A read-only folder fails here with a message that says so. The restore backs the library
+    // up into the same folder before it replaces it, so it needs to write there anyway.
     const RootLock lock(root, QFileInfo(root.absolutePath()).absolutePath());
     if (!lock.error().isEmpty()) {
         result.error = lock.error();
@@ -561,8 +562,8 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
 
     const QString pool = root.filePath(kPoolFolder);
     const QString mediaFolder = Library::mediaPath(libraryFolder);
-    // This library's media goes into the backup folder now, while the library is open, so the
-    // backup finishRestore makes with the library closed has little left to copy.
+    // This library's media is copied into the backup folder now, while the library is open, so
+    // the backup that finishRestore makes with the library closed has little left to copy.
     const PoolCopy saved = copyToPool(mediaFiles(mediaFolder), mediaFolder, pool,
                                       QFileInfo(root.absolutePath()).absolutePath(), stop);
     if (saved.cancelled)
@@ -575,8 +576,8 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
         needed += inPool(mediaFolder, m) || !inPool(pool, m) ? 0 : m.size;
     if (const QString room = roomError(needed, libraryFolder); !room.isEmpty())
         return fail(room);
-    // A file that's missing, unreadable or damaged is skipped and counted: the rest of the
-    // library is still worth restoring, and its items show as missing media.
+    // A file that's missing, unreadable or damaged is skipped and counted. The rest of the
+    // library is still worth restoring, and the skipped file's items show as missing media.
     const MediaCopy restored = copyMedia(manifest->media, pool, mediaFolder, true, stop, [&](const MediaFile &, const QString &) {
         ++result.mediaMissing;
         return true;
@@ -610,8 +611,9 @@ FinishResult finishRestore(const QString &libraryFolder, const QString &libraryI
     // With the library closed, the backup is the library exactly as it's replaced.
     BackupSource before{database, Library::mediaPath(libraryFolder), libraryId};
     before.beforeRestore = true;
-    // backUpLibrary reads through a read-only connection, which can't open a WAL database whose
-    // shared-memory file a clean close removed. This connection keeps that file there meanwhile.
+    // backUpLibrary reads through a read-only connection. That connection can't open a WAL
+    // database after a clean close removed its shared-memory file. This connection keeps the
+    // shared-memory file in place while backUpLibrary runs.
     const QString opened = withConnection(database, {}, [&](QSqlDatabase &db) {
         QSqlQuery q(db);
         if (!q.exec(QStringLiteral("SELECT COUNT(*) FROM sqlite_master")))
@@ -633,7 +635,7 @@ FinishResult finishRestore(const QString &libraryFolder, const QString &libraryI
     }
     QFile::remove(database + QStringLiteral("-wal"));
     QFile::remove(database + QStringLiteral("-shm"));
-    // One rename that replaces the old file, so a crash leaves one database or the other whole.
+    // One rename replaces the old file, so a crash leaves one database or the other whole.
     std::error_code error;
     std::filesystem::rename(QFileInfo(staged).filesystemFilePath(), QFileInfo(database).filesystemFilePath(), error);
     if (error) {

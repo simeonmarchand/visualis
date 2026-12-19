@@ -19,7 +19,7 @@
 using visualis::Library;
 
 // Tests restoring a library from a backup folder made by backUpLibrary (#351). tst_backup tests
-// making the backups.
+// how the backups are made.
 namespace {
 
 const QDateTime kSunday(QDate(2026, 12, 13), QTime(9, 0), QTimeZone::UTC);
@@ -42,7 +42,7 @@ QString hashOf(const QByteArray &bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-// Runs `sql` with `values` bound in order, and a new id bound first.
+// Runs `sql` with a new id bound first, then `values` bound in order.
 bool insert(Library &library, const QString &sql, const QVariantList &values)
 {
     QSqlQuery q(library.database());
@@ -94,7 +94,7 @@ struct TestLibrary {
     }
 };
 
-// The current schema plus one step: a library made by a newer Visualis.
+// The current schema plus one step, as in a library made by a newer Visualis.
 std::vector<visualis::Migration> newerSchema()
 {
     std::vector<visualis::Migration> migrations = Library::migrations();
@@ -102,14 +102,15 @@ std::vector<visualis::Migration> newerSchema()
     return migrations;
 }
 
-// The first `version` steps of the schema: a library made by an older Visualis.
+// The first `version` steps of the schema, as in a library made by an older Visualis.
 std::vector<visualis::Migration> olderSchema(int version)
 {
     const std::vector<visualis::Migration> &all = Library::migrations();
     return {all.begin(), all.begin() + version};
 }
 
-// Finishes a restore into the closed library in `folder`, backing it up into `backupFolder` first.
+// Finishes a restore into the closed library in `folder`. Backs the library up into
+// `backupFolder` first.
 visualis::FinishResult finish(const QString &folder, const QString &backupFolder)
 {
     return visualis::finishRestore(folder, QStringLiteral("library-b"), backupFolder, 10, kSunday.addDays(7));
@@ -170,7 +171,8 @@ private slots:
         QCOMPARE(summary.missingMedia, 0);
     }
 
-    // Someone tidied the shared media folder by hand, or a synced folder hasn't downloaded it all.
+    // Someone tidied the shared media folder by hand, or a synced folder hasn't downloaded every
+    // file.
     void inspectingCountsMediaMissingFromTheBackupFolder()
     {
         TestLibrary lib;
@@ -223,7 +225,7 @@ private slots:
         QVERIFY(!summary.error.isEmpty());
     }
 
-    // The library stays open while the restore is staged; only its media folder gains files.
+    // The library stays open while the restore is staged. Only its media folder gains files.
     void stagingCopiesTheBackupsMediaIntoThisLibraryByHash()
     {
         TestLibrary mac1, mac2;
@@ -256,8 +258,8 @@ private slots:
         QCOMPARE(staged.mediaCopied, 0);
     }
 
-    // A file whose content no longer matches its name never goes into the library. The rest of
-    // the restore goes ahead, and the item shows as missing media.
+    // A file whose content no longer matches its name is never copied into the library. The rest
+    // of the restore continues, and the file's item shows as missing media.
     void aDamagedMediaFileIsSkippedAndCounted()
     {
         TestLibrary mac1, mac2;
@@ -289,8 +291,8 @@ private slots:
         QVERIFY2(staged.ok(), qPrintable(staged.error));
     }
 
-    // The restore backs the library up into the backup folder first, so a read-only one is refused
-    // at once, and says why.
+    // The restore backs the library up into the backup folder first, so the restore refuses a
+    // read-only backup folder at once and says why.
     void aReadOnlyBackupFolderIsRefusedClearly()
     {
         TestLibrary mac1, mac2;
@@ -339,7 +341,7 @@ private slots:
         QCOMPARE(songTitles(*reopened.library), QStringList{"Amazing Grace"});
     }
 
-    // The library as it was is backed up first, and restoring that backup undoes the restore.
+    // The restore first backs up the library as it was. Restoring that backup undoes the restore.
     void restoringTheBackupMadeFirstUndoesARestore()
     {
         TestLibrary mac1, mac2;
@@ -365,8 +367,8 @@ private slots:
         QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
     }
 
-    // The library stays closed only while its database is backed up: staging already put its
-    // media in the backup folder.
+    // The library stays closed only while its database is backed up, because staging already
+    // copied its media into the backup folder.
     void theBackupMadeWithTheLibraryClosedHasNoMediaLeftToCopy()
     {
         TestLibrary mac1, mac2;
@@ -399,8 +401,8 @@ private slots:
         QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
     }
 
-    // An older backup is brought up to this schema while staged, so a failed step never touches
-    // the library.
+    // Staging migrates an older backup to this schema, so a failed step never touches the
+    // library.
     void aBackupFromAnOlderVisualisIsMigrated()
     {
         TestLibrary older(olderSchema(3)), lib;
@@ -419,8 +421,8 @@ private slots:
         QCOMPARE(songTitles(*reopened.library), QStringList{"Amazing Grace"});
     }
 
-    // Changes another program wrote that are still in the write-ahead log would be lost, or
-    // worse, applied to the restored database.
+    // Changes that another program wrote and that are still in the write-ahead log would be lost,
+    // or, worse, applied to the restored database.
     void finishingRefusesWhileAnotherProgramHasUnsavedChanges()
     {
         TestLibrary mac1, mac2;
@@ -462,8 +464,8 @@ private slots:
         QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
     }
 
-    // The acceptance test of #351: last week's backup from the church's Mac, restored on a second
-    // Mac whose library lives elsewhere and has its own id.
+    // The acceptance test of #351. Last week's backup from the church's Mac is restored on a
+    // second Mac whose library is in another folder and has its own id.
     void lastWeeksBackupRestoresOnASecondMac()
     {
         TestLibrary churchMac, secondMac;
@@ -489,7 +491,7 @@ private slots:
         QCOMPARE(restored.library->setting("church.name"), QStringLiteral("Grace Church"));
         QCOMPARE(visualis::countLibrary(*restored.library).services, 1);
         QCOMPARE(readAll(restored.library->mediaPath() + u'/' + video), QByteArray("video bytes"));
-        // It continues the church's backups.
+        // The restored library continues the church's backups.
         QCOMPARE(visualis::backupLibraryId(*restored.library), id);
     }
 };
