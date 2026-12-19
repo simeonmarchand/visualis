@@ -22,6 +22,13 @@ ColumnLayout {
     // False for a template that can't be edited: only Copy Style and the region picker work.
     property bool editable: true
     property int refHeight: 1080
+    // False when the editor has its own region list, such as Theme mode's Objects list (#522).
+    property bool regionPickerVisible: true
+    // A note explaining why the region sets its own text color and draws no outline, as a stage
+    // group pill does (#519). When set, the note replaces the Text Color and Outline controls, so
+    // the user can't make an edit there that has no effect.
+    property string colorNote: ""
+    readonly property bool colorFixed: colorNote !== ""
 
     property bool outlineExpanded: false
     property bool shadowExpanded: false
@@ -93,7 +100,7 @@ ColumnLayout {
     // Multi-region picker (shown only when the template defines > 1 region).
     VComboBox {
         Layout.fillWidth: true
-        visible: panel.regions.length > 1
+        visible: panel.regionPickerVisible && panel.regions.length > 1
         model: panel.regions
         textRole: "name"
         valueRole: "id"
@@ -345,8 +352,19 @@ ColumnLayout {
         }
     }
 
+    Label {
+        objectName: "textColorNote"
+        Layout.fillWidth: true
+        visible: panel.colorFixed
+        text: panel.colorNote
+        wrapMode: Text.WordWrap
+        color: Theme.textSecondary
+    }
+
     // Text Color (preserves objectName "reset_color" for tst_songeditor).
     VInspectorRow {
+        objectName: "textColorRow"
+        visible: !panel.colorFixed
         enabled: panel.editable
         Layout.fillWidth: true
         label: "Text Color"
@@ -481,6 +499,7 @@ ColumnLayout {
     // Collapsible Outline (Stroke) section.
     CollapsibleHeader {
         objectName: "outlineSectionHeader"
+        visible: !panel.colorFixed
         title: "Outline"
         expanded: panel.outlineExpanded
         hasOverride: panel.outlineOverridden
@@ -491,7 +510,7 @@ ColumnLayout {
         enabled: panel.editable
         Layout.fillWidth: true
         Layout.leftMargin: Theme.xs
-        visible: panel.outlineExpanded
+        visible: panel.outlineExpanded && !panel.colorFixed
         spacing: Theme.xs
 
         VInspectorRow {
