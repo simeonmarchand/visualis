@@ -58,6 +58,9 @@ public:
     // templatesChanged, and emits entriesChanged if the list changed.
     void reload();
 
+    // Whether a library is open. A restore (#351) closes it for a moment.
+    bool libraryOpen() const { return library() != nullptr; }
+
 signals:
     // Another library is open (or none): sent before its templates are read.
     void libraryChanged();

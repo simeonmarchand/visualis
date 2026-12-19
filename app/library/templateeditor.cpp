@@ -118,6 +118,9 @@ void TemplateEditor::componentComplete()
 
 void TemplateEditor::follow()
 {
+    // Closed for a restore (#351): keep the template, which shows as stored when a library opens.
+    if (m_library && !m_library->libraryOpen())
+        return;
     const TemplateSet set = m_library ? m_library->templates() : templateSet({});
     const auto it = set.constFind(m_tmpl.id);
     if (it == set.cend()) {

@@ -1289,6 +1289,20 @@ private slots:
         QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
     }
 
+    // #351. A restore closes the library and opens it again. Theme keeps the operator's template
+    // meanwhile, and shows it as the restored library has it.
+    void theTemplateStaysOpenThroughARestore()
+    {
+        m_editor->create("Ours");
+        const QString id = m_editor->templateId();
+        const QString folder = m_songs->library()->folder();
+        m_songs->closeLibrary();
+        QCOMPARE(m_editor->templateId(), id);
+        QVERIFY(m_songs->openLibrary(folder));
+        QCOMPARE(m_editor->templateId(), id);
+        QVERIFY(!m_editor->builtIn());
+    }
+
     // #161: adding, removing and re-sourcing boxes doesn't wait on a busy library either.
     void aBusyLibraryKeepsBoxEditsAndSavesThemLater()
     {
