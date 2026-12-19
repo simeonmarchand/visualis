@@ -1317,19 +1317,16 @@ void SongEditor::setSlideBackground(const QString &backgroundId)
         setSelectedBackground(*background);
 }
 
-bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
+bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
 {
     const QUuid id = QUuid::fromString(songId);
-    const auto refuse = [&songId](const QString &why) {
+    const auto refuse = [&](const QString &why) {
         qCWarning(lcSongEditor).noquote()
-            << QStringLiteral("the background dropped on a slide of %1 wasn't set: %2").arg(songId, why);
+            << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);
         return false;
     };
-    const QUuid asset = QUuid::fromString(assetId);
-    if (asset.isNull())   // would clear the slide's background
-        return refuse(QStringLiteral("\"%1\" isn't a media asset").arg(assetId));
     if (id.isNull() || id != m_song.id) {
-        // Checked before leaving this song, so a drop that can't land leaves Edit as it was.
+        // This runs before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
@@ -1337,8 +1334,8 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (!parseSlideKey(*song, slideKey))
             return refuse(QStringLiteral("the song has no such slide"));
         followLibrary();
-        // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit
-        // is waiting to open.
+        // Unlike setSongId, this refuses while an edit is busy. It keeps any song that Edit is
+        // waiting to open.
         if (!leaveSong())
             return refuse(QStringLiteral("the library is busy"));
         showSong(song, {});
@@ -1355,9 +1352,10 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (m_pending == Pending::SongRefused)
             return refuse(QStringLiteral("the open song has edits that weren't saved"));
     }
-    m_wantedSongId.reset();   // the drop is the operator's latest choice
+    m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);
-    return setSelectedBackground(BackgroundRef::media(asset));
+    selectRegion(kMainRegionId);   // the text Show mode shows, for the menu's text style items
+    return true;
 }
 
 bool SongEditor::setSelectedBackground(const BackgroundRef &background)

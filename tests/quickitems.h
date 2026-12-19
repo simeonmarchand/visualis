@@ -128,12 +128,13 @@ inline QPoint centreOf(const QQuickItem &item)
     return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint();
 }
 
-// Clicks the centre of `item` in `window`. If `item` is null, clicks nothing and returns false.
-[[nodiscard]] inline bool clickCentre(QQuickWindow *window, QQuickItem *item)
+// Clicks the centre of `item` in `window` with `button`. If `item` is null, clicks nothing and
+// returns false.
+[[nodiscard]] inline bool clickCentre(QQuickWindow *window, QQuickItem *item, Qt::MouseButton button = Qt::LeftButton)
 {
     if (!item)
         return false;
-    QTest::mouseClick(window, Qt::LeftButton, {}, centreOf(*item));
+    QTest::mouseClick(window, button, {}, centreOf(*item));
     return true;
 }
 
