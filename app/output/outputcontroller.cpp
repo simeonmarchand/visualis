@@ -416,7 +416,7 @@ void OutputController::placeAll()
         if (!m_choices.contains(it.key()))
             m_defaults.insert(it.key(), it.value());
     }
-    m_placements = placeOutputs(kRoles, choices, displays);
+    m_placements = placeOutputs(kRoles, choices, displays, kDefaultedRoles);
     if (const QStringList shared = sharedKeys(displays); shared != m_loggedShared) {
         m_loggedShared = shared;
         if (!shared.isEmpty())
@@ -447,7 +447,10 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
         return;
     case OutputPlacement::Status::OperatorScreen:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"),
+        // Only an output that takes a free display looks for another one.
+        setStatus(role, kDefaultedRoles.contains(role)
+                            ? QStringLiteral("Waiting: chosen display is the operator screen, and no other is free")
+                            : QStringLiteral("Waiting: chosen display is the operator screen"),
                   QStringLiteral("its display is the operator screen"));
         return;
     }

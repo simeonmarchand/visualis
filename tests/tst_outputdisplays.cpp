@@ -187,6 +187,22 @@ private slots:
         QCOMPARE(outputs.controller.missingOutputs().size(), 1);   // the stage's
     }
 
+    // The livestream's display is the one the operator window opened on. The livestream waits and
+    // says why; it doesn't take another display as a stand-in, as the audience would (#456).
+    void aLivestreamWhoseDisplayIsTheOperatorScreenWaits()
+    {
+        saveChoice("livestream", "Fake C");
+        Outputs outputs("Fake C");
+        QVERIFY(!outputs.livestream.isVisible());
+        QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake A"));
+        QCOMPARE(outputs.stage.screen()->name(), QStringLiteral("Fake B"));
+        QCOMPARE(outputs.controller.status().value("livestream").toString(),
+                 QStringLiteral("Waiting: chosen display is the operator screen"));
+        const QVariantList missing = outputs.controller.missingOutputs();
+        QCOMPARE(missing.size(), 1);
+        QCOMPARE(missing[0].toMap().value("reason").toString(), QStringLiteral("its display is the operator screen"));
+    }
+
     // Choosing a display shows the livestream there, and a relaunch puts it back. The stage had that
     // display, so the stage waits for one, as it would if two outputs picked the same display.
     void aLivestreamOnItsChosenDisplayIsPlacedThere()

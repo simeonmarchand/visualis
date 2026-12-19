@@ -23,6 +23,12 @@ QList<int> leftToRight(const QList<DisplayInfo> &displays, QList<int> candidates
 QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap<QString, DisplayChoice> &choices,
                                             const QList<DisplayInfo> &displays)
 {
+    return placeOutputs(roles, choices, displays, roles);
+}
+
+QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap<QString, DisplayChoice> &choices,
+                                            const QList<DisplayInfo> &displays, const QStringList &standInRoles)
+{
     // Match choices to displays nearest-first, so among identical displays each output gets
     // the one closest to where it was, and the closest claim wins when there are too few.
     struct Candidate { int role; int display; int distance; };
@@ -67,7 +73,7 @@ QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap
     }
     free = leftToRight(displays, free);
     for (int r : onOperatorScreen) {
-        if (free.isEmpty())
+        if (free.isEmpty() || !standInRoles.contains(roles[r]))
             result[roles[r]].status = OutputPlacement::Status::OperatorScreen;
         else
             result[roles[r]] = {OutputPlacement::Status::PlacedInstead, displays[free.takeFirst()]};
@@ -79,8 +85,14 @@ QMap<QString, DisplayChoice> withDefaultDisplays(const QStringList &roles, QMap<
                                                  const QList<DisplayInfo> &displays)
 {
     // Counts every choice, including those of roles outside `roles`, because a role that takes no
-    // default still holds its chosen display.
-    const QMap<QString, OutputPlacement> placed = placeOutputs(choices.keys(), choices, displays);
+    // default still holds its chosen display. Those roles come last and take no stand-in, as
+    // OutputController places them.
+    QStringList placing = roles;
+    for (const QString &role : choices.keys()) {
+        if (!placing.contains(role))
+            placing.append(role);
+    }
+    const QMap<QString, OutputPlacement> placed = placeOutputs(placing, choices, displays, roles);
     QList<int> free;
     for (int d = 0; d < displays.size(); ++d) {
         const bool occupied = std::any_of(placed.cbegin(), placed.cend(), [&](const OutputPlacement &p) {
