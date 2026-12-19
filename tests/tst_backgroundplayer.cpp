@@ -501,6 +501,23 @@ private slots:
         QCOMPARE(front().opacity, 1.0);
     }
 
+    // Clear while a pick is still loading, then the pick fails: the old one comes back cleared, as
+    // the operator left the layer. It mustn't come back on air.
+    void aClearWhileAPickLoadsStaysClearedIfThePickFails()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, kCut));   // loading
+        m_live->clearBackground();
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().asset, a);
+        QVERIFY(m_live->backgroundCleared());
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+        m_live->showBackground();   // asked for now
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()

@@ -208,6 +208,10 @@ void BackgroundPlayer::layerChanged()
     }
     if (layer.cleared != m_cleared) {
         m_cleared = layer.cleared;
+        // Clear or Show, not a pick that un-clears the layer: it's for the one on screen too, so a
+        // pick still loading that fails puts that one back as the operator left the layer.
+        if (!newAsset)
+            m_frontCleared = m_cleared;
         // Shown again after a failed pick over it was put back cleared: it was left hidden.
         Slot &front = *m_slots[m_front];
         if (!m_cleared && !newAsset && !front.asset.isNull() && front.opacity == 0 && !changing()) {
