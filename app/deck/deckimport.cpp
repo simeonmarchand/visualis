@@ -238,7 +238,8 @@ void DeckImport::start(const QString &deck, DeckKind kind, const Converters &con
     DeckRequest request{deck, kind, converters.libreOffice.path, mediaFolder, outputSize,
                         {.timeoutMs = m_timeoutMs,
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-                                            + QStringLiteral("/fontconfig")}};
+                                            + QStringLiteral("/fontconfig"),
+                         .libreOfficeVersion = converters.libreOffice.version}};
     m_pool.start([this, request = std::move(request)]() mutable {
         if (fontsAreChecked(request.deck))
             request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);

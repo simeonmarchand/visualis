@@ -39,12 +39,19 @@ namespace fakesoffice {
 //              as the Linux soffice script starts soffice.bin
 //   hang       never exits
 //   hang-pptx  hangs when asked for a .pptx, and converts as `convert` does otherwise
+//   crash-on-embedded-fonts  dies by a signal while the input file's bytes hold
+//              "embedTrueTypeFonts", as LibreOffice does on a broken embedded font (#518), and
+//              converts as `convert` does otherwise. Store the test deck's parts uncompressed.
+//   fail-on-embedded-fonts  the same, but exits with 1, as soffice may on Linux and Windows
 constexpr char kMode[] = "VISUALIS_FAKE_SOFFICE";
 // Optional. The fake writes its arguments to this file, one per line, then "FONTCONFIG_FILE=<value>".
 constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
 constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
 constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
+// Optional. The fake adds a line to this file for each run, with the --convert-to format, so a
+// test can count runs. kLog keeps only the last run's arguments.
+constexpr char kRuns[] = "VISUALIS_FAKE_SOFFICE_RUNS";
 
 inline QString self()
 {
@@ -98,7 +105,13 @@ inline int run(int argc, char **argv)
             return 2;
         log.write((args.join('\n') + "\nFONTCONFIG_FILE=" + qEnvironmentVariable("FONTCONFIG_FILE") + '\n').toUtf8());
     }
-    const QByteArray mode = qgetenv(kMode);
+    if (qEnvironmentVariableIsSet(kRuns)) {
+        QFile runs(qEnvironmentVariable(kRuns));
+        if (!runs.open(QIODevice::Append))
+            return 2;
+        runs.write((args.value(args.indexOf("--convert-to") + 1) + '\n').toUtf8());
+    }
+    QByteArray mode = qgetenv(kMode);
     if (mode == "print") {
         std::fputs("LibreOffice 7.6.4.1 e19e193f88cd\n", stdout);
         return 0;
@@ -117,6 +130,16 @@ inline int run(int argc, char **argv)
     if (mode == "no-output") {
         std::fputs("Error: source file could not be loaded\n", stdout);
         return 0;
+    }
+    if (mode == "crash-on-embedded-fonts" || mode == "fail-on-embedded-fonts") {
+        QFile input(args.value(args.size() - 1));
+        if (!input.open(QIODevice::ReadOnly))
+            return 2;
+        if (!input.readAll().contains("embedTrueTypeFonts"))
+            return convert(args) ? 0 : 2;
+        if (mode == "fail-on-embedded-fonts")
+            return 1;
+        mode = "crash";
     }
     if (mode == "spawn-crash" && !spawnHangingCopy())
         return 2;

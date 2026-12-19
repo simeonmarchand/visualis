@@ -44,7 +44,7 @@ QString deckWarnings(const QString &deck, const FontReport &fonts, const QString
     // doesn't read them. Warning about that would mark every Keynote deck "with warnings".
     if (!fontsAreChecked(deck))
         return {};
-    QStringList parts;
+    QStringList parts{fonts.warning};
     if (!fonts.missing.isEmpty()) {
         QString list;
         for (const QString &font : fonts.missing)
