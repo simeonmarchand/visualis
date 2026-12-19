@@ -28,7 +28,7 @@ ListView {
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
     // Slide `slide` of item `itemIndex` was right-clicked (#514). `slide` is a map from
     // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
-    // tile or row, which Quick Edit opens over (#530).
+    // tile or row that Quick Edit opens over (#530).
     signal slideMenuRequested(int itemIndex, var slide, Item source)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).

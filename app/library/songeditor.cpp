@@ -742,7 +742,7 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
 SongEditor::CopiedSlide SongEditor::slideAt(const SlideRef &ref) const
 {
     const Group *g = groupOf(ref);
-    // Copy only what shows (#124) so an oversized stored override is never copied.
+    // Copy only the overrides the slide shows (#124), so an oversized stored override is never copied.
     return {g->slides[ref.index], slideOverrideAsShown(g->slideOverride(ref.index))};
 }
 

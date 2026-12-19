@@ -640,7 +640,7 @@ private slots:
     }
 
     // Pasting a slide after an earlier slide of the live slide's group renumbers the live slide, as
-    // removing one does (#530). Pasting after the live slide itself leaves it where it is.
+    // removing one does (#530). Pasting after the live slide itself leaves its number unchanged.
     void pastingAfterASlideBeforeTheLiveOneInItsGroupChangesAir()
     {
         Song song;

@@ -2707,8 +2707,8 @@ private slots:
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
     }
 
-    // The slide menu's Copy keeps a slide's text and its overrides, and Paste puts them after another
-    // slide, in this song or another one (#530). The pasted slide is selected, and Undo removes it.
+    // The slide menu's Copy keeps a slide's text and its overrides (#530). Paste inserts them after
+    // another slide, in this song or another one. Paste selects the pasted slide, and Undo removes it.
     void aCopiedSlidePastesIntoAnotherSongWithItsOverrides()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -2743,8 +2743,8 @@ private slots:
         QCOMPARE(stored().group(verse)->slides.size(), verseSlides);
     }
 
-    // Cut is Copy, then Delete (#530): the slide leaves the song, and Paste puts it after the slide it's
-    // pasted on. Undo in Edit reverts the paste and the cut.
+    // Cut copies the slide, then deletes it (#530). The slide is removed from the song, and Paste
+    // inserts it after the slide it's pasted on. Undo in Edit reverts the paste and the cut.
     void aCutSlideLeavesTheSongAndPastes()
     {
         const QString verse = slideKey(1).section('/', 0, 0);
@@ -2767,8 +2767,8 @@ private slots:
         QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Second slide"));
     }
 
-    // Quick Edit starts from the slide's text (#530), which may be in a group the arrangement Edit
-    // shows leaves out.
+    // Quick Edit starts from the slide's text (#530). The slide may be in a group that the
+    // arrangement shown in Edit leaves out.
     void aSlidesTextIsReadByItsKey()
     {
         const QString verse = slideKey(1);
@@ -2784,8 +2784,8 @@ private slots:
         QCOMPARE(m_editor->slideText(QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), QString());
     }
 
-    // Copy, Cut and Paste refuse a slide the song doesn't have, and Paste refuses with nothing copied
-    // (#530). A refused Cut leaves the clipboard as it was.
+    // Copy, Cut and Paste refuse a slide the song doesn't have (#530). Paste also refuses when
+    // nothing is copied. A refused Cut leaves the clipboard unchanged.
     void theSlideClipboardRefusesWhatItCantDo()
     {
         QCOMPARE(m_editor->pasteSlide(slideKey(0)), QString());

@@ -4,10 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Quick Edit's editor (#530): a slide's text in a box over its tile, from Show mode's slide menu.
-// Done or Command-Return saves it through setSlideText. Escape and Cancel drop the typing. A click
-// outside doesn't close it, so typing is only dropped when the operator chooses to drop it, and a
-// save that fails keeps it open.
+// Quick Edit's editor (#530). Show mode's slide menu opens it as a text box over the slide's tile,
+// holding the slide's text. Done or Command-Return saves the text through setSlideText. Escape and
+// Cancel discard the typing. A click outside doesn't close the popup, so the operator's typing is
+// discarded only when the operator chooses. A failed save also keeps the popup open.
 Popup {
     id: popup
     objectName: "showSlideQuickEdit"
@@ -35,7 +35,8 @@ Popup {
     }
 
     function save() {
-        // Edit may have opened another song meanwhile, whose slide the key would name.
+        // Edit may have opened another song since the popup opened. The key would then name a slide
+        // in that song.
         if (popup.session.songId !== popup.songId)
             popup.failure = "The song was closed, so this text wasn't saved."
         else if (popup.session.setSlideText(popup.slideKey, quickText.text))

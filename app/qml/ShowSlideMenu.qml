@@ -28,7 +28,7 @@ Item {
     property var shownGroups: []
     // Whether the service item has its own background, which shows over the slide's.
     property bool itemBackground: false
-    // The tile or row that was right-clicked, which Quick Edit opens over.
+    // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
     // Whether the session holds the slide alone, so the items act on it.
     readonly property bool ready: selected && slideKey !== "" && session.songId === songId
@@ -43,8 +43,8 @@ Item {
         && LiveState.removingChangesAir(songId, slideKey)
     readonly property string removeTip: live ? "This slide is on screen now."
         : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
-    // Whether Paste would change what's on air: after an earlier slide of the live slide's group, the
-    // pasted slide renumbers it (#530).
+    // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
+    // live slide's group renumbers the live slide.
     readonly property bool pasteChangesAir: LiveState.slideKey !== ""
         && LiveState.insertingAfterChangesAir(songId, slideKey)
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
@@ -67,8 +67,8 @@ Item {
         objectName: "showSlideMenu"
         minimumWidth: 200
 
-        // Edits the slide's text over its tile without leaving Show mode (#530). On the live slide the
-        // new text goes on air at once, as an edit in Edit does.
+        // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
+        // slide, the new text goes on air at once, as it does for an edit made in Edit.
         VMenuItem {
             objectName: "showSlideMenuQuickEdit"
             text: "Quick Edit"
@@ -148,7 +148,8 @@ Item {
             onTriggered: root.session.pasteSlideStyle()
         }
         VMenuSeparator {}
-        // The slide clipboard (#530) is the session's, so a slide copied here pastes into any song.
+        // The slide clipboard belongs to the session (#530), so a slide copied here can be pasted
+        // into any song.
         VMenuItem {
             objectName: "showSlideMenuCut"
             text: "Cut"

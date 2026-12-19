@@ -1019,8 +1019,8 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
-    // The slide menu's Copy, Paste and Cut reach the session's slide clipboard (#530). Cut asks first,
-    // as Delete does. The C++ cases are in tst_songeditor.
+    // The slide menu's Copy, Paste and Cut use the session's slide clipboard (#530). Cut asks for
+    // confirmation first, as Delete does. The C++ cases are in tst_songeditor.
     void theSlideClipboardItemsReachTheirActions()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1051,8 +1051,8 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).size(), slides);
     }
 
-    // Quick Edit opens a text box over the tile, with the slide's text and the focus (#530). Done saves
-    // the text through the session; Escape drops the typing.
+    // Quick Edit opens a text box over the tile (#530). The box holds the slide's text and has the
+    // focus. Done saves the text through the session, and Escape discards the typing.
     void quickEditChangesTheSlidesTextOverItsTile()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1077,7 +1077,7 @@ private slots:
         auto *box = editor->property("contentItem").value<QQuickItem *>()->parentItem();
         QVERIFY(box->mapRectToScene(box->boundingRect()).contains(tileAt + QPointF(1, 1)));
 
-        // Escape drops the typing.
+        // Escape discards the typing.
         text->setProperty("text", "Not kept");
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!editor->property("visible").toBool());
@@ -1093,7 +1093,7 @@ private slots:
     }
 
     // When Edit opens another song while Quick Edit is open, Done doesn't save the text into that song.
-    // The box stays open and says why (#530).
+    // The box stays open and shows a message saying why (#530).
     void quickEditDoesntSaveIntoAnotherSong()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1123,8 +1123,9 @@ private slots:
     // neither can an earlier slide of its group, whose removal renumbers it (#514). Which slide is on
     // air is LiveState's call (tst_livestate); this is the smoke test that the menu follows it.
     // Every other slide's menu, and the live slide's other items, work as before. Disable and Delete
-    // say why in a tooltip, as Add Media does. Group is a submenu, which has none. Cut follows Delete,
-    // and Paste is off after an earlier slide of the live one's group, which it would renumber (#530).
+    // say why in a tooltip, as Add Media does. Group is a submenu, which has no tooltip. Cut is
+    // enabled only when Delete is. Paste is disabled after an earlier slide of the live slide's group,
+    // because the paste would renumber the live slide (#530).
     void theLiveSlidesMenuKeepsItOnScreen()
     {
         QQuickWindow *window = serviceOperatorWindow();

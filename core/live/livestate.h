@@ -299,8 +299,9 @@ public:
     // or an earlier one in the live slide's group, whose removal renumbers the live slide so its
     // key then names the next slide (#514).
     Q_INVOKABLE bool removingChangesAir(const QString &songId, const QString &slideKey) const;
-    // Whether inserting a slide right after this one would change what's on air: it's an earlier
-    // slide of the live slide's group, so the live slide is renumbered (#530).
+    // Whether inserting a slide right after this one would change what's on air (#530). It does when
+    // this slide is an earlier slide of the live slide's group, because the insert renumbers the live
+    // slide.
     Q_INVOKABLE bool insertingAfterChangesAir(const QString &songId, const QString &slideKey) const;
     int slideCount() const { return int(m_live.slides.size()); }
     // The text layer's main text even while cleared: each output decides what clearing hides
@@ -366,8 +367,8 @@ signals:
     void refused(const QString &reason);
 
 private:
-    // The slide's index and the live slide's, when the slide is in the live slide's group of the live
-    // song; nullopt otherwise.
+    // The slide's index and the live slide's index, when the slide is in the live slide's group of the
+    // live song; nullopt otherwise.
     std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
     // A step next() takes: within the live item, or to item `item` of the service.
     struct Step {

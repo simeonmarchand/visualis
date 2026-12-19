@@ -63,7 +63,7 @@ class SongEditor : public SlideSession
     // step. Opening another song, or a change to this song outside the editor, resets the history.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
-    // Whether a slide is copied, to paste (#530).
+    // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
 
 public:
@@ -165,16 +165,17 @@ public:
     QString addGroup(const QString &label, const QString &color = {}) override;
     // Copies the slide's text and slideOverrides right after `key`; returns the copy's key.
     QString duplicateSlide(const QString &key) override;
-    // The session's slide clipboard (#530). It outlasts opening another song, so a slide copied in one
-    // song pastes into another. Copy keeps the slide's text and the overrides it shows, as
-    // duplicateSlide copies them.
+    // The session's slide clipboard (#530). Opening another song doesn't clear it, so a slide copied
+    // in one song can be pasted into another. Copy keeps the slide's text and the overrides it shows,
+    // as duplicateSlide does.
     Q_INVOKABLE bool copySlide(const QString &key);
-    // Inserts the copied slide right after `afterKey` in its group and selects it; returns its key,
-    // or "" with nothing copied or no such slide.
+    // Inserts the copied slide right after `afterKey` in its group and selects it. Returns the new
+    // slide's key, or "" if nothing is copied or `afterKey` names no slide.
     Q_INVOKABLE QString pasteSlide(const QString &afterKey);
-    // Copies the slide, then removes it. If the removal fails, the clipboard keeps what it had.
+    // Copies the slide, then removes it. If the removal fails, the clipboard keeps its previous contents.
     Q_INVOKABLE bool cutSlide(const QString &key);
-    // The slide's text, in any group, shown or not; "" for no such slide.
+    // The slide's text, from any group, including a group the arrangement leaves out. "" if the song
+    // has no such slide.
     Q_INVOKABLE QString slideText(const QString &key) const;
     // Removes the slide and its parallel override; removes the group if it was its last slide.
     bool removeSlide(const QString &key) override;
@@ -314,7 +315,8 @@ private:
     };
     CopiedSlide slideAt(const SlideRef &ref) const;
     void setCopiedSlide(CopiedSlide slide);   // signals the first copy
-    // Inserts `slide` right after `ref` in its group and selects it; returns its key, or "".
+    // Inserts `slide` right after `ref` in `ref`'s group and selects it. Returns the new slide's key,
+    // or "" if the insert fails.
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone
