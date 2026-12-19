@@ -498,6 +498,8 @@ void InputMappings::handleMidi(const MidiMessage &message)
         if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
             const int row = m_learningRow;
             setLearningRow(-1);
+            // Logged as a cue that runs is, so a cue taken by a Learn left on can be traced.
+            qCInfo(lcMappings).noquote() << "Learned" << cueText(message) << "for row" << row + 1;
             storeRow(row, *m);
         }
         return;

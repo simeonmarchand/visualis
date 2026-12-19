@@ -296,6 +296,12 @@ private slots:
         QVERIFY(!learned(midiRow(Source::NoteOn, 1, 60, "black"), message(MidiMessage::Kind(kind), 1, 61, 64)));
     }
 
+    // A key row stays a key row: learn mode fills in MIDI rows only.
+    void aKeyRowIsntLearned()
+    {
+        QVERIFY(!learned(keyRow("C", "black"), message(MidiMessage::Kind::NoteOn, 1, 60, 100)));
+    }
+
     // The velocity or value isn't part of what a row answers. A row that takes its number from
     // the message keeps answering every number.
     void aLearnedPassRowKeepsItsPass()

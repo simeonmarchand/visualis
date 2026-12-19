@@ -4382,6 +4382,14 @@ private slots:
         QTRY_VERIFY(learn->isVisible());
         click(settings, learn);
         QCOMPARE(mappings->learningRow(), row);
+        // While listening the pane says so, and an edit refused meanwhile still shows its reason.
+        QQuickItem *report = findItem(pane, "mappingReport");
+        QVERIFY(report->isVisible());
+        QVERIFY(report->property("text").toString().contains("Send the cue"));
+        QVERIFY(!mappings->setRow(0, {{"key", mappings->activeProfile().mappings[1].key}}));
+        QVERIFY(report->isVisible());
+        QVERIFY2(report->property("text").toString().contains("already"), qPrintable(report->property("text").toString()));
+        QCOMPARE(mappings->learningRow(), row);
         visualis::MidiMessage cue;
         cue.kind = visualis::MidiMessage::Kind::ProgramChange;
         cue.channel = 6;

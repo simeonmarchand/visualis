@@ -95,7 +95,7 @@ bool sameTrigger(const Mapping &a, const Mapping &b);
 // `row` answering `message` instead, for learn mode (#382): its message, channel and number come
 // from `message`, then it's fitted as a Settings edit is. The velocity or value isn't learned. A
 // row with a pass keeps it if the new message can pass a number. Nothing for a message no row
-// answers, such as a Note Off.
+// answers, such as a Note Off, or for a key row.
 std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message);
 
 // What a MIDI row matching a message runs.
