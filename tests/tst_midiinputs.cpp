@@ -224,6 +224,31 @@ private slots:
         QCOMPARE(midi.inputs(), (QList{row(kVirtual, true), row(kIac, false)}));
     }
 
+    // The MIDI light (#383) shows whether any chosen input is connected, so the operator sees
+    // when Playback's input drops out during a service.
+    void listeningMeansAChosenInputIsPresent()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        QVERIFY(!midi.listening());
+        midi.start();
+        QVERIFY(midi.listening());   // the virtual destination, on by default
+
+        midi.setChosen(kVirtual.key, false);
+        QVERIFY(!midi.listening());
+        QSignalSpy changed(&midi, &MidiInputs::inputsChanged);
+        midi.setChosen(kUsb.key, true);
+        QVERIFY(midi.listening());
+        QCOMPARE(changed.count(), 1);
+
+        fake->unplug(kUsb.key);
+        QVERIFY(!midi.listening());   // chosen but gone
+        QCOMPARE(changed.count(), 2);
+        fake->plugIn(kUsb);
+        QVERIFY(midi.listening());
+    }
+
     // Two identical interfaces have the same name, so they can't be told apart across restarts.
     // Visualis treats them as one input and listens to both.
     void identicalInterfacesAreOneInput()

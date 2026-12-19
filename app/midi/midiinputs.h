@@ -27,6 +27,8 @@ class MidiInputs : public QObject
     Q_PROPERTY(QVariantList inputs READ inputsForQml NOTIFY inputsChanged)
     // Why MIDI can't be used on this computer; "" when it can.
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY inputsChanged)
+    // Whether a chosen input is connected, so cues can arrive. The MIDI light (#383) shows it.
+    Q_PROPERTY(bool listening READ listening NOTIFY inputsChanged)
 
 public:
     struct Input
@@ -50,6 +52,7 @@ public:
 
     QList<Input> inputs() const { return m_inputs; }
     QString unavailableReason() const { return m_unavailableReason; }
+    bool listening() const { return !m_listening.isEmpty(); }
     Q_INVOKABLE void setChosen(const QString &key, bool chosen);
 
 signals:

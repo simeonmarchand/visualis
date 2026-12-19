@@ -2,6 +2,7 @@
 #include "input/inputmappings.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "midi/midicuelog.h"
 #include "midi/midiinputs.h"
 #include "otherprogram.h"
 #include "testsettings.h"
@@ -511,6 +512,93 @@ private slots:
         QTRY_COMPARE(m_mappings->learningRow(), -1);
         QVERIFY2(m_mappings->report().contains("Bank Select") && !m_mappings->report().contains("No MIDI message"),
                  qPrintable(m_mappings->report()));
+    }
+
+    // #383: the cue log lists each message from the inputs in use with what it did, after it
+    // did it, so logging never holds up the cue.
+    void eachCueIsLoggedWithWhatItDid()
+    {
+        startMidi();
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        QVERIFY(log);
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int slide = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(slide, {{"channel", 1}, {"number", 20}, {"command", "goto_slide"}, {"argument", 1}}));
+        const int item = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(item, {{"channel", 1}, {"number", 21}, {"command", "goto_item"}, {"argument", 40}}));
+
+        int slideWhenLogged = -1;
+        connect(log, &QAbstractItemModel::rowsInserted, this, [&] { slideWhenLogged = live->slideIndex(); });
+        m_backend->send(kVirtual.key, noteOn(1, 20));
+        QTRY_COMPARE(log->rowCount(), 1);
+        QCOMPARE(slideWhenLogged, 1);
+        QCOMPARE(roleData(log, 0, "input").toString(), "Visualis");
+        QCOMPARE(roleData(log, 0, "message").toString(), "Note On 20 (velocity 100), channel 1");
+        QCOMPARE(roleData(log, 0, "result").toString(), "Go to Slide 2");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "ran");
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("nothing to do"));
+        m_backend->send(kVirtual.key, noteOn(1, 21));
+        QTRY_COMPARE(log->rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Go to Item 41 (nothing to do)");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "nothing_to_do");
+
+        m_backend->send(kVirtual.key, noteOn(1, 22));
+        QTRY_COMPARE(log->rowCount(), 3);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "no_mapping");
+
+        // No row can map a Note Off, so the log doesn't call it unmapped.
+        MidiMessage noteOff = noteOn(1, 20, 0);
+        noteOff.kind = MidiMessage::Kind::NoteOff;
+        m_backend->send(kVirtual.key, noteOff);
+        QTRY_COMPARE(log->rowCount(), 4);
+        QCOMPARE(roleData(log, 0, "message").toString(), "Note Off 20, channel 1");
+        QCOMPARE(roleData(log, 0, "result").toString(), "Not a cue");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "no_mapping");
+    }
+
+    // A cue that learn mode took (#382) ran nothing, and the log says what learn did with it.
+    void cuesTakenByLearnAreLogged()
+    {
+        startMidi();
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        const int taken = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(taken, {{"channel", 4}, {"number", 70}, {"command", "logo"}}));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+
+        MidiMessage bank;
+        bank.kind = MidiMessage::Kind::ControlChange;
+        bank.data1 = 0;
+        bank.data2 = 1;
+        m_backend->send(kVirtual.key, bank);
+        QTRY_COMPARE(log->rowCount(), 1);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped Bank Select");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+
+        MidiMessage noteOff = noteOn(1, 30, 0);
+        noteOff.kind = MidiMessage::Kind::NoteOff;
+        m_backend->send(kVirtual.key, noteOff);
+        QTRY_COMPARE(log->rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped it");
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+
+        m_backend->send(kVirtual.key, noteOn(2, 30));
+        QTRY_COMPARE(log->rowCount(), 3);
+        QCOMPARE(roleData(log, 0, "result").toString(), QStringLiteral("Learned for row %1").arg(row + 1));
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+
+        QVERIFY(m_mappings->learn(row));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Learn for row .* refused"));
+        m_backend->send(kVirtual.key, noteOn(4, 70));
+        QTRY_COMPARE(log->rowCount(), 4);
+        const QString refused = roleData(log, 0, "result").toString();
+        QVERIFY2(refused.startsWith("Learn refused it") && refused.contains(QStringLiteral("Row %1 already").arg(taken + 1)),
+                 qPrintable(refused));
+        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
     }
 
     void learnIsOnlyForMidiRows()
