@@ -3,16 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A row in an editor's Objects list (#522): the box's icon and name, filled with the accent when
-// chosen. Items in `trailing` go after the name, such as a button; with the name hidden they get
-// its room.
+// A row in an editor's Objects list (#522). It shows the box's icon and name and fills with the
+// accent color when selected. Items in `trailing`, such as a button, go after the name. When the
+// name is hidden, they take its space.
 Rectangle {
     id: row
 
     property string iconName: "type"
     property string text
     property bool chosen: false
-    // Drawn fainter, as a box the stage doesn't draw.
+    // Draws the row fainter, for a box the stage doesn't draw.
     property bool dimmed: false
     property bool textVisible: true
     property alias trailing: slot.data

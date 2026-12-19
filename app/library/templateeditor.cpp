@@ -21,7 +21,8 @@ namespace {
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
 // A box's caption on the stage canvas (#522): its name, what it shows when the name doesn't say,
-// and whether it's hidden. A source this version doesn't know reads as the source picker shows it.
+// and whether it's hidden. For a source this version doesn't know, the caption uses the source
+// picker's label.
 QString regionCaption(const TextRegion &r)
 {
     const QString shows = r.source == RegionSource::Unknown ? QStringLiteral("Unknown (from a later version)")

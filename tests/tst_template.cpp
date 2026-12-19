@@ -491,8 +491,8 @@ private slots:
         QVERIFY(!lyrics.contains("text"));
     }
 
-    // A box hidden in the stage editor (#522) stays hidden through a save. Old templates have no
-    // "hidden" key and read every box as shown; a shown box saves without the key.
+    // A box hidden in the stage editor (#522) stays hidden after a save. Old templates have no
+    // "hidden" key, so every box in them loads as shown. A shown box saves without the key.
     void aHiddenBoxRoundTrips()
     {
         Template t = builtInStageTemplate();
@@ -511,7 +511,7 @@ private slots:
         QVERIFY(!o.tmpl->regions[0].hidden);
     }
 
-    // A "hidden" that isn't true or false is reported, and the box shows.
+    // A "hidden" value that isn't true or false is reported, and the box loads as shown.
     void aBadHiddenIsReported()
     {
         const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"hidden", "yes"}}};

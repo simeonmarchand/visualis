@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// The header over an editor's Objects list: Edit mode's slide objects and Theme mode's stage
-// objects (#522).
+// The header above an editor's Objects list. Edit mode uses it for slide objects, and Theme mode
+// uses it for stage objects (#522).
 Rectangle {
     id: header
 

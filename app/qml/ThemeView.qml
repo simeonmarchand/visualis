@@ -264,7 +264,7 @@ Item {
                 text: editor.name
                 onEditingFinished: editor.rename(text)
             }
-            // A stage template's boxes (#522). A name being typed goes to the box it was typed for.
+            // A stage template's boxes (#522). A name being typed is saved to the box it was typed for.
             StageObjectsList {
                 visible: view.stageKind
                 Layout.fillWidth: true
@@ -331,7 +331,8 @@ Item {
                     color: Theme.textSecondary
                 }
 
-                // The pasteboard: room around the screen for handles and captions at its edges (#522).
+                // The pasteboard is the margin around the screen. It gives handles and captions at the
+                // screen's edges room to show (#522).
                 Rectangle {
                     id: stageArea
                     objectName: "templatePasteboard"
@@ -351,10 +352,10 @@ Item {
                         height: fit / view.shape
                         anchors.centerIn: parent
                         color: Theme.canvasBlack
-                        // Only what the output draws clips to the screen; the frame, its handles and
-                        // the box captions can reach onto the pasteboard.
+                        // Only the output preview clips to the screen. The frame, its handles, and the
+                        // box captions can extend onto the pasteboard.
 
-                        // The screen's edge.
+                        // Outlines the screen's edge.
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: -1
@@ -364,7 +365,7 @@ Item {
                         }
 
                         // A lyrics template: the sample text over the audience's background now,
-                        // if any. Loaded only while it shows, so a stage box drag doesn't render
+                        // if any. It loads only while visible, so dragging a stage box doesn't render
                         // the lyrics preview on every move.
                         Loader {
                             anchors.fill: parent
@@ -384,8 +385,8 @@ Item {
                         }
 
                         // A stage template as the stage draws it, with sample text, and a box
-                        // per region under the selected one's frame. A hidden box isn't drawn,
-                        // but keeps its outline and caption.
+                        // per region under the selected one's frame. The canvas doesn't draw a hidden
+                        // box, but it shows the box's outline and caption.
                         Loader {
                             anchors.fill: parent
                             active: view.stageKind
@@ -431,8 +432,9 @@ Item {
                                         objectName: "stageBox_" + region.id
                                         readonly property rect frame: regionFrame.dragging && region.id === editor.regionId
                                                                       ? regionFrame.dragFrame : region.style.frame
-                                        // A box the stage draws stacks above every hidden one, so it takes a press
-                                        // there; a hidden box is pressed where nothing drawn covers it.
+                                        // Shown boxes stack above every hidden box, so a shown box gets the
+                                        // press where they overlap. A hidden box gets a press only where no
+                                        // shown box covers it.
                                         z: (hidden ? 0 : 1) - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
@@ -449,8 +451,9 @@ Item {
                                             border.width: 1
                                             opacity: box.hidden ? 0.5 : 1
                                         }
-                                        // Its caption, above it as ProPresenter's, on the editor's canvas
-                                        // only (#522): over the box above it, or on the pasteboard.
+                                        // The box's caption sits above the box, as in ProPresenter, on the
+                                        // editor's canvas only (#522). It can overlap the box above or
+                                        // extend onto the pasteboard.
                                         Text {
                                             objectName: "stageCaption_" + box.region.id
                                             x: 0
@@ -487,9 +490,9 @@ Item {
                             }
                         }
 
-                        // The safe area, which the Box align buttons align to: a guide only, not
-                        // drawn on the outputs. It comes after both previews, which paint the
-                        // whole screen.
+                        // The safe area that the Box align buttons align to. It is a guide on the
+                        // canvas and isn't drawn on the outputs. It comes after both previews so it
+                        // draws on top of them, since they fill the whole screen.
                         Rectangle {
                             objectName: "safeAreaGuide"
                             x: stage.width * editor.safeAreaX
@@ -805,7 +808,7 @@ Item {
                         regions: view.regions
                         regionId: editor.regionId
                         hasCopiedStyle: editor.hasCopiedStyle
-                        // A stage template's Objects list picks its boxes.
+                        // The Objects list selects a stage template's boxes.
                         regionPickerVisible: !view.stageKind
                         colorNote: editor.regionOnPill
                                    ? "Group labels take their text color from the group's color, and have no outline."
@@ -845,7 +848,7 @@ Item {
                         onResizeRequested: (orientation, size) => editor.resizeFrame(orientation, size, view.aspectLocked)
                     }
 
-                    // The safe area: the guide on the canvas that the Box align buttons align to.
+                    // The safe area is the guide on the canvas that the Box align buttons align to.
                     // A stage template has one too (#522).
                     ColumnLayout {
                         enabled: !editor.builtIn
@@ -863,7 +866,7 @@ Item {
                         }
                     }
 
-                    // A lyrics template's transitions. The stage draws its boxes without transitions.
+                    // Transitions, for a lyrics template only. The stage draws its boxes without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
                         enabled: !editor.builtIn

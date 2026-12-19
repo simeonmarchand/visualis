@@ -448,7 +448,7 @@ private slots:
     }
 
     // A stage box can be hidden and shown again without deleting it (#522). The editor still lists
-    // it, saves it, and undoes the change.
+    // and saves a hidden box, and undo reverts the change.
     void aHiddenBoxStaysListedAndIsUndone()
     {
         m_editor->create("Band", "stage");
@@ -486,15 +486,15 @@ private slots:
         for (const QVariant &r : m_editor->regions())
             QVERIFY(!r.toMap().value("hidden").toBool());
 
-        // Showing a box that shows already is no edit.
+        // Showing a box that is already shown doesn't count as an edit.
         m_editor->create("Band", "stage");
         m_editor->setRegionHidden(false);
         QVERIFY(m_editor->error().isEmpty());
         QVERIFY(!m_editor->canUndo());
     }
 
-    // The canvas captions each stage box (#522): its name, then what it shows when the name doesn't
-    // say, and whether it's hidden.
+    // The canvas captions each stage box (#522) with its name, then what it shows when the name
+    // doesn't say, then whether it's hidden.
     void aStageBoxsCaptionSaysWhatItShows()
     {
         m_editor->create("Band", "stage");
@@ -516,8 +516,8 @@ private slots:
         QCOMPARE(caption("fixed_text"), QStringLiteral("Fixed text"));
     }
 
-    // A group name draws on a pill whose text color comes from the group (#379), so the editor
-    // says when the selected box is one (#519).
+    // The stage draws a group name on a pill that takes its text color from the group (#379), so
+    // the editor reports when the selected box is a group pill (#519).
     void theEditorSaysWhenTheSelectedBoxIsOnAPill()
     {
         m_editor->create("Band", "stage");
@@ -2411,8 +2411,8 @@ private slots:
         }
     }
 
-    // #522: a stage template's Objects list selects a box on a click, hides it with the eye,
-    // renames it on a double-click and moves it with a drag.
+    // In a stage template's Objects list, a click selects a box, the eye button hides it, a
+    // double-click renames it, and a drag moves it (#522).
     void theStageObjectsListReachesTheEditor()
     {
         QQuickWindow *window = themeMode();
@@ -2429,7 +2429,7 @@ private slots:
         click(window, title);
         QCOMPARE(editor->regionId(), QStringLiteral("title"));
 
-        // Hidden: the stage preview doesn't draw it, and its caption says so.
+        // Once the box is hidden, the stage preview doesn't draw it, and its caption says it's hidden.
         click(window, themeItem(window, "stageObjectVisibility_clock"));
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
         QTRY_VERIFY(!findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
@@ -2447,7 +2447,7 @@ private slots:
         QTRY_COMPARE(editor->regionName(), QStringLiteral("Song"));
         QCOMPARE(editor->regionId(), QStringLiteral("title"));
 
-        // Dragged up a row, "current" draws under the clock box no more.
+        // After a drag up one row, "current" no longer draws under the clock box.
         QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
         QQuickItem *current = themeItem(window, "stageObject_current");
         QVERIFY(current);
@@ -2461,8 +2461,8 @@ private slots:
         QCOMPARE(editor->regionId(), QStringLiteral("current"));
     }
 
-    // #519: a group pill sets its own text color and has no outline, so those controls give way to
-    // a note saying why.
+    // A group pill sets its own text color and has no outline, so a note explaining why replaces
+    // those controls (#519).
     void aPillBoxShowsWhyItHasNoTextColor()
     {
         QQuickWindow *window = themeMode();
@@ -2482,8 +2482,8 @@ private slots:
         QVERIFY(!note->isVisible());
     }
 
-    // #522: a box against the screen's edge keeps its handles and caption in view on the pasteboard,
-    // and a stage template shows and sets the safe area the align buttons use.
+    // A box at the screen's edge keeps its handles and caption visible on the pasteboard (#522).
+    // A stage template shows the safe area that the align buttons use, and the user can set it.
     void theStageCanvasShowsItsEdgesAndSafeArea()
     {
         QQuickWindow *window = themeMode();
@@ -2509,7 +2509,7 @@ private slots:
         QVERIFY(rect(caption).bottom() <= rect(screen).top() + 0.5);
         QVERIFY(rect(pasteboard).contains(rect(caption)));
 
-        // The guide paints over the stage's opaque background, not under it.
+        // The guide draws on top of the stage's opaque background, not under it.
         auto *guide = themeItem(window, "safeAreaGuide");
         QQuickItem *drawn = themeItem(window, "stageTemplatePreview");
         QVERIFY(guide && drawn);

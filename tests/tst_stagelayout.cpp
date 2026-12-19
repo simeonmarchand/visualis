@@ -138,7 +138,7 @@ private slots:
         QCOMPARE(layout.regions().last().toMap().value("text").toString(), QStringLiteral("NEXT"));
     }
 
-    // A box hidden in the editor (#522) stays in the template but the stage doesn't draw it.
+    // A box hidden in the editor (#522) stays in the template, but the stage doesn't draw it.
     void aHiddenBoxIsNotDrawn()
     {
         Template band = saveStageTemplate();

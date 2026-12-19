@@ -22,10 +22,11 @@ ColumnLayout {
     // False for a template that can't be edited: only Copy Style and the region picker work.
     property bool editable: true
     property int refHeight: 1080
-    // False where the editor lists its regions itself, as Theme mode's Objects list does (#522).
+    // False when the editor has its own region list, such as Theme mode's Objects list (#522).
     property bool regionPickerVisible: true
-    // Why the region sets its own text color and draws no outline, as a stage group pill does
-    // (#519). When set, the note shows in place of Text Color and Outline, so no edit there is lost.
+    // A note explaining why the region sets its own text color and draws no outline, as a stage
+    // group pill does (#519). When set, the note replaces the Text Color and Outline controls, so
+    // the user can't make an edit there that has no effect.
     property string colorNote: ""
     readonly property bool colorFixed: colorNote !== ""
 

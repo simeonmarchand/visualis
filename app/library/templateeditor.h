@@ -36,11 +36,12 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
     // "lyrics", "title" or "stage" (#161, #363). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
-    // {id, name, source, style, hidden, caption, ...} per region of the template, as
-    // stageRegionMap gives them, hidden boxes included. `source` is its name ("current_slide"),
-    // "" for one this version doesn't know; `style` is the RegionStyle, as StageView draws it.
-    // `caption` labels a stage box on the canvas (#522): its name, what it shows when the name
-    // doesn't say, and "hidden".
+    // One map {id, name, source, style, hidden, caption, ...} per region of the template, in the
+    // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
+    // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
+    // that StageView draws with.
+    // `caption` labels a stage box on the canvas (#522). It has the box's name, what the box shows
+    // when the name doesn't say, and "hidden" for a hidden box.
     Q_PROPERTY(QVariantList regions READ regions NOTIFY templateChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY templateChanged)
     // The selected box's name (#397). It has its own signal, as `name` does, so a save can't
@@ -53,10 +54,10 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
-    // Only an editable stage template's boxes can be hidden; others set `error`.
+    // Only an editable stage template's boxes can be hidden. Setting it on any other box sets `error`.
     Q_PROPERTY(bool regionHidden READ regionHidden WRITE setRegionHidden NOTIFY templateChanged)
-    // True when the selected stage box draws on a group pill, which sets its text color and has no
-    // outline (#379, #519).
+    // True when the stage draws the selected box on a group pill. The pill sets the box's text color,
+    // and the box has no outline (#379, #519).
     Q_PROPERTY(bool regionOnPill READ regionOnPill NOTIFY templateChanged)
     // How the selected box shows the time if it's a clock (#394), with the template JSON's keys:
     // {twelveHour: false, amPm: true, seconds: true}.

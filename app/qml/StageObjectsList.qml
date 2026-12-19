@@ -4,15 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Theme mode's Objects list for a stage template (#522), like Edit mode's: a row per box, in
-// drawing order (later rows draw on top). A click selects a box, a double-click renames it, a drag
-// moves it in the list, and the eye hides it from the stage or shows it again. It owns no state:
-// ThemeView passes TemplateEditor's regions and makes each change there.
+// Theme mode's Objects list for a stage template (#522), built like Edit mode's. It has one row
+// per box in drawing order, and later rows draw on top. A click selects a box, a double-click
+// renames it, a drag moves it in the list, and the eye button hides it from the stage or shows
+// it again. The list holds no state. ThemeView passes in TemplateEditor's regions and makes each
+// change there.
 Rectangle {
     id: list
     objectName: "stageObjects"
 
-    // TemplateEditor.regions: {id, name, source, hidden, ...} per box.
+    // TemplateEditor.regions, one {id, name, source, hidden, ...} map per box.
     property var regions: []
     property string selectedId
     property bool editable: true
@@ -27,7 +28,7 @@ Rectangle {
 
     color: Theme.bgWindow
 
-    // A box's icon, by what it shows.
+    // The icon for the source a box shows.
     function iconFor(source: string): string {
         switch (source) {
         case "clock": return "clock"
@@ -66,8 +67,8 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            // By count, not by `regions`, which is a new list after every edit: the rows, and a
-            // double-click or drag under way, stay.
+            // The model is the row count, not `regions`. `regions` is a new list after every edit,
+            // and a new model would rebuild the rows and cancel a double-click or drag under way.
             model: list.regions.length
             ScrollBar.vertical: VScrollBar {}
 
@@ -138,7 +139,7 @@ Rectangle {
                     onActiveChanged: {
                         if (active)
                             return
-                        // The rows it moved past, up (negative) or down, kept in the list.
+                        // The number of rows the drag moved past, negative for up, clamped to the list.
                         const by = Math.max(-row.index, Math.min(list.regions.length - 1 - row.index,
                                                                  Math.round(row.dragDy / list.rowHeight)))
                         row.dragDy = 0
