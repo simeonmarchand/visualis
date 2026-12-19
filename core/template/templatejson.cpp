@@ -109,7 +109,7 @@ public:
         out = v.toString();
     }
 
-    // A media asset's id or "#rrggbb" (#399); "" is none.
+    // A media asset's id or "#rrggbb" (#399). "" is none.
     void background(const char *key, BackgroundRef &out)
     {
         const QJsonValue v = m_o.value(QLatin1String(key));

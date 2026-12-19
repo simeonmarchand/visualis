@@ -776,7 +776,7 @@ private slots:
         QVERIFY(builtInLyricsTemplate().background.isNull());
     }
 
-    // A background read from a file and then cleared is written as "", not left as it was read.
+    // Saving writes a background that was read from a file and then cleared as "", not as it was read.
     void aClearedTemplateBackgroundReplacesTheOneRead()
     {
         TemplateJsonResult r = templateFromJson(minimal({{"background", "#336699"}}));
@@ -786,8 +786,8 @@ private slots:
         QVERIFY(templateFromJson(templateToJson(*r.tmpl)).tmpl->background.isNull());
     }
 
-    // A stage template draws its own background color, so a "background" in its JSON is reported
-    // and dropped, and the template saves without it.
+    // A stage template draws its own background color, so reading one reports and drops a
+    // "background" in its JSON, and the template saves without it.
     void aStageTemplateDropsATemplateBackground()
     {
         const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"background", "#336699"}}));

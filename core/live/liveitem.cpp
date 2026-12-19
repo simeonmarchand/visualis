@@ -65,7 +65,7 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
 
 // The background a slide of group `group` carries (#99, #180). Precedence: the item's override,
 // else the slide's override, else the group's default, else the song's, else the template's
-// (#535), else none (the slide leaves the live one alone).
+// (#535), else none, and then the slide leaves the live one alone.
 std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides,
                                                const QJsonObject &slideOverride, const Group *group, const Song &song)
 {

@@ -614,8 +614,8 @@ private slots:
         QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#000000"));
     }
 
-    // A lyrics, scripture or title template's background (#535) is a media asset or a color, set
-    // through the shared picker's ids, and saves like any edit.
+    // A lyrics, scripture or title template's background (#535) is a media asset or a color. The
+    // editor sets it through the shared picker's ids and saves it like any edit.
     void theTemplateBackgroundChangesAndPersists()
     {
         m_editor->create("Christmas");
@@ -652,7 +652,7 @@ private slots:
         QCOMPARE(stored().background, BackgroundRef::solid("#336699"));
     }
 
-    // The stage draws its own background color, and a built-in can't change.
+    // A stage template draws its own background color, and a built-in can't change.
     void onlyAnEditableNonStageTemplateTakesATemplateBackground()
     {
         m_editor->create("Band", "stage");

@@ -210,8 +210,8 @@ public:
     Q_INVOKABLE void setFixedText(const QString &text);
     // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
-    // Sets `backgroundId` from BackgroundPicker's choice. Anything that isn't a background, a stage
-    // template and a built-in are refused.
+    // Sets `backgroundId` from BackgroundPicker's choice. It refuses anything that isn't a
+    // background, and it refuses a stage template or a built-in.
     Q_INVOKABLE void setBackgroundId(const QString &id);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began. `snap`, the thresholds and

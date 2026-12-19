@@ -1071,7 +1071,7 @@ private slots:
             QCOMPARE(s.background->background, scripture.background);
     }
 
-    // A media item is its own background, whatever its template's.
+    // A media item is its own background, whatever its template sets.
     void aMediaItemIgnoresItsTemplatesBackground()
     {
         Template t = named("Avenir");

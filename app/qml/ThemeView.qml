@@ -374,8 +374,8 @@ Item {
                             border.width: 1
                         }
 
-                        // A lyrics template: the sample text over the template's background, else
-                        // the audience's background now, if any. It loads only while visible, so
+                        // A lyrics template shows the sample text over the template's background, else
+                        // over the audience's current background, if any. It loads only while visible, so
                         // dragging a stage box doesn't render the lyrics preview on every move.
                         Loader {
                             anchors.fill: parent
@@ -878,8 +878,8 @@ Item {
                         }
                     }
 
-                    // The background and transitions, for any template but a stage template. The stage
-                    // draws its boxes on its own color (above), without transitions.
+                    // Draws the background and transitions for any template except a stage template. A stage
+                    // template draws its boxes on its own color, set above, without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
                         enabled: !editor.builtIn

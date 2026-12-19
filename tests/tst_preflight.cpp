@@ -135,8 +135,8 @@ private slots:
         QCOMPARE(own.brokenTarget, ItemPreflight::OwnMedia::Background);
     }
 
-    // A template's background (#535) is checked like any other. It's fixed in Theme mode, so the
-    // line names the template and the service list doesn't offer to relink it.
+    // Preflight checks a template's background (#535) like any other. The user fixes it in Theme
+    // mode, so the line names the template and the service list doesn't offer to relink it.
     void aTemplatesBackgroundIsCheckedAndSaysWhereItsSet()
     {
         const MediaAsset forTemplate = add("Theme.jpg", "theme bytes");

@@ -328,7 +328,7 @@ struct Template {
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");
     // The background its slides show when the item, slide, group and song set none (#535). Null
-    // for none. A stage template has none; reading one drops it.
+    // for none. A stage template has none, and reading one drops it.
     BackgroundRef background;
     int revision = 0;               // bumped by every save, so a renderer can tell it changed
     QDateTime created;              // set by TemplateStore, UTC
