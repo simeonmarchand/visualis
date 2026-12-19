@@ -34,6 +34,7 @@ public:
         QString firstSlideFile;   // relative to media/; empty when it has no slides or the row is bad
         int services = 0;         // how many services have an item that shows it
         QDateTime created;
+        bool operator==(const Summary &) const = default;
     };
     // Every presentation, sorted by title, ignoring case.
     QList<Summary> list() const;

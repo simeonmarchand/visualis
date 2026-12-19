@@ -185,6 +185,8 @@ public:
     visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, visualis::Presentation fresh,
                                                        const QStringList &partials);
     // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
+    // Presentations were deleted from the library (#491): the items that showed them now show nothing.
+    void presentationsDeleted();
     std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.

@@ -600,6 +600,12 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
     return {};
 }
 
+void ServiceList::presentationsDeleted()
+{
+    if (m_open || (m_live && !m_live->serviceId().isNull()))
+        refresh(true);
+}
+
 std::optional<DeckSource> ServiceList::deckSource(const QString &serviceId, const QString &itemId) const
 {
     if (!isOpenService(QUuid::fromString(serviceId)))
