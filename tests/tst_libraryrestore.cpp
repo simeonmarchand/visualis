@@ -2,11 +2,13 @@
 #include "library/library.h"
 #include "library/librarybackup.h"
 #include "library/libraryrestore.h"
+#include "library/songeditor.h"
 #include "library/songlibrary.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QSettings>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -15,6 +17,8 @@
 #include <QtTest>
 
 #include <memory>
+
+#include "otherprogram.h"
 
 // Tests restoring the open library from a backup (#351), the way the Backup pane of Settings
 // starts it. tst_restore tests what a restore copies and replaces.
@@ -149,6 +153,31 @@ private slots:
         QVERIFY2(m_restore->report().contains("backup started"), qPrintable(m_restore->report()));
         QVERIFY(m_restore->confirmation().isEmpty());
         QTRY_VERIFY(!m_backup->running());
+    }
+
+    // An edit the song editor holds because another program has the library busy would be lost
+    // when the library closes, and missing from the backup made before the restore.
+    void anEditTheBusyLibraryHoldsStopsTheRestore()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_songs->createFromPaste("This Mac's song", "Verse 1\nSome lyrics\n"));
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nSongEditor {}", {});
+        std::unique_ptr<SongEditor> editor(qobject_cast<SongEditor *>(component.create()));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        editor->setSongId(m_songs->selectedId());
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+
+        OtherProgram program(m_folder);
+        QVERIFY(program.holdWriteLock());
+        editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QVERIFY(m_restore->restore());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QVERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("This Mac's song"), qPrintable(m_restore->report()));
+        QCOMPARE(titles(), QStringList{"This Mac's song"});
+        QVERIFY(program.releaseLock());
     }
 
     void noRestoreWhileABackupRuns()

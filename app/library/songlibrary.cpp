@@ -133,6 +133,13 @@ bool SongLibrary::openLibrary(const QString &folder)
     return m_library != nullptr;
 }
 
+QStringList SongLibrary::saveHeldEdits()
+{
+    QStringList held;
+    emit heldEditsWanted(&held);
+    return held;
+}
+
 void SongLibrary::closeLibrary()
 {
     dropLibrary();

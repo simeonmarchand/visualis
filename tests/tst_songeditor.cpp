@@ -36,6 +36,18 @@ using namespace visualis;
 
 namespace {
 
+// Changes the title of song `id` in the closed library in `folder`, as restoring a backup with an
+// older version of the song would.
+bool retitle(const QString &folder, const QUuid &id, const QString &title)
+{
+    OtherProgram program(folder);
+    QSqlQuery q(program.database());
+    q.prepare(QStringLiteral("UPDATE song SET title = ? WHERE id = ?"));
+    q.addBindValue(title);
+    q.addBindValue(id.toString(QUuid::WithoutBraces));
+    return q.exec() && q.numRowsAffected() == 1;
+}
+
 const char *kLyrics =
     "Intro\n\nVerse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n"
     "Chorus\nMy chains are gone\nI've been set free\n\nVerse 1\n\nChorus\n";   // V1 C V1 C
@@ -564,6 +576,62 @@ private slots:
         QTest::qWait(4 * SongEditor::kSaveDelayMs);   // the retry would have run
         QVERIFY2(m_editor->error().isEmpty(), qPrintable(m_editor->error()));
         QVERIFY(m_songs->songs().isEmpty());
+    }
+
+    // #351. A restore closes the library and reopens it with another version of the open song.
+    // The editor shows that version, and an edit doesn't write the old one back over it.
+    void aRestoredSongShowsAsRestored()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_songs->closeLibrary();
+        QVERIFY(retitle(folder, songId, "Amazing Grace (last week)"));
+        QVERIFY(m_songs->openLibrary(folder));
+
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (last week)"));
+        m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(m_songs->loadSong(songId)->title, QStringLiteral("Amazing Grace (last week)"));
+    }
+
+    // An edit the busy library hadn't taken when the library closed isn't retried into the
+    // library that opens after.
+    void anEditHeldWhenTheLibraryClosesIsntSavedIntoTheNextOne()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        {
+            OtherProgram program(folder);
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(program.releaseLock());
+        }
+        m_songs->closeLibrary();
+        QVERIFY(retitle(folder, songId, "Amazing Grace (last week)"));
+        QVERIFY(m_songs->openLibrary(folder));
+
+        QTest::qWait(1000);   // past the retries' back-off
+        const std::optional<Song> stored = m_songs->loadSong(songId);
+        QCOMPARE(stored->title, QStringLiteral("Amazing Grace (last week)"));
+        QVERIFY(stored->defaultBackground.isNull());
+    }
+
+    // Before a restore closes the library, the editor saves what it holds, or says it can't
+    // while the library is busy.
+    void heldEditsAreSavedBeforeTheLibraryCloses()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        {
+            OtherProgram program(folder);
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(asset);
+            QCOMPARE(m_songs->saveHeldEdits(), QStringList{"Amazing Grace"});
+            QVERIFY(program.releaseLock());
+        }
+        QCOMPARE(m_songs->saveHeldEdits(), QStringList());
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
     }
 
     // The rule's one exception: at quit, a save the busy library hasn't taken waits it out.

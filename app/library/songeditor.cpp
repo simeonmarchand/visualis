@@ -164,10 +164,32 @@ void SongEditor::followLibrary()
         emit changed();
     });
     connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
-    // Undo must not write the old library's edits into another library, even one that has this song.
-    connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
+    connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::libraryReplaced);
+    connect(lib, &SongLibrary::heldEditsWanted, this, [this](QStringList *held) {
+        if (!leaveSong())
+            held->append(m_song.title);
+    });
     m_followsTemplates = true;
     m_library = lib;
+}
+
+void SongEditor::libraryReplaced()
+{
+    // Nothing held for the old library is saved into the new one, and undo mustn't write the old
+    // library's edits into it either, even when it has this song.
+    if (m_pending != Pending::None && m_pending != Pending::SongRefused)
+        qCWarning(lcSongEditor).noquote()
+            << QStringLiteral("the last edits to \"%1\" were not saved: the library changed").arg(m_song.title);
+    m_wantedSongId.reset();
+    setPending(Pending::None);
+    SongLibrary *lib = library();
+    if (!lib || !lib->library() || m_song.id.isNull()) {
+        resetHistory();   // closed: the song reloads when a library opens
+        return;
+    }
+    // A restore (#351) or another library: show the song as this library has it.
+    const std::optional<Song> song = lib->loadSong(m_song.id);
+    showSong(song, song ? QString() : QStringLiteral("That song is no longer in the library."));
 }
 
 bool SongEditor::leaveSong()
