@@ -83,7 +83,7 @@ private slots:
 
     void startsOnTheBuiltInWhichCanOnlyBeDuplicated()
     {
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
+        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
         QVERIFY(m_editor->builtIn());
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
@@ -105,7 +105,7 @@ private slots:
         QCOMPARE(m_editor->templateId(), advent);
         QVERIFY(!m_editor->builtIn());
         QCOMPARE(names(m_templates->entries()),
-                 (QStringList{"Lyrics", "Scripture", "Scripture side by side", "advent", "Zion"}));
+                 (QStringList{"Lyrics", "advent", "Zion"}));
         Template t = m_templates->templates().value(QUuid::fromString(zion));
         QCOMPARE(t.name, QStringLiteral("Zion"));
         QCOMPARE(t.regions.size(), 1);
@@ -218,7 +218,7 @@ private slots:
         QVERIFY(names(m_templates->stageEntries()).contains("Band"));
         QVERIFY(!names(m_templates->entries()).contains("Band"));
 
-        QVERIFY(m_editor->create("Odd", "scripture").isEmpty());   // not edited here
+        QVERIFY(m_editor->create("Odd", "lower_third").isEmpty());   // not edited here
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(m_editor->templateId(), id);
     }
@@ -259,6 +259,38 @@ private slots:
         QVERIFY(m_editor->builtIn());
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
         QCOMPARE(names(m_templates->titleEntries()), (QStringList{"Title", "Announcements"}));
+    }
+
+    // #509: scripture templates have their own list, where the operator creates, duplicates and
+    // deletes them as with the other kinds. A new scripture template starts as a copy of the
+    // built-in Scripture template.
+    void aScriptureTemplateIsMadeCopiedAndDeletedInItsOwnList()
+    {
+        QCOMPARE(names(m_templates->scriptureEntries()), (QStringList{"Scripture", "Scripture side by side"}));
+        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
+
+        const QString id = m_editor->create("Readings", "scripture");
+        QVERIFY2(!id.isEmpty(), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->templateId(), id);
+        QCOMPARE(m_editor->kind(), QStringLiteral("scripture"));
+        const Template t = m_templates->templates().value(QUuid::fromString(id));
+        QCOMPARE(t.kind, TemplateKind::Scripture);
+        QCOMPARE(t.regions.size(), builtInScriptureTemplate().regions.size());
+        QCOMPARE(t.region("main")->style, builtInScriptureTemplate().region("main")->style);
+
+        const QString copy = m_editor->duplicate();
+        QCOMPARE(m_editor->kind(), QStringLiteral("scripture"));
+        QCOMPARE(names(m_templates->scriptureEntries()),
+                 (QStringList{"Scripture", "Scripture side by side", "Readings", "Readings copy"}));
+        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
+        QVERIFY(!names(m_templates->titleEntries()).contains("Readings"));
+        QVERIFY(!names(m_templates->stageEntries()).contains("Readings"));
+
+        QVERIFY(m_editor->remove());
+        QCOMPARE(m_editor->kind(), QStringLiteral("scripture"));
+        QVERIFY(m_editor->builtIn());
+        QVERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QCOMPARE(names(m_templates->scriptureEntries()), (QStringList{"Scripture", "Scripture side by side", "Readings"}));
     }
 
     // The look-ahead boxes (#391) are in the source menu. A next-group box starts styled like
@@ -841,7 +873,7 @@ private slots:
         QVERIFY(m_editor->remove());
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(second)));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side", "Lyrics copy"}));
+        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Lyrics copy"}));
     }
 
     void eachPropertyAppliesAndPersists_data()
@@ -1187,7 +1219,7 @@ private slots:
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         QVERIFY(m_songs->openLibrary(m_dir.filePath("other")));
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));
-        QCOMPARE(names(m_templates->entries()), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
+        QCOMPARE(names(m_templates->entries()), QStringList{"Lyrics"});
         QTest::qWait(300);
         m_editor->flush();
         QCOMPARE(m_templates->templates().size(), builtInTemplates().size());
@@ -2070,6 +2102,77 @@ private slots:
         QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
         QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
         QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+    }
+
+    // #509 review: a lower third is listed with the lyrics templates, so the Lyrics section's
+    // Duplicate and Delete act on it when it's selected.
+    void theLyricsSectionCopiesAndDeletesALowerThird()
+    {
+        Template lowerThird = builtInLyricsTemplate();
+        lowerThird.id = QUuid();
+        lowerThird.kind = TemplateKind::LowerThird;
+        lowerThird.name = QStringLiteral("Name strap");
+        QVERIFY(m_templates->save(lowerThird).ok);
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *duplicate = themeItem(window, "duplicateTemplateButton");
+        auto *remove = themeItem(window, "deleteTemplateButton");
+        QVERIFY(editor && duplicate && remove);
+
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = themeItem(window, "template_" + idText(lowerThird.id))));
+        click(window, row);
+        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+        QTRY_VERIFY(duplicate->isEnabled());
+        QVERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
+        QCOMPARE(editor->name(), QStringLiteral("Name strap copy"));
+        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+    }
+
+    // #509: the New, row, Duplicate and Delete controls in Theme mode's Scripture section call the editor.
+    void theScriptureSectionMakesPicksCopiesAndDeletesScriptureTemplates()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *create = themeItem(window, "newScriptureTemplateButton");
+        auto *duplicate = themeItem(window, "duplicateScriptureTemplateButton");
+        auto *remove = themeItem(window, "deleteScriptureTemplateButton");
+        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
+        QVERIFY(editor && create && duplicate && remove && confirm);
+        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
+
+        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
+        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
+        QCOMPARE(editor->name(), QStringLiteral("New scripture template"));
+        const QString made = editor->templateId();
+        QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
+
+        QQuickItem *builtIn = nullptr;
+        const QString sideBySide = idText(builtInSideBySideScriptureTemplateId());
+        QTRY_VERIFY((builtIn = themeItem(window, "scriptureTemplate_" + sideBySide)));
+        QVERIFY(!themeItem(window, "template_" + sideBySide));   // not among the lyrics
+        click(window, builtIn);
+        QCOMPARE(editor->templateId(), sideBySide);
+        QVERIFY(!remove->isEnabled());   // a built-in
+
+        QTRY_VERIFY(duplicate->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
+        QCOMPARE(editor->name(), QStringLiteral("Scripture side by side copy"));
+        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
+        const QString copy = editor->templateId();
+
+        QTRY_VERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QVERIFY2(confirm->property("message").toString().contains("Readings"),
+                 qPrintable(confirm->property("message").toString()));
+        QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
+        QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
+        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
     }
 
     // While a Theme combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't

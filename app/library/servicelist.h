@@ -14,6 +14,7 @@
 #include <QUrl>
 #include <QHash>
 #include <QSet>
+#include <QSize>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -110,6 +111,11 @@ public:
     // have no slides. A change to the church's translations shows at once, except in a reading
     // that's live: that one stays as it is on screen until something else goes live.
     void followBibles(BibleLibrary *bibles);
+    // The audience output's width divided by its height (#509). ServiceList splits readings to fit
+    // that shape. A change of shape splits them again, except a live reading, as with a change of
+    // translation. The value is 16:9 until set, and ServiceList ignores a value that isn't a
+    // positive number. main() updates it whenever OutputController.audienceAspect changes.
+    void setAudienceAspect(qreal aspect);
     // The search for files the preflight finds missing (#421). The search's result becomes the
     // report line. Until this is set, the preflight doesn't search.
     void followMissingSearch(MissingMediaSearch *search);
@@ -478,6 +484,10 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void biblesChanged();
+    // Expands the service's readings again but keeps a live reading as it is on screen.
+    void expandReadingsAgain();
+    // The audience output's shape at a height of 1080 lines, for ScriptureExpander.
+    QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
     void setSelection(int index);
     void setReport(const QString &report, const QString &details = {});
@@ -499,6 +509,7 @@ private:
     std::unique_ptr<visualis::ServiceStore> m_store;
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
     std::unique_ptr<visualis::ScriptureExpander> m_scripture;   // null until followBibles
+    qreal m_audienceAspect = 16.0 / 9.0;
     QMetaObject::Connection m_biblesChanged;
     QPointer<MissingMediaSearch> m_missingSearch;
     visualis::MediaSnapshot m_media;   // the media library's assets as last read, for running times

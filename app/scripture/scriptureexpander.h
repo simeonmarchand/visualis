@@ -6,6 +6,7 @@
 #include "template/template.h"
 
 #include <QHash>
+#include <QSize>
 #include <QString>
 
 #include <memory>
@@ -29,8 +30,10 @@ public:
 
     // `library` gives the church's translations; without one, KJV then BSB. The item's passage
     // gives the layout and the translations to show (readingTranslations). Side by side
-    // measures each slide against both columns.
-    ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates);
+    // measures each slide against both columns. `outputSize` is the audience output's size (#509).
+    // Text sizes are fractions of the output's height, so only its shape changes the split.
+    ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
+                              QSize outputSize);
     // Drops the expansions kept, for another library.
     void forget() { m_made.clear(); }
     QString biblesPath() const { return m_biblesPath; }
@@ -39,7 +42,7 @@ private:
     QString m_biblesPath;
     std::unique_ptr<BundledSource> m_source;   // opened on first use, kept for the next
     // By everything an expansion depends on: the item's id, reference, overrides and passage
-    // (its layout and translations among them), and the template's id and revision.
+    // (its layout and translations among them), the template's id and revision, and the output size.
     QHash<QByteArray, ScriptureExpansion> m_made;
 };
 
