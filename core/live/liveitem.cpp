@@ -1,6 +1,7 @@
 #include "live/liveitem.h"
 
 #include "scripture/itempassage.h"
+#include "service/servicestore.h"
 #include "song/labels.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
@@ -348,8 +349,10 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     case ServiceItem::Kind::Presentation:
         // The song that ServiceList's expansion made from the passage, the song presentationSong
         // made from the deck (#345), or recovery's copy of either one.
-        if (!song)
+        if (!song) {
+            live.notInLibrary = item.kind == ServiceItem::Kind::Presentation;
             return live;
+        }
         live.error = songLimitError(*song);
         if (!live.error.isEmpty()) {
             live.song.title = song->title;   // for the refusal
@@ -358,8 +361,10 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
         live.song = *song;
         break;
     case ServiceItem::Kind::Song:
-        if (!song)
+        if (!song) {
+            live.notInLibrary = true;
             return live;
+        }
         // Before matching the custom sequence, which is labels x groups (#83).
         live.error = songLimitError(*song);
         if (live.error.isEmpty() && item.customSequence.size() > songlimits::kSteps)
@@ -398,6 +403,7 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
         live.song.groups = {Group{item.id, {}, {}, item.body.isEmpty() ? QStringList{} : QStringList{item.body}}};
         break;
     default:
+        live.notInLibrary = lostFromLibrary(item);
         return live;
     }
     // The item's choice, else (for a song or scripture) the song's default.

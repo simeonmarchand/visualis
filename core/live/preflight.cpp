@@ -63,6 +63,9 @@ QList<QUuid> preflightAssets(const QList<LiveItem> &items, const BackgroundRef &
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
 {
     ItemPreflight out;
+    if (item.notInLibrary)
+        out.missing = QStringLiteral("Shows nothing: its song or presentation isn't in the library. "
+                                     "Add it again, or remove this item.");
     for (const MediaUse &use : mediaUses(item)) {
         if (!broken(checks, use.asset))
             continue;
@@ -117,14 +120,21 @@ QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const Medi
 
 QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
-    int media = 0, templates = 0;
+    int missing = 0, media = 0, templates = 0;
     for (const LiveItem &item : items) {
-        if (!itemPreflight(item, checks).problems.isEmpty())
+        const ItemPreflight p = itemPreflight(item, checks);
+        if (!p.missing.isEmpty())
+            ++missing;
+        if (!p.problems.isEmpty())
             ++media;
         if (item.templateFellBack)
             ++templates;
     }
     QStringList lines;
+    if (missing == 1)
+        lines << QStringLiteral("1 item shows nothing: its song or presentation isn't in the library.");
+    else if (missing > 1)
+        lines << QStringLiteral("%1 items show nothing: their songs or presentations aren't in the library.").arg(missing);
     if (media == 1)
         lines << QStringLiteral("1 item has missing or damaged media.");
     else if (media > 1)

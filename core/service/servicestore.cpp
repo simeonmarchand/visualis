@@ -59,6 +59,30 @@ bool songExists(QSqlDatabase db, const QUuid &id)
     return q.exec() && q.next();
 }
 
+bool presentationExists(QSqlDatabase db, const QUuid &id)
+{
+    QSqlQuery q(db);
+    q.prepare("SELECT 1 FROM presentation WHERE id = ?");
+    q.addBindValue(key(id));
+    return q.exec() && q.next();
+}
+
+// Turns each song or presentation item whose song or presentation is no longer in the library
+// into a placeholder. The placeholder keeps the item's place and title, so the operator sees
+// what's gone.
+void markDeletedAsPlaceholders(QSqlDatabase db, Service &service)
+{
+    for (ServiceItem &it : service.items) {
+        const bool deleted = (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref))
+                             || (it.kind == ServiceItem::Kind::Presentation && !presentationExists(db, it.ref));
+        if (!deleted)
+            continue;
+        it.kind = ServiceItem::Kind::Placeholder;
+        it.ref = QUuid();
+        it.arrangement = QUuid();
+    }
+}
+
 } // namespace
 
 ServiceStore::ServiceStore(Library &library)
@@ -288,14 +312,9 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         // here would delete its pasted text at the next save. Writes are capped instead.
         it.passage = objectFrom(items.value(12));
         it.color = items.value(13).toString();
-        if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
-            // The song was deleted from the library: keep the place, ask for a song again.
-            it.kind = ServiceItem::Kind::Placeholder;
-            it.ref = QUuid();
-            it.arrangement = QUuid();
-        }
         s.items << it;
     }
+    markDeletedAsPlaceholders(db, s);
     QSqlQuery removed(db);
     removed.prepare("SELECT pco_item_id, import_snapshot FROM service_removed_pco_item WHERE service_id = ?");
     removed.addBindValue(key(id));
@@ -303,6 +322,11 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     while (removed.next())
         s.removedPcoItems.insert(removed.value(0).toString(), objectFrom(removed.value(1)));
     return s;
+}
+
+bool lostFromLibrary(const ServiceItem &item)
+{
+    return item.kind == ServiceItem::Kind::Placeholder && item.importSnapshot.isEmpty();
 }
 
 ServiceStore::Result ServiceStore::remove(const QUuid &id)

@@ -27,6 +27,7 @@ namespace visualis {
 //    no text (#99); one with no asset yet (from Planning Center) has no slides;
 //  - a presentation item is the song that presentationSong made from its deck (#345), with
 //    one slide per rendered image, the image in the slide's content, and no text;
+//  - a song or presentation item given no song, because the library doesn't have it, has no slides;
 //  - headers, placeholders, and kinds that can't show yet have no slides, and Next and
 //    Previous skip them;
 //  - a song over the size limits (songlimits.h) has no slides either, and `error` says why.
@@ -124,6 +125,10 @@ struct LiveItem {
     std::optional<Template> referenceTmpl;
     QString ccliLicense;           // the license its credit line shows (#362), kept for the journal
     bool templateFellBack = false; // the one it asked for wasn't available
+    // It shows nothing because its song or presentation isn't in the library (#528). This is true
+    // for a song or presentation item given no song, and for a placeholder that lostFromLibrary
+    // says a deleted song or presentation left.
+    bool notInLibrary = false;
     // What went wrong rendering it (a missing template, bad override values), each once,
     // for the operator. The item still shows.
     QStringList warnings;

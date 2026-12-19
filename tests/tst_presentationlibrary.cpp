@@ -113,8 +113,9 @@ private slots:
     }
 
     // Before deleting a presentation, the library names the services that show it. The delete
-    // removes its slide files. Its items stay and show nothing.
-    void deletingAPresentationDeletesItsSlidesAndEmptiesItsItems()
+    // removes its slide files. Its items stay, and the preflight says they show nothing (#528).
+    // Once the service loads again, they're placeholders with their titles.
+    void deletingAPresentationDeletesItsSlidesAndLeavesPlaceholders()
     {
         QVERIFY(m_services->createService("Sunday"));
         const QUuid sermon = addDeck("Sermon", {"one", "two"});
@@ -127,6 +128,37 @@ private slots:
         QVERIFY(!QFile::exists(slide));
         QCOMPARE(itemTitles(), QStringList{"Sermon"});
         QVERIFY(!row(0).value("hasSlides").toBool());
+        const QString missing = row(0).value("missing").toString();
+        QVERIFY2(missing.contains("isn't in the library"), qPrintable(missing));
+        QCOMPARE(row(0).value("mediaWarnings").toString(), QString());   // it has no media to check
+        QCOMPARE(m_services->preflightSummary(),
+                 QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+
+        QVERIFY(m_services->openService(m_services->openId()));
+        QCOMPARE(row(0).value("kind").toString(), QStringLiteral("placeholder"));
+        QCOMPARE(row(0).value("missing").toString(), missing);
+    }
+
+    // The service list's red marker and Show mode's service grid mark only the item that a
+    // deleted presentation left (#528).
+    void theItemOfADeletedPresentationIsMarked()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        addDeck("Announcements", {"two"});
+        QVERIFY(presentations()->remove(id(sermon)));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QTRY_VERIFY(shown(window, "itemWarning0"));
+        QQuickItem *marker = item(window, "itemWarning0");
+        const QString toolTip = marker->property("toolTipText").toString();
+        QVERIFY2(toolTip.contains("isn't in the library"), qPrintable(toolTip));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QCOMPARE(marker->property("color").value<QColor>(), theme->property("danger").value<QColor>());
+        QVERIFY(!item(window, "itemWarning1")->isVisible());
+
+        QTRY_VERIFY(item(window, "gridHeaderMissing0")->isVisible());
+        QVERIFY(!item(window, "gridHeaderMissing1")->isVisible());
     }
 
     // A live presentation can't be deleted, because its slide files are on screen.
