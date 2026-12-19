@@ -282,6 +282,27 @@ ListView {
         onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
     }
 
+    NameDialog {
+        id: textEditDialog
+        objectName: "textEditDialog"
+        title: "Edit text slide"
+        placeholder: "Title"
+        withBody: true
+        property string serviceId: ""
+        property string itemId: ""
+        function openFor(id: string) {
+            const item = ServiceList.items[list.indexOfItem(id)]
+            if (!item || item.kind !== "text")
+                return
+            serviceId = ServiceList.openId
+            itemId = id
+            initialName = item.title ?? ""
+            initialBody = item.body ?? ""
+            open()
+        }
+        onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList
@@ -307,6 +328,7 @@ ListView {
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+            onTextEditRequested: itemId => textEditDialog.openFor(itemId)
             onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
         }
     }

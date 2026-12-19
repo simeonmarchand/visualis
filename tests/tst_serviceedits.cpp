@@ -362,6 +362,77 @@ private slots:
         QCOMPARE(titles(m_services->items()), QStringList{"Worship"});
     }
 
+    // Editing a text item updates its title and body in storage, in items(), and on the live
+    // output when the item is live (#507). Empty titles fall back to "Text" or "Blank", matching
+    // addText. Non-text items and closed services are refused.
+    void aTextItemIsEditedAndUpdatesLiveOutput()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addHeader(sunday, "Welcome"));
+        QVERIFY(m_services->addText(sunday, "Announcements", "Potluck Sunday"));
+        QVERIFY(m_services->goLive(1));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Announcements"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Potluck Sunday"));
+        ServiceStore store(*m_songs->library());
+        const auto storedText = [&] { return store.load(QUuid::fromString(sunday))->items[1]; };
+
+        QVERIFY(m_services->editText(sunday, itemId(1), "  Fellowship  ", "  Potluck at noon\nGym  "));
+        QCOMPARE(storedText().title, QStringLiteral("Fellowship"));
+        QCOMPARE(storedText().body, QStringLiteral("Potluck at noon\nGym"));
+        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Fellowship"));
+        QCOMPARE(m_services->items().value(1).toMap().value("body").toString(), QStringLiteral("Potluck at noon\nGym"));
+        QCOMPARE(m_live->songTitle(), QStringLiteral("Fellowship"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Potluck at noon\nGym"));
+
+        // Empty title defaults to "Text" when body is non-empty, and "Blank" when body is empty.
+        QVERIFY(m_services->editText(sunday, itemId(1), "   ", "Come join us"));
+        QCOMPARE(storedText().title, QStringLiteral("Text"));
+        QCOMPARE(storedText().body, QStringLiteral("Come join us"));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Come join us"));
+
+        QVERIFY(m_services->editText(sunday, itemId(1), "", "   "));
+        QCOMPARE(storedText().title, QStringLiteral("Blank"));
+        QCOMPARE(storedText().body, QString());
+        QCOMPARE(m_live->currentText(), QString());
+
+        // Non-text items and closed services are refused.
+        QVERIFY(!m_services->editText(sunday, itemId(0), "Changed", "Body"));
+        QVERIFY2(m_services->report().contains("isn't a text item"), qPrintable(m_services->report()));
+        QCOMPARE(store.load(QUuid::fromString(sunday))->items[0].title, QStringLiteral("Welcome"));
+
+        const QString closed = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(!m_services->editText(closed, itemId(1), "Other", "Text"));
+        QCOMPARE(storedText().title, QStringLiteral("Blank"));
+    }
+
+    // Editing a text item saves at once or not at all when another program holds the library.
+    void editingATextItemWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Announcements", "Potluck Sunday"));
+        const QString text = itemId(0);
+        QTRY_VERIFY(!m_services->preflightChecking());
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+            QVERIFY(other.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(!m_services->editText(sunday, text, "Changed", "New body"));
+            QVERIFY2(m_services->report().contains("wasn't saved")
+                         && m_services->report().contains("in use by another program"),
+                     qPrintable(m_services->report()));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QVERIFY(other.releaseLock());
+        }
+        const ServiceItem stored = ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday))->items[0];
+        QCOMPARE(stored.title, QStringLiteral("Announcements"));
+        QCOMPARE(stored.body, QStringLiteral("Potluck Sunday"));
+        QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Announcements"));
+        QCOMPARE(m_services->items().value(0).toMap().value("body").toString(), QStringLiteral("Potluck Sunday"));
+    }
+
     // In Show, the gear button on a header opens the header settings menu (#412). Choosing a color,
     // Rename or Remove calls ServiceList for the header the menu opened for. Only a header has the
     // gear button.
@@ -430,6 +501,69 @@ private slots:
             ++colors;
         }
         QCOMPARE(colors, palette.size());
+    }
+
+    // Smoke tests for both text-item edit entry points (#507): Show mode's Edit… header button
+    // and the service item menu's Edit text… entry each open a pre-filled dialog that saves
+    // through ServiceList::editText.
+    void aTextItemCanBeEditedFromShowAndTheServiceMenu()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Announcements", "Potluck Sunday"));
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        QQuickWindow *window = activeOperatorWindow();
+        ServiceStore store(*m_songs->library());
+        const auto stored = [&] { return store.load(QUuid::fromString(sunday))->items[0]; };
+
+        // Entry point 1: Show mode's Edit… button on a text item header.
+        QVERIFY(item(window, "gridEdit0")->isVisible());
+        QVERIFY(!item(window, "gridEdit1")->isVisible());
+        click(window, "gridEdit0");
+        QObject *gridDialog = window->findChild<QObject *>("textEditDialog");
+        QVERIFY(gridDialog);
+        QTRY_VERIFY(gridDialog->property("visible").toBool());
+        QCOMPARE(gridDialog->findChild<QObject *>("nameField")->property("text").toString(),
+                 QStringLiteral("Announcements"));
+        QCOMPARE(gridDialog->findChild<QObject *>("bodyField")->property("text").toString(),
+                 QStringLiteral("Potluck Sunday"));
+        gridDialog->findChild<QObject *>("nameField")->setProperty("text", "Fellowship");
+        gridDialog->findChild<QObject *>("bodyField")->setProperty("text", "Noon in gym");
+        QVERIFY(QMetaObject::invokeMethod(gridDialog, "accept"));
+        QTRY_VERIFY(!gridDialog->property("visible").toBool());
+        QCOMPARE(stored().title, QStringLiteral("Fellowship"));
+        QCOMPARE(stored().body, QStringLiteral("Noon in gym"));
+
+        // Entry point 2: Service item context menu's Edit text… item.
+        QObject *menu = window->findChild<QObject *>("itemMenu");
+        QObject *editEntry = window->findChild<QObject *>("editTextItem");
+        QVERIFY(menu && editEntry);
+
+        m_services->select(1);   // header: disabled
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!editEntry->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        m_services->select(0);   // text item: enabled and pre-filled
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(editEntry->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(editEntry, "triggered"));
+        QObject *menuDialog = window->findChild<QObject *>("serviceNameDialog");
+        QVERIFY(menuDialog);
+        QTRY_VERIFY(menuDialog->property("visible").toBool());
+        QCOMPARE(menuDialog->findChild<QObject *>("nameField")->property("text").toString(),
+                 QStringLiteral("Fellowship"));
+        QCOMPARE(menuDialog->findChild<QObject *>("bodyField")->property("text").toString(),
+                 QStringLiteral("Noon in gym"));
+        menuDialog->findChild<QObject *>("nameField")->setProperty("text", "Welcome");
+        menuDialog->findChild<QObject *>("bodyField")->setProperty("text", "Glad you're here");
+        QVERIFY(QMetaObject::invokeMethod(menuDialog, "accept"));
+        QTRY_VERIFY(!menuDialog->property("visible").toBool());
+        QCOMPARE(stored().title, QStringLiteral("Welcome"));
+        QCOMPARE(stored().body, QStringLiteral("Glad you're here"));
     }
 
 private:

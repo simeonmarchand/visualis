@@ -2,7 +2,9 @@
 #include "input/inputmappings.h"
 #include "library/cclilicense.h"
 #include "library/churchlogo.h"
+#include "library/backup.h"
 #include "library/grouplibrary.h"
+#include "library/librarybackup.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
@@ -68,7 +70,12 @@ class OperatorTest : public OperatorHarness
 private slots:
     void init() { QVERIFY(initHarness()); }
 
-    void cleanup() { m_engine.reset(); }
+    void cleanup()
+    {
+        m_engine.reset();
+        // The backup tests (#350) choose a temporary folder that is deleted after they finish.
+        QSettings().remove("backup");
+    }
 
     void aNewLibraryIsEmpty()
     {
@@ -574,6 +581,64 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "searchFolderRemove0"), "clicked"));
         QVERIFY(search->folders().isEmpty());
         QVERIFY(!searchNow->isEnabled());
+    }
+
+    // #350. In the Backup pane the operator chooses a backup folder from the folder dialog and
+    // backs up with Back Up Now.
+    void settingsBackupPaneBacksUp()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "chooseBackupFolder"), "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("backupFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTemporaryDir folder;
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(backup->folder(), folder.path());
+
+        QQuickItem *backUpNow = findItem(settings->contentItem(), "backUpNow");
+        QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
+        QTRY_VERIFY(!backup->running());
+        QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
+        QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
+    }
+
+    // #350 added a seventh Settings tab. The tabs still fit the window at its narrowest width.
+    void settingsTabsFitTheNarrowestWindow()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+        settings->setWidth(settings->minimumWidth());
+        QQuickItem *tabs = findItem(settings->contentItem(), "settingsTabs");
+        QTRY_COMPARE(settings->width(), settings->minimumWidth());
+        const QRectF onWindow = tabs->mapRectToScene(QRectF(0, 0, tabs->width(), tabs->height()));
+        QVERIFY2(onWindow.left() >= 0 && onWindow.right() <= settings->width(),
+                 qPrintable(QStringLiteral("tabs span %1 to %2 in %3").arg(onWindow.left()).arg(onWindow.right()).arg(settings->width())));
+        settings->close();
+    }
+
+    // #350. File > Back Up Library Now backs up the library and opens the Backup tab of Settings
+    // with the outcome.
+    void backUpLibraryMenuBacksUp()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
+        QTRY_VERIFY(backup->canBackUp());
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
+        QTRY_VERIFY(!backup->running());
+        QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(),
+                 findItem(settings->contentItem(), "settingsTabs")->property("model").toStringList().indexOf("Backup"));
     }
 
     // #362: the General pane in Settings sets the CCLI license number.
@@ -1824,7 +1889,14 @@ private slots:
         QTest::mouseClick(window, Qt::RightButton, {}, row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint());
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QQuickItem *submenuEntry = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, submenuEntry), Q_ARG(int, 0)));
+        for (int i = 0; i < itemMenu->property("count").toInt(); ++i) {
+            QQuickItem *entry = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+            if (entry && entry->property("subMenu").value<QObject *>() == templateMenu) {
+                submenuEntry = entry;
+                break;
+            }
+        }
         QVERIFY(submenuEntry);
         QTRY_VERIFY(submenuEntry->window() && submenuEntry->width() > 0 && submenuEntry->height() > 0);
         QVERIFY(clickQuickItem(submenuEntry));
@@ -4096,7 +4168,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General", "Backup"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
