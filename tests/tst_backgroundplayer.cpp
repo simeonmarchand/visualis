@@ -816,8 +816,8 @@ private slots:
 
     // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
     // sound fades out as the new one's fades in, with a dip or a push as well (#414). With a cut,
-    // the picture changes at once, but the sound ramps over the minimum fade, as a cut clear's does
-    // (#525).
+    // the picture changes at once, but the sound ramps both ways over the minimum fade, as it does
+    // for a cut clear (#525).
     void theSoundChangesWithTheBackgroundsTransition_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -890,8 +890,8 @@ private slots:
         }
     }
 
-    // #525: a cut away from a heard video cuts its picture at once, but its sound ramps out quickly,
-    // as a cut clear's does, so it doesn't click off. Then its decoder stops.
+    // #525: a cut away from a heard video cuts its picture at once. Its sound ramps out over the
+    // minimum fade so it doesn't click off, as on a cut clear. Then the player stops its decoder.
     void aCutAwayFromAHeardVideoRampsItsSoundOut_data()
     {
         QTest::addColumn<QString>("to");
@@ -934,8 +934,8 @@ private slots:
         QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
     }
 
-    // #525: a pick while a cut-away video's sound ramps out needs its slot, so the ramp ends there,
-    // as a pick mid-fade ends the fade. The new background loads and stays.
+    // #525: a pick while a cut-away video's sound ramps out needs that video's slot, so the pick ends
+    // the ramp, as a pick mid-fade ends the fade. The new background loads and stays.
     void aPickDuringTheRampStopsTheOldVideoAndLoadsTheNext()
     {
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
@@ -994,8 +994,8 @@ private slots:
         QTRY_VERIFY(!old->running);
     }
 
-    // #525: a cut away from a video that isn't heard stops it at once: nothing to ramp out, so it
-    // never keeps a second decoder running.
+    // #525: a cut away from a video that isn't heard stops it at once. It has no sound to ramp out,
+    // so it never keeps a second decoder running.
     void aCutAwayFromASilentVideoStopsItAtOnce_data()
     {
         QTest::addColumn<QString>("why");

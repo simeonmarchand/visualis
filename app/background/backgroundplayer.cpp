@@ -359,8 +359,8 @@ void BackgroundPlayer::swapIn()
         ++in.imageGeneration;
     // The old one starts from its current state. If it was cleared, it stays hidden.
     m_outFrom = m_slots[old]->opacity;
-    // A cut draws the new picture at once, but the sound changes over the minimum fade when the
-    // old video is heard, so it doesn't click off (#525).
+    // A cut draws the new picture at once. When the old video is heard, the sound ramps over the
+    // minimum fade so it doesn't click off (#525).
     const Slot &out = *m_slots[old];
     const bool heard = out.source() == out.video.get() && !out.muted() && !out.video->paused()
                        && m_outFrom > 0 && m_sound > 0;
