@@ -4295,6 +4295,61 @@ private slots:
         QVERIFY(!focused->property("checked").toBool());
     }
 
+    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it opens
+    // Settings at the MIDI pane, whose cue log lists the message.
+    void theMidiLightOpensTheCueLog()
+    {
+        FakeMidiBackend *backend = nullptr;
+        MidiInputs::setQmlBackendFactory([&backend] {
+            auto fake = std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}});
+            backend = fake.get();
+            return fake;
+        });
+        const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
+        QQuickWindow *window = liveOperatorWindow();
+        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->start();
+        QVERIFY(backend);
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const QColor success = theme->property("success").value<QColor>();
+        QQuickItem *dot = item(window, "midiActivityLightDot");
+        QVERIFY(dot->property("color").value<QColor>() != success);
+
+        visualis::MidiMessage note;
+        note.data1 = 64;
+        note.data2 = 100;
+        backend->send("virtual", note);
+        QCOMPARE(dot->property("color").value<QColor>(), success);
+
+        click(window, item(window, "midiActivityLight"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QTRY_VERIFY(settings->isVisible());
+        QQuickItem *pane = findItem(settings->contentItem(), "midiPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QQuickItem *result = nullptr;
+        QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
+        QCOMPARE(result->property("text").toString(), "Unmapped");
+    }
+
+    // When CoreMIDI fails to start, the MIDI light stays in the toolbar as a warning, so the
+    // operator sees that cues can't arrive. Where there's no MIDI backend at all it's hidden.
+    void theMidiLightWarnsWhenMidiCantStart()
+    {
+        MidiInputs::setQmlBackendFactory([] {
+            auto fake = std::make_unique<FakeMidiBackend>();
+            fake->setUnavailable("MIDI couldn't start (CoreMIDI error -50). Restart Visualis to try again.");
+            return fake;
+        });
+        const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
+        QQuickWindow *window = liveOperatorWindow();
+        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->start();
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QQuickItem *light = item(window, "midiActivityLight");
+        QVERIFY(light->isVisible());
+        QCOMPARE(item(window, "midiActivityLightDot")->property("color").value<QColor>(),
+                 theme->property("warning").value<QColor>());
+    }
+
     // #381: File > Key Mappings… opens Settings at the Mappings pane. There a key row takes the
     // next key pressed, and the buttons and the profile choice reach InputMappings.
     void keyMappingsEditsTheProfileInUse()

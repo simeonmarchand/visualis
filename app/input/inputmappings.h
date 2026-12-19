@@ -1,6 +1,7 @@
 #pragma once
 
 #include "input/mappingprofile.h"
+#include "midi/midicuelog.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -113,7 +114,8 @@ public:
     void setLearnTimeout(int ms) { m_learnTimer.setInterval(ms); }
 
     // Runs the command the active profile maps the message to, through Commands::runCue. In learn
-    // mode the message fills in the learning row instead.
+    // mode the message fills in the learning row instead. It then adds the message to the cue log
+    // (#383) with what it did.
     void handleMidi(const visualis::MidiMessage &message);
 
 signals:
@@ -123,6 +125,16 @@ signals:
     void learningChanged();
 
 private:
+    // What a MIDI message did, for the cue log.
+    struct CueResult
+    {
+        MidiCueLog::Outcome outcome;
+        QString text;
+    };
+
+    // Runs the message's command, or in learn mode fills in the learning row with it.
+    CueResult respondTo(const visualis::MidiMessage &message);
+    CueResult learnFrom(const visualis::MidiMessage &message);
     void reload();
     visualis::Library *library() const;
     void setReport(const QString &why);
@@ -156,4 +168,5 @@ private:
     // Whether this learn skipped Bank Select, so the timeout report doesn't blame the inputs.
     bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
+    QPointer<MidiCueLog> m_cueLog;
 };

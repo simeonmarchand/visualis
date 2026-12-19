@@ -194,6 +194,7 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.h
         midi/midibackend.h midi/midibackend.cpp
         midi/midiinputs.h midi/midiinputs.cpp
+        midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
