@@ -4,6 +4,8 @@
 #include "live/commands.h"
 #include "live/commandsqml.h"
 #include "midi/midiinputs.h"
+#include "song/slidelist.h"
+#include "song/songstore.h"
 
 #include <QKeySequence>
 #include <QLoggingCategory>
@@ -32,6 +34,7 @@ QString argumentKind(const QString &command)
     case CommandArgument::SlideIndex: return QStringLiteral("slide");
     case CommandArgument::ItemIndex: return QStringLiteral("item");
     case CommandArgument::GroupKey: return QStringLiteral("group");
+    case CommandArgument::SongSlide: return QStringLiteral("song_slide");
     case CommandArgument::None: break;
     }
     return {};
@@ -83,8 +86,14 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     : QAbstractListModel(parent)
     , m_songs(songs)
 {
-    if (songs)
+    if (songs) {
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+        // A slide hot key's row names its song and slide, which a rename or an edit can change.
+        connect(songs, &SongLibrary::storedSongsChanged, this, [this] {
+            if (rowCount() > 0)
+                emit dataChanged(index(0), index(rowCount() - 1), {SlideTextRole});
+        });
+    }
     // Learn mode points at a row, so it ends whenever rows can move: another profile, a reload
     // or a removed row.
     connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
@@ -241,8 +250,32 @@ QVariant InputMappings::data(const QModelIndex &index, int role) const
             names << passName(pass);
         return names;
     }
+    case SlideTextRole:
+        return commandArgument(m.command) == CommandArgument::SongSlide ? songSlideText(m.argument) : QString();
     default: return {};
     }
+}
+
+QString InputMappings::songSlideText(const QVariant &argument) const
+{
+    const QVariantList parts = argument.toList();
+    Library *lib = library();
+    const std::optional<Song> song = lib ? SongStore(*lib).load(QUuid::fromString(parts.value(0).toString())) : std::nullopt;
+    if (!song)
+        return QStringLiteral("A song that's no longer in the library");
+    const QString key = parts.value(1).toString();
+    for (const Group &g : song->groups) {
+        for (int i = 0; i < g.slides.size(); ++i) {
+            if (slideKey(g.id, i) != key)
+                continue;
+            const QString slide = QStringLiteral("slide %1").arg(i + 1);
+            if (g.label.isEmpty())
+                return QStringLiteral("%1: %2").arg(song->title, slide);
+            return g.slides.size() > 1 ? QStringLiteral("%1: %2, %3").arg(song->title, g.label, slide)
+                                       : QStringLiteral("%1: %2").arg(song->title, g.label);
+        }
+    }
+    return QStringLiteral("A slide that's no longer in \"%1\"").arg(song->title);
 }
 
 QHash<int, QByteArray> InputMappings::roleNames() const
@@ -250,7 +283,7 @@ QHash<int, QByteArray> InputMappings::roleNames() const
     return {{SourceRole, "source"}, {KeyRole, "key"},         {ChannelRole, "channel"},
             {NumberRole, "number"}, {PassRole, "pass"},       {CountFromRole, "countFrom"},
             {CommandRole, "command"}, {ArgumentRole, "argument"}, {AnyNumberRole, "anyNumber"},
-            {PassesRole, "passes"}};
+            {PassesRole, "passes"}, {SlideTextRole, "slideText"}};
 }
 
 void InputMappings::setReport(const QString &why)
@@ -467,6 +500,56 @@ bool InputMappings::storeRow(int row, const Mapping &mapping)
         m_profiles[m_active].mappings = next;
         emit dataChanged(index(row), index(row));
     });
+}
+
+int InputMappings::slideHotKeyRow(const QVariant &slide) const
+{
+    const QList<Mapping> &rows = activeProfile().mappings;
+    for (int i = 0; i < rows.size(); ++i) {
+        if (!rows[i].isMidi() && rows[i].command == QLatin1String("goto_song_slide") && rows[i].argument == slide)
+            return i;
+    }
+    return -1;
+}
+
+QString InputMappings::slideHotKey(const QString &songId, const QString &slideKey) const
+{
+    const int row = slideHotKeyRow(QVariantList{songId, slideKey});
+    return row < 0 ? QString() : activeProfile().mappings[row].key;
+}
+
+bool InputMappings::setSlideHotKey(const QString &songId, const QString &slideKey, const QString &key)
+{
+    const QVariantList slide{songId, slideKey};
+    const int row = slideHotKeyRow(slide);
+    if (key.isEmpty())
+        return row < 0 || removeRow(row);
+    Mapping m;
+    if (row >= 0) {
+        m = activeProfile().mappings[row];
+    } else {
+        m.command = QStringLiteral("goto_song_slide");
+        m.argument = slide;
+    }
+    m.key = normalizedKey(key);
+    if (m.key.isEmpty())
+        return refuse(QStringLiteral("\"%1\" isn't a key.").arg(key));
+    // The slide menu has no row numbers to point at, so the refusal says what the key runs.
+    const QList<Mapping> &rows = activeProfile().mappings;
+    for (int i = 0; i < rows.size(); ++i) {
+        if (i == row || !sameTrigger(rows[i], m))
+            continue;
+        const QString runs = commandArgument(rows[i].command) == CommandArgument::SongSlide
+                                 ? songSlideText(rows[i].argument)
+                                 : commandText(rows[i].command, rows[i].argument);
+        return refuse(QStringLiteral("%1 already runs %2. Choose another key, or change that one in Settings > Mappings.")
+                          .arg(m.key, runs));
+    }
+    if (row >= 0)
+        return storeRow(row, m);
+    if (const QString problem = rowProblem(m, -1); !problem.isEmpty())
+        return refuse(problem);
+    return appendRow(m) >= 0;
 }
 
 QString InputMappings::keyText(int key, int modifiers)

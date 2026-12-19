@@ -60,6 +60,9 @@ public:
         ArgumentRole,
         AnyNumberRole,                  // answersAnyNumber
         PassesRole,                     // the pass names allowedPasses gives the row
+        // For a goto_song_slide row, the slide it takes live, such as "Song: Chorus, slide 2";
+        // otherwise "".
+        SlideTextRole,
     };
 
     explicit InputMappings(SongLibrary *songs, QObject *parent = nullptr);
@@ -99,6 +102,13 @@ public:
     // Changes the row's fields named in `fields`, whose keys are the role names. Changing the
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
+
+    // A slide's hot key (#532): a key row of the active profile that runs goto_song_slide for the
+    // slide. slideHotKey gives its key, or "". setSlideHotKey gives the row `key`, adding the row
+    // if there's none, or removes the row when `key` is "". It refuses a key that setRow would,
+    // and the report says what the key runs already. A MIDI row for the slide is left alone.
+    Q_INVOKABLE QString slideHotKey(const QString &songId, const QString &slideKey) const;
+    Q_INVOKABLE bool setSlideHotKey(const QString &songId, const QString &slideKey, const QString &key);
 
     // Why the operator window can't use `key` for a mapping, because the key already means
     // something there, such as Return, a Cmd combination, Option+Up/Down, or Shift and
@@ -165,6 +175,10 @@ private:
     void setLearningRow(int row);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);
+    // The active profile's key row for the slide's hot key, or -1. `slide` is [song id, slide key].
+    int slideHotKeyRow(const QVariant &slide) const;
+    // What SlideTextRole shows for a goto_song_slide argument.
+    QString songSlideText(const QVariant &argument) const;
 
     QPointer<SongLibrary> m_songs;
     visualis::MappingProfiles m_profiles;
