@@ -97,8 +97,9 @@ QString pool(const QTemporaryDir &backupDir)
     return backupDir.filePath("Visualis Backups/media");
 }
 
-// Does what the restore in #351 will do. It builds a library folder from a snapshot's database
-// and the media its manifest lists, copied from the backup's shared media folder.
+// Builds a library folder by hand from a snapshot's database and the media its manifest lists,
+// copied from the backup's shared media folder. It shows a backup holds all a library needs;
+// tst_restore tests the restore itself.
 bool restoreInto(const QString &snapshot, const QString &folder)
 {
     QDir().mkpath(folder + "/media");

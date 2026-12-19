@@ -17,8 +17,8 @@ class Library;
 //   <yyyy-MM-dd HHmmss>/ one backup, holding library.sqlite and manifest.json. The manifest
 //                        lists the media files the backup needs from media/ and names the
 //                        library it came from.
-// Restoring (#351) copies a backup's library.sqlite and the files its manifest lists into a
-// new library folder.
+// Restoring (#351) stages a backup's library.sqlite beside the library, copies the files its
+// manifest lists into the library's media/, then swaps the database in (stageRestore).
 
 struct BackupSource {
     QString databasePath;

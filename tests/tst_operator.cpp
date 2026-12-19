@@ -5,6 +5,7 @@
 #include "library/backup.h"
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
+#include "library/libraryrestore.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
@@ -606,6 +607,34 @@ private slots:
         QTRY_VERIFY(!backup->running());
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
+    }
+
+    // #351. Restore… on a backup in the Backup pane asks to confirm, then restores it.
+    void settingsBackupPaneRestores()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        QTemporaryDir folder;
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
+        QTRY_VERIFY(backup->canBackUp());
+        QVERIFY(backup->backUpNow());
+        QTRY_VERIFY(!backup->running());
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+
+        QQuickItem *restoreButton = nullptr;
+        QTRY_VERIFY((restoreButton = findItem(settings->contentItem(), "restoreBackup0")) && restoreButton->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(restoreButton, "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("restoreConfirm");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->property("message").toString().contains("this library"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QVERIFY(restore->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!restore->running(), 20000);
+        QVERIFY2(!restore->failed(), qPrintable(restore->report()));
+        QVERIFY(m_songs->library());
     }
 
     // #350 added a seventh Settings tab. The tabs still fit the window at its narrowest width.
