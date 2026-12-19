@@ -159,11 +159,12 @@ private:
     struct Slot;
     struct Pending {
         QUuid asset;
-        visualis::Transition transition;
+        visualis::Transition own;     // the layer's, which a failed pick hands back
+        visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
     };
 
     void layerChanged();
-    void play(const QUuid &asset, const visualis::Transition &transition);
+    void play(const QUuid &asset, const visualis::Transition &own, const visualis::Transition &drawn);
     // Slot n's source became ready or failed; ignored unless it's the one loading.
     void sourceReady(int n, BackgroundSource *source);
     void sourceFailed(int n, BackgroundSource *source, const QString &why);
@@ -174,6 +175,10 @@ private:
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
+    // Drops the background coming in while it hasn't shown yet (the first half of a dip), so a new
+    // pick never flashes it. The old one stays in front as faded as it is, and the next change
+    // starts from there, as the text does (#414).
+    void dropUnseenChange();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
@@ -204,6 +209,7 @@ private:
     std::optional<Pending> m_pending;   // loading in the back slot
     QTimer m_loadTimer;
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
+    visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
     double m_outFrom = 1;               // the old slot's opacity when the change began: 0 if cleared
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;

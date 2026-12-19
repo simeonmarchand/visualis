@@ -19,7 +19,7 @@ struct BackgroundPlayer::Slot {
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     double opacity = 0;
     double offset = 0;              // BackgroundSlot::offset
-    Transition transition;          // the one it arrived with, for LiveState if the next fails
+    Transition transition;          // the layer's own as it arrived, for LiveState if the next fails
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
     bool playsOnce = false;
     // The layer's mute while this slot showed it (#506), kept for a fade out or a failed pick.
@@ -188,7 +188,10 @@ void BackgroundPlayer::setFillMode(const QString &mode)
 
 void BackgroundPlayer::layerChanged()
 {
-    const BackgroundLayer &layer = m_live->background();
+    // The layer as stored, so a failed pick hands back its own transition, and the transition
+    // to draw changes with, which is the operator's when set (#414).
+    const BackgroundLayer &layer = m_live->storedBackground();
+    const Transition drawn = m_live->background().transition;
     const bool newAsset = layer.asset != m_wanted;
     int soundMs = kMinFadeMs;
     if (newAsset && !m_pending)
@@ -209,9 +212,9 @@ void BackgroundPlayer::layerChanged()
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
-        const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
+        const int ms = layer.forceFade ? std::max(drawn.ms, kMinFadeMs) : drawn.ms;
         // A dip or a push clears and shows the whole layer with a fade.
-        if ((layer.forceFade || layer.transition.kind != TransitionKind::Cut) && ms > 0) {
+        if ((layer.forceFade || drawn.kind != TransitionKind::Cut) && ms > 0) {
             m_clearFade.setStartValue(m_opacity);
             m_clearFade.setEndValue(target);
             m_clearFade.setDuration(ms);
@@ -235,7 +238,7 @@ void BackgroundPlayer::layerChanged()
     // Every slide change lands here; only a different asset does anything.
     if (newAsset) {
         m_wanted = layer.asset;
-        play(layer.asset, layer.transition);
+        play(layer.asset, layer.transition, drawn);
     }
     if (!m_pending)
         m_frontCleared = m_cleared;
@@ -247,13 +250,16 @@ void BackgroundPlayer::layerChanged()
     }
 }
 
-void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
+void BackgroundPlayer::play(const QUuid &asset, const Transition &own, const Transition &drawn)
 {
+    if (changing() && m_slots[m_front]->opacity == 0)
+        dropUnseenChange();
     finishChange();
     cancelPending();
     if (asset == m_slots[m_front]->asset) {   // back to what's showing
-        // Hidden for a pick that failed; it stays hidden if the layer went back to cleared.
-        if (m_slots[m_front]->opacity == 0 && !asset.isNull() && !m_cleared) {
+        // Hidden for a pick that failed, or partway out when a dip was dropped; it stays hidden if
+        // the layer went back to cleared.
+        if (m_slots[m_front]->opacity < 1 && !asset.isNull() && !m_cleared) {
             m_slots[m_front]->opacity = 1;
             emit slotsChanged();
         }
@@ -262,7 +268,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     Slot &next = back();
     if (asset.isNull()) {
-        m_pending = Pending{asset, transition};
+        m_pending = Pending{asset, own, drawn};
         swapIn();
         return;
     }
@@ -276,7 +282,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     next.kind = check.kind;
     next.setPlaysOnce(check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
-    m_pending = Pending{asset, transition};
+    m_pending = Pending{asset, own, drawn};
     next.source()->load(check.path);
     m_loadTimer.start();
     emit statusChanged();
@@ -332,11 +338,13 @@ void BackgroundPlayer::sourceFailed(int n, BackgroundSource *source, const QStri
 void BackgroundPlayer::swapIn()
 {
     m_loadTimer.stop();
-    const Transition transition = std::exchange(m_pending, std::nullopt)->transition;
+    const Pending pending = *std::exchange(m_pending, std::nullopt);
+    const Transition &transition = pending.drawn;
     const int old = m_front;
     m_front = 1 - m_front;
     Slot &in = *m_slots[m_front];
-    in.transition = transition;
+    in.transition = pending.own;
+    m_changeKind = transition.kind;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
     // The old one starts from its current state. If it was cleared, it stays hidden.
@@ -363,11 +371,24 @@ void BackgroundPlayer::drawChange(double progress)
     Slot &in = *m_slots[m_front];
     Slot &out = back();
     // A background covers the one beneath it; fading to no background shows black through.
-    const TransitionMix mix = transitionMix(in.transition.kind, progress, !in.asset.isNull());
+    const TransitionMix mix = transitionMix(m_changeKind, progress, !in.asset.isNull());
     in.opacity = mix.inOpacity;
     in.offset = mix.inOffset;
     out.opacity = m_outFrom * mix.outOpacity;
     out.offset = mix.outOffset;
+}
+
+void BackgroundPlayer::dropUnseenChange()
+{
+    m_change.stop();
+    const int unseen = m_front;
+    m_front = 1 - m_front;
+    retire(unseen);
+    applyPaused();
+    applyAudio();
+    reportShowing();
+    emit slotsChanged();
+    emit transportChanged();
 }
 
 void BackgroundPlayer::finishChange()

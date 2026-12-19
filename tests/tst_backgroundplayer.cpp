@@ -267,6 +267,43 @@ private slots:
         QVERIFY(!m_player->changing());
     }
 
+    // #414: a new pick in the first half of a dip drops the background that hasn't shown yet
+    // instead of finishing the dip, which would flash it while the next one loads. The old one
+    // stays as faded as it was, and the next change starts from there.
+    void aPickMidDipDropsTheUnseenBackground()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        sourceFor("/media/b")->becomeReady();
+        QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);   // a fading out, b not yet in
+        const double faded = back().opacity;
+
+        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(!m_player->changing());
+        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(front().opacity, faded);
+        QCOMPARE(running(), (QStringList{"/media/a", "/media/c"}));   // b is gone
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(running(), QStringList{"/media/c"});
+    }
+
+    // #414: going back to the background that was fading out shows it fully again.
+    void aPickBackMidDipShowsTheOldOneAgain()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        sourceFor("/media/b")->becomeReady();
+        QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);
+        QVERIFY(m_live->setBackground(a, kCut));
+        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(running(), QStringList{"/media/a"});
+    }
+
     // #414: a push moves the new background in from the right while the old one leaves to the
     // left, side by side, both opaque.
     void aPushMovesTheNewInAsTheOldLeaves()
@@ -294,6 +331,7 @@ private slots:
         QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 2000}));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_player->changing());
+        QTRY_VERIFY(front().opacity > 0);   // b partly shown: unseen, it would be dropped instead
 
         QVERIFY(m_live->setBackground(c, kCut));
         // The fade went at once, so the one fading out is free for the newest.
@@ -359,6 +397,22 @@ private slots:
         while (m_live->next()) {}
         QCOMPARE(sourceFor("/media/a")->loads, 1);
         QCOMPARE(running(), QStringList{"/media/a"});
+    }
+
+    // #414: a pick that fails while the operator's transition is set puts the old background
+    // back with its own transition, not the operator's, so Template brings that back and the
+    // journal records it.
+    void aFailedPickKeepsTheLayersOwnTransition()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
+        m_live->setOperatorTransition(LiveState::Layer::Background, Transition{TransitionKind::Dip, 300});
+        show(a, kCut);   // drawn with the operator's dip; the layer's own is the cut
+        QVERIFY(m_live->setBackground(b, kCut));
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(m_live->storedBackground().asset, a);
+        m_live->setOperatorTransition(LiveState::Layer::Background, std::nullopt);
+        QCOMPARE(m_live->storedBackground().transition, kCut);
+        QCOMPARE(m_live->background().transition, kCut);
     }
 
     void aBackgroundThatCantDecodeKeepsTheOldOneAndSaysWhy()
