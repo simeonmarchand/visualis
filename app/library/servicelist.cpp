@@ -180,10 +180,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
         connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
-        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
-            if (m_open || (m_live && !m_live->serviceId().isNull()))
-                refresh(true);
-        });
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, &ServiceList::refreshShownServices);
         // A style edit or a background set on a slide itself (#513) changes only the items that use that song.
         connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
             const auto hasSong = [&song](const QList<LiveItem> &items) {
@@ -525,6 +522,24 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     return insert(item, at);
 }
 
+bool ServiceList::addStoredPresentation(const QString &serviceId, const QString &presentationId, int at)
+{
+    if (!isOpen(serviceId))
+        return false;
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    const std::optional<Presentation> presentation =
+        library ? PresentationStore(*library).load(QUuid::fromString(presentationId)) : std::nullopt;
+    if (!presentation) {
+        setReport(tr("Nothing was added: that presentation is no longer in the library."));
+        return false;
+    }
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Presentation;
+    item.title = presentation->title;
+    item.ref = presentation->id;
+    return insert(item, at);
+}
+
 ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Presentation presentation,
                                                   const QStringList &partials, const Placement &where)
 {
@@ -580,6 +595,17 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
         return {false, r.error, r.busy};
     refresh(/*contentChanged=*/true);   // the items are the same, but their slides aren't
     return {};
+}
+
+void ServiceList::presentationsDeleted()
+{
+    refreshShownServices();
+}
+
+void ServiceList::refreshShownServices()
+{
+    if (m_open || (m_live && !m_live->serviceId().isNull()))
+        refresh(true);
 }
 
 std::optional<DeckSource> ServiceList::deckSource(const QString &serviceId, const QString &itemId) const
@@ -1154,6 +1180,7 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         // current screen.
         if (m_live && runningServiceId() == id)
             syncLiveService(keptLive(false), false);
+        emit storedServiceChanged(id);
         return r;
     }
     // Another program may have changed the list, so the selection tracks its item by id.
