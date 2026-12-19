@@ -649,13 +649,23 @@ private slots:
     }
 
     // This computer saves the MIDI off setting, so MIDI is still off after a restart.
+    // The app log says MIDI started off, so a missed cue can be traced to it.
     void midiOffLastsThroughARestart()
     {
         QVERIFY(m_mappings->midiEnabled());
         m_mappings->setMidiEnabled(false);
+        QTest::ignoreMessage(QtInfoMsg, "MIDI starts off, as it was left at the last quit");
         startApp();
         QVERIFY(!m_mappings->midiEnabled());
         m_mappings->setMidiEnabled(true);
+        startApp();
+        QVERIFY(m_mappings->midiEnabled());
+    }
+
+    // A saved value that isn't a yes or no leaves MIDI on, as it is before any choice.
+    void anUnreadableMidiSettingLeavesMidiOn()
+    {
+        QSettings().setValue("midi/enabled", "oops");
         startApp();
         QVERIFY(m_mappings->midiEnabled());
     }

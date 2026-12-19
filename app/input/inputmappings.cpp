@@ -90,6 +90,9 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
     connect(this, &QAbstractItemModel::rowsAboutToBeRemoved, this, &InputMappings::cancelLearn);
     m_midiEnabled = QSettings().value(kMidiEnabledKey, true).toBool();
+    // Logged so a missed cue can be traced to MIDI having been left off.
+    if (!m_midiEnabled)
+        qCInfo(lcMappings) << "MIDI starts off, as it was left at the last quit";
     m_learnTimer.setSingleShot(true);
     m_learnTimer.setInterval(std::chrono::minutes(1));
     connect(&m_learnTimer, &QTimer::timeout, this, [this] {
