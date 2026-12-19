@@ -8,8 +8,8 @@ import Visualis.Ui
 // edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
 // opens it selects the slide first. Every item is disabled when the session doesn't hold that slide
 // alone, which happens for a slide that isn't a song slide or a selection the session refused. The
-// items that come with later issues aren't listed: Themes (#531), Hot Key (#532), Go to Next Timer
-// (#377), Add Action (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
+// items that come with later issues aren't listed: Themes (#531), Go to Next Timer (#377), Add Action
+// (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
 Item {
     id: root
 
@@ -102,6 +102,12 @@ Item {
             text: "Transitions…"
             enabled: root.ready
             onTriggered: transitionDialog.open()
+        }
+        VMenuItem {
+            objectName: "showSlideMenuHotKey"
+            text: "Hot Key…"
+            enabled: root.ready
+            onTriggered: hotKeyDialog.open()
         }
         VMenuSeparator {}
         VMenuItem {
@@ -210,6 +216,68 @@ Item {
             VButton {
                 text: "Done"
                 onClicked: transitionDialog.close()
+            }
+        }
+    }
+
+    // A key that takes the slide live in Show (#532). It's a row of the mapping profile this computer
+    // uses, so Settings > Mappings lists it with the other keys.
+    VDialog {
+        id: hotKeyDialog
+        objectName: "showSlideHotKeyDialog"
+        title: "Hot key"
+        preferredWidth: 380
+
+        // Reading keyRows first makes the binding follow the profile's changes.
+        readonly property string key: InputMappings.keyRows.length >= 0 && root.slideKey !== ""
+            ? InputMappings.slideHotKey(root.songId, root.slideKey) : ""
+        property string refusal: ""
+
+        function set(key: string) {
+            refusal = InputMappings.setSlideHotKey(root.songId, root.slideKey, key) ? "" : InputMappings.report
+        }
+
+        onOpened: refusal = ""
+
+        contentItem: ColumnLayout {
+            spacing: Theme.sm
+
+            Label {
+                Layout.fillWidth: true
+                text: "In Show, this key takes the slide live. It's kept in the mapping profile \""
+                    + InputMappings.profileNames[InputMappings.activeIndex] + "\" with the other keys, in Settings > Mappings."
+                font: Theme.fontBody
+                color: Theme.textSecondary
+                wrapMode: Text.WordWrap
+            }
+            KeyCaptureButton {
+                objectName: "slideHotKeyCapture"
+                Layout.preferredWidth: 150
+                key: hotKeyDialog.key
+                onCaptured: key => hotKeyDialog.set(key)
+            }
+            Label {
+                objectName: "slideHotKeyRefusal"
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: hotKeyDialog.refusal
+                font: Theme.fontBody
+                color: Theme.danger
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        footer: VDialogFooter {
+            VButton {
+                objectName: "slideHotKeyRemove"
+                text: "Remove Key"
+                enabled: hotKeyDialog.key !== ""
+                onClicked: hotKeyDialog.set("")
+            }
+            Item { Layout.fillWidth: true }
+            VButton {
+                text: "Done"
+                onClicked: hotKeyDialog.close()
             }
         }
     }

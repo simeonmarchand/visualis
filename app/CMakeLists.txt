@@ -73,6 +73,7 @@ qt_add_qml_module(visualis_ui
         qml/DisplaysPane.qml
         qml/MidiPane.qml
         qml/MappingsPane.qml
+        qml/KeyCaptureButton.qml
         qml/GeneralPane.qml
         qml/BackupPane.qml
         qml/GroupsPane.qml

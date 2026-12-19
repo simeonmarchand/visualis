@@ -130,6 +130,7 @@ ColumnLayout {
             required property var argument
             required property bool anyNumber
             required property list<string> passes
+            required property string slideText
             readonly property bool isMidi: source !== "key"
             readonly property string argumentKind: InputMappings.commands[pane.commandIndex(command)]?.argument ?? ""
             width: ListView.view.width - Theme.md
@@ -146,31 +147,12 @@ ColumnLayout {
                 spacing: Theme.sm
 
                 // A key row. Click it, then press the key. A second click cancels.
-                VButton {
-                    id: keyCapture
+                KeyCaptureButton {
                     objectName: "mappingKey" + row.index
                     visible: !row.isMidi
-                    property bool capturing: false
                     Layout.preferredWidth: 150
-                    text: capturing ? "Press a key…" : row.key !== "" ? row.key : "No key"
-                    onClicked: {
-                        capturing = !capturing
-                        if (capturing)
-                            forceActiveFocus()
-                    }
-                    onActiveFocusChanged: if (!activeFocus) capturing = false
-                    Keys.onPressed: event => {
-                        if (!capturing) {
-                            event.accepted = false   // Tab and Space work as on any button
-                            return
-                        }
-                        const text = InputMappings.keyText(event.key, event.modifiers)
-                        if (text === "")
-                            return   // a modifier on its own: wait for the key
-                        event.accepted = true
-                        capturing = false
-                        row.set({ key: text })
-                    }
+                    key: row.key
+                    onCaptured: key => row.set({ key: key })
                 }
 
                 // A MIDI row has the message, its channel, and its number.
@@ -283,7 +265,7 @@ ColumnLayout {
                 // Shown counting from 1, as the operator numbers slides and items.
                 VStepper {
                     objectName: "mappingArgument" + row.index
-                    visible: row.pass === "" && row.argumentKind !== "group"
+                    visible: row.pass === "" && (row.argumentKind === "slide" || row.argumentKind === "item")
                     Layout.preferredWidth: 90
                     from: 1
                     to: 999
@@ -305,6 +287,16 @@ ColumnLayout {
                             row.set({ argument: text.toUpperCase() })
                         text = Qt.binding(() => typeof row.argument === "string" ? row.argument : "")
                     }
+                }
+                // A slide's hot key (#532) is set from the slide's menu in Show, so here it's only named.
+                Label {
+                    objectName: "mappingSlide" + row.index
+                    visible: row.argumentKind === "song_slide"
+                    Layout.fillWidth: true
+                    text: row.slideText
+                    font: Theme.fontBody
+                    color: Theme.textSecondary
+                    elide: Text.ElideRight
                 }
                 VComboBox {
                     objectName: "mappingCountFrom" + row.index

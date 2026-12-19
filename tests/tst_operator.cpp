@@ -4504,6 +4504,27 @@ private slots:
         settings->close();
     }
 
+    // #532: a slide's hot key row names its slide, with no number to edit, since the slide's menu
+    // in Show sets it.
+    void aSlideHotKeyRowNamesItsSlide()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(mappings->setSlideHotKey(m_live->songId(), m_live->slideKey(), "1"));
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        const QString r = QString::number(mappings->rowCount() - 1);
+        QQuickItem *slide = nullptr;
+        QTRY_VERIFY((slide = findItem(pane, "mappingSlide" + r)));
+        QTRY_VERIFY(slide->isVisible());
+        QVERIFY(slide->property("text").toString().startsWith("Amazing Grace: "));
+        QVERIFY(!findItem(pane, "mappingArgument" + r)->isVisible());
+        QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
+        settings->close();
+    }
+
     // #382: Learn on a MIDI row calls InputMappings::learn, and the next cue fills in the row.
     // A second click, Escape, another tab or closing Settings ends learn mode.
     void learnFillsAMidiRowFromTheNextCue()
