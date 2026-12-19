@@ -786,6 +786,18 @@ private slots:
         QVERIFY(templateFromJson(templateToJson(*r.tmpl)).tmpl->background.isNull());
     }
 
+    // A stage template draws its own background color, so a "background" in its JSON is reported
+    // and dropped, and the template saves without it.
+    void aStageTemplateDropsATemplateBackground()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"background", "#336699"}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.background"), qPrintable(r.warnings[0]));
+        QVERIFY(r.tmpl->background.isNull());
+        QCOMPARE(object(templateToJson(*r.tmpl))["background"], QJsonValue(""));
+    }
+
     void aBadTemplateBackgroundIsReported_data()
     {
         QTest::addColumn<QJsonValue>("value");
