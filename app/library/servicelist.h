@@ -190,6 +190,10 @@ public:
     // puts the reason in `report`.
     Q_INVOKABLE bool setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color);
     Q_INVOKABLE bool renameHeader(const QString &serviceId, const QString &itemId, const QString &title);
+    // Updates a text item's title and body (#507). Trims both; an empty title defaults to
+    // "Text", or "Blank" when the body is also empty, matching addText.
+    Q_INVOKABLE bool editText(const QString &serviceId, const QString &itemId, const QString &title,
+                              const QString &body);
     // A reading's passage (#206). Each saves at once and never waits on another program's
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A

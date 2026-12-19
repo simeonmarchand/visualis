@@ -1265,6 +1265,23 @@ bool ServiceList::renameHeader(const QString &serviceId, const QString &itemId, 
         tr("The header wasn't renamed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::editText(const QString &serviceId, const QString &itemId, const QString &title, const QString &body)
+{
+    const QString trimmedTitle = title.trimmed();
+    const QString trimmedBody = body.trimmed();
+    const QString effectiveTitle = trimmedTitle.isEmpty()
+                                       ? (trimmedBody.isEmpty() ? QStringLiteral("Blank") : QStringLiteral("Text"))
+                                       : trimmedTitle;
+    return applyToKind(
+        serviceId, itemId, ServiceItem::Kind::Text, tr("Nothing was changed: that item isn't a text item."),
+        [&](ServiceItem &item) {
+            item.title = effectiveTitle;
+            item.body = trimmedBody;
+            return QString();
+        },
+        tr("The text item wasn't saved: the library is in use by another program. Try again."));
+}
+
 bool ServiceList::moveItem(int from, int to)
 {
     if (!m_open)
@@ -1701,6 +1718,7 @@ QVariantList ServiceList::items() const
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         const qint64 length = runningTime(it, m_media).value_or(0);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
+                                {"body", it.kind == ServiceItem::Kind::Text ? it.body : QString()},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
                                 {"arrangementId", it.kind == ServiceItem::Kind::Song ? braceless(it.arrangement) : QString()},
                                 {"hasCustomSequence", it.kind == ServiceItem::Kind::Song && !it.customSequence.isEmpty()},

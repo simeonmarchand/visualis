@@ -1889,7 +1889,14 @@ private slots:
         QTest::mouseClick(window, Qt::RightButton, {}, row1->mapToScene(QPointF(row1->width() / 2, row1->height() / 2)).toPoint());
         QTRY_VERIFY(itemMenu->property("visible").toBool());
         QQuickItem *submenuEntry = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, submenuEntry), Q_ARG(int, 0)));
+        for (int i = 0; i < itemMenu->property("count").toInt(); ++i) {
+            QQuickItem *entry = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(itemMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, entry), Q_ARG(int, i)));
+            if (entry && entry->property("subMenu").value<QObject *>() == templateMenu) {
+                submenuEntry = entry;
+                break;
+            }
+        }
         QVERIFY(submenuEntry);
         QTRY_VERIFY(submenuEntry->window() && submenuEntry->width() > 0 && submenuEntry->height() > 0);
         QVERIFY(clickQuickItem(submenuEntry));
