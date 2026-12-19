@@ -244,6 +244,82 @@ private slots:
         QCOMPARE(live.slideIndex(), 5);
     }
 
+    // A slide's hot key (#532) names the slide by song and slide key. Repeats of a group share the
+    // key, so each press goes to the next one, as a group's hot key does.
+    void aSongSlideKeyStepsThroughItsRepeats()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString songId = song.id.toString(QUuid::WithoutBraces);
+        const QString chorus = slideKey(song.groups[1].id, 0);
+        LiveState live;
+        live.show(libraryItem(song), 3);   // Verse 2
+        QVERIFY(live.goToSongSlide(songId, chorus));
+        QCOMPARE(live.slideIndex(), 4);
+        QVERIFY(live.goToSongSlide(songId, chorus));
+        QCOMPARE(live.slideIndex(), 6);
+        QVERIFY(live.goToSongSlide(songId, chorus));   // none ahead: wraps to the first
+        QCOMPARE(live.slideIndex(), 2);
+        QVERIFY(live.goToSongSlide(songId, slideKey(song.groups[0].id, 1)));
+        QCOMPARE(live.slideIndex(), 1);
+        // A slide that's on screen once is taken again, which brings back cleared text.
+        live.clearText();
+        QVERIFY(live.goToSongSlide(songId, slideKey(song.groups[0].id, 1)));
+        QCOMPARE(live.slideIndex(), 1);
+        QVERIFY(!live.textCleared());
+    }
+
+    // Outside the live song, the slide comes from the service being run: the first item with it
+    // after the live one, wrapping to the start. The live song goes first, so a song sung twice
+    // stays in the item being sung.
+    void aSongSlideKeyFindsTheSongInTheService()
+    {
+        Song a = sample();
+        a.id = QUuid::createUuid();
+        Song b = arranged();
+        b.id = QUuid::createUuid();
+        const QString aId = a.id.toString(QUuid::WithoutBraces);
+        const QString bId = b.id.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.setService(QUuid::createUuid(), {liveItem(songItem(a), a, templateSet({}), {}),
+                                              liveItem(songItem(b), b, templateSet({}), {}),
+                                              liveItem(songItem(a), a, templateSet({}), {})});
+        QVERIFY(live.goToSongSlide(bId, slideKey(b.groups[3].id, 0)));   // nothing live: Bridge
+        QCOMPARE(live.itemIndex(), 1);
+        QCOMPARE(live.slideIndex(), 5);
+        QVERIFY(live.goToSongSlide(aId, slideKey(a.groups[2].id, 0)));   // after item 1: item 2's Chorus
+        QCOMPARE(live.itemIndex(), 2);
+        QCOMPARE(live.slideIndex(), 3);
+        QVERIFY(live.goToSongSlide(aId, slideKey(a.groups[1].id, 0)));   // stays in the live item
+        QCOMPARE(live.itemIndex(), 2);
+        QCOMPARE(live.slideIndex(), 1);
+        QVERIFY(live.goToSongSlide(bId, slideKey(b.groups[0].id, 1)));   // wraps to item 1
+        QCOMPARE(live.itemIndex(), 1);
+        QCOMPARE(live.slideIndex(), 1);
+    }
+
+    // A song that isn't live or in the service being run, or a slide it doesn't have, changes
+    // nothing: the key never takes a song live from the library.
+    void aSongSlideKeyWithNowhereToGoDoesNothing()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString songId = song.id.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.setService(QUuid::createUuid(), service());
+        QVERIFY(live.goToItem(1));
+        QSignalSpy spy(&live, &LiveState::changed);
+        QVERIFY(!live.goToSongSlide(songId, slideKey(song.groups[1].id, 0)));
+        const LiveItem &first = live.serviceItems()[1];
+        const QString firstId = first.song.id.toString(QUuid::WithoutBraces);
+        QVERIFY(!live.goToSongSlide(firstId, slideKey(QUuid::createUuid(), 0)));
+        QVERIFY(!live.goToSongSlide(firstId, slideKey(first.song.groups[1].id, 7)));
+        QVERIFY(!live.goToSongSlide({}, {}));
+        QCOMPARE(spy.count(), 0);
+        QCOMPARE(live.itemIndex(), 1);
+        QCOMPARE(live.slideIndex(), 0);
+    }
+
     void goToGroupNotInTheArrangementDoesNothing()
     {
         LiveState live;
@@ -508,7 +584,24 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 14);
+        QCOMPARE(commandNames().size(), 15);
+    }
+
+    // A slide's hot key (#532) runs goto_song_slide with [song id, slide key].
+    void gotoSongSlideCommand()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString songId = song.id.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.show(libraryItem(song), 0);
+        QVERIFY(runCommand(live, "goto_song_slide", QVariantList{songId, slideKey(song.groups[3].id, 0)}));
+        QCOMPARE(live.slideIndex(), 5);
+        QVERIFY(!runCommand(live, "goto_song_slide"));
+        QVERIFY(!runCommand(live, "goto_song_slide", songId));
+        QVERIFY(!runCommand(live, "goto_song_slide", QVariantList{songId, slideKey(song.groups[1].id, 0), 1}));
+        QCOMPARE(live.slideIndex(), 5);
+        QCOMPARE(commandText("goto_song_slide", QVariantList{songId, slideKey(song.groups[1].id, 0)}), "Go to Song Slide");
     }
 
     // The cue log (#383) names what a cue ran the way the Mappings pane does, by title, with

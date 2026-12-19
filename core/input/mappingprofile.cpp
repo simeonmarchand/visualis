@@ -1,6 +1,7 @@
 #include "input/mappingprofile.h"
 
 #include "live/commands.h"
+#include "song/slidelist.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -108,6 +109,24 @@ bool isIndex(const QVariant &v)
     return v.typeId() != QMetaType::QString && v.toInt(&ok) >= 0 && ok;
 }
 
+// [song id, slide key] as a slide's hot key stores them (#532): a song id without braces and a
+// key as slideKey() writes it, so LiveState can match them as they are.
+bool isSongSlide(const QVariant &v)
+{
+    if (v.typeId() != QMetaType::QVariantList)
+        return false;
+    const QVariantList parts = v.toList();
+    if (parts.size() != 2)
+        return false;
+    const QString song = parts[0].toString();
+    const QString key = parts[1].toString();
+    const qsizetype slash = key.indexOf(QLatin1Char('/'));
+    bool ok = false;
+    const int index = QStringView(key).mid(slash + 1).toInt(&ok);
+    return !QUuid::fromString(song).isNull() && QUuid::fromString(song).toString(QUuid::WithoutBraces) == song
+           && slash > 0 && ok && index >= 0 && slideKey(QUuid::fromString(QStringView(key).left(slash)), index) == key;
+}
+
 QString argumentProblem(const Mapping &m)
 {
     if (m.pass != Pass::None)
@@ -124,6 +143,10 @@ QString argumentProblem(const Mapping &m)
         return key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' ? QString()
                                                                  : QStringLiteral("Go to Group needs a hot key, A to Z.");
     }
+    case CommandArgument::SongSlide:
+        return isSongSlide(m.argument) ? QString()
+                                       : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
+                                                        "then choose Hot Key….");
     }
     return {};
 }
@@ -250,7 +273,8 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        if (!m.argument.isValid())
+        // A song's slide can't be supplied: the slide's own menu sets it.
+        if (!m.argument.isValid() && takes != CommandArgument::SongSlide)
             m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
     }
     return m;

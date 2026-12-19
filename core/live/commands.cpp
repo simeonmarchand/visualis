@@ -34,6 +34,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
     }
     if (name == "goto_group")
         return live.goToGroupWithHotKey(arg.toString().left(1));
+    if (name == "goto_song_slide") {
+        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList();
+        return parts.size() == 2 && live.goToSongSlide(parts[0].toString(), parts[1].toString());
+    }
     if (name == "clear_text") {
         live.clearText();
         return true;
@@ -79,6 +83,7 @@ constexpr CommandInfo kCommands[] = {
     {"goto_slide", "Go to Slide", CommandArgument::SlideIndex},
     {"goto_group", "Go to Group", CommandArgument::GroupKey},
     {"goto_item", "Go to Item", CommandArgument::ItemIndex},
+    {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide},
     {"clear_text", "Clear Text", CommandArgument::None},
     {"clear_background", "Clear Background", CommandArgument::None},
     {"show_background", "Show Background", CommandArgument::None},
@@ -128,6 +133,7 @@ QString commandText(const QString &name, const QVariant &arg)
         return commandCode(name, arg);
     switch (commandArgument(name)) {
     case CommandArgument::None:
+    case CommandArgument::SongSlide:   // only the app can name the song and slide
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

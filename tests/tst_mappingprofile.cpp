@@ -54,6 +54,10 @@ Mapping midiRow(Source source, int channel, int number, const QString &command, 
     return m;
 }
 
+// A slide hot key's argument (#532): the song's id and the slide's key, "<group id>/<index>".
+const QVariantList kSongSlide{QStringLiteral("6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10"),
+                              QStringLiteral("9b2d4e61-7c3a-4f58-8e19-a0b2c3d4e5f6/1")};
+
 MappingProfile profileOf(const QList<Mapping> &rows)
 {
     return {"p", "Test", rows};
@@ -163,6 +167,17 @@ private slots:
         QTest::newRow("negative item") << keyRow("X", "goto_item", -1) << false;
         QTest::newRow("group key") << keyRow("X", "goto_group", "C") << true;
         QTest::newRow("group key not a letter") << keyRow("X", "goto_group", "1") << false;
+        QTest::newRow("song slide") << keyRow("X", "goto_song_slide", kSongSlide) << true;
+        QTest::newRow("song slide not set") << keyRow("X", "goto_song_slide") << false;
+        QTest::newRow("song slide, song not an id")
+            << keyRow("X", "goto_song_slide", QVariantList{"song", kSongSlide[1]}) << false;
+        QTest::newRow("song slide, key with no index")
+            << keyRow("X", "goto_song_slide", QVariantList{kSongSlide[0], "9b2d4e61-7c3a-4f58-8e19-a0b2c3d4e5f6"}) << false;
+        QTest::newRow("song slide, key with no group")
+            << keyRow("X", "goto_song_slide", QVariantList{kSongSlide[0], "chorus/1"}) << false;
+        QTest::newRow("song slide, negative index")
+            << keyRow("X", "goto_song_slide", QVariantList{kSongSlide[0], "9b2d4e61-7c3a-4f58-8e19-a0b2c3d4e5f6/-1"}) << false;
+        QTest::newRow("song slide, a third part") << keyRow("X", "goto_song_slide", kSongSlide + QVariantList{1}) << false;
         QTest::newRow("channel 17") << midiRow(Source::NoteOn, 17, 60, "black") << false;
         QTest::newRow("note 128") << midiRow(Source::NoteOn, 1, 128, "black") << false;
         QTest::newRow("pass on a key") << [] { Mapping m = keyRow("X", "goto_slide"); m.pass = Pass::Number; return m; }() << false;
@@ -187,6 +202,7 @@ private slots:
         QCOMPARE(allowedPasses(Source::NoteOn, Arg::SlideIndex), (QList<Pass>{Pass::None, Pass::Number}));
         QCOMPARE(allowedPasses(Source::NoteOn, Arg::ItemIndex), (QList<Pass>{Pass::None, Pass::Number, Pass::ItemAndSlide}));
         QCOMPARE(allowedPasses(Source::ControlChange, Arg::ItemIndex), (QList<Pass>{Pass::None, Pass::Number}));
+        QCOMPARE(allowedPasses(Source::NoteOn, Arg::SongSlide), QList<Pass>{Pass::None});
     }
 
     // Settings changes one field at a time, so the rest of the row adjusts to match. A row is never
@@ -228,6 +244,13 @@ private slots:
             << slideFromNote << [&] { Mapping m = slideFromNote; m.source = Source::Key; return m; }() << keyRow("", "goto_slide", 0);
         QTest::newRow("a key, then MIDI")
             << slide4 << [&] { Mapping m = slide4; m.source = Source::NoteOn; return m; }() << midiRow(Source::NoteOn, 0, 0, "goto_slide", 4);
+        // A slide's hot key (#532) moved to MIDI in Settings keeps its slide.
+        const Mapping hotKey = keyRow("G", "goto_song_slide", kSongSlide);
+        QTest::newRow("a slide hot key, then MIDI")
+            << hotKey << [&] { Mapping m = hotKey; m.source = Source::NoteOn; return m; }()
+            << midiRow(Source::NoteOn, 0, 0, "goto_song_slide", kSongSlide);
+        QTest::newRow("a slide hot key, then Clear All")
+            << hotKey << [&] { Mapping m = hotKey; m.command = "clear_all"; return m; }() << keyRow("G", "clear_all");
     }
 
     void anEditedRowIsFittedToWhatItCanTake()
@@ -238,6 +261,18 @@ private slots:
         const Mapping row = fitted(edited, before);
         QCOMPARE(row, expected);
         QCOMPARE(mappingProblem(row), QString());
+    }
+
+    // Settings has no way to pick a song's slide, so choosing Go to Song Slide there leaves the row
+    // without one and says where to set it (#532).
+    void aSongSlideIsntPickedInSettings()
+    {
+        const Mapping slide4 = keyRow("G", "goto_slide", 4);
+        Mapping edited = slide4;
+        edited.command = "goto_song_slide";
+        const Mapping row = fitted(edited, slide4);
+        QVERIFY(!row.argument.isValid());
+        QVERIFY(mappingProblem(row).contains("Hot Key"));
     }
 
     void rowsWithTheSameTriggerAreFound()
@@ -378,7 +413,9 @@ private slots:
                          << passRow(Source::ControlChange, 3, Pass::Number, "goto_slide", 0, 21)
                          << keyRow("G", "goto_item", 2)
                          << keyRow("H", "goto_slide", 4)
-                         << keyRow("", "black");
+                         << keyRow("", "black")
+                         << keyRow("S", "goto_song_slide", kSongSlide)
+                         << midiRow(Source::NoteOn, 1, 61, "goto_song_slide", kSongSlide);
         const MappingProfile rehearsal{"r-1", "Rehearsal", {keyRow("N", "next_slide")}};
         QStringList warnings;
         QCOMPARE(profilesFromJson(profilesToJson({service, rehearsal}), &warnings), (MappingProfiles{service, rehearsal}));

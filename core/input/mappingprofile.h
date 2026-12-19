@@ -81,7 +81,8 @@ QList<Mapping::Pass> allowedPasses(Mapping::Source source, CommandArgument argum
 // row refused for a field the operator didn't touch. `before` is the row before the edit. A key
 // row loses its MIDI fields and a MIDI row loses its key. A pass the row can't use falls back to
 // Pass::Number, then Pass::None. An argument the command doesn't take is dropped, and one of a
-// different kind than before is reset. A missing argument becomes slide 1, item 1 or group A.
+// different kind than before is reset. A missing argument becomes slide 1, item 1 or group A. A
+// missing song slide stays missing, so the row is refused: only a slide's Hot Key… sets one (#532).
 // A field the row doesn't use is zeroed.
 Mapping fitted(Mapping edited, const Mapping &before);
 

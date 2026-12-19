@@ -343,6 +343,38 @@ bool LiveState::goToGroupWithHotKey(const QString &letter)
     return moveTo(starts.first());
 }
 
+bool LiveState::goToSongSlide(const QString &songId, const QString &slideKey)
+{
+    if (songId.isEmpty() || slideKey.isEmpty())
+        return false;
+    // The index of the first slide with the key in [from, to) of `item`, or -1.
+    const auto find = [&](const LiveItem &item, int from, int to) {
+        if (braceless(item.song.id) != songId)
+            return -1;
+        for (int i = from; i < to; ++i) {
+            const SongSlide &s = item.slides[i].slide;
+            if (!s.groupId.isNull() && visualis::slideKey(s.groupId, s.indexInGroup) == slideKey)
+                return i;
+        }
+        return -1;
+    };
+    const int count = int(m_live.slides.size());
+    int slide = find(m_live, m_index + 1, count);
+    if (slide < 0)
+        slide = find(m_live, 0, std::min(m_index + 1, count));
+    if (slide >= 0)
+        return goToSlide(slide);
+    const int liveItem = itemIndex();
+    for (int k = 1; k <= m_items.size(); ++k) {
+        const int n = int((liveItem + k) % m_items.size());
+        if (n == liveItem)
+            continue;
+        if (const int s = find(m_items[n], 0, int(m_items[n].slides.size())); s >= 0)
+            return goToItem(n, s);
+    }
+    return false;
+}
+
 void LiveState::showBackground()
 {
     if (!m_background.cleared)
