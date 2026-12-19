@@ -373,6 +373,29 @@ private slots:
                  "A song that's no longer in the library");
     }
 
+    // A key row for the slide that has no key, left by moving its row to MIDI and back, doesn't hide
+    // the key that works.
+    void aSlideHotKeyRowWithNoKeyDoesntHideTheKey()
+    {
+        const auto [songId, chorus] = pastedSongSlide();
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "1"));
+        const int first = rowWithKey(m_mappings, "1");
+        QVERIFY(m_mappings->setRow(first, {{"source", "note_on"}, {"number", 5}}));
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "2"));
+        QVERIFY(m_mappings->setRow(first, {{"source", "key"}}));
+        QCOMPARE(roleData(m_mappings, first, "key").toString(), QString());
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "2");
+
+        // A new key replaces the one that works, and Remove Key removes it.
+        const int rows = m_mappings->rowCount();
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "3"));
+        QCOMPARE(m_mappings->rowCount(), rows);
+        QCOMPARE(rowWithKey(m_mappings, "2"), -1);
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "3");
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, ""));
+        QCOMPARE(rowWithKey(m_mappings, "3"), -1);
+    }
+
     // A slide's hot key moved to MIDI in Settings takes the slide live on its cue.
     void aSlideHotKeyCanBeAMidiCue()
     {

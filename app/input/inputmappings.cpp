@@ -514,13 +514,19 @@ bool InputMappings::storeRow(int row, const Mapping &mapping)
 
 int InputMappings::slideHotKeyRow(const SongSlideRef &slide) const
 {
+    // A row moved to MIDI and back in Settings has no key. It mustn't hide a row whose key works.
     const QList<Mapping> &rows = activeProfile().mappings;
+    int keyless = -1;
     for (int i = 0; i < rows.size(); ++i) {
-        if (!rows[i].isMidi() && commandArgument(rows[i].command) == CommandArgument::SongSlide
-            && songSlideRef(rows[i].argument) == slide)
+        if (rows[i].isMidi() || commandArgument(rows[i].command) != CommandArgument::SongSlide
+            || songSlideRef(rows[i].argument) != slide)
+            continue;
+        if (!rows[i].key.isEmpty())
             return i;
+        if (keyless < 0)
+            keyless = i;
     }
-    return -1;
+    return keyless;
 }
 
 QString InputMappings::slideHotKey(const QString &songId, const QString &slideKey) const

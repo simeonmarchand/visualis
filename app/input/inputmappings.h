@@ -177,7 +177,8 @@ private:
     void setLearningRow(int row);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);
-    // The active profile's key row for the slide's hot key, or -1.
+    // The active profile's key row for the slide's hot key, or -1. A row with a key comes before
+    // one with none.
     int slideHotKeyRow(const visualis::SongSlideRef &slide) const;
     // What SlideTextRole shows for a goto_song_slide row, such as "Song: Chorus, slide 2".
     QString songSlideText(const visualis::SongSlideRef &slide) const;
