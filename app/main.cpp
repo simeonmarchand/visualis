@@ -90,6 +90,14 @@ int main(int argc, char *argv[])
     // After the window is up, so a library that can't be opened shows its error there.
     auto *songs = engine.singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
     auto *services = engine.singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+    // Readings are split for the audience's shape (#509). Set before the library opens and
+    // resumeLive, so a recovered reading is split as it was on screen.
+    auto *outputs = engine.singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    if (services && outputs) {
+        services->setAudienceAspect(outputs->audienceAspect());
+        QObject::connect(outputs, &OutputController::placementChanged, services,
+                         [services, outputs] { services->setAudienceAspect(outputs->audienceAspect()); });
+    }
     if (songs)
         songs->openLibrary(parser.isSet(libraryOpt) ? parser.value(libraryOpt) : SongLibrary::defaultFolder());
     if (parser.isSet(importOpt) && songs && services) {
@@ -126,7 +134,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (auto *outputs = engine.singletonInstance<OutputController *>("Visualis.Ui", "OutputController")) {
+    if (outputs) {
         for (const QString &a : parser.values(assignOpt)) {
             const QString role = a.section('=', 0, 0);
             const QString name = a.section('=', 1);

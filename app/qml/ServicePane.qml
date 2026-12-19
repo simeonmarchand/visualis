@@ -759,10 +759,13 @@ ColumnLayout {
             // so the operator sees it. A text item made before title templates existed can use one (#363).
             templates: {
                 const kind = templateMenu.kind
-                // The entry "The built-in Title" above is already that template.
-                return allTemplates.filter(t => t.kind === kind && !(kind === "title" && t.builtIn))
+                // The "The built-in Title" entry above is already that template. Lyrics templates and
+                // lower thirds share TemplateLibrary.entries.
+                const ofKind = { scripture: TemplateLibrary.scriptureEntries,
+                                 title: TemplateLibrary.titleEntries.filter(t => !t.builtIn) }
+                return ofKind[kind] ?? TemplateLibrary.entries.filter(t => t.kind === kind)
             }
-            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.titleEntries)
+            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries, TemplateLibrary.titleEntries)
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
         }
         // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
@@ -777,8 +780,8 @@ ColumnLayout {
             canChoose: itemMenu.itemId !== ""
             // Scripture templates with a reference region. The one already chosen is listed and
             // checked even if it can't draw the reference now, so the operator sees what's chosen.
-            templates: TemplateLibrary.entries.filter(t => t.kind === "scripture" && t.hasReference)
-            allTemplates: TemplateLibrary.entries
+            templates: TemplateLibrary.scriptureEntries.filter(t => t.hasReference)
+            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries)
             onChose: templateId => ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
                                                                            templateId)
         }

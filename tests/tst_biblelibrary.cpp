@@ -27,6 +27,9 @@ using namespace visualis;
 
 namespace {
 
+// A 16:9 audience output, which ServiceList uses until something sets another shape.
+const QSize kWide(1920, 1080);
+
 // The row for `abbrev` in a list of translations, in the form BibleLibrary and PassageEditor return.
 QVariantMap rowOf(const QVariantList &rows, const QString &abbrev)
 {
@@ -363,6 +366,47 @@ private slots:
         QVERIFY(services.slidesFor(0).size() > 1);
     }
 
+    // #509: when the audience output changes shape, ServiceList splits the service's readings again
+    // for the new shape. A live reading stays as it is on screen until something else goes live, as
+    // with a change of translation, so the slide under the reader doesn't change.
+    void aNewAudienceShapeSplitsTheReadingsAgain()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template big = builtInScriptureTemplate();
+        big.id = QUuid();
+        big.name = QStringLiteral("Big");
+        big.region("main")->style.maxSize = big.region("main")->style.minSize = 0.16;
+        QVERIFY(songs.templateLibrary()->save(big).ok);
+        openReading(songs, services, QStringLiteral("Romans 16:24-27"), {{"template", big.id.toString(QUuid::WithoutBraces)}});
+        const qsizetype wide = services.slidesFor(0).size();
+
+        services.setAudienceAspect(4.0 / 3.0);
+        const qsizetype narrow = services.slidesFor(0).size();
+        QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
+        // ServiceList ignores a shape that isn't a positive number.
+        for (const qreal bad : {0.0, -1.0, std::numeric_limits<qreal>::quiet_NaN(), std::numeric_limits<qreal>::infinity()}) {
+            services.setAudienceAspect(bad);
+            QCOMPARE(services.slidesFor(0).size(), narrow);
+        }
+
+        QVERIFY(services.goLive(0));
+        const LiveItem shown = live.item();
+        services.setAudienceAspect(16.0 / 9.0);
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(services.slidesFor(0).size(), narrow);
+
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        live.show(liveSong(song, {}, templateSet({}), {}), 0);
+        QCOMPARE(services.slidesFor(0).size(), wide);
+    }
+
     // #205 review: after a crash on a reading, the app comes back to it with the bundled
     // Bibles gone; the service keeps it as it was on screen rather than drop it.
     void aReadingComesBackAfterACrashWithoutTheBibles()
@@ -446,6 +490,60 @@ private slots:
         QVERIFY(services.openService(running));
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
         QVERIFY(services.addText(running, QStringLiteral("Welcome"), QStringLiteral("Good morning")));
+        QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+    }
+
+    // #509 review: a reading live on a 4:3 projector at a crash comes back with its warnings.
+    // main() gives ServiceList the audience's shape before the library opens, so resumeLive
+    // splits the reading as it was on screen and doesn't take it for one split since.
+    void aReadingRecoveredOnA4By3ProjectorKeepsItsWarnings()
+    {
+        const QString folder = newLibrary();
+        const QString journal = m_dir.filePath(QStringLiteral("journal-%1.json").arg(++m_libraries));
+        const QString biblesPath = buildBibles({"KJV", "BSB"});
+        constexpr qreal kNarrow = 4.0 / 3.0;
+        qsizetype shownSlides = 0;
+        {
+            SongLibrary songs;
+            LiveState live;
+            BibleLibrary bibles(&songs, biblesPath);
+            ServiceList services(&songs, &live);
+            services.followBibles(&bibles);
+            services.setAudienceAspect(kNarrow);
+            QVERIFY(songs.openLibrary(folder));
+            BibleTranslation pasted;
+            pasted.abbrev = QStringLiteral("NIV");
+            pasted.name = QStringLiteral("Pasted");
+            pasted.source = QStringLiteral("pasted");
+            pasted.licenseBasis = QStringLiteral("quotation_limits");
+            pasted.attributionShort = QStringLiteral("NIV");
+            QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
+            QVERIFY(bibles.setDefaultTranslation("NIV"));   // shows in BSB, with a warning
+            Template big = builtInScriptureTemplate();
+            big.id = QUuid();
+            big.name = QStringLiteral("Big");
+            big.region("main")->style.maxSize = big.region("main")->style.minSize = 0.2;   // 2 slides at 16:9, 3 at 4:3
+            QVERIFY(songs.templateLibrary()->save(big).ok);
+            Recovery recovery;
+            recovery.start(journal, &live);
+            openReading(songs, services, QStringLiteral("Acts 8:36-38"), {{"template", big.id.toString(QUuid::WithoutBraces)}});
+            QVERIFY(services.goLive(0));
+            QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
+            shownSlides = services.slidesFor(0).size();
+            QCOMPARE(shownSlides, 3);   // 2 at 16:9, so a 16:9 split on recovery wouldn't match
+        }   // no finish(): the process died
+
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, biblesPath);
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        services.setAudienceAspect(kNarrow);   // as main() does, before the library opens
+        QVERIFY(songs.openLibrary(folder));
+        Recovery recovery;
+        QVERIFY(recovery.start(journal, &live));
+        services.resumeLive();
+        QCOMPARE(services.slidesFor(0).size(), shownSlides);
         QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
     }
 
@@ -1467,7 +1565,7 @@ private slots:
         };
 
         const ScriptureExpansion e =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInSideBySideScriptureTemplateId());
@@ -1486,16 +1584,16 @@ private slots:
         QCOMPARE(content.regions.value("attribution_2").text, QStringLiteral("WEB"));
 
         // The layout and the translations are part of what's kept.
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(single.song);
         QCOMPARE(single.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(columns(single, "main_2").trimmed(), QString());
         const ScriptureExpansion swapped =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide);
         QVERIFY(swapped.song);
         QVERIFY(columns(swapped, "main").contains("Web doxology one."));
         const ScriptureExpansion alternating =
-            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY(alternating.song);
         QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
 
@@ -1505,9 +1603,9 @@ private slots:
         fixed.overrides = QJsonObject{
             {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
         const ScriptureExpansion pairedUp =
-            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
         const ScriptureExpansion takingTurns =
-            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates);
+            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
         QVERIFY(pairedUp.song && takingTurns.song);
         QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
         QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
@@ -1529,15 +1627,39 @@ private slots:
             if (r.id.startsWith(QLatin1String("main")))
                 r.style.maxSize = r.style.minSize = 0.3;
         }
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(single.song);
 
         itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
-        const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide);
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(e.song->groups, single.song->groups);
+    }
+
+    // #509: ScriptureExpander splits a reading for the audience output's shape. Text sizes are
+    // fractions of the height, so a narrower screen fits fewer words on a line and needs more slides.
+    void aReadingIsSplitForTheAudiencesShape()
+    {
+        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = QStringLiteral("Romans 16:24-27");
+        TemplateSet templates = templateSet({});
+        templates[builtInScriptureTemplateId()].region("main")->style.maxSize = 0.16;
+        templates[builtInScriptureTemplateId()].region("main")->style.minSize = 0.16;
+        const auto slides = [&](QSize outputSize) {
+            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize);
+            return e.song ? e.song->groups.size() : 0;
+        };
+
+        const qsizetype wide = slides(kWide);
+        QVERIFY(wide > 0);
+        const qsizetype narrow = slides(QSize(1440, 1080));
+        QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
+        QCOMPARE(slides(kWide), wide);   // kept by size, not mixed up with the 4:3 one
     }
 };
 
