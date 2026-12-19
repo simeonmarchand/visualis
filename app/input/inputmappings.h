@@ -1,11 +1,13 @@
 #pragma once
 
 #include "input/mappingprofile.h"
+#include "midi/midicuelog.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -39,6 +41,8 @@ class InputMappings : public QAbstractListModel
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // The MIDI row that the next MIDI message fills in (#382), or -1.
+    Q_PROPERTY(int learningRow READ learningRow NOTIFY learningChanged)
 
 public:
     enum Role {
@@ -66,6 +70,7 @@ public:
     QVariantList keyRows() const;
     QVariantList commands() const;
     QString report() const { return m_report; }
+    int learningRow() const { return m_learningRow; }
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -97,15 +102,39 @@ public:
     // A key press as a mapping row's key, such as "PgDown" or "Alt+F1"; "" for a modifier alone.
     Q_INVOKABLE static QString keyText(int key, int modifiers);
 
-    // Runs the command the active profile maps the message to, through Commands::runCue.
+    // Learn mode (#382). The next Note On, Program Change or Control Change from the MIDI inputs in
+    // use sets the MIDI row's message, channel and number, as setRow would. It runs no command.
+    // Learning on another row moves learn mode to that row. A message that another row already has
+    // as its trigger is refused, as setRow refuses it, and learn mode ends; the report names the
+    // message. Returns false for a key row or a missing row.
+    Q_INVOKABLE bool learn(int row);
+    Q_INVOKABLE void cancelLearn();
+    // How long learn mode waits for a message before it ends and reports the timeout. The default is
+    // one minute.
+    void setLearnTimeout(int ms) { m_learnTimer.setInterval(ms); }
+
+    // Runs the command the active profile maps the message to, through Commands::runCue. In learn
+    // mode the message fills in the learning row instead. It then adds the message to the cue log
+    // (#383) with what it did.
     void handleMidi(const visualis::MidiMessage &message);
 
 signals:
     void profilesChanged();
     void mappingsChanged();
     void reportChanged();
+    void learningChanged();
 
 private:
+    // What a MIDI message did, for the cue log.
+    struct CueResult
+    {
+        MidiCueLog::Outcome outcome;
+        QString text;
+    };
+
+    // Runs the message's command, or in learn mode fills in the learning row with it.
+    CueResult respondTo(const visualis::MidiMessage &message);
+    CueResult learnFrom(const visualis::MidiMessage &message);
     void reload();
     visualis::Library *library() const;
     void setReport(const QString &why);
@@ -124,6 +153,9 @@ private:
     // row whose key isn't a valid key or is reserved moves to the profile's kept rows. A row whose
     // key an earlier row has is dropped.
     static void dropUnusableKeys(visualis::MappingProfile &profile, QStringList *warnings);
+    // Saves `mapping`, already fitted, as row `row`, or refuses it as setRow does.
+    bool storeRow(int row, const visualis::Mapping &mapping);
+    void setLearningRow(int row);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);
 
@@ -131,5 +163,10 @@ private:
     visualis::MappingProfiles m_profiles;
     int m_active = 0;
     QString m_report;
+    int m_learningRow = -1;
+    QTimer m_learnTimer;
+    // Whether this learn skipped Bank Select, so the timeout report doesn't blame the inputs.
+    bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
+    QPointer<MidiCueLog> m_cueLog;
 };

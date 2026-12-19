@@ -1,4 +1,5 @@
 #include "library/library.h"
+#include "media/backgroundref.h"
 #include "media/mediafiles.h"
 #include "media/medialimits.h"
 #include "media/mediaresolve.h"
@@ -88,6 +89,43 @@ private slots:
         QCOMPARE(mediaKindFor("cross.jpeg"), MediaAsset::Kind::Image);
         QVERIFY(!mediaKindFor("notes.txt"));
         QVERIFY(!mediaKindFor("no extension"));
+    }
+
+    // A background is a media asset or a solid color (#399), stored as one string: the asset id
+    // without braces, or "#RRGGBB". Old libraries hold only ids or "", which read as before.
+    void backgroundIsAnAssetOrAColor()
+    {
+        const QUuid id = QUuid::createUuid();
+        const BackgroundRef asset = backgroundFromString(id.toString(QUuid::WithoutBraces));
+        QCOMPARE(asset.mediaAsset(), id);
+        QVERIFY(asset.color().isEmpty());
+        QCOMPARE(asset.toString(), id.toString(QUuid::WithoutBraces));
+        QCOMPARE(backgroundFromString(id.toString()).mediaAsset(), id);   // with braces, as old overrides hold
+
+        const BackgroundRef color = backgroundFromString("#1a2B3c");
+        QVERIFY(color.mediaAsset().isNull());
+        QCOMPARE(color.color(), QStringLiteral("#1A2B3C"));
+        QCOMPARE(color.toString(), QStringLiteral("#1A2B3C"));
+        QVERIFY(color.isColor() && !color.isNull());
+
+        for (const QString &none : {QString(), QStringLiteral("not a background"), QStringLiteral("#12345"),
+                                    QStringLiteral("red")}) {
+            QVERIFY2(backgroundFromString(none).isNull(), qPrintable(none));
+            QCOMPARE(backgroundFromString(none).toString(), QString());
+        }
+        QCOMPARE(BackgroundRef::media(id), asset);
+    }
+
+    // In a setter's input (#399), "" chooses none. Anything else that isn't a background is
+    // refused, so a bad string never clears a saved background.
+    void aSetterRefusesWhatIsntABackground()
+    {
+        QCOMPARE(parseBackground(""), std::optional(BackgroundRef()));
+        QCOMPARE(parseBackground("#336699"), std::optional(BackgroundRef::solid("#336699")));
+        const QUuid id = QUuid::createUuid();
+        QCOMPARE(parseBackground(id.toString(QUuid::WithoutBraces)), std::optional(BackgroundRef::media(id)));
+        QCOMPARE(parseBackground("#12"), std::nullopt);
+        QCOMPARE(parseBackground("red"), std::nullopt);
     }
 
     // A video's length as the media pane and the service list show it (#409).
@@ -622,14 +660,14 @@ private slots:
         Service byDefault;
         byDefault.title = "Easter";
         byDefault.date = QDate(2027, 3, 28);
-        byDefault.defaultBackground = a.id;
+        byDefault.defaultBackground = BackgroundRef::media(a.id);
         Service byOverride;
         byOverride.title = "Advent";
         byOverride.date = QDate(2026, 11, 29);
         ServiceItem item;
         item.kind = ServiceItem::Kind::Text;
         item.title = "Welcome";
-        overrides::setBackground(item.overrides, a.id);
+        overrides::setBackground(item.overrides, BackgroundRef::media(a.id));
         byOverride.items << item;
         Service unrelated;
         unrelated.title = "Midweek";
@@ -638,11 +676,11 @@ private slots:
         SongStore songs(*library);
         Song own;
         own.title = "Amazing Grace";
-        own.defaultBackground = a.id;
+        own.defaultBackground = BackgroundRef::media(a.id);
         Song group;
         group.title = "Be Thou My Vision";
         group.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"Be Thou my vision"}}};
-        group.groups[0].defaultBackground = a.id;
+        group.groups[0].defaultBackground = BackgroundRef::media(a.id);
         Song plain;
         plain.title = "Holy, Holy, Holy";
         QVERIFY(songs.save(own).ok && songs.save(group).ok && songs.save(plain).ok);
@@ -698,7 +736,7 @@ private slots:
         item.kind = ServiceItem::Kind::Text;
         item.title = "Welcome";
         item.overrides["background"] = a.id.toString(QUuid::WithBraces).toUpper();
-        QCOMPARE(overrideBackgroundId(item.overrides), a.id);   // what goes live
+        QCOMPARE(overrideBackground(item.overrides).mediaAsset(), a.id);   // what goes live
         s.items << item;
         QVERIFY(ServiceStore(*library).save(s).ok);
         QCOMPARE(media.usedBy(a.id).services, QStringList{"Advent"});

@@ -76,7 +76,7 @@ bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem
     case ItemPreflight::OwnMedia::Media:
         return item.kind == ServiceItem::Kind::Media && item.ref == problem.brokenAsset;
     case ItemPreflight::OwnMedia::Background:
-        return canHaveBackground(item) && overrideBackgroundId(item.overrides) == problem.brokenAsset;
+        return canHaveBackground(item) && overrideBackground(item.overrides).mediaAsset() == problem.brokenAsset;
     case ItemPreflight::OwnMedia::None:
         return false;
     }
@@ -329,7 +329,7 @@ QVariantList ServiceList::services() const
     for (const ServiceSummary &s : m_store->list()) {
         list.append(QVariantMap{{"id", braceless(s.id)}, {"title", s.title},
                                 {"date", s.date.isValid() ? s.date.toString("d MMM yyyy") : QString()},
-                                {"imported", s.imported}, {"backgroundId", braceless(s.defaultBackground)}});
+                                {"imported", s.imported}, {"backgroundId", s.defaultBackground.toString()}});
     }
     return list;
 }
@@ -975,18 +975,22 @@ bool ServiceList::setItemTemplate(const QString &serviceId, const QString &itemI
         tr("The template wasn't changed: the library is in use by another program. Try again."));
 }
 
-bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &assetId)
+bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    const QUuid chosen = QUuid::fromString(assetId);
+    const std::optional<BackgroundRef> chosen = parseBackground(backgroundId);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: that isn't a background."));
+        return false;
+    }
     return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (!canHaveBackground(s.items[i]))
                 return tr("Nothing was changed: that item can't have a background.");
-            overrides::setBackground(s.items[i].overrides, chosen);
+            overrides::setBackground(s.items[i].overrides, *chosen);
             return QString();
         },
         tr("The background wasn't changed: the library is in use by another program. Try again."));
@@ -1074,7 +1078,7 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
                 s.items[i].ref = asset;
                 return QString();
             }
-            overrides::setBackground(s.items[i].overrides, asset);
+            overrides::setBackground(s.items[i].overrides, BackgroundRef::media(asset));
             return QString();
         },
         tr("The media wasn't relinked: the library is in use by another program. Try again."));
@@ -1138,13 +1142,17 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
     return saved;
 }
 
-bool ServiceList::setServiceBackground(const QString &serviceId, const QString &assetId)
+bool ServiceList::setServiceBackground(const QString &serviceId, const QString &backgroundId)
 {
-    const QUuid chosen = QUuid::fromString(assetId);
+    const std::optional<BackgroundRef> chosen = parseBackground(backgroundId);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: that isn't a background."));
+        return false;
+    }
     if (!applyTo(
             QUuid::fromString(serviceId),
             [&](Service &s) {
-                s.defaultBackground = chosen;
+                s.defaultBackground = *chosen;
                 return true;
             },
             tr("The default background wasn't changed: the library is in use by another program. Try again.")))
@@ -1402,7 +1410,7 @@ void ServiceList::syncLiveService(const std::optional<LiveItem> &keep, bool rend
     if (liveId.isNull())
         return;
     QList<LiveItem> items;
-    QUuid background;
+    BackgroundRef background;
     if (m_open && m_open->id == liveId) {
         items = m_liveItems;   // the kept item is in already (rebuild)
         background = m_open->defaultBackground;
@@ -1762,7 +1770,7 @@ QString ServiceList::openTitle() const
 
 QString ServiceList::serviceBackgroundId() const
 {
-    return m_open ? braceless(m_open->defaultBackground) : QString();
+    return m_open ? m_open->defaultBackground.toString() : QString();
 }
 
 QVariantList ServiceList::items() const
@@ -1791,7 +1799,7 @@ QVariantList ServiceList::items() const
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},
-                                {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
+                                {"backgroundId", overrideBackground(it.overrides).toString()},
                                 {"canHaveBackground", canHaveBackground(it)},
                                 {"duration", length > 0 ? durationText(length) : QString()},
                                 {"canReimport", m_decks->source(it.id).has_value()},
@@ -1840,7 +1848,8 @@ QVariantList ServiceList::slidesFor(int index) const
         const LiveSlide &slide = item.slides[i];
         const bool media = !slide.content;
         const bool drawn = slide.background && (media || slide.background->own);
-        const QUuid asset = drawn ? slide.background->asset : QUuid();
+        const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();
+        const QUuid asset = background.mediaAsset();
         auto still = m_stills.constFind(asset);
         if (still == m_stills.constEnd()) {
             const QString path = thumbnailPath(m_media, asset);
@@ -1856,6 +1865,7 @@ QVariantList ServiceList::slidesFor(int index) const
         map.insert("groupId", editable ? braceless(slide.slide.groupId) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
+                                     {"color", background.color()},   // #399
                                      {"still", *still},
                                      {"trouble", m_troubles.value(asset)},
                                      {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},

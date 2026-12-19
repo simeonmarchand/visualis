@@ -7,6 +7,7 @@ class UnavailableMidiBackend : public MidiBackend
 {
 public:
     void start() override { emit unavailable(QStringLiteral("MIDI isn't available on this platform yet.")); }
+    bool isSupported() const override { return false; }
 };
 
 } // namespace

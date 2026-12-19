@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The operator window's toolbar (spec §6.1): the mode buttons, the title of what the center
-// shows, the output on/off pills, Clear All and the right rail toggle.
+// shows, the MIDI light, the output on/off pills, Clear All and the right rail toggle.
 Rectangle {
     id: toolbar
     Layout.fillWidth: true
@@ -22,14 +22,53 @@ Rectangle {
     signal modeRequested(string mode)
     signal templatesRequested()
     signal outputsRequested()
+    signal midiRequested()
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
     signal showRequested()
 
+    // A pill with a status dot and a caption. The output and MIDI buttons use this shape.
+    component DotPill: AbstractButton {
+        id: dotPill
+        property color dotColor
+        property color labelColor
+
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        implicitWidth: dotRow.implicitWidth + Theme.sm * 2
+        implicitHeight: 24
+        padding: 0
+
+        contentItem: Item {
+            implicitWidth: dotRow.implicitWidth
+            implicitHeight: dotRow.implicitHeight
+
+            RowLayout {
+                id: dotRow
+                anchors.centerIn: parent
+                spacing: Theme.xs + 1
+
+                Rectangle {
+                    objectName: dotPill.objectName + "Dot"
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: Theme.radiusPill
+                    color: dotPill.dotColor
+                }
+
+                Text {
+                    text: dotPill.text
+                    font: Theme.fontCaption
+                    color: dotPill.labelColor
+                }
+            }
+        }
+    }
+
     // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
     // while the output is on a display, amber with "Off" while it's turned off, and plain while it waits for a display.
-    component OutputToggle: AbstractButton {
+    component OutputToggle: DotPill {
         id: pill
         required property string role
         required property string title
@@ -42,36 +81,9 @@ Rectangle {
 
         objectName: role + "OutputToggle"
         text: off ? title + " Off" : title
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        implicitWidth: pillRow.implicitWidth + Theme.sm * 2
-        implicitHeight: 24
-        padding: 0
+        dotColor: tone
+        labelColor: waiting && hovered ? Theme.textPrimary : tone
         onClicked: OutputController.toggle(role)
-
-        contentItem: Item {
-            implicitWidth: pillRow.implicitWidth
-            implicitHeight: pillRow.implicitHeight
-
-            RowLayout {
-                id: pillRow
-                anchors.centerIn: parent
-                spacing: Theme.xs + 1
-
-                Rectangle {
-                    Layout.preferredWidth: 6
-                    Layout.preferredHeight: 6
-                    radius: Theme.radiusPill
-                    color: pill.tone
-                }
-
-                Text {
-                    text: pill.text
-                    font: Theme.fontCaption
-                    color: pill.waiting && pill.hovered ? Theme.textPrimary : pill.tone
-                }
-            }
-        }
 
         background: Rectangle {
             radius: Theme.radiusPill
@@ -221,6 +233,34 @@ Rectangle {
                 onAccepted: searchPanel.activateCurrent()
                 Keys.onDownPressed: searchPanel.move(1)
                 Keys.onUpPressed: searchPanel.move(-1)
+            }
+
+            // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
+            // dim green while one is connected. It warns when MIDI couldn't start, and is hidden
+            // where the platform has no MIDI yet.
+            DotPill {
+                id: midiLight
+                readonly property bool failed: MidiInputs.unavailableReason !== ""
+                objectName: "midiActivityLight"
+                visible: MidiInputs.supported
+                text: "MIDI"
+                dotColor: failed ? Theme.warning
+                        : MidiInputs.receiving ? Theme.success
+                        : MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary
+                labelColor: hovered ? Theme.textPrimary : Theme.textSecondary
+                onClicked: toolbar.midiRequested()
+
+                background: Rectangle {
+                    radius: Theme.radiusPill
+                    color: midiLight.down ? Theme.bgSurfacePressed : (midiLight.hovered ? Theme.bgSurfaceHover : "transparent")
+                }
+
+                VTooltip {
+                    visible: midiLight.hovered
+                    text: midiLight.failed ? MidiInputs.unavailableReason
+                          : (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected.")
+                            + " Click for the inputs and the cue log."
+                }
             }
 
             OutputToggle {

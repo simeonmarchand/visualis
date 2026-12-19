@@ -53,21 +53,6 @@ int unusedNote(const QList<Mapping> &rows)
     return 60;
 }
 
-// A description of the cue, for the log.
-QString cueText(const MidiMessage &m)
-{
-    switch (m.kind) {
-    case MidiMessage::Kind::NoteOn:
-        return QStringLiteral("Note On %1 (velocity %2), channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
-    case MidiMessage::Kind::ProgramChange:
-        return QStringLiteral("Program Change %1, channel %2").arg(m.data1).arg(m.channel);
-    case MidiMessage::Kind::ControlChange:
-        return QStringLiteral("Control Change %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
-    default:
-        return QStringLiteral("MIDI message");
-    }
-}
-
 } // namespace
 
 QString InputMappings::reservedKeyProblem(const QString &key)
@@ -98,6 +83,20 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
 {
     if (songs)
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+    // Learn mode points at a row, so it ends whenever rows can move: another profile, a reload
+    // or a removed row.
+    connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
+    connect(this, &QAbstractItemModel::rowsAboutToBeRemoved, this, &InputMappings::cancelLearn);
+    m_learnTimer.setSingleShot(true);
+    m_learnTimer.setInterval(std::chrono::minutes(1));
+    connect(&m_learnTimer, &QTimer::timeout, this, [this] {
+        cancelLearn();
+        setReport(m_skippedBankSelect
+                      ? QStringLiteral("Learn stopped after a minute. It skips Bank Select (Control Change 0 and 32), "
+                                       "which is all that came; set those on the row by hand.")
+                      : QStringLiteral("No MIDI message came in a minute, so Learn stopped. Check the inputs ticked in "
+                                       "the MIDI tab."));
+    });
     reload();
 }
 
@@ -105,6 +104,7 @@ InputMappings *InputMappings::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *mappings = new InputMappings(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
     mappings->m_commands = qml->singletonInstance<Commands *>("Visualis.Ui", "Commands");
+    mappings->m_cueLog = qml->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
     if (auto *midi = qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))
         connect(midi, &MidiInputs::messageReceived, mappings, &InputMappings::handleMidi);
     return mappings;
@@ -448,11 +448,15 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
     if (fields.contains("argument"))
         m.argument = fields["argument"];
 
-    m = fitted(m, activeProfile().mappings[row]);
-    if (const QString problem = rowProblem(m, row); !problem.isEmpty())
+    return storeRow(row, fitted(m, activeProfile().mappings[row]));
+}
+
+bool InputMappings::storeRow(int row, const Mapping &mapping)
+{
+    if (const QString problem = rowProblem(mapping, row); !problem.isEmpty())
         return refuse(problem);
     QList<Mapping> next = activeProfile().mappings;
-    next[row] = m;
+    next[row] = mapping;
     return editRows(next, [&] {
         m_profiles[m_active].mappings = next;
         emit dataChanged(index(row), index(row));
@@ -478,7 +482,78 @@ QString InputMappings::keyText(int key, int modifiers)
 
 void InputMappings::handleMidi(const MidiMessage &message)
 {
+    const CueResult result = respondTo(message);
+    // Logged after the cue ran, so the log never holds it up.
+    if (m_cueLog)
+        m_cueLog->add(message, result.outcome, result.text);
+}
+
+InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
+{
+    using Outcome = MidiCueLog::Outcome;
+    // Only setRow, not Settings, can make the learning row a key row. Cues then run as usual.
+    if (m_learningRow >= 0 && !activeProfile().mappings[m_learningRow].isMidi())
+        cancelLearn();
+    if (m_learningRow >= 0)
+        return learnFrom(message);
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
-    if (call && m_commands)
-        m_commands->runCue(cueText(message), call->command, call->argument);
+    if (!call)
+        return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
+    const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, commandText(call->command, call->argument)};
+}
+
+InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
+{
+    using Outcome = MidiCueLog::Outcome;
+    // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
+    // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
+    if (isBankSelect(message)) {
+        qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << midiText(message);
+        m_skippedBankSelect = true;
+        return {Outcome::LearnSkipped, QStringLiteral("Learn skipped Bank Select")};
+    }
+    const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message);
+    if (!m)
+        return {Outcome::LearnSkipped, QStringLiteral("Learn skipped it")};
+    const int row = m_learningRow;
+    setLearningRow(-1);
+    // If Learn was left on, the log shows what learn mode did with the cue. A refused cue did nothing.
+    if (storeRow(row, *m)) {
+        qCInfo(lcMappings).noquote() << "Learned" << midiText(message) << "for row" << row + 1;
+        return {Outcome::Learn, QStringLiteral("Learned for row %1").arg(row + 1)};
+    }
+    const QString why = m_report;
+    qCWarning(lcMappings).noquote() << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(midiText(message), why);
+    setReport(QStringLiteral("Couldn't learn %1. %2").arg(midiText(message), why));
+    return {Outcome::Learn, QStringLiteral("Learn refused it: %1").arg(why)};
+}
+
+bool InputMappings::learn(int row)
+{
+    if (row < 0 || row >= rowCount())
+        return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    if (!activeProfile().mappings[row].isMidi())
+        return refuse(QStringLiteral("Learn is for MIDI rows. For a key row, click its key, then press the key."));
+    setReport({});
+    m_skippedBankSelect = false;
+    setLearningRow(row);
+    return true;
+}
+
+void InputMappings::cancelLearn()
+{
+    setLearningRow(-1);
+}
+
+void InputMappings::setLearningRow(int row)
+{
+    if (row >= 0)
+        m_learnTimer.start();
+    else
+        m_learnTimer.stop();
+    if (m_learningRow != row) {
+        m_learningRow = row;
+        emit learningChanged();
+    }
 }

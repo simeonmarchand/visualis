@@ -27,6 +27,16 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
+// Returns the background a setter got (#399). When `id` isn't a background, it logs that and
+// returns nullopt, so a bad value never clears a saved background.
+std::optional<BackgroundRef> chosenBackground(const QString &id)
+{
+    const std::optional<BackgroundRef> background = parseBackground(id);
+    if (!background)
+        qCWarning(lcSongEditor).noquote() << QStringLiteral("ignored a background that isn't one: \"%1\"").arg(id);
+    return background;
+}
+
 // Returns typed or pasted text with every line break as "\n".
 QString normalizedNewlines(QString text)
 {
@@ -357,7 +367,7 @@ QVariantList SongEditor::groups() const
                            [&](const Arrangement &a) { return a.sequence.contains(g.id); });
         list.append(QVariantMap{{"id", idText(g.id)}, {"label", g.label}, {"color", g.color},
                                 {"slideCount", g.slides.size()}, {"arranged", arranged},
-                                {"backgroundId", idText(g.defaultBackground)}});
+                                {"backgroundId", g.defaultBackground.toString()}});
     }
     return list;
 }
@@ -381,27 +391,27 @@ void SongEditor::setGroupColor(const QString &id, const QString &color)
     save();
 }
 
-void SongEditor::setGroupBackground(const QString &id, const QString &assetId)
+void SongEditor::setGroupBackground(const QString &id, const QString &backgroundId)
 {
     Group *g = m_song.group(QUuid::fromString(id));
-    const QUuid asset = QUuid::fromString(assetId);
-    if (!g || asset == g->defaultBackground)
+    const std::optional<BackgroundRef> background = chosenBackground(backgroundId);
+    if (!g || !background || *background == g->defaultBackground)
         return;
-    g->defaultBackground = asset;
+    g->defaultBackground = *background;
     save();
 }
 
 QString SongEditor::backgroundId() const
 {
-    return idText(m_song.defaultBackground);
+    return m_song.defaultBackground.toString();
 }
 
 void SongEditor::setBackgroundId(const QString &id)
 {
-    const QUuid asset = QUuid::fromString(id);
-    if (!loaded() || asset == m_song.defaultBackground)
+    const std::optional<BackgroundRef> background = chosenBackground(id);
+    if (!loaded() || !background || *background == m_song.defaultBackground)
         return;
-    m_song.defaultBackground = asset;
+    m_song.defaultBackground = *background;
     save();
 }
 
@@ -505,7 +515,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
         const SongSlide &s = slides[i].slide;
         const Group *g = song.group(s.groupId);
         const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
-        const QString slideBg = idText(overrideBackgroundId(shown));
+        const QString slideBg = overrideBackground(shown).toString();
         QVariantMap map = list[i].toMap();
         map.insert("key", slideKey(s.groupId, s.indexInGroup));
         map.insert("groupId", idText(s.groupId));
@@ -1155,7 +1165,7 @@ bool SongEditor::slideEnabledMixed() const
 QString SongEditor::slideBackgroundId() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
-    return selected.isEmpty() ? QString() : idText(overrideBackgroundId(selected.first()));
+    return selected.isEmpty() ? QString() : overrideBackground(selected.first()).toString();
 }
 
 bool SongEditor::slideBackgroundMixed() const
@@ -1163,9 +1173,9 @@ bool SongEditor::slideBackgroundMixed() const
     const QList<QJsonObject> selected = selectedOverrides();
     if (selected.size() < 2)
         return false;
-    const QUuid first = overrideBackgroundId(selected.first());
+    const BackgroundRef first = overrideBackground(selected.first());
     return std::any_of(selected.cbegin() + 1, selected.cend(),
-                       [&first](const QJsonObject &o) { return overrideBackgroundId(o) != first; });
+                       [&first](const QJsonObject &o) { return overrideBackground(o) != first; });
 }
 
 QString SongEditor::slideNotes() const
@@ -1301,9 +1311,10 @@ void SongEditor::setSlideEnabled(bool enabled)
     });
 }
 
-void SongEditor::setSlideBackground(const QString &assetId)
+void SongEditor::setSlideBackground(const QString &backgroundId)
 {
-    setSelectedBackground(QUuid::fromString(assetId));
+    if (const std::optional<BackgroundRef> background = chosenBackground(backgroundId))
+        setSelectedBackground(*background);
 }
 
 bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
@@ -1347,10 +1358,10 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
     return true;
 }
 
-bool SongEditor::setSelectedBackground(const QUuid &asset)
+bool SongEditor::setSelectedBackground(const BackgroundRef &background)
 {
-    return editSelected([&asset](QJsonObject &o) {
-        overrides::setBackground(o, asset);
+    return editSelected([&background](QJsonObject &o) {
+        overrides::setBackground(o, background);
         return QString();
     });
 }

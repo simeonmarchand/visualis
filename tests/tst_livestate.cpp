@@ -126,7 +126,7 @@ LiveItem songWithBackground(const QUuid &asset)
 {
     Song song = sample();
     song.id = QUuid::createUuid();
-    song.defaultBackground = asset;
+    song.defaultBackground = BackgroundRef::media(asset);
     return liveItem(songItem(song), song, templateSet({}), {});
 }
 
@@ -509,6 +509,32 @@ private slots:
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
         QCOMPARE(commandNames().size(), 14);
+    }
+
+    // The cue log (#383) names what a cue ran the way the Mappings pane does, by title, with
+    // slides and items counted from 1.
+    void commandTextReadsAsTheOperatorSetsIt()
+    {
+        QCOMPARE(commandText("next_slide", {}), "Next Slide");
+        QCOMPARE(commandText("goto_slide", 2), "Go to Slide 3");
+        QCOMPARE(commandText("goto_item", 0), "Go to Item 1");
+        QCOMPARE(commandText("goto_item", QVariantList{4, 1}), "Go to Item 5, slide 2");
+        QCOMPARE(commandText("goto_group", "C"), "Go to Group C");
+        QCOMPARE(commandText("launch_rockets", QVariantList{3, 4}), "launch_rockets 3 4");
+        // An argument that's missing or unreadable isn't read as slide or item 1.
+        QCOMPARE(commandText("goto_slide", {}), "Go to Slide");
+        QCOMPARE(commandText("goto_slide", "x"), "Go to Slide");
+        QCOMPARE(commandText("goto_item", QVariantList{}), "Go to Item");
+        QCOMPARE(commandText("goto_item", QVariantList{2, "x"}), "Go to Item 3");
+        QCOMPARE(commandText("goto_group", {}), "Go to Group");
+    }
+
+    // The app log keeps the name and argument as stored too, for grepping.
+    void commandCodeIsTheStoredNameAndArgument()
+    {
+        QCOMPARE(commandCode("next_slide", {}), "next_slide");
+        QCOMPARE(commandCode("goto_slide", 2), "goto_slide 2");
+        QCOMPARE(commandCode("goto_item", QVariantList{4, 1}), "goto_item 4 1");
     }
 
     void songIdNamesTheLiveSong()
@@ -1016,7 +1042,7 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b, fallback}}.fn());
         live.setService(QUuid::createUuid(), {songWithBackground(a), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {}),
-                                              songWithBackground(b)}, fallback);
+                                              songWithBackground(b)}, BackgroundRef::media(fallback));
         QVERIFY(live.nextBackgroundId().isEmpty());   // no slide showing
 
         QVERIFY(live.goToItem(0, 0));
@@ -1027,19 +1053,24 @@ private slots:
         QVERIFY(live.nextBackgroundId().isEmpty());   // and stays cleared
         QVERIFY(live.next());
         QCOMPARE(live.nextBackgroundId(), bId);
-        QVERIFY(live.setBackground(QUuid(), Transition{}));   // the operator's "None"
+        QVERIFY(live.setBackground(BackgroundRef(), Transition{}));   // the operator's "None"
         QCOMPARE(live.nextBackgroundId(), bId);   // the slide's own wins over the default
         QVERIFY(live.goToItem(2, -1));
         QVERIFY(live.nextBackgroundId().isEmpty());   // the end of the service
 
         live.setService(QUuid::createUuid(), {liveItem(textItem("One", "1"), std::nullopt, templateSet({}), {}),
-                                              liveItem(textItem("Two", "2"), std::nullopt, templateSet({}), {})}, fallback);
+                                              liveItem(textItem("Two", "2"), std::nullopt, templateSet({}), {})}, BackgroundRef::media(fallback));
         QVERIFY(live.goToItem(0));
-        QVERIFY(live.setBackground(QUuid(), Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef(), Transition{}));
         QCOMPARE(live.nextBackgroundId(), fallback.toString(QUuid::WithoutBraces));   // fills the empty layer
+        QVERIFY(live.nextBackgroundColor().isEmpty());
+        // A color default (#399) is named by its id, and its color is set for the stage to draw.
+        live.setService(QUuid::createUuid(), live.serviceItems(), BackgroundRef::solid("#336699"));
+        QCOMPARE(live.nextBackgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(live.nextBackgroundColor(), QStringLiteral("#336699"));
 
         // A default the player couldn't show isn't asked for again until the next item.
-        live.setService(QUuid::createUuid(), {songItemOf(sample()), songItemOf(sample())}, fallback);
+        live.setService(QUuid::createUuid(), {songItemOf(sample()), songItemOf(sample())}, BackgroundRef::media(fallback));
         QVERIFY(live.goToItem(0, 0));
         live.backgroundFailed(fallback, BackgroundLayer{}, QStringLiteral("It won't decode."));
         QVERIFY(live.nextBackgroundId().isEmpty());
@@ -1293,9 +1324,9 @@ private slots:
         const QUuid still = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{still}}.fn());
-        QVERIFY(live.setBackground(still, kFade));
+        QVERIFY(live.setBackground(BackgroundRef::media(still), kFade));
         QSignalSpy changed(&live, &LiveState::changed);
-        QVERIFY(live.setBackground(still, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(still), Transition{}));
         QCOMPARE(changed.count(), 0);
         QCOMPARE(live.background().transition, kFade);   // still the one it arrived with
     }
@@ -1305,15 +1336,44 @@ private slots:
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
-        live.setBackground(a, kFade);
+        live.setBackground(BackgroundRef::media(a), kFade);
         live.clearBackground();
-        QVERIFY(live.setBackground(a, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(a), Transition{}));
         QVERIFY(!live.backgroundCleared());
         QCOMPARE(live.background().transition, kFade);
 
         live.clearBackground();
-        QVERIFY(live.setBackground(b, Transition{}));
-        QCOMPARE(live.background(), (BackgroundLayer{b, false, Transition{}}));
+        QVERIFY(live.setBackground(BackgroundRef::media(b), Transition{}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(b), false, Transition{}}));
+    }
+
+    // A solid color (#399) has no file, so it always shows. It gets no media check and raises no alert.
+    void aSolidColorBackgroundShowsWithoutAMediaCheck()
+    {
+        const QUuid still = QUuid::createUuid();
+        LiveState live;
+        int checks = 0;
+        live.setMediaCheck([&checks](const QUuid &) {
+            ++checks;
+            MediaCheck gone;   // UnknownId
+            gone.message = "gone";
+            return gone;
+        });
+        QVERIFY(live.setBackground(BackgroundRef::solid("#336699"), kFade));
+        QCOMPARE(checks, 0);
+        QCOMPARE(live.backgroundId(), QStringLiteral("#336699"));
+        QVERIFY(live.backgroundAlert().isEmpty());
+        QVERIFY(live.fadeBackground());   // a color clears and comes back like any background
+        QVERIFY(live.backgroundCleared());
+
+        live.setMediaCheck(FakeMedia{{still}}.fn());
+        QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
+        QVERIFY(live.pickBackground("#000000"));   // the picker hands a color over as its id
+        QVERIFY(!live.pickBackground("#bad"));   // refused: it never clears the layer
+        QCOMPARE(live.backgroundId(), QStringLiteral("#000000"));
+        QCOMPARE(live.background().background, BackgroundRef::solid("#000000"));
+        QVERIFY(live.pickBackground(""));
+        QVERIFY(live.backgroundId().isEmpty());
     }
 
     void aMissingBackgroundKeepsTheOldOneAndSaysSo()
@@ -1322,17 +1382,17 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{shown}}.fn());
         live.show(libraryItem(sample()), 1);
-        live.setBackground(shown, kFade);
+        live.setBackground(BackgroundRef::media(shown), kFade);
         live.clearBackground();
 
-        QVERIFY(!live.setBackground(gone, Transition{}));
-        QCOMPARE(live.background(), (BackgroundLayer{shown, true, kFade}));
+        QVERIFY(!live.setBackground(BackgroundRef::media(gone), Transition{}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(shown), true, kFade}));
         QVERIFY2(live.backgroundAlert().contains("Sunrise.jpg"), qPrintable(live.backgroundAlert()));
         QVERIFY(live.next());   // the text still changes
         QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
 
         live.showBackground();
-        QVERIFY(live.setBackground(shown, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(shown), Transition{}));
         QVERIFY(live.backgroundAlert().isEmpty());   // a background that shows ends the alert
     }
 
@@ -1380,7 +1440,7 @@ private slots:
         const Transition push{TransitionKind::Push, 700};
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
-        live.setBackground(a, Transition{});
+        live.setBackground(BackgroundRef::media(a), Transition{});
         live.setOperatorTransition(LiveState::Layer::Background, push);
         QCOMPARE(live.background().transition, push);
         QCOMPARE(live.storedBackground().transition, Transition{});
@@ -1390,13 +1450,13 @@ private slots:
         QCOMPARE(live.background().transition, push);
         live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
         live.showBackground();
-        QCOMPARE(live.background(), (BackgroundLayer{a, false, Transition{}}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(a), false, Transition{}}));
 
         const Transition dip{TransitionKind::Dip, 400};
         live.setOperatorTransition(LiveState::Layer::Background, dip);
-        QVERIFY(live.setBackground(b, kFade));
-        QCOMPARE(live.background(), (BackgroundLayer{b, false, dip}));
-        QCOMPARE(live.storedBackground(), (BackgroundLayer{b, false, kFade}));
+        QVERIFY(live.setBackground(BackgroundRef::media(b), kFade));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(b), false, dip}));
+        QCOMPARE(live.storedBackground(), (BackgroundLayer{BackgroundRef::media(b), false, kFade}));
         live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
         QCOMPARE(live.background().transition, kFade);
         QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);   // never set
@@ -1463,7 +1523,7 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{still}}.fn());
         QVERIFY(!runCommand(live, "fade_background"));   // no background
-        live.setBackground(still, Transition{});
+        live.setBackground(BackgroundRef::media(still), Transition{});
         QSignalSpy changed(&live, &LiveState::changed);
 
         QVERIFY(runCommand(live, "fade_background"));
@@ -1482,7 +1542,7 @@ private slots:
         live.showBackground();
         QVERIFY(!live.background().forceFade);
         QVERIFY(runCommand(live, "fade_background"));
-        QVERIFY(live.setBackground(still, Transition{}));   // the same one again shows it
+        QVERIFY(live.setBackground(BackgroundRef::media(still), Transition{}));   // the same one again shows it
         QVERIFY(!live.background().cleared);
         QVERIFY(!live.background().forceFade);
     }
@@ -1495,7 +1555,7 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
         QVERIFY(!runCommand(live, "play_pause_background"));   // no background
-        live.setBackground(a, Transition{});
+        live.setBackground(BackgroundRef::media(a), Transition{});
         QSignalSpy changed(&live, &LiveState::changed);
 
         QVERIFY(runCommand(live, "play_pause_background"));
@@ -1503,10 +1563,10 @@ private slots:
         QCOMPARE(changed.count(), 1);
         live.clearBackground();
         live.showBackground();
-        QVERIFY(live.setBackground(a, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(a), Transition{}));
         QVERIFY(live.background().paused);   // clearing, showing and picking it again keep it
 
-        QVERIFY(live.setBackground(b, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(b), Transition{}));
         QVERIFY(!live.background().paused);
         QVERIFY(runCommand(live, "play_pause_background"));
         QVERIFY(runCommand(live, "play_pause_background"));
@@ -1523,7 +1583,7 @@ private slots:
         FakeMedia media{{loops, once}};
         live.setMediaCheck(media.fn());
         QVERIFY(!runCommand(live, "mute_background"));   // no background
-        live.setBackground(loops, Transition{});
+        live.setBackground(BackgroundRef::media(loops), Transition{});
         live.backgroundShowing(loops, true);
         QCOMPARE(live.background().muted, std::nullopt);
         QSignalSpy changed(&live, &LiveState::changed);
@@ -1535,10 +1595,10 @@ private slots:
         QCOMPARE(*media.calls, checks);   // the file isn't checked: it may sit on a sleeping drive
         live.clearBackground();
         live.showBackground();
-        QVERIFY(live.setBackground(loops, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(loops), Transition{}));
         QCOMPARE(live.background().muted, std::optional(false));   // clearing, showing and picking it again keep it
 
-        QVERIFY(live.setBackground(once, Transition{}));
+        QVERIFY(live.setBackground(BackgroundRef::media(once), Transition{}));
         live.backgroundShowing(once, false);
         QCOMPARE(live.background().muted, std::nullopt);
         QVERIFY(runCommand(live, "mute_background"));
@@ -1555,10 +1615,10 @@ private slots:
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
-        live.setBackground(a, Transition{});
+        live.setBackground(BackgroundRef::media(a), Transition{});
         QVERIFY(!runCommand(live, "mute_background"));   // not on screen yet
         live.backgroundShowing(a, false);
-        live.setBackground(b, Transition{});
+        live.setBackground(BackgroundRef::media(b), Transition{});
         QVERIFY(!runCommand(live, "mute_background"));
         QCOMPARE(live.background().muted, std::nullopt);
         live.backgroundShowing(b, true);
@@ -1573,7 +1633,7 @@ private slots:
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
-        live.setBackground(a, Transition{});
+        live.setBackground(BackgroundRef::media(a), Transition{});
         QSignalSpy changed(&live, &LiveState::changed);
 
         live.backgroundEnded(b);   // not the layer's: a late report from the one before
@@ -1595,11 +1655,11 @@ private slots:
         const QUuid still = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{still}}.fn());
-        live.setBackground(still, kFade);
+        live.setBackground(BackgroundRef::media(still), kFade);
         live.clearBackground();
-        QCOMPARE(live.background(), (BackgroundLayer{still, true, kFade}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), true, kFade}));
         live.showBackground();
-        QCOMPARE(live.background(), (BackgroundLayer{still, false, kFade}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), false, kFade}));
         live.clearAll();
         QCOMPARE(live.background().transition, kFade);
     }
@@ -1610,7 +1670,7 @@ private slots:
         const QList<LiveItem> items = service();
         LiveState live;
         live.setMediaCheck(FakeMedia{{still}}.fn());
-        live.setBackground(still, kFade);
+        live.setBackground(BackgroundRef::media(still), kFade);
         const BackgroundLayer layer = live.background();
         live.setService(QUuid::createUuid(), items);
         QVERIFY(live.next());
@@ -1636,10 +1696,10 @@ private slots:
         FakeMedia media{{still}};
         LiveState live;
         live.setMediaCheck(media.fn());
-        live.setBackground(still, kFade);
+        live.setBackground(BackgroundRef::media(still), kFade);
         const int checks = *media.calls;
         QVERIFY(live.setBackground({}, Transition{}));
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
         QCOMPARE(live.property("backgroundId").toString(), QString());
         QCOMPARE(*media.calls, checks);   // nothing to check
     }
@@ -1660,7 +1720,7 @@ private slots:
         live.show(liveSong(song, {}, templateSet({t}), {}), 0);
         QVERIFY(live.pickBackground(""));
         QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
-        QCOMPARE(live.background(), (BackgroundLayer{still, false, kFade}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), false, kFade}));
         QCOMPARE(live.property("backgroundId").toString(), still.toString(QUuid::WithoutBraces));
     }
 
@@ -1670,10 +1730,10 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{}.fn());
         QSignalSpy changed(&live, &LiveState::changed);
-        QVERIFY(live.restore(libraryItem(sample()), 1, false, BackgroundLayer{gone, true, kFade}));
+        QVERIFY(live.restore(libraryItem(sample()), 1, false, BackgroundLayer{BackgroundRef::media(gone), true, kFade}));
         QCOMPARE(changed.count(), 1);
         QCOMPARE(live.slideIndex(), 1);   // the text comes back regardless
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
         QVERIFY(!live.backgroundAlert().isEmpty());
     }
 
@@ -1682,19 +1742,19 @@ private slots:
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), c = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b, c}}.fn());
-        live.setBackground(a, kFade);
-        live.setBackground(b, kFade);
-        live.backgroundFailed(b, {a, false, kFade}, "it won't decode");
-        QCOMPARE(live.background().asset, a);
+        live.setBackground(BackgroundRef::media(a), kFade);
+        live.setBackground(BackgroundRef::media(b), kFade);
+        live.backgroundFailed(b, {BackgroundRef::media(a), false, kFade}, "it won't decode");
+        QCOMPARE(live.background().background.mediaAsset(), a);
         QCOMPARE(live.backgroundAlert(), QStringLiteral("it won't decode"));
-        QVERIFY(live.setBackground(b, kFade));   // asked for again: tried again
-        QCOMPARE(live.background().asset, b);
+        QVERIFY(live.setBackground(BackgroundRef::media(b), kFade));   // asked for again: tried again
+        QCOMPARE(live.background().background.mediaAsset(), b);
 
-        live.setBackground(c, kFade);
+        live.setBackground(BackgroundRef::media(c), kFade);
         QSignalSpy changed(&live, &LiveState::changed);
-        live.backgroundFailed(b, {a, false, kFade}, "too late");   // the layer has moved on
+        live.backgroundFailed(b, {BackgroundRef::media(a), false, kFade}, "too late");   // the layer has moved on
         QCOMPARE(changed.count(), 0);
-        QCOMPARE(live.background().asset, c);
+        QCOMPARE(live.background().background.mediaAsset(), c);
     }
 
     // #99's acceptance criterion: a motion clicked before a song keeps playing, unrestarted,
@@ -1708,7 +1768,7 @@ private slots:
         live.setService(QUuid::createUuid(), {mediaItem(motion), songItemOf(sample())});
         QVERIFY(live.goToItem(0));
         const BackgroundLayer layer = live.background();
-        QCOMPARE(layer.asset, motion);
+        QCOMPARE(layer.background.mediaAsset(), motion);
         const int checks = *media.calls;
         while (live.next())
             QCOMPARE(live.background(), layer);
@@ -1725,7 +1785,7 @@ private slots:
         live.setMediaCheck(FakeMedia{{asset}}.fn());
         QVERIFY(live.show(songWithBackground(asset), 0));
         const BackgroundLayer layer = live.background();
-        QCOMPARE(layer.asset, asset);
+        QCOMPARE(layer.background.mediaAsset(), asset);
         QSignalSpy changed(&live, &LiveState::changed);
         while (live.next())
             QCOMPARE(live.background(), layer);
@@ -1749,17 +1809,17 @@ private slots:
         QVERIFY(live.goToItem(0));
         QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces)));
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, picked);
+        QCOMPARE(live.background().background.mediaAsset(), picked);
 
         live.clearBackground();
         QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces)));
         QVERIFY(!live.backgroundCleared());
 
         while (live.itemIndex() == 0) {
-            QCOMPARE(live.background().asset, picked);
+            QCOMPARE(live.background().background.mediaAsset(), picked);
             QVERIFY(live.next());
         }
-        QCOMPARE(live.background().asset, own);
+        QCOMPARE(live.background().background.mediaAsset(), own);
     }
 
     // A media slide carries no text, so the lyrics on screen stay, cleared or not.
@@ -1778,7 +1838,7 @@ private slots:
         QVERIFY(!live.heldContent());
         const Content lyric = live.content();
         QVERIFY(live.goToItem(1));
-        QCOMPARE(live.background().asset, asset);
+        QCOMPARE(live.background().background.mediaAsset(), asset);
         QCOMPARE(live.content(), lyric);
         QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
         QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
@@ -1809,7 +1869,7 @@ private slots:
 
         LiveState live;
         live.setMediaCheck(FakeMedia{{asset}}.fn());
-        QVERIFY(live.restore(media, 0, false, BackgroundLayer{asset, false, {}}, service, lyric));
+        QVERIFY(live.restore(media, 0, false, BackgroundLayer{BackgroundRef::media(asset), false, {}}, service, lyric));
         QCOMPARE(live.content(), lyric);
         QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
         QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
@@ -1822,7 +1882,7 @@ private slots:
         QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
 
         // Cleared text held under a media item stays cleared while keeping the content layer.
-        QVERIFY(live.restore(media, 0, true, BackgroundLayer{asset, false, {}}, service, lyric));
+        QVERIFY(live.restore(media, 0, true, BackgroundLayer{BackgroundRef::media(asset), false, {}}, service, lyric));
         QVERIFY(live.textCleared());
         QCOMPARE(live.content(), lyric);
         QCOMPARE(live.heldContent(), std::optional<Content>(lyric));
@@ -1852,14 +1912,14 @@ private slots:
             order << QStringLiteral("%1:%2").arg(live.itemIndex()).arg(live.slideIndex());
         } while (live.next());
         QCOMPARE(order, (QStringList{"0:0", "1:0", "1:1", "1:2", "1:3", "1:4", "2:0", "3:0"}));
-        QCOMPARE(live.background().asset, b);
+        QCOMPARE(live.background().background.mediaAsset(), b);
         QVERIFY(live.previous());
         QCOMPARE(live.itemIndex(), 2);
         QCOMPARE(live.groupLabel(), QStringLiteral("Announcements"));
         QVERIFY(live.previous());
         QCOMPARE(live.itemIndex(), 1);
         QCOMPARE(live.slideIndex(), 4);
-        QCOMPARE(live.background().asset, b);   // the song carries none
+        QCOMPARE(live.background().background.mediaAsset(), b);   // the song carries none
     }
 
     // The service's default fills an empty layer, with the live template's transition, and
@@ -1870,33 +1930,33 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{fallback, other, own}}.fn());
         const QUuid service = QUuid::createUuid();
-        live.setService(service, {songItemOf(sample()), songWithBackground(own)}, fallback);
-        QCOMPARE(live.background().asset, QUuid());   // not until a slide goes live
+        live.setService(service, {songItemOf(sample()), songWithBackground(own)}, BackgroundRef::media(fallback));
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());   // not until a slide goes live
         QVERIFY(live.next());
-        QCOMPARE(live.background(), (BackgroundLayer{fallback, false, Transitions{}.background}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(fallback), false, Transitions{}.background}));
 
         QVERIFY(live.pickBackground(other.toString(QUuid::WithoutBraces)));
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, other);   // up already: left alone
+        QCOMPARE(live.background().background.mediaAsset(), other);   // up already: left alone
 
         QVERIFY(live.pickBackground(""));
         QVERIFY(live.pickBackground(""));
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, fallback);   // empty again: filled
+        QCOMPARE(live.background().background.mediaAsset(), fallback);   // empty again: filled
 
         live.clearBackground();
         QVERIFY(live.next());
         QVERIFY(live.backgroundCleared());   // cleared isn't empty
-        QCOMPARE(live.background().asset, fallback);
+        QCOMPARE(live.background().background.mediaAsset(), fallback);
 
         QVERIFY(live.goToItem(1));
-        QCOMPARE(live.background().asset, own);   // a song's own wins
+        QCOMPARE(live.background().background.mediaAsset(), own);   // a song's own wins
 
         live.setService(service, live.serviceItems());   // the default taken away
         QVERIFY(live.pickBackground(""));
         QVERIFY(live.goToItem(0));
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
     }
 
     // PR #127 review: a service default that won't decode isn't tried again on every slide,
@@ -1907,26 +1967,26 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{broken, fixed}}.fn());
         const QUuid service = QUuid::createUuid();
-        live.setService(service, {songItemOf(sample()), songItemOf(sample())}, broken);
+        live.setService(service, {songItemOf(sample()), songItemOf(sample())}, BackgroundRef::media(broken));
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, broken);
+        QCOMPARE(live.background().background.mediaAsset(), broken);
         live.backgroundFailed(broken, {}, "it won't decode");
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
 
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
         QCOMPARE(live.backgroundAlert(), QStringLiteral("it won't decode"));
-        live.setService(service, live.serviceItems(), broken);   // an edit to the service
+        live.setService(service, live.serviceItems(), BackgroundRef::media(broken));   // an edit to the service
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
 
         QVERIFY(live.goToItem(1));   // once per item: the file may be back
-        QCOMPARE(live.background().asset, broken);
+        QCOMPARE(live.background().background.mediaAsset(), broken);
         live.backgroundFailed(broken, {}, "it won't decode");
 
-        live.setService(service, live.serviceItems(), fixed);   // or a new choice
+        live.setService(service, live.serviceItems(), BackgroundRef::media(fixed));   // or a new choice
         QVERIFY(live.next());
-        QCOMPARE(live.background().asset, fixed);
+        QCOMPARE(live.background().background.mediaAsset(), fixed);
         QVERIFY(live.backgroundAlert().isEmpty());
     }
 
@@ -1937,9 +1997,9 @@ private slots:
         const QUuid shown = QUuid::createUuid(), gone = QUuid::createUuid();
         LiveState live;
         live.setMediaCheck(FakeMedia{{shown}}.fn());
-        live.setBackground(shown, kFade);
+        live.setBackground(BackgroundRef::media(shown), kFade);
         QVERIFY(live.show(songWithBackground(gone), 1));
-        QCOMPARE(live.background(), (BackgroundLayer{shown, false, kFade}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(shown), false, kFade}));
         QVERIFY(!live.backgroundAlert().isEmpty());
         QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
     }
@@ -1949,8 +2009,8 @@ private slots:
     {
         LiveState live;
         const QUuid id = QUuid::createUuid();
-        QVERIFY(live.setBackground(id, kFade));
-        QCOMPARE(live.background().asset, id);
+        QVERIFY(live.setBackground(BackgroundRef::media(id), kFade));
+        QCOMPARE(live.background().background.mediaAsset(), id);
         QVERIFY(live.checkMedia(id).ok());
     }
 

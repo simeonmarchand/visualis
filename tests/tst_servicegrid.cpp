@@ -474,8 +474,8 @@ private slots:
         QVERIFY(m_services->addText(service, "Welcome", "Welcome"));
         QVERIFY(m_services->setServiceBackground(service, serviceBg));
         Song song = *m_songs->loadSong(QUuid::fromString(grace));
-        song.defaultBackground = QUuid::fromString(songBg);
-        song.groups[0].defaultBackground = QUuid::fromString(groupBg);
+        song.defaultBackground = BackgroundRef::media(QUuid::fromString(songBg));
+        song.groups[0].defaultBackground = BackgroundRef::media(QUuid::fromString(groupBg));
         QVERIFY(m_songs->saveSong(song).ok);
         QCOMPARE(tileBackgrounds(0), (QStringList{"", ""}));
         QCOMPARE(tileBackgrounds(1), QStringList{""});
@@ -483,7 +483,7 @@ private slots:
         QCOMPARE(slide(0, 0).value("slideKey").toString(), slideKey(song.groups[0].id, 0));
 
         song.groups[0].fitSlideOverrides();
-        overrides::setBackground(song.groups[0].slideOverrides[0], QUuid::fromString(own));
+        overrides::setBackground(song.groups[0].slideOverrides[0], BackgroundRef::media(QUuid::fromString(own)));
         QVERIFY(m_songs->saveSong(song).ok);
         QCOMPARE(tileBackgrounds(0), (QStringList{own, ""}));
 

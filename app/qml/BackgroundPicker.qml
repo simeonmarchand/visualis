@@ -7,8 +7,8 @@ import Visualis.Ui
 
 // Picks a background from the media library: the live one (#98), or a service's, item's,
 // song's, or group's default (#99). With imagesOnly, it picks a song's artwork instead (#403).
-// Open it with pick(), or bind `currentId` and handle `chosen`. "None" chooses "". The picker
-// shares the media pane's search.
+// Open it with pick(), or bind `currentId` and handle `chosen`. "None" chooses "", and "Color…"
+// chooses a solid color as "#RRGGBB" (#399). The picker shares the media pane's search.
 VDialog {
     id: picker
     title: "Choose Background"
@@ -237,6 +237,19 @@ VDialog {
 
     footer: VDialogFooter {
         VButton {
+            objectName: "colorBackground"
+            text: "Color…"
+            variant: "secondary"
+            focusPolicy: Qt.NoFocus
+            visible: !picker.imagesOnly
+            onClicked: {
+                if (picker.currentId.startsWith("#"))
+                    colorDialog.selectedColor = picker.currentId
+                colorDialog.open()
+            }
+        }
+
+        VButton {
             objectName: "noBackground"
             text: "None"
             iconName: "clear-all"
@@ -247,6 +260,13 @@ VDialog {
         }
 
         Item { Layout.fillWidth: true }
+
+        // No alpha, because a background fills the output.
+        VColorDialog {
+            id: colorDialog
+            objectName: "backgroundColorDialog"
+            onAccepted: picker.choose(selectedColor.toString())
+        }
 
         VButton {
             text: "Close"

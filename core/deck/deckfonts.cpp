@@ -1,9 +1,12 @@
 #include "deck/deckfonts.h"
 
 #include "deck/pptxpackage.h"
+#include "deck/zipreader.h"
 
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
+#include <QtEndian>
 #include <QXmlStreamReader>
 
 #include <algorithm>
@@ -220,15 +223,147 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
     return std::nullopt;
 }
 
-FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed)
+namespace {
+
+// Offsets in an Embedded OpenType header (W3C EOT submission, 2008). Fields are little-endian.
+namespace eot {
+constexpr int kVersion = 8;
+constexpr int kFlags = 12;
+constexpr int kMagicNumber = 34;
+constexpr int kFamilyNameSize = 82;   // then FamilyName, and the other names, each after 2 bytes of padding
+constexpr quint16 kMagic = 0x504C;
+constexpr quint32 kCompressed = 0x4;   // TTEMBED_TTCOMPRESSED: MicroType Express
+} // namespace eot
+
+// Returns the family name and full name in the EOT header at the start of `bytes`. Returns
+// nothing when `bytes` doesn't start with an EOT that LibreOffice 26.8 is known to draw. That
+// EOT must be version 1.0, 2.1 or 2.2, must not be compressed with MicroType Express (untested
+// in spike #516), and must have all four of its names within `bytes`. LibreOffice ignores a
+// bare TrueType part.
+std::optional<QStringList> eotNames(const QByteArray &bytes)
 {
+    const auto u16 = [&](qsizetype at) { return qFromLittleEndian<quint16>(bytes.constData() + at); };
+    const auto u32 = [&](qsizetype at) { return qFromLittleEndian<quint32>(bytes.constData() + at); };
+    if (bytes.size() < eot::kFamilyNameSize || u16(eot::kMagicNumber) != eot::kMagic)
+        return std::nullopt;
+    if (const quint32 version = u32(eot::kVersion); version != 0x00010000 && version != 0x00020001 && version != 0x00020002)
+        return std::nullopt;
+    if (u32(eot::kFlags) & eot::kCompressed)
+        return std::nullopt;
+    QStringList names;   // family, style, version and full name, each UTF-16LE
+    for (qsizetype at = eot::kFamilyNameSize; names.size() < 4; at += 2) {   // skip the padding
+        if (at + 2 > bytes.size())
+            return std::nullopt;
+        const quint16 size = u16(at);
+        at += 2;
+        if (at + size > bytes.size())
+            return std::nullopt;
+        QString name;
+        for (qsizetype c = at; c + 1 < at + size; c += 2)
+            name += QChar(u16(c));
+        while (name.endsWith(QChar(0)))
+            name.chop(1);
+        names << name;
+        at += size;
+    }
+    return QStringList{names.at(0), names.at(3)};
+}
+
+} // namespace
+
+EmbeddedFonts embeddedFontsIn(PptxPackage &package)
+{
+    const QString presentation = package.presentation();
+    if (presentation.isEmpty())
+        return {};
+    bool flagged = false;
+    QList<QStringList> entries;   // each `<p:embeddedFont>`'s parts, by relationship id
+    bool inEntry = false;
+    QXmlStreamReader xml(package.read(presentation));
+    while (!xml.atEnd()) {
+        const QXmlStreamReader::TokenType token = xml.readNext();
+        if (!isPresentationMl(xml.namespaceUri()))
+            continue;
+        const QStringView name = xml.name();
+        if (name == QLatin1String("embeddedFont")) {
+            inEntry = token == QXmlStreamReader::StartElement;
+            if (inEntry)
+                entries.append(QStringList());
+        }
+        if (token != QXmlStreamReader::StartElement)
+            continue;
+        if (name == QLatin1String("presentation")) {
+            const QStringView flag = xml.attributes().value(QLatin1String("embedTrueTypeFonts"));
+            flagged = flag == QLatin1String("1") || flag == QLatin1String("true");
+        } else if (inEntry && (name == QLatin1String("regular") || name == QLatin1String("bold") || name == QLatin1String("italic")
+                               || name == QLatin1String("boldItalic"))) {
+            QString id;   // r:id; a part with none can't be found
+            for (const QXmlStreamAttribute &a : xml.attributes()) {
+                if (a.name() == QLatin1String("id") && isOfficeRelationships(a.namespaceUri()))
+                    id = a.value().toString();
+            }
+            entries.last() << id;
+        }
+    }
+    // LibreOffice can't open a deck whose presentation part is malformed, so nothing in it counts.
+    if (xml.hasError() || !flagged || entries.isEmpty())
+        return {};
+
+    EmbeddedFonts embedded{true, {}};
+    const QHash<QString, QString> targets = package.relationshipTargets(presentation);
+    for (const QStringList &ids : std::as_const(entries)) {
+        QStringList names;
+        bool drawn = !ids.isEmpty();
+        for (const QString &id : ids) {
+            // A relationship with no Id is stored under "", so a part with no r:id would find it.
+            const QString part = id.isEmpty() ? QString() : targets.value(id);
+            const std::optional<QStringList> header = part.isEmpty() ? std::nullopt
+                                                                     : eotNames(package.readStart(part, kMaxEmbeddedFontHeaderBytes));
+            if (!header) {
+                drawn = false;
+                break;
+            }
+            names << *header;
+        }
+        if (drawn)
+            embedded.names << names;
+    }
+    return embedded;
+}
+
+bool dropEmbeddedFonts(const QString &pptx)
+{
+    const QString presentation = PptxPackage(pptx, nullptr).presentation();
+    if (presentation.isEmpty())
+        return false;
+    // Latin-1 keeps every byte, and UTF-8 encodes the markup as ASCII. A UTF-16 part doesn't match.
+    const QString xml = QString::fromLatin1(ZipReader(pptx).read(presentation, PptxPackage::kMaxPartBytes));
+    static const QRegularExpression root(QStringLiteral(R"(<(?:[\w.-]+:)?presentation\b(?:[^>"']|"[^"]*"|'[^']*')*>)"));
+    static const QRegularExpression flag(QStringLiteral(R"(\s+embedTrueTypeFonts\s*=\s*(?:"[^"]*"|'[^']*'))"));
+    const QRegularExpressionMatch tag = root.match(xml);
+    if (!tag.hasMatch())
+        return false;
+    QString newTag = tag.captured();
+    if (newTag.remove(flag).size() == tag.capturedLength())
+        return false;
+    const QString without = xml.left(tag.capturedStart()) + newTag + xml.mid(tag.capturedEnd());
+    return replaceZipEntry(pptx, presentation, without.toLatin1()).isEmpty();
+}
+
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded)
+{
+    QSet<QString> embeddedKeys;
+    for (const QString &name : embedded)
+        embeddedKeys.insert(key(name));
     FontCheck check;
     for (const QString &name : names) {
         const std::optional<FontFace> face = resolveFont(name, installed);
-        if (!face)
-            check.missing << name;
-        else if (key(name) != key(face->family))
+        if (!face) {
+            if (!embeddedKeys.contains(key(name)))
+                check.missing << name;
+        } else if (key(name) != key(face->family)) {
             check.rules << FontRule{name, *face};
+        }
     }
     return check;
 }

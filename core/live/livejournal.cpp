@@ -186,8 +186,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["song"] = QJsonDocument::fromJson(songToJson(*s.song)).object();
         o["arrangement"] = s.arrangement.toString(QUuid::WithoutBraces);
     }
-    if (!s.background.asset.isNull())
-        o["backgroundAsset"] = s.background.assetId();
+    if (!s.background.background.isNull())   // an asset id, or a color (#399)
+        o["backgroundAsset"] = s.background.background.toString();
     if (!s.service.isNull())
         o["service"] = s.service.toString(QUuid::WithoutBraces);
     if (!s.item.isNull())
@@ -235,7 +235,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     }
     s.slideIndex = o.value("slideIndex").toInt(-1);
     s.textCleared = o.value("textCleared").toBool();
-    s.background.asset = QUuid::fromString(o.value("backgroundAsset").toString());
+    s.background.background = backgroundFromString(o.value("backgroundAsset").toString());
     s.background.cleared = o.value("backgroundCleared").toBool();
     s.background.paused = o.value("backgroundPaused").toBool();   // older journals: playing
     if (o.contains("backgroundMuted"))   // else as its end action says (#506)
@@ -243,7 +243,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     if (o.contains("backgroundTransition"))
         s.background.transition = applyTransition(s.background.transition, o.value("backgroundTransition").toObject(),
                                                   QStringLiteral("backgroundTransition"), nullptr);
-    s.skippedBackgroundUrl = s.background.asset.isNull() && !o.value("background").toString().isEmpty();
+    s.skippedBackgroundUrl = s.background.background.isNull() && !o.value("background").toString().isEmpty();
     s.service = QUuid::fromString(o.value("service").toString());
     s.item = QUuid::fromString(o.value("item").toString());
     s.liveService = QUuid::fromString(o.value("liveService").toString());

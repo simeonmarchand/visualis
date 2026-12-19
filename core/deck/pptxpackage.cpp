@@ -10,13 +10,6 @@ namespace visualis {
 namespace {
 const QString kRelationships = QStringLiteral("http://schemas.openxmlformats.org/package/2006/relationships");
 
-// The namespace of r:id and other references to relationships, and its name in decks saved as
-// "Strict Open XML".
-bool isOfficeRelationships(QStringView uri)
-{
-    return uri == QLatin1String("http://schemas.openxmlformats.org/officeDocument/2006/relationships")
-           || uri == QLatin1String("http://purl.oclc.org/ooxml/officeDocument/relationships");
-}
 // An XML part's text, decoded as QXmlStreamReader would detect it from the bytes. Empty when it
 // isn't UTF-8 or UTF-16, the encodings Open Packaging Conventions allow, when it doesn't decode,
 // or when it declares a DTD, which the conventions forbid: a DTD's entities could expand a small
@@ -38,6 +31,18 @@ QString xmlText(const QByteArray &bytes)
 
 } // namespace
 
+bool isOfficeRelationships(QStringView uri)
+{
+    return uri == QLatin1String("http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+           || uri == QLatin1String("http://purl.oclc.org/ooxml/officeDocument/relationships");
+}
+
+bool isPresentationMl(QStringView uri)
+{
+    return uri == QLatin1String("http://schemas.openxmlformats.org/presentationml/2006/main")
+           || uri == QLatin1String("http://purl.oclc.org/ooxml/presentationml/main");
+}
+
 PptxPackage::PptxPackage(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
     : m_zip(path)
     , m_cancel(cancel)
@@ -52,6 +57,13 @@ QString PptxPackage::read(const QString &part)
         return {};
     }
     return xmlText(m_zip.read(part, kMaxPartBytes, m_cancel));
+}
+
+QByteArray PptxPackage::readStart(const QString &part, qint64 maxBytes)
+{
+    if (m_zip.bytesRead() >= m_maxBytesRead)
+        return {};
+    return m_zip.readStart(part, maxBytes, m_cancel);
 }
 
 QString PptxPackage::error() const
@@ -102,18 +114,29 @@ QString PptxPackage::related(const QString &part, const QString &type)
     return {};
 }
 
-QStringList PptxPackage::slides()
+QHash<QString, QString> PptxPackage::relationshipTargets(const QString &part)
 {
-    QString presentation;
+    QHash<QString, QString> targets;
+    for (const Relationship &r : relationshipsOf(part))
+        targets.insert(r.id, r.target);
+    return targets;
+}
+
+QString PptxPackage::presentation()
+{
     for (const Relationship &r : relationshipsIn(QStringLiteral("_rels/.rels"), QString())) {
         if (r.type.endsWith(QLatin1String("/officeDocument")))
-            presentation = r.target;
+            return r.target;
     }
+    return {};
+}
+
+QStringList PptxPackage::slides()
+{
+    const QString presentation = this->presentation();
     if (presentation.isEmpty())
         return {};
-    QHash<QString, QString> targets;
-    for (const Relationship &r : relationshipsOf(presentation))
-        targets.insert(r.id, r.target);
+    const QHash<QString, QString> targets = relationshipTargets(presentation);
 
     QStringList slides;
     QXmlStreamReader xml(read(presentation));

@@ -33,7 +33,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
     // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
     m_heldBack.clear();
-    m_failedDefault = QUuid();   // one try per item: the file may be back
+    m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
     enterSlide();
     emit changed();
@@ -47,8 +47,8 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
         return false;
     if (service != m_serviceId) {
         m_items.clear();
-        m_serviceDefault = QUuid();
-        m_failedDefault = QUuid();
+        m_serviceDefault = {};
+        m_failedDefault = {};
     }
     m_serviceId = service;
     m_live = item;
@@ -68,16 +68,16 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
-void LiveState::takeService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+void LiveState::takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     m_serviceId = id;
     m_items = items;
     if (defaultBackground != m_serviceDefault)
-        m_failedDefault = QUuid();   // a new choice is worth a try
+        m_failedDefault = {};   // a new choice is worth a try
     m_serviceDefault = defaultBackground;   // fills an empty layer on the next move, not now
 }
 
-void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     takeService(id, items, defaultBackground);
     if (const int n = itemIndex(); n >= 0) {
@@ -87,7 +87,7 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
     emit changed();
 }
 
-void LiveState::reloadService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground)
+void LiveState::reloadService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     takeService(id, items, defaultBackground);
     emit changed();   // where Next goes may have moved
@@ -174,7 +174,7 @@ bool LiveState::goToItem(int n, int slide)
 }
 
 bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
-                                const QUuid &defaultBackground, int n, int slide)
+                                const BackgroundRef &defaultBackground, int n, int slide)
 {
     if (n < 0 || n >= items.size())
         return false;
@@ -295,11 +295,11 @@ bool LiveState::keepsTextCleared(const LiveSlide &s) const
 }
 
 std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, const LiveItem &item,
-                                                        const QUuid &failedDefault) const
+                                                        const BackgroundRef &failedDefault) const
 {
     // The service's default goes up only on an empty background layer. If it fails to go up in an
     // item, this code doesn't try it again in that item.
-    if (!m_background.asset.isNull() || m_serviceDefault == failedDefault)
+    if (!m_background.background.isNull() || m_serviceDefault == failedDefault)
         return s.background;
     return backgroundOrDefault(s, m_serviceDefault, item.tmpl.transitions.background);
 }
@@ -321,7 +321,7 @@ void LiveState::enterSlide()
     if (!s)
         return;
     if (const std::optional<SlideBackground> b = backgroundFor(*s, m_live, m_failedDefault))
-        takeBackground(b->asset, b->transition);
+        takeBackground(b->background, b->transition);
 }
 
 bool LiveState::goToGroupWithHotKey(const QString &letter)
@@ -354,7 +354,7 @@ void LiveState::showBackground()
 
 bool LiveState::fadeBackground()
 {
-    if (m_background.asset.isNull())
+    if (m_background.background.isNull())
         return false;
     m_background.cleared = !m_background.cleared;
     m_background.forceFade = true;
@@ -364,7 +364,7 @@ bool LiveState::fadeBackground()
 
 bool LiveState::toggleBackgroundPaused()
 {
-    if (m_background.asset.isNull())
+    if (m_background.background.isNull())
         return false;
     m_background.paused = !m_background.paused;
     emit changed();
@@ -373,7 +373,8 @@ bool LiveState::toggleBackgroundPaused()
 
 bool LiveState::toggleBackgroundMuted()
 {
-    if (m_background.asset.isNull() || m_background.asset != m_showing)
+    const QUuid asset = m_background.background.mediaAsset();
+    if (asset.isNull() || asset != m_showing)   // a color has no sound
         return false;
     m_background.muted = !m_background.muted.value_or(m_showingLoops);
     emit changed();
@@ -393,8 +394,8 @@ bool LiveState::applyBackground(const BackgroundLayer &layer)
 {
     // A spun-down external drive can make this stat take seconds, holding up the operator
     // window and the outputs. Media lives in the library folder, normally on the internal disk.
-    if (!layer.asset.isNull()) {
-        if (const MediaCheck c = checkMedia(layer.asset); !c.ok()) {
+    if (const QUuid asset = layer.background.mediaAsset(); !asset.isNull()) {   // a color has no file
+        if (const MediaCheck c = checkMedia(asset); !c.ok()) {
             m_backgroundAlert = c.message;
             return false;
         }
@@ -404,24 +405,24 @@ bool LiveState::applyBackground(const BackgroundLayer &layer)
     return true;
 }
 
-bool LiveState::takeBackground(const QUuid &asset, const Transition &transition)
+bool LiveState::takeBackground(const BackgroundRef &background, const Transition &transition)
 {
-    if (asset == m_background.asset) {
+    if (background == m_background.background) {
         // Already live: no restart and no new transition, but a cleared one comes back.
         m_background.cleared = false;
         m_background.forceFade = false;
         m_backgroundAlert.clear();
         return true;
     }
-    return applyBackground({asset, false, transition});
+    return applyBackground({background, false, transition});
 }
 
-bool LiveState::setBackground(const QUuid &asset, const Transition &transition)
+bool LiveState::setBackground(const BackgroundRef &background, const Transition &transition)
 {
     // Emits only on a change someone can see: the layer, or the alert.
     const BackgroundLayer before = m_background;
     const QString alertBefore = m_backgroundAlert;
-    const bool shown = takeBackground(asset, transition);
+    const bool shown = takeBackground(background, transition);
     if (m_background != before || m_backgroundAlert != alertBefore)
         emit changed();
     return shown;
@@ -429,10 +430,10 @@ bool LiveState::setBackground(const QUuid &asset, const Transition &transition)
 
 void LiveState::backgroundFailed(const QUuid &asset, const BackgroundLayer &showing, const QString &why)
 {
-    if (asset != m_background.asset)
+    if (asset.isNull() || asset != m_background.background.mediaAsset())
         return;
-    if (asset == m_serviceDefault)
-        m_failedDefault = asset;   // or every move would load it again
+    if (BackgroundRef::media(asset) == m_serviceDefault)
+        m_failedDefault = m_serviceDefault;   // or every move would load it again
     m_background = showing;
     m_backgroundAlert = why;
     emit changed();
@@ -440,7 +441,7 @@ void LiveState::backgroundFailed(const QUuid &asset, const BackgroundLayer &show
 
 void LiveState::backgroundEnded(const QUuid &asset)
 {
-    if (asset.isNull() || asset != m_background.asset || m_background.paused)
+    if (asset.isNull() || asset != m_background.background.mediaAsset() || m_background.paused)
         return;
     m_background.paused = true;
     emit changed();
@@ -458,9 +459,10 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
     emit changed();
 }
 
-bool LiveState::pickBackground(const QString &assetId)
+bool LiveState::pickBackground(const QString &id)
 {
-    return setBackground(QUuid::fromString(assetId), m_live.tmpl.transitions.background);
+    const std::optional<BackgroundRef> background = parseBackground(id);
+    return background && setBackground(*background, m_live.tmpl.transitions.background);
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)
@@ -741,18 +743,18 @@ Content LiveState::nextContent() const
     return !s || keepsTextCleared(*s) ? Content{} : contentAfter(*s);
 }
 
-QString LiveState::nextBackgroundId() const
+BackgroundRef LiveState::nextBackground() const
 {
     const std::optional<Step> step = nextStep();
     const LiveSlide *s = lookAhead(step);
     if (!s)
         return {};
     // enterItem() retries a failed default in the next item.
-    const QUuid failedDefault = step->inLiveItem ? m_failedDefault : QUuid();
+    const BackgroundRef failedDefault = step->inLiveItem ? m_failedDefault : BackgroundRef();
     const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
     if (const std::optional<SlideBackground> b = backgroundFor(*s, item, failedDefault))
-        return braceless(b->asset);
-    return m_background.cleared ? QString() : braceless(m_background.asset);
+        return b->background;
+    return m_background.cleared ? BackgroundRef() : m_background.background;
 }
 
 QString LiveState::nextArrangementGroupLabel() const
