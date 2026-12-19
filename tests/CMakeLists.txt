@@ -61,6 +61,7 @@ set_tests_properties(tst_outputdisplays PROPERTIES ENVIRONMENT
 visualis_add_test(tst_library visualis_core)
 visualis_add_test(tst_backup visualis_core)
 visualis_add_test(tst_restore visualis_core)
+visualis_add_test(tst_libraryexport visualis_core)
 visualis_add_test(tst_edithistory visualis_core)
 visualis_add_test(tst_songs visualis_core)
 visualis_add_test(tst_labels visualis_core)

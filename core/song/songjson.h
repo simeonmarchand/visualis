@@ -48,6 +48,8 @@ SongJsonResult songFromJson(const QByteArray &json);
 // The file name a song exports to, with characters that aren't allowed in file names replaced.
 // The title part is at most 120 UTF-8 bytes, cut between characters, never inside one.
 QString songFileName(const QString &title);
+// That file name without its suffix. A library export (#352) names its other files this way.
+QString fileNameStem(const QString &title);
 
 struct SongExportReport {
     QStringList written;                         // file names

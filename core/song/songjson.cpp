@@ -293,6 +293,11 @@ SongJsonResult songFromJson(const QByteArray &json)
 
 QString songFileName(const QString &title)
 {
+    return fileNameStem(title) + kSuffix;
+}
+
+QString fileNameStem(const QString &title)
+{
     // Replace what macOS, Windows, or Linux won't accept in a file name.
     static const QRegularExpression unsafe(QStringLiteral(R"([/\\:*?"<>|\x00-\x1f])"));
     QString name = QString(title).replace(unsafe, "-").simplified();
@@ -300,7 +305,7 @@ QString songFileName(const QString &title)
         name.remove(0, 1);
     if (name.isEmpty())
         name = QStringLiteral("Untitled");
-    return leftUtf8(name, kMaxStemBytes) + kSuffix;
+    return leftUtf8(name, kMaxStemBytes);
 }
 
 SongExportReport exportSongs(SongStore &store, const QString &folder)

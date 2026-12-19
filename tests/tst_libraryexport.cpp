@@ -1,0 +1,366 @@
+#include "library/libraryexport.h"
+#include "library/library.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
+#include "presentation/presentationstore.h"
+#include "service/servicejson.h"
+#include "service/servicestore.h"
+#include "song/songjson.h"
+#include "song/songstore.h"
+#include "template/templatejson.h"
+#include "template/templatestore.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+using namespace visualis;
+
+namespace {
+
+const QDateTime kNow(QDate(2026, 12, 19), QTime(10, 30, 15), QTimeZone::UTC);
+
+QByteArray readAll(const QString &path)
+{
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+QJsonObject readObject(const QString &path)
+{
+    return QJsonDocument::fromJson(readAll(path)).object();
+}
+
+bool writeFile(const QString &path, const QByteArray &bytes)
+{
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+
+QString hashOf(const QByteArray &bytes)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+// The files in `folder` and below, relative to it, sorted.
+QStringList filesIn(const QString &folder)
+{
+    QStringList out;
+    QDirIterator it(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext())
+        out << QDir(folder).relativeFilePath(it.next());
+    out.sort();
+    return out;
+}
+
+struct TestLibrary {
+    QTemporaryDir dir;
+    std::unique_ptr<Library> library = Library::open(dir.path()).library;
+
+    Song addSong(const QString &title, const QStringList &slides = {QStringLiteral("line")})
+    {
+        Song s;
+        s.title = title;
+        s.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, slides}};
+        SongStore(*library).saveAlone(s, Library::Transaction::Lock::Wait);
+        return s;
+    }
+    Service addService(const QString &title, QDate date)
+    {
+        Service s;
+        s.title = title;
+        s.date = date;
+        ServiceItem header;
+        header.kind = ServiceItem::Kind::Header;
+        header.title = QStringLiteral("Worship");
+        s.items = {header};
+        ServiceStore(*library).save(s, Library::Transaction::Lock::Wait);
+        return s;
+    }
+    // A media file as an import stores it, and its asset row.
+    MediaAsset addMedia(const QByteArray &bytes, const QString &extension, const QString &originalName)
+    {
+        MediaAsset a;
+        a.contentHash = hashOf(bytes);
+        a.file = mediaFileFor(a.contentHash, extension);
+        a.originalName = originalName;
+        a.kind = extension == u"mp4" ? MediaAsset::Kind::Video : MediaAsset::Kind::Image;
+        a.width = 1920;
+        a.height = 1080;
+        if (a.kind == MediaAsset::Kind::Video) {
+            a.durationMs = 61000;
+            a.frameRate = 29.97;
+            a.codec = QStringLiteral("H.264");
+            a.atEnd = MediaAsset::AtEnd::Hold;
+        }
+        writeFile(library->mediaPath() + u'/' + a.file, bytes);
+        MediaStore(*library).save(a);
+        return a;
+    }
+    Presentation addPresentation(const QString &title, const QList<QByteArray> &slides)
+    {
+        Presentation p;
+        p.title = title;
+        p.sourcePath = QStringLiteral("/Users/pastor/Sermon.pptx");
+        for (const QByteArray &bytes : slides) {
+            const QString hash = hashOf(bytes);
+            const QString file = mediaFileFor(hash, QStringLiteral("png"));
+            writeFile(library->mediaPath() + u'/' + file, bytes);
+            p.slides << PresentationSlide{hash, file, QSize(1280, 720), QStringLiteral("notes for ") + QString::fromUtf8(bytes)};
+        }
+        Library::Transaction tx(*library);
+        PresentationStore(*library).write(p);
+        tx.commit();
+        return p;
+    }
+    LibraryExportResult exportTo(const QString &parent, const std::atomic_bool *stop = nullptr) const
+    {
+        return exportLibrary(library->databasePath(), library->mediaPath(), parent, kNow, stop);
+    }
+};
+
+} // namespace
+
+class LibraryExportTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void songsAreWrittenAsSongFiles()
+    {
+        TestLibrary lib;
+        QVERIFY(lib.library);
+        const Song song = lib.addSong(QStringLiteral("Amazing Grace"), {QStringLiteral("Amazing grace\nhow sweet")});
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.songs, 1);
+        const SongJsonResult read = songFromJson(readAll(result.folder + "/songs/Amazing Grace.visualis-song.json"));
+        QVERIFY2(read.song, qPrintable(read.error));
+        QCOMPARE(read.song->id, song.id);
+        QCOMPARE(read.song->groups.value(0).slides, QStringList{"Amazing grace\nhow sweet"});
+    }
+
+    void servicesAreWrittenAsServiceFilesNamedByDateAndTitle()
+    {
+        TestLibrary lib;
+        const Service service = lib.addService(QStringLiteral("Sunday"), QDate(2026, 12, 20));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.services, 1);
+        const ServiceJsonResult read =
+            serviceFromJson(readAll(result.folder + "/services/2026-12-20 Sunday.visualis-service.json"));
+        QVERIFY2(read.service, qPrintable(read.error));
+        QCOMPARE(read.service->id, service.id);
+        QCOMPARE(read.service->items.value(0).title, QStringLiteral("Worship"));
+    }
+
+    void onlyTheLibrarysOwnTemplatesAreWritten()
+    {
+        TestLibrary lib;
+        Template t = builtInLyricsTemplate();
+        t.id = {};
+        t.name = QStringLiteral("Christmas Lyrics");
+        QVERIFY(TemplateStore(*lib.library).save(t, TemplateStore::Lock::Wait).ok);
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.templates, 1);
+        QCOMPARE(filesIn(result.folder + "/templates"), QStringList{"Christmas Lyrics.visualis-template.json"});
+        const TemplateJsonResult read = templateFromJson(readAll(result.folder + "/templates/Christmas Lyrics.visualis-template.json"));
+        QVERIFY2(read.tmpl, qPrintable(read.error));
+        QCOMPARE(read.tmpl->id, t.id);
+    }
+
+    void presentationsAreWrittenWithTheirSlides()
+    {
+        TestLibrary lib;
+        const Presentation p = lib.addPresentation(QStringLiteral("Advent 3"), {"slide one", "slide two"});
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.presentations, 1);
+        const QJsonObject o = readObject(result.folder + "/presentations/Advent 3.visualis-presentation.json");
+        QCOMPARE(o.value("format").toString(), QStringLiteral("visualis-presentation"));
+        QCOMPARE(o.value("version").toInt(), 1);
+        QCOMPARE(QUuid::fromString(o.value("id").toString()), p.id);
+        QCOMPARE(o.value("title").toString(), QStringLiteral("Advent 3"));
+        QCOMPARE(o.value("sourcePath").toString(), QStringLiteral("/Users/pastor/Sermon.pptx"));
+        const QJsonArray slides = o.value("slides").toArray();
+        QCOMPARE(slides.size(), 2);
+        const QJsonObject second = slides.at(1).toObject();
+        QCOMPARE(second.value("file").toString(), mediaFileFor(hashOf("slide two"), "png"));
+        QCOMPARE(second.value("width").toInt(), 1280);
+        QCOMPARE(second.value("height").toInt(), 720);
+        QCOMPARE(second.value("notes").toString(), QStringLiteral("notes for slide two"));
+        QCOMPARE(readAll(result.folder + "/media/" + second.value("file").toString()), QByteArray("slide two"));
+    }
+
+    void mediaAssetsAreListedAndTheirFilesCopied()
+    {
+        TestLibrary lib;
+        const MediaAsset video = lib.addMedia("video bytes", "mp4", "Snow.mp4");
+        lib.addMedia("image bytes", "jpg", "Candles.jpg");
+        // A thumbnail is made again from its video, and a stray file belongs to no asset.
+        writeFile(lib.library->mediaPath() + u'/' + thumbnailFile(video.contentHash), "thumb");
+        writeFile(lib.library->mediaPath() + u'/' + mediaFileFor(hashOf("stray"), "jpg"), "stray");
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.media, 2);
+        QStringList expected{mediaFileFor(hashOf("video bytes"), "mp4"), mediaFileFor(hashOf("image bytes"), "jpg")};
+        expected.sort();
+        QCOMPARE(filesIn(result.folder + "/media"), expected);
+        QCOMPARE(readAll(result.folder + "/media/" + video.file), QByteArray("video bytes"));
+
+        const QJsonObject listed = readObject(result.folder + "/media.json");
+        QCOMPARE(listed.value("format").toString(), QStringLiteral("visualis-media"));
+        QCOMPARE(listed.value("version").toInt(), 1);
+        const QJsonArray assets = listed.value("assets").toArray();
+        QCOMPARE(assets.size(), 2);
+        // Sorted by original name, as the library lists them.
+        QCOMPARE(assets.at(0).toObject().value("originalName").toString(), QStringLiteral("Candles.jpg"));
+        const QJsonObject v = assets.at(1).toObject();
+        QCOMPARE(QUuid::fromString(v.value("id").toString()), video.id);
+        QCOMPARE(v.value("hash").toString(), hashOf("video bytes"));
+        QCOMPARE(v.value("file").toString(), video.file);
+        QCOMPARE(v.value("kind").toString(), QStringLiteral("video"));
+        QCOMPARE(v.value("width").toInt(), 1920);
+        QCOMPARE(v.value("height").toInt(), 1080);
+        QCOMPARE(v.value("durationMs").toInteger(), 61000);
+        QCOMPARE(v.value("frameRate").toDouble(), 29.97);
+        QCOMPARE(v.value("codec").toString(), QStringLiteral("H.264"));
+        QCOMPARE(v.value("endAction").toString(), QStringLiteral("hold"));
+        QVERIFY(QDateTime::fromString(v.value("created").toString(), Qt::ISODateWithMs).isValid());
+    }
+
+    void aMissingMediaFileIsReportedAndTheRestExported()
+    {
+        TestLibrary lib;
+        const MediaAsset gone = lib.addMedia("gone bytes", "jpg", "Gone.jpg");
+        lib.addMedia("kept bytes", "jpg", "Kept.jpg");
+        QVERIFY(QFile::remove(lib.library->mediaPath() + u'/' + gone.file));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(hashOf("kept bytes"), "jpg")});
+        QCOMPARE(result.problems.size(), 1);
+        QVERIFY2(result.problems.first().contains("Gone.jpg"), qPrintable(result.problems.first()));
+    }
+
+    void theManifestIsWrittenWithCounts()
+    {
+        TestLibrary lib;
+        lib.addSong(QStringLiteral("Amazing Grace"));
+        lib.addSong(QStringLiteral("Be Thou My Vision"));
+        lib.addService(QStringLiteral("Sunday"), QDate(2026, 12, 20));
+        lib.addMedia("image bytes", "jpg", "Candles.jpg");
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(QFileInfo(result.folder).fileName(),
+                 "Visualis Library " + kNow.toLocalTime().toString("yyyy-MM-dd HHmmss"));
+        const QJsonObject m = readObject(result.folder + "/library.visualis-export.json");
+        QCOMPARE(m.value("format").toString(), QStringLiteral("visualis-library-export"));
+        QCOMPARE(m.value("version").toInt(), 1);
+        QCOMPARE(QDateTime::fromString(m.value("created").toString(), Qt::ISODate), kNow);
+        QCOMPARE(m.value("schemaVersion").toInt(), Library::latestVersion());
+        const QJsonObject counts = m.value("counts").toObject();
+        QCOMPARE(counts.value("songs").toInt(), 2);
+        QCOMPARE(counts.value("services").toInt(), 1);
+        QCOMPARE(counts.value("templates").toInt(), 0);
+        QCOMPARE(counts.value("presentations").toInt(), 0);
+        QCOMPARE(counts.value("media").toInt(), 1);
+    }
+
+    void aSecondExportTheSameSecondGetsItsOwnFolder()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult first = lib.exportTo(out.path());
+        const LibraryExportResult second = lib.exportTo(out.path());
+        QVERIFY2(second.ok(), qPrintable(second.error));
+        QVERIFY(first.folder != second.folder);
+        QCOMPARE(QFileInfo(second.folder).fileName(), QFileInfo(first.folder).fileName() + " 2");
+    }
+
+    void sameTitlesGetNumberedFileNames()
+    {
+        TestLibrary lib;
+        lib.addService(QStringLiteral("Sunday"), QDate(2026, 12, 20));
+        lib.addService(QStringLiteral("Sunday"), QDate(2026, 12, 20));
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(filesIn(result.folder + "/services"),
+                 (QStringList{"2026-12-20 Sunday (2).visualis-service.json", "2026-12-20 Sunday.visualis-service.json"}));
+    }
+
+    void aCancelledExportLeavesNothing()
+    {
+        TestLibrary lib;
+        lib.addSong(QStringLiteral("Amazing Grace"));
+        QTemporaryDir out;
+        const std::atomic_bool stop = true;
+
+        const LibraryExportResult result = lib.exportTo(out.path(), &stop);
+
+        QVERIFY(result.cancelled);
+        QVERIFY(!result.ok());
+        QCOMPARE(filesIn(out.path()), QStringList());
+        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    void aMissingFolderIsAnErrorAndIsntCreated()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const QString missing = out.filePath("Unplugged Drive");
+
+        const LibraryExportResult result = lib.exportTo(missing);
+
+        QVERIFY(!result.ok());
+        QVERIFY2(result.error.contains("Unplugged Drive"), qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(missing));
+    }
+
+    void anEmptyLibraryExportsJustTheManifest()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+
+        const LibraryExportResult result = lib.exportTo(out.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json"}));
+        QVERIFY(result.problems.isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(LibraryExportTest)
+#include "tst_libraryexport.moc"
