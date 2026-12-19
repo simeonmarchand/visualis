@@ -1,6 +1,5 @@
 #include "live/preflight.h"
 
-
 #include <QSet>
 
 namespace visualis {

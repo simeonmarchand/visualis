@@ -906,7 +906,7 @@ Item {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: "Slides show it when the service item, the slide, and the song have no background."
+                            text: "Slides show it when the service item, the slide, the section, and the song have no background."
                             wrapMode: Text.WordWrap
                             color: Theme.textSecondary
                         }
