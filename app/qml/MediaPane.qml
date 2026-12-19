@@ -35,7 +35,7 @@ ColumnLayout {
         model: MediaLibrary.assets
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: Item {
+        delegate: LibraryTile {
             id: tile
             required property var modelData
             required property int index
@@ -44,75 +44,27 @@ ColumnLayout {
             readonly property bool isLive: modelData.id === LiveState.backgroundId && !LiveState.backgroundCleared
             width: grid.cellWidth
             height: grid.cellHeight
-
-            Rectangle {
-                id: card
-                anchors.fill: parent
+            thumbnail: modelData.thumbnail
+            caption: modelData.name
+            details: modelData.details
+            highlight: isLive ? Theme.live : isSelected ? Theme.accent : "transparent"
+            overlays: Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.margins: Theme.xs
+                visible: tile.modelData.kind === "video"
+                width: 20
+                height: 16
                 radius: Theme.radiusSm
-                color: hover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-                border.width: tile.isLive || tile.isSelected ? 2 : 1
-                border.color: tile.isLive ? Theme.live
-                            : tile.isSelected ? Theme.accent
-                            : hover.hovered ? Theme.borderStrong : Theme.borderSubtle
-                clip: true
+                color: Theme.scrim
+                border.width: 1
+                border.color: Theme.borderDefault
 
-                Behavior on border.color {
-                    ColorAnimation {
-                        duration: Theme.durationFast
-                        easing.type: Theme.easingType
-                    }
-                }
-
-                Rectangle {
-                    id: frame
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: Math.round(width * 9 / 16)
-                    color: Theme.canvasBlack
-
-                    Image {
-                        anchors.fill: parent
-                        source: tile.modelData.thumbnail
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true   // decoding a thumbnail never holds up the window
-                        sourceSize.width: 320
-                    }
-
-                    Rectangle {
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: Theme.xs
-                        visible: tile.modelData.kind === "video"
-                        width: 20
-                        height: 16
-                        radius: Theme.radiusSm
-                        color: Theme.scrim
-                        border.width: 1
-                        border.color: Theme.borderDefault
-
-                        VIcon {
-                            anchors.centerIn: parent
-                            name: "video"
-                            size: 10
-                            color: Theme.textPrimary
-                        }
-                    }
-                }
-
-                Label {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: frame.bottom
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: Theme.xs + 2
-                    anchors.rightMargin: Theme.xs + 2
-                    verticalAlignment: Text.AlignVCenter
-                    text: tile.modelData.name
-                    elide: Text.ElideMiddle
-                    font: Theme.fontCaption
-                    color: hover.hovered ? Theme.textPrimary : Theme.textSecondary
+                VIcon {
+                    anchors.centerIn: parent
+                    name: "video"
+                    size: 10
+                    color: Theme.textPrimary
                 }
             }
 
@@ -125,8 +77,8 @@ ColumnLayout {
                 mediaTitle: pane.titleOf(tile.modelData.name)
                 thumbnail: tile.modelData.thumbnail
                 kind: tile.modelData.kind
-                ghostWidth: frame.width
-                ghostHeight: frame.height
+                ghostWidth: tile.frame.width
+                ghostHeight: tile.frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
                 // A reload mid-drag rebuilds the row, and its drag then ends without a change.
@@ -148,35 +100,15 @@ ColumnLayout {
                     tileMenu.popup()
                 }
             }
-
-            VTooltip {
-                visible: hover.hovered && tile.modelData.details !== ""
-                text: tile.modelData.details
-            }
-            HoverHandler { id: hover }
         }
 
-        ColumnLayout {
+        LibraryEmptyState {
             anchors.centerIn: parent
             width: Math.max(0, parent.width - Theme.xl)
             visible: grid.count === 0
-            spacing: Theme.xs + 2
-
-            VIcon {
-                Layout.alignment: Qt.AlignHCenter
-                name: MediaLibrary.search !== "" ? "search" : "image"
-                size: 22
-                color: Theme.textTertiary
-            }
-
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                font: Theme.fontCaption
-                color: Theme.textSecondary
-                text: MediaLibrary.search !== "" ? "No media matches." : "No media yet. Import images or videos."
-            }
+            searching: MediaLibrary.search !== ""
+            emptyText: "No media yet. Import images or videos."
+            noMatchText: "No media matches."
         }
     }
 

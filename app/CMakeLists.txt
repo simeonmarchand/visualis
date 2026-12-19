@@ -92,10 +92,15 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/MediaDeleteDialog.qml
+        qml/PresentationDeleteDialog.qml
         qml/LibraryDrag.qml
+        qml/LibraryEmptyState.qml
+        qml/LibraryTile.qml
         qml/MediaDrag.qml
+        qml/PresentationDrag.qml
         qml/SongDrag.qml
         qml/MediaPane.qml
+        qml/PresentationsPane.qml
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
         qml/BoxStylePanel.qml
@@ -170,6 +175,7 @@ qt_add_qml_module(visualis_ui
         library/medialibrary.h
         library/mediapreflight.cpp
         library/mediapreflight.h
+        library/presentationlibrary.h library/presentationlibrary.cpp
         library/missingmediasearch.cpp
         library/missingmediasearch.h
         library/servicemediacheck.cpp
