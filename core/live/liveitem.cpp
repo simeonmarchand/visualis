@@ -68,9 +68,9 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
 std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides,
                                                const QJsonObject &slideOverride, const Group *group, const Song &song)
 {
-    QUuid asset = overrideBackgroundId(itemOverrides);
+    BackgroundRef asset = overrideBackground(itemOverrides);
     if (asset.isNull())
-        asset = overrideBackgroundId(slideOverride);
+        asset = overrideBackground(slideOverride);
     const bool own = !asset.isNull();   // the item's or the slide's, not inherited
     if (asset.isNull() && group)
         asset = group->defaultBackground;
@@ -300,7 +300,7 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
     return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
 }
 
-std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const BackgroundRef &serviceDefault,
                                                    const Transition &defaultTransition)
 {
     if (s.background)

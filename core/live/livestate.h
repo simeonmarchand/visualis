@@ -42,8 +42,8 @@ class LiveState : public QObject
     // Arrangement" (#391).
     Q_PROPERTY(QString nextArrangementGroupLabel READ nextArrangementGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextArrangementGroupColor READ nextArrangementGroupColor NOTIFY changed)
-    // What the stage's next slide image draws (#392). It is the text layer and background asset
-    // that Next would show.
+    // What the stage's next slide image draws (#392). It is the text layer and background (an asset
+    // id or a colour) that Next would show.
     Q_PROPERTY(visualis::Content nextContent READ nextContent NOTIFY changed)
     Q_PROPERTY(QString nextBackgroundId READ nextBackgroundId NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
@@ -51,7 +51,8 @@ class LiveState : public QObject
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
-    // The background layer's asset id without braces, empty for none.
+    // The background layer's asset id without braces, or its colour "#RRGGBB" (#399); empty for
+    // none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY changed)
     // Why the last background asked for isn't showing (its file is missing or won't decode),
     // for the operator; empty once a background shows.
@@ -139,13 +140,13 @@ public:
     // after every change to the service, its songs, or their templates.
     // `defaultBackground` fills an empty background layer on the next slide move that carries
     // none, never on this call: an operator's "None" stays until a slide changes.
-    void setService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground = {});
+    void setService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground = {});
     void clearService() { setService({}, {}); }
     // The service being run, reloaded from storage, where another program may have changed
     // it (#176). Next and Previous follow `items` from now on, but unlike setService() what's
     // on screen stays exactly as it was, even when the live item changed or is gone, until
     // an item is taken live or Next or Previous steps into another one.
-    void reloadService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground);
+    void reloadService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground);
     const QList<LiveItem> &serviceItems() const { return m_items; }
 
     // Takes item n of the service live at slide `slide` (-1: its last slide). False, with
@@ -153,7 +154,7 @@ public:
     bool goToItem(int n, int slide = 0);
     // Switches to `id` and takes item `n` live at `slide` (-1: its last slide) in one
     // transition (#163). False, with nothing changed, when there's no such item or slide.
-    bool goToServiceItem(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground,
+    bool goToServiceItem(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground,
                          int n, int slide = 0);
 
     // Step through the slides, crossing groups. In a service, Next at an item's last slide
@@ -229,15 +230,17 @@ public:
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
-    // unless the layer is empty and the service has a default (setService). Setting the asset
-    // that's already live changes nothing, not even the transition, except to bring it back
-    // if it was cleared. Another asset is checked first
+    // unless the layer is empty and the service has a default (setService). Setting the
+    // background that's already live changes nothing, not even the transition, except to bring it
+    // back if it was cleared. Another asset is checked first
     // (setMediaCheck): when its file isn't there the layer stays as it was, backgroundAlert()
-    // says why, and it returns false. A null asset empties the layer.
-    bool setBackground(const QUuid &asset, const Transition &transition);
-    // The operator picked `assetId` (empty for none) from the media library: it changes with
-    // the live item's template's background transition.
-    Q_INVOKABLE bool pickBackground(const QString &assetId);
+    // says why, and it returns false. A solid colour (#399) has no file and always shows. A null
+    // background empties the layer.
+    bool setBackground(const BackgroundRef &background, const Transition &transition);
+    // The operator picked `id` from the media library or the picker: an asset id, a colour
+    // "#RRGGBB", or empty for none. It changes with the live item's template's background
+    // transition.
+    Q_INVOKABLE bool pickBackground(const QString &id);
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -311,14 +314,14 @@ public:
     // slide that carries no text, such as a media item, leaves the text up now, or shows nothing when
     // the text is cleared. Empty with no slide showing or at the end.
     Content nextContent() const;
-    // The background asset that slide asks for, without braces, as enterSlide() picks it: its own,
+    // The background that slide asks for, as backgroundId() writes it, as enterSlide() picks it: its own,
     // else the service default when the layer is empty, else the one up now unless it's cleared.
     // It isn't checked against the media folder. Empty for none, with no slide showing, or at the end.
     QString nextBackgroundId() const;
     bool textCleared() const { return m_textCleared; }
     bool backgroundCleared() const { return m_background.cleared; }
     bool backgroundPaused() const { return m_background.paused; }
-    QString backgroundId() const { return m_background.assetId(); }
+    QString backgroundId() const { return m_background.toString(); }
     QString backgroundAlert() const { return m_backgroundAlert; }
     QUuid serviceId() const { return m_serviceId; }
     QUuid itemId() const { return m_live.id(); }
@@ -363,7 +366,7 @@ private:
     const LiveSlide *lookAhead(const std::optional<Step> &step) const;
     bool moveTo(int n);
     // Makes `id` the service being run, with `items`, without touching what's live.
-    void takeService(const QUuid &id, const QList<LiveItem> &items, const QUuid &defaultBackground);
+    void takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground);
     // False, after refused(), when the item can't be shown.
     bool acceptable(const LiveItem &item);
     // Swaps in `item` as the live one, clamping the slide index to its slides.
@@ -389,7 +392,7 @@ private:
                                                  const QUuid &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
     // setBackground() without changed().
-    bool takeBackground(const QUuid &asset, const Transition &transition);
+    bool takeBackground(const BackgroundRef &background, const Transition &transition);
     // The operator's transition for `layer`, kept while it's unset (#414).
     Transition &rememberedTransition(Layer layer);
     const Transition &rememberedTransition(Layer layer) const;
@@ -409,7 +412,7 @@ private:
     BackgroundLayer m_background;
     Transitions m_operator;              // each layer's operator transition, remembered while unset
     bool m_operatorOn[2] = {false, false};   // by Layer
-    QUuid m_serviceDefault;
+    BackgroundRef m_serviceDefault;
     QUuid m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;
     MediaCheckFn m_check;

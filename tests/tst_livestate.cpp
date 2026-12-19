@@ -1224,6 +1224,33 @@ private slots:
         QCOMPARE(live.background(), (BackgroundLayer{b, false, Transition{}}));
     }
 
+    // A solid colour (#399) has no file, so it always shows: no media check, no alert.
+    void aSolidColorBackgroundShowsWithoutAMediaCheck()
+    {
+        const QUuid still = QUuid::createUuid();
+        LiveState live;
+        int checks = 0;
+        live.setMediaCheck([&checks](const QUuid &) {
+            ++checks;
+            MediaCheck gone;   // UnknownId
+            gone.message = "gone";
+            return gone;
+        });
+        QVERIFY(live.setBackground(colorBackground("#336699"), kFade));
+        QCOMPARE(checks, 0);
+        QCOMPARE(live.backgroundId(), QStringLiteral("#336699"));
+        QVERIFY(live.backgroundAlert().isEmpty());
+        QVERIFY(live.fadeBackground());   // a colour clears and comes back like any background
+        QVERIFY(live.backgroundCleared());
+
+        live.setMediaCheck(FakeMedia{{still}}.fn());
+        QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
+        QVERIFY(live.pickBackground("#000000"));   // the picker hands a colour over as its id
+        QCOMPARE(BackgroundRef(live.background()), colorBackground("#000000"));
+        QVERIFY(live.pickBackground(""));
+        QVERIFY(live.backgroundId().isEmpty());
+    }
+
     void aMissingBackgroundKeepsTheOldOneAndSaysSo()
     {
         const QUuid shown = QUuid::createUuid(), gone = QUuid::createUuid();

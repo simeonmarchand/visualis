@@ -39,6 +39,8 @@ qt_add_library(visualis_core STATIC
     live/preflight.h live/preflight.cpp
     midi/midimessage.h midi/midimessage.cpp
     input/mappingprofile.h input/mappingprofile.cpp
+    media/backgroundref.cpp
+    media/backgroundref.h
     media/mediaasset.h
     media/mediafiles.cpp
     media/mediafiles.h

@@ -76,7 +76,7 @@ bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem
     case ItemPreflight::OwnMedia::Media:
         return item.kind == ServiceItem::Kind::Media && item.ref == problem.brokenAsset;
     case ItemPreflight::OwnMedia::Background:
-        return canHaveBackground(item) && overrideBackgroundId(item.overrides) == problem.brokenAsset;
+        return canHaveBackground(item) && overrideBackground(item.overrides).asset == problem.brokenAsset;
     case ItemPreflight::OwnMedia::None:
         return false;
     }
@@ -329,7 +329,7 @@ QVariantList ServiceList::services() const
     for (const ServiceSummary &s : m_store->list()) {
         list.append(QVariantMap{{"id", braceless(s.id)}, {"title", s.title},
                                 {"date", s.date.isValid() ? s.date.toString("d MMM yyyy") : QString()},
-                                {"imported", s.imported}, {"backgroundId", braceless(s.defaultBackground)}});
+                                {"imported", s.imported}, {"backgroundId", s.defaultBackground.toString()}});
     }
     return list;
 }
@@ -1402,7 +1402,7 @@ void ServiceList::syncLiveService(const std::optional<LiveItem> &keep, bool rend
     if (liveId.isNull())
         return;
     QList<LiveItem> items;
-    QUuid background;
+    BackgroundRef background;
     if (m_open && m_open->id == liveId) {
         items = m_liveItems;   // the kept item is in already (rebuild)
         background = m_open->defaultBackground;
@@ -1574,7 +1574,7 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service, QList<DeckSo
 
 QList<QUuid> ServiceList::serviceAssets() const
 {
-    return m_open ? preflightAssets(m_liveItems, m_open->defaultBackground) : QList<QUuid>{};
+    return m_open ? preflightAssets(m_liveItems, m_open->defaultBackground.asset) : QList<QUuid>{};
 }
 
 bool ServiceList::updateItemProblems()
@@ -1762,7 +1762,7 @@ QString ServiceList::openTitle() const
 
 QString ServiceList::serviceBackgroundId() const
 {
-    return m_open ? braceless(m_open->defaultBackground) : QString();
+    return m_open ? m_open->defaultBackground.toString() : QString();
 }
 
 QVariantList ServiceList::items() const
@@ -1791,7 +1791,7 @@ QVariantList ServiceList::items() const
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},
-                                {"backgroundId", braceless(overrideBackgroundId(it.overrides))},
+                                {"backgroundId", overrideBackground(it.overrides).toString()},
                                 {"canHaveBackground", canHaveBackground(it)},
                                 {"duration", length > 0 ? durationText(length) : QString()},
                                 {"canReimport", m_decks->source(it.id).has_value()},
@@ -1965,7 +1965,7 @@ bool ServiceList::preflightChecking() const
 
 QString ServiceList::preflightSummary() const
 {
-    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
+    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground.asset,
                                                m_preflight ? m_preflight->checks() : MediaChecks{})
                   : QString();
 }

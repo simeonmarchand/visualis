@@ -152,7 +152,7 @@ QByteArray songToJson(const Song &s)
             group["slideOverrides"] = overrides;
         }
         if (!g.defaultBackground.isNull())
-            group["defaultBackground"] = idText(g.defaultBackground);
+            group["defaultBackground"] = g.defaultBackground.toString();
         if (!g.regionText.isEmpty()) {
             QJsonObject regions;
             for (auto it = g.regionText.cbegin(); it != g.regionText.cend(); ++it)
@@ -188,7 +188,7 @@ QByteArray songToJson(const Song &s)
     if (!s.defaultTemplate.isNull())
         o["defaultTemplate"] = idText(s.defaultTemplate);
     if (!s.defaultBackground.isNull())
-        o["defaultBackground"] = idText(s.defaultBackground);
+        o["defaultBackground"] = s.defaultBackground.toString();
     if (!s.artwork.isNull())
         o["artwork"] = idText(s.artwork);
     if (s.created.isValid())
@@ -233,7 +233,7 @@ SongJsonResult songFromJson(const QByteArray &json)
         s.credits.*field = credits.value(QLatin1String(name)).toString();
     s.pcoSongId = o.value("pcoSongId").toString();
     s.defaultTemplate = QUuid::fromString(o.value("defaultTemplate").toString());
-    s.defaultBackground = QUuid::fromString(o.value("defaultBackground").toString());
+    s.defaultBackground = backgroundFromString(o.value("defaultBackground").toString());
     s.artwork = QUuid::fromString(o.value("artwork").toString());
     s.created = QDateTime::fromString(o.value("created").toString(), Qt::ISODateWithMs);
     s.updated = QDateTime::fromString(o.value("updated").toString(), Qt::ISODateWithMs);
@@ -252,7 +252,7 @@ SongJsonResult songFromJson(const QByteArray &json)
             slides << slide.toString();
         Group group{id, g.value("label").toString(), g.value("color").toString(), slides};
         readSlideOverrides(g.value("slideOverrides"), group, r.warnings);
-        group.defaultBackground = QUuid::fromString(g.value("defaultBackground").toString());
+        group.defaultBackground = backgroundFromString(g.value("defaultBackground").toString());
         readRegionText(g.value("regionText"), group, r.warnings);
         readSlideImages(g.value("slideImages"), group, r.warnings);
         s.groups << group;

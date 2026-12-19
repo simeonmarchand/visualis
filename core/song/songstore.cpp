@@ -215,7 +215,7 @@ SongStore::Result SongStore::save(Song &song)
          text(s.pcoSongId),
          s.defaultArrangement.isNull() ? QVariant() : QVariant(key(s.defaultArrangement)),
          s.defaultTemplate.isNull() ? QStringLiteral("") : key(s.defaultTemplate),
-         s.defaultBackground.isNull() ? QStringLiteral("") : key(s.defaultBackground),
+         text(s.defaultBackground.toString()),
          s.artwork.isNull() ? QStringLiteral("") : key(s.artwork),
          timestamp(s.created), timestamp(s.updated)});
     if (!err.isEmpty())
@@ -243,7 +243,7 @@ SongStore::Result SongStore::save(Song &song)
             "color = excluded.color, slides = excluded.slides, slide_overrides = excluded.slide_overrides, "
             "default_background = excluded.default_background",
             {key(g.id), songId, i, text(g.label), text(g.color), slidesJson(g.slides), overridesJson(g.slideOverrides),
-             g.defaultBackground.isNull() ? QStringLiteral("") : key(g.defaultBackground)});
+             text(g.defaultBackground.toString())});
         if (!err.isEmpty())
             return fail(err);
     }
@@ -391,7 +391,7 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     s.pcoSongId = q.value(8).toString();
     s.defaultArrangement = q.value(9).isNull() ? QUuid() : uuid(q.value(9));
     s.defaultTemplate = uuid(q.value(10));
-    s.defaultBackground = uuid(q.value(11));
+    s.defaultBackground = backgroundFromString(q.value(11).toString());
     s.artwork = uuid(q.value(12));
     s.created = fromTimestamp(q.value(13));
     s.updated = fromTimestamp(q.value(14));
@@ -404,7 +404,7 @@ std::optional<Song> SongStore::load(const QUuid &id) const
         Group group{uuid(g.value(0)), g.value(1).toString(), g.value(2).toString(), slidesFromJson(g.value(3))};
         group.slideOverrides = overridesFromJson(g.value(4));
         group.fitSlideOverrides();
-        group.defaultBackground = uuid(g.value(5));
+        group.defaultBackground = backgroundFromString(g.value(5).toString());
         s.groups << group;
     }
 

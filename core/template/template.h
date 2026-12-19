@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/backgroundref.h"
+
 #include <QDateTime>
 #include <QHash>
 #include <QJsonObject>
@@ -489,8 +491,9 @@ TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &
 
 // The template an override picks, or null.
 QUuid overrideTemplateId(const QJsonObject &overrides);
-// The media asset a service item's override shows as its background (#99), or null.
-QUuid overrideBackgroundId(const QJsonObject &overrides);
+// The background a service item's or slide's override shows (#99): a media asset or a solid colour
+// (#399), or null.
+BackgroundRef overrideBackground(const QJsonObject &overrides);
 
 // The region's style with the overrides applied: an overridden property sticks, everything
 // else follows the template. A value that isn't valid for its property is ignored (the

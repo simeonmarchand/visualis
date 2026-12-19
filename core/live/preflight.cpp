@@ -23,7 +23,7 @@ QList<MediaUse> mediaUses(const LiveItem &item)
     // the item's own, else the slide's group's default, else the song's.
     const QUuid own = !item.source ? QUuid()
                       : item.source->kind == ServiceItem::Kind::Media ? item.source->ref
-                                                                      : overrideBackgroundId(item.source->overrides);
+                                                                      : overrideBackground(item.source->overrides).asset;
     QList<MediaUse> out;
     QSet<QUuid> seen;
     for (const LiveSlide &s : item.slides) {

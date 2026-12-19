@@ -403,6 +403,17 @@ private slots:
         QCOMPARE(r.snapshot->background.muted, std::nullopt);   // as its end action says (#506)
     }
 
+    // A solid colour background (#399) comes back from the journal as the colour.
+    void aColorBackgroundRoundTrips()
+    {
+        LiveSnapshot s;
+        static_cast<BackgroundRef &>(s.background) = colorBackground("#336699");
+        const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(BackgroundRef(r.snapshot->background), colorBackground("#336699"));
+        QVERIFY(!r.snapshot->skippedBackgroundUrl);
+    }
+
     // #98: before the background layer, a journal held the background video's file URL. It
     // can't be turned into an asset, so it's dropped (and recovery says so in the log).
     void aJournalWithABackgroundUrlDropsIt()

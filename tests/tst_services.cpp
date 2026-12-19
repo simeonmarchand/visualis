@@ -220,7 +220,7 @@ private slots:
         imported.title = "Easter";
         imported.date = QDate(2026, 11, 29);
         imported.pcoPlanId = "5001";
-        imported.defaultBackground = QUuid::createUuid();
+        imported.defaultBackground = colorBackground("#336699");   // a solid colour (#399)
         Service blank;
         blank.title = "Christmas";
         blank.date = QDate(2026, 11, 22);
@@ -777,6 +777,8 @@ private slots:
         s.pcoPlanUrl = "https://services.planningcenteronline.com/plans/1";
         QCOMPARE(serviceFromJson(serviceToJson(s)).service->pcoPlanUrl, s.pcoPlanUrl);
         s.defaultBackground = QUuid::createUuid();   // #99
+        QCOMPARE(serviceFromJson(serviceToJson(s)).service->defaultBackground, s.defaultBackground);
+        s.defaultBackground = colorBackground("#336699");   // #399
         QCOMPARE(serviceFromJson(serviceToJson(s)).service->defaultBackground, s.defaultBackground);
 
         const ServiceJsonResult future = serviceFromJson(

@@ -758,7 +758,7 @@ private slots:
             const Service stored = *store.load(serviceUuid);
             QCOMPARE(stored.items.size(), 2);
             QCOMPARE(stored.items[1].id, QUuid::fromString(songId));
-            QCOMPARE(overrideBackgroundId(stored.items[1].overrides), doveUuid);
+            QCOMPARE(overrideBackground(stored.items[1].overrides).asset, doveUuid);
         }
 
         // 3. Another program clears the song's broken background on disk: both repairs still refuse.
@@ -769,7 +769,7 @@ private slots:
         }
         QVERIFY(refused([&] { return m_services->removeMissingMedia(service, songId); }, "Nothing was changed"));
         QVERIFY(refused([&] { return m_services->relinkItem(service, songId, ids[3]); }, "Nothing was changed"));
-        QVERIFY(overrideBackgroundId(store.load(serviceUuid)->items[1].overrides).isNull());
+        QVERIFY(overrideBackground(store.load(serviceUuid)->items[1].overrides).asset.isNull());
 
         // 4. Another program changes the Media item's kind to Text carrying the same broken asset
         // as its background: the flagged media target no longer matches, so both repairs refuse.
@@ -788,7 +788,7 @@ private slots:
             QCOMPARE(stored.items.size(), 2);
             QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
             QCOMPARE(stored.items[0].body, QStringLiteral("Keep me"));
-            QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(ids[0]));
+            QCOMPARE(overrideBackground(stored.items[0].overrides).asset, QUuid::fromString(ids[0]));
         }
     }
 

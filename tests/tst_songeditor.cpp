@@ -2470,11 +2470,11 @@ private slots:
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).asset, QUuid::fromString(asset));
         QVERIFY(m_editor->canUndo());
         m_editor->undo();
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
+        QCOMPARE(overrideBackground(storedOverride(0)).asset, QUuid());
 
         // A drop on a slide the song doesn't have, in this song or another, or on a song the library
         // doesn't have, changes nothing and is logged. Edit keeps its song and its history.
@@ -2564,7 +2564,7 @@ private slots:
         m_editor->setSlideProperty("color", "#ffcc00");
         QVERIFY(m_editor->setSlideBackgroundOf(song, key, asset));
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).asset, QUuid::fromString(asset));
         QVERIFY(storedOverride(0).contains("regions"));
 
         const QString tooLong = m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a'));
@@ -2577,7 +2577,7 @@ private slots:
         QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't set: the open song has edits that weren't saved"));
         QVERIFY(!m_editor->setSlideBackgroundOf(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).asset, QUuid::fromString(asset));
     }
 
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the

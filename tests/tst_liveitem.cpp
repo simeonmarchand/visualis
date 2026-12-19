@@ -900,6 +900,33 @@ private slots:
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
     }
 
+    // A solid colour (#399) is chosen and ranked exactly as a media asset is: item, slide, group, song.
+    void aSolidColorIsABackgroundLikeAnAsset()
+    {
+        const BackgroundRef navy = colorBackground("#000080"), red = colorBackground("#CC0000"),
+                            white = colorBackground("#FFFFFF");
+        Song song = sample();
+        song.defaultBackground = navy;
+        song.groups[1].defaultBackground = red;
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], white);
+        auto backgrounds = [](const LiveItem &live) {
+            QList<BackgroundRef> out;
+            for (const LiveSlide &s : live.slides)
+                out << (s.background ? BackgroundRef(*s.background) : BackgroundRef());
+            return out;
+        };
+        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}), {})),
+                 (QList<BackgroundRef>{navy, white, red}));
+
+        QJsonObject itemOv;
+        overrides::setBackground(itemOv, red);
+        QCOMPARE(itemOv.value("background").toString(), QStringLiteral("#CC0000"));
+        QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})),
+                 (QList<BackgroundRef>{red, red, red}));
+        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own);
+    }
+
     // A slide's background records whether it is set on the slide itself or on its service item,
     // since Show mode's tiles draw only those (#513). One inherited from the group or the song isn't.
     void aSlideBackgroundSaysWhetherItsTheSlidesOwn()

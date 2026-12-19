@@ -93,7 +93,7 @@ private slots:
         const ReimportResult r = mergeReimport(mine, import({song("1", "Amazing Grace", {"Chorus"})}));
         QCOMPARE(kinds(r), QList<CK>{CK::Changed});
         QCOMPARE(r.service.defaultBackground, mine.defaultBackground);
-        QCOMPARE(overrideBackgroundId(r.service.items[0].overrides), overrideBackgroundId(mine.items[0].overrides));
+        QCOMPARE(overrideBackground(r.service.items[0].overrides).asset, overrideBackground(mine.items[0].overrides).asset);
     }
 
     void anotherSongInItsPlaceNeedsASongAgain()

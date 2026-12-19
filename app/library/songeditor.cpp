@@ -357,7 +357,7 @@ QVariantList SongEditor::groups() const
                            [&](const Arrangement &a) { return a.sequence.contains(g.id); });
         list.append(QVariantMap{{"id", idText(g.id)}, {"label", g.label}, {"color", g.color},
                                 {"slideCount", g.slides.size()}, {"arranged", arranged},
-                                {"backgroundId", idText(g.defaultBackground)}});
+                                {"backgroundId", g.defaultBackground.toString()}});
     }
     return list;
 }
@@ -393,7 +393,7 @@ void SongEditor::setGroupBackground(const QString &id, const QString &assetId)
 
 QString SongEditor::backgroundId() const
 {
-    return idText(m_song.defaultBackground);
+    return m_song.defaultBackground.toString();
 }
 
 void SongEditor::setBackgroundId(const QString &id)
@@ -505,7 +505,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
         const SongSlide &s = slides[i].slide;
         const Group *g = song.group(s.groupId);
         const QJsonObject shown = g ? slideOverrideAsShown(g->slideOverride(s.indexInGroup)) : QJsonObject();
-        const QString slideBg = idText(overrideBackgroundId(shown));
+        const QString slideBg = overrideBackground(shown).toString();
         QVariantMap map = list[i].toMap();
         map.insert("key", slideKey(s.groupId, s.indexInGroup));
         map.insert("groupId", idText(s.groupId));
@@ -1155,7 +1155,7 @@ bool SongEditor::slideEnabledMixed() const
 QString SongEditor::slideBackgroundId() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
-    return selected.isEmpty() ? QString() : idText(overrideBackgroundId(selected.first()));
+    return selected.isEmpty() ? QString() : overrideBackground(selected.first()).toString();
 }
 
 bool SongEditor::slideBackgroundMixed() const
@@ -1163,9 +1163,9 @@ bool SongEditor::slideBackgroundMixed() const
     const QList<QJsonObject> selected = selectedOverrides();
     if (selected.size() < 2)
         return false;
-    const QUuid first = overrideBackgroundId(selected.first());
+    const BackgroundRef first = overrideBackground(selected.first());
     return std::any_of(selected.cbegin() + 1, selected.cend(),
-                       [&first](const QJsonObject &o) { return overrideBackgroundId(o) != first; });
+                       [&first](const QJsonObject &o) { return overrideBackground(o) != first; });
 }
 
 QString SongEditor::slideNotes() const

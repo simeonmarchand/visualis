@@ -1153,7 +1153,7 @@ private slots:
         QVERIFY(!m_services->setItemBackground(service, QUuid::createUuid().toString(QUuid::WithoutBraces), own));
 
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
-        QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(own));
+        QCOMPARE(overrideBackground(stored.items[0].overrides).asset, QUuid::fromString(own));
         QCOMPARE(stored.defaultBackground, QUuid::fromString(fallback));
 
         QVERIFY(m_services->goLive(0));
@@ -1165,7 +1165,7 @@ private slots:
         QVERIFY(m_services->setItemBackground(service, itemId(0), ""));
         QVERIFY(m_services->setServiceBackground(service, ""));
         const Service cleared = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
-        QVERIFY(overrideBackgroundId(cleared.items[0].overrides).isNull());
+        QVERIFY(overrideBackground(cleared.items[0].overrides).asset.isNull());
         QVERIFY(cleared.defaultBackground.isNull());
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
@@ -1241,11 +1241,11 @@ private slots:
         ServiceStore store(*m_songs->library());
         {
             const Service stored = *store.load(QUuid::fromString(easter));
-            QVERIFY(overrideBackgroundId(stored.items[0].overrides).isNull());
-            QVERIFY(overrideBackgroundId(stored.items[1].overrides).isNull());
-            QVERIFY(overrideBackgroundId(stored.items[2].overrides).isNull());
-            QCOMPARE(overrideBackgroundId(stored.items[3].overrides), QUuid::fromString(asset));
-            QCOMPARE(overrideBackgroundId(stored.items[4].overrides), QUuid::fromString(asset));
+            QVERIFY(overrideBackground(stored.items[0].overrides).asset.isNull());
+            QVERIFY(overrideBackground(stored.items[1].overrides).asset.isNull());
+            QVERIFY(overrideBackground(stored.items[2].overrides).asset.isNull());
+            QCOMPARE(overrideBackground(stored.items[3].overrides).asset, QUuid::fromString(asset));
+            QCOMPARE(overrideBackground(stored.items[4].overrides).asset, QUuid::fromString(asset));
         }
 
         // Same report under the lock if another program turned the item into a header on disk.
@@ -1260,7 +1260,7 @@ private slots:
             QCOMPARE(reported.count(), 1);
             QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
             const Service after = *store.load(QUuid::fromString(easter));
-            QVERIFY(overrideBackgroundId(after.items[3].overrides).isNull());
+            QVERIFY(overrideBackground(after.items[3].overrides).asset.isNull());
             // Restore text item for the rest of the test.
             onDisk.items[3].kind = ServiceItem::Kind::Text;
             QVERIFY(store.save(onDisk).ok);

@@ -122,12 +122,12 @@ private slots:
     {
         const QJsonObject original = parse("{'regions': {'main': {'color': '#ffcc00'}}, 'glow': true}");
         QJsonObject o = original;
-        QVERIFY(overrideBackgroundId(o).isNull());
+        QVERIFY(overrideBackground(o).asset.isNull());
         const QUuid asset = QUuid::createUuid();
         overrides::setBackground(o, asset);
-        QCOMPARE(overrideBackgroundId(o), asset);
+        QCOMPARE(overrideBackground(o).asset, asset);
         overrides::resetAll(o);
-        QCOMPARE(overrideBackgroundId(o), asset);
+        QCOMPARE(overrideBackground(o).asset, asset);
         QCOMPARE(o, (QJsonObject{{"glow", true}, {"background", asset.toString(QUuid::WithoutBraces)}}));
         overrides::setBackground(o, QUuid());
         QCOMPARE(o, parse("{'glow': true}"));
@@ -319,7 +319,7 @@ private slots:
         overrides::resetAll(o);
         QVERIFY(!overrides::slideEnabled(o));
         QCOMPARE(overrides::slideNotes(o), QStringLiteral("Cue acoustic guitar"));
-        QCOMPARE(overrideBackgroundId(o), bg);
+        QCOMPARE(overrideBackground(o).asset, bg);
         QVERIFY(!o.contains("regions"));
 
         // Restoring defaults omits the keys so clean slides stay {}.
