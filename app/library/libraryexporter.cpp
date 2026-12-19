@@ -1,7 +1,7 @@
 #include "library/libraryexporter.h"
 #include "library/library.h"
-#include "library/librarybackup.h"
 #include "library/libraryexport.h"
+#include "library/libraryfiles.h"
 #include "library/songlibrary.h"
 
 #include <QDateTime>
@@ -12,9 +12,10 @@
 
 namespace {
 
+// `one` and `many` are translated whole sentences' parts, such as tr("%1 song") and tr("%1 songs").
 QString countText(int n, const QString &one, const QString &many)
 {
-    return QStringLiteral("%1 %2").arg(n).arg(n == 1 ? one : many);
+    return (n == 1 ? one : many).arg(n);
 }
 
 QString exportReport(const visualis::LibraryExportResult &r)
@@ -24,10 +25,12 @@ QString exportReport(const visualis::LibraryExportResult &r)
     if (!r.ok())
         return LibraryExporter::tr("The export failed: %1").arg(r.error);
     QString report = LibraryExporter::tr("Exported %1, %2, %3, %4 and %5.")
-                         .arg(countText(r.songs, "song", "songs"), countText(r.services, "service", "services"),
-                              countText(r.templates, "template", "templates"),
-                              countText(r.presentations, "presentation", "presentations"),
-                              countText(r.media, "media file", "media files"));
+                         .arg(countText(r.songs, LibraryExporter::tr("%1 song"), LibraryExporter::tr("%1 songs")),
+                              countText(r.services, LibraryExporter::tr("%1 service"), LibraryExporter::tr("%1 services")),
+                              countText(r.templates, LibraryExporter::tr("%1 template"), LibraryExporter::tr("%1 templates")),
+                              countText(r.presentations, LibraryExporter::tr("%1 presentation"),
+                                        LibraryExporter::tr("%1 presentations")),
+                              countText(r.media, LibraryExporter::tr("%1 media file"), LibraryExporter::tr("%1 media files")));
     if (!r.problems.isEmpty())
         report += u'\n' + LibraryExporter::tr("Some things weren't exported:") + u'\n' + r.problems.join(u'\n');
     return report;
@@ -69,18 +72,21 @@ LibraryExporter *LibraryExporter::create(QQmlEngine *qml, QJSEngine *)
 
 bool LibraryExporter::exportTo(const QUrl &folder)
 {
-    if (m_run || !m_songs || !m_songs->library())
+    if (m_run || !folder.isLocalFile() || !m_songs || !m_songs->library())
         return false;
     const visualis::Library &library = *m_songs->library();
     m_run = std::make_unique<Run>();
-    m_run->thread = QThread::create([state = m_run->state, database = library.databasePath(),
+    m_run->thread = QThread::create([state = m_run->state, before = m_beforeExport, database = library.databasePath(),
                                      media = library.mediaPath(), parent = QDir::cleanPath(folder.toLocalFile())] {
-        yieldDiskToOthers();
+        visualis::yieldDiskToOthers();
+        if (before)
+            before();
         state->result = visualis::exportLibrary(database, media, parent, QDateTime::currentDateTimeUtc(), &state->stop);
     });
     connect(m_run->thread, &QThread::finished, this, &LibraryExporter::finish);
     m_run->thread->start(QThread::LowPriority);
-    emit runningChanged();
+    m_status = Status::Running;
+    emit statusChanged();
     return true;
 }
 
@@ -103,8 +109,8 @@ void LibraryExporter::finish()
     delete run->thread;
     const visualis::LibraryExportResult &result = run->state->result;
     m_report = exportReport(result);
-    m_failed = !result.ok() && !result.cancelled;
     m_folder = result.folder;
+    m_status = result.cancelled ? Status::Cancelled : result.ok() ? Status::Done : Status::Failed;
     emit reportChanged();
-    emit runningChanged();
+    emit statusChanged();
 }

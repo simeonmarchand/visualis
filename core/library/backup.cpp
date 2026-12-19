@@ -552,30 +552,24 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         QDir(dir.absoluteFilePath()).removeRecursively();
     removeStalePartialCopies(pool, std::chrono::seconds(0));
 
-    const QString stamp = now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss"));
-    QString name = stamp;
-    for (int n = 2; QFileInfo::exists(root.filePath(name)); ++n)
-        name = stamp + QStringLiteral(" %1").arg(n);
-    const QString partial = root.filePath(name + kPartialSuffix);
-    if (!QDir().mkpath(partial)) {
-        result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(partial));
+    StagedFolder staged(root.path(), now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
+    if (!staged.error().isEmpty()) {
+        result.error = staged.error();
         return result;
     }
-    // No early return leaves part of this backup behind.
+    const QDir partial(staged.path());
     auto fail = [&](const QString &error) {
-        QDir(partial).removeRecursively();
         result.error = error;
         return result;
     };
     auto stopped = [&] {
-        QDir(partial).removeRecursively();
         result.cancelled = true;
         return result;
     };
     if (stop && *stop)
         return stopped();
 
-    const DatabaseCopy database = copyDatabase(library.databasePath, QDir(partial).filePath(kDatabaseFile));
+    const DatabaseCopy database = copyDatabase(library.databasePath, partial.filePath(kDatabaseFile));
     if (!database.error.isEmpty())
         return fail(database.error);
     if (stop && *stop)
@@ -603,15 +597,13 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     };
     if (library.beforeRestore)
         manifest.insert(kBeforeRestoreKey, true);
-    if (!writeSynced(QDir(partial).filePath(kManifestFile), QJsonDocument(manifest).toJson()))
+    if (!writeSynced(partial.filePath(kManifestFile), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the backup's manifest"));
-    syncFolder(partial);
-    const QString final = root.filePath(name);
-    if (!QDir().rename(partial, final))
+    const QString final = staged.publish();
+    if (final.isEmpty())
         return fail(QStringLiteral("couldn't finish the backup in %1").arg(QDir::toNativeSeparators(root.path())));
-    syncFolder(root.path());
     result.snapshot = final;
-    result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), name);
+    result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), staged.name());
     return result;
 }
 

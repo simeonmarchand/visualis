@@ -1,4 +1,5 @@
 #include "songjson.h"
+#include "library/libraryfiles.h"
 #include "songlimits.h"
 #include "songstore.h"
 
@@ -7,8 +8,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
-#include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
@@ -20,30 +19,6 @@ namespace {
 constexpr int kVersion = 1;
 const char *kFormat = "visualis-song";
 const char *kSuffix = ".visualis-song.json";
-// File systems limit a name to 255 bytes (APFS and ext4 count UTF-8 bytes), so the stem is
-// budgeted in UTF-8 bytes, with room left for a collision tag " (n)", the suffix, and
-// QSaveFile's temporary ".XXXXXX": 120 + 16 + 19 + 7 bytes stays well under 255.
-constexpr qsizetype kMaxStemBytes = 120;
-constexpr qsizetype kMaxTagBytes = 16;
-
-// The longest prefix of `s` that fits in `maxBytes` of UTF-8, never splitting a character.
-QString leftUtf8(const QString &s, qsizetype maxBytes)
-{
-    qsizetype bytes = 0;
-    qsizetype i = 0;
-    while (i < s.size()) {
-        const bool pair = s[i].isHighSurrogate() && i + 1 < s.size() && s[i + 1].isLowSurrogate();
-        const char32_t cp = pair ? QChar::surrogateToUcs4(s[i], s[i + 1]) : s[i].unicode();
-        // A lone surrogate is written as U+FFFD: 3 bytes.
-        const int n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
-        if (bytes + n > maxBytes)
-            break;
-        bytes += n;
-        i += pair ? 2 : 1;
-    }
-    return s.left(i);
-}
-
 QString idText(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 QJsonValue idOrNull(const QUuid &id) { return id.isNull() ? QJsonValue() : QJsonValue(idText(id)); }
 QString time(const QDateTime &t) { return t.isValid() ? t.toUTC().toString(Qt::ISODateWithMs) : QString(); }
@@ -296,45 +271,21 @@ QString songFileName(const QString &title)
     return fileNameStem(title) + kSuffix;
 }
 
-QString fileNameStem(const QString &title)
-{
-    // Replace what macOS, Windows, or Linux won't accept in a file name.
-    static const QRegularExpression unsafe(QStringLiteral(R"([/\\:*?"<>|\x00-\x1f])"));
-    QString name = QString(title).replace(unsafe, "-").simplified();
-    while (name.startsWith('.'))
-        name.remove(0, 1);
-    if (name.isEmpty())
-        name = QStringLiteral("Untitled");
-    return leftUtf8(name, kMaxStemBytes);
-}
-
 SongExportReport exportSongs(SongStore &store, const QString &folder)
 {
     SongExportReport report;
-    QDir().mkpath(folder);
-    QSet<QString> used;
+    FolderWriter writer(folder, kSuffix);
     for (const SongSummary &summary : store.list()) {
         const std::optional<Song> song = store.load(summary.id);
         if (!song) {
             report.failed << std::pair{summary.title, QStringLiteral("couldn't be read from the library")};
             continue;
         }
-        QString name = songFileName(song->title);
-        // The stem's budget leaves room for " (n)", so the tag is never cut off.
-        const QString stem = name.chopped(qsizetype(qstrlen(kSuffix)));
-        for (int n = 2; used.contains(name.toLower()); ++n) {
-            const QString tag = QStringLiteral(" (%1)").arg(n);
-            Q_ASSERT(tag.size() <= kMaxTagBytes);
-            name = stem + tag + kSuffix;
-        }
-        used.insert(name.toLower());
-
-        QSaveFile f(QDir(folder).filePath(name));   // written whole or not at all
-        if (!f.open(QIODevice::WriteOnly) || f.write(songToJson(*song)) < 0 || !f.commit()) {
-            report.failed << std::pair{song->title, f.errorString()};
-            continue;
-        }
-        report.written << name;
+        const FolderWriter::Written written = writer.write(song->title, songToJson(*song));
+        if (written.error.isEmpty())
+            report.written << written.name;
+        else
+            report.failed << std::pair{song->title, written.error};
     }
     return report;
 }

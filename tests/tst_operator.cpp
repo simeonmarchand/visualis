@@ -704,7 +704,7 @@ private slots:
         QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QTRY_VERIFY(!exporter->running());
-        QVERIFY2(!exporter->failed(), qPrintable(exporter->report()));
+        QCOMPARE(exporter->status(), LibraryExporter::Status::Done);
         QCOMPARE(QFileInfo(exporter->folder()).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());

@@ -286,7 +286,7 @@ private slots:
         const QJsonObject m = readObject(result.folder + "/library.visualis-export.json");
         QCOMPARE(m.value("format").toString(), QStringLiteral("visualis-library-export"));
         QCOMPARE(m.value("version").toInt(), 1);
-        QCOMPARE(QDateTime::fromString(m.value("created").toString(), Qt::ISODate), kNow);
+        QCOMPARE(QDateTime::fromString(m.value("created").toString(), Qt::ISODateWithMs), kNow);
         QCOMPARE(m.value("schemaVersion").toInt(), Library::latestVersion());
         const QJsonObject counts = m.value("counts").toObject();
         QCOMPARE(counts.value("songs").toInt(), 2);

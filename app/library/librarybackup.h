@@ -21,9 +21,6 @@ class SongLibrary;
 std::function<bool()> serviceLiveCheck(QQmlEngine *qml);
 // A backup's time as the operator sees it, in local time and short format.
 QString backupTime(const QDateTime &created);
-// Lowers the calling thread's disk priority so the outputs' video reads go first on a shared
-// disk, for a backup's or an export's worker. Time Machine does the same (#350).
-void yieldDiskToOthers();
 
 // Backs up the open library to a folder the church chooses (#350, plan 5.9). A backup runs on a
 // schedule, or when the operator asks for one from File > Back Up Library Now or from Settings.

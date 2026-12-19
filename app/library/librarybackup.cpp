@@ -1,5 +1,6 @@
 #include "library/librarybackup.h"
 #include "library/library.h"
+#include "library/libraryfiles.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "output/outputcontroller.h"
@@ -15,10 +16,6 @@
 #include <algorithm>
 #include <chrono>
 #include <iterator>
-
-#ifdef Q_OS_MACOS
-#include <sys/resource.h>
-#endif
 
 using namespace std::chrono_literals;
 using visualis::BackupSchedule;
@@ -66,13 +63,6 @@ QString backupReport(const visualis::BackupResult &result)
 }
 
 } // namespace
-
-void yieldDiskToOthers()
-{
-#ifdef Q_OS_MACOS
-    setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE);
-#endif
-}
 
 // A worker that reads the folder or makes a backup. It uses only its lambda captures and
 // `state`, so Visualis can quit without waiting for it to finish.
@@ -268,7 +258,7 @@ bool LibraryBackup::start(bool backUp)
     m_run->libraryFolder = QFileInfo(library.databasePath()).absolutePath();
     m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
                                      source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
-        yieldDiskToOthers();
+        visualis::yieldDiskToOthers();
         if (backUp)
             state->result = visualis::backUpLibrary(source, folder, keep, QDateTime::currentDateTimeUtc(), &state->stop);
         // One dated in the future (the Mac's clock was ahead) isn't the last: it would make every

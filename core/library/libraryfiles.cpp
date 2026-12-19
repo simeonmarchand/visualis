@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QSqlQuery>
 #include <QStorageInfo>
@@ -13,17 +15,58 @@
 #include <fcntl.h>
 #include <unistd.h>
 #endif
+#ifdef Q_OS_MACOS
+#include <sys/resource.h>
+#endif
 
 #include <limits>
 
 namespace visualis {
+
+namespace {
+
+const QString kPartialSuffix = QStringLiteral(".partial");
+
+// File systems limit a name to 255 bytes (APFS and ext4 count UTF-8 bytes), so the stem is
+// budgeted in UTF-8 bytes, with room left for a collision tag " (n)", the longest suffix
+// (".visualis-presentation.json", 27 bytes) and QSaveFile's temporary ".XXXXXX":
+// 120 + 16 + 27 + 7 bytes stays well under 255.
+constexpr qsizetype kMaxStemBytes = 120;
+constexpr qsizetype kMaxTagBytes = 16;
+
+// The longest prefix of `s` that fits in `maxBytes` of UTF-8, never splitting a character.
+QString leftUtf8(const QString &s, qsizetype maxBytes)
+{
+    qsizetype bytes = 0;
+    qsizetype i = 0;
+    while (i < s.size()) {
+        const bool pair = s[i].isHighSurrogate() && i + 1 < s.size() && s[i + 1].isLowSurrogate();
+        const char32_t cp = pair ? QChar::surrogateToUcs4(s[i], s[i + 1]) : s[i].unicode();
+        // A lone surrogate is written as U+FFFD: 3 bytes.
+        const int n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+        if (bytes + n > maxBytes)
+            break;
+        bytes += n;
+        i += pair ? 2 : 1;
+    }
+    return s.left(i);
+}
+
+} // namespace
+
+void yieldDiskToOthers()
+{
+#ifdef Q_OS_MACOS
+    setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE);
+#endif
+}
 
 QString hashOf(const QString &file)
 {
     return file.section(u'/', -1).section(u'.', 0, 0);
 }
 
-DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
+DatabaseCopy copyDatabase(const QString &databasePath, const QString &target, Durable durable)
 {
     DatabaseCopy copy;
     copy.error = withConnection(databasePath, QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000"),
@@ -39,7 +82,7 @@ DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
     }
     // VACUUM INTO leaves the file in the OS's cache. If someone pulls the drive after "Backed up"
     // appears, the file could come back empty.
-    if (QFile f(target); !f.open(QIODevice::ReadWrite) || !syncToDisk(f)) {
+    if (QFile f(target); durable == Durable::Yes && (!f.open(QIODevice::ReadWrite) || !syncToDisk(f))) {
         copy.error = QStringLiteral("couldn't write the copy of the library to the disk");
         return copy;
     }
@@ -84,7 +127,7 @@ void syncFolder(const QString &folder)
         ::close(fd);
     }
     if (!ok)
-        qWarning("backup: couldn't sync the folder %s to the disk", qPrintable(QDir::toNativeSeparators(folder)));
+        qWarning("library files: couldn't sync the folder %s to the disk", qPrintable(QDir::toNativeSeparators(folder)));
 #endif
 }
 
@@ -131,6 +174,68 @@ QString roomError(qint64 needed, const QString &folder)
     const QLocale locale;
     return QStringLiteral("there isn't room in %1: the media needs %2 and %3 is free.")
         .arg(QDir::toNativeSeparators(folder), locale.formattedDataSize(needed), locale.formattedDataSize(free));
+}
+
+StagedFolder::StagedFolder(const QString &parent, const QString &stamp) : m_parent(parent), m_name(stamp)
+{
+    const QDir dir(parent);
+    for (int n = 2; QFileInfo::exists(dir.filePath(m_name)) || QFileInfo::exists(dir.filePath(m_name + kPartialSuffix)); ++n)
+        m_name = stamp + QStringLiteral(" %1").arg(n);
+    m_partial = dir.filePath(m_name + kPartialSuffix);
+    if (!QDir().mkpath(m_partial)) {
+        m_error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_partial));
+        m_partial.clear();
+    }
+}
+
+StagedFolder::~StagedFolder()
+{
+    if (!m_published && !m_partial.isEmpty())
+        QDir(m_partial).removeRecursively();
+}
+
+QString StagedFolder::publish()
+{
+    if (m_partial.isEmpty())
+        return {};
+    syncFolder(m_partial);
+    const QString final = QDir(m_parent).filePath(m_name);
+    if (!QDir().rename(m_partial, final))
+        return {};
+    m_published = true;
+    syncFolder(m_parent);
+    return final;
+}
+
+QString fileNameStem(const QString &title)
+{
+    // Replace what macOS, Windows, or Linux won't accept in a file name.
+    static const QRegularExpression unsafe(QStringLiteral(R"([/\\:*?"<>|\x00-\x1f])"));
+    QString name = QString(title).replace(unsafe, "-").simplified();
+    while (name.startsWith('.'))
+        name.remove(0, 1);
+    if (name.isEmpty())
+        name = QStringLiteral("Untitled");
+    return leftUtf8(name, kMaxStemBytes);
+}
+
+FolderWriter::Written FolderWriter::write(const QString &title, const QByteArray &json)
+{
+    if (!QDir().mkpath(m_folder))
+        return {{}, QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(m_folder))};
+    const QString stem = fileNameStem(title);
+    QString name = stem + m_suffix;
+    // The stem's budget leaves room for " (n)", so the tag is never cut off.
+    for (int n = 2; m_used.contains(name.toLower()); ++n) {
+        const QString tag = QStringLiteral(" (%1)").arg(n);
+        Q_ASSERT(tag.toUtf8().size() <= kMaxTagBytes);
+        name = stem + tag + m_suffix;
+    }
+    m_used.insert(name.toLower());
+    QSaveFile f(QDir(m_folder).filePath(name));
+    if (!f.open(QIODevice::WriteOnly) || f.write(json) < 0 || !f.commit())
+        return {{}, f.errorString()};
+    return {name, {}};
 }
 
 } // namespace visualis

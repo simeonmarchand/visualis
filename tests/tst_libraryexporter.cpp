@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QSemaphore>
 #include <QQmlApplicationEngine>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -50,7 +51,7 @@ private slots:
         QVERIFY(m_exporter->running());
         QTRY_VERIFY(!m_exporter->running());
 
-        QVERIFY2(!m_exporter->failed(), qPrintable(m_exporter->report()));
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Done);
         const QStringList made = QDir(m_exports).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
         QCOMPARE(made.size(), 1);
         QCOMPARE(m_exporter->folder(), QDir(m_exports).filePath(made.first()));
@@ -71,9 +72,31 @@ private slots:
     {
         QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_dir.filePath("Unplugged Drive"))));
         QTRY_VERIFY(!m_exporter->running());
-        QVERIFY(m_exporter->failed());
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Failed);
         QVERIFY2(m_exporter->report().startsWith(QStringLiteral("The export failed: ")), qPrintable(m_exporter->report()));
         QVERIFY(m_exporter->folder().isEmpty());
+    }
+
+    void cancelStopsTheExportAndLeavesNothing()
+    {
+        // The worker waits until the test has cancelled, so the export can't finish first.
+        QSemaphore cancelled;
+        m_exporter->setBeforeExport([&cancelled] { cancelled.acquire(); });
+        QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
+        m_exporter->cancel();
+        cancelled.release();
+        QTRY_VERIFY(!m_exporter->running());
+
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Cancelled);
+        QCOMPARE(m_exporter->report(), QStringLiteral("The export was cancelled."));
+        QVERIFY(m_exporter->folder().isEmpty());
+        QCOMPARE(QDir(m_exports).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    void onlyALocalFolderCanBeChosen()
+    {
+        QVERIFY(!m_exporter->exportTo(QUrl(QStringLiteral("https://example.com/library"))));
+        QCOMPARE(m_exporter->status(), LibraryExporter::Status::Idle);
     }
 
     void nothingStartsWithoutALibrary()

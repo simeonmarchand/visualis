@@ -5,6 +5,7 @@
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
+#include <functional>
 #include <memory>
 
 class QJSEngine;
@@ -20,14 +21,18 @@ class LibraryExporter : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(bool running READ running NOTIFY runningChanged)
+    Q_PROPERTY(Status status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool running READ running NOTIFY statusChanged)
     // What the last export did, for the operator; empty before the first.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
-    Q_PROPERTY(bool failed READ failed NOTIFY reportChanged)
     // The last export's folder, absolute; empty unless it succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
 
 public:
+    // Idle before the first export; then how the last one went.
+    enum class Status { Idle, Running, Done, Failed, Cancelled };
+    Q_ENUM(Status)
+
     explicit LibraryExporter(SongLibrary *songs, QObject *parent = nullptr);
     ~LibraryExporter() override;
     static LibraryExporter *create(QQmlEngine *qml, QJSEngine *);
@@ -40,13 +45,16 @@ public:
     // Opens the last export's folder in Finder.
     Q_INVOKABLE void showFolder() const;
 
-    bool running() const { return m_run != nullptr; }
+    Status status() const { return m_status; }
+    bool running() const { return m_status == Status::Running; }
     QString report() const { return m_report; }
-    bool failed() const { return m_failed; }
     QString folder() const { return m_folder; }
 
+    // For tests: runs on the worker thread before the export starts.
+    void setBeforeExport(std::function<void()> before) { m_beforeExport = std::move(before); }
+
 signals:
-    void runningChanged();
+    void statusChanged();
     void reportChanged();
 
 private:
@@ -55,7 +63,8 @@ private:
 
     SongLibrary *m_songs;
     std::unique_ptr<Run> m_run;
+    Status m_status = Status::Idle;
     QString m_report;
-    bool m_failed = false;
     QString m_folder;
+    std::function<void()> m_beforeExport;
 };

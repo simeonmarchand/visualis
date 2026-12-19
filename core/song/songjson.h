@@ -48,14 +48,13 @@ SongJsonResult songFromJson(const QByteArray &json);
 // The file name a song exports to, with characters that aren't allowed in file names replaced.
 // The title part is at most 120 UTF-8 bytes, cut between characters, never inside one.
 QString songFileName(const QString &title);
-// That file name without its suffix. A library export (#352) names its other files this way.
-QString fileNameStem(const QString &title);
 
 struct SongExportReport {
     QStringList written;                         // file names
     QList<std::pair<QString, QString>> failed;   // title, error
 };
-// Writes every song in the library to `folder`, one file each. Titles that collide get " (2)".
+// Writes every song in the library to `folder`, one file each, through FolderWriter
+// (libraryfiles.h): titles that collide get " (2)".
 SongExportReport exportSongs(SongStore &store, const QString &folder);
 
 // Imports every *.visualis-song.json in `folder`. Never overwrites: a song whose id is already

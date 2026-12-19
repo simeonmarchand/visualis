@@ -10,11 +10,12 @@ import Visualis.Ui
 // what a restore puts back in its place.
 VDialog {
     id: dialog
-    title: LibraryExporter.running ? "Exporting the library"
-           : LibraryExporter.failed ? "Export failed"
-           : LibraryExporter.folder === "" ? "Export cancelled" : "Library exported"
-    iconName: LibraryExporter.failed ? "alert-circle" : "folder"
-    iconColor: LibraryExporter.failed ? Theme.warning : Theme.accent
+    readonly property int status: LibraryExporter.status
+    title: status === LibraryExporter.Running ? "Exporting the library"
+           : status === LibraryExporter.Failed ? "Export failed"
+           : status === LibraryExporter.Cancelled ? "Export cancelled" : "Library exported"
+    iconName: status === LibraryExporter.Failed ? "alert-circle" : "folder"
+    iconColor: status === LibraryExporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
     // A running export keeps the dialog up: Cancel stops it.
     closePolicy: LibraryExporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
@@ -47,7 +48,7 @@ VDialog {
         VButton {
             text: "Show in Finder"
             variant: "secondary"
-            visible: !LibraryExporter.running && LibraryExporter.folder !== ""
+            visible: dialog.status === LibraryExporter.Done
             onClicked: LibraryExporter.showFolder()
         }
 

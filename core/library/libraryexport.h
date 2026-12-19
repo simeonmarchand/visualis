@@ -16,12 +16,8 @@ namespace visualis {
 //   songs/*.visualis-song.json                  songjson.h
 //   services/*.visualis-service.json            servicejson.h
 //   templates/*.visualis-template.json          templatejson.h; the library's own, not built-ins
-//   presentations/*.visualis-presentation.json  {"format": "visualis-presentation",
-//                                 "version": 1, "id", "title", "sourcePath", "slides": [{"hash",
-//                                 "file", "width", "height", "notes"}], "created", "updated"}
-//   media.json                    {"format": "visualis-media", "version": 1, "assets": [{"id",
-//                                 "hash", "file", "originalName", "kind", "width", "height",
-//                                 "durationMs", "frameRate", "codec", "endAction", "created"}]}
+//   presentations/*.visualis-presentation.json  presentationjson.h
+//   media.json                    every media asset: mediajson.h
 //   media/ab/<hash>.<ext>         the files that assets and presentation slides use, laid out as
 //                                 in the library's media/. Thumbnails are left out: they're
 //                                 made again from the files.
