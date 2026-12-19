@@ -23,7 +23,7 @@ void ServiceMediaCheck::check(const Service &service, const QList<LiveItem> &ite
     m_id = service.id;
     m_title = service.title;
     m_items = items;
-    m_defaultBackground = service.defaultBackground.asset;   // a colour has no file to check
+    m_defaultBackground = service.defaultBackground;
     emit reported(checkingLine(m_title));
     m_preflight->verify(preflightAssets(m_items, m_defaultBackground));
 }

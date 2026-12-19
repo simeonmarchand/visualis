@@ -72,10 +72,11 @@ public:
     QUrl imageUrl() const { return image.isEmpty() ? QUrl() : QUrl::fromLocalFile(image); }
 };
 
-// The live background (GLOSSARY.md "Background layer"): a media asset or a solid colour (#399),
+// The live background (GLOSSARY.md "Background layer"): a media asset or a solid color (#399),
 // whether it's cleared, and the transition it arrived with, which clearing and showing it use too
-// (#98). A null BackgroundRef: no background.
-struct BackgroundLayer : BackgroundRef {
+// (#98).
+struct BackgroundLayer {
+    BackgroundRef background;   // null: no background
     bool cleared = false;
     Transition transition = Transitions{}.background;
     bool paused = false;      // its video holds its frame (#361); a new background plays
@@ -86,9 +87,10 @@ struct BackgroundLayer : BackgroundRef {
     bool operator==(const BackgroundLayer &) const = default;
 };
 
-// The background a slide carries (#99): a media asset or a solid colour (#399), and the transition
+// The background a slide carries (#99): a media asset or a solid color (#399), and the transition
 // it changes with (the template's background transition).
-struct SlideBackground : BackgroundRef {
+struct SlideBackground {
+    BackgroundRef background;
     Transition transition;
     // Set on the slide itself or on its service item, not inherited from its group or song. Show
     // mode's tiles draw only these backgrounds (#513).

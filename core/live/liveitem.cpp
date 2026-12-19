@@ -388,7 +388,7 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
         QStringList warnings;
         const Template &t = takeTemplate(live, templates, overrideTemplateId(item.overrides), warnings);
         const SongSlide slide{.groupId = item.id, .groupLabel = item.title};
-        live.slides << LiveSlide{slide, std::nullopt, SlideBackground{item.ref, t.transitions.background}};
+        live.slides << LiveSlide{slide, std::nullopt, SlideBackground{BackgroundRef::media(item.ref), t.transitions.background}};
         live.warnings << warnings;
         return live;
     }

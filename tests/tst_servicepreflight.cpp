@@ -470,7 +470,7 @@ private slots:
 
         QVERIFY(m_services->relinkServiceBackground(easter, ids[1]));
         ServiceStore store(*m_songs->library());
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(ids[1]));
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground.mediaAsset(), QUuid::fromString(ids[1]));
         QVERIFY(m_services->removeServiceBackground(easter));
         QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
         QVERIFY(!m_services->relinkItem(easter, cross, ids[1]));
@@ -749,7 +749,7 @@ private slots:
         // 2. Another program repairs the song item's background on disk to point at Dove.
         {
             Service onDisk = *store.load(serviceUuid);
-            overrides::setBackground(onDisk.items[1].overrides, doveUuid);
+            overrides::setBackground(onDisk.items[1].overrides, BackgroundRef::media(doveUuid));
             QVERIFY(store.save(onDisk).ok);
         }
         QVERIFY(refused([&] { return m_services->removeMissingMedia(service, songId); }, "Nothing was changed"));
@@ -758,7 +758,7 @@ private slots:
             const Service stored = *store.load(serviceUuid);
             QCOMPARE(stored.items.size(), 2);
             QCOMPARE(stored.items[1].id, QUuid::fromString(songId));
-            QCOMPARE(overrideBackground(stored.items[1].overrides).asset, doveUuid);
+            QCOMPARE(overrideBackground(stored.items[1].overrides).mediaAsset(), doveUuid);
         }
 
         // 3. Another program clears the song's broken background on disk: both repairs still refuse.
@@ -769,7 +769,7 @@ private slots:
         }
         QVERIFY(refused([&] { return m_services->removeMissingMedia(service, songId); }, "Nothing was changed"));
         QVERIFY(refused([&] { return m_services->relinkItem(service, songId, ids[3]); }, "Nothing was changed"));
-        QVERIFY(overrideBackground(store.load(serviceUuid)->items[1].overrides).asset.isNull());
+        QVERIFY(overrideBackground(store.load(serviceUuid)->items[1].overrides).mediaAsset().isNull());
 
         // 4. Another program changes the Media item's kind to Text carrying the same broken asset
         // as its background: the flagged media target no longer matches, so both repairs refuse.
@@ -778,7 +778,7 @@ private slots:
             onDisk.items[0].kind = ServiceItem::Kind::Text;
             onDisk.items[0].ref = QUuid();
             onDisk.items[0].body = QStringLiteral("Keep me");
-            overrides::setBackground(onDisk.items[0].overrides, QUuid::fromString(ids[0]));
+            overrides::setBackground(onDisk.items[0].overrides, BackgroundRef::media(QUuid::fromString(ids[0])));
             QVERIFY(store.save(onDisk).ok);
         }
         QVERIFY(refused([&] { return m_services->removeMissingMedia(service, crossId); }, "Nothing was changed"));
@@ -788,7 +788,7 @@ private slots:
             QCOMPARE(stored.items.size(), 2);
             QCOMPARE(stored.items[0].kind, ServiceItem::Kind::Text);
             QCOMPARE(stored.items[0].body, QStringLiteral("Keep me"));
-            QCOMPARE(overrideBackground(stored.items[0].overrides).asset, QUuid::fromString(ids[0]));
+            QCOMPARE(overrideBackground(stored.items[0].overrides).mediaAsset(), QUuid::fromString(ids[0]));
         }
     }
 

@@ -6,27 +6,35 @@
 namespace visualis {
 
 // A background that a song, group, service, service item or slide names (plan 5.2 Layers): a
-// media asset, or a solid colour (#399). Stored as one string, the asset id without braces or
-// "#RRGGBB", in the same columns and JSON keys that held only asset ids before.
-struct BackgroundRef {
-    QUuid asset;
-    QString color;   // "#RRGGBB" when it's a colour; then `asset` is null
+// media asset, or a solid color (#399). Stored as one string, the asset id without braces or
+// "#RRGGBB", in the same columns and JSON keys that held only asset ids before. It holds one or
+// the other, never both.
+class BackgroundRef
+{
+public:
+    BackgroundRef() = default;   // none
+    // None when `asset` is null.
+    static BackgroundRef media(const QUuid &asset);
+    // None when `color` isn't "#rrggbb" (either case).
+    static BackgroundRef solid(const QString &color);
 
-    BackgroundRef() = default;
-    // Implicit, so an asset id goes wherever a background does.
-    BackgroundRef(const QUuid &asset) : asset(asset) {}
-
-    bool isNull() const { return asset.isNull() && color.isEmpty(); }
-    bool isColor() const { return !color.isEmpty(); }
+    // The media asset, or null for none or a color.
+    QUuid mediaAsset() const { return m_asset; }
+    // "#RRGGBB" for a color, else empty.
+    QString color() const { return m_color; }
+    bool isNull() const { return m_asset.isNull() && m_color.isEmpty(); }
+    bool isColor() const { return !m_color.isEmpty(); }
     // The stored form, empty for none.
     QString toString() const;
 
     bool operator==(const BackgroundRef &) const = default;
+
+private:
+    QUuid m_asset;
+    QString m_color;
 };
 
 // Reads the stored form. Anything that isn't an asset id or "#rrggbb" (either case) is none.
 BackgroundRef backgroundFromString(const QString &s);
-// A colour background; none when `color` isn't "#rrggbb".
-BackgroundRef colorBackground(const QString &color);
 
 } // namespace visualis

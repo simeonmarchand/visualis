@@ -321,7 +321,7 @@ public:
     bool textCleared() const { return m_textCleared; }
     bool backgroundCleared() const { return m_background.cleared; }
     bool backgroundPaused() const { return m_background.paused; }
-    QString backgroundId() const { return m_background.toString(); }
+    QString backgroundId() const { return m_background.background.toString(); }
     QString backgroundAlert() const { return m_backgroundAlert; }
     QUuid serviceId() const { return m_serviceId; }
     QUuid itemId() const { return m_live.id(); }
@@ -389,7 +389,7 @@ private:
     // The background that entering `s`, a slide of `item`, takes: its own, else the service default
     // when the layer is empty and the default isn't `failedDefault`. None leaves the layer alone.
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
-                                                 const QUuid &failedDefault) const;
+                                                 const BackgroundRef &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
     // setBackground() without changed().
     bool takeBackground(const BackgroundRef &background, const Transition &transition);
@@ -413,7 +413,7 @@ private:
     Transitions m_operator;              // each layer's operator transition, remembered while unset
     bool m_operatorOn[2] = {false, false};   // by Layer
     BackgroundRef m_serviceDefault;
-    QUuid m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
+    BackgroundRef m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;
     MediaCheckFn m_check;
     GroupMatcher m_groups;

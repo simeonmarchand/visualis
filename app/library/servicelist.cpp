@@ -76,7 +76,7 @@ bool matchesBrokenOwnMedia(const ServiceItem &item, const ItemPreflight &problem
     case ItemPreflight::OwnMedia::Media:
         return item.kind == ServiceItem::Kind::Media && item.ref == problem.brokenAsset;
     case ItemPreflight::OwnMedia::Background:
-        return canHaveBackground(item) && overrideBackground(item.overrides).asset == problem.brokenAsset;
+        return canHaveBackground(item) && overrideBackground(item.overrides).mediaAsset() == problem.brokenAsset;
     case ItemPreflight::OwnMedia::None:
         return false;
     }
@@ -1074,7 +1074,7 @@ bool ServiceList::relinkItem(const QString &serviceId, const QString &itemId, co
                 s.items[i].ref = asset;
                 return QString();
             }
-            overrides::setBackground(s.items[i].overrides, asset);
+            overrides::setBackground(s.items[i].overrides, BackgroundRef::media(asset));
             return QString();
         },
         tr("The media wasn't relinked: the library is in use by another program. Try again."));
@@ -1574,7 +1574,7 @@ QList<LiveItem> ServiceList::buildLiveItems(const Service &service, QList<DeckSo
 
 QList<QUuid> ServiceList::serviceAssets() const
 {
-    return m_open ? preflightAssets(m_liveItems, m_open->defaultBackground.asset) : QList<QUuid>{};
+    return m_open ? preflightAssets(m_liveItems, m_open->defaultBackground) : QList<QUuid>{};
 }
 
 bool ServiceList::updateItemProblems()
@@ -1840,7 +1840,8 @@ QVariantList ServiceList::slidesFor(int index) const
         const LiveSlide &slide = item.slides[i];
         const bool media = !slide.content;
         const bool drawn = slide.background && (media || slide.background->own);
-        const QUuid asset = drawn ? slide.background->asset : QUuid();
+        const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();
+        const QUuid asset = background.mediaAsset();
         auto still = m_stills.constFind(asset);
         if (still == m_stills.constEnd()) {
             const QString path = thumbnailPath(m_media, asset);
@@ -1855,7 +1856,7 @@ QVariantList ServiceList::slidesFor(int index) const
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
-                                     {"color", drawn ? slide.background->color : QString()},   // #399
+                                     {"color", background.color()},   // #399
                                      {"still", *still},
                                      {"trouble", m_troubles.value(asset)},
                                      {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
@@ -1966,7 +1967,7 @@ bool ServiceList::preflightChecking() const
 
 QString ServiceList::preflightSummary() const
 {
-    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground.asset,
+    return m_open ? visualis::preflightSummary(m_liveItems, m_open->defaultBackground,
                                                m_preflight ? m_preflight->checks() : MediaChecks{})
                   : QString();
 }

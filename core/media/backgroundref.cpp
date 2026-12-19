@@ -4,24 +4,31 @@
 
 namespace visualis {
 
-QString BackgroundRef::toString() const
+BackgroundRef BackgroundRef::media(const QUuid &asset)
 {
-    return isColor() ? color : asset.isNull() ? QString() : asset.toString(QUuid::WithoutBraces);
+    BackgroundRef ref;
+    ref.m_asset = asset;
+    return ref;
 }
 
-BackgroundRef colorBackground(const QString &color)
+BackgroundRef BackgroundRef::solid(const QString &color)
 {
     BackgroundRef ref;
     if (const std::optional<QString> stored = storedColor(color))
-        ref.color = *stored;
+        ref.m_color = *stored;
     return ref;
+}
+
+QString BackgroundRef::toString() const
+{
+    return isColor() ? m_color : m_asset.isNull() ? QString() : m_asset.toString(QUuid::WithoutBraces);
 }
 
 BackgroundRef backgroundFromString(const QString &s)
 {
     if (s.startsWith(QLatin1Char('#')))
-        return colorBackground(s);
-    return QUuid::fromString(s);
+        return BackgroundRef::solid(s);
+    return BackgroundRef::media(QUuid::fromString(s));
 }
 
 } // namespace visualis

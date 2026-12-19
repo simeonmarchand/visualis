@@ -15,7 +15,7 @@ using namespace visualis;
 struct BackgroundPlayer::Slot {
     std::unique_ptr<BackgroundSource> video;
     std::unique_ptr<BackgroundSource> still;
-    BackgroundRef background;   // null when empty; a colour has no source (#399)
+    BackgroundRef background;   // null when empty
     MediaAsset::Kind kind = MediaAsset::Kind::Image;   // an asset's
     double opacity = 0;
     double offset = 0;              // BackgroundSlot::offset
@@ -32,9 +32,12 @@ struct BackgroundPlayer::Slot {
         video->setPlayOnce(once);
     }
 
+    // The source playing its asset; null when it's empty or holds a color, which needs none.
     BackgroundSource *source() const
     {
-        return background.asset.isNull() ? nullptr : kind == MediaAsset::Kind::Video ? video.get() : still.get();
+        if (background.mediaAsset().isNull())
+            return nullptr;
+        return kind == MediaAsset::Kind::Video ? video.get() : still.get();
     }
 };
 
@@ -96,7 +99,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             // background.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
                 if (m_live && isShowing(n, source))
-                    m_live->backgroundEnded(m_slots[n]->background.asset);
+                    m_live->backgroundEnded(m_slots[n]->background.mediaAsset());
             });
         }
         m_slots[n] = std::move(slot);
@@ -192,7 +195,7 @@ void BackgroundPlayer::layerChanged()
     // to draw changes with, which is the operator's when set (#414).
     const BackgroundLayer &layer = m_live->storedBackground();
     const Transition drawn = m_live->background().transition;
-    const bool newBackground = BackgroundRef(layer) != m_wanted;
+    const bool newBackground = layer.background != m_wanted;
     int soundMs = kMinFadeMs;
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
@@ -246,8 +249,8 @@ void BackgroundPlayer::layerChanged()
     }
     // Every slide change lands here; only a different background does anything.
     if (newBackground) {
-        m_wanted = layer;
-        play(layer, layer.transition, drawn);
+        m_wanted = layer.background;
+        play(layer.background, layer.transition, drawn);
     }
     if (!m_pending)
         m_frontCleared = m_cleared;
@@ -276,29 +279,28 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
         return;
     }
     Slot &next = back();
-    if (background.isNull() || background.isColor()) {   // nothing to load
-        next.background = background;
-        next.setPlaysOnce(false);
-        next.layerMuted.reset();
-        m_pending = Pending{background, own, drawn};
-        swapIn();
-        return;
-    }
-    // LiveState checked it a moment ago; this finds the file, which may have gone since.
-    const MediaCheck check = m_live->checkMedia(background.asset);
-    if (!check.ok() || check.path.isEmpty()) {
-        refuse(background.asset,
-               check.message.isEmpty() ? QStringLiteral("The background's file can't be found.") : check.message);
-        return;
+    const QUuid asset = background.mediaAsset();
+    MediaCheck check;
+    if (!asset.isNull()) {
+        // LiveState checked it a moment ago; this finds the file, which may have gone since.
+        check = m_live->checkMedia(asset);
+        if (!check.ok() || check.path.isEmpty()) {
+            refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.") : check.message);
+            return;
+        }
+        next.kind = check.kind;
     }
     next.background = background;
-    next.kind = check.kind;
-    next.setPlaysOnce(check.atEnd != MediaAsset::AtEnd::Loop);
+    next.setPlaysOnce(!asset.isNull() && check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
     m_pending = Pending{background, own, drawn};
-    next.source()->load(check.path);
-    m_loadTimer.start();
-    emit statusChanged();
+    if (BackgroundSource *source = next.source()) {
+        source->load(check.path);
+        m_loadTimer.start();
+        emit statusChanged();
+    } else {
+        swapIn();   // none, or a color: nothing to load
+    }
 }
 
 void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
@@ -314,7 +316,7 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
 
 void BackgroundPlayer::giveUp(const QString &why)
 {
-    const QUuid asset = m_pending->background.asset;
+    const QUuid asset = m_pending->background.mediaAsset();
     cancelPending();
     emit statusChanged();
     refuse(asset, QStringLiteral("The background can't be shown: %1").arg(why));
@@ -324,9 +326,9 @@ QString BackgroundPlayer::whyInUse(const QUuid &asset) const
 {
     if (asset.isNull())
         return {};
-    if (asset == showing().asset)
+    if (asset == showing().mediaAsset())
         return m_cleared ? QStringLiteral("it's the current background (cleared)") : QStringLiteral("it's the live background");
-    if (m_pending && m_pending->background.asset == asset)
+    if (m_pending && m_pending->background.mediaAsset() == asset)
         return QStringLiteral("it's loading as the background");
     return {};
 }
@@ -359,7 +361,7 @@ void BackgroundPlayer::swapIn()
     in.transition = pending.own;
     // Any kind at 0 ms is a cut.
     m_changeKind = transition.ms > 0 ? transition.kind : TransitionKind::Cut;
-    if (!in.background.asset.isNull() && in.kind == MediaAsset::Kind::Image)
+    if (in.source() == in.still.get())
         ++in.imageGeneration;
     // The old one starts from its current state. If it was cleared, it stays hidden.
     m_outFrom = m_slots[old]->opacity;
@@ -451,8 +453,10 @@ QString BackgroundPlayer::status() const
 {
     if (m_pending)
         return QStringLiteral("Loading");
-    const BackgroundSource *front = m_slots[m_front]->source();
-    return front ? front->status() : QStringLiteral("No background");
+    const Slot &front = *m_slots[m_front];
+    if (front.background.isColor())
+        return QStringLiteral("Showing a color");
+    return front.source() ? front.source()->status() : QStringLiteral("No background");
 }
 
 QString BackgroundPlayer::alert() const
@@ -467,13 +471,13 @@ QString BackgroundPlayer::alert() const
 BackgroundSource *BackgroundPlayer::transport() const
 {
     const Slot &front = *m_slots[m_front];
-    return !front.background.asset.isNull() && front.kind == MediaAsset::Kind::Video ? front.video.get() : nullptr;
+    return front.source() == front.video.get() ? front.video.get() : nullptr;
 }
 
 void BackgroundPlayer::applyPaused()
 {
     BackgroundSource *t = transport();
-    if (t && m_live && m_slots[m_front]->background.asset == m_live->background().asset)
+    if (t && m_live && m_slots[m_front]->background == m_live->background().background)
         t->setPaused(m_live->background().paused);
 }
 
@@ -520,7 +524,7 @@ QString BackgroundPlayer::showingId() const
 void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
 {
     for (const auto &s : m_slots) {
-        if (!asset.isNull() && s->background.asset == asset)
+        if (!asset.isNull() && s->background.mediaAsset() == asset)
             s->setPlaysOnce(atEnd != MediaAsset::AtEnd::Loop);
     }
     applyAudio();
@@ -530,7 +534,7 @@ void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
 void BackgroundPlayer::reportShowing()
 {
     if (m_live)
-        m_live->backgroundShowing(showing().asset, !m_slots[m_front]->playsOnce);
+        m_live->backgroundShowing(showing().mediaAsset(), !m_slots[m_front]->playsOnce);
 }
 
 bool BackgroundPlayer::muted() const
@@ -552,7 +556,7 @@ void BackgroundPlayer::applyAudio()
 {
     // The front video takes the layer's mute, as applyPaused gives it the layer's pause.
     Slot &front = *m_slots[m_front];
-    if (m_live && !front.background.asset.isNull() && front.background.asset == m_live->background().asset)
+    if (m_live && front.source() && front.background == m_live->background().background)
         front.layerMuted = m_live->background().muted;
     // Clearing and covering the layer fade both slots' sound. During a fade between backgrounds the
     // old one's sound fades out as the new one's fades in. A video loading in the back slot is silent.
@@ -599,7 +603,7 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
         return out;
     if (s.background.isColor()) {
         out.kind = QStringLiteral("color");
-        out.color = s.background.color;
+        out.color = s.background.color();
         return out;
     }
     out.kind = s.kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");

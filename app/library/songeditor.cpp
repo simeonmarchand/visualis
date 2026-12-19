@@ -1343,7 +1343,7 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
     }
     m_wantedSongId.reset();   // the drop is the operator's latest choice
     selectSlide(slideKey, false);
-    return setSelectedBackground(QUuid::fromString(assetId));
+    return setSelectedBackground(BackgroundRef::media(QUuid::fromString(assetId)));
 }
 
 bool SongEditor::setSelectedBackground(const BackgroundRef &background)

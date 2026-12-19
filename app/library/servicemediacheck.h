@@ -50,5 +50,5 @@ private:
     QUuid m_id;
     QString m_title;
     QList<visualis::LiveItem> m_items;
-    QUuid m_defaultBackground;
+    visualis::BackgroundRef m_defaultBackground;
 };

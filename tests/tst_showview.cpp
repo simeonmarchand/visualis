@@ -829,7 +829,7 @@ private slots:
                      media()->asset(still).value("thumbnail").toUrl());
         const QStringList key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString().split('/');
         const Song song = *m_songs->loadSong(QUuid::fromString(itemField(0, "songId")));
-        QCOMPARE(overrideBackground(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())).asset,
+        QCOMPARE(overrideBackground(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())).mediaAsset(),
                  QUuid::fromString(still));
         QCOMPARE(findItem(serviceTile(window, 0, 0), "slideStill")->property("source").toUrl(), QUrl());
 

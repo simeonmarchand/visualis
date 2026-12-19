@@ -797,7 +797,7 @@ private slots:
         saveImageTemplate();
         Song song = sample();
         song.id = QUuid::createUuid();
-        song.defaultBackground = addStill(Qt::red);
+        song.defaultBackground = BackgroundRef::media(addStill(Qt::red));
         ServiceItem songItem{QUuid::createUuid(), ServiceItem::Kind::Song, song.title, song.id, {}, {}, {}, {}, {}, {}, {}};
         ServiceItem welcome{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {}, "Good morning", {}, {}, {}, {}};
         m_live->setService(QUuid::createUuid(), {liveItem(songItem, song, templateSet({}), {}),
@@ -1100,8 +1100,8 @@ private slots:
         QQuickWindow *stage = output("stage");
         m_live->show(libraryItem(sample()), 0);   // the blank intro: nothing over the still
         const QUuid still = addStill(Qt::red);
-        QVERIFY(m_live->setBackground(still, {}));
-        QTRY_COMPARE_WITH_TIMEOUT(player()->showing(), still, 5000);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(still), {}));
+        QTRY_COMPARE_WITH_TIMEOUT(player()->showing().mediaAsset(), still, 5000);
         QTRY_VERIFY(isMostly(w->grabWindow(), Qt::red));
         QVERIFY(!stage->findChild<QQuickItem *>("background"));
         m_live->next();
@@ -1119,7 +1119,7 @@ private slots:
         QQuickWindow *w = output("audience");
         // No shadow, so the lyrics draw as plain Text: MultiEffect draws nothing offscreen.
         m_live->show(throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; }), 1);
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
         // The lyrics are in the frame, so the black check below would see them over the cover.
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::red));
@@ -1141,10 +1141,10 @@ private slots:
     void switchingStillsShowsTheNewOne()
     {
         QQuickWindow *w = output("audience");
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
         const QUuid blue = addStill(Qt::blue);
-        QVERIFY(m_live->setBackground(blue, {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(blue), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
@@ -1152,9 +1152,9 @@ private slots:
     void aPushDrawsTheStillsSideBySide()
     {
         QQuickWindow *w = output("audience");
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
-        QVERIFY(m_live->setBackground(addStill(Qt::blue), Transition{TransitionKind::Push, 3000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::blue)), Transition{TransitionKind::Push, 3000}));
         const auto midPush = [w] {
             const QImage image = w->grabWindow();
             const int y = image.height() / 2;
@@ -1171,7 +1171,7 @@ private slots:
         QQuickWindow *w = output("audience");
         auto *background = w->findChild<QQuickItem *>("background");
         QVERIFY(background);
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
         QCOMPARE(background->opacity(), 1.0);
         m_live->clearBackground();
         QCOMPARE(background->opacity(), 0.0);
@@ -1185,14 +1185,14 @@ private slots:
         const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
         QQuickWindow *w = output("audience");
         player()->setFillMode("fit");
-        QVERIFY(m_live->setBackground(colorBackground("#0000FF"), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
     }
 
     void fillOrFitIsTheStillsFillMode()
     {
         QQuickWindow *w = output("audience");
-        QVERIFY(m_live->setBackground(addStill(Qt::red), {}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
         auto *image = w->findChild<QQuickItem *>("backgroundStill");
         QVERIFY(image);
         QCOMPARE(image->property("fillMode").toInt(), 2);   // Image.PreserveAspectCrop
@@ -1327,10 +1327,10 @@ private slots:
         // The background fades below need a background that fades.
         const Transition backgroundFade{TransitionKind::Fade, 600};
         if (const QString clip = qEnvironmentVariable("VISUALIS_BENCH_VIDEO"); !clip.isEmpty()) {
-            QVERIFY(m_live->setBackground(addMedia(MediaAsset::Kind::Video, clip), backgroundFade));
+            QVERIFY(m_live->setBackground(BackgroundRef::media(addMedia(MediaAsset::Kind::Video, clip)), backgroundFade));
             QTRY_COMPARE_WITH_TIMEOUT(player()->status(), QStringLiteral("Playing"), 10000);
         } else {
-            QVERIFY(m_live->setBackground(addStill(Qt::darkBlue), backgroundFade));
+            QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::darkBlue)), backgroundFade));
         }
         const double periodMs = 1000.0 / w->screen()->refreshRate();
 

@@ -172,7 +172,7 @@ private slots:
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QVERIFY(!r.snapshot->heldContent);
         QVERIFY(r.snapshot->warnings.isEmpty());
-        QCOMPARE(r.snapshot->background.asset, asset);
+        QCOMPARE(r.snapshot->background.background.mediaAsset(), asset);
         QVERIFY(r.snapshot->serviceItem && r.snapshot->serviceItem->kind == ServiceItem::Kind::Media);
     }
 
@@ -248,7 +248,7 @@ private slots:
             + asset.toString(QUuid::WithoutBraces).toUtf8() + "\"" + extra + "}";
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
-        QCOMPARE(r.snapshot->background.asset, asset);   // the rest of the journal still restores
+        QCOMPARE(r.snapshot->background.background.mediaAsset(), asset);   // the rest of the journal still restores
         const bool kept = expectedRegions > 0;
         QCOMPARE(r.snapshot->heldContent.has_value(), kept);
         QVERIFY(!r.snapshot->warnings.isEmpty());
@@ -272,7 +272,7 @@ private slots:
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QVERIFY(!r.snapshot->tmpl);
-        QCOMPARE(r.snapshot->background.asset, asset);
+        QCOMPARE(r.snapshot->background.background.mediaAsset(), asset);
         QVERIFY(!r.snapshot->warnings.isEmpty());
     }
 
@@ -314,7 +314,7 @@ private slots:
         s.slideIndex = 2;
         s.textCleared = true;
         // Paused (#361): a crash during a held frame comes back held. Unmuted (#506) stays unmuted.
-        s.background = {QUuid::createUuid(), false, Transition{TransitionKind::Fade, 900}, true, false, false};
+        s.background = {BackgroundRef::media(QUuid::createUuid()), false, Transition{TransitionKind::Fade, 900}, true, false, false};
         s.savedAt = QDateTime::currentDateTimeUtc();
 
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
@@ -381,7 +381,7 @@ private slots:
     void aBackgroundAloneIsKept()
     {
         LiveSnapshot s;
-        s.background = {QUuid::createUuid(), true, {}};
+        s.background = {BackgroundRef::media(QUuid::createUuid()), true, {}};
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
         QVERIFY(r.snapshot && !r.snapshot->song);
         QCOMPARE(r.snapshot->background, s.background);
@@ -398,20 +398,24 @@ private slots:
             "\"backgroundAsset\":\"") + asset.toString(QUuid::WithoutBraces).toUtf8() + "\"}";
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
-        QCOMPARE(r.snapshot->background.asset, asset);
+        QCOMPARE(r.snapshot->background.background.mediaAsset(), asset);
         QVERIFY(!r.snapshot->background.paused);
         QCOMPARE(r.snapshot->background.muted, std::nullopt);   // as its end action says (#506)
     }
 
-    // A solid colour background (#399) comes back from the journal as the colour.
+    // A solid color background (#399) comes back from the journal as the color. A snapshot whose only
+    // live state is a color isn't empty, so recovery puts the color back after a crash.
     void aColorBackgroundRoundTrips()
     {
         LiveSnapshot s;
-        static_cast<BackgroundRef &>(s.background) = colorBackground("#336699");
+        QVERIFY(s.isEmpty());
+        s.background.background = BackgroundRef::solid("#336699");
+        QVERIFY(!s.isEmpty());
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
         QVERIFY2(r.snapshot, qPrintable(r.error));
-        QCOMPARE(BackgroundRef(r.snapshot->background), colorBackground("#336699"));
+        QCOMPARE(r.snapshot->background.background, BackgroundRef::solid("#336699"));
         QVERIFY(!r.snapshot->skippedBackgroundUrl);
+        QVERIFY(!r.snapshot->isEmpty());
     }
 
     // #98: before the background layer, a journal held the background video's file URL. It
@@ -424,7 +428,7 @@ private slots:
         const SnapshotResult r = snapshotFromJson(old);
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QVERIFY(r.snapshot->skippedBackgroundUrl);
-        QCOMPARE(r.snapshot->background.asset, QUuid());
+        QCOMPARE(r.snapshot->background.background.mediaAsset(), QUuid());
         QVERIFY(r.snapshot->background.cleared);
 
         const QByteArray none = "{\"format\":\"visualis-live\",\"version\":1,\"background\":\"\"}";

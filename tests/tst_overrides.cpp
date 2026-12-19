@@ -122,14 +122,14 @@ private slots:
     {
         const QJsonObject original = parse("{'regions': {'main': {'color': '#ffcc00'}}, 'glow': true}");
         QJsonObject o = original;
-        QVERIFY(overrideBackground(o).asset.isNull());
+        QVERIFY(overrideBackground(o).mediaAsset().isNull());
         const QUuid asset = QUuid::createUuid();
-        overrides::setBackground(o, asset);
-        QCOMPARE(overrideBackground(o).asset, asset);
+        overrides::setBackground(o, BackgroundRef::media(asset));
+        QCOMPARE(overrideBackground(o).mediaAsset(), asset);
         overrides::resetAll(o);
-        QCOMPARE(overrideBackground(o).asset, asset);
+        QCOMPARE(overrideBackground(o).mediaAsset(), asset);
         QCOMPARE(o, (QJsonObject{{"glow", true}, {"background", asset.toString(QUuid::WithoutBraces)}}));
-        overrides::setBackground(o, QUuid());
+        overrides::setBackground(o, BackgroundRef());
         QCOMPARE(o, parse("{'glow': true}"));
     }
 
@@ -314,18 +314,18 @@ private slots:
 
         // Style reset keeps enabled, notes, background, and unknown keys intact.
         const QUuid bg = QUuid::createUuid();
-        overrides::setBackground(o, bg);
+        overrides::setBackground(o, BackgroundRef::media(bg));
         overrides::setProperty(o, "main", "color", "#ffcc00");
         overrides::resetAll(o);
         QVERIFY(!overrides::slideEnabled(o));
         QCOMPARE(overrides::slideNotes(o), QStringLiteral("Cue acoustic guitar"));
-        QCOMPARE(overrideBackground(o).asset, bg);
+        QCOMPARE(overrideBackground(o).mediaAsset(), bg);
         QVERIFY(!o.contains("regions"));
 
         // Restoring defaults omits the keys so clean slides stay {}.
         overrides::setSlideEnabled(o, true);
         QCOMPARE(overrides::setSlideNotes(o, QString()), QString());
-        overrides::setBackground(o, QUuid());
+        overrides::setBackground(o, BackgroundRef());
         QCOMPARE(o, QJsonObject());
 
         // Malformed stored metadata fails soft.
