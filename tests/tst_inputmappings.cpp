@@ -577,14 +577,14 @@ private slots:
         m_backend->send(kVirtual.key, bank);
         QTRY_COMPARE(log->rowCount(), 1);
         QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped Bank Select");
-        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::LearnSkipped));
 
         MidiMessage noteOff = noteOn(1, 30, 0);
         noteOff.kind = MidiMessage::Kind::NoteOff;
         m_backend->send(kVirtual.key, noteOff);
         QTRY_COMPARE(log->rowCount(), 2);
         QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped it");
-        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::LearnSkipped));
 
         m_backend->send(kVirtual.key, noteOn(2, 30));
         QTRY_COMPARE(log->rowCount(), 3);

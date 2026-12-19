@@ -2,6 +2,7 @@
 #include "midi/midicuelog.h"
 #include "midi/midiinputs.h"
 
+#include <QDateTime>
 #include <QSettings>
 #include <QtTest>
 
@@ -112,6 +113,8 @@ private slots:
     void aStreamOfUnmappedMessagesIsCounted()
     {
         MidiCueLog log(m_midi.get());
+        const QDateTime now = QDateTime::currentDateTime();
+        log.setClock([&] { return now; });
         log.add(noteOn(60), MidiCueLog::Outcome::Ran, "Next Slide");
         for (int value = 0; value < 50; ++value) {
             log.add(message(MidiMessage::Kind::ControlChange, 1, 7, value), MidiCueLog::Outcome::NoMapping, "Unmapped");
@@ -130,6 +133,58 @@ private slots:
         QCOMPARE(log.rowCount(), 5);
         QCOMPARE(roleData(log, 1, "result").toString(), "Not a cue (2 messages)");
         QCOMPARE(roleData(log, 2, "result").toString(), "Unmapped");
+
+        // A message that ran breaks the run.
+        log.add(message(MidiMessage::Kind::ControlChange, 3, 7, 1), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        log.add(message(MidiMessage::Kind::ControlChange, 3, 8, 127), MidiCueLog::Outcome::Ran, "Black");
+        log.add(message(MidiMessage::Kind::ControlChange, 3, 7, 2), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        QCOMPARE(log.rowCount(), 8);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
+        QCOMPARE(roleData(log, 1, "result").toString(), "Black");
+        QCOMPARE(roleData(log, 2, "result").toString(), "Unmapped");
+    }
+
+    // Unmapped Control Change cues sent seconds or minutes apart are separate cues that each
+    // keep their own entry, so their times stay in the log. Only a stream that keeps arriving,
+    // within a second of the last message, is counted.
+    void unmappedMessagesApartAreNotCounted()
+    {
+        MidiCueLog log(m_midi.get());
+        QDateTime now = QDateTime::currentDateTime();
+        log.setClock([&] { return now; });
+        const auto cc = [](int number) { return message(MidiMessage::Kind::ControlChange, 1, number, 127); };
+        log.add(cc(20), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        now = now.addSecs(7 * 60);
+        log.add(cc(21), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        QCOMPARE(log.rowCount(), 2);
+
+        // Each message within the second extends the run, however long it lasts.
+        for (int i = 0; i < 5; ++i) {
+            now = now.addMSecs(600);
+            log.add(cc(22), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        }
+        QCOMPARE(log.rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped (6 messages)");
+        QCOMPARE(roleData(log, 0, "time").toString(), now.time().toString("HH:mm:ss"));
+        now = now.addMSecs(1000);
+        log.add(cc(23), MidiCueLog::Outcome::NoMapping, "Unmapped");
+        QCOMPARE(log.rowCount(), 3);
+    }
+
+    // Learn mode skips streams too, such as aftertouch while the operator learns a row. Those
+    // skips are counted like unmapped ones; what learn mode learned or refused never is.
+    void messagesLearnSkippedAreCounted()
+    {
+        MidiCueLog log(m_midi.get());
+        const QDateTime now = QDateTime::currentDateTime();
+        log.setClock([&] { return now; });
+        for (int i = 0; i < 3; ++i)
+            log.add(message(MidiMessage::Kind::ChannelPressure, 1, 40 + i, 0), MidiCueLog::Outcome::LearnSkipped, "Learn skipped it");
+        QCOMPARE(log.rowCount(), 1);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped it (3 messages)");
+        for (int i = 0; i < 2; ++i)
+            log.add(message(MidiMessage::Kind::ControlChange, 1, 7, i), MidiCueLog::Outcome::Learn, "Learned for row 2");
+        QCOMPARE(log.rowCount(), 3);
     }
 
     // Notes and program changes are cues, or the Note Offs after them, so each keeps its entry.

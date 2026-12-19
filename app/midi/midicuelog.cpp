@@ -3,7 +3,6 @@
 #include "midi/midiinputs.h"
 
 #include <QQmlEngine>
-#include <QTime>
 
 using namespace visualis;
 
@@ -18,23 +17,24 @@ MidiCueLog *MidiCueLog::create(QQmlEngine *qml, QJSEngine *)
     return new MidiCueLog(qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"));
 }
 
-bool MidiCueLog::continuesStream(const MidiMessage &message, Outcome outcome) const
+bool MidiCueLog::continuesStream(const MidiMessage &message, Outcome outcome, const QDateTime &now) const
 {
     using Kind = MidiMessage::Kind;
     // Notes and program changes are cues, or the Note Offs after them, so each keeps its entry.
     const bool stream = message.kind == Kind::ControlChange || message.kind == Kind::PitchBend
                         || message.kind == Kind::ChannelPressure || message.kind == Kind::PolyPressure;
-    if (!stream || outcome != Outcome::NoMapping || m_entries.isEmpty())
+    if (!stream || (outcome != Outcome::NoMapping && outcome != Outcome::LearnSkipped) || m_entries.isEmpty())
         return false;
     const Entry &top = m_entries.first();
-    return top.outcome == Outcome::NoMapping && top.kind == message.kind && top.channel == message.channel
-           && top.inputKey == message.input;
+    const qint64 gap = top.time.msecsTo(now);
+    return top.outcome == outcome && top.kind == message.kind && top.channel == message.channel
+           && top.inputKey == message.input && gap >= 0 && gap < kStreamGapMs;
 }
 
 void MidiCueLog::add(const MidiMessage &message, Outcome outcome, const QString &result)
 {
-    const QString time = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
-    if (continuesStream(message, outcome)) {
+    const QDateTime time = m_clock();
+    if (continuesStream(message, outcome, time)) {
         Entry &top = m_entries.first();
         top.time = time;
         top.message = midiText(message);
@@ -64,7 +64,7 @@ QVariant MidiCueLog::data(const QModelIndex &index, int role) const
         return {};
     const Entry &e = m_entries[index.row()];
     switch (role) {
-    case TimeRole: return e.time;
+    case TimeRole: return e.time.toString(QStringLiteral("HH:mm:ss"));
     case InputRole: return e.input;
     case MessageRole: return e.message;
     case ResultRole:

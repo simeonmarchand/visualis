@@ -511,11 +511,11 @@ InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
     if (isBankSelect(message)) {
         qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << midiText(message);
         m_skippedBankSelect = true;
-        return {Outcome::Learn, QStringLiteral("Learn skipped Bank Select")};
+        return {Outcome::LearnSkipped, QStringLiteral("Learn skipped Bank Select")};
     }
     const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message);
     if (!m)
-        return {Outcome::Learn, QStringLiteral("Learn skipped it")};
+        return {Outcome::LearnSkipped, QStringLiteral("Learn skipped it")};
     const int row = m_learningRow;
     setLearningRow(-1);
     // If Learn was left on, the log shows what learn mode did with the cue. A refused cue did nothing.
