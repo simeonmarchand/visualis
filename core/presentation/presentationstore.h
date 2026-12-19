@@ -4,6 +4,7 @@
 
 #include <QStringList>
 
+#include <functional>
 #include <optional>
 
 namespace visualis {
@@ -33,7 +34,6 @@ public:
         int slideCount = 0;
         QString firstSlideFile;   // relative to media/; empty when it has no slides or the row is bad
         int services = 0;         // how many services have an item that shows it
-        QDateTime created;
         bool operator==(const Summary &) const = default;
     };
     // Every presentation, sorted by title, ignoring case.
@@ -51,6 +51,7 @@ public:
         bool ok = true;
         QString error;
         bool busy = false;   // another program holds the write lock; nothing was published
+        int removed = 0;     // remove(), removeUnused(): how many presentations were deleted
     };
     // Re-import (#347) replaces presentation `id`'s slides, deck file and stamp with `fresh`'s,
     // in one transaction that doesn't wait for the write lock. The presentation keeps its id,
@@ -60,8 +61,15 @@ public:
     // each of their slide files that no other row uses (#491). An id that isn't in the library
     // is skipped. Items that show a deleted presentation stay in their services, showing nothing.
     Result remove(const QList<QUuid> &ids);
+    // Deletes, as remove() does, every presentation no service item shows, except `keep`. Which
+    // ones are unused is decided in the same transaction as the delete.
+    Result removeUnused(const QUuid &keep);
 
 private:
+    // Deletes the presentations `pick` names (by key), in one transaction that doesn't wait for
+    // the write lock, then their slide files that no other row uses. `pick` runs inside it.
+    Result removeWhere(const std::function<std::optional<QStringList>()> &pick);
+
     Library &m_library;
 };
 

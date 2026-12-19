@@ -467,6 +467,35 @@ private slots:
         QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(sermon.slides[0].file)));
     }
 
+    // Deleting the unused presentations decides which are unused in the same transaction as the
+    // delete (#491). The one it's told to keep (the live one) stays even when unused.
+    void unusedPresentationsAreDeletedExceptTheOneToKeep()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation shown{.title = QStringLiteral("Shown"), .slides = {slide("one")}};
+        Presentation old{.title = QStringLiteral("Old"), .slides = {slide("two")}};
+        Presentation older{.title = QStringLiteral("Older"), .slides = {slide("three")}};
+        Presentation live{.title = QStringLiteral("Live"), .slides = {slide("four")}};
+        for (Presentation *p : {&shown, &old, &older, &live})
+            QCOMPARE(saveAlone(*library, *p), QString());
+        writeSlideFiles(*library, old.slides);
+        saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {shown.id});
+
+        PresentationStore store(*library);
+        const PresentationStore::Result r = store.removeUnused(live.id);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(r.removed, 2);
+        QStringList left;
+        for (const PresentationStore::Summary &s : store.list())
+            left << s.title;
+        QCOMPARE(left, (QStringList{"Live", "Shown"}));
+        QVERIFY(!QFile::exists(QDir(library->mediaPath()).filePath(old.slides[0].file)));
+
+        QCOMPARE(store.removeUnused({}).removed, 1);
+        QCOMPARE(store.list().size(), 1);
+    }
+
     // Only a presentation's own song shows an image. A song file can name an image in its slide
     // images or as an override, but that can't put a local file on the audience screen.
     // SongStore doesn't store the images with the song, and an override key isn't an image.
