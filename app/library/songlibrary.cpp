@@ -110,12 +110,7 @@ QString SongLibrary::defaultFolder()
 
 bool SongLibrary::openLibrary(const QString &folder)
 {
-    // An import into the old library stops without waiting for the worker; its report says
-    // what got in.
-    stopImport();
-    m_store.reset();
-    m_library.reset();
-    m_selected.reset();
+    dropLibrary();
     Library::OpenResult result = Library::open(folder);
     if (result.library) {
         m_library = std::move(result.library);
@@ -134,11 +129,40 @@ bool SongLibrary::openLibrary(const QString &folder)
         m_error = result.message;
         qCWarning(lcLibrary).noquote() << "library not opened:" << folder << "-" << result.message;
     }
+    notifyLibraryChanged();
+    return m_library != nullptr;
+}
+
+QStringList SongLibrary::saveHeldEdits()
+{
+    QStringList held;
+    emit heldEditsWanted(&held);
+    return held;
+}
+
+void SongLibrary::closeLibrary()
+{
+    dropLibrary();
+    m_error.clear();
+    notifyLibraryChanged();
+}
+
+void SongLibrary::notifyLibraryChanged()
+{
     emit libraryChanged();
     emit storedSongsChanged();
     emit songsChanged();
     emit selectionChanged();
-    return m_library != nullptr;
+}
+
+void SongLibrary::dropLibrary()
+{
+    // An import into the old library stops without waiting for the worker. Its report says
+    // what was imported.
+    stopImport();
+    m_store.reset();
+    m_library.reset();
+    m_selected.reset();
 }
 
 QString SongLibrary::folder() const

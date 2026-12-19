@@ -6,6 +6,7 @@
 #include <QString>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
@@ -14,6 +15,12 @@
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
+
+// Whether a service is live. A service is live when an output is showing a slide or a
+// background. Scheduled backups and restores wait while one is.
+std::function<bool()> serviceLiveCheck(QQmlEngine *qml);
+// A backup's time as the operator sees it, in local time and short format.
+QString backupTime(const QDateTime &created);
 
 // Backs up the open library to a folder the church chooses (#350, plan 5.9). A backup runs on a
 // schedule, or when the operator asks for one from File > Back Up Library Now or from Settings.
@@ -41,6 +48,9 @@ class LibraryBackup : public QObject
     // The time of the newest backup in the folder, shown to the operator. Empty when the folder
     // has no backup.
     Q_PROPERTY(QString lastBackup READ lastBackup NOTIFY reportChanged)
+    // Every backup in the folder, of any library, newest first, for a restore (#351):
+    // {path, created, thisLibrary, beforeRestore}. `created` is in local time, for the operator.
+    Q_PROPERTY(QVariantList backups READ backups NOTIFY reportChanged)
     // A one-line summary of the last backup's outcome, and whether it failed.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(bool failed READ failed NOTIFY reportChanged)
@@ -69,6 +79,9 @@ public:
     bool checkSchedule();
     // Scheduled backups wait while this returns true. The default returns false.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
+    // While held, no backup or folder read starts. A restore holds backups while it reads the
+    // backup folder and replaces the library. Releasing the hold checks the schedule at once.
+    void setHeld(bool held);
 
     QString folder() const { return m_folder; }
     QString schedule() const;
@@ -79,6 +92,7 @@ public:
     bool checking() const;
     bool canBackUp() const;
     QString lastBackup() const { return m_lastBackup; }
+    QVariantList backups() const { return m_backups; }
     QString report() const { return m_report; }
     bool failed() const { return m_failed; }
 
@@ -103,8 +117,10 @@ private:
     std::function<bool()> m_isLive;
     std::unique_ptr<Run> m_run;
     bool m_backUpAfterRead = false;   // Back Up Now pressed while the folder was being read
+    bool m_held = false;
     QTimer m_timer;
     QString m_lastBackup;
+    QVariantList m_backups;
     QString m_report;
     bool m_failed = false;
 };

@@ -5,6 +5,7 @@
 #include "library/backup.h"
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
+#include "library/libraryrestore.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
@@ -625,6 +626,34 @@ private slots:
         QTRY_VERIFY(!backup->running());
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
+    }
+
+    // #351. Restore… on a backup in the Backup pane asks to confirm, then restores it.
+    void settingsBackupPaneRestores()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        QTemporaryDir folder;
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
+        QTRY_VERIFY(backup->canBackUp());
+        QVERIFY(backup->backUpNow());
+        QTRY_VERIFY(!backup->running());
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
+
+        QQuickItem *restoreButton = nullptr;
+        QTRY_VERIFY((restoreButton = findItem(settings->contentItem(), "restoreBackup0")) && restoreButton->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(restoreButton, "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("restoreConfirm");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->property("message").toString().contains("this library"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QVERIFY(restore->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!restore->running(), 20000);
+        QVERIFY2(!restore->failed(), qPrintable(restore->report()));
+        QVERIFY(m_songs->library());
     }
 
     // #350 added a seventh Settings tab. The tabs still fit the window at its narrowest width.
@@ -4256,11 +4285,14 @@ private slots:
     }
 
     // The MIDI pane in Settings lists the MIDI inputs (#380), and ticking one makes Visualis
-    // listen to it.
+    // listen to it. Its cue log (#383) lists each message with what it did.
     void settingsMidiPicksAnInput()
     {
-        MidiInputs::setQmlBackendFactory([] {
-            return std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}, {"source:USB MIDI", "USB MIDI", false}});
+        FakeMidiBackend *backend = nullptr;
+        MidiInputs::setQmlBackendFactory([&backend] {
+            auto fake = std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}, {"source:USB MIDI", "USB MIDI", false}});
+            backend = fake.get();
+            return fake;
         });
         const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
         QQuickWindow *window = liveOperatorWindow();
@@ -4293,11 +4325,19 @@ private slots:
         QVERIFY(focused);
         QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
         QVERIFY(!focused->property("checked").toBool());
+
+        visualis::MidiMessage note;
+        note.data1 = 64;
+        note.data2 = 100;
+        backend->send("virtual", note);
+        QQuickItem *result = nullptr;
+        QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
+        QCOMPARE(result->property("text").toString(), "Unmapped");
     }
 
-    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it opens
-    // Settings at the MIDI pane, whose cue log lists the message.
-    void theMidiLightOpensTheCueLog()
+    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it turns MIDI
+    // off and on (#384). When MIDI is off, the light is amber and says "MIDI Off".
+    void theMidiLightFlashesAndTurnsMidiOff()
     {
         FakeMidiBackend *backend = nullptr;
         MidiInputs::setQmlBackendFactory([&backend] {
@@ -4320,15 +4360,16 @@ private slots:
         backend->send("virtual", note);
         QCOMPARE(dot->property("color").value<QColor>(), success);
 
-        click(window, item(window, "midiActivityLight"));
-        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
-        QTRY_VERIFY(settings->isVisible());
-        QQuickItem *pane = findItem(settings->contentItem(), "midiPane");
-        QVERIFY(pane);
-        QTRY_VERIFY(pane->isVisible());
-        QQuickItem *result = nullptr;
-        QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
-        QCOMPARE(result->property("text").toString(), "Unmapped");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        const auto turnOn = qScopeGuard([mappings] { mappings->setMidiEnabled(true); });   // saved per computer
+        QQuickItem *light = item(window, "midiActivityLight");
+        click(window, light);
+        QVERIFY(!mappings->midiEnabled());
+        QCOMPARE(light->property("text").toString(), "MIDI Off");
+        QCOMPARE(dot->property("color").value<QColor>(), theme->property("warning").value<QColor>());
+        click(window, light);
+        QVERIFY(mappings->midiEnabled());
+        QCOMPARE(light->property("text").toString(), "MIDI");
     }
 
     // When CoreMIDI fails to start, the MIDI light stays in the toolbar as a warning, so the

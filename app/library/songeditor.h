@@ -259,6 +259,8 @@ signals:
 private:
     SongLibrary *library() const;
     void followLibrary();   // the library's template and license changes, once it's known
+    // The library closed, another opened, or a restore replaced it.
+    void libraryReplaced();
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();

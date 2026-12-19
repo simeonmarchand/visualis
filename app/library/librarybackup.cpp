@@ -84,6 +84,7 @@ struct LibraryBackup::Run {
         // The worker writes these before it finishes, and they are read only after it finishes.
         visualis::BackupResult result;
         QDateTime last;   // the newest backup's time, or invalid
+        QList<visualis::BackupEntry> all;   // every library's
     };
     bool backUp = false;
     QString folder;
@@ -92,6 +93,24 @@ struct LibraryBackup::Run {
     QThread *thread = nullptr;
     std::shared_ptr<State> state = std::make_shared<State>();
 };
+
+std::function<bool()> serviceLiveCheck(QQmlEngine *qml)
+{
+    QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
+    QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    return [live, outputs] {
+        if (!live || !outputs || outputs->onDisplay().isEmpty())
+            return false;
+        const bool slide = live->hasSlide() && !live->textCleared();
+        const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
+        return slide || background;
+    };
+}
+
+QString backupTime(const QDateTime &created)
+{
+    return QLocale().toString(created.toLocalTime(), QLocale::ShortFormat);
+}
 
 LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
     : QObject(parent)
@@ -109,6 +128,7 @@ LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
         // In the app this object exists before the library opens: the menu bar uses it.
         connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
             m_lastBackup.clear();
+            m_backups.clear();
             setReport({}, false);   // about the library that was open
             checkSchedule();
         });
@@ -139,16 +159,7 @@ LibraryBackup::~LibraryBackup()
 LibraryBackup *LibraryBackup::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *backup = new LibraryBackup(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
-    QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
-    QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    // A service is live when an output is showing and has a slide or a background on it.
-    backup->setLiveCheck([live, outputs] {
-        if (!live || !outputs || outputs->onDisplay().isEmpty())
-            return false;
-        const bool slide = live->hasSlide() && !live->textCleared();
-        const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
-        return slide || background;
-    });
+    backup->setLiveCheck(serviceLiveCheck(qml));
     return backup;
 }
 
@@ -161,6 +172,7 @@ bool LibraryBackup::setFolder(const QUrl &folder)
         m_folder = path;
         QSettings().setValue(kFolderKey, m_folder);
         m_lastBackup.clear();
+        m_backups.clear();
         emit settingsChanged();
         setReport({}, false);
         // If a backup or a read is running, finish() reads the new folder once it ends.
@@ -210,7 +222,17 @@ bool LibraryBackup::checking() const
 
 bool LibraryBackup::canBackUp() const
 {
-    return !running() && !m_folder.isEmpty() && m_songs && m_songs->library();
+    return !running() && !m_held && !m_folder.isEmpty() && m_songs && m_songs->library();
+}
+
+void LibraryBackup::setHeld(bool held)
+{
+    if (held == m_held)
+        return;
+    m_held = held;
+    emit canBackUpChanged();
+    if (!held)
+        checkSchedule();
 }
 
 bool LibraryBackup::backUpNow()
@@ -232,7 +254,7 @@ bool LibraryBackup::checkSchedule()
 
 bool LibraryBackup::start(bool backUp)
 {
-    if (m_run || m_folder.isEmpty() || !m_songs || !m_songs->library())
+    if (m_run || m_held || m_folder.isEmpty() || !m_songs || !m_songs->library())
         return false;
     visualis::Library &library = *m_songs->library();
     const QString id = visualis::backupLibraryId(library);
@@ -254,8 +276,9 @@ bool LibraryBackup::start(bool backUp)
         // One dated in the future (the Mac's clock was ahead) isn't the last: it would make every
         // check due.
         const QDateTime now = QDateTime::currentDateTimeUtc();
-        for (const visualis::BackupEntry &b : visualis::listBackups(folder, source.libraryId)) {
-            if (b.created <= now) {
+        state->all = visualis::listBackups(folder);
+        for (const visualis::BackupEntry &b : state->all) {
+            if (b.libraryId == source.libraryId && b.created <= now) {
                 state->last = b.created;
                 break;
             }
@@ -279,6 +302,7 @@ void LibraryBackup::finish()
     bool startNext = run->folder != m_folder || !library || run->libraryId != visualis::backupLibraryId(*library);
     if (startNext) {
         m_lastBackup.clear();
+        m_backups.clear();
         const visualis::BackupResult &result = run->state->result;
         // A backup that failed as another library opened is still the church's to know about.
         if (run->backUp && !result.ok())
@@ -289,7 +313,13 @@ void LibraryBackup::finish()
             emit reportChanged();
     } else {
         const Run::State &s = *run->state;
-        m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
+        m_lastBackup = s.last.isValid() ? backupTime(s.last) : QString();
+        m_backups.clear();
+        for (const visualis::BackupEntry &b : s.all)
+            m_backups << QVariantMap{{"path", b.path},
+                                     {"created", backupTime(b.created)},
+                                     {"thisLibrary", b.libraryId == run->libraryId},
+                                     {"beforeRestore", b.beforeRestore}};
         if (!run->backUp) {
             const bool live = m_isLive && m_isLive();
             backUpNext = backUpNext || (!live && visualis::backupDue(m_schedule, s.last, QDateTime::currentDateTimeUtc()));
@@ -299,7 +329,8 @@ void LibraryBackup::finish()
             setReport(backupReport(s.result), !s.result.ok());
         }
     }
-    if (startNext && !start(backUpNext) && backUpNext && !m_failed)
+    // A held backup runs when the hold ends.
+    if (startNext && !start(backUpNext) && backUpNext && !m_held && !m_failed)
         setReport(tr("The backup couldn't start: no library is open."), true);
     if (running() != wasRunning)
         emit runningChanged();

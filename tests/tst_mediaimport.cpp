@@ -895,6 +895,18 @@ private slots:
         QCOMPARE(m_media->assets().size(), 1);
     }
 
+    // #351. A restore that a quit stopped leaves its staged copy of the library. Opening the
+    // library removes that copy, as it removes stale partial copies.
+    void openingTheLibraryRemovesARestoresLeftovers()
+    {
+        const QString folder = m_songs->library()->folder();
+        QVERIFY(QDir().mkpath(folder + "/restore.partial"));
+        const QString staged = writeFile(folder + "/restore.partial/library.sqlite", "a staged copy");
+        QVERIFY(!staged.isEmpty());
+        QVERIFY(m_songs->openLibrary(folder));
+        QVERIFY(!QFileInfo::exists(folder + "/restore.partial"));
+    }
+
     // #115: a worker stuck in a read that won't return (a stalled iCloud download, a dead
     // share) is left behind after Stop, so the operator can import again. When the read
     // finally returns, the worker removes what it copied.
