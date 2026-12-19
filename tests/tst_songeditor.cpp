@@ -2517,6 +2517,9 @@ private slots:
         QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(song.groups[0].id, 0), asset));
         QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
+        // So does a drop whose payload isn't an asset id (#399): it never clears the slide's background.
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(other, key, "not an asset"));
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
 

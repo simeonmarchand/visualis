@@ -1325,6 +1325,9 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
             << QStringLiteral("the background dropped on a slide of %1 wasn't set: %2").arg(songId, why);
         return false;
     };
+    const QUuid asset = QUuid::fromString(assetId);
+    if (asset.isNull())   // would clear the slide's background
+        return refuse(QStringLiteral("\"%1\" isn't a media asset").arg(assetId));
     if (id.isNull() || id != m_song.id) {
         // Checked before leaving this song, so a drop that can't land leaves Edit as it was.
         SongLibrary *lib = library();
@@ -1354,7 +1357,7 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
     }
     m_wantedSongId.reset();   // the drop is the operator's latest choice
     selectSlide(slideKey, false);
-    return setSelectedBackground(BackgroundRef::media(QUuid::fromString(assetId)));
+    return setSelectedBackground(BackgroundRef::media(asset));
 }
 
 bool SongEditor::setSelectedBackground(const BackgroundRef &background)

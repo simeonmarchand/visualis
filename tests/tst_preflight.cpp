@@ -135,6 +135,31 @@ private slots:
         QCOMPARE(own.brokenTarget, ItemPreflight::OwnMedia::Background);
     }
 
+    // A color (#399) has no file, so preflight never checks it or reports it: not as the service
+    // default, an item's override, or a group's default. The checks here call everything broken,
+    // even the null id a color has no asset for.
+    void aColorBackgroundIsNeverAMediaProblem()
+    {
+        Song song = twoGroupSong();
+        song.groups[1].defaultBackground = BackgroundRef::solid("#CC0000");
+        ServiceItem item = songItem(song);
+        overrides::setBackground(item.overrides, BackgroundRef::solid("#336699"));
+        const QList<LiveItem> items{live(item, song), live(songItem(song), song)};
+        const BackgroundRef serviceDefault = BackgroundRef::solid("#000000");
+        QVERIFY(mediaUses(items[0]).isEmpty());
+        QVERIFY(mediaUses(items[1]).isEmpty());
+        QVERIFY(preflightAssets(items, serviceDefault).isEmpty());
+
+        MediaCheck broken;
+        broken.status = MediaStatus::Missing;
+        broken.message = "gone";
+        const MediaChecks checks{{QUuid(), broken}};
+        for (const LiveItem &i : items)
+            QCOMPARE(itemPreflight(i, checks), ItemPreflight{});
+        QCOMPARE(defaultBackgroundProblem(serviceDefault, checks), QString());
+        QCOMPARE(preflightSummary(items, serviceDefault, checks), QString());
+    }
+
     void theSummaryCountsTheItemsAndNamesTheDefault()
     {
         const MediaAsset gone = add("Gone.jpg", "gone bytes");

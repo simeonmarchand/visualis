@@ -109,8 +109,8 @@ QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
 
 QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
-    const QUuid asset = serviceDefault.mediaAsset();
-    if (!broken(checks, asset))
+    const QUuid asset = serviceDefault.mediaAsset();   // null for none or a color, which has no file
+    if (asset.isNull() || !broken(checks, asset))
         return {};
     return QStringLiteral("The service's default background: %1").arg(checks[asset].message);
 }

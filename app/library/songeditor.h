@@ -241,8 +241,8 @@ public:
     void setSlideBackground(const QString &backgroundId) override;
     // Handles media dropped on slide `slideKey` of song `songId` in Show mode (#513). Opens that
     // song if it isn't open, selects only that slide and sets its background as setSlideBackground
-    // does. Returns false if the song has no such slide, or if it didn't open because a busy save
-    // holds the current song.
+    // does. Returns false if `assetId` isn't an asset id, if the song has no such slide, or if it
+    // didn't open because a busy save holds the current song.
     Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
