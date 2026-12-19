@@ -1711,7 +1711,7 @@ private slots:
         auto *preview = themeItem(window, "templatePreview");
         QVERIFY(preview);
         QQuickItem *color = nullptr;
-        QTRY_VERIFY((color = findItem(preview, "templateBackgroundColor")) && color->isVisible());
+        QTRY_VERIFY((color = findItem(preview, "slideColor")) && color->isVisible());
         QCOMPARE(color->property("color").value<QColor>(), QColor("#336699"));
 
         editor->create("Band", "stage");   // the stage has its color swatch instead

@@ -381,31 +381,16 @@ Item {
                             anchors.fill: parent
                             active: !view.stageKind
                             clip: true
-                            sourceComponent: Item {
-                                readonly property string backgroundColor: editor.backgroundId.startsWith("#") ? editor.backgroundId : ""
-                                BackgroundView { anchors.fill: parent; visible: editor.backgroundId === "" }
-                                Rectangle {
-                                    objectName: "templateBackgroundColor"
-                                    anchors.fill: parent
-                                    visible: parent.backgroundColor !== ""
-                                    color: parent.backgroundColor || "black"
-                                }
-                                Image {
-                                    objectName: "templateBackgroundStill"
-                                    anchors.fill: parent
-                                    source: MediaLibrary.revision >= 0 && editor.backgroundId !== "" && parent.backgroundColor === ""
-                                            ? MediaLibrary.asset(editor.backgroundId).thumbnail ?? "" : ""
-                                    fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                                    asynchronous: true
-                                }
-                                AudienceLyrics {
-                                    anchors.fill: parent
-                                    content: editor.preview
-                                    showsLive: false
-                                    // It draws only the main region.
-                                    frameOverride: regionFrame.dragging && editor.regionId === "main"
-                                                   ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
-                                }
+                            sourceComponent: SlideImage {
+                                content: editor.preview
+                                backdrop: false   // the canvas is the screen
+                                liveBackground: editor.backgroundId === ""
+                                backgroundColor: editor.backgroundId.startsWith("#") ? editor.backgroundId : ""
+                                backgroundStill: MediaLibrary.revision >= 0 && editor.backgroundId !== "" && backgroundColor === ""
+                                                 ? MediaLibrary.asset(editor.backgroundId).thumbnail ?? "" : ""
+                                // It draws only the main region.
+                                frameOverride: regionFrame.dragging && editor.regionId === "main"
+                                               ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                             }
                         }
 
