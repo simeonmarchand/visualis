@@ -25,6 +25,7 @@ struct MediaUse {
         Item,    // a media item's asset, or the item's background in this service
         Group,   // a group's default background, on the song
         Song,    // the song's default background
+        Template,   // the item's template's background (#535)
     };
     QUuid asset;
     Owner owner = Owner::Item;

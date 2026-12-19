@@ -20,7 +20,7 @@ bool broken(const MediaChecks &checks, const QUuid &asset)
 QList<MediaUse> mediaUses(const LiveItem &item)
 {
     // liveItem() resolved each slide's background with this precedence (slideBackground):
-    // the item's own, else the slide's group's default, else the song's.
+    // the item's own, else the slide's group's default, else the song's, else the template's.
     const QUuid own = !item.source ? QUuid()
                       : item.source->kind == ServiceItem::Kind::Media ? item.source->ref
                                                                       : overrideBackground(item.source->overrides).mediaAsset();
@@ -36,8 +36,10 @@ QList<MediaUse> mediaUses(const LiveItem &item)
             out << MediaUse{asset, MediaUse::Owner::Item, {}};
         else if (group && group->defaultBackground == BackgroundRef::media(asset))
             out << MediaUse{asset, MediaUse::Owner::Group, group->label};
-        else
+        else if (item.song.defaultBackground == BackgroundRef::media(asset))
             out << MediaUse{asset, MediaUse::Owner::Song, {}};
+        else
+            out << MediaUse{asset, MediaUse::Owner::Template, {}};
     }
     return out;
 }
@@ -85,6 +87,10 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
             break;
         case MediaUse::Owner::Song:
             out.problems << QStringLiteral("The song's background: %1 Change it in the song editor.").arg(why);
+            break;
+        case MediaUse::Owner::Template:
+            out.problems << QStringLiteral("The background of the template \"%1\": %2 Change it in Theme mode.")
+                                .arg(item.tmpl.name, why);
             break;
         }
     }
