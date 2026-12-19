@@ -336,13 +336,42 @@ private slots:
         QCOMPARE(m_editor->backgroundId(), asset);
         QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], asset);
         QCOMPARE(strings(m_editor->groups(), "backgroundId")[0], QString());
-        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
-        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground.mediaAsset(), QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.mediaAsset(), QUuid::fromString(asset));
 
         m_editor->setBackgroundId("");
         m_editor->setGroupBackground(chorusId, "");
         QVERIFY(m_songs->loadSong(songId)->defaultBackground.isNull());
         QVERIFY(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.isNull());
+    }
+
+    // A solid color (#399) is set on the song, a group and a slide the same way as an asset,
+    // using the "#RRGGBB" string the picker returns.
+    void aSolidColorIsSetOnTheSongItsGroupsAndASlide()
+    {
+        const QString chorusId = strings(m_editor->groups(), "id")[2];
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_editor->setBackgroundId("#336699");
+        m_editor->setGroupBackground(chorusId, "#cc0000");
+        QCOMPARE(m_editor->backgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], QStringLiteral("#CC0000"));
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, BackgroundRef::solid("#336699"));
+        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground,
+                 BackgroundRef::solid("#CC0000"));
+
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideBackground("#FFFFFF");
+        QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
+        QCOMPARE(previewSlide(1)["backgroundId"].toString(), QStringLiteral("#FFFFFF"));
+
+        // Something that isn't a background changes nothing, so it never clears a saved background.
+        m_editor->setBackgroundId("#bad");
+        m_editor->setGroupBackground(chorusId, "#bad");
+        m_editor->setSlideBackground("#bad");
+        QCOMPARE(m_editor->backgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], QStringLiteral("#CC0000"));
+        QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
+        QVERIFY(m_editor->flush());
     }
 
     // PR #127 review: picking a background mid-service never waits on another program's lock.
@@ -365,8 +394,8 @@ private slots:
             QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], asset);
             QVERIFY(other.releaseLock());
         }
-        QTRY_COMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
-        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground, QUuid::fromString(asset));
+        QTRY_COMPARE(m_songs->loadSong(songId)->defaultBackground, BackgroundRef::media(QUuid::fromString(asset)));
+        QCOMPARE(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.mediaAsset(), QUuid::fromString(asset));
         QVERIFY(m_editor->error().isEmpty());
     }
 
@@ -386,7 +415,7 @@ private slots:
             QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(m_editor->songId(), other);
-        QCOMPARE(m_songs->loadSong(first)->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(first)->defaultBackground.mediaAsset(), QUuid::fromString(asset));
         QVERIFY(m_editor->error().isEmpty());
     }
 
@@ -662,7 +691,7 @@ private slots:
             QVERIFY(other.releaseLock());
         }
         m_editor.reset();   // before the retry runs
-        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground.mediaAsset(), QUuid::fromString(asset));
     }
 
     void removingAGroupRemovesItsSteps()
@@ -2554,11 +2583,11 @@ private slots:
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
         QVERIFY(m_editor->canUndo());
         m_editor->undo();
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid());
+        QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid());
 
         // A drop on a slide the song doesn't have, in this song or another, or on a song the library
         // doesn't have, changes nothing and is logged. Edit keeps its song and its history.
@@ -2572,6 +2601,9 @@ private slots:
         QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(song.groups[0].id, 0), asset));
         QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
+        // So does a drop whose payload isn't an asset id (#399): it never clears the slide's background.
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->setSlideBackgroundOf(other, key, "not an asset"));
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
 
@@ -2591,7 +2623,7 @@ private slots:
             QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(m_editor->songId(), third);
-        QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground.mediaAsset(), QUuid::fromString(asset));
     }
 
     // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
@@ -2648,7 +2680,7 @@ private slots:
         m_editor->setSlideProperty("color", "#ffcc00");
         QVERIFY(m_editor->setSlideBackgroundOf(song, key, asset));
         QVERIFY(m_editor->flush());
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
         QVERIFY(storedOverride(0).contains("regions"));
 
         const QString tooLong = m_editor->lyrics().replace("My chains are gone", QString(songlimits::kCharactersPerSlide + 1, 'a'));
@@ -2661,7 +2693,7 @@ private slots:
         QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't set: the open song has edits that weren't saved"));
         QVERIFY(!m_editor->setSlideBackgroundOf(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
-        QCOMPARE(overrideBackgroundId(storedOverride(0)), QUuid::fromString(asset));
+        QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
     }
 
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the

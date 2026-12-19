@@ -51,7 +51,7 @@ struct LiveSnapshot
     QStringList warnings;
     QDateTime savedAt;          // UTC
 
-    bool isEmpty() const { return !song && !serviceItem && background.asset.isNull(); }
+    bool isEmpty() const { return !song && !serviceItem && background.background.isNull(); }
 };
 
 QByteArray snapshotToJson(const LiveSnapshot &snapshot);

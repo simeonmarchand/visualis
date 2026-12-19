@@ -72,10 +72,11 @@ public:
     QUrl imageUrl() const { return image.isEmpty() ? QUrl() : QUrl::fromLocalFile(image); }
 };
 
-// The live background (GLOSSARY.md "Background layer"): a media asset, whether it's
-// cleared, and the transition it arrived with, which clearing and showing it use too (#98).
+// The live background (GLOSSARY.md "Background layer"). It holds a media asset or a solid color
+// (#399), whether it's cleared, and the transition it went live with. Clearing and showing it use
+// that transition too (#98).
 struct BackgroundLayer {
-    QUuid asset;   // null: no background
+    BackgroundRef background;   // null: no background
     bool cleared = false;
     Transition transition = Transitions{}.background;
     bool paused = false;      // its video holds its frame (#361); a new background plays
@@ -84,14 +85,12 @@ struct BackgroundLayer {
     std::optional<bool> muted;
 
     bool operator==(const BackgroundLayer &) const = default;
-
-    QString assetId() const { return asset.isNull() ? QString() : asset.toString(QUuid::WithoutBraces); }
 };
 
-// The background a slide carries (#99): a media asset, and the transition it changes with
-// (the template's background transition).
+// The background a slide carries (#99). It holds a media asset or a solid color (#399), and the
+// transition it changes with, which is the template's background transition.
 struct SlideBackground {
-    QUuid asset;
+    BackgroundRef background;
     Transition transition;
     // Set on the slide itself or on its service item, not inherited from its group or song. Show
     // mode's tiles draw only these backgrounds (#513).
@@ -152,7 +151,7 @@ bool startsGroup(const QList<LiveSlide> &slides, qsizetype i);
 // slide's own background, else the service's default `serviceDefault` with `defaultTransition`.
 // A null `serviceDefault` means the service has no default. When neither exists, the layer stays
 // as it is.
-std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const QUuid &serviceDefault,
+std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const BackgroundRef &serviceDefault,
                                                    const Transition &defaultTransition);
 
 // Slide data for QML's slide grids and previews. Each slide has its text, group label and

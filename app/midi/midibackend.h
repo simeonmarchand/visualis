@@ -39,6 +39,9 @@ public:
     // Starts listing inputs and returns at once. inputsChanged then carries the list, or
     // unavailable carries the reason MIDI can't be used.
     virtual void start() = 0;
+    // Whether this platform has a MIDI backend at all. A supported backend may still report
+    // unavailable, as when CoreMIDI fails to start.
+    virtual bool isSupported() const { return true; }
 
 signals:
     // Every input present now, each time the MIDI setup changes.

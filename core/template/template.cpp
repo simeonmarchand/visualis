@@ -849,9 +849,9 @@ QUuid overrideTemplateId(const QJsonObject &overrides)
     return QUuid::fromString(overrides.value("template").toString());
 }
 
-QUuid overrideBackgroundId(const QJsonObject &overrides)
+BackgroundRef overrideBackground(const QJsonObject &overrides)
 {
-    return QUuid::fromString(overrides.value("background").toString());
+    return backgroundFromString(overrides.value("background").toString());
 }
 
 std::optional<RegionStyle> effectiveStyle(const Template &tmpl, const QString &regionId,

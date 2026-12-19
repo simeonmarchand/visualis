@@ -24,6 +24,18 @@ ColumnLayout {
         return InputMappings.commands.findIndex(c => c.name === name)
     }
 
+    // Learn mode (#382) ends when the pane closes, so a cue sent later can't change a row the
+    // operator can't see.
+    // Learn mode doesn't end when Settings loses focus. The operator may switch to Ableton on this
+    // Mac to send the cue.
+    readonly property bool onScreen: visible && (Window.window?.visible ?? false)
+    onOnScreenChanged: if (!onScreen) InputMappings.cancelLearn()
+    Shortcut {
+        sequence: "Escape"
+        enabled: InputMappings.learningRow >= 0
+        onActivated: InputMappings.cancelLearn()
+    }
+
     NameDialog {
         id: renameDialog
         objectName: "renameProfileDialog"
@@ -201,6 +213,15 @@ ColumnLayout {
                     font: Theme.fontBody
                     color: Theme.textSecondary
                 }
+                // Fills in the message, channel and number from the next cue. A second click stops learn mode.
+                VButton {
+                    objectName: "mappingLearn" + row.index
+                    visible: row.isMidi
+                    readonly property bool learning: InputMappings.learningRow === row.index
+                    text: learning ? "Listening…" : "Learn"
+                    variant: learning ? "primary" : "secondary"
+                    onClicked: learning ? InputMappings.cancelLearn() : InputMappings.learn(row.index)
+                }
 
                 VIcon {
                     name: "chevron-right"
@@ -327,12 +348,14 @@ ColumnLayout {
                     list.positionViewAtEnd()
             }
         }
+        // A refused edit's reason replaces the learn hint, so the reason always shows.
         Label {
             objectName: "mappingReport"
             Layout.fillWidth: true
             text: InputMappings.report
+                  || (InputMappings.learningRow >= 0 ? "Send the cue from Playback or Ableton now. Esc stops." : "")
             font: Theme.fontCaption
-            color: Theme.danger
+            color: InputMappings.report !== "" ? Theme.danger : Theme.textSecondary
             wrapMode: Text.WordWrap
         }
     }

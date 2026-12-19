@@ -110,8 +110,8 @@ private slots:
         for (const MediaAsset &a : {forSong, forChorus, forItem})
             QVERIFY(QFile::remove(pathOf(a)));
         Song song = twoGroupSong();
-        song.defaultBackground = forSong.id;
-        song.groups[1].defaultBackground = forChorus.id;
+        song.defaultBackground = BackgroundRef::media(forSong.id);
+        song.groups[1].defaultBackground = BackgroundRef::media(forChorus.id);
 
         const LiveItem fromSong = live(songItem(song), song);
         QCOMPARE(mediaUses(fromSong), (QList<MediaUse>{{forSong.id, MediaUse::Owner::Song, {}},
@@ -126,13 +126,38 @@ private slots:
         QCOMPARE(p.brokenTarget, ItemPreflight::OwnMedia::None);
 
         ServiceItem withOwn = songItem(song);
-        overrides::setBackground(withOwn.overrides, forItem.id);
+        overrides::setBackground(withOwn.overrides, BackgroundRef::media(forItem.id));
         const LiveItem fromItem = live(withOwn, song);
         QCOMPARE(mediaUses(fromItem), (QList<MediaUse>{{forItem.id, MediaUse::Owner::Item, {}}}));
         const ItemPreflight own = itemPreflight(fromItem, checks);
         QVERIFY(own.canRelink);
         QCOMPARE(own.brokenAsset, forItem.id);
         QCOMPARE(own.brokenTarget, ItemPreflight::OwnMedia::Background);
+    }
+
+    // A color (#399) has no file, so preflight never checks it or reports it: not as the service
+    // default, an item's override, or a group's default. The checks here call everything broken,
+    // even the null id a color has no asset for.
+    void aColorBackgroundIsNeverAMediaProblem()
+    {
+        Song song = twoGroupSong();
+        song.groups[1].defaultBackground = BackgroundRef::solid("#CC0000");
+        ServiceItem item = songItem(song);
+        overrides::setBackground(item.overrides, BackgroundRef::solid("#336699"));
+        const QList<LiveItem> items{live(item, song), live(songItem(song), song)};
+        const BackgroundRef serviceDefault = BackgroundRef::solid("#000000");
+        QVERIFY(mediaUses(items[0]).isEmpty());
+        QVERIFY(mediaUses(items[1]).isEmpty());
+        QVERIFY(preflightAssets(items, serviceDefault).isEmpty());
+
+        MediaCheck broken;
+        broken.status = MediaStatus::Missing;
+        broken.message = "gone";
+        const MediaChecks checks{{QUuid(), broken}};
+        for (const LiveItem &i : items)
+            QCOMPARE(itemPreflight(i, checks), ItemPreflight{});
+        QCOMPARE(defaultBackgroundProblem(serviceDefault, checks), QString());
+        QCOMPARE(preflightSummary(items, serviceDefault, checks), QString());
     }
 
     void theSummaryCountsTheItemsAndNamesTheDefault()
@@ -150,20 +175,20 @@ private slots:
                                     live(mediaItem(fine.id, "Fine"))};
 
         // Before the checks are in, only the template is known.
-        QCOMPARE(preflightSummary(items, defaultGone.id, {}), QStringLiteral("1 item's template is missing."));
+        QCOMPARE(preflightSummary(items, BackgroundRef::media(defaultGone.id), {}), QStringLiteral("1 item's template is missing."));
 
-        const MediaChecks checks = verifyAll(preflightAssets(items, defaultGone.id));
-        const QString summary = preflightSummary(items, defaultGone.id, checks);
+        const MediaChecks checks = verifyAll(preflightAssets(items, BackgroundRef::media(defaultGone.id)));
+        const QString summary = preflightSummary(items, BackgroundRef::media(defaultGone.id), checks);
         QVERIFY2(summary.startsWith("3 items have missing or damaged media. 1 item's template is missing."),
                  qPrintable(summary));
         QVERIFY2(summary.contains("Default.jpg"), qPrintable(summary));
-        QVERIFY2(defaultBackgroundProblem(defaultGone.id, checks).contains("Default.jpg"),
-                 qPrintable(defaultBackgroundProblem(defaultGone.id, checks)));
-        QCOMPARE(defaultBackgroundProblem(fine.id, checks), QString());
+        QVERIFY2(defaultBackgroundProblem(BackgroundRef::media(defaultGone.id), checks).contains("Default.jpg"),
+                 qPrintable(defaultBackgroundProblem(BackgroundRef::media(defaultGone.id), checks)));
+        QCOMPARE(defaultBackgroundProblem(BackgroundRef::media(fine.id), checks), QString());
 
-        const QString one = preflightSummary({items[0], items[4]}, fine.id, checks);
+        const QString one = preflightSummary({items[0], items[4]}, BackgroundRef::media(fine.id), checks);
         QCOMPARE(one, QStringLiteral("1 item has missing or damaged media."));
-        QCOMPARE(preflightSummary({items[4]}, fine.id, checks), QString());
+        QCOMPARE(preflightSummary({items[4]}, BackgroundRef::media(fine.id), checks), QString());
     }
 
     // A tile marks a background whose file is missing or damaged (#407), but only after a check has

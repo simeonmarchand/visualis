@@ -21,6 +21,15 @@ Window {
     // Settings opens over it, never on a display an output may now cover (outputs sit above the
     // menu bar).
     property Window operatorWindow
+    // Going back to the operator window ends MIDI learn mode (#382), so a Learn left on behind it
+    // can't take a live cue. Switching to Ableton to send the cue doesn't end it.
+    Connections {
+        target: settingsWindow.operatorWindow
+        function onActiveChanged() {
+            if (settingsWindow.operatorWindow.active)
+                InputMappings.cancelLearn()
+        }
+    }
 
     // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
     // would empty what's being typed.

@@ -16,15 +16,22 @@ using Kind = MidiMessage::Kind;
 using Source = Mapping::Source;
 using Pass = Mapping::Pass;
 
+// The row source that matches a message of this kind, or nothing for a kind that no row matches.
+std::optional<Source> sourceOf(Kind kind)
+{
+    switch (kind) {
+    case Kind::NoteOn: return Source::NoteOn;
+    case Kind::ProgramChange: return Source::ProgramChange;
+    case Kind::ControlChange: return Source::ControlChange;
+    case Kind::NoteOff: case Kind::PolyPressure: case Kind::ChannelPressure: case Kind::PitchBend:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 bool answers(Source source, Kind kind)
 {
-    switch (source) {
-    case Source::NoteOn: return kind == Kind::NoteOn;
-    case Source::ProgramChange: return kind == Kind::ProgramChange;
-    case Source::ControlChange: return kind == Kind::ControlChange;
-    case Source::Key: return false;
-    }
-    return false;
+    return sourceOf(kind) == source;
 }
 
 // How closely the row matches the message. 0 is the closest, and -1 is no match.
@@ -281,6 +288,30 @@ bool sameTrigger(const Mapping &a, const Mapping &b)
     if (a.channel != b.channel || answersAnyNumber(a) != answersAnyNumber(b))
         return false;
     return answersAnyNumber(a) || a.number == b.number;
+}
+
+bool canBeMapped(Kind kind)
+{
+    return sourceOf(kind).has_value();
+}
+
+bool isBankSelect(const MidiMessage &message)
+{
+    return message.kind == Kind::ControlChange && (message.data1 == 0 || message.data1 == 32);
+}
+
+std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message)
+{
+    const std::optional<Source> source = sourceOf(message.kind);
+    if (!row.isMidi() || !source)
+        return std::nullopt;
+    if (isBankSelect(message))
+        return std::nullopt;
+    Mapping m = row;
+    m.source = *source;
+    m.channel = message.channel;
+    m.number = message.data1;
+    return fitted(m, row);
 }
 
 std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiMessage &message)

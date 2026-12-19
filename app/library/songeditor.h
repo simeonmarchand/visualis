@@ -52,7 +52,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(QString templateTransitionText READ templateTransitionText NOTIFY changed)
     // The template it shows with (#94); the built-in's id when it has none of its own.
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
-    // The song's default background (#99), "" for none. A group's, in `groups`, wins over it.
+    // The song's default background (#99): an asset id, a color "#RRGGBB" (#399), or "" for none.
+    // A group's background, in `groups`, overrides it. Setting anything else changes nothing.
     Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
     // The song's artwork as a media asset id, or "" for none (#403).
     Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
@@ -141,7 +142,9 @@ public:
 
     Q_INVOKABLE void renameGroup(const QString &id, const QString &label);
     Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
-    Q_INVOKABLE void setGroupBackground(const QString &id, const QString &assetId);
+    // `backgroundId` is an asset id, a color "#RRGGBB" (#399), or "" for none. Anything else
+    // changes nothing.
+    Q_INVOKABLE void setGroupBackground(const QString &id, const QString &backgroundId);
     Q_INVOKABLE void removeGroup(const QString &id);
 
     // Default arguments here must match SlideSession's: QML calls get the base's, C++ calls
@@ -235,11 +238,11 @@ public:
     void resetSlideTransition() override;
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
-    void setSlideBackground(const QString &assetId) override;
+    void setSlideBackground(const QString &backgroundId) override;
     // Handles media dropped on slide `slideKey` of song `songId` in Show mode (#513). Opens that
     // song if it isn't open, selects only that slide and sets its background as setSlideBackground
-    // does. Returns false if the song has no such slide, or if it didn't open because a busy save
-    // holds the current song.
+    // does. Returns false if `assetId` isn't an asset id, if the song has no such slide, or if it
+    // didn't open because a busy save holds the current song.
     Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
@@ -261,7 +264,7 @@ private:
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
-    bool setSelectedBackground(const QUuid &asset);
+    bool setSelectedBackground(const visualis::BackgroundRef &background);
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);

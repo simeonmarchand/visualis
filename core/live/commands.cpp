@@ -4,6 +4,16 @@
 
 namespace visualis {
 
+namespace {
+
+// goto_item takes an item, or [item, slide].
+QVariantList itemParts(const QVariant &arg)
+{
+    return arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+}
+
+} // namespace
+
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
 {
     if (name == "next_slide")
@@ -16,7 +26,7 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return ok && live.goToSlide(n);
     }
     if (name == "goto_item") {
-        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+        const QVariantList parts = itemParts(arg);
         bool itemOk = false, slideOk = true;
         const int item = parts.value(0).toInt(&itemOk);
         const int slide = parts.size() > 1 ? parts[1].toInt(&slideOk) : 0;
@@ -109,6 +119,49 @@ QString commandTitle(const QString &name)
 {
     const CommandInfo *c = findCommand(name);
     return c ? QString::fromLatin1(c->title) : QString();
+}
+
+QString commandText(const QString &name, const QVariant &arg)
+{
+    const QString title = commandTitle(name);
+    if (title.isEmpty())
+        return commandCode(name, arg);
+    switch (commandArgument(name)) {
+    case CommandArgument::None:
+        return title;
+    case CommandArgument::SlideIndex: {
+        // A missing or unreadable argument isn't shown, rather than read as slide 1.
+        bool ok = false;
+        const int slide = arg.toInt(&ok);
+        return ok ? QStringLiteral("%1 %2").arg(title).arg(slide + 1) : title;
+    }
+    case CommandArgument::ItemIndex: {
+        const QVariantList parts = itemParts(arg);
+        bool itemOk = false, slideOk = false;
+        const int item = parts.value(0).toInt(&itemOk);
+        if (!itemOk)
+            return title;
+        QString text = QStringLiteral("%1 %2").arg(title).arg(item + 1);
+        const int slide = parts.value(1).toInt(&slideOk);
+        if (slideOk)
+            text += QStringLiteral(", slide %1").arg(slide + 1);
+        return text;
+    }
+    case CommandArgument::GroupKey: {
+        const QString group = arg.toString();
+        return group.isEmpty() ? title : title + QLatin1Char(' ') + group;
+    }
+    }
+    return title;
+}
+
+QString commandCode(const QString &name, const QVariant &arg)
+{
+    if (!arg.isValid())
+        return name;
+    // An [item, slide] argument prints as "2 5". arg.toString() would print nothing.
+    const QString argText = arg.typeId() == QMetaType::QVariantList ? arg.toStringList().join(QLatin1Char(' ')) : arg.toString();
+    return name + QLatin1Char(' ') + argText;
 }
 
 } // namespace visualis

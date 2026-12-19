@@ -7,7 +7,8 @@ import Visualis.Ui
 
 // The MIDI pane in Settings (#380) lists the MIDI inputs Visualis listens to for cues from
 // Playback or Ableton. The operator chooses them once per computer. A chosen input that
-// disconnects stays listed, and Visualis listens to it again when it's back.
+// disconnects stays listed, and Visualis listens to it again when it's back. Below them, the
+// cue log (#383) lists what each message did, so the operator can trace a missed cue after a service.
 ScrollView {
     id: pane
     objectName: "midiPane"
@@ -76,6 +77,85 @@ ScrollView {
             font: Theme.fontCaption
             color: Theme.textTertiary
             wrapMode: Text.WordWrap
+        }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            Layout.topMargin: Theme.md
+            title: "Cue log"
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: cueLog.count === 0
+                  ? "No MIDI has come in since Visualis started."
+                  : "Newest first, since Visualis started. The app log keeps the commands cues ran."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
+
+        ListView {
+            id: cueLog
+            objectName: "midiCueLog"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 240
+            visible: count > 0
+            clip: true
+            model: MidiCueLog
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: VScrollBar {}
+
+            // The time column fits the widest time at the current font size.
+            TextMetrics {
+                id: timeWidth
+                font: Theme.fontMonoCaption
+                text: "00:00:00"
+            }
+
+            delegate: RowLayout {
+                id: entry
+                required property int index
+                required property string time
+                required property string input
+                required property string message
+                required property string result
+                required property int outcome
+                objectName: "midiCueLogEntry" + index
+                width: ListView.view.width
+                spacing: Theme.sm
+
+                Label {
+                    Layout.preferredWidth: timeWidth.advanceWidth
+                    text: entry.time
+                    font: Theme.fontMonoCaption
+                    color: Theme.textSecondary
+                }
+                Label {
+                    Layout.preferredWidth: cueLog.width * 0.2
+                    text: entry.input
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    Layout.preferredWidth: cueLog.width * 0.35
+                    text: entry.message
+                    font: Theme.fontCaption
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    objectName: "midiCueResult"
+                    Layout.fillWidth: true
+                    text: entry.result
+                    font: Theme.fontCaption
+                    // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
+                    color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
+                         : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
+                    elide: Text.ElideRight
+                }
+            }
         }
     }
 }

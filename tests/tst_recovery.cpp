@@ -449,13 +449,13 @@ private slots:
             LiveState live;
             Recovery recovery;
             recovery.start(m_path, &live);
-            live.setBackground(still, fade);   // a background with no song live
+            live.setBackground(BackgroundRef::media(still), fade);   // a background with no song live
             live.clearBackground();
         }
         LiveState live;
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
-        QCOMPARE(live.background(), (BackgroundLayer{still, true, fade}));
+        QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), true, fade}));
         QVERIFY(!live.hasSlide());
         QVERIFY(recovery.message().contains("the background"));
     }
@@ -468,14 +468,14 @@ private slots:
             Recovery recovery;
             recovery.start(m_path, &live);
             live.show(libraryItem(sample()), 1);
-            live.setBackground(still, {});
+            live.setBackground(BackgroundRef::media(still), {});
             live.next();
         }
         LiveState live;
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
         QCOMPARE(live.slideIndex(), 2);
-        QCOMPARE(live.background().asset, still);
+        QCOMPARE(live.background().background.mediaAsset(), still);
     }
 
     // #128: lyrics held on screen under a media item survive a crash (including two crashes
@@ -514,7 +514,7 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.itemId(), media1.id());
-            QCOMPARE(live.background().asset, asset1);
+            QCOMPARE(live.background().background.mediaAsset(), asset1);
             QCOMPARE(live.content(), expected);
             QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
             QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
@@ -540,7 +540,7 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.itemId(), media2.id());
-            QCOMPARE(live.background().asset, asset2);
+            QCOMPARE(live.background().background.mediaAsset(), asset2);
             QVERIFY(live.textCleared());
             QCOMPARE(live.content(), expected);
             QCOMPARE(live.currentText(), QStringLiteral("And heaven and nature sing"));
@@ -571,7 +571,7 @@ private slots:
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
         QCOMPARE(live.itemId(), itemId);
-        QCOMPARE(live.background().asset, asset);
+        QCOMPARE(live.background().background.mediaAsset(), asset);
         QCOMPARE(live.content(), Content());
     }
 
@@ -603,7 +603,7 @@ private slots:
         // Reopen the service after the song was deleted and the custom template removed.
         live.setService(service, {liveItem(songServiceItem, std::nullopt, templateSet({}), {}), media});
         QCOMPARE(live.itemId(), media.id());
-        QCOMPARE(live.background().asset, asset);
+        QCOMPARE(live.background().background.mediaAsset(), asset);
         QCOMPARE(live.content(), expected);
         QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
         QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Georgia"));
@@ -623,7 +623,7 @@ private slots:
             base.song = media.song;
             base.serviceItem = media.source;
             base.slideIndex = 0;
-            base.background = {asset, false, {}};
+            base.background = {BackgroundRef::media(asset), false, {}};
             base.savedAt = QDateTime::currentDateTimeUtc();
             QByteArray json = snapshotToJson(base);
             json.chop(1);
@@ -637,7 +637,7 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.itemId(), media.id());
-            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.background().background.mediaAsset(), asset);
             QCOMPARE(live.content(), Content());
         }
 
@@ -653,7 +653,7 @@ private slots:
             s.song = media.song;
             s.serviceItem = mediaWithMissingTemplate;
             s.slideIndex = 0;
-            s.background = {asset, false, {}};
+            s.background = {BackgroundRef::media(asset), false, {}};
             s.heldContent = expected;
             s.savedAt = QDateTime::currentDateTimeUtc();
             QVERIFY(writeJournal(m_path, s));
@@ -663,7 +663,7 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.itemId(), mediaWithMissingTemplate.id);
-            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.background().background.mediaAsset(), asset);
             QCOMPARE(live.content(), expected);
         }
 
@@ -687,7 +687,7 @@ private slots:
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
-            QCOMPARE(live.background().asset, asset);
+            QCOMPARE(live.background().background.mediaAsset(), asset);
             QCOMPARE(live.currentText(), QStringLiteral("Still standing"));
             QCOMPARE(live.content().regions["main"].style.color, QStringLiteral("#ffffff"));
         }
@@ -758,7 +758,7 @@ private slots:
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
         QCOMPARE(live.slideIndex(), 1);
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
     }
 
     // A restored background whose file has gone since is left out, with the alert, so the
@@ -770,7 +770,7 @@ private slots:
             LiveState live;
             Recovery recovery;
             recovery.start(m_path, &live);
-            live.setBackground(gone, {});
+            live.setBackground(BackgroundRef::media(gone), {});
         }
         LiveState live;
         live.setMediaCheck([](const QUuid &) {
@@ -781,7 +781,7 @@ private slots:
         });
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
-        QCOMPARE(live.background().asset, QUuid());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
         QVERIFY(live.backgroundAlert().contains("Sunrise.jpg"));
     }
 
@@ -849,7 +849,7 @@ private slots:
     {
         LiveSnapshot big;
         big.song = repeated(500, 1000);
-        big.background = {QUuid::createUuid(), false, {}};
+        big.background = {BackgroundRef::media(QUuid::createUuid()), false, {}};
         big.savedAt = QDateTime::currentDateTimeUtc();
         QVERIFY(writeJournal(m_path, big));
 
@@ -867,7 +867,7 @@ private slots:
     {
         LiveSnapshot big;
         big.song = repeated(500, 1000);
-        big.background = {QUuid::createUuid(), false, {}};
+        big.background = {BackgroundRef::media(QUuid::createUuid()), false, {}};
         big.cover = LiveState::Cover::Logo;
         big.savedAt = QDateTime::currentDateTimeUtc();
         QVERIFY(writeJournal(m_path, big));
