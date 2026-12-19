@@ -46,8 +46,6 @@ constexpr int kSize = 46;   // then the name, the extra field and the comment
 } // namespace central
 namespace end {   // the end-of-central-directory record, last in the file
 constexpr quint32 kSignature = 0x06054b50;
-constexpr int kEntriesOnDisk = 8;
-constexpr int kEntries = 10;
 constexpr int kDirectorySize = 12;
 constexpr int kDirectoryOffset = 16;
 constexpr int kCommentLength = 20;
@@ -58,6 +56,22 @@ constexpr quint16 kDeflated = 8;
 constexpr quint16 kEncrypted = 1;      // a bit in central::kFlags
 constexpr quint16 kSizesAfter = 0x8;   // a bit in the flags: a data descriptor follows the data
 } // namespace zipformat
+
+// What inflateUpTo inflated, and why it stopped.
+struct Inflation {
+    enum class Stop {
+        Ended,        // the stream ended
+        Limit,        // the output reached the limit
+        InputEnded,   // the input ran out first
+        Failed,       // damaged, or cancelled
+    };
+    QByteArray bytes;   // what was inflated, even when it stopped early
+    Stop stop = Stop::Failed;
+};
+
+// Inflates a raw deflate stream, one without a zlib header, until it ends or the output holds
+// `limit` bytes. Stops at Failed once `cancel` turns true.
+Inflation inflateUpTo(QByteArrayView deflated, qint64 limit, const std::atomic_bool *cancel = nullptr);
 
 // Reads entries from a zip file without trusting the sizes the zip states (#488). QZipReader
 // inflates an entry in full whatever size it states, and it doesn't expose an entry's offset.
@@ -92,11 +106,10 @@ private:
         qint64 localHeader = 0;
     };
 
-    QByteArray readAt(qint64 offset, qint64 size);
-    // Where the entry's data starts in the file, after its local header. -1 when there's no
-    // local header at the offset the directory gives.
-    qint64 dataOffset(const Entry &entry);
     void readDirectory();
+    // Reads `compressedBytes` of the entry's data and inflates up to `inflateLimit` bytes of it,
+    // counting both in bytesRead. A stored entry stops at Ended when that's all of it, or Limit.
+    Inflation readEntry(const Entry &entry, qint64 compressedBytes, qint64 inflateLimit, const std::atomic_bool *cancel);
 
     QFile m_file;
     QMap<QString, Entry> m_entries;

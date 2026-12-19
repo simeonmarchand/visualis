@@ -299,9 +299,8 @@ private slots:
     {
         const QString path = zip({{"a.xml", "<a/>"}, {"b.xml", QByteArray("<b/>").repeated(100)}});
         QByteArray bytes = contents(path);
-        constexpr quint16 kSizesAfter = 0x8;
-        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", true) + 6, kSizesAfter);   // the local header's flags
-        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", false) + zf::central::kFlags, kSizesAfter);
+        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", true) + zf::local::kFlags, zf::kSizesAfter);
+        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", false) + zf::central::kFlags, zf::kSizesAfter);
         overwrite(path, bytes);
         QCOMPARE(replaceZipEntry(path, "a.xml", "<new/>"), QString());
         const QByteArray replaced = contents(path);

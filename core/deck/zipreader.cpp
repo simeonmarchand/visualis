@@ -62,19 +62,121 @@ std::optional<Directory> readDirectoryOf(QFile &file)
     return Directory{directory, tail.mid(end, zf::end::kSize)};
 }
 
-struct Inflation {
-    enum class Stop {
-        Ended,        // the stream ended
-        Limit,        // the output reached the limit
-        InputEnded,   // the input ran out first
-        Failed,       // damaged, or cancelled
-    };
-    QByteArray bytes;   // what was inflated, even when it stopped early
-    Stop stop = Stop::Failed;
+// The records of a central directory, in order, up to the first that's damaged.
+struct CentralRecords {
+    QList<QByteArrayView> records;
+    bool complete = false;   // every record was read, to the end of the directory
 };
 
-// Inflates a raw deflate stream, one without a zlib header, until it ends or the output holds
-// `limit` bytes.
+CentralRecords centralRecords(const QByteArray &directory)
+{
+    CentralRecords result;
+    qsizetype at = 0;
+    while (directory.size() - at >= zf::central::kSize) {
+        const char *header = directory.constData() + at;
+        if (u32(header, 0) != zf::central::kSignature)
+            return result;
+        const qsizetype size = zf::central::kSize + u16(header, zf::central::kNameLength)
+                               + u16(header, zf::central::kExtraLength) + u16(header, zf::central::kCommentLength);
+        if (at + size > directory.size())
+            return result;
+        result.records << QByteArrayView(header, size);
+        at += size;
+    }
+    result.complete = at == directory.size();
+    return result;
+}
+
+// Where an entry's data starts in the file, after the local header at `localHeader`. -1 when
+// there's no local header there.
+qint64 dataOffset(QFile &file, qint64 localHeader)
+{
+    const QByteArray local = readAt(file, localHeader, zf::local::kSize);
+    if (local.size() < zf::local::kSize || u32(local, 0) != zf::local::kSignature)
+        return -1;
+    return localHeader + zf::local::kSize + u16(local, zf::local::kNameLength) + u16(local, zf::local::kExtraLength);
+}
+
+} // namespace
+
+ZipReader::ZipReader(const QString &path)
+    : m_file(path)
+{
+    if (m_file.open(QIODevice::ReadOnly))
+        readDirectory();
+}
+
+void ZipReader::readDirectory()
+{
+    const std::optional<Directory> found = readDirectoryOf(m_file);
+    if (!found)
+        return;
+    // A damaged record ends the directory. The entries before it still read.
+    for (const QByteArrayView record : centralRecords(found->records).records) {
+        const char *header = record.data();
+        const quint16 nameLength = u16(header, zf::central::kNameLength);
+        const Entry entry{u16(header, zf::central::kMethod), u32(header, zf::central::kCompressedSize),
+                          u32(header, zf::central::kLocalHeaderOffset)};
+        const bool encrypted = u16(header, zf::central::kFlags) & zf::kEncrypted;
+        const bool zip64 = entry.compressed == 0xffffffff || entry.localHeader == 0xffffffff;
+        const bool known = entry.method == zf::kStored || entry.method == zf::kDeflated;
+        if (!encrypted && !zip64 && known)
+            m_entries.insert(QString::fromUtf8(header + zf::central::kSize, nameLength), entry);
+    }
+}
+
+Inflation ZipReader::readEntry(const Entry &entry, qint64 compressedBytes, qint64 inflateLimit,
+                               const std::atomic_bool *cancel)
+{
+    using Stop = Inflation::Stop;
+    if (isCancelled(cancel))
+        return {};
+    const qint64 data = dataOffset(m_file, entry.localHeader);
+    if (data < 0)
+        return {};
+    const QByteArray raw = readAt(m_file, data, compressedBytes);
+    m_bytesRead += raw.size();
+    if (raw.size() != compressedBytes)
+        return {};   // the file ends first
+    if (entry.method == zf::kStored)
+        return {raw, compressedBytes == entry.compressed ? Stop::Ended : Stop::Limit};
+    Inflation inflation = inflateUpTo(raw, inflateLimit, cancel);
+    m_bytesRead += inflation.bytes.size();
+    return inflation;
+}
+
+QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
+{
+    // Deflate adds at most a few bytes per 64 KB to data it can't shrink. An entry over the cap
+    // when compressed is therefore over the cap when inflated.
+    const auto entry = m_entries.constFind(name);
+    if (entry == m_entries.cend() || entry->compressed > maxBytes)
+        return {};
+    // Up to one byte past the cap: a stream that would pass the cap stops at that byte, and the
+    // rest of it is never inflated.
+    Inflation inflation = readEntry(*entry, entry->compressed, maxBytes + 1, cancel);
+    if (inflation.stop != Inflation::Stop::Ended || inflation.bytes.size() > maxBytes)
+        return {};
+    return std::move(inflation.bytes);
+}
+
+QByteArray ZipReader::readStart(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
+{
+    using Stop = Inflation::Stop;
+    const auto entry = m_entries.constFind(name);
+    if (entry == m_entries.cend())
+        return {};
+    // Deflate adds at most a few bytes per 64 KB to data it can't shrink, so this much of the
+    // stream inflates to at least `maxBytes`.
+    const qint64 wanted = qMin(entry->compressed, entry->method == zf::kStored ? maxBytes : maxBytes + maxBytes / 64 + 1024);
+    Inflation inflation = readEntry(*entry, wanted, maxBytes, cancel);
+    // Running out of input is fine when the input was cut here, not when the entry ends early.
+    const bool cut = wanted < entry->compressed;
+    if (inflation.stop == Stop::Ended || inflation.stop == Stop::Limit || (inflation.stop == Stop::InputEnded && cut))
+        return std::move(inflation.bytes);
+    return {};
+}
+
 Inflation inflateUpTo(QByteArrayView deflated, qint64 limit, const std::atomic_bool *cancel)
 {
     using Stop = Inflation::Stop;
@@ -114,104 +216,6 @@ Inflation inflateUpTo(QByteArrayView deflated, qint64 limit, const std::atomic_b
     return result;
 }
 
-} // namespace
-
-ZipReader::ZipReader(const QString &path)
-    : m_file(path)
-{
-    if (m_file.open(QIODevice::ReadOnly))
-        readDirectory();
-}
-
-QByteArray ZipReader::readAt(qint64 offset, qint64 size)
-{
-    return visualis::readAt(m_file, offset, size);
-}
-
-void ZipReader::readDirectory()
-{
-    const std::optional<Directory> found = readDirectoryOf(m_file);
-    if (!found)
-        return;
-    const QByteArray &directory = found->records;
-    for (qsizetype at = 0; directory.size() - at >= zf::central::kSize;) {
-        const char *header = directory.constData() + at;
-        if (u32(header, 0) != zf::central::kSignature)
-            break;
-        const quint16 nameLength = u16(header, zf::central::kNameLength);
-        const qsizetype next = at + zf::central::kSize + nameLength + u16(header, zf::central::kExtraLength)
-                               + u16(header, zf::central::kCommentLength);
-        if (next > directory.size())
-            break;
-        const Entry entry{u16(header, zf::central::kMethod), u32(header, zf::central::kCompressedSize),
-                          u32(header, zf::central::kLocalHeaderOffset)};
-        const bool encrypted = u16(header, zf::central::kFlags) & zf::kEncrypted;
-        const bool zip64 = entry.compressed == 0xffffffff || entry.localHeader == 0xffffffff;
-        const bool known = entry.method == zf::kStored || entry.method == zf::kDeflated;
-        if (!encrypted && !zip64 && known)
-            m_entries.insert(QString::fromUtf8(header + zf::central::kSize, nameLength), entry);
-        at = next;
-    }
-}
-
-qint64 ZipReader::dataOffset(const Entry &entry)
-{
-    const QByteArray local = readAt(entry.localHeader, zf::local::kSize);
-    if (local.size() < zf::local::kSize || u32(local.constData(), 0) != zf::local::kSignature)
-        return -1;
-    return entry.localHeader + zf::local::kSize + u16(local.constData(), zf::local::kNameLength)
-           + u16(local.constData(), zf::local::kExtraLength);
-}
-
-QByteArray ZipReader::read(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
-{
-    // Deflate adds at most a few bytes per 64 KB to data it can't shrink. An entry over the cap
-    // when compressed is therefore over the cap when inflated.
-    const auto entry = m_entries.constFind(name);
-    if (entry == m_entries.cend() || entry->compressed > maxBytes || isCancelled(cancel))
-        return {};
-    const qint64 data = dataOffset(*entry);
-    if (data < 0)
-        return {};
-    const QByteArray raw = readAt(data, entry->compressed);
-    m_bytesRead += raw.size();
-    if (raw.size() != entry->compressed)
-        return {};   // the file ends first
-    if (entry->method == zf::kStored)
-        return raw;
-    qint64 inflated = 0;
-    QByteArray bytes = inflateCapped(raw, maxBytes, cancel, &inflated);
-    m_bytesRead += inflated;
-    return bytes;
-}
-
-QByteArray ZipReader::readStart(const QString &name, qint64 maxBytes, const std::atomic_bool *cancel)
-{
-    const auto entry = m_entries.constFind(name);
-    if (entry == m_entries.cend() || isCancelled(cancel))
-        return {};
-    const qint64 data = dataOffset(*entry);
-    if (data < 0)
-        return {};
-    // Deflate adds at most a few bytes per 64 KB to data it can't shrink, so this much of the
-    // stream inflates to at least `maxBytes`.
-    const qint64 wanted = qMin(entry->compressed, entry->method == zf::kStored ? maxBytes : maxBytes + maxBytes / 64 + 1024);
-    const QByteArray raw = readAt(data, wanted);
-    m_bytesRead += raw.size();
-    if (raw.size() != wanted)
-        return {};   // the file ends first
-    if (entry->method == zf::kStored)
-        return raw;
-    const Inflation inflation = inflateUpTo(raw, maxBytes, cancel);
-    m_bytesRead += inflation.bytes.size();
-    // Running out of input is fine when the input was cut here, not when the entry ends early.
-    const bool cut = wanted < entry->compressed;
-    if (inflation.stop == Inflation::Stop::Ended || inflation.stop == Inflation::Stop::Limit
-        || (inflation.stop == Inflation::Stop::InputEnded && cut))
-        return inflation.bytes;
-    return {};
-}
-
 QByteArray inflateCapped(QByteArrayView deflated, qint64 maxBytes, const std::atomic_bool *cancel, qint64 *inflated)
 {
     // Up to one byte past the cap: a stream that would pass the cap stops at that byte, and the
@@ -242,30 +246,22 @@ QString replaceZipEntry(const QString &path, const QString &name, const QByteArr
 
     // Each entry gets a new local header made from its directory entry, which states the sizes
     // up front, and the directory entry gets the new header's offset.
+    const CentralRecords records = centralRecords(directory->records);
+    if (!records.complete)
+        return damaged();
     QByteArray newDirectory;
     bool replaced = false;
-    const QByteArray &records = directory->records;
-    for (qsizetype at = 0; at < records.size();) {
-        if (records.size() - at < zf::central::kSize || u32(records.constData() + at, 0) != zf::central::kSignature)
-            return damaged();
-        const char *header = records.constData() + at;
-        const quint16 nameLength = u16(header, zf::central::kNameLength);
-        const qsizetype size = zf::central::kSize + nameLength + u16(header, zf::central::kExtraLength)
-                               + u16(header, zf::central::kCommentLength);
-        if (at + size > records.size())
-            return damaged();
-        QByteArray record = records.mid(at, size);
-        at += size;
+    for (const QByteArrayView view : records.records) {
+        QByteArray record = view.toByteArray();
+        const quint16 nameLength = u16(record, zf::central::kNameLength);
         const QByteArray entryName = record.mid(zf::central::kSize, nameLength);
         const quint32 compressed = u32(record, zf::central::kCompressedSize);
         const quint32 localHeader = u32(record, zf::central::kLocalHeaderOffset);
         if (compressed == 0xffffffff || u32(record, zf::central::kUncompressedSize) == 0xffffffff || localHeader == 0xffffffff)
             return damaged();   // Zip64
-        const QByteArray local = readAt(in, localHeader, zf::local::kSize);
-        if (local.size() < zf::local::kSize || u32(local, 0) != zf::local::kSignature)
+        const qint64 data = dataOffset(in, localHeader);
+        if (data < 0)
             return damaged();
-        const qint64 data = qint64(localHeader) + zf::local::kSize + u16(local, zf::local::kNameLength)
-                            + u16(local, zf::local::kExtraLength);
         const qint64 newLocalHeader = out.pos();
         if (newLocalHeader >= 0xffffffff)
             return damaged();
