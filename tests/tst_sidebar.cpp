@@ -4,10 +4,13 @@
 #include "testpco.h"
 
 #include "library/medialibrary.h"
+#include "library/presentationlibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
+#include "presentation/presentationstore.h"
 #include "service/servicestore.h"
 
+#include <QBuffer>
 #include <QImage>
 #include <QQmlProperty>
 
@@ -329,6 +332,78 @@ private slots:
         QTRY_VERIFY(songMenu->property("visible").toBool());
         QVERIFY(!addSong->property("enabled").toBool());
         QCOMPARE(addSong->property("text").toString(), why);
+    }
+
+    // #491: the Media tab also lists the library's presentations. One that no service shows is
+    // marked, and its menu adds it to the open service.
+    void aPresentationTilesMenuAddsItToTheService()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QObject *menu = window->findChild<QObject *>("presentationTileMenu");
+        QObject *add = window->findChild<QObject *>("addPresentationToService");
+        QVERIFY(menu && add);
+        m_services->select(1);
+
+        QQuickItem *tile = presentationTile(window);
+        QVERIFY(!shown(window, "mediaGrid"));
+        QVERIFY(shown(window, "presentationUnused0"));
+        rightClick(window, tile);
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QCOMPARE(add->property("text").toString(), QStringLiteral("Add to service"));
+        QVERIFY(QMetaObject::invokeMethod(add, "triggered"));
+        QCOMPARE(m_services->items().value(2).toMap().value("title").toString(), QStringLiteral("Sermon"));
+        QTRY_VERIFY(!shown(window, "presentationUnused0"));
+    }
+
+    void aPresentationTileDragsIntoTheService()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = onto->mapToScene(QPointF(onto->width() / 2, onto->height() - 4)).toPoint();
+
+        dragViaServicesTab(window, presentationTile(window), end);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(m_services->items().value(2).toMap().value("title").toString(), QStringLiteral("Sermon"));
+    }
+
+    void deletingAPresentationFromItsMenuAsksFirst()
+    {
+        storeDeck("Sermon");
+        QQuickWindow *window = serviceOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("presentationTileMenu");
+        QObject *remove = window->findChild<QObject *>("deletePresentation");
+        QObject *dialog = window->findChild<QObject *>("presentationDeleteDialog");
+        QVERIFY(menu && remove && dialog);
+
+        rightClick(window, presentationTile(window));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(remove, "triggered"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Delete \"Sermon\"?"));
+        QCOMPARE(presentations()->presentations().size(), 1);   // nothing gone while it asks
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(presentations()->presentations().isEmpty());
+    }
+
+    void deleteUnusedAsksFirst()
+    {
+        storeDeck("Old");
+        storeDeck("Older");
+        QQuickWindow *window = serviceOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("deleteUnusedDialog");
+        QVERIFY(dialog);
+        presentationTile(window);
+        QQuickItem *button = item(window, "deleteUnusedPresentations");
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Delete unused (2)…"));
+
+        click(window, button);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Delete 2 unused presentations?"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(presentations()->presentations().isEmpty());
+        QVERIFY(!button->isEnabled());
     }
 
     // "Add song" now opens a picker to choose the song (#341). It used to add the library's
@@ -1392,6 +1467,48 @@ private:
         for (int step = 1; step <= 10; ++step)
             QTest::mouseMove(window, start + (end - start) * step / 10);
         QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+    }
+
+    PresentationLibrary *presentations() const
+    {
+        return m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
+    }
+
+    // Stores a one-slide presentation titled `title` that no service shows, as a deck whose item
+    // was removed leaves it.
+    void storeDeck(const QString &title)
+    {
+        Library &library = *m_songs->library();
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv(int(qHash(title) % 360), 255, 255));   // a different file for each title
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        image.save(&buffer, "PNG");
+        const PartialCopy c = writeToPartial(png, library.mediaPath(), QStringLiteral("png"));
+        Presentation p;
+        p.title = title;
+        p.slides << PresentationSlide{c.hash, mediaFileFor(c.hash, QStringLiteral("png")), QSize(1920, 1080)};
+        Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
+        if (!c.ok() || !tx.ok() || !PresentationStore(library).publishAndWrite(p, {c.path}).isEmpty()
+            || !tx.commit().isEmpty())
+            qFatal("couldn't store the test presentation");
+    }
+
+    // Shows the Media tab's presentations and returns the first tile.
+    static QQuickItem *presentationTile(QQuickWindow *window)
+    {
+        click(window, item(window, "mediaTab"));
+        click(window, item(window, "mediaKindPresentations"));
+        QQuickItem *tile = nullptr;
+        for (int waited = 0; !tile && waited < 2000; waited += 20) {
+            tile = findItem(window->contentItem(), QStringLiteral("presentationTile0"));
+            if (!tile)
+                QTest::qWait(20);
+        }
+        if (!tile)
+            qFatal("no presentation tile");
+        return tile;
     }
 
     // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,

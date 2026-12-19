@@ -14,6 +14,8 @@ ColumnLayout {
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
+    // What the Media tab shows: "media" (images and videos) or "presentations" (#491).
+    property string mediaKind: "media"
     // The Services tab shows the open service's items instead of the list. Switching to another
     // tab keeps this state, so returning to Services shows the service again.
     property bool drilledIn: false
@@ -183,12 +185,47 @@ ColumnLayout {
         Rectangle {
             anchors.fill: parent
             color: Theme.bgPanel
-            visible: leftRail.tab === "media" || mediaPane.dragging
+            visible: leftRail.tab === "media" || mediaPane.dragging || presentationsPane.dragging
             z: leftRail.tab === "media" ? 1 : 0
 
-            MediaPane {
-                id: mediaPane
+            ColumnLayout {
                 anchors.fill: parent
+                spacing: 0
+
+                // Four tabs don't fit the column at its narrowest, so presentations (#491) share
+                // the Media tab.
+                VSegmentedControl {
+                    id: mediaKind
+                    objectName: "mediaKindPicker"
+                    Layout.fillWidth: true
+                    Layout.margins: Theme.sm
+                    Layout.bottomMargin: Theme.xs
+                    compact: true
+                    segmentFocusPolicy: Qt.NoFocus
+                    model: [
+                        { text: "Media", value: "media", objectName: "mediaKindMedia" },
+                        { text: "Presentations", value: "presentations", objectName: "mediaKindPresentations" }
+                    ]
+                    currentIndex: leftRail.mediaKind === "presentations" ? 1 : 0
+                    onActivated: index => leftRail.mediaKind = model[index].value
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    MediaPane {
+                        id: mediaPane
+                        anchors.fill: parent
+                        visible: leftRail.mediaKind === "media" || dragging
+                    }
+
+                    PresentationsPane {
+                        id: presentationsPane
+                        anchors.fill: parent
+                        visible: leftRail.mediaKind === "presentations" || dragging
+                    }
+                }
             }
         }
 
@@ -312,7 +349,7 @@ ColumnLayout {
             // The services list isn't filtered, so it keeps the field's general placeholder.
             placeholderText: ({
                 songs: "Filter songs",
-                media: "Filter media",
+                media: leftRail.mediaKind === "presentations" ? "Filter presentations" : "Filter media",
                 service: "Filter items",
                 services: "Filter songs, media and items"
             })[leftRail.page]
@@ -370,6 +407,7 @@ ColumnLayout {
     function setFilter(text: string) {
         SongLibrary.search = text
         MediaLibrary.search = text
+        PresentationLibrary.search = text
     }
 
     // The background picker searches the media pane's text (MediaLibrary.search), so what
@@ -382,6 +420,7 @@ ColumnLayout {
                 return
             leftRail.mediaSearchSeen = MediaLibrary.search
             SongLibrary.search = MediaLibrary.search
+            PresentationLibrary.search = MediaLibrary.search
         }
     }
 }
