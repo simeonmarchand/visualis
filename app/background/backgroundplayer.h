@@ -53,10 +53,10 @@ public:
 // goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
 // other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
 // heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
-// doesn't click off (#525). A pick partway through a change away from a heard video does the same:
-// the picture goes to the end of the change and the sound ramps on, and the pick waits for the old
-// slot (#529). Afterwards the player stops the old slot, so a still never keeps a video decoder
-// running, and two decoders run only while a change overlaps two videos (ADR 0001).
+// doesn't click off (#525). A pick made partway through a change away from a heard video works the
+// same way. The picture jumps to the end of the change, the sound keeps ramping, and the pick
+// waits for the old slot (#529). Afterwards the player stops the old slot. A still never keeps a
+// video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
 // When a background can't be shown, the old one stays up, and the player passes the failed
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
@@ -169,8 +169,8 @@ private:
         visualis::Transition own;     // the layer's, which a failed pick hands back
         visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
         visualis::MediaCheck check;   // the asset's file, looked up when it was picked
-        // Waiting for the back slot while the old video's sound ramps out there (#529), then
-        // loading in it.
+        // Waiting for the back slot, where the old video's sound is ramping out (#529). Then
+        // loading the pick into it.
         enum class Stage { Waiting, Loading } stage;
     };
 
@@ -184,7 +184,7 @@ private:
     void refuse(const QUuid &asset, const QString &why);
     // The loading background failed: drop it and refuse it.
     void giveUp(const QString &why);
-    // Loads m_pending in the back slot, or swaps it in when there's nothing to load.
+    // Loads m_pending into the back slot, or swaps it in when there's nothing to load.
     void loadPending();
     bool loading() const { return m_pending && m_pending->stage == Pending::Stage::Loading; }
     void swapIn();
@@ -194,18 +194,18 @@ private:
     // pick never flashes it. The old one stays in front as faded as it is, and the next change
     // starts from there, as the text does (#414).
     void dropUnseenChange();
-    // Ends a change in progress for a new pick. A background coming in unseen is dropped
-    // (dropUnseenChange). When the old background is a heard video, the picture goes to the end at
-    // once, but the sound ramps the rest of the way over the minimum fade as on a cut (#525, #529),
-    // so the old video doesn't click off, and the pick waits for its slot. Otherwise the change
-    // ends at once (finishChange).
+    // Ends a change in progress so a new pick can start. If the incoming background isn't visible
+    // yet, dropUnseenChange drops it. If the old background is a heard video, the picture jumps to
+    // the end at once. The sound ramps the rest of the way over the minimum fade, as on a cut
+    // (#525, #529), so the old video doesn't click off. The pick waits for the old video's slot.
+    // Otherwise finishChange ends the change at once.
     void endChangeForPick();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
     void cancelPending();
-    // A pick waiting for the end of a change that was stopped early would never load. Each caller
-    // that stops it is about to replace the pick, so it's dropped.
+    // If a change stops early, a pick waiting for its end would never load. Every caller that stops
+    // a change early is about to replace the pick, so this drops the pick.
     void dropWaitingPick();
     // Stops slot n's sources and empties it.
     void retire(int n);
@@ -219,9 +219,9 @@ private:
     void applyPaused();
     // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
-    // Slot n's share of the layer's sound, 0 to 1, before mute and volume.
+    // Returns slot n's share of the layer's sound, from 0 to 1, before mute and volume apply.
     double share(int n) const;
-    // Whether slot n's video can be heard now.
+    // Returns whether slot n's video can be heard now.
     bool heard(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();

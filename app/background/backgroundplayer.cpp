@@ -444,8 +444,8 @@ void BackgroundPlayer::endChangeForPick()
     }
     if (m_changeKind == TransitionKind::Cut)
         return;   // already ramping
-    // The sound carries on from where it was, so the old one's falls from its share and the new
-    // one's rises from its own.
+    // Each slot's sound continues from its current level. The old slot's sound falls from its
+    // share, and the new slot's sound rises from its share.
     const double progress = m_change.currentValue().toDouble();
     m_change.stop();
     m_changeKind = TransitionKind::Cut;
@@ -610,7 +610,7 @@ void BackgroundPlayer::applyAudio()
     Slot &front = *m_slots[m_front];
     if (m_live && front.source() && front.background == m_live->background().background)
         front.layerMuted = m_live->background().muted;
-    // Clearing and covering the layer fade both slots' sound.
+    // Clearing the layer and covering the layer both fade the sound of both slots.
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
@@ -632,9 +632,9 @@ double BackgroundPlayer::share(int n) const
     // A dip goes through black, so each slot's sound follows its own picture (#529).
     if (m_changeKind == TransitionKind::Dip)
         return s.opacity;
-    // A fade keeps the old picture opaque beneath the new one, and a push keeps both opaque, so the
-    // sound follows the change's progress. The old one's goes from where it was, as its picture
-    // does (m_outFrom).
+    // In a fade the old picture stays opaque beneath the new picture, and in a push both pictures
+    // stay opaque. In both, the sound follows the change's progress. The old slot's sound starts
+    // from its current level, as the old picture does (m_outFrom).
     const double in = m_change.currentValue().toDouble();
     return n == m_front ? in : m_outFrom * (1 - in);
 }

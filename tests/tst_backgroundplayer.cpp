@@ -872,8 +872,9 @@ private slots:
         QVERIFY2(old->volume <= dropped, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(dropped)));
     }
 
-    // #529: a dip's sound follows each picture through black. The new video stays silent while the
-    // old picture dips out, and the old one is gone before the new one rises.
+    // #529: in a dip, each video's sound follows its picture through black. The new video stays
+    // silent while the old picture fades to black. The old video's sound reaches zero before the
+    // new picture rises.
     void aDipsSoundFollowsItsPictures()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -1001,9 +1002,9 @@ private slots:
         QCOMPARE(running(), QStringList{});
     }
 
-    // #529: a pick partway through a change away from a heard video needs that video's slot. The
-    // picture jumps to the end of the change at once, as the change would end, but the old video's
-    // sound ramps out from where it was, as on a cut (#525). The pick loads once the old one stops.
+    // #529: a pick made partway through a change away from a heard video needs that video's slot.
+    // The picture jumps at once to where the change would have ended. The old video's sound ramps
+    // out from its current level, as on a cut (#525). The pick loads once the old video stops.
     void aPickMidChangeRampsTheHeardOldVideoOut_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -1049,8 +1050,9 @@ private slots:
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);   // heard in full
     }
 
-    // #529: picks made while one waits for a ramping video's slot. Only the newest loads, and going
-    // back to what's showing drops the waiting one. The ramp runs on in both cases.
+    // #529: picks made while an earlier pick waits for a ramping video's slot. Only the newest pick
+    // loads. Picking the background that's showing drops the waiting pick. In both cases the ramp
+    // continues.
     void aPickWhileOneWaitsReplacesIt_data()
     {
         QTest::addColumn<bool>("backToShowing");
@@ -1073,7 +1075,7 @@ private slots:
         QVERIFY(old->volume > 0);
 
         QTRY_VERIFY(!sourceFor("/media/a"));
-        // The slot's video source plays a, then loads only the newest pick: c never loads.
+        // The slot's video source plays a, then loads only the newest pick. Pick c never loads.
         QCOMPARE(old->loads, backToShowing ? 1 : 2);
         QVERIFY(!sourceFor("/media/c"));
         if (!backToShowing) {
@@ -1085,7 +1087,8 @@ private slots:
         }
     }
 
-    // #529: a pick with no file is refused at once, even while a ramping video holds its slot.
+    // #529: the player refuses a pick with no file at once, even while a ramping video holds the
+    // slot.
     void aPickWithNoFileDuringTheRampIsRefusedAtOnce()
     {
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = QUuid::createUuid();
@@ -1101,7 +1104,8 @@ private slots:
         QVERIFY(m_player->status() != QStringLiteral("Loading"));
     }
 
-    // #529: the ramping video failing while a pick waits for its slot doesn't refuse the pick.
+    // #529: if the ramping video fails while a pick waits for its slot, the player doesn't refuse
+    // the pick.
     void theRampingVideoFailingDoesNotRefuseTheWaitingPick()
     {
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
