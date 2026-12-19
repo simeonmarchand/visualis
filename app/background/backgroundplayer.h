@@ -48,11 +48,12 @@ public:
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
 // goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
-// other kinds change it as transitionMix draws the layer's transition (#414). Afterwards the
-// player stops the old slot, so a still never keeps a video decoder running, and two decoders
-// run only while a video-to-video change overlaps them (ADR 0001). A background that can't be
-// shown leaves the old one up, and the player passes it to LiveState::backgroundFailed(), so the
-// layer reports what's showing and why.
+// other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
+// heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
+// doesn't click off (#525). Afterwards the player stops the old slot, so a still never keeps a
+// video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
+// When a background can't be shown, the old one stays up, and the player passes the failed
+// background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
 // showing it again is instant. A dip or push also clears and shows with a fade, because there is
 // no second picture to dip to or push against, only the layer and black. The text layer clears
@@ -142,7 +143,8 @@ public:
     // For tests.
     int frontSlot() const { return m_front; }
     QUuid showing() const;
-    // A fade, dip or push between backgrounds is in progress.
+    // A change between backgrounds is in progress: a fade, dip or push, or the sound of a cut away
+    // from a heard video ramping (#525).
     bool changing() const { return m_change.state() == QAbstractAnimation::Running; }
 
 signals:

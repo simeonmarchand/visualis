@@ -353,14 +353,21 @@ void BackgroundPlayer::swapIn()
     m_front = 1 - m_front;
     Slot &in = *m_slots[m_front];
     in.transition = pending.own;
-    m_changeKind = transition.kind;
+    // Any kind at 0 ms is a cut.
+    m_changeKind = transition.ms > 0 ? transition.kind : TransitionKind::Cut;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
     // The old one starts from its current state. If it was cleared, it stays hidden.
     m_outFrom = m_slots[old]->opacity;
-    if (transition.kind != TransitionKind::Cut && transition.ms > 0) {
+    // A cut draws the new picture at once. When the old video is heard, the sound ramps over the
+    // minimum fade so it doesn't click off (#525).
+    const Slot &out = *m_slots[old];
+    const bool heard = out.source() == out.video.get() && !out.muted() && !out.video->paused()
+                       && m_outFrom > 0 && m_sound > 0;
+    const int ms = m_changeKind != TransitionKind::Cut ? transition.ms : heard ? kMinFadeMs : 0;
+    if (ms > 0) {
         drawChange(0);
-        m_change.setDuration(transition.ms);
+        m_change.setDuration(ms);
         m_change.start();
     } else {
         drawChange(1);
