@@ -290,6 +290,25 @@ private slots:
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
     }
 
+    // #399: the picker's Colour button picks a solid colour through the colour dialog, and the choice
+    // goes where a media choice goes: here, the live background.
+    void thePickersColorButtonChoosesASolidColor()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QObject *button = picker->findChild<QObject *>("colorBackground");
+        auto *dialog = picker->findChild<QObject *>("backgroundColorDialog");
+        QVERIFY(button && dialog);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+    }
+
     // #493: the live background picker closes on the first click of a double-click on a background.
     // The second click must not reach the item under the picker, such as a slide tile in Show.
     void aDoubleClickThatClosesTheBackgroundPickerDoesNothingUnderIt()
