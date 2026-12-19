@@ -676,7 +676,7 @@ private slots:
             QVERIFY(program.releaseLock());
         }
         QCOMPARE(m_songs->saveHeldEdits(), QStringList());
-        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, BackgroundRef::media(QUuid::fromString(asset)));
     }
 
     // The rule's one exception: at quit, a save the busy library hasn't taken waits it out.
