@@ -51,10 +51,10 @@ QString run(QSqlDatabase db, const QString &sql, const QVariantList &values)
     return q.exec() ? QString() : q.lastError().text();
 }
 
-bool songExists(QSqlDatabase db, const QUuid &id)
+bool rowExists(QSqlDatabase db, const char *table, const QUuid &id)
 {
     QSqlQuery q(db);
-    q.prepare("SELECT 1 FROM song WHERE id = ?");
+    q.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE id = ?").arg(QLatin1StringView(table)));
     q.addBindValue(key(id));
     return q.exec() && q.next();
 }
@@ -288,14 +288,9 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         // here would delete its pasted text at the next save. Writes are capped instead.
         it.passage = objectFrom(items.value(12));
         it.color = items.value(13).toString();
-        if (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref)) {
-            // The song was deleted from the library: keep the place, ask for a song again.
-            it.kind = ServiceItem::Kind::Placeholder;
-            it.ref = QUuid();
-            it.arrangement = QUuid();
-        }
         s.items << it;
     }
+    dropDeleted(s);
     QSqlQuery removed(db);
     removed.prepare("SELECT pco_item_id, import_snapshot FROM service_removed_pco_item WHERE service_id = ?");
     removed.addBindValue(key(id));
@@ -303,6 +298,22 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     while (removed.next())
         s.removedPcoItems.insert(removed.value(0).toString(), objectFrom(removed.value(1)));
     return s;
+}
+
+void ServiceStore::dropDeleted(Service &service) const
+{
+    QSqlDatabase db = m_library.database();
+    for (ServiceItem &it : service.items) {
+        const char *table = it.kind == ServiceItem::Kind::Song           ? "song"
+                            : it.kind == ServiceItem::Kind::Presentation ? "presentation"
+                                                                         : nullptr;
+        if (!table || rowExists(db, table, it.ref))
+            continue;
+        // Deleted from the library: keep the place and the title, so the operator sees what's gone.
+        it.kind = ServiceItem::Kind::Placeholder;
+        it.ref = QUuid();
+        it.arrangement = QUuid();
+    }
 }
 
 ServiceStore::Result ServiceStore::remove(const QUuid &id)
