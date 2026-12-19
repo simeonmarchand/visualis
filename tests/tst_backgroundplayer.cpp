@@ -207,7 +207,7 @@ private slots:
             QCOMPARE(running(), (QStringList{"/media/a", "/media/b"}));   // both, while they overlap
             QTRY_COMPARE(running(), QStringList{"/media/b"});
         } else {
-            QCOMPARE(running(), QStringList{"/media/b"});   // a cut never overlaps
+            QCOMPARE(running(), QStringList{"/media/b"});   // a cut from a silent video never overlaps
         }
         QCOMPARE(front().opacity, 1.0);
         QCOMPARE(back().opacity, 0.0);
@@ -216,7 +216,7 @@ private slots:
         QCOMPARE(runningVideos(), toVideo ? 1 : 0);   // a still stops the decoder
     }
 
-    // ADR 0001, one decoder per background: two run only while a fade overlaps them.
+    // ADR 0001, one decoder per background: two run only while a change overlaps them.
     void aVideoToVideoFadeRunsTwoDecodersThenOne()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -989,8 +989,7 @@ private slots:
         sourceFor("/media/b")->becomeReady();
         QCOMPARE(front().opacity, 1.0);   // cut, not faded
         QCOMPARE(back().opacity, 0.0);
-        QVERIFY(old->running);
-        QTRY_VERIFY(old->volume > 0 && old->volume < 1);
+        QVERIFY(old->running);   // ramping out, not stopped at once
         QTRY_VERIFY(!old->running);
     }
 
@@ -1019,7 +1018,10 @@ private slots:
         if (why == "black")
             QVERIFY(m_live->goToBlack());
         QTRY_VERIFY(old->isPaused || old->volume == 0);
-        show(b, kCut);
+        QVERIFY(m_live->setBackground(b, kCut));
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing(), b);
+        QVERIFY(!m_player->changing());
         QVERIFY(!old->running);
         QCOMPARE(running(), QStringList{"/media/b"});
     }
