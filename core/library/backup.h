@@ -66,6 +66,31 @@ QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libra
 // library's backup.
 QList<BackupEntry> listBackups(const QString &backupFolder);
 
+// What a library holds, as the restore's confirmation shows it (#351).
+struct LibraryCounts {
+    int songs = 0;
+    int services = 0;
+    int media = 0;
+    int presentations = 0;
+};
+LibraryCounts countLibrary(Library &library);
+
+struct BackupSummary {
+    QString error;   // why it can't be restored, for the operator; empty when it can
+    QDateTime created;   // UTC
+    QString libraryId;
+    bool beforeRestore = false;
+    int schemaVersion = 0;
+    LibraryCounts counts;
+    int missingMedia = 0;   // files the manifest lists that the shared media folder lacks
+    bool ok() const { return error.isEmpty(); }
+};
+
+// Reads the backup in folder `backup` (a BackupEntry's path) for the restore's confirmation.
+// Refuses one a newer Visualis made. Reads the database read-only and changes nothing. Safe to
+// call from any thread.
+BackupSummary inspectBackup(const QString &backup);
+
 enum class BackupSchedule { Off, Daily, Weekly };
 
 // Whether a scheduled backup is due, given the newest backup's time. The time is invalid when

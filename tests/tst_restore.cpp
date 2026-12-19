@@ -91,6 +91,21 @@ struct TestLibrary {
     }
 };
 
+// The current schema plus one step: a library made by a newer Visualis.
+std::vector<visualis::Migration> newerSchema()
+{
+    std::vector<visualis::Migration> migrations = Library::migrations();
+    migrations.push_back({Library::latestVersion() + 1, {QStringLiteral("CREATE TABLE from_the_future (x)")}});
+    return migrations;
+}
+
+// The first `version` steps of the schema: a library made by an older Visualis.
+std::vector<visualis::Migration> olderSchema(int version)
+{
+    const std::vector<visualis::Migration> &all = Library::migrations();
+    return {all.begin(), all.begin() + version};
+}
+
 } // namespace
 
 class RestoreTest : public QObject
@@ -113,6 +128,80 @@ private slots:
         QCOMPARE(all[1].libraryId, QStringLiteral("library-a"));
         QCOMPARE(all[1].created, kSunday);
         QVERIFY(!all[1].beforeRestore);
+    }
+
+    void inspectingABackupCountsWhatItHolds()
+    {
+        TestLibrary lib;
+        QTemporaryDir backups;
+        QVERIFY(lib.addSong("Amazing Grace") && lib.addSong("Be Thou My Vision"));
+        QVERIFY(lib.addService("Sunday"));
+        QVERIFY(!lib.addMedia("video bytes").isEmpty());
+        const auto made = lib.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY2(made.ok(), qPrintable(made.error));
+
+        const visualis::BackupSummary summary = visualis::inspectBackup(made.snapshot);
+        QVERIFY2(summary.ok(), qPrintable(summary.error));
+        QCOMPARE(summary.created, kSunday);
+        QCOMPARE(summary.libraryId, QStringLiteral("library-a"));
+        QCOMPARE(summary.schemaVersion, Library::latestVersion());
+        QCOMPARE(summary.counts.songs, 2);
+        QCOMPARE(summary.counts.services, 1);
+        QCOMPARE(summary.counts.media, 1);
+        QCOMPARE(summary.missingMedia, 0);
+    }
+
+    // Someone tidied the shared media folder by hand, or a synced folder hasn't downloaded it all.
+    void inspectingCountsMediaMissingFromTheBackupFolder()
+    {
+        TestLibrary lib;
+        QTemporaryDir backups;
+        const QString file = lib.addMedia("video bytes");
+        const auto made = lib.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(QFile::remove(backups.filePath("Visualis Backups/media/" + file)));
+
+        const visualis::BackupSummary summary = visualis::inspectBackup(made.snapshot);
+        QVERIFY2(summary.ok(), qPrintable(summary.error));
+        QCOMPARE(summary.missingMedia, 1);
+    }
+
+    void aBackupFromANewerVisualisIsRefused()
+    {
+        TestLibrary lib(newerSchema());
+        QVERIFY(lib.library);
+        QTemporaryDir backups;
+        const auto made = lib.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+
+        const visualis::BackupSummary summary = visualis::inspectBackup(made.snapshot);
+        QVERIFY(!summary.ok());
+        QVERIFY2(summary.error.contains("newer Visualis"), qPrintable(summary.error));
+    }
+
+    // Counting doesn't depend on tables a newer schema added.
+    void aBackupFromAnOlderVisualisCanBeInspected()
+    {
+        TestLibrary lib(olderSchema(3));
+        QVERIFY(lib.library && lib.addSong("Amazing Grace"));
+        QTemporaryDir backups;
+        const auto made = lib.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+
+        const visualis::BackupSummary summary = visualis::inspectBackup(made.snapshot);
+        QVERIFY2(summary.ok(), qPrintable(summary.error));
+        QCOMPARE(summary.schemaVersion, 3);
+        QCOMPARE(summary.counts.songs, 1);
+        QCOMPARE(summary.counts.media, 0);
+    }
+
+    void aFolderWithoutAManifestIsntABackup()
+    {
+        QTemporaryDir folder;
+        QVERIFY(writeFile(folder.filePath("library.sqlite"), "not really"));
+        const visualis::BackupSummary summary = visualis::inspectBackup(folder.path());
+        QVERIFY(!summary.ok());
+        QVERIFY(!summary.error.isEmpty());
     }
 };
 

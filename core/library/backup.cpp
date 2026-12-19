@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+#include <optional>
 
 #ifndef Q_OS_WIN
 #include <fcntl.h>
@@ -55,6 +56,14 @@ QString hashOf(const QString &file)
     return file.section(u'/', -1).section(u'.', 0, 0);
 }
 
+// Whether `file`, relative to media/, is a name Visualis gives a media file or a thumbnail.
+bool isMediaName(const QString &file)
+{
+    const QString hash = hashOf(file);
+    return file.startsWith(QStringLiteral("thumbs/")) ? isValidHash(hash) && file == thumbnailFile(hash)
+                                                      : isValidMediaFile(file, hash);
+}
+
 // The library's media files, as paths relative to media/. It matches only the names Visualis
 // gives them, such as "ab/<hash>.ext" and "thumbs/<hash>.jpg", which removeUnusedMediaFiles also
 // matches. It skips imports in progress in .partial, links, and anything else in the folder.
@@ -69,8 +78,7 @@ QList<MediaFile> mediaFiles(const QString &mediaFolder)
             continue;
         for (const QFileInfo &f : QDir(sub.absoluteFilePath()).entryInfoList(QDir::Files | QDir::NoSymLinks)) {
             const QString file = sub.fileName() + u'/' + f.fileName();
-            const QString hash = hashOf(file);
-            if (thumbs ? isValidHash(hash) && file == thumbnailFile(hash) : isValidMediaFile(file, hash))
+            if (isMediaName(file))
                 files << MediaFile{file, f.size()};
         }
     }
@@ -196,8 +204,35 @@ struct Manifest {
     QString libraryId;
     QDateTime created;
     bool beforeRestore = false;
-    QSet<QString> hashes;   // of the media files it lists
+    int schemaVersion = 0;
+    QList<MediaFile> media;   // the files it lists, each a name Visualis gives
+    QSet<QString> hashes;     // of those files
 };
+
+// The manifest in backup folder `folder`, or nothing when it's missing, damaged, or of a format
+// this Visualis can't read.
+std::optional<Manifest> readManifest(const QDir &folder)
+{
+    QFile f(folder.filePath(kManifestFile));
+    const QJsonObject o = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+    Manifest m;
+    m.libraryId = o.value(QStringLiteral("library")).toString();
+    m.created = QDateTime::fromString(o.value(QStringLiteral("created")).toString(), Qt::ISODate);
+    m.beforeRestore = o.value(kBeforeRestoreKey).toBool();
+    m.schemaVersion = o.value(QStringLiteral("schemaVersion")).toInt();
+    if (o.value(QStringLiteral("format")).toInt() != kManifestFormat || !m.created.isValid() || m.libraryId.isEmpty()
+        || !QFileInfo(folder.filePath(kDatabaseFile)).isFile())
+        return std::nullopt;
+    for (const QJsonValue &v : o.value(QStringLiteral("media")).toArray()) {
+        const QJsonObject entry = v.toObject();
+        const QString file = entry.value(QStringLiteral("file")).toString();
+        m.hashes.insert(hashOf(file));
+        // A name it doesn't give is never joined to a path.
+        if (isMediaName(file))
+            m.media << MediaFile{file, entry.value(QStringLiteral("size")).toInteger()};
+    }
+    return m;
+}
 
 struct Snapshot {
     QString path;
@@ -225,21 +260,13 @@ Scan scan(const QDir &root)
         });
         if (!looksLikeOne)
             continue;   // not Visualis's
-        QFile f(folder.filePath(kManifestFile));
-        const QJsonObject o = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
-        Manifest m;
-        m.libraryId = o.value(QStringLiteral("library")).toString();
-        m.created = QDateTime::fromString(o.value(QStringLiteral("created")).toString(), Qt::ISODate);
-        m.beforeRestore = o.value(kBeforeRestoreKey).toBool();
-        if (o.value(QStringLiteral("format")).toInt() != kManifestFormat || !m.created.isValid()
-            || m.libraryId.isEmpty() || !names.contains(kDatabaseFile)) {
+        const std::optional<Manifest> m = readManifest(folder);
+        if (!m) {
             if (out.unreadable.isEmpty())
                 out.unreadable = dir.fileName();
             continue;
         }
-        for (const QJsonValue &v : o.value(QStringLiteral("media")).toArray())
-            m.hashes.insert(hashOf(v.toObject().value(QStringLiteral("file")).toString()));
-        out.backups << Snapshot{folder.absolutePath(), m};
+        out.backups << Snapshot{folder.absolutePath(), *m};
     }
     std::stable_sort(out.backups.begin(), out.backups.end(), [](const Snapshot &a, const Snapshot &b) {
         return a.manifest.created > b.manifest.created;
@@ -375,7 +402,54 @@ private:
     QString m_error;
 };
 
+// Counts what the database on `db` holds. A table an older schema lacks counts 0.
+LibraryCounts countTables(const QSqlDatabase &db)
+{
+    auto count = [&](const QString &table) {
+        QSqlQuery q(db);
+        return q.exec(QStringLiteral("SELECT COUNT(*) FROM ") + table) && q.next() ? q.value(0).toInt() : 0;
+    };
+    return {count(QStringLiteral("song")), count(QStringLiteral("service")), count(QStringLiteral("media_asset")),
+            count(QStringLiteral("presentation"))};
+}
+
 } // namespace
+
+LibraryCounts countLibrary(Library &library)
+{
+    return countTables(library.database());
+}
+
+BackupSummary inspectBackup(const QString &backup)
+{
+    BackupSummary summary;
+    const QDir folder(backup);
+    const std::optional<Manifest> manifest = readManifest(folder);
+    if (!manifest) {
+        summary.error = QStringLiteral("%1 isn't a backup this Visualis can read.").arg(QDir::toNativeSeparators(backup));
+        return summary;
+    }
+    summary.created = manifest->created;
+    summary.libraryId = manifest->libraryId;
+    summary.beforeRestore = manifest->beforeRestore;
+    summary.error = withConnection(folder.filePath(kDatabaseFile), QStringLiteral("QSQLITE_OPEN_READONLY"), [&](QSqlDatabase &db) {
+        QSqlQuery q(db);
+        if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
+            return QStringLiteral("its library can't be read: %1").arg(q.lastError().text());
+        summary.schemaVersion = q.value(0).toInt();
+        summary.counts = countTables(db);
+        return QString();
+    });
+    if (summary.ok() && summary.schemaVersion > Library::latestVersion())
+        summary.error = QStringLiteral("This backup was made by a newer Visualis (schema %1; this version reads up to %2). "
+                                       "Update Visualis on this Mac, then restore it.")
+                            .arg(summary.schemaVersion)
+                            .arg(Library::latestVersion());
+    const QString pool = QDir(QFileInfo(folder.absolutePath()).absolutePath()).filePath(kPoolFolder);
+    for (const MediaFile &m : manifest->media)
+        summary.missingMedia += inPool(pool, m) ? 0 : 1;
+    return summary;
+}
 
 QString backupLibraryId(Library &library)
 {
