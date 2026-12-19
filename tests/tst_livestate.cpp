@@ -639,6 +639,31 @@ private slots:
         QVERIFY(!live.removingChangesAir(id, key(0, 0).left(key(0, 0).size() - 1) + "x"));
     }
 
+    // Pasting a slide after an earlier slide of the live slide's group renumbers the live slide, as
+    // removing one does (#530). Pasting after the live slide itself leaves its number unchanged.
+    void pastingAfterASlideBeforeTheLiveOneInItsGroupChangesAir()
+    {
+        Song song;
+        song.id = QUuid::createUuid();
+        song.title = "Three verses";
+        song.groups = {Group{QUuid::createUuid(), "Verse", "", {"a", "b", "c"}},
+                       Group{QUuid::createUuid(), "Chorus", "", {"x", "y"}}};
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {song.groups[0].id, song.groups[1].id}, {}}};
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const auto key = [&](int group, int index) {
+            return song.groups[group].id.toString(QUuid::WithoutBraces) + "/" + QString::number(index);
+        };
+        LiveState live;
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 0)));   // nothing on air
+        QVERIFY(live.show(libraryItem(song), 1));   // Verse's b
+        QVERIFY(live.insertingAfterChangesAir(id, key(0, 0)));    // lands before b
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 1)));   // lands after b
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 2)));
+        QVERIFY(!live.insertingAfterChangesAir(id, key(1, 0)));   // another group
+        QVERIFY(!live.insertingAfterChangesAir(QUuid::createUuid().toString(QUuid::WithoutBraces), key(0, 0)));
+        QVERIFY(!live.insertingAfterChangesAir(id, QStringLiteral("nonsense")));
+    }
+
     void nextCrossesGroups()
     {
         LiveState live;

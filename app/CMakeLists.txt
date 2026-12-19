@@ -116,6 +116,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml
+        qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
