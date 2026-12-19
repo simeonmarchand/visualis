@@ -685,6 +685,23 @@ private slots:
         QVERIFY(!import.property("fontCheckError").toString().isEmpty());
     }
 
+    // #518: the import tells the check which LibreOffice it found, which decides whether the
+    // deck's embedded fonts count.
+    void anImportCountsEmbeddedFontsForTheLibreOfficeItFound()
+    {
+#ifndef Q_OS_MACOS
+        QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
+#endif
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"No Such Font"}),
+                                                                              {{"No Such Font", {{"regular", syntheticdeck::eot("No Such Font", "No Such Font")}}}})));
+        Converters converters = libreOffice(self());
+        converters.libreOffice.version = "26.8.3.1";
+        DeckImport import;
+        import.start(m_deck, DeckKind::Deck, converters, m_media, kOutput);
+        QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
+        QCOMPARE(import.missingFonts(), QStringList());
+    }
+
     // The slides keep their notes, and the import says why a deck has none (#346), for #348's UI.
     void anImportKeepsTheNotesAndSaysWhyThereAreNone()
     {

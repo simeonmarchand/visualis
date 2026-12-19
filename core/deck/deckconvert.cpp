@@ -10,6 +10,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <utility>
 
 namespace visualis {
 
@@ -64,6 +65,16 @@ bool fontsAreChecked(const QString &fileName)
 {
     const QString suffix = QFileInfo(fileName).suffix().toLower();
     return kOfficeOpenXml.contains(suffix) || kBinaryPowerPoint.contains(suffix);
+}
+
+bool drawsEmbeddedFonts(const QString &libreOfficeVersion)
+{
+    const QStringList parts = libreOfficeVersion.split(QLatin1Char('.'));
+    bool majorOk = false;
+    bool minorOk = false;
+    const int major = parts.value(0).toInt(&majorOk);
+    const int minor = parts.value(1).toInt(&minorOk);
+    return majorOk && minorOk && std::pair(major, minor) >= std::pair(26, 8);
 }
 
 QStringList libreOfficeFontFolders(const QString &soffice)
@@ -248,6 +259,7 @@ QString notesWarning(const DeckNotesRead &notes)
 struct PptxRead {
     QStringList fonts;
     DeckNotesRead notes;
+    EmbeddedFonts embedded;   // read from .pptx, .pptm and .ppsx copies only
     QString error;   // why neither was read
 };
 
@@ -257,18 +269,23 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
                     const PdfOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
-        return {{}, {}, QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
+        return {{}, {}, {}, QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
     QString pptx = copy;
     if (!kOfficeOpenXml.contains(QFileInfo(copy).suffix())) {
         const Converted converted = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
         if (converted.failure != DeckFailure::None)
-            return {{}, {}, converted.error};
+            return {{}, {}, {}, converted.error};
         pptx = converted.file;
     }
     PptxPackage package(pptx, cancel);
-    PptxRead read{fontsIn(package), notesIn(package), package.error()};
+    PptxRead read{fontsIn(package), notesIn(package), {}, package.error()};
     if (!read.error.isEmpty())
-        return {{}, {}, read.error};
+        return {{}, {}, {}, read.error};
+    // Read after the fonts and notes, so the fonts can't use up the read budget before them.
+    // LibreOffice makes a .ppt's PDF from the .ppt, so the .pptx it made says nothing about the
+    // fonts the PDF shows.
+    if (pptx == copy)
+        read.embedded = embeddedFontsIn(package);
     return read;
 }
 
@@ -298,7 +315,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     const PptxRead read = readPptxOf(soffice, copy, name, options.timeoutMs / 2, options, cancel);
     if (cancel && cancel->load())
         return failed(DeckFailure::Cancelled, QStringLiteral("Cancelled."));
-    const FontCheck check = checkFonts(read.fonts, options.installedFonts);
+    const FontCheck check = checkFonts(read.fonts, options.installedFonts,
+                                       drawsEmbeddedFonts(options.libreOfficeVersion) ? read.embedded.names : QStringList());
 
     const Converted pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules,
                                          int(deadline.remainingTime()), options, cancel);

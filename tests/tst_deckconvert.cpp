@@ -383,6 +383,66 @@ private slots:
         QVERIFY2(logged().contains(m_work + "/deck.ppt"), qPrintable(logged().join(' ')));
     }
 
+    // #518: only LibreOffice 26.8.3 was tested drawing embedded fonts (spike #516), so 26.8 is
+    // the first version trusted to. An unknown version isn't trusted.
+    void libreOffice268AndLaterDrawEmbeddedFonts_data()
+    {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<bool>("draws");
+        QTest::newRow("26.8.3.1") << "26.8.3.1" << true;
+        QTest::newRow("26.8") << "26.8" << true;
+        QTest::newRow("26.10") << "26.10.0.1" << true;
+        QTest::newRow("27.2") << "27.2.1.2" << true;
+        QTest::newRow("26.2") << "26.2.4.2" << false;
+        QTest::newRow("25.8") << "25.8.4.2" << false;
+        QTest::newRow("7.6") << "7.6.4.1" << false;
+        QTest::newRow("no minor") << "26" << false;
+        QTest::newRow("empty") << "" << false;
+        QTest::newRow("not a version") << "unknown" << false;
+    }
+
+    void libreOffice268AndLaterDrawEmbeddedFonts()
+    {
+        QFETCH(QString, version);
+        QFETCH(bool, draws);
+        QCOMPARE(drawsEmbeddedFonts(version), draws);
+    }
+
+    void aFontTheDeckEmbedsIsntReportedMissing_data()
+    {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<QStringList>("missing");
+        QTest::newRow("LibreOffice 26.8") << "26.8.3.1" << QStringList{"No Such Font"};
+        QTest::newRow("an older LibreOffice") << "25.8.4.2" << QStringList{"Lobster", "No Such Font"};
+        QTest::newRow("an unknown version") << "" << QStringList{"Lobster", "No Such Font"};
+    }
+
+    void aFontTheDeckEmbedsIsntReportedMissing()
+    {
+        QFETCH(QString, version);
+        QFETCH(QStringList, missing);
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster", "No Such Font"}),
+                                                                              {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.fonts.missing, missing);
+    }
+
+    // LibreOffice makes the PDF of a .ppt from the .ppt, not from the .pptx it makes of it, so
+    // the .pptx's embedded fonts say nothing about what the PDF shows.
+    void anOldPptsEmbeddedFontsStillCountAsMissing()
+    {
+        const QString ppt = m_dir.filePath("source/Old Sermon.ppt");
+        writeFile(ppt, "binary PowerPoint");
+        const QString pptx = m_dir.filePath("converted.pptx");
+        QVERIFY(syntheticdeck::write(pptx, syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}),
+                                                                            {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster")}}}})));
+        qputenv(fakesoffice::kPptx, QFile::encodeName(pptx));
+        const PdfConversion pdf = convertToPdf(self(), ppt, m_work, {.libreOfficeVersion = "26.8.3.1"});
+        QVERIFY2(pdf.ok(), qPrintable(pdf.error));
+        QCOMPARE(pdf.fonts.missing, QStringList{"Lobster"});
+    }
+
     // The stage display shows each slide's notes (#346). They're read from the same .pptx as the fonts.
     void theNotesOfAPptxAreRead()
     {

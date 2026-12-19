@@ -70,10 +70,15 @@ bool fontsAreChecked(const QString &fileName);
 // fontconfig sorts first (Finding 2). Fontconfig keeps its cache in `cacheFolder`.
 QByteArray libreOfficeFontsConfig(const QString &soffice, const QString &cacheFolder, const QList<FontRule> &rules = {});
 
+// Whether this LibreOffice version is known to draw a .pptx's embedded fonts (#518): 26.8 and
+// later. Only 26.8.3 was tested (spike #516). An empty or unreadable version isn't.
+bool drawsEmbeddedFonts(const QString &libreOfficeVersion);
+
 struct PdfOptions {
     int timeoutMs = kDeckConversionTimeoutMs;
     QString fontCacheFolder;   // for libreOfficeFontsConfig; used on macOS only
     QList<FontFace> installedFonts;   // for checkFonts (installedfonts.h)
+    QString libreOfficeVersion;   // for drawsEmbeddedFonts, as Converter::version gives it
 };
 
 // The font check's result (#484), shown to the operator.
