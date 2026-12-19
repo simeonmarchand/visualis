@@ -49,6 +49,9 @@ constexpr char kLog[] = "VISUALIS_FAKE_SOFFICE_LOG";
 constexpr char kPdf[] = "VISUALIS_FAKE_PDF";
 constexpr char kPptx[] = "VISUALIS_FAKE_PPTX";
 constexpr char kPidFile[] = "VISUALIS_FAKE_SOFFICE_PIDFILE";
+// Optional. The fake adds a line to this file for each run, with the --convert-to format, so a
+// test can count runs. kLog keeps only the last run's arguments.
+constexpr char kRuns[] = "VISUALIS_FAKE_SOFFICE_RUNS";
 
 inline QString self()
 {
@@ -101,6 +104,12 @@ inline int run(int argc, char **argv)
         if (!log.open(QIODevice::WriteOnly))
             return 2;
         log.write((args.join('\n') + "\nFONTCONFIG_FILE=" + qEnvironmentVariable("FONTCONFIG_FILE") + '\n').toUtf8());
+    }
+    if (qEnvironmentVariableIsSet(kRuns)) {
+        QFile runs(qEnvironmentVariable(kRuns));
+        if (!runs.open(QIODevice::Append))
+            return 2;
+        runs.write((args.value(args.indexOf("--convert-to") + 1) + '\n').toUtf8());
     }
     QByteArray mode = qgetenv(kMode);
     if (mode == "print") {

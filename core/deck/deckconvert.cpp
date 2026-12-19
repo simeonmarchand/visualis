@@ -309,6 +309,9 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     const QString copy = work.filePath(QStringLiteral("deck.") + QFileInfo(deck).suffix().toLower());
     if (QFile source(deck); !source.copy(copy))
         return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, source.errorString()));
+    // QFile::copy keeps the deck's permissions. The retry below rewrites the copy, so a deck from a
+    // read-only share must still give a copy Visualis can write.
+    QFile::setPermissions(copy, QFile::permissions(copy) | QFileDevice::WriteOwner | QFileDevice::WriteUser);
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
