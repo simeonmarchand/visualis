@@ -111,4 +111,27 @@ QString commandTitle(const QString &name)
     return c ? QString::fromLatin1(c->title) : QString();
 }
 
+QString commandText(const QString &name, const QVariant &arg)
+{
+    const QString title = commandTitle(name);
+    if (title.isEmpty())
+        return arg.isValid() ? name + QLatin1Char(' ') + arg.toString() : name;
+    switch (commandArgument(name)) {
+    case CommandArgument::None:
+        return title;
+    case CommandArgument::SlideIndex:
+        return QStringLiteral("%1 %2").arg(title).arg(arg.toInt() + 1);
+    case CommandArgument::ItemIndex: {
+        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+        QString text = QStringLiteral("%1 %2").arg(title).arg(parts.value(0).toInt() + 1);
+        if (parts.size() > 1)
+            text += QStringLiteral(", slide %1").arg(parts[1].toInt() + 1);
+        return text;
+    }
+    case CommandArgument::GroupKey:
+        return title + QLatin1Char(' ') + arg.toString();
+    }
+    return title;
+}
+
 } // namespace visualis

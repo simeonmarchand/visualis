@@ -41,4 +41,26 @@ QList<MidiMessage> parseUmpWords(const quint32 *words, qsizetype count)
     return messages;
 }
 
+QString describe(const MidiMessage &m)
+{
+    using Kind = MidiMessage::Kind;
+    switch (m.kind) {
+    case Kind::NoteOn:
+        return QStringLiteral("Note On %1 (velocity %2), channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    case Kind::NoteOff:
+        return QStringLiteral("Note Off %1, channel %2").arg(m.data1).arg(m.channel);
+    case Kind::PolyPressure:
+        return QStringLiteral("Poly Pressure %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    case Kind::ControlChange:
+        return QStringLiteral("Control Change %1 = %2, channel %3").arg(m.data1).arg(m.data2).arg(m.channel);
+    case Kind::ProgramChange:
+        return QStringLiteral("Program Change %1, channel %2").arg(m.data1).arg(m.channel);
+    case Kind::ChannelPressure:
+        return QStringLiteral("Channel Pressure %1, channel %2").arg(m.data1).arg(m.channel);
+    case Kind::PitchBend:
+        return QStringLiteral("Pitch Bend %1, channel %2").arg(m.data2 << 7 | m.data1).arg(m.channel);
+    }
+    return {};
+}
+
 } // namespace visualis

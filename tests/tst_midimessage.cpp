@@ -103,6 +103,28 @@ private slots:
         QCOMPARE(parse({0x50000000, 0x20903C40}), QList<MidiMessage>{});
     }
 
+    // The cue log (#383) and the app log name each message the way Playback and Ableton show it.
+    void describeNamesEachKind_data()
+    {
+        QTest::addColumn<MidiMessage>("message");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("note on") << message(Kind::NoteOn, 3, 60, 100) << "Note On 60 (velocity 100), channel 3";
+        QTest::newRow("note off") << message(Kind::NoteOff, 1, 60, 0) << "Note Off 60, channel 1";
+        QTest::newRow("poly pressure") << message(Kind::PolyPressure, 2, 61, 40) << "Poly Pressure 61 = 40, channel 2";
+        QTest::newRow("control change") << message(Kind::ControlChange, 16, 7, 127) << "Control Change 7 = 127, channel 16";
+        QTest::newRow("program change") << message(Kind::ProgramChange, 9, 17, 0) << "Program Change 17, channel 9";
+        QTest::newRow("channel pressure") << message(Kind::ChannelPressure, 4, 90, 0) << "Channel Pressure 90, channel 4";
+        // Pitch bend carries 14 bits, least significant first; 8192 is the centre.
+        QTest::newRow("pitch bend") << message(Kind::PitchBend, 5, 0, 64) << "Pitch Bend 8192, channel 5";
+    }
+
+    void describeNamesEachKind()
+    {
+        QFETCH(MidiMessage, message);
+        QFETCH(QString, text);
+        QCOMPARE(describe(message), text);
+    }
+
     void noWords()
     {
         QCOMPARE(parseUmpWords(nullptr, 0), QList<MidiMessage>{});

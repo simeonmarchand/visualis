@@ -511,6 +511,18 @@ private slots:
         QCOMPARE(commandNames().size(), 14);
     }
 
+    // The cue log (#383) says what a cue ran as the Mappings pane shows it: by title, with
+    // slides and items counted from 1.
+    void commandTextReadsAsTheOperatorSetsIt()
+    {
+        QCOMPARE(commandText("next_slide", {}), "Next Slide");
+        QCOMPARE(commandText("goto_slide", 2), "Go to Slide 3");
+        QCOMPARE(commandText("goto_item", 0), "Go to Item 1");
+        QCOMPARE(commandText("goto_item", QVariantList{4, 1}), "Go to Item 5, slide 2");
+        QCOMPARE(commandText("goto_group", "C"), "Go to Group C");
+        QCOMPARE(commandText("launch_rockets", 3), "launch_rockets 3");
+    }
+
     void songIdNamesTheLiveSong()
     {
         LiveState live;
