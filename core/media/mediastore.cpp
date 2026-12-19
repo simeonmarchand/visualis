@@ -164,6 +164,12 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.songs << q.value(0).toString();
+    q.prepare("SELECT name FROM template WHERE CASE WHEN json_valid(body) THEN"
+              " lower(trim(json_extract(body, '$.background'), '{}')) END = :id ORDER BY name COLLATE NOCASE");
+    q.bindValue(":id", key(id));
+    q.exec();
+    while (q.next())
+        out.templates << q.value(0).toString();
     out.churchLogo = !id.isNull() && QUuid::fromString(m_library.setting(kChurchLogoSetting)) == id;
     return out;
 }

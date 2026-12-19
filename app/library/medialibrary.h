@@ -64,7 +64,7 @@ public:
     // Stops after the file in hand; a file being copied is abandoned and its copy removed.
     Q_INVOKABLE void stopImport();
     // The services and songs that use the asset (MediaStore::usedBy), as the delete dialog
-    // names them: services by title, then `the song “X”`.
+    // names them: services by title, then `the song “X”`, then `the template “X”`.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
     // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
     // asset has that id.
