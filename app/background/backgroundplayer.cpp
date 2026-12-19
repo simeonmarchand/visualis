@@ -124,6 +124,9 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         emit opacityChanged();
     });
     connect(&m_soundFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        // Setting the start or end of the stopped fade emits the last fade's end value (#529).
+        if (m_soundFade.state() != QAbstractAnimation::Running)
+            return;
         m_sound = value.toDouble();
         applyAudio();
     });

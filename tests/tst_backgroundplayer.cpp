@@ -1241,6 +1241,33 @@ private slots:
         QTRY_COMPARE(video->volume, 0.0);
     }
 
+    // #529: Clear and Show fade the sound one way only. Each volume the player sets moves toward
+    // the target; none jumps to the end of the last fade first.
+    void clearAndShowFadeTheSoundOneWayOnly()
+    {
+        const QUuid a = add(true, "/media/a");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *video = sourceFor("/media/a");
+        m_live->clearBackground();
+        QTRY_COMPARE(video->volume, 0.0);
+        m_live->showBackground();
+        QTRY_COMPARE(video->volume, 1.0);
+        for (const bool clearing : {true, false}) {
+            video->volumes = {video->volume};
+            if (clearing)
+                m_live->clearBackground();
+            else
+                m_live->showBackground();
+            QTRY_COMPARE(video->volume, clearing ? 0.0 : 1.0);
+            for (qsizetype i = 1; i < video->volumes.size(); ++i) {
+                const double step = video->volumes[i] - video->volumes[i - 1];
+                QVERIFY2(clearing ? step <= 0 : step >= 0,
+                         qPrintable(QStringLiteral("%1 after %2").arg(video->volumes[i]).arg(video->volumes[i - 1])));
+            }
+        }
+    }
+
     // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
     // click off. The sound comes back when the cover goes.
     void blackAndTheLogoSilenceTheSound()
