@@ -26,9 +26,9 @@ ListView {
     signal readingEditRequested(string itemId)   // #206
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
-    // A slide's tile or row was right-clicked (#514). The ids are "" for a slide that isn't a song
-    // slide.
-    signal slideMenuRequested(string songId, string slideKey, string groupId)
+    // Slide `slide` of item `itemIndex` was right-clicked (#514). `slide` is a map from
+    // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide.
+    signal slideMenuRequested(int itemIndex, var slide)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -386,8 +386,7 @@ ListView {
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                             rightClickable: true
-                            onRightClicked: list.slideMenuRequested(tile.slideData.songId, tile.slideData.slideKey,
-                                                                    tile.slideData.groupId)
+                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData)
                             dropHighlighted: mediaDrop.containsDrag
 
                             // Accepts an image or video from the media bin as the background set on
@@ -457,8 +456,7 @@ ListView {
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
                     isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
-                    onRightClicked: list.slideMenuRequested(slideItem.slideData.songId, slideItem.slideData.slideKey,
-                                                            slideItem.slideData.groupId)
+                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData)
                 }
             }
         }

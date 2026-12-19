@@ -22,15 +22,27 @@ Item {
     property string songId: ""
     property string slideKey: ""
     property string groupId: ""
+    // Whether the view's selection of this slide worked. A refused one can leave the same key
+    // selected in an open song that differs from the stored one the tile shows.
+    property bool selected: false
+    // The groups the service item shows, which Group may move the slide to.
+    property var shownGroups: []
+    // Whether the service item has its own background, which shows over the slide's.
+    property bool itemBackground: false
     // Whether the session holds the slide alone, so the items act on it.
-    readonly property bool ready: slideKey !== "" && session.songId === songId
+    readonly property bool ready: selected && slideKey !== "" && session.songId === songId
         && session.selectedKeys.length === 1 && session.selectedKeys[0] === slideKey
+    readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
-    // The keys are "" for a slide that isn't a song slide.
-    function openFor(songId: string, slideKey: string, groupId: string) {
-        root.songId = songId
-        root.slideKey = slideKey
-        root.groupId = groupId
+    // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
+    // that isn't a song slide.
+    function openFor(slide: var) {
+        root.songId = slide.songId
+        root.slideKey = slide.slideKey
+        root.groupId = slide.groupId
+        root.selected = slide.selected
+        root.shownGroups = slide.shownGroups
+        root.itemBackground = slide.itemBackground
         menu.popup()
     }
 
@@ -64,7 +76,8 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuMedia"
             text: "Add Media Action…"
-            enabled: root.ready
+            enabled: root.ready && !root.itemBackground
+            toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu." : ""
             onTriggered: backgroundPicker.pick(root.session.slideBackgroundId,
                                                id => root.session.setSlideBackground(id))
         }
@@ -73,7 +86,8 @@ Item {
             id: groupMenu
             objectName: "showSlideMenuGroup"
             title: "Group"
-            enabled: root.ready
+            // Moving a group's only slide would delete the group from the song.
+            enabled: root.ownGroup !== undefined && root.ownGroup.slideCount > 1
             minimumWidth: 160
 
             Repeater {
@@ -85,6 +99,8 @@ Item {
                     swatch: modelData.color !== "" ? modelData.color : "transparent"
                     inChoiceList: true
                     chosen: modelData.id === root.groupId
+                    // In a group the item doesn't show, the slide would leave the service.
+                    enabled: chosen || root.shownGroups.includes(modelData.id)
                     // At the end of the other group, where a drop on its header in Edit puts it.
                     onTriggered: {
                         if (!chosen)

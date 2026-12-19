@@ -411,7 +411,7 @@ ApplicationWindow {
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
-                    onSlideSelectRequested: (songId, slideKey) => root.selectSlide(songId, slideKey)
+                    selectSlide: (songId, slideKey) => root.selectSlide(songId, slideKey)
                     session: songSession
                 }
                 EditView {

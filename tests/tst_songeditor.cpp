@@ -2536,6 +2536,16 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
     }
 
+    // Show mode shows a slide's main text, so its Copy and Paste Text Style act on the "main" region,
+    // whichever box Edit last selected (#514).
+    void aSlideSelectedForShowsMenuHasItsMainTextSelected()
+    {
+        useTemplateWithBox();
+        m_editor->selectRegion("text");
+        QVERIFY(m_editor->selectSlideOf(m_editor->songId(), slideKey(1)));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
+    }
+
     // Each item of the slide menu is an Edit action on the slide that selectSlideOf selected, in
     // whichever song holds it (#514). A text style copied in one song pastes onto another song's slide.
     void theSlideMenuEditsTheSlideItSelected()

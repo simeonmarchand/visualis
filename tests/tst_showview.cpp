@@ -856,6 +856,88 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
+    // When the session refuses to select the right-clicked slide, every item is disabled, even with
+    // that key still selected from before: the open song may then differ from the stored one the tile
+    // shows, so the key could name another slide (#514).
+    void aRefusedSelectionDisablesTheMenu()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && session);
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
+        session->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));   // held by the busy library
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(session->selectedKeys(), QStringList{m_services->slidesFor(0).value(1).toMap().value("slideKey").toString()});
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(other.releaseLock());
+    }
+
+    // Group never takes a group's only slide, since that deletes the group from the song with no
+    // confirm. It offers only the groups this item shows, so the slide can't vanish from the
+    // service (#514).
+    void theGroupMenuKeepsTheSlideInTheService()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *groupMenu = window->findChild<QObject *>("showSlideMenuGroup");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && groupMenu && session);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        QVERIFY(openOn(2));   // the Chorus's only slide
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // This item shows only Verse 1.
+        session->setSongId(itemField(0, "songId"));
+        const QString verseOnly = session->addArrangement("Verse only");
+        session->removeStep(1);
+        QVERIFY(session->flush());
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), itemField(0, "id"), verseOnly));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 2);
+
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        QVERIFY(popupItem(groupMenu, "showSlideMenuGroup_Verse 1")->isEnabled());
+        QVERIFY(!popupItem(groupMenu, "showSlideMenuGroup_Chorus")->isEnabled());
+    }
+
+    // A service item's own background shows over a slide's, so Add Media Action is off for its
+    // slides, and its tooltip says why (#514).
+    void addMediaIsOffWhenTheItemHasItsOwnBackground()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        QVERIFY(m_services->setItemBackground(m_services->openId(), itemField(0, "id"),
+                                              importStill("Dawn.png", Qt::darkGreen)));
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *media = popupItem(menu, "showSlideMenuMedia");
+        QVERIFY(!media->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+
+        QTest::mouseMove(window, centreOf(*media));
+        auto *tip = media->findChild<QObject *>("menuItemToolTip");
+        QVERIFY(tip);
+        QTRY_VERIFY(tip->property("visible").toBool());
+        QVERIFY(tip->property("text").toString().contains("own background"));
+    }
+
     // Each other item of the slide menu calls its action (#514). The C++ cases are in tst_songeditor.
     void eachSlideMenuItemReachesItsAction()
     {

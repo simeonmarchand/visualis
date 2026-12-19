@@ -18,8 +18,9 @@ Rectangle {
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
-    // Slide `slideKey` of song `songId` was right-clicked. Select it in `session` (#514).
-    signal slideSelectRequested(string songId, string slideKey)
+    // Selects slide `slideKey` of song `songId` in `session` for the slide menu (#514) and returns
+    // whether that worked. Main sets it, since the selection also changes what Edit shows.
+    required property var selectSlide
 
     // Edit's song session, which the slide menu edits through (#514).
     required property SongEditor session
@@ -98,10 +99,16 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (songId, slideKey, groupId) => {
-            if (slideKey !== "")
-                view.slideSelectRequested(songId, slideKey)
-            slideMenu.openFor(songId, slideKey, groupId)
+        onSlideMenuRequested: (itemIndex, slide) => {
+            const item = ServiceList.items[itemIndex]
+            slideMenu.openFor({
+                songId: slide.songId,
+                slideKey: slide.slideKey,
+                groupId: slide.groupId,
+                selected: slide.slideKey !== "" && view.selectSlide(slide.songId, slide.slideKey),
+                shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
+                itemBackground: item !== undefined && item.backgroundId !== ""
+            })
         }
     }
 

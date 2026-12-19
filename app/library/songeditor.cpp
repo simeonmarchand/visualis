@@ -1343,6 +1343,7 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
     }
     m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);
+    selectRegion(kMainRegionId);   // the text Show mode shows, for the menu's text style items
     return true;
 }
 
