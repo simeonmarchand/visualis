@@ -29,6 +29,36 @@ QStringList fontsIn(PptxPackage &deck);
 DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel = nullptr,
                             qint64 maxBytesRead = PptxPackage::kMaxBytesRead);
 
+// The fonts a .pptx embeds (#518), as LibreOffice 26.8 reads them (spike #516). It reads them
+// only when `<p:presentation>` sets embedTrueTypeFonts, and only from EOT parts.
+struct EmbeddedFonts {
+    // Whether presentation.xml sets embedTrueTypeFonts and lists at least one embedded font, so
+    // LibreOffice decodes the list's parts when it opens the deck.
+    bool listed = false;
+    // The names LibreOffice registers the fonts it can draw under: the family name and the full
+    // name in each EOT header. A list entry counts only when it has a part and every part it
+    // refers to is an EOT that LibreOffice reads. MicroType Express parts don't count, because
+    // they're untested.
+    QStringList names;
+};
+
+// How many bytes embeddedFontsIn reads from the start of each font part. The header's four names
+// must fit in it, so a font whose header runs past it counts as not embedded.
+inline constexpr qint64 kMaxEmbeddedFontHeaderBytes = 64 * 1024;
+
+// Reads the deck's embedded-font list and the start of each part it refers to. A font part that
+// can't be read, or is past the read budget, leaves that font out without making the package
+// report an error. Reading presentation.xml and its relationships counts against the budget like
+// any XML part, so check `deck.error()` before calling this when that matters.
+EmbeddedFonts embeddedFontsIn(PptxPackage &deck);
+
+// Removes embedTrueTypeFonts from `<p:presentation>` in the .pptx at `pptx`, so LibreOffice
+// ignores its embedded fonts (spike #516). The list stays, so the file differs in that one
+// attribute. Returns whether it removed it. It doesn't when the deck has no such attribute, its
+// presentation part isn't UTF-8, or the zip can't be rewritten (replaceZipEntry). Call it only
+// on a copy, because it rewrites the file.
+bool dropEmbeddedFonts(const QString &pptx);
+
 // One installed face: a family and one of its styles, as the font file names them.
 struct FontFace {
     QString family;   // "Open Sans"
@@ -58,7 +88,10 @@ struct FontCheck {
     QList<FontRule> rules;   // for libreOfficeFontsConfig
 };
 
-// Resolves each of a deck's fonts with resolveFont.
-FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed);
+// Resolves each of a deck's fonts with resolveFont. A font that isn't installed still isn't
+// missing when its name matches one of `embedded`. `embedded` holds the names of the fonts
+// LibreOffice draws from the deck itself (EmbeddedFonts::names). Names are compared the way
+// resolveFont compares them.
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded = {});
 
 } // namespace visualis
