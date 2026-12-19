@@ -191,6 +191,40 @@ private slots:
         QCOMPARE(preflightSummary({items[4]}, BackgroundRef::media(fine.id), checks), QString());
     }
 
+    // #528: an item whose song or presentation was deleted shows nothing on Sunday, so the
+    // preflight reports it separately from media problems. A placeholder from Planning Center,
+    // such as a plan note or a song not linked yet, isn't a lost item.
+    void anItemThatLostItsSongOrPresentationIsReported()
+    {
+        const ServiceItem lost{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Placeholder, .title = "Sermon"};
+        ServiceItem fromPco{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Placeholder, .title = "Welcome"};
+        fromPco.importSnapshot = QJsonObject{{"title", "Welcome"}, {"itemType", "item"}};
+        const Song song = twoGroupSong();
+
+        const ItemPreflight p = itemPreflight(live(lost), {});
+        QVERIFY2(p.missing.contains("isn't in the library"), qPrintable(p.missing));
+        QVERIFY(p.problems.isEmpty());   // the media count leaves it out
+        QVERIFY(!p.canRelink);
+        QCOMPARE(itemPreflight(live(fromPco), {}), ItemPreflight{});
+        QCOMPARE(itemPreflight(live(songItem(song), song), {}), ItemPreflight{});
+
+        // The song or presentation was deleted while its service was open. The item stays a song
+        // or presentation item until the service loads again, and the library returned nothing
+        // for it.
+        QVERIFY(!itemPreflight(live(songItem(song)), {}).missing.isEmpty());
+        const ServiceItem deck{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Presentation, .title = "Sermon",
+                               .ref = QUuid::createUuid()};
+        QVERIFY(!itemPreflight(live(deck), {}).missing.isEmpty());
+        // A reading whose passage isn't expanded yet isn't a lost item.
+        const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "John 3:16"};
+        QCOMPARE(itemPreflight(live(reading), {}), ItemPreflight{});
+
+        QCOMPARE(preflightSummary({live(lost), live(fromPco)}, {}, {}),
+                 QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+        QCOMPARE(preflightSummary({live(lost), live(lost)}, {}, {}),
+                 QStringLiteral("2 items show nothing: their songs or presentations aren't in the library."));
+    }
+
     // A tile marks a background whose file is missing or damaged (#407), but only after a check has
     // found the problem.
     void aTileSaysWhetherItsMediaIsMissingOrDamaged()

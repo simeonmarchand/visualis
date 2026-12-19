@@ -44,6 +44,9 @@ struct ItemPreflight {
     enum class OwnMedia { None, Media, Background };
 
     QStringList problems;     // one line per broken asset, for the operator
+    // The line telling the operator that the item shows nothing because its song or presentation
+    // isn't in the library (#528). Empty for any other item.
+    QString missing;
     bool canRelink = false;   // the broken one is the item's own, so the service list can relink it
     QUuid brokenAsset;        // when canRelink: the item's own asset that failed verification
     OwnMedia brokenTarget = OwnMedia::None;   // when canRelink: whether brokenAsset is a media ref or an item background
@@ -52,7 +55,8 @@ struct ItemPreflight {
 };
 
 // What's wrong with the item's media as `checks` found it. An asset not checked yet, or
-// whose check was stopped, is no problem yet.
+// whose check was stopped, is no problem yet. It also says whether the item shows nothing
+// because its song or presentation isn't in the library, as LiveItem::notInLibrary decides.
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
 // The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset
@@ -63,9 +67,10 @@ QString mediaTrouble(const MediaChecks &checks, const QUuid &asset);
 // What's wrong with the service's default background, for the operator; empty when nothing is.
 QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks);
 
-// One line for the whole service: how many items have broken media or a missing template
-// (#93 shows those with the built-in), and the default background's problem. Empty when
-// nothing's wrong.
+// One line for the whole service. It counts the items that show nothing because their song or
+// presentation isn't in the library, and the items with broken media or a missing template. It
+// also names the default background's problem. #93 shows an item with a missing template using
+// the built-in template. The line is empty when nothing is wrong.
 QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
                          const MediaChecks &checks);
 

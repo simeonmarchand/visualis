@@ -1,4 +1,5 @@
 #include "library/library.h"
+#include "presentation/presentationstore.h"
 #include "service/servicejson.h"
 #include "service/servicestore.h"
 #include "service/servicetotals.h"
@@ -73,6 +74,14 @@ private slots:
         song.groups = {Group{{}, "Verse 1", "#0078cc", {"Amazing grace how sweet the sound"}}};
         QVERIFY(m_songs->save(song).ok);
         m_songId = song.id;
+
+        Presentation deck;
+        deck.title = "Sermon";
+        Library::Transaction tx(*m_library, Library::Transaction::Lock::NowOrBusy);
+        QVERIFY(tx.ok());
+        QCOMPARE(PresentationStore(*m_library).write(deck), QString());
+        QCOMPARE(tx.commit(), QString());
+        m_presentationId = deck.id;
     }
 
     void cleanup()
@@ -105,7 +114,9 @@ private slots:
         ServiceItem scripture = item(Kind::Scripture, "Scripture Reading: Acts 2:38");
         scripture.body = "Acts 2:38";
         scripture.passage = QJsonObject{{"translations", QJsonArray{"WEB"}}, {"breaks", QJsonObject{{"ACT.2.39", "before"}}}};
-        s.items = {item(Kind::Header, "Worship"), song, scripture, text, item(Kind::Presentation, "Sermon"),
+        ServiceItem deck = item(Kind::Presentation, "Sermon");
+        deck.ref = m_presentationId;
+        s.items = {item(Kind::Header, "Worship"), song, scripture, text, deck,
                    item(Kind::Media, "Countdown"), item(Kind::Placeholder, "New song TBD")};
         s.items[4].servicePosition = "during";
         s.items[5].servicePosition = "pre";
@@ -192,6 +203,23 @@ private slots:
         const Service loaded = *m_services->load(s.id);
         QCOMPARE(loaded.items[0].kind, Kind::Placeholder);
         QCOMPARE(loaded.items[0].title, QStringLiteral("Amazing Grace"));   // so the operator knows what's missing
+        QVERIFY(loaded.items[0].ref.isNull());
+    }
+
+    // #528: a presentation deleted from the library leaves a placeholder too, as a song does.
+    void aDeletedPresentationLeavesAPlaceholder()
+    {
+        Service s;
+        s.title = "Sunday";
+        ServiceItem deck = item(Kind::Presentation, "Sermon");
+        deck.ref = m_presentationId;
+        s.items = {deck};
+        QVERIFY(m_services->save(s).ok);
+        QCOMPARE(PresentationStore(*m_library).remove({m_presentationId}).removed, 1);
+
+        const Service loaded = *m_services->load(s.id);
+        QCOMPARE(loaded.items[0].kind, Kind::Placeholder);
+        QCOMPARE(loaded.items[0].title, QStringLiteral("Sermon"));
         QVERIFY(loaded.items[0].ref.isNull());
     }
 
@@ -867,6 +895,7 @@ private:
     std::unique_ptr<SongStore> m_songs;
     std::unique_ptr<ServiceStore> m_services;
     QUuid m_songId;
+    QUuid m_presentationId;
 };
 
 QTEST_GUILESS_MAIN(ServicesTest)
