@@ -63,6 +63,7 @@ private slots:
                 forwarded << msg;
             });
         auto restoreOriginal = qScopeGuard([original] { qInstallMessageHandler(original); });
+        auto stopLog = qScopeGuard([] { AppLog::stopSession(); });
 
         AppLog log;
         QSignalSpy pathSpy(&log, &AppLog::filePathChanged);
@@ -113,6 +114,22 @@ private slots:
         QVERIFY(readText(first).contains(QStringLiteral("in first")));
         QVERIFY(!readText(first).contains(QStringLiteral("in second")));
         QVERIFY(readText(second).contains(QStringLiteral("in second")));
+    }
+
+    void normalizesRelativeLogPathToAbsolute()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString oldCwd = QDir::currentPath();
+        auto restoreCwd = qScopeGuard([oldCwd] { QDir::setCurrent(oldCwd); });
+        QVERIFY(QDir::setCurrent(dir.path()));
+
+        AppLog log;
+        QVERIFY(log.start(QStringLiteral("relative/visualis.log")));
+        QVERIFY(QFileInfo(log.filePath()).isAbsolute());
+        QCOMPARE(QFileInfo(log.filePath()).canonicalFilePath(),
+                 QFileInfo(dir.filePath(QStringLiteral("relative/visualis.log"))).canonicalFilePath());
+        log.stop();
     }
 
     void revealRequiresActiveLogAndCallsPlatformHandlerWithExistingFile()

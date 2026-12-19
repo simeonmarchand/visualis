@@ -53,6 +53,23 @@ private slots:
         QCOMPARE(QFileInfo(path).size(), 0);
     }
 
+    void ensureExistsRecreatesFileRemovedWhileOpen()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("visualis.log"));
+
+        RotatingLog log(path);
+        QVERIFY(log.writeLine(QStringLiteral("before removal")));
+        QVERIFY(QFile::remove(path));
+        QVERIFY(!QFileInfo::exists(path));
+
+        QVERIFY(log.ensureExists());
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(log.writeLine(QStringLiteral("after removal")));
+        QCOMPARE(readText(path), QStringLiteral("after removal\n"));
+    }
+
     void rotatesAtMaxBytesAndKeepsBoundedBackups()
     {
         QTemporaryDir dir;

@@ -42,7 +42,7 @@ QString levelName(QtMsgType type)
 } // namespace
 
 RotatingLog::RotatingLog(QString filePath, qint64 maxBytes, int keepFiles)
-    : m_filePath(std::move(filePath))
+    : m_filePath(filePath.isEmpty() ? QString() : QFileInfo(filePath).absoluteFilePath())
     , m_maxBytes(qMax<qint64>(1, maxBytes))
     , m_keepFiles(qMax(0, keepFiles))
 {
@@ -58,6 +58,8 @@ RotatingLog::~RotatingLog()
 bool RotatingLog::ensureExists()
 {
     QMutexLocker lock(&m_mutex);
+    if (m_file.isOpen() && !QFileInfo::exists(m_filePath))
+        m_file.close();
     return openLocked();
 }
 

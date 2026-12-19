@@ -208,6 +208,7 @@ void PlanImporter::save(const PcoServiceType &type, const PcoPlan &plan, const P
         QString why = tr("Nothing was imported: Planning Center sent no items for this plan that could be read.");
         if (!r.notes.isEmpty())
             why += QLatin1Char(' ') + r.notes.join(QLatin1Char(' '));
+        qCWarning(lcPlanImport).noquote() << "plan import failed:" << r.service.title << "-" << why;
         setStatus(why);
         return;
     }
@@ -225,8 +226,10 @@ void PlanImporter::save(const PcoServiceType &type, const PcoPlan &plan, const P
     whileBusy(QDeadlineTimer(m_lockWaitLimitMs), [this, r, links, library] { return trySave(r, links, library); },
               [this, title] {
                   end();
-                  setStatus(tr("Couldn't save \"%1\": another program kept the library busy. Nothing was imported; "
-                               "try again.").arg(title));
+                  const QString why = tr("Couldn't save \"%1\": another program kept the library busy. Nothing was imported; "
+                                         "try again.").arg(title);
+                  qCWarning(lcPlanImport).noquote() << why;
+                  setStatus(why);
               });
 }
 
@@ -433,8 +436,10 @@ bool PlanImporter::applyReimport()
                       return;   // cancelled meanwhile
                   m_reimport.reset();
                   emit reimportChanged();
-                  setStatus(tr("Couldn't update the service: another program kept the library busy. Nothing was "
-                               "changed; try again."));
+                  const QString why = tr("Couldn't update the service: another program kept the library busy. Nothing was "
+                                         "changed; try again.");
+                  qCWarning(lcPlanImport).noquote() << why;
+                  setStatus(why);
               });
     return true;
 }

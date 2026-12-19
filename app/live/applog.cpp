@@ -3,6 +3,7 @@
 #include "live/reveallog.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QMutex>
 #include <QMutexLocker>
@@ -28,8 +29,10 @@ struct AppLogState
 
 AppLogState &state()
 {
-    static AppLogState s;
-    return s;
+    // Immortal: logMessageHandler may still be called during late static teardown if
+    // another message handler was installed above ours.
+    static auto *s = new AppLogState();
+    return *s;
 }
 
 thread_local bool t_inLogHandler = false;
@@ -57,19 +60,25 @@ void logMessageHandler(QtMsgType type, const QMessageLogContext &context, const 
 
 void notifyInstances()
 {
-    QList<QPointer<AppLog>> snapshot;
+    QList<QPointer<AppLog>> sameThread;
+    QThread *const current = QThread::currentThread();
     {
         QMutexLocker lock(&state().mutex);
         state().instances.removeIf([](const QPointer<AppLog> &p) { return p.isNull(); });
-        snapshot = state().instances;
+        for (const QPointer<AppLog> &inst : std::as_const(state().instances)) {
+            if (!inst)
+                continue;
+            // ~AppLog() acquires state().mutex before ~QObject(), so posting queued calls
+            // to other-thread instances while locked avoids a cross-thread UAF.
+            if (inst->thread() == current)
+                sameThread.append(inst);
+            else
+                QMetaObject::invokeMethod(inst, &AppLog::filePathChanged, Qt::QueuedConnection);
+        }
     }
-    for (const QPointer<AppLog> &inst : snapshot) {
-        if (!inst)
-            continue;
-        if (QThread::currentThread() == inst->thread())
+    for (const QPointer<AppLog> &inst : sameThread) {
+        if (inst)
             emit inst->filePathChanged();
-        else
-            QMetaObject::invokeMethod(inst, &AppLog::filePathChanged, Qt::QueuedConnection);
     }
 }
 
@@ -103,16 +112,17 @@ bool AppLog::startSession(const QString &filePath, qint64 maxBytes, int keepFile
     if (filePath.isEmpty())
         return false;
 
-    auto next = std::make_shared<visualis::RotatingLog>(filePath, maxBytes, keepFiles);
+    const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
+    auto next = std::make_shared<visualis::RotatingLog>(absolutePath, maxBytes, keepFiles);
     if (!next->ensureExists())
         return false;
 
     bool changed = false;
     {
         QMutexLocker lock(&state().mutex);
-        changed = (state().filePath != filePath);
+        changed = (state().filePath != absolutePath);
         state().log = std::move(next);
-        state().filePath = filePath;
+        state().filePath = absolutePath;
         if (!state().installed) {
             state().previous = qInstallMessageHandler(logMessageHandler);
             state().installed = true;
@@ -135,7 +145,7 @@ void AppLog::stopSession()
         if (state().installed) {
             const QtMessageHandler prev = state().previous;
             const QtMessageHandler current = qInstallMessageHandler(prev);
-            if (current == logMessageHandler) {
+            if (current == logMessageHandler || current == prev) {
                 state().installed = false;
                 state().previous = nullptr;
             } else {
