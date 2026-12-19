@@ -61,8 +61,13 @@ LibraryRestore::LibraryRestore(SongLibrary *songs, LibraryBackup *backup, QObjec
         connect(m_backup, &LibraryBackup::canBackUpChanged, this, &LibraryRestore::canRestoreChanged);
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryRestore::canRestoreChanged);
-        // The inspected backup was compared with the library that was open.
-        connect(m_songs, &SongLibrary::libraryChanged, this, [this] { setConfirmation({}); });
+        connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
+            // The inspected backup was compared with the library that was open.
+            setConfirmation({});
+            // What a restore stopped by a quit left behind.
+            if (!running() && m_songs->library())
+                visualis::discardRestore(m_songs->library()->folder());
+        });
     }
 }
 

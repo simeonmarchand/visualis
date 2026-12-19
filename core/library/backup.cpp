@@ -524,8 +524,11 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
     };
     if (!QDir().mkpath(staging))
         return fail(QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(staging)));
-    if (!QFile::copy(folder.filePath(kDatabaseFile), QDir(staging).filePath(kDatabaseFile)))
+    const QString staged = QDir(staging).filePath(kDatabaseFile);
+    if (!QFile::copy(folder.filePath(kDatabaseFile), staged))
         return fail(QStringLiteral("couldn't copy the backup's library from %1").arg(QDir::toNativeSeparators(backup)));
+    // The copy keeps the permissions of a backup on a read-only disc or share.
+    QFile::setPermissions(staged, QFile::permissions(staged) | QFile::WriteOwner | QFile::WriteUser);
     {
         // Opening it migrates an older schema and refuses a newer one or a damaged file.
         const Library::OpenResult staged = Library::open(staging);

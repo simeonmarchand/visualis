@@ -143,6 +143,17 @@ private slots:
         QTRY_VERIFY(m_restore->canRestore());
     }
 
+    // A restore stopped by a quit leaves its staged copy; opening the library removes it.
+    void openingTheLibraryRemovesARestoresLeftovers()
+    {
+        QVERIFY(QDir().mkpath(m_folder + "/restore.partial"));
+        QFile staged(m_folder + "/restore.partial/library.sqlite");
+        QVERIFY(staged.open(QIODevice::WriteOnly));
+        staged.close();
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QVERIFY(!QFileInfo::exists(m_folder + "/restore.partial"));
+    }
+
 private:
     // Backs up a library with these songs, as another Mac would, into the backup folder. Returns
     // the backup's folder.

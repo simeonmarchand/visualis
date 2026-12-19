@@ -270,6 +270,19 @@ private slots:
         QVERIFY(QFileInfo::exists(mac2.library->mediaPath() + u'/' + still));
     }
 
+    // A backup copied from a read-only disc or share keeps its read-only permissions.
+    void aReadOnlyBackupIsStillMigrated()
+    {
+        TestLibrary older(olderSchema(3)), lib;
+        QTemporaryDir backups;
+        const auto made = older.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(QFile::setPermissions(made.snapshot + "/library.sqlite", QFile::ReadOwner | QFile::ReadUser));
+
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, lib.folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+    }
+
     void stagingABackupFromANewerVisualisChangesNothing()
     {
         TestLibrary newer(newerSchema()), lib;
