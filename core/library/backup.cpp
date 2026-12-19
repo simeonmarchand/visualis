@@ -511,7 +511,7 @@ BackupSummary inspectBackup(const QString &backup)
         return QString();
     });
     if (summary.ok() && summary.schemaVersion > Library::latestVersion())
-        summary.error = QStringLiteral("This backup was made by a newer Visualis (schema %1; this version reads up to %2). "
+        summary.error = QStringLiteral("it was made by a newer Visualis (schema %1; this version reads up to %2). "
                                        "Update Visualis on this Mac, then restore it.")
                             .arg(summary.schemaVersion)
                             .arg(Library::latestVersion());

@@ -99,7 +99,8 @@ private:
     void onWorker(Step step, std::function<Result()> work, std::function<void(Result)> done);
     bool serviceLive() const { return m_isLive && m_isLive(); }
     void staged(const Restoring &restoring, const visualis::RestoreResult &result);
-    void finished(const Restoring &restoring, const visualis::RestoreResult &staged, const visualis::FinishResult &result);
+    void finished(const Restoring &restoring, const visualis::RestoreResult &staged, const visualis::FinishResult &result,
+                  const QDateTime &replaced);
     // Returns to Idle and sets the outcome for the operator.
     void end(const QString &report, bool failed);
     void setPending(std::optional<Pending> pending);

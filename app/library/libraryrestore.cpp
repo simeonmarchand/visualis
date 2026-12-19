@@ -3,7 +3,6 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
-#include <QFileInfo>
 #include <QLocale>
 #include <QQmlEngine>
 #include <QThread>
@@ -35,6 +34,13 @@ QStringList quoted(const QStringList &titles)
     return out;
 }
 
+// `text` ending with a full stop, unless it ends a sentence already.
+QString sentence(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    return trimmed.endsWith(u'.') || trimmed.endsWith(u'!') || trimmed.endsWith(u'?') ? trimmed : trimmed + u'.';
+}
+
 QString liveReport()
 {
     return LibraryRestore::tr("A service is live. Restore the library after the service.");
@@ -59,8 +65,9 @@ LibraryRestore::LibraryRestore(SongLibrary *songs, LibraryBackup *backup, QObjec
 
 LibraryRestore::~LibraryRestore()
 {
-    // A worker that is still copying stops. A worker that is finishing the restore runs to the
-    // end on its own.
+    // A worker that is still copying stops. One finishing the restore keeps going until the app
+    // exits, which may cut it short. That's safe: the swap is one rename, and the library's next
+    // open removes what's left.
     *m_stop = true;
 }
 
@@ -105,8 +112,8 @@ QString LibraryRestore::confirmation() const
     lines << tr("The backup has %1. This library has %2, and all of it will be replaced.")
                  .arg(describe(backup.counts), describe(m_pending->now));
     if (backup.missingMedia > 0)
-        lines << tr("%1 of the backup's media files aren't in the backup folder. Their items will show as missing media.")
-                     .arg(backup.missingMedia);
+        lines << tr("Missing from the backup folder: %1 the backup lists. Their items will show as missing media.")
+                     .arg(count(backup.missingMedia, QStringLiteral("media file"), QStringLiteral("media files")));
     lines << tr("Visualis backs up this library first, so you can restore it again.");
     return lines.join(u"\n\n");
 }
@@ -138,7 +145,7 @@ bool LibraryRestore::inspect(const QString &backup)
         [this, backup](const visualis::BackupSummary &summary) {
             visualis::Library *library = m_songs->library();
             if (!summary.ok()) {
-                end(tr("This backup can't be restored: %1").arg(summary.error), true);
+                end(tr("This backup can't be restored: %1").arg(sentence(summary.error)), true);
             } else if (!library) {
                 end(tr("The library closed while the backup was read. Choose the backup again."), true);
             } else {
@@ -187,7 +194,7 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
 {
     if (!result.ok()) {
         end(result.cancelled ? tr("The restore was stopped. The library wasn't changed.")
-                             : tr("The restore failed: %1. The library wasn't changed.").arg(result.error),
+                             : tr("The restore failed: %1 The library wasn't changed.").arg(sentence(result.error)),
             true);
         return;
     }
@@ -217,32 +224,37 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
     // The library is closed, so the backup that finishRestore makes matches the library exactly
     // as it is replaced.
     m_songs->closeLibrary();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
     onWorker<visualis::FinishResult>(
         Step::Finishing,
-        [folder = restoring.libraryFolder, id, backupFolder = m_backup->folder(), keep = m_backup->keep()] {
-            return visualis::finishRestore(folder, id, backupFolder, keep, QDateTime::currentDateTimeUtc());
+        [folder = restoring.libraryFolder, id, backupFolder = m_backup->folder(), keep = m_backup->keep(), now] {
+            return visualis::finishRestore(folder, id, backupFolder, keep, now);
         },
-        [this, restoring, result](const visualis::FinishResult &finish) { finished(restoring, result, finish); });
+        [this, restoring, result, now](const visualis::FinishResult &finish) { finished(restoring, result, finish, now); });
 }
 
 void LibraryRestore::finished(const Restoring &restoring, const visualis::RestoreResult &staged,
-                              const visualis::FinishResult &result)
+                              const visualis::FinishResult &result, const QDateTime &replaced)
 {
     m_songs->openLibrary(restoring.libraryFolder);
+    const bool reopened = m_songs->library() != nullptr;
     if (!result.ok()) {
-        end(tr("The restore failed: %1. The library wasn't changed.").arg(result.error), true);
+        QString report = tr("The restore failed: %1 The library wasn't changed.").arg(sentence(result.error));
+        if (!reopened)
+            report += u' ' + tr("It couldn't be opened again: %1").arg(sentence(m_songs->error()));
+        end(report, true);
         return;
     }
-    if (!m_songs->library()) {
-        end(tr("The backup was restored, but the library couldn't be opened: %1").arg(m_songs->error()), true);
+    if (!reopened) {
+        end(tr("The backup was restored, but the library couldn't be opened: %1").arg(sentence(m_songs->error())), true);
         return;
     }
-    QString report = tr("Restored the backup from %1: %2. To undo this, restore the backup from %3.")
-                         .arg(backupTime(restoring.created), describe(staged.counts),
-                              QFileInfo(result.before.snapshot).fileName());
+    QString report = tr("Restored the backup from %1: %2. To undo this, restore the backup from %3 marked "
+                        "\"Before a restore\".")
+                         .arg(backupTime(restoring.created), describe(staged.counts), backupTime(replaced));
     if (staged.mediaMissing > 0)
-        report += u' ' + tr("%1 media files were missing or damaged in the backup folder. Their items show as missing media.")
-                             .arg(staged.mediaMissing);
+        report += u' ' + tr("Missing or damaged in the backup folder, so not restored: %1. Their items show as missing media.")
+                             .arg(count(staged.mediaMissing, QStringLiteral("media file"), QStringLiteral("media files")));
     end(report, false);
 }
 
