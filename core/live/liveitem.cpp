@@ -285,7 +285,10 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
     const Group *group = live.song.group(s.slide.groupId);
     if (!group || s.slide.indexInGroup >= group->slides.size())
         return false;   // the blank slide shown for a group with no slides
-    return !live.source || group->id != stepGroupId(live.source->id, group->label);
+    // Only a custom sequence adds blank groups, and only for lyricless labels, so most slides skip
+    // the hash.
+    return !live.source || live.source->customSequence.isEmpty() || !isLyricless(group->label)
+           || group->id != stepGroupId(live.source->id, group->label);
 }
 
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
