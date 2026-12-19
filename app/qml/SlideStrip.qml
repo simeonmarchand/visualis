@@ -462,30 +462,11 @@ Rectangle {
                     anchors.fill: parent
                     spacing: 0
 
-                    Rectangle {
+                    VObjectsHeader {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 26
-                        color: Theme.bgPanel
 
                         TapHandler {
                             onTapped: strip.regionCleared()
-                        }
-
-                        Label {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: Theme.sm + 2
-                            text: "Objects"
-                            font: Theme.fontSection
-                            color: Theme.textSecondary
-                        }
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            height: 1
-                            color: Theme.borderSubtle
                         }
                     }
 
@@ -504,10 +485,10 @@ Rectangle {
                                     strip.regionCleared()
                             }
                         }
-                        delegate: Rectangle {
+                        delegate: VObjectRow {
                             id: objRow
                             required property var modelData
-                            readonly property bool chosen: strip.objectSelected && strip.session.regionId === modelData.id
+                            chosen: strip.objectSelected && strip.session.regionId === modelData.id
                             // The text the region shows on the active slide: the lyric for "main",
                             // an added box's text, and the region's name otherwise.
                             readonly property string excerpt: {
@@ -520,31 +501,8 @@ Rectangle {
                             }
                             objectName: "slideObject_" + modelData.id
                             width: objectsList.width
-                            height: 30
-                            color: chosen ? Theme.accent : (objHover.hovered ? Theme.bgSurfaceHover : "transparent")
+                            text: excerpt
 
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: Theme.sm + 2
-                                anchors.rightMargin: Theme.sm
-                                spacing: Theme.sm
-
-                                VIcon {
-                                    name: "type"
-                                    size: 14
-                                    color: objRow.chosen ? Theme.textOnAccent : Theme.textSecondary
-                                }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: objRow.excerpt
-                                    font: Theme.fontBody
-                                    color: objRow.chosen ? Theme.textOnAccent : Theme.textPrimary
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            HoverHandler { id: objHover }
                             TapHandler {
                                 onTapped: strip.regionPicked(objRow.modelData.id)
                             }

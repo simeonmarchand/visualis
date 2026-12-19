@@ -1,0 +1,169 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// Theme mode's Objects list for a stage template (#522), built like Edit mode's. It has one row
+// per box in drawing order, and later rows draw on top. A click selects a box, a double-click
+// renames it, a drag moves it in the list, and the eye button hides it from the stage or shows
+// it again. The list holds no state. ThemeView passes in TemplateEditor's regions and makes each
+// change there.
+Rectangle {
+    id: list
+    objectName: "stageObjects"
+
+    // TemplateEditor.regions, one {id, name, source, hidden, ...} map per box.
+    property var regions: []
+    property string selectedId
+    property bool editable: true
+    // The longest name TemplateEditor saves.
+    property int maxNameLength: 200
+
+    signal picked(string id)
+    signal renamed(string id, string name)
+    signal moved(string id, int by)
+    signal hiddenToggled(string id, bool hidden)
+
+    readonly property int rowHeight: 30   // VObjectRow's height
+    readonly property bool allHidden: regions.length > 0 && regions.every(r => r.hidden)
+
+    color: Theme.bgWindow
+
+    // The icon for the source a box shows.
+    function iconFor(source: string): string {
+        switch (source) {
+        case "clock": return "clock"
+        case "current_slide_image":
+        case "next_slide_image": return "image"
+        case "audience_output": return "monitor"
+        case "notes":
+        case "next_slide_notes": return "file-text"
+        case "group_name":
+        case "next_slide_group":
+        case "next_arrangement_group": return "layers"
+        default: return "type"
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        VObjectsHeader { Layout.fillWidth: true }
+
+        Label {
+            objectName: "stageObjectsAllHidden"
+            Layout.fillWidth: true
+            Layout.margins: Theme.sm
+            visible: list.allHidden
+            text: "Every box is hidden, so the stage shows only its background."
+            wrapMode: Text.WordWrap
+            color: Theme.warning
+        }
+
+        ListView {
+            id: rows
+            objectName: "stageObjectsList"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            // The model is the row count, not `regions`. `regions` is a new list after every edit,
+            // and a new model would rebuild the rows and cancel a double-click or drag under way.
+            model: list.regions.length
+            ScrollBar.vertical: VScrollBar {}
+
+            delegate: VObjectRow {
+                id: row
+                required property int index
+                readonly property var region: list.regions[index] ?? {id: "", name: "", source: "", hidden: false}
+                property bool renaming: false
+                // The box being renamed, kept from the double-click: an undo from the menu bar can
+                // reorder the rows while the field is open.
+                property string renamingId
+                // Saves the name being typed to the box it was typed for.
+                function finishRename() {
+                    if (!renaming)
+                        return
+                    renaming = false
+                    list.renamed(renamingId, nameEdit.text)
+                }
+                // Another box moved into this row while its name was open: save the name, so the
+                // field doesn't sit on the other box's row. After the regions binding settles, since
+                // the save changes the regions again.
+                onRegionChanged: {
+                    if (renaming && region.id !== renamingId)
+                        Qt.callLater(finishRename)
+                }
+                // How far a drag has moved the row, in pixels.
+                property real dragDy: 0
+
+                objectName: "stageObject_" + region.id
+                width: rows.width
+                z: drag.active ? 1 : 0
+                transform: Translate { y: row.dragDy }
+                iconName: list.iconFor(region.source)
+                text: region.name
+                chosen: region.id === list.selectedId
+                dimmed: region.hidden
+                textVisible: !renaming
+                trailing: [
+                    TextField {
+                        id: nameEdit
+                        objectName: "stageObjectRename_" + row.region.id
+                        Layout.fillWidth: true
+                        visible: row.renaming
+                        font: Theme.fontBody
+                        maximumLength: list.maxNameLength
+                        onEditingFinished: row.finishRename()
+                        Keys.onEscapePressed: row.renaming = false
+                    },
+                    VIconButton {
+                        objectName: "stageObjectVisibility_" + row.region.id
+                        enabled: list.editable
+                        iconName: row.region.hidden ? "eye-off" : "eye"
+                        iconSize: 14
+                        restIconColor: row.chosen ? Theme.textOnAccent : Theme.textSecondary
+                        tooltipText: row.region.hidden ? "Show on the stage" : "Hide on the stage"
+                        onClicked: list.hiddenToggled(row.region.id, !row.region.hidden)
+                    }
+                ]
+
+                TapHandler {
+                    onTapped: list.picked(row.region.id)
+                    onDoubleTapped: {
+                        if (!list.editable)
+                            return
+                        nameEdit.text = row.region.name
+                        row.renamingId = row.region.id
+                        row.renaming = true
+                        nameEdit.forceActiveFocus()
+                        nameEdit.selectAll()
+                    }
+                }
+                // Drag a row up or down to move its box in the drawing order.
+                DragHandler {
+                    id: drag
+                    enabled: list.editable && !row.renaming
+                    target: null
+                    xAxis.enabled: false
+                    onTranslationChanged: {
+                        if (active)
+                            row.dragDy = translation.y
+                    }
+                    onActiveChanged: {
+                        if (active)
+                            return
+                        // The number of rows the drag moved past, negative for up, clamped to the list.
+                        const by = Math.max(-row.index, Math.min(list.regions.length - 1 - row.index,
+                                                                 Math.round(row.dragDy / list.rowHeight)))
+                        row.dragDy = 0
+                        if (by !== 0)
+                            list.moved(row.region.id, by)
+                    }
+                }
+            }
+        }
+    }
+}
