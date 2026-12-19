@@ -1855,6 +1855,7 @@ QVariantList ServiceList::slidesFor(int index) const
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
+                                     {"color", drawn ? slide.background->color : QString()},   // #399
                                      {"still", *still},
                                      {"trouble", m_troubles.value(asset)},
                                      {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},

@@ -319,11 +319,12 @@ public:
     // The slideMaps() of item `index`'s slides, in the order LiveState steps through them. Empty
     // when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
     // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
-    // and has no text. Each slide also has `background`, a map of {id, still, trouble, kind,
+    // and has no text. Each slide also has `background`, a map of {id, color, still, trouble, kind,
     // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
     // `id` is the background set on the slide itself or on its service item, which the outputs show
     // (#513). The tile doesn't draw a background inherited from the song, its group or the
-    // service. `still` is the asset's thumbnail URL, and `trouble` is mediaTrouble(). On a media
+    // service. `color` is a solid colour's "#RRGGBB" (#399), when `id` is empty. `still` is the
+    // asset's thumbnail URL, and `trouble` is mediaTrouble(). On a media
     // slide, `kind` is "image" or "video", or "" when the asset isn't in the library.
     // `duration` is the item's duration. When the tile draws no background, every field is empty.
     // On a slide of a song item's stored song, `songId` is the song and `slideKey` names the slide

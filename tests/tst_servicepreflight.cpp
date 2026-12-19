@@ -941,8 +941,14 @@ private slots:
         QCOMPARE(background(1).value("trouble").toString(), QString());
         QVERIFY(m_services->setItemBackground(service, text, ids[1]));
         QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
+        // A colour (#399) has no still and no file to miss: the tile draws the colour.
+        QVERIFY(m_services->setItemBackground(service, text, "#336699"));
+        QCOMPARE(background(1).value("color").toString(), QStringLiteral("#336699"));
+        QCOMPARE(background(1).value("still").toUrl(), QUrl());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
         QVERIFY(m_services->setItemBackground(service, text, QString()));
         QCOMPARE(background(1).value("id").toString(), QString());
+        QCOMPARE(background(1).value("color").toString(), QString());
         QCOMPARE(background(1).value("still").toUrl(), QUrl());
 
         // A deleted asset's thumbnail goes with it; the tile no longer knows its kind.
