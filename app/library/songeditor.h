@@ -239,11 +239,12 @@ public:
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
     void setSlideBackground(const QString &backgroundId) override;
-    // Handles media dropped on slide `slideKey` of song `songId` in Show mode (#513). Opens that
-    // song if it isn't open, selects only that slide and sets its background as setSlideBackground
-    // does. Returns false if `assetId` isn't an asset id, if the song has no such slide, or if it
-    // didn't open because a busy save holds the current song.
-    Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
+    // Opens song `songId` and selects only its slide `slideKey`, for a slide that Show mode acts on:
+    // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
+    // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs
+    // why and leaves Edit as it was when the song or slide doesn't exist, or while a busy save holds
+    // the current song or the library refused its last edit.
+    Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a

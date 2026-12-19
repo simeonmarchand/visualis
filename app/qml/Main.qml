@@ -131,11 +131,24 @@ ApplicationWindow {
     }
 
     // Media dropped on a song slide's tile in Show mode (#513). It goes through the song editor that
-    // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop. An earlier pick in
-    // the sidebar, or a reading Edit showed, no longer takes its place.
+    // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop.
     function setSlideBackground(songId: string, slideKey: string, assetId: string) {
-        if (!songSession.setSlideBackgroundOf(songId, slideKey, assetId))
-            return
+        if (selectSlide(songId, slideKey))
+            songSession.setSlideBackground(assetId)
+    }
+
+    // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
+    // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
+    // reading that Edit showed. Returns false and changes nothing if the session refused it.
+    function selectSlide(songId: string, slideKey: string): bool {
+        if (!songSession.selectSlideOf(songId, slideKey))
+            return false
+        showEditing(songId)
+        return true
+    }
+
+    // Edit and Reflow show song `songId` from the song session next.
+    function showEditing(songId: string) {
         leaveReading()
         pickedServiceSong = ""
         pickedServiceReading = ""
@@ -144,11 +157,9 @@ ApplicationWindow {
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
-        leaveReading()
-        pickedServiceSong = ""
+        showEditing(songId)
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
-        SongLibrary.select(songId)   // the sidebar names the song being edited
         enterMode(m)
     }
 
@@ -401,6 +412,8 @@ ApplicationWindow {
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
+                    selectSlide: (songId, slideKey) => root.selectSlide(songId, slideKey)
+                    session: songSession
                 }
                 EditView {
                     id: editView

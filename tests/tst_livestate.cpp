@@ -547,6 +547,98 @@ private slots:
         QCOMPARE(live.songId(), s.id.toString(QUuid::WithoutBraces));
     }
 
+    // #514: the slide menu protects the slide on air by song id and slide key, whichever item,
+    // service or the library it went live from.
+    void slideKeyNamesTheLiveSongSlide()
+    {
+        LiveState live;
+        QVERIFY(live.slideKey().isEmpty());
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QUuid chorus = song.groups[1].id;
+        QVERIFY(live.show(libraryItem(song), 4));   // the second chorus
+        QCOMPARE(live.slideKey(), chorus.toString(QUuid::WithoutBraces) + "/0");
+        QVERIFY(live.goToSlide(1));
+        QCOMPARE(live.slideKey(), song.groups[0].id.toString(QUuid::WithoutBraces) + "/1");
+    }
+
+    void noSongSlideHasNoKey()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), service());
+        QVERIFY(live.next());
+        QVERIFY(live.slideKey().size() > 2);
+        QVERIFY(live.goToSlide(4));
+        QVERIFY(live.next());   // past the placeholder
+        QVERIFY(live.goToSlide(6));
+        QVERIFY(live.next());
+        QCOMPARE(live.currentText(), QStringLiteral("Welcome!"));
+        QVERIFY(live.slideKey().isEmpty());
+    }
+
+    void aRepeatedGroupsSlidesAreAllOnAir()
+    {
+        LiveState live;
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const QString chorus = song.groups[1].id.toString(QUuid::WithoutBraces) + "/0";
+        const QString verse = song.groups[0].id.toString(QUuid::WithoutBraces);
+        QVERIFY(live.show(libraryItem(song), 4));   // the second of three choruses
+        QVERIFY(live.isOnAir(id, chorus));          // the first chorus has the same key
+        QVERIFY(!live.isOnAir(id, verse + "/0"));
+        QVERIFY(!live.isOnAir(id, QString()));
+        QVERIFY(!live.isOnAir(QUuid::createUuid().toString(QUuid::WithoutBraces), chorus));
+    }
+
+    void theSameSongInAnotherItemOrFromTheLibraryIsOnAir()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const QString key = song.groups[2].id.toString(QUuid::WithoutBraces) + "/0";
+        const QList<LiveItem> twice = {liveItem(songItem(song), song, templateSet({}), {}),
+                                       liveItem(songItem(song), song, templateSet({}), {})};
+        LiveState live;
+        live.setService(QUuid::createUuid(), twice);
+        QVERIFY(live.next());                      // item 0, slide 0
+        QVERIFY(live.goToSlide(3));                // Verse 2
+        QVERIFY(live.isOnAir(id, key));
+        QVERIFY(live.goToSlide(6));
+        QVERIFY(live.next());                      // item 1, slide 0
+        QCOMPARE(live.itemIndex(), 1);
+        QVERIFY(!live.isOnAir(id, key));
+        QVERIFY(live.goToSlide(3));
+        QVERIFY(live.isOnAir(id, key));            // the other item's tile names the same slide
+
+        LiveState fromLibrary;
+        QVERIFY(fromLibrary.show(libraryItem(song), 3));
+        QVERIFY(fromLibrary.isOnAir(id, key));
+    }
+
+    void removingASlideBeforeTheLiveOneInItsGroupChangesAir()
+    {
+        Song song;
+        song.id = QUuid::createUuid();
+        song.title = "Three verses";
+        song.groups = {Group{QUuid::createUuid(), "Verse", "", {"a", "b", "c"}},
+                       Group{QUuid::createUuid(), "Chorus", "", {"x", "y"}}};
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {song.groups[0].id, song.groups[1].id}, {}}};
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const auto key = [&](int group, int index) {
+            return song.groups[group].id.toString(QUuid::WithoutBraces) + "/" + QString::number(index);
+        };
+        LiveState live;
+        QVERIFY(live.show(libraryItem(song), 1));   // Verse's b
+        QVERIFY(live.removingChangesAir(id, key(0, 0)));    // renumbers b
+        QVERIFY(live.removingChangesAir(id, key(0, 1)));    // b itself
+        QVERIFY(!live.removingChangesAir(id, key(0, 2)));   // after b
+        QVERIFY(!live.removingChangesAir(id, key(1, 0)));   // another group
+        QVERIFY(!live.removingChangesAir(QUuid::createUuid().toString(QUuid::WithoutBraces), key(0, 0)));
+        QVERIFY(!live.removingChangesAir(id, QStringLiteral("nonsense")));
+        QVERIFY(!live.removingChangesAir(id, key(0, 0).left(key(0, 0).size() - 1) + "x"));
+    }
+
     void nextCrossesGroups()
     {
         LiveState live;
