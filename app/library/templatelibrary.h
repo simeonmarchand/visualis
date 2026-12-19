@@ -25,8 +25,10 @@ class TemplateLibrary : public QObject
     // {id, name, kind, builtIn, hasReference} for the editors' lists. Built-ins come first, then the rest by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
-    // This list leaves out stage and title templates, which have their own lists.
+    // This list leaves out scripture, stage and title templates, which have their own lists.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
+    // The same for scripture templates (#509): the built-in Scripture and side-by-side ones first.
+    Q_PROPERTY(QVariantList scriptureEntries READ scriptureEntries NOTIFY entriesChanged)
     // The same for stage templates, for the stage output's picker (#140): Default first.
     Q_PROPERTY(QVariantList stageEntries READ stageEntries NOTIFY entriesChanged)
     // The same list for title templates, which text items use (#363). The built-in Title comes first.
@@ -41,6 +43,7 @@ public:
     // is left out (and logged), so items using it fall back to the built-in.
     const visualis::TemplateSet &templates() const { return m_templates; }
     QVariantList entries() const { return m_entries; }
+    QVariantList scriptureEntries() const { return m_scriptureEntries; }
     QVariantList stageEntries() const { return m_stageEntries; }
     QVariantList titleEntries() const { return m_titleEntries; }
 
@@ -65,6 +68,7 @@ private:
     QPointer<SongLibrary> m_songs;
     visualis::TemplateSet m_templates;
     QVariantList m_entries;
+    QVariantList m_scriptureEntries;
     QVariantList m_stageEntries;
     QVariantList m_titleEntries;
 };
