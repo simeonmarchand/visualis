@@ -21,6 +21,7 @@ TemplateLibrary::TemplateLibrary(SongLibrary *songs)
         emit libraryChanged();
         reload();
     });
+    connect(songs, &SongLibrary::heldEditsWanted, this, &TemplateLibrary::heldEditsWanted);
     reload();
 }
 

@@ -67,6 +67,13 @@ public:
     // Opens (or creates) the library. On failure the list is empty and `error` says why;
     // the rest of the app keeps working.
     Q_INVOKABLE bool openLibrary(const QString &folder);
+    // Asks the open song and template editors to save the edits they hold, before a restore
+    // (#351) closes the library. Returns the titles of the songs and templates whose edits stay
+    // held because another program has the library busy; empty when everything is saved.
+    QStringList saveHeldEdits();
+    // Closes the library, leaving no library open and no error, so a restore (#351) can replace
+    // its database. openLibrary opens it again.
+    void closeLibrary();
 
     Q_INVOKABLE void select(const QString &id);
     // Returns {id, title} for the songs matching `query`, in the same form `songs` uses for
@@ -143,6 +150,9 @@ signals:
     // box text). The song list doesn't change, so it's apart from storedSongsChanged.
     void slideOverridesSaved(const visualis::Song &song);
     void selectionChanged();
+    // For saveHeldEdits: an editor saves the edits it holds, and adds its song's title or
+    // template's name to `held` when the busy library won't take them yet.
+    void heldEditsWanted(QStringList *held);
     void templatesChanged();
     void reportChanged();
     void importingChanged();
@@ -184,6 +194,8 @@ private:
     bool startImport(const ImportJob &job);
     void saveImported();   // one time-budgeted batch of what the worker has read
     void stopImport();     // tells the worker to stop and keeps the report so far
+    void dropLibrary();    // stops an import and closes the library, with no signal
+    void notifyLibraryChanged();   // after another library opened, or none
     void finishImport();
     ImportSummary importSummary() const;
     void setReport(const QString &report);
