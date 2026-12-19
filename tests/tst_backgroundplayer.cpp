@@ -885,7 +885,10 @@ private slots:
         newOne->becomeReady();
         QVERIFY(m_player->changing());
         bool sawFirstHalf = false;
+        QElapsedTimer waited;
+        waited.start();
         while (m_player->changing()) {
+            QVERIFY(waited.elapsed() < 5000);
             sawFirstHalf |= front().opacity == 0 && back().opacity > 0;
             QCOMPARE(newOne->volume, front().opacity);
             QCOMPARE(oldOne->volume, back().opacity);
@@ -1012,7 +1015,7 @@ private slots:
     {
         QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
-        m_playOnce << a;
+        m_playOnce << a << c;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, kind == TransitionKind::Cut ? 0 : 4000}));
@@ -1043,42 +1046,59 @@ private slots:
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(running(), QStringList{"/media/c"});
+        QCOMPARE(sourceFor("/media/c")->volume, 1.0);   // heard in full
     }
 
     // #529: picks made while one waits for a ramping video's slot. Only the newest loads, and going
     // back to what's showing drops the waiting one. The ramp runs on in both cases.
     void aPickWhileOneWaitsReplacesIt_data()
     {
-        QTest::addColumn<QString>("then");
-        QTest::newRow("a newer pick") << "d";
-        QTest::newRow("back to what's showing") << "b";
+        QTest::addColumn<bool>("backToShowing");
+        QTest::newRow("a newer pick") << false;
+        QTest::newRow("back to what's showing") << true;
     }
     void aPickWhileOneWaitsReplacesIt()
     {
-        QFETCH(QString, then);
+        QFETCH(bool, backToShowing);
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c"),
                     d = add(true, "/media/d");
-        const QHash<QString, QUuid> picks{{"b", b}, {"d", d}};
         m_playOnce << a;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));   // waits
-        QVERIFY(m_live->setBackground(BackgroundRef::media(picks[then]), kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(backToShowing ? b : d), kCut));
         QCOMPARE(sourceFor("/media/a"), old);   // still ramping out
         QVERIFY(old->volume > 0);
 
         QTRY_VERIFY(!sourceFor("/media/a"));
-        QCOMPARE(old->loads, then == "d" ? 2 : 1);   // a, then only the newest
+        // The slot's video source plays a, then loads only the newest pick: c never loads.
+        QCOMPARE(old->loads, backToShowing ? 1 : 2);
         QVERIFY(!sourceFor("/media/c"));
-        if (then == "d") {
+        if (!backToShowing) {
             sourceFor("/media/d")->becomeReady();
             QCOMPARE(running(), QStringList{"/media/d"});
         } else {
             QCOMPARE(running(), QStringList{"/media/b"});
             QVERIFY(m_player->status() != QStringLiteral("Loading"));
         }
+    }
+
+    // #529: a pick with no file is refused at once, even while a ramping video holds its slot.
+    void aPickWithNoFileDuringTheRampIsRefusedAtOnce()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = QUuid::createUuid();
+        m_playOnce << a;
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());   // a ramping out
+        m_media[c] = {MediaAsset::Kind::Video, QString()};
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QCOMPARE(m_live->background().background.mediaAsset(), b);
+        QVERIFY(!m_live->backgroundAlert().isEmpty());
+        QVERIFY(m_player->status() != QStringLiteral("Loading"));
     }
 
     // #529: the ramping video failing while a pick waits for its slot doesn't refuse the pick.

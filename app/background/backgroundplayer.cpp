@@ -104,7 +104,6 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         }
         m_slots[n] = std::move(slot);
     }
-    m_change.setStartValue(0.0);
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         drawChange(value.toDouble());
@@ -113,7 +112,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     });
     connect(&m_change, &QVariantAnimation::finished, this, [this] {
         endChange();
-        if (m_pending)   // a pick that waited for the old background's sound to ramp out
+        if (m_pending && m_pending->stage == Pending::Stage::Waiting)
             loadPending();
     });
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
@@ -130,7 +129,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     m_loadTimer.setSingleShot(true);
     m_loadTimer.setInterval(10'000);
     connect(&m_loadTimer, &QTimer::timeout, this, [this] {
-        if (m_pending)
+        if (loading())
             giveUp(QStringLiteral("it didn't start within %1 s").arg(m_loadTimer.interval() / 1000.0));
     });
 
@@ -268,9 +267,7 @@ void BackgroundPlayer::layerChanged()
 
 void BackgroundPlayer::play(const BackgroundRef &background, const Transition &own, const Transition &drawn)
 {
-    if (changing() && m_slots[m_front]->opacity == 0)
-        dropUnseenChange();
-    cutChangeShort();
+    endChangeForPick();
     cancelPending();
     if (background == m_slots[m_front]->background) {   // back to what's showing
         // Hidden for a pick that failed, or partway out when a dip was dropped; it stays hidden if
@@ -282,7 +279,19 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
         emit statusChanged();
         return;
     }
-    m_pending = Pending{background, own, drawn};
+    const QUuid asset = background.mediaAsset();
+    MediaCheck check;
+    if (!asset.isNull()) {
+        // LiveState checked the asset just before this call. This looks up the file, which may have
+        // been removed since.
+        check = m_live->checkMedia(asset);
+        if (!check.ok() || check.path.isEmpty()) {
+            refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.")
+                                                  : check.message);
+            return;
+        }
+    }
+    m_pending = Pending{background, own, drawn, check, Pending::Stage::Waiting};
     if (changing()) {   // the old background's sound is ramping out in the back slot
         emit statusChanged();
         return;
@@ -292,25 +301,14 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
 
 void BackgroundPlayer::loadPending()
 {
+    m_pending->stage = Pending::Stage::Loading;
     Slot &next = back();
-    const BackgroundRef background = m_pending->background;
-    const QUuid asset = background.mediaAsset();
-    MediaCheck check;
-    if (!asset.isNull()) {
-        // LiveState checked the asset when it was picked. This looks up the file, which may have
-        // been removed since.
-        check = m_live->checkMedia(asset);
-        if (!check.ok() || check.path.isEmpty()) {
-            m_pending.reset();
-            emit statusChanged();
-            refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.")
-                                                  : check.message);
-            return;
-        }
+    const MediaCheck &check = m_pending->check;
+    const bool hasAsset = !m_pending->background.mediaAsset().isNull();
+    if (hasAsset)
         next.kind = check.kind;
-    }
-    next.background = background;
-    next.setPlaysOnce(!asset.isNull() && check.atEnd != MediaAsset::AtEnd::Loop);
+    next.background = m_pending->background;
+    next.setPlaysOnce(hasAsset && check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
     if (BackgroundSource *source = next.source()) {
         source->load(check.path);
@@ -420,6 +418,7 @@ void BackgroundPlayer::drawChange(double progress)
 void BackgroundPlayer::dropUnseenChange()
 {
     m_change.stop();
+    dropWaitingPick();
     const int unseen = m_front;
     m_front = 1 - m_front;
     retire(unseen);
@@ -431,10 +430,14 @@ void BackgroundPlayer::dropUnseenChange()
     emit positionChanged();
 }
 
-void BackgroundPlayer::cutChangeShort()
+void BackgroundPlayer::endChangeForPick()
 {
     if (!changing())
         return;
+    if (m_slots[m_front]->opacity == 0) {
+        dropUnseenChange();
+        return;
+    }
     if (!heard(1 - m_front)) {
         finishChange();
         return;
@@ -460,6 +463,7 @@ void BackgroundPlayer::finishChange()
         return;
     m_change.stop();
     endChange();
+    dropWaitingPick();
 }
 
 void BackgroundPlayer::endChange()
@@ -474,11 +478,17 @@ void BackgroundPlayer::cancelPending()
 {
     if (!m_pending)
         return;
-    const bool loaded = loading();
+    const bool wasLoading = loading();
     m_loadTimer.stop();
     m_pending.reset();
-    if (loaded)
+    if (wasLoading)
         retire(1 - m_front);
+}
+
+void BackgroundPlayer::dropWaitingPick()
+{
+    if (m_pending && m_pending->stage == Pending::Stage::Waiting)
+        m_pending.reset();
 }
 
 void BackgroundPlayer::retire(int n)

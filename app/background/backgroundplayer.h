@@ -168,6 +168,10 @@ private:
         visualis::BackgroundRef background;
         visualis::Transition own;     // the layer's, which a failed pick hands back
         visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
+        visualis::MediaCheck check;   // the asset's file, looked up when it was picked
+        // Waiting for the back slot while the old video's sound ramps out there (#529), then
+        // loading in it.
+        enum class Stage { Waiting, Loading } stage;
     };
 
     void layerChanged();
@@ -180,10 +184,9 @@ private:
     void refuse(const QUuid &asset, const QString &why);
     // The loading background failed: drop it and refuse it.
     void giveUp(const QString &why);
-    // Loads m_pending in the back slot, or refuses it.
+    // Loads m_pending in the back slot, or swaps it in when there's nothing to load.
     void loadPending();
-    // A pick is loading in the back slot. While a change runs, a pick waits for it instead.
-    bool loading() const { return m_pending && !changing(); }
+    bool loading() const { return m_pending && m_pending->stage == Pending::Stage::Loading; }
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
@@ -191,15 +194,19 @@ private:
     // pick never flashes it. The old one stays in front as faded as it is, and the next change
     // starts from there, as the text does (#414).
     void dropUnseenChange();
-    // Ends a change in progress for a new pick. When the old background is a heard video, the
-    // picture goes to the end at once, but the sound ramps the rest of the way over the minimum fade
-    // as on a cut (#525, #529), so the old video doesn't click off. The pick waits for its slot.
-    // Otherwise it's finishChange().
-    void cutChangeShort();
+    // Ends a change in progress for a new pick. A background coming in unseen is dropped
+    // (dropUnseenChange). When the old background is a heard video, the picture goes to the end at
+    // once, but the sound ramps the rest of the way over the minimum fade as on a cut (#525, #529),
+    // so the old video doesn't click off, and the pick waits for its slot. Otherwise the change
+    // ends at once (finishChange).
+    void endChangeForPick();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
     void cancelPending();
+    // A pick waiting for the end of a change that was stopped early would never load. Each caller
+    // that stops it is about to replace the pick, so it's dropped.
+    void dropWaitingPick();
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
@@ -227,7 +234,7 @@ private:
     bool m_cleared = false;
     bool m_paused = false;   // the layer's, last seen
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
-    std::optional<Pending> m_pending;   // loading in the back slot
+    std::optional<Pending> m_pending;   // waiting for the back slot, or loading in it
     QTimer m_loadTimer;
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
