@@ -212,8 +212,9 @@ ColumnLayout {
                 }
                 VComboBox {
                     objectName: "mappingCommand" + row.index
-                    // Settings can't pick a song's slide, so Go to Song Slide is offered only on a
-                    // slide hot key's row (#532), which the slide's menu in Show sets.
+                    // Settings has no way to pick a song's slide, so the menu offers Go to Song
+                    // Slide only on a slide's hot key row (#532). The slide's menu in Show sets
+                    // that row.
                     readonly property var choices: row.argumentKind === "song_slide" ? InputMappings.commands
                         : InputMappings.commands.filter(c => c.argument !== "song_slide")
                     function shown(): int { return choices.findIndex(c => c.name === row.command) }
@@ -293,7 +294,7 @@ ColumnLayout {
                         text = Qt.binding(() => typeof row.argument === "string" ? row.argument : "")
                     }
                 }
-                // A slide's hot key (#532) is set from the slide's menu in Show, so here it's only named.
+                // The slide's menu in Show sets a slide's hot key (#532), so this pane only names the slide.
                 Label {
                     objectName: "mappingSlide" + row.index
                     visible: row.argumentKind === "song_slide"

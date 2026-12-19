@@ -4504,8 +4504,8 @@ private slots:
         settings->close();
     }
 
-    // #532: a slide's hot key row names its slide, with no number to edit, since the slide's menu
-    // in Show sets it.
+    // A slide's hot key row (#532) names its slide and has no number to edit, since the slide's
+    // menu in Show sets it.
     void aSlideHotKeyRowNamesItsSlide()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -4526,7 +4526,7 @@ private slots:
         QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
         QCOMPARE(command->property("count").toInt(), commandNames().size());
 
-        // Other rows don't offer it, since Settings can't pick a slide.
+        // Other rows don't offer Go to Song Slide, since Settings can't pick a slide.
         click(settings, findItem(pane, "addKeyMapping"));
         const QString added = QString::number(mappings->rowCount() - 1);
         QQuickItem *other = nullptr;

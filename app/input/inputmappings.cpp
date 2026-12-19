@@ -86,7 +86,7 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
 {
     if (songs) {
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
-        // A slide hot key's row names its song and slide, which a rename or an edit can change.
+        // A slide's hot key row names its song and slide, which a rename or an edit can change.
         connect(songs, &SongLibrary::storedSongsChanged, this, [this] {
             for (int row = 0; row < rowCount(); ++row) {
                 if (commandArgument(activeProfile().mappings[row].command) == CommandArgument::SongSlide)
@@ -548,7 +548,7 @@ bool InputMappings::setSlideHotKey(const QString &songId, const QString &slideKe
     m.key = normalizedKey(key);
     if (m.key.isEmpty())
         return refuse(QStringLiteral("\"%1\" isn't a key.").arg(key));
-    // The slide menu has no row numbers to point at, so the refusal says what the key runs.
+    // The slide menu shows no row numbers, so the refusal names the command the key already runs.
     if (const int other = conflictingRow(m, row); other >= 0) {
         const Mapping &o = activeProfile().mappings[other];
         return refuse(QStringLiteral("%1 already runs %2. Choose another key, or change that one in Settings > Mappings.")

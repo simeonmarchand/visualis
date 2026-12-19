@@ -54,7 +54,7 @@ Mapping midiRow(Source source, int channel, int number, const QString &command, 
     return m;
 }
 
-// A slide hot key's argument (#532): the song's id and the slide's key, "<group id>/<index>".
+// A slide's hot key argument (#532) holds the song's id and the slide's key, "<group id>/<index>".
 const QVariantList kSongSlide{QStringLiteral("6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10"),
                               QStringLiteral("9b2d4e61-7c3a-4f58-8e19-a0b2c3d4e5f6/1")};
 

@@ -339,7 +339,7 @@ private slots:
         QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());
     }
 
-    // The checks every key row has apply, and the refusal names what the key does already.
+    // The checks for every key row apply, and the refusal names the command the key already runs.
     void aSlideHotKeyCantTakeAKeyInUse()
     {
         const auto [songId, chorus] = pastedSongSlide();
@@ -352,7 +352,7 @@ private slots:
         QVERIFY(!m_mappings->setSlideHotKey("not a song", chorus, "1"));
         QCOMPARE(m_mappings->rowCount(), rows);
 
-        // Another slide's key is named by its slide.
+        // The refusal names another slide's key by its slide.
         const QString verse = slideKey(storedSong(songId).groups[0].id, 0);
         QVERIFY(m_mappings->setSlideHotKey(songId, verse, "1"));
         QVERIFY(!m_mappings->setSlideHotKey(songId, chorus, "1"));
@@ -797,7 +797,8 @@ private slots:
     }
 
 private:
-    // A pasted song "Song" with Verse 1 and a Chorus; its id and the Chorus's first slide's key.
+    // A pasted song "Song" with Verse 1 and a Chorus, giving its id and the key of the Chorus's
+    // first slide.
     std::pair<QString, QString> pastedSongSlide()
     {
         if (!m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"))

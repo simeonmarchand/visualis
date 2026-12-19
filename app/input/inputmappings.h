@@ -37,7 +37,7 @@ class InputMappings : public QAbstractListModel
     // [{key, command, argument}] for each key row of the active profile that has a key. The
     // operator window makes a shortcut of each.
     Q_PROPERTY(QVariantList keyRows READ keyRows NOTIFY mappingsChanged)
-    // [{name, title, argument}] for every command, argument being "", "slide", "item", "group" or
+    // [{name, title, argument}] for every command. argument is "", "slide", "item", "group" or
     // "song_slide".
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
@@ -104,10 +104,11 @@ public:
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
 
-    // A slide's hot key (#532): a key row of the active profile that runs goto_song_slide for the
-    // slide. slideHotKey gives its key, or "". setSlideHotKey gives the row `key`, adding the row
-    // if there's none, or removes the row when `key` is "". It refuses a key that setRow would,
-    // and the report says what the key runs already. A MIDI row for the slide is left alone.
+    // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for
+    // the slide. slideHotKey returns the row's key, or "" for none. setSlideHotKey sets the row's
+    // key to `key` and adds the row if there's none. When `key` is "", it removes the row. It
+    // refuses any key that setRow would refuse, and the report names the command the key already
+    // runs. It leaves a MIDI row for the slide alone.
     Q_INVOKABLE QString slideHotKey(const QString &songId, const QString &slideKey) const;
     Q_INVOKABLE bool setSlideHotKey(const QString &songId, const QString &slideKey, const QString &key);
 
@@ -180,10 +181,10 @@ private:
     int slideHotKeyRow(const visualis::SongSlideRef &slide) const;
     // What SlideTextRole shows for a goto_song_slide row, such as "Song: Chorus, slide 2".
     QString songSlideText(const visualis::SongSlideRef &slide) const;
-    // The command and argument as the operator reads them, for refusals and the cue log. It is
-    // commandText, except that it names a song slide.
+    // The command and argument as the operator reads them, for refusals and the cue log. It
+    // matches commandText, except that it names a song slide.
     QString describe(const QString &command, const QVariant &argument) const;
-    // A row other than `except` that answers the same key or message as `mapping`, or -1.
+    // A row other than `except` with the same key or message as `mapping`, or -1.
     int conflictingRow(const visualis::Mapping &mapping, int except) const;
 
     QPointer<SongLibrary> m_songs;

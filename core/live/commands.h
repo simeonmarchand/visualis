@@ -36,7 +36,7 @@ QStringList commandNames();
 
 // goto_song_slide's argument, [song id, slide key], as the mapping profile stores it.
 QVariant songSlideArgument(const SongSlideRef &slide);
-// The song slide an argument names; nothing for anything else.
+// The song slide an argument names, or nothing if it names none.
 std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 
 // What a command's argument is, so Settings (#381) can offer the right field.

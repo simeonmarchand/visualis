@@ -254,7 +254,7 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // A song's slide can't be supplied: the slide's own menu sets it.
+        // A song's slide has no default, since only the slide's own menu sets it.
         if (!m.argument.isValid() && takes != CommandArgument::SongSlide)
             m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
     }

@@ -345,8 +345,8 @@ bool LiveState::goToGroupWithHotKey(const QString &letter)
 
 bool LiveState::goToSongSlide(const SongSlideRef &slide)
 {
-    // The first slide of `item` that is `slide`, after index `after` and wrapping round, so the
-    // slide at `after` comes last; -1 for none.
+    // The first slide of `item` that is `slide`, searching from the index after `after` and
+    // wrapping round, so the slide at `after` is checked last; -1 for none.
     const auto find = [&](const LiveItem &item, int after) {
         const int count = int(item.slides.size());
         if (item.song.id != slide.song || slide.song.isNull())

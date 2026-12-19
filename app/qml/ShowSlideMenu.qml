@@ -228,7 +228,7 @@ Item {
         title: "Hot key"
         preferredWidth: 380
 
-        // Reading keyRows first makes the binding follow the profile's changes.
+        // Reading keyRows first makes the binding re-evaluate when the profile changes.
         readonly property string key: InputMappings.keyRows.length >= 0 && root.slideKey !== ""
             ? InputMappings.slideHotKey(root.songId, root.slideKey) : ""
         property string refusal: ""

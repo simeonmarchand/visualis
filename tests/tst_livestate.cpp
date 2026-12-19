@@ -246,7 +246,7 @@ private slots:
     }
 
     // A slide's hot key (#532) names the slide by song and slide key. Repeats of a group share the
-    // key, so each press goes to the next one, as a group's hot key does.
+    // key, so each press goes to the next repeat, as a group's hot key does.
     void aSongSlideKeyStepsThroughItsRepeats()
     {
         Song song = arranged();
@@ -262,16 +262,16 @@ private slots:
         QCOMPARE(live.slideIndex(), 2);
         QVERIFY(live.goToSongSlide({song.id, song.groups[0].id, 1}));
         QCOMPARE(live.slideIndex(), 1);
-        // A slide that's on screen once is taken again, which brings back cleared text.
+        // A slide that occurs once is taken live again, which brings back cleared text.
         live.clearText();
         QVERIFY(live.goToSongSlide({song.id, song.groups[0].id, 1}));
         QCOMPARE(live.slideIndex(), 1);
         QVERIFY(!live.textCleared());
     }
 
-    // Outside the live song, the slide comes from the service being run: the first item with it
-    // after the live one, wrapping to the start. The live song goes first, so a song sung twice
-    // stays in the item being sung.
+    // Outside the live song, the slide comes from the first item of the service being run that has
+    // it, searching after the live item and wrapping to the start. The live song is searched first,
+    // so a song sung twice stays in the item being sung.
     void aSongSlideKeyFindsTheSongInTheService()
     {
         Song a = sample();
@@ -297,7 +297,7 @@ private slots:
     }
 
     // A song that isn't live or in the service being run, or a slide it doesn't have, changes
-    // nothing: the key never takes a song live from the library.
+    // nothing. The key never takes a song live from the library.
     void aSongSlideKeyWithNowhereToGoDoesNothing()
     {
         Song song = arranged();
