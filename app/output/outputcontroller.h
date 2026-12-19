@@ -60,7 +60,8 @@ class OutputController : public QObject
     Q_PROPERTY(QStringList turnedOff READ turnedOff NOTIFY turnedOffChanged)
     // The audience display's width divided by its height. The stage's picture boxes use this shape
     // (#392). While the audience output waits for its display, this is the ratio of the last display
-    // it was on. It is 16:9 until the audience output has been on a display.
+    // it was on. It is 16:9 until the audience output has first been on a display, and it is kept
+    // from one launch to the next.
     // ServiceList splits readings for this shape too (#509). OutputController keeps the last
     // display's shape instead of going back to 16:9. A projector that drops out mid-service then
     // doesn't make ServiceList split the readings again.

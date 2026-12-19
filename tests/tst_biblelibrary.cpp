@@ -530,6 +530,7 @@ private slots:
             QVERIFY(services.goLive(0));
             QVERIFY2(itemWarnings(services).contains("shows in BSB"), qPrintable(itemWarnings(services)));
             shownSlides = services.slidesFor(0).size();
+            QCOMPARE(shownSlides, 3);   // 2 at 16:9, so a 16:9 split on recovery wouldn't match
         }   // no finish(): the process died
 
         SongLibrary songs;

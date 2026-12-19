@@ -149,6 +149,22 @@ private slots:
         QCOMPARE(outputs.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
+    // #509 review: the shape is kept from one launch to the next. After a crash, a reading comes
+    // back split for the last display's shape even when that display isn't connected yet.
+    void theAudienceAspectIsKeptForTheNextLaunch()
+    {
+        {
+            Outputs outputs;
+            QCOMPARE(outputs.controller.audienceAspect(), 1000.0 / 700.0);   // Fake B
+        }
+        QSettings settings;
+        settings.setValue("outputs/audience", "Unplugged");
+        settings.setValue("outputs/audience-position", QPoint(3000, 0));
+        Outputs waiting;
+        QVERIFY(!waiting.audience.isVisible());
+        QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
+    }
+
     // The audience output is on a stand-in display, so its pill reads as on, not waiting. The
     // Live Output preview's badge says the output is on a display. When the output is turned off,
     // its tooltip says the display shows black, because the output is still up on a display
