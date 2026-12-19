@@ -144,7 +144,7 @@ Rectangle {
             compact: true
             icon: "monitor"
             text: OutputController.missingOutputs
-                .map(m => (m.role === "stage" ? "Stage" : "Audience") + " isn't showing: " + m.reason + ".")
+                .map(m => OutputController.role(m.role).title + " isn't showing: " + m.reason + ".")
                 .join(" ")
 
             VButton {
