@@ -321,13 +321,13 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
         bool drawn = !ids.isEmpty();
         for (const QString &id : ids) {
             const QString part = targets.value(id);
-            const std::optional<QStringList> eot = part.isEmpty() ? std::nullopt
-                                                                  : eotNames(package.readStart(part, kMaxEmbeddedFontHeaderBytes));
-            if (!eot) {
+            const std::optional<QStringList> header = part.isEmpty() ? std::nullopt
+                                                                     : eotNames(package.readStart(part, kMaxEmbeddedFontHeaderBytes));
+            if (!header) {
                 drawn = false;
                 break;
             }
-            names << *eot;
+            names << *header;
         }
         if (drawn)
             embedded.names << names;
