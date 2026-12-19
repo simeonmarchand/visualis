@@ -121,8 +121,12 @@ QList<PresentationStore::Summary> PresentationStore::list() const
            " (SELECT COUNT(*) FROM presentation_slide s WHERE s.presentation_id = p.id),"
            " (SELECT s.content_hash FROM presentation_slide s WHERE s.presentation_id = p.id ORDER BY s.position LIMIT 1),"
            " (SELECT s.file FROM presentation_slide s WHERE s.presentation_id = p.id ORDER BY s.position LIMIT 1),"
-           " (SELECT COUNT(DISTINCT i.service_id) FROM service_item i WHERE i.kind = 'presentation' AND i.ref_id = p.id)"
-           " FROM presentation p ORDER BY p.title COLLATE NOCASE, p.created_at");
+           " COALESCE(u.services, 0)"
+           " FROM presentation p"
+           // One pass over the items: ref_id has no index, and this runs on every service edit.
+           " LEFT JOIN (SELECT ref_id, COUNT(DISTINCT service_id) AS services FROM service_item"
+           "  WHERE kind = 'presentation' GROUP BY ref_id) u ON u.ref_id = p.id"
+           " ORDER BY p.title COLLATE NOCASE, p.created_at");
     while (q.next()) {
         Summary s;
         s.id = QUuid::fromString(q.value(0).toString());
