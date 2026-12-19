@@ -715,7 +715,7 @@ Content LiveState::nextContent() const
     return !s || keepsTextCleared(*s) ? Content{} : contentAfter(*s);
 }
 
-QString LiveState::nextBackgroundId() const
+BackgroundRef LiveState::nextBackground() const
 {
     const std::optional<Step> step = nextStep();
     const LiveSlide *s = lookAhead(step);
@@ -725,8 +725,8 @@ QString LiveState::nextBackgroundId() const
     const BackgroundRef failedDefault = step->inLiveItem ? m_failedDefault : BackgroundRef();
     const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
     if (const std::optional<SlideBackground> b = backgroundFor(*s, item, failedDefault))
-        return b->background.toString();
-    return m_background.cleared ? QString() : m_background.background.toString();
+        return b->background;
+    return m_background.cleared ? BackgroundRef() : m_background.background;
 }
 
 QString LiveState::nextArrangementGroupLabel() const

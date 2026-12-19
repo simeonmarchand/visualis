@@ -27,7 +27,7 @@ struct BackgroundSlot {
     Q_GADGET
     QML_VALUE_TYPE(backgroundSlot)
     Q_PROPERTY(QString kind MEMBER kind)      // "none", "video", "image", or "color" (#399)
-    Q_PROPERTY(QString color MEMBER color)    // a colour's "#RRGGBB"
+    Q_PROPERTY(QString color MEMBER color)    // a color's "#RRGGBB"
     Q_PROPERTY(QUrl image MEMBER image)       // a still's picture, from the "background" image provider
     Q_PROPERTY(double opacity MEMBER opacity)
     // Where it's drawn across the output, in output widths: 0 in place, 1 just off the right
@@ -46,7 +46,7 @@ public:
 
 // Plays the live background layer (GLOSSARY.md "Background player", #98). It watches
 // LiveState, resolves the layer's asset, and plays it through a video or a still source in one
-// of two slots. A solid colour (#399) needs no source, so it is ready at once. Outputs only draw
+// of two slots. A solid color (#399) needs no source, so it is ready at once. Outputs only draw
 // the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
@@ -125,7 +125,7 @@ public:
     QString timeText() const;
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
-    // The background on screen: an asset id without braces or a colour "#RRGGBB" (#399). Empty when
+    // The background on screen: an asset id without braces or a color "#RRGGBB" (#399). Empty when
     // no background is on screen.
     QString showingId() const;
     // Called when the asset's end action changes in the media library. The new end action applies

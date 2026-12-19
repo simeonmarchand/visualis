@@ -45,7 +45,7 @@ Song sampleSong()
     };
     s.defaultArrangement = s.arrangements[1].id;
     s.defaultBackground = BackgroundRef::media(QUuid::createUuid());          // #99
-    s.groups[2].defaultBackground = BackgroundRef::solid("#336699");   // a solid colour (#399)
+    s.groups[2].defaultBackground = BackgroundRef::solid("#336699");   // a solid color (#399)
     return s;
 }
 

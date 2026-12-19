@@ -29,9 +29,9 @@
 //  - "template": another template for a service item. On a slide it's ignored.
 //  - "transition": the text's transition (#96), on a slide or an item, keys as in the
 //    template's transitions.content. Either key alone applies; the editor sets both.
-//  - "background": a media asset id (#99, #180) or a solid colour "#RRGGBB" (#399). On a service item it wins over every
-//    slide's, group's, and song's background. On a slide it wins over the group's and
-//    song's defaults.
+//  - "background": a media asset id (#99, #180) or a solid color "#RRGGBB" (#399). On a
+//    service item it wins over every slide's, group's, and song's background. On a slide it
+//    wins over the group's and song's defaults.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -73,7 +73,7 @@ void resetAll(QJsonObject &overrides);
 
 // A service item's template; a null id removes the choice.
 void setTemplate(QJsonObject &overrides, const QUuid &templateId);
-// A service item's or slide's background (a media asset or a solid colour); a null one removes it, so
+// A service item's or slide's background (a media asset or a solid color); a null one removes it, so
 // the defaults show.
 void setBackground(QJsonObject &overrides, const BackgroundRef &background);
 

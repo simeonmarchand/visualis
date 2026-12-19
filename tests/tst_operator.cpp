@@ -290,7 +290,7 @@ private slots:
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
     }
 
-    // #399: the picker's Colour button picks a solid colour through the colour dialog, and the choice
+    // #399: the picker's Color button picks a solid color through the color dialog, and the choice
     // goes where a media choice goes: here, the live background.
     void thePickersColorButtonChoosesASolidColor()
     {
@@ -1189,7 +1189,7 @@ private slots:
         QCOMPARE(m_services->serviceBackgroundId(), QString());
     }
 
-    // #399: an item's background and the service's default can be a solid colour, as the picker
+    // #399: an item's background and the service's default can be a solid color, as the picker
     // hands it over, and go live without a media check.
     void anItemAndAServiceCanHaveAColorBackground()
     {

@@ -945,6 +945,11 @@ private slots:
         QVERIFY(live.goToItem(0));
         QVERIFY(live.setBackground(BackgroundRef(), Transition{}));
         QCOMPARE(live.nextBackgroundId(), fallback.toString(QUuid::WithoutBraces));   // fills the empty layer
+        QVERIFY(live.nextBackgroundColor().isEmpty());
+        // A color default (#399) is named by its id and has its color for the stage to draw.
+        live.setService(QUuid::createUuid(), live.serviceItems(), BackgroundRef::solid("#336699"));
+        QCOMPARE(live.nextBackgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(live.nextBackgroundColor(), QStringLiteral("#336699"));
 
         // A default the player couldn't show isn't asked for again until the next item.
         live.setService(QUuid::createUuid(), {songItemOf(sample()), songItemOf(sample())}, BackgroundRef::media(fallback));
@@ -1224,7 +1229,7 @@ private slots:
         QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(b), false, Transition{}}));
     }
 
-    // A solid colour (#399) has no file, so it always shows: no media check, no alert.
+    // A solid color (#399) has no file, so it always shows: no media check, no alert.
     void aSolidColorBackgroundShowsWithoutAMediaCheck()
     {
         const QUuid still = QUuid::createUuid();
@@ -1240,7 +1245,7 @@ private slots:
         QCOMPARE(checks, 0);
         QCOMPARE(live.backgroundId(), QStringLiteral("#336699"));
         QVERIFY(live.backgroundAlert().isEmpty());
-        QVERIFY(live.fadeBackground());   // a colour clears and comes back like any background
+        QVERIFY(live.fadeBackground());   // a color clears and comes back like any background
         QVERIFY(live.backgroundCleared());
 
         live.setMediaCheck(FakeMedia{{still}}.fn());

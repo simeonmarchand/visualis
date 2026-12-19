@@ -3,7 +3,7 @@ import QtMultimedia
 import Visualis.Ui
 
 // The background layer as BackgroundPlayer plays it (#98): its two slots, each a video, a still or
-// a solid colour (#399), and the one showing or coming in on top, each at the offset a push gives
+// a solid color (#399), and the one showing or coming in on top, each at the offset a push gives
 // it (#414). It has no logic of its own. Every value comes from the player.
 Item {
     id: root

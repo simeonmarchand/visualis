@@ -220,7 +220,7 @@ private slots:
         imported.title = "Easter";
         imported.date = QDate(2026, 11, 29);
         imported.pcoPlanId = "5001";
-        imported.defaultBackground = BackgroundRef::solid("#336699");   // a solid colour (#399)
+        imported.defaultBackground = BackgroundRef::solid("#336699");   // a solid color (#399)
         Service blank;
         blank.title = "Christmas";
         blank.date = QDate(2026, 11, 22);

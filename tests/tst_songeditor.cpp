@@ -333,7 +333,7 @@ private slots:
         QVERIFY(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.isNull());
     }
 
-    // #399: a solid colour is set on the song, a group and a slide as an asset is, by the
+    // #399: a solid color is set on the song, a group and a slide as an asset is, by the
     // "#RRGGBB" the picker hands over.
     void aSolidColorIsSetOnTheSongItsGroupsAndASlide()
     {

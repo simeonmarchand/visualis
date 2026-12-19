@@ -285,7 +285,8 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
         // LiveState checked it a moment ago; this finds the file, which may have gone since.
         check = m_live->checkMedia(asset);
         if (!check.ok() || check.path.isEmpty()) {
-            refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.") : check.message);
+            refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.")
+                                                  : check.message);
             return;
         }
         next.kind = check.kind;

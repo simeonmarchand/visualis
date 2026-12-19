@@ -941,7 +941,7 @@ private slots:
         QCOMPARE(background(1).value("trouble").toString(), QString());
         QVERIFY(m_services->setItemBackground(service, text, ids[1]));
         QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
-        // A colour (#399) has no still and no file to miss: the tile draws the colour.
+        // A color (#399) has no still and no file to miss: the tile draws the color.
         QVERIFY(m_services->setItemBackground(service, text, "#336699"));
         QCOMPARE(background(1).value("color").toString(), QStringLiteral("#336699"));
         QCOMPARE(background(1).value("still").toUrl(), QUrl());

@@ -26,7 +26,7 @@ struct Group {
     // it when the text changes. Why it isn't a slide struct: docs/adr/0002.
     QList<QJsonObject> slideOverrides;
     // The background when one of its slides goes live (#99), unless the service item sets
-    // one; null: the song's default. A media asset or a solid colour (#399).
+    // one; null: the song's default. A media asset or a solid color (#399).
     BackgroundRef defaultBackground;
     // Text for the template's regions other than the slides' own (#205), by region id, as Qt
     // StyledText: a scripture slide's "reference" and "attribution", and its passage with
@@ -99,7 +99,7 @@ struct Song {
     QList<Arrangement> arrangements;
     QUuid defaultArrangement;       // null: the first arrangement, or groups in order
     QUuid defaultTemplate;          // null: the built-in for the kind (plan 5.2)
-    // The background its slides carry (#99): a media asset or a solid colour (#399); null: they
+    // The background its slides carry (#99): a media asset or a solid color (#399); null: they
     // leave the live one alone.
     BackgroundRef defaultBackground;
     QUuid artwork;                  // media asset (an image) for the song's album art (#403); null: none

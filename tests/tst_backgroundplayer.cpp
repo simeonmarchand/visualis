@@ -899,7 +899,7 @@ private slots:
         QTest::newRow("to a still") << "still" << TransitionKind::Cut;
         QTest::newRow("to a video") << "video" << TransitionKind::Cut;
         QTest::newRow("to no background") << "none" << TransitionKind::Cut;
-        QTest::newRow("to a colour") << "color" << TransitionKind::Cut;   // #399
+        QTest::newRow("to a color") << "color" << TransitionKind::Cut;   // #399
         QTest::newRow("a 0 ms fade") << "video" << TransitionKind::Fade;
         QTest::newRow("a 0 ms dip") << "video" << TransitionKind::Dip;
     }
@@ -937,8 +937,8 @@ private slots:
         QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
     }
 
-    // #399: a solid colour needs nothing loaded, so it's in front at once, in a slot of its own kind,
-    // and the still before it stops. It has no transport. A colour changes to and from other
+    // #399: a solid color needs nothing loaded, so it's in front at once, in a slot of its own kind,
+    // and the still before it stops. It has no transport. A color changes to and from other
     // backgrounds with the layer's transition, like a still.
     void aColorShowsAtOnceAndChangesLikeAStill()
     {

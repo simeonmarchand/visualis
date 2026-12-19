@@ -43,15 +43,16 @@ class LiveState : public QObject
     Q_PROPERTY(QString nextArrangementGroupLabel READ nextArrangementGroupLabel NOTIFY changed)
     Q_PROPERTY(QString nextArrangementGroupColor READ nextArrangementGroupColor NOTIFY changed)
     // What the stage's next slide image draws (#392). It is the text layer and background (an asset
-    // id or a colour) that Next would show.
+    // id or a color) that Next would show.
     Q_PROPERTY(visualis::Content nextContent READ nextContent NOTIFY changed)
     Q_PROPERTY(QString nextBackgroundId READ nextBackgroundId NOTIFY changed)
+    Q_PROPERTY(QString nextBackgroundColor READ nextBackgroundColor NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
     Q_PROPERTY(bool backgroundCleared READ backgroundCleared NOTIFY changed)
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
-    // The background layer's asset id without braces, or its colour "#RRGGBB" (#399); empty for
+    // The background layer's asset id without braces, or its color "#RRGGBB" (#399); empty for
     // none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY changed)
     // Why the last background asked for isn't showing (its file is missing or won't decode),
@@ -234,10 +235,10 @@ public:
     // background that's already live changes nothing, not even the transition, except to bring it
     // back if it was cleared. Another asset is checked first
     // (setMediaCheck): when its file isn't there the layer stays as it was, backgroundAlert()
-    // says why, and it returns false. A solid colour (#399) has no file and always shows. A null
+    // says why, and it returns false. A solid color (#399) has no file and always shows. A null
     // background empties the layer.
     bool setBackground(const BackgroundRef &background, const Transition &transition);
-    // The operator picked `id` from the media library or the picker: an asset id, a colour
+    // The operator picked `id` from the media library or the picker: an asset id, a color
     // "#RRGGBB", or empty for none. It changes with the live item's template's background
     // transition. Anything else is refused: it returns false and the layer stays.
     Q_INVOKABLE bool pickBackground(const QString &id);
@@ -317,7 +318,9 @@ public:
     // The background that slide asks for, as backgroundId() writes it, as enterSlide() picks it: its own,
     // else the service default when the layer is empty, else the one up now unless it's cleared.
     // It isn't checked against the media folder. Empty for none, with no slide showing, or at the end.
-    QString nextBackgroundId() const;
+    QString nextBackgroundId() const { return nextBackground().toString(); }
+    // That background's color "#RRGGBB" when it's a solid color (#399), else empty.
+    QString nextBackgroundColor() const { return nextBackground().color(); }
     bool textCleared() const { return m_textCleared; }
     bool backgroundCleared() const { return m_background.cleared; }
     bool backgroundPaused() const { return m_background.paused; }
@@ -355,6 +358,7 @@ private:
     };
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
+    BackgroundRef nextBackground() const;
     // The first slide of the next service item with slides. With nothing live, it's the first
     // slide of the service's first item with slides. None at the end, or when the live item isn't
     // in the service.

@@ -91,7 +91,7 @@ private slots:
         QVERIFY(!mediaKindFor("no extension"));
     }
 
-    // A background is a media asset or a solid colour (#399), stored as one string: the asset id
+    // A background is a media asset or a solid color (#399), stored as one string: the asset id
     // without braces, or "#RRGGBB". Old libraries hold only ids or "", which read as before.
     void backgroundIsAnAssetOrAColor()
     {

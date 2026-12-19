@@ -1179,7 +1179,7 @@ private slots:
         QCOMPARE(background->opacity(), 1.0);
     }
 
-    // #399: a solid colour background fills the output, whatever the still fill mode.
+    // #399: a solid color background fills the output, whatever the still fill mode.
     void aColorBackgroundFillsTheOutput()
     {
         const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });

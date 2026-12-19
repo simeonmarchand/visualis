@@ -51,17 +51,16 @@ StageRegions {
     }
 
     // The slide Next goes to. When Next keeps the live background, this slide draws it, so a video
-    // keeps playing there. Another asset shows as its thumbnail, and a colour (#399, "#RRGGBB") as
-    // itself.
+    // keeps playing there. Another asset shows as its thumbnail, and a color (#399) as itself.
     Component {
         id: nextImage
         SlideImage {
             content: LiveState.nextContent
             liveBackground: LiveState.nextBackgroundId !== "" && LiveState.nextBackgroundId === LiveState.backgroundId
                             && !LiveState.backgroundCleared
-            backgroundStill: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== ""
+            backgroundColor: LiveState.nextBackgroundColor
+            backgroundStill: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== "" && backgroundColor === ""
                              ? MediaLibrary.asset(LiveState.nextBackgroundId).thumbnail ?? "" : ""
-            backgroundColor: LiveState.nextBackgroundId.startsWith("#") ? LiveState.nextBackgroundId : ""
         }
     }
 
