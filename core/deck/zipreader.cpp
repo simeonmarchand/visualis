@@ -263,10 +263,13 @@ QString replaceZipEntry(const QString &path, const QString &name, const QByteArr
         if (data < 0)
             return damaged();
         const qint64 newLocalHeader = out.pos();
-        if (newLocalHeader >= 0xffffffff)
+        const bool replacing = entryName == name.toUtf8();
+        // A whole zip is no larger than the input with the new bytes. Entries that share data,
+        // which only a crafted zip has, would make it larger, so stop there.
+        if (newLocalHeader >= 0xffffffff
+            || newLocalHeader + zf::local::kSize + nameLength + (replacing ? bytes.size() : compressed) > in.size() + bytes.size())
             return damaged();
 
-        const bool replacing = entryName == name.toUtf8();
         put16(record, zf::central::kFlags, u16(record, zf::central::kFlags) & ~zf::kSizesAfter);
         if (replacing) {
             put16(record, zf::central::kMethod, zf::kStored);
@@ -309,6 +312,8 @@ QString replaceZipEntry(const QString &path, const QString &name, const QByteArr
     if (!replaced)
         return QStringLiteral("\"%1\" has no \"%2\".").arg(QFileInfo(path).fileName(), name);
 
+    if (out.pos() + newDirectory.size() > 0xffffffff)
+        return damaged();   // past what a zip without Zip64 can address
     QByteArray end = directory->end;
     put16(end, zf::end::kCommentLength, 0);
     put32(end, zf::end::kDirectoryOffset, quint32(out.pos()));
