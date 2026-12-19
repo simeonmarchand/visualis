@@ -36,6 +36,18 @@ using namespace visualis;
 
 namespace {
 
+// Changes the title of song `id` in the closed library in `folder`, as restoring a backup with an
+// older version of the song would.
+bool retitle(const QString &folder, const QUuid &id, const QString &title)
+{
+    OtherProgram program(folder);
+    QSqlQuery q(program.database());
+    q.prepare(QStringLiteral("UPDATE song SET title = ? WHERE id = ?"));
+    q.addBindValue(title);
+    q.addBindValue(id.toString(QUuid::WithoutBraces));
+    return q.exec() && q.numRowsAffected() == 1;
+}
+
 const char *kLyrics =
     "Intro\n\nVerse 1\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n"
     "Chorus\nMy chains are gone\nI've been set free\n\nVerse 1\n\nChorus\n";   // V1 C V1 C
@@ -593,6 +605,78 @@ private slots:
         QTest::qWait(4 * SongEditor::kSaveDelayMs);   // the retry would have run
         QVERIFY2(m_editor->error().isEmpty(), qPrintable(m_editor->error()));
         QVERIFY(m_songs->songs().isEmpty());
+    }
+
+    // #351. A restore closes the library and reopens it with another version of the open song.
+    // The editor shows that version, and an edit doesn't write the old one back over it.
+    void aRestoredSongShowsAsRestored()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        m_songs->closeLibrary();
+        QVERIFY(retitle(folder, songId, "Amazing Grace (last week)"));
+        QVERIFY(m_songs->openLibrary(folder));
+
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace (last week)"));
+        m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(m_songs->loadSong(songId)->title, QStringLiteral("Amazing Grace (last week)"));
+    }
+
+    // A style edit made while a restore has the library closed is refused, but the editor keeps
+    // the song, so it shows again, as stored, when the library reopens.
+    void aStyleEditWhileTheLibraryIsClosedKeepsTheSong()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QString id = m_editor->songId();
+        m_songs->closeLibrary();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(!m_editor->flush());
+        QCOMPARE(m_editor->songId(), id);
+        QVERIFY(m_songs->openLibrary(folder));
+        QCOMPARE(m_editor->songId(), id);
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+    }
+
+    // An edit the busy library hadn't taken when the library closed isn't retried into the
+    // library that opens after.
+    void anEditHeldWhenTheLibraryClosesIsntSavedIntoTheNextOne()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        {
+            OtherProgram program(folder);
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(program.releaseLock());
+        }
+        m_songs->closeLibrary();
+        QVERIFY(retitle(folder, songId, "Amazing Grace (last week)"));
+        QVERIFY(m_songs->openLibrary(folder));
+
+        QTest::qWait(1000);   // past the retries' back-off
+        const std::optional<Song> stored = m_songs->loadSong(songId);
+        QCOMPARE(stored->title, QStringLiteral("Amazing Grace (last week)"));
+        QVERIFY(stored->defaultBackground.isNull());
+    }
+
+    // Before a restore closes the library, the editor saves what it holds, or says it can't
+    // while the library is busy.
+    void heldEditsAreSavedBeforeTheLibraryCloses()
+    {
+        const QString folder = m_songs->library()->folder();
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        {
+            OtherProgram program(folder);
+            QVERIFY(program.holdWriteLock());
+            m_editor->setBackgroundId(asset);
+            QCOMPARE(m_songs->saveHeldEdits(), QStringList{"Amazing Grace"});
+            QVERIFY(program.releaseLock());
+        }
+        QCOMPARE(m_songs->saveHeldEdits(), QStringList());
+        QCOMPARE(m_songs->loadSong(songId)->defaultBackground, BackgroundRef::media(QUuid::fromString(asset)));
     }
 
     // The rule's one exception: at quit, a save the busy library hasn't taken waits it out.
@@ -2495,7 +2579,7 @@ private slots:
         const QString key = visualis::slideKey(song.groups[0].id, 0);
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
-        QVERIFY(m_editor->setSlideBackgroundOf(other, key, asset));
+        QVERIFY(dropBackground(other, key, asset));
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
         QVERIFY(m_editor->flush());
@@ -2507,19 +2591,22 @@ private slots:
 
         // A drop on a slide the song doesn't have, in this song or another, or on a song the library
         // doesn't have, changes nothing and is logged. Edit keeps its song and its history.
-        const QRegularExpression refused("background dropped on a slide of .* wasn't set");
+        const QRegularExpression refused("slide .* of .* wasn't selected");
         const QUuid firstGroup = m_songs->loadSong(QUuid::fromString(first))->groups[0].id;
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->setSlideBackgroundOf(other, visualis::slideKey(song.groups[0].id, 9), asset));
+        QVERIFY(!dropBackground(other, visualis::slideKey(song.groups[0].id, 9), asset));
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(firstGroup, 9), asset));
+        QVERIFY(!dropBackground(first, visualis::slideKey(firstGroup, 9), asset));
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->setSlideBackgroundOf(first, visualis::slideKey(song.groups[0].id, 0), asset));
+        QVERIFY(!dropBackground(first, visualis::slideKey(song.groups[0].id, 0), asset));
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->setSlideBackgroundOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
-        // So does a drop whose payload isn't an asset id (#399): it never clears the slide's background.
-        QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->setSlideBackgroundOf(other, key, "not an asset"));
+        QVERIFY(!dropBackground(QUuid::createUuid().toString(QUuid::WithoutBraces), key, asset));
+        // A payload that isn't an asset id (#399) selects the slide, since that happens first, and
+        // sets nothing: it never sets or clears the slide's background, and keeps the redo step.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("ignored a background that isn't one"));
+        QVERIFY(dropBackground(other, key, "not an asset"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid());
         QCOMPARE(m_editor->songId(), other);
         QVERIFY(m_editor->canRedo());
 
@@ -2532,14 +2619,207 @@ private slots:
             QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(asset);
             m_editor->setSongId(third);
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected"));
             const QString firstKey = visualis::slideKey(m_songs->loadSong(QUuid::fromString(first))->groups[0].id, 0);
-            QVERIFY(!m_editor->setSlideBackgroundOf(first, firstKey, asset));
+            QVERIFY(!dropBackground(first, firstKey, asset));
             QCOMPARE(m_editor->songId(), other);
             QVERIFY(program.releaseLock());
         }
         QTRY_COMPARE(m_editor->songId(), third);
         QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground.mediaAsset(), QUuid::fromString(asset));
+    }
+
+    // Right-clicking a Show mode tile selects its slide in Edit's session, in whichever song holds
+    // it, so the slide menu's items act on it (#514). Selecting changes nothing in the song. A slide
+    // that can't be selected leaves Edit as it was and is logged, under the same rules as a drop.
+    void aSlideOfAnySongIsSelectedForShowsMenu()
+    {
+        const QString first = m_editor->songId();
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const Song stored = *m_songs->loadSong(QUuid::fromString(other));
+        const QString key = visualis::slideKey(stored.groups[1].id, 0);
+
+        QVERIFY(m_editor->selectSlideOf(other, key));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+        QVERIFY(!m_editor->canUndo());
+        QCOMPARE(*m_songs->loadSong(QUuid::fromString(other)), stored);
+
+        const QRegularExpression refused("slide .* of .* wasn't selected");
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->selectSlideOf(first, key));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->selectSlideOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+    }
+
+    // Show mode shows a slide's main text, so its Copy and Paste Text Style act on the "main" region,
+    // whichever box Edit last selected (#514).
+    void aSlideSelectedForShowsMenuHasItsMainTextSelected()
+    {
+        useTemplateWithBox();
+        m_editor->selectRegion("text");
+        QVERIFY(m_editor->selectSlideOf(m_editor->songId(), slideKey(1)));
+        QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
+    }
+
+    // Each item of the slide menu is an Edit action on the slide that selectSlideOf selected, in
+    // whichever song holds it (#514). A text style copied in one song pastes onto another song's slide.
+    void theSlideMenuEditsTheSlideItSelected()
+    {
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->copySlideStyle(slideKey(0)));
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
+        const QUuid verse = stored().groups[1].id;
+        const QUuid chorus = stored().groups[2].id;
+        const QString verseKey = visualis::slideKey(verse, 0);
+
+        // Paste Text Style, Disable and Transitions.
+        QVERIFY(m_editor->selectSlideOf(other, verseKey));
+        QVERIFY(m_editor->pasteSlideStyle());
+        m_editor->setSlideEnabled(false);
+        m_editor->setSlideTransition({{"kind", "fade"}, {"ms", 500}});
+        QVERIFY(m_editor->flush());
+        const QJsonObject edited = stored().group(verse)->slideOverride(0);
+        QCOMPARE(overrides::overriddenProperties(edited, "main"), QStringList{"color"});
+        QVERIFY(!overrides::slideEnabled(edited));
+        QCOMPARE(edited["transition"].toObject()["kind"].toString(), QStringLiteral("fade"));
+
+        // Group: the slide goes to the end of the other group, with its overrides.
+        QVERIFY(m_editor->moveSlide(verseKey, idText(chorus), 1));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 2);
+        QCOMPARE(stored().group(chorus)->slideOverride(1), edited);
+
+        // Delete, which Undo in Edit reverts.
+        const QString movedKey = visualis::slideKey(chorus, 1);
+        QVERIFY(m_editor->selectSlideOf(other, movedKey));
+        QVERIFY(m_editor->removeSlide(movedKey));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 1);
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 2);
+    }
+
+    // The slide menu's Copy keeps a slide's text and its overrides (#530). Paste inserts them after
+    // another slide, in this song or another one. Paste selects the pasted slide, and Undo removes it.
+    void aCopiedSlidePastesIntoAnotherSongWithItsOverrides()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(!m_editor->hasCopiedSlide());
+        QSignalSpy copied(m_editor.get(), &SongEditor::slideClipboardChanged);
+        QVERIFY(m_editor->copySlide(slideKey(1)));
+        QVERIFY(m_editor->hasCopiedSlide());
+        QCOMPARE(copied.count(), 1);
+        const QString text = previewSlide(1)["text"].toString();
+        QVERIFY(!text.isEmpty());
+
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
+        const QUuid verse = stored().groups[1].id;
+        const qsizetype verseSlides = stored().group(verse)->slides.size();
+        QVERIFY(m_editor->selectSlideOf(other, visualis::slideKey(verse, 0)));
+
+        const QString pasted = m_editor->pasteSlide(visualis::slideKey(verse, 0));
+        QCOMPARE(pasted, visualis::slideKey(verse, 1));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{pasted});
+        QVERIFY(m_editor->flush());
+        const Group pastedInto = *stored().group(verse);
+        QCOMPARE(pastedInto.slides.size(), verseSlides + 1);
+        QCOMPARE(pastedInto.slides[1], text);
+        QCOMPARE(overrides::overriddenProperties(pastedInto.slideOverride(1), "main"), QStringList{"color"});
+        QVERIFY(m_editor->hasCopiedSlide());   // pastes again
+
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(verse)->slides.size(), verseSlides);
+    }
+
+    // Cut copies the slide, then deletes it (#530). The slide is removed from the song, and Paste
+    // inserts it after the slide it's pasted on. Undo in Edit reverts the paste and the cut.
+    void aCutSlideLeavesTheSongAndPastes()
+    {
+        const QString verse = slideKey(1).section('/', 0, 0);
+        QVERIFY(m_editor->setSlideText(m_editor->addSlide(verse, 0), "Second slide"));
+        const QString cutText = previewSlide(1)["text"].toString();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+
+        QVERIFY(m_editor->cutSlide(verse + "/0"));
+        QVERIFY(m_editor->hasCopiedSlide());
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Second slide"));
+
+        QCOMPARE(m_editor->pasteSlide(verse + "/0"), verse + "/1");
+        QCOMPARE(previewSlide(2)["text"].toString(), cutText);
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+
+        m_editor->undo();   // the paste
+        m_editor->undo();   // the cut
+        QCOMPARE(previewSlide(1)["text"].toString(), cutText);
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Second slide"));
+    }
+
+    // A Cut the library refuses keeps the slide in the song and the clipboard as it was (#530): the
+    // slide is copied only once it's removed.
+    void aRefusedCutKeepsTheEarlierCopy()
+    {
+        const QString copiedText = previewSlide(1)["text"].toString();
+        QVERIFY(m_editor->copySlide(slideKey(1)));
+        QVERIFY(m_editor->setSlideText(slideKey(2), "Cut me"));
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QVERIFY(!m_editor->cutSlide(slideKey(2)));
+        QVERIFY(m_editor->error().startsWith("Couldn't save"));
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Cut me"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+
+        const QString pasted = m_editor->pasteSlide(slideKey(0));
+        QVERIFY(!pasted.isEmpty());
+        QCOMPARE(m_editor->slideText(pasted), copiedText);
+    }
+
+    // Quick Edit starts from the slide's text (#530). The slide may be in a group that the
+    // arrangement shown in Edit leaves out.
+    void aSlidesTextIsReadByItsKey()
+    {
+        const QString verse = slideKey(1);
+        QCOMPARE(m_editor->slideText(verse),
+                 QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+        const QString arrangement = m_editor->addArrangement("Intro only");
+        m_editor->selectArrangement(arrangement);
+        while (!m_editor->sequence().isEmpty())
+            m_editor->removeStep(0);
+        QVERIFY(m_editor->previewSlides().isEmpty());
+        QCOMPARE(m_editor->slideText(verse),
+                 QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+        QCOMPARE(m_editor->slideText(QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), QString());
+    }
+
+    // Copy, Cut and Paste refuse a slide the song doesn't have (#530). Paste also refuses when
+    // nothing is copied. A refused Cut leaves the clipboard unchanged.
+    void theSlideClipboardRefusesWhatItCantDo()
+    {
+        QCOMPARE(m_editor->pasteSlide(slideKey(0)), QString());
+        const QString gone = QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0";
+        QVERIFY(!m_editor->copySlide(gone));
+        QVERIFY(!m_editor->cutSlide(gone));
+        QVERIFY(!m_editor->hasCopiedSlide());
+
+        const QString text = previewSlide(0)["text"].toString();
+        QVERIFY(m_editor->copySlide(slideKey(0)));
+        QVERIFY(!m_editor->cutSlide(gone));
+        QCOMPARE(m_editor->pasteSlide(gone), QString());
+        const QString pasted = m_editor->pasteSlide(slideKey(0));
+        QCOMPARE(previewSlide(1)["key"].toString(), pasted);
+        QCOMPARE(previewSlide(1)["text"].toString(), text);
     }
 
     // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
@@ -2559,7 +2839,7 @@ private slots:
             QVERIFY(program.releaseLock());
         }
         // Before the busy save's retry: the drop saves it on the way.
-        QVERIFY(m_editor->setSlideBackgroundOf(dropped, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(dropBackground(dropped, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
         QVERIFY(m_editor->flush());
         QTest::qWait(300);   // a queued open of the waiting song would have run
         QCOMPARE(m_editor->songId(), dropped);
@@ -2573,11 +2853,11 @@ private slots:
             QVERIFY(program.holdWriteLock());
             m_editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
             m_editor->setSongId(waiting);
-            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("background dropped on a slide of .* wasn't set: the library is busy"));
-            QVERIFY(!m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected: the library is busy"));
+            QVERIFY(!dropBackground(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
             QVERIFY(program.releaseLock());
         }
-        QVERIFY(m_editor->setSlideBackgroundOf(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QVERIFY(dropBackground(dropped, droppedKey, QUuid::createUuid().toString(QUuid::WithoutBraces)));
         QVERIFY(m_editor->flush());
         QTest::qWait(300);
         QCOMPARE(m_editor->songId(), dropped);
@@ -2594,7 +2874,7 @@ private slots:
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
         m_editor->selectSlide(key, false);
         m_editor->setSlideProperty("color", "#ffcc00");
-        QVERIFY(m_editor->setSlideBackgroundOf(song, key, asset));
+        QVERIFY(dropBackground(song, key, asset));
         QVERIFY(m_editor->flush());
         QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
         QVERIFY(storedOverride(0).contains("regions"));
@@ -2607,8 +2887,8 @@ private slots:
             QVERIFY(program.releaseLock());
         }
         QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't set: the open song has edits that weren't saved"));
-        QVERIFY(!m_editor->setSlideBackgroundOf(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the open song has edits that weren't saved"));
+        QVERIFY(!dropBackground(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
         QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
     }
 
@@ -2900,6 +3180,14 @@ private:
     QString boxText(int i) const { return previewSlide(i)["content"].value<Content>().regions.value("text").text; }
     QVariantMap previewSlide(int i) const { return m_editor->previewSlides().value(i).toMap(); }
     QString slideKey(int i) const { return previewSlide(i)["key"].toString(); }
+    // Media dropped on slide `key` of song `songId` in Show mode, as Main handles it (#513).
+    bool dropBackground(const QString &songId, const QString &key, const QString &assetId)
+    {
+        if (!m_editor->selectSlideOf(songId, key))
+            return false;
+        m_editor->setSlideBackground(assetId);
+        return true;
+    }
     RegionStyle previewStyle(int i) const { return previewSlide(i)["content"].value<Content>().regions.value("main").style; }
     // The stored override of preview slide `i`.
     QJsonObject storedOverride(int i) const

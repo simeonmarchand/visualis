@@ -8,6 +8,7 @@
 #include <QUrl>
 
 #include <optional>
+#include <utility>
 
 namespace visualis {
 
@@ -26,6 +27,9 @@ class LiveState : public QObject
     // whether the song it shows is the live one.
     Q_PROPERTY(QString songId READ songId NOTIFY changed)
     Q_PROPERTY(int slideIndex READ slideIndex NOTIFY changed)
+    // "<group id>/<index in group>", the song slide's key in its song (as songslide's slideKey), or
+    // "" when no song slide is showing.
+    Q_PROPERTY(QString slideKey READ slideKey NOTIFY changed)
     Q_PROPERTY(int slideCount READ slideCount NOTIFY changed)
     Q_PROPERTY(QString currentText READ currentText NOTIFY changed)
     Q_PROPERTY(QString nextText READ nextText NOTIFY changed)
@@ -287,6 +291,18 @@ public:
     QString songTitle() const { return m_live.song.title; }
     QString songId() const { return braceless(m_live.song.id); }
     int slideIndex() const { return m_index; }   // -1 when no slide is showing
+    QString slideKey() const;
+    // Whether the song slide with this key is the one on air, from whichever service item, service
+    // or the library it went live. A repeated group's slides share a key, so all of them count.
+    Q_INVOKABLE bool isOnAir(const QString &songId, const QString &slideKey) const;
+    // Whether removing the slide from its group would change what's on air: it's the slide on air,
+    // or an earlier one in the live slide's group, whose removal renumbers the live slide so its
+    // key then names the next slide (#514).
+    Q_INVOKABLE bool removingChangesAir(const QString &songId, const QString &slideKey) const;
+    // Whether inserting a slide right after this one would change what's on air (#530). It does when
+    // this slide is an earlier slide of the live slide's group, because the insert renumbers the live
+    // slide.
+    Q_INVOKABLE bool insertingAfterChangesAir(const QString &songId, const QString &slideKey) const;
     int slideCount() const { return int(m_live.slides.size()); }
     // The text layer's main text even while cleared: each output decides what clearing hides
     // (the audience shows nothing; a stage display may keep it). After a media slide it's
@@ -351,6 +367,9 @@ signals:
     void refused(const QString &reason);
 
 private:
+    // The slide's index and the live slide's index, when the slide is in the live slide's group of the
+    // live song; nullopt otherwise.
+    std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
     // A step next() takes: within the live item, or to item `item` of the service.
     struct Step {
         bool inLiveItem;

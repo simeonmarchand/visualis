@@ -290,6 +290,11 @@ bool sameTrigger(const Mapping &a, const Mapping &b)
     return answersAnyNumber(a) || a.number == b.number;
 }
 
+bool canBeMapped(Kind kind)
+{
+    return sourceOf(kind).has_value();
+}
+
 bool isBankSelect(const MidiMessage &message)
 {
     return message.kind == Kind::ControlChange && (message.data1 == 0 || message.data1 == 32);

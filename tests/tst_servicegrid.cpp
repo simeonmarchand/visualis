@@ -504,8 +504,9 @@ private slots:
         }
     }
 
-    // Only a slide the stored song has can take a background (#513). An Intro step a Planning
-    // Center sequence adds, and the blank slide shown for a group with no slides, have no key.
+    // Only a slide the stored song has can take a background (#513) or open the slide menu (#514).
+    // An Intro step that a Planning Center sequence adds has no key and no group. So does the blank
+    // slide shown for a group with no slides. The menu's Group item marks the slide's group.
     void aSlideTheStoredSongLacksHasNoKey()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -526,7 +527,9 @@ private slots:
         QCOMPARE(slide(0, 0).value("slideKey").toString(), QString());
         QCOMPARE(slide(0, 0).value("songId").toString(), QString());
         QCOMPARE(slide(0, 1).value("slideKey").toString(), slideKey(song.groups[0].id, 0));
+        QCOMPARE(slide(0, 1).value("groupId").toString(), song.groups[0].id.toString(QUuid::WithoutBraces));
         QCOMPARE(slide(0, 2).value("slideKey").toString(), QString());
+        QCOMPARE(slide(0, 2).value("groupId").toString(), QString());
     }
 
     // When the song editor sets a slide background, from a drop on the tile or from Edit, it saves
@@ -542,7 +545,8 @@ private slots:
         QVERIFY2(editor, qPrintable(component.errorString()));
 
         const QString own = newId();
-        QVERIFY(editor->setSlideBackgroundOf(grace, slide(0, 1).value("slideKey").toString(), own));
+        QVERIFY(editor->selectSlideOf(grace, slide(0, 1).value("slideKey").toString()));
+        editor->setSlideBackground(own);
         QTRY_COMPARE(tileBackgrounds(0), (QStringList{"", own}));
     }
 

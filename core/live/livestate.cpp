@@ -1,5 +1,6 @@
 #include "livestate.h"
 
+#include "song/slidelist.h"
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
@@ -671,6 +672,43 @@ const SongSlide *LiveState::currentSlide() const
 {
     const LiveSlide *s = currentLiveSlide();
     return s ? &s->slide : nullptr;
+}
+
+QString LiveState::slideKey() const
+{
+    // A text, reading or media item's slide carries its item id as its group id, with no song.
+    const SongSlide *s = currentSlide();
+    return s && !m_live.song.id.isNull() && !s->groupId.isNull() ? visualis::slideKey(s->groupId, s->indexInGroup)
+                                                                  : QString();
+}
+
+bool LiveState::isOnAir(const QString &songId, const QString &slideKey) const
+{
+    return !songId.isEmpty() && !slideKey.isEmpty() && songId == this->songId() && slideKey == this->slideKey();
+}
+
+std::optional<std::pair<int, int>> LiveState::placeInLiveGroup(const QString &songId, const QString &slideKey) const
+{
+    const SongSlide *live = currentSlide();
+    const qsizetype slash = slideKey.indexOf(QLatin1Char('/'));
+    if (!live || this->slideKey().isEmpty() || slash < 0 || songId != this->songId()
+        || QStringView(slideKey).left(slash) != live->groupId.toString(QUuid::WithoutBraces))
+        return std::nullopt;
+    bool ok = false;
+    const int index = QStringView(slideKey).mid(slash + 1).toInt(&ok);
+    return ok ? std::optional(std::pair{index, live->indexInGroup}) : std::nullopt;
+}
+
+bool LiveState::removingChangesAir(const QString &songId, const QString &slideKey) const
+{
+    const auto place = placeInLiveGroup(songId, slideKey);
+    return place && place->first <= place->second;
+}
+
+bool LiveState::insertingAfterChangesAir(const QString &songId, const QString &slideKey) const
+{
+    const auto place = placeInLiveGroup(songId, slideKey);
+    return place && place->first < place->second;
 }
 
 QString LiveState::currentText() const

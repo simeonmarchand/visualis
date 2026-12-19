@@ -131,11 +131,24 @@ ApplicationWindow {
     }
 
     // Media dropped on a song slide's tile in Show mode (#513). It goes through the song editor that
-    // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop. An earlier pick in
-    // the sidebar, or a reading Edit showed, no longer takes its place.
+    // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop.
     function setSlideBackground(songId: string, slideKey: string, assetId: string) {
-        if (!songSession.setSlideBackgroundOf(songId, slideKey, assetId))
-            return
+        if (selectSlide(songId, slideKey))
+            songSession.setSlideBackground(assetId)
+    }
+
+    // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
+    // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
+    // reading that Edit showed. Returns false and changes nothing if the session refused it.
+    function selectSlide(songId: string, slideKey: string): bool {
+        if (!songSession.selectSlideOf(songId, slideKey))
+            return false
+        showEditing(songId)
+        return true
+    }
+
+    // Edit and Reflow show song `songId` from the song session next.
+    function showEditing(songId: string) {
         leaveReading()
         pickedServiceSong = ""
         pickedServiceReading = ""
@@ -144,11 +157,9 @@ ApplicationWindow {
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
-        leaveReading()
-        pickedServiceSong = ""
+        showEditing(songId)
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
-        SongLibrary.select(songId)   // the sidebar names the song being edited
         enterMode(m)
     }
 
@@ -169,6 +180,7 @@ ApplicationWindow {
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
+                                              || livestreamOutput.active
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
     // A colour picker left open would block the output keys (#442), so going back to a window the
@@ -258,6 +270,14 @@ ApplicationWindow {
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("stage")
     }
+    // Cmd+Shift+L turns the livestream output off and on (#386), once it has a display. Cmd+Shift+3 is
+    // the macOS screenshot key, so it never reaches the app.
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        context: Qt.ApplicationShortcut
+        enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
+        onActivated: OutputController.toggle("livestream")
+    }
 
     // Cmd+F: the toolbar search, from any mode (#160).
     Shortcut {
@@ -305,6 +325,9 @@ ApplicationWindow {
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
+    // When off, it shows its own background, because black over a keyed stream would hide the
+    // camera (#386).
+    OutputWindow { id: livestreamOutput; role: "livestream"; offColor: LivestreamLook.backgroundColor }
 
     // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
     // nothing to edit: back to Show.
@@ -340,6 +363,7 @@ ApplicationWindow {
         OutputController.setOperatorWindow(root)
         OutputController.addOutput("audience", audienceOutput)
         OutputController.addOutput("stage", stageOutput)
+        OutputController.addOutput("livestream", livestreamOutput)
     }
 
     ColumnLayout {
@@ -400,6 +424,8 @@ ApplicationWindow {
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
+                    selectSlide: (songId, slideKey) => root.selectSlide(songId, slideKey)
+                    session: songSession
                 }
                 EditView {
                     id: editView

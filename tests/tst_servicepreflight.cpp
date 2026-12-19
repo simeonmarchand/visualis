@@ -56,6 +56,25 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
+    // #528: when the operator deletes a song while its service is open, the preflight reports it
+    // right away. The item stays a song until the service loads again, so Edit still names the
+    // song and says it's gone, as tst_editmodeentry checks.
+    void aSongDeletedFromTheOpenServiceIsReported()
+    {
+        const QStringList songs = makeSongs({"Amazing Grace", "Holy Spirit"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->addSong(songs[1]));
+
+        QVERIFY(m_songs->removeSong(songs[0]));
+        QCOMPARE(item(0).value("kind").toString(), QStringLiteral("song"));
+        QVERIFY2(item(0).value("missing").toString().contains("isn't in the library"),
+                 qPrintable(item(0).value("missing").toString()));
+        QCOMPARE(item(1).value("missing").toString(), QString());
+        QCOMPARE(m_services->preflightSummary(),
+                 QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+    }
+
     // #421. When the preflight finds a file missing, the search restores it from a search
     // folder that has it, and the item's warning clears. The operator does nothing.
     void aMissingFileInASearchFolderIsRestoredAfterThePreflight()

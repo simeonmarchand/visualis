@@ -7,7 +7,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The Backup pane of Settings (#350). It sets the backup folder, the schedule and the number of
-// backups kept. File > Back Up Library Now also opens it.
+// backups kept, and restores the library from a backup in the folder (#351). File > Back Up
+// Library Now also opens it.
 ScrollView {
     id: pane
     objectName: "backupPane"
@@ -143,6 +144,92 @@ ScrollView {
             font: Theme.fontCaption
             color: LibraryBackup.failed ? Theme.danger : Theme.textSecondary
             wrapMode: Text.WordWrap
+        }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Restore"
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: LibraryBackup.backups.length === 0
+            text: LibraryBackup.folder !== "" ? "This folder has no backups." : "Choose the backup folder to see its backups."
+            font: Theme.fontBody
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: LibraryBackup.backups
+
+            RowLayout {
+                id: backupRow
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: Theme.sm
+
+                Label {
+                    Layout.fillWidth: true
+                    text: backupRow.modelData.created
+                    font: Theme.fontBody
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                Label {
+                    text: backupRow.modelData.beforeRestore ? "Before a restore"
+                          : backupRow.modelData.thisLibrary ? "This library" : "Another library"
+                    font: Theme.fontCaption
+                    color: Theme.textTertiary
+                }
+                VButton {
+                    objectName: "restoreBackup" + backupRow.index
+                    text: "Restore…"
+                    compact: true
+                    enabled: LibraryRestore.canRestore
+                    onClicked: LibraryRestore.inspect(backupRow.modelData.path)
+                }
+            }
+        }
+
+        Label {
+            objectName: "restoreReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: LibraryRestore.running ? LibraryRestore.status : LibraryRestore.report
+            font: Theme.fontCaption
+            color: LibraryRestore.failed && !LibraryRestore.running ? Theme.danger : Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "Restoring replaces the library on this Mac with the backup. Visualis backs up the library first, so restoring that backup undoes it. Another library's backups are there to move a library to this Mac."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    ConfirmDialog {
+        id: restoreConfirm
+        objectName: "restoreConfirm"
+        title: "Restore the library"
+        message: LibraryRestore.confirmation
+        acceptText: "Restore"
+        acceptVariant: "danger"
+        onAccepted: LibraryRestore.restore()
+        onRejected: LibraryRestore.cancel()
+    }
+
+    Connections {
+        target: LibraryRestore
+        function onConfirmationChanged() {
+            if (LibraryRestore.confirmation !== "")
+                restoreConfirm.open()
+            else
+                restoreConfirm.close()
         }
     }
 

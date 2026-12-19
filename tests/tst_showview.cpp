@@ -841,6 +841,540 @@ private slots:
         QVERIFY(session->canUndo());
     }
 
+    // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable item
+    // calls the song editor, which stores the slide disabled, so the slide leaves the service's slides.
+    void aTilesMenuDisablesItsSlide()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        const qsizetype slides = m_services->slidesFor(0).size();
+        const QString key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        auto *session = window->findChild<SongEditor *>();
+        QCOMPARE(session->songId(), itemField(0, "songId"));
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        QTRY_VERIFY(!session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
+
+        // A slide that isn't a song slide gets the menu with its items disabled.
+        QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
+        QQuickItem *media = serviceTile(window, 5, 0);
+        QVERIFY(media);
+        QVERIFY(clickCentre(window, media, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+    }
+
+    // When the session refuses to select the right-clicked slide, every item is disabled, even with
+    // that key still selected from before: the open song may then differ from the stored one the tile
+    // shows, so the key could name another slide (#514).
+    void aRefusedSelectionDisablesTheMenu()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && session);
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
+        session->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));   // held by the busy library
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(session->selectedKeys(), QStringList{m_services->slidesFor(0).value(1).toMap().value("slideKey").toString()});
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(other.releaseLock());
+    }
+
+    // Group never takes a group's only slide, since that deletes the group from the song with no
+    // confirm. It offers only the groups this item shows, so the slide can't vanish from the
+    // service (#514).
+    void theGroupMenuKeepsTheSlideInTheService()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *groupMenu = window->findChild<QObject *>("showSlideMenuGroup");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && groupMenu && session);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        QVERIFY(openOn(2));   // the Chorus's only slide
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // This item shows only Verse 1.
+        session->setSongId(itemField(0, "songId"));
+        const QString verseOnly = session->addArrangement("Verse only");
+        session->removeStep(1);
+        QVERIFY(session->flush());
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), itemField(0, "id"), verseOnly));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 2);
+
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        QVERIFY(popupItem(groupMenu, "showSlideMenuGroup_Verse 1")->isEnabled());
+        QVERIFY(!popupItem(groupMenu, "showSlideMenuGroup_Chorus")->isEnabled());
+    }
+
+    // A service item's own background shows over a slide's, so Add Media Action is off for its
+    // slides, and its tooltip says why (#514).
+    void addMediaIsOffWhenTheItemHasItsOwnBackground()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        QVERIFY(m_services->setItemBackground(m_services->openId(), itemField(0, "id"),
+                                              importStill("Dawn.png", Qt::darkGreen)));
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *media = popupItem(menu, "showSlideMenuMedia");
+        QVERIFY(!media->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+
+        QTest::mouseMove(window, centreOf(*media));
+        auto *tip = media->findChild<QObject *>("menuItemToolTip");
+        QVERIFY(tip);
+        QTRY_VERIFY(tip->property("visible").toBool());
+        QVERIFY(tip->property("text").toString().contains("own background"));
+    }
+
+    // Each other item of the slide menu calls its action (#514). The C++ cases are in tst_songeditor.
+    void eachSlideMenuItemReachesItsAction()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && session);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        const auto opens = [&](const char *itemName, const char *dialogName) {
+            auto *dialog = window->findChild<QObject *>(dialogName);
+            if (!openOn(0) || !dialog || !clickCentre(window, popupItem(menu, itemName))
+                || !QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }))
+                return false;
+            QMetaObject::invokeMethod(dialog, "close");
+            return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); });
+        };
+        QVERIFY(opens("showSlideMenuTransitions", "showSlideTransitionDialog"));
+        QVERIFY(opens("showSlideMenuMedia", "showSlideMenuBackgroundPicker"));
+
+        QVERIFY(openOn(0));
+        QVERIFY(!popupItem(menu, "showSlideMenuPasteStyle")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopyStyle")));
+        QTRY_VERIFY(session->hasCopiedStyle());
+
+        // Group: song 1's first slide goes to the end of its last group.
+        const QVariantList groups = session->groups();
+        const QVariantMap last = groups.constLast().toMap();
+        QVERIFY(openOn(0));
+        auto *groupMenu = menu->findChild<QObject *>("showSlideMenuGroup");
+        QVERIFY(clickCentre(window, submenuItem(menu, groupMenu)));
+        QTRY_VERIFY(groupMenu->property("opened").toBool());
+        const QString ownGroup = m_services->slidesFor(0).value(0).toMap().value("groupId").toString();
+        for (const QVariant &group : groups) {
+            const QVariantMap g = group.toMap();
+            QCOMPARE(popupItem(groupMenu, "showSlideMenuGroup_" + g.value("label").toString())->property("chosen").toBool(),
+                     g.value("id").toString() == ownGroup);
+        }
+        // Offscreen, a click on a submenu's item doesn't reach the item, as with the header's colors
+        // in tst_serviceedits.
+        QVERIFY(QMetaObject::invokeMethod(popupItem(groupMenu, "showSlideMenuGroup_" + last.value("label").toString()), "triggered"));
+        QTRY_COMPARE(session->selectedKeys(),
+                     QStringList{last.value("id").toString() + '/' + last.value("slideCount").toString()});
+
+        // Delete asks first.
+        const qsizetype slides = m_services->slidesFor(0).size();
+        auto *confirm = window->findChild<QObject *>("showSlideDeleteDialog");
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDelete")));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
+        QMetaObject::invokeMethod(confirm, "accept");
+        QVERIFY(session->flush());
+        QTRY_VERIFY(m_services->slidesFor(0).size() < slides);
+
+        // Edit Slide opens Edit on the slide.
+        QVERIFY(openOn(0));
+        const QStringList selected = session->selectedKeys();
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuEdit")));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session->selectedKeys(), selected);
+    }
+
+    // The slide menu's Copy, Paste and Cut use the session's slide clipboard (#530). Cut asks for
+    // confirmation first, as Delete does. The C++ cases are in tst_songeditor.
+    void theSlideClipboardItemsReachTheirActions()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        auto *confirm = window->findChild<QObject *>("showSlideCutDialog");
+        QVERIFY(menu && session && confirm);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        const qsizetype slides = m_services->slidesFor(0).size();
+
+        QVERIFY(openOn(0));
+        QVERIFY(!popupItem(menu, "showSlideMenuPaste")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopy")));
+        QTRY_VERIFY(session->hasCopiedSlide());
+
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuPaste")));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides + 1);
+
+        QVERIFY(openOn(1));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCut")));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(0).size(), slides + 1);
+        QMetaObject::invokeMethod(confirm, "accept");
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides);
+    }
+
+    // A Paste the library refuses says why in a dialog (#530).
+    void aRefusedPasteSaysWhy()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *refused = window->findChild<QObject *>("showSlideRefusedDialog");
+        QVERIFY(menu && refused);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopy")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        const qsizetype slides = m_services->slidesFor(0).size();
+
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuPaste")));
+        QTRY_VERIFY(refused->property("opened").toBool());
+        QCOMPARE(refused->property("title").toString(), QStringLiteral("Couldn't paste the slide"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
+    }
+
+    // Quick Edit opens a text box over the tile (#530). The box holds the slide's text and has the
+    // focus. Done saves the text through the session, and Escape discards the typing.
+    void quickEditChangesTheSlidesTextOverItsTile()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        QVERIFY(menu && editor);
+        const QVariantMap slide = m_services->slidesFor(0).value(0).toMap();
+        QQuickItem *tile = serviceTile(window, 0, 0);
+        const auto quickEdit = [&] {
+            return clickCentre(window, tile, Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit"))
+                   && QTest::qWaitFor([editor] { return editor->property("opened").toBool(); });
+        };
+
+        QVERIFY(quickEdit());
+        auto *text = popupItem(editor, "showSlideQuickEditText");
+        QVERIFY(text);
+        QTRY_VERIFY(text->hasActiveFocus());
+        QCOMPARE(text->property("text").toString(), slide.value("text").toString());
+        const QPointF tileAt = tile->mapToScene({0, 0});
+        auto *box = editor->property("contentItem").value<QQuickItem *>()->parentItem();
+        QVERIFY(box->mapRectToScene(box->boundingRect()).contains(tileAt + QPointF(1, 1)));
+
+        // Escape discards the typing.
+        text->setProperty("text", "Not kept");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), slide.value("text").toString());
+
+        QVERIFY(quickEdit());
+        QCOMPARE(text->property("text").toString(), slide.value("text").toString());
+        text->setProperty("text", "Quick line one\nQuick line two");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                     QStringLiteral("Quick line one\nQuick line two"));
+
+        // Cancel discards the typing.
+        QVERIFY(quickEdit());
+        text->setProperty("text", "Not kept either");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditCancel")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                 QStringLiteral("Quick line one\nQuick line two"));
+
+        // Command-Return saves.
+        QVERIFY(quickEdit());
+        QTRY_VERIFY(text->hasActiveFocus());
+        text->setProperty("text", "Saved by key");
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Saved by key"));
+    }
+
+    // While the library is busy, Quick Edit's Done keeps the box open and says the text isn't saved
+    // yet (#530). The session saves it once the library is free, and the box then closes.
+    void quickEditSaysWhenTheLibraryIsBusy()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        QVERIFY(menu && editor);
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Typed while busy");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(editor->property("failure").toString().startsWith("Not saved yet"));
+        QTest::qWait(400);   // a few retries, which keep the note that the box closes once it's saved
+        QVERIFY(editor->property("failure").toString().contains("closes then"));
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Typed while busy"));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+
+        // Typing after a busy Done keeps the box open once the first text saves, so it isn't lost.
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+        QVERIFY(other.holdWriteLock());
+        auto *text = popupItem(editor, "showSlideQuickEditText");
+        text->setProperty("text", "First fix");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("failure").toString().startsWith("Not saved yet"));
+        text->setProperty("text", "Second fix");
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("First fix"));
+        QTRY_COMPARE(editor->property("failure").toString(), QString());
+        QVERIFY(editor->property("visible").toBool());
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Second fix"));
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), QStringLiteral("Second fix"));
+    }
+
+    // If the slide changes while Quick Edit is open, as a restore can change it, Done doesn't write the
+    // typing over it (#530). The box stays open and says why.
+    void quickEditDoesntOverwriteASlideThatChanged()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && editor && session);
+        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        QVERIFY(session->setSlideText(key, "Changed elsewhere"));
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Typed over it");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(editor->property("failure").toString().contains("changed"));
+        QCOMPARE(session->slideText(key), QStringLiteral("Changed elsewhere"));
+    }
+
+    // Done with the text unchanged closes the box without saving, even while the session still shows
+    // an earlier error (#530).
+    void quickEditsDoneWithNoChangeJustCloses()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && editor && session);
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        // A refused edit leaves its error in the session.
+        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
+        QVERIFY(session->copySlide(key));
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QCOMPARE(session->pasteSlide(key), QString());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QVERIFY(!session->error().isEmpty());
+
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+    }
+
+    // Quitting saves Quick Edit's typing (#530): Main calls each view's commitPending on close, and Show's
+    // reaches the open box, so the text isn't lost without a word.
+    void quittingSavesQuickEditsTyping()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *view = window->findChild<QObject *>("showView");
+        QVERIFY(menu && editor && view);
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Typed before quitting");
+        QVERIFY(QMetaObject::invokeMethod(view, "commitPending"));
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                     QStringLiteral("Typed before quitting"));
+    }
+
+    // When Edit opens another song while Quick Edit is open, Done doesn't save the text into that song.
+    // The box stays open and shows a message saying why (#530).
+    void quickEditDoesntSaveIntoAnotherSong()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && editor && session);
+        const QVariantMap slide = m_services->slidesFor(0).value(0).toMap();
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit")));
+        QTRY_VERIFY(editor->property("opened").toBool());
+
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOther line"));
+        const QString other = m_songs->selectedId();
+        const Song stored = *m_songs->loadSong(QUuid::fromString(other));
+        QVERIFY(session->selectSlideOf(other, visualis::slideKey(stored.groups[0].id, 0)));
+        popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Not for this song");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QVERIFY(editor->property("visible").toBool());
+        QVERIFY(editor->property("failure").toString().contains("closed"));
+        QCOMPARE(*m_songs->loadSong(QUuid::fromString(other)), stored);
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), slide.value("text").toString());
+    }
+
+    // The slide on air can't be disabled or deleted from the menu, nor moved to another group, and
+    // neither can an earlier slide of its group, whose removal renumbers it (#514). Which slide is on
+    // air is LiveState's call (tst_livestate); this is the smoke test that the menu follows it.
+    // Every other slide's menu, and the live slide's other items, work as before. Disable and Delete
+    // say why in a tooltip, as Add Media does. Group is a submenu, which has no tooltip. Cut is
+    // enabled only when Delete is. Paste is disabled after an earlier slide of the live slide's group,
+    // because the paste would renumber the live slide (#530).
+    void theLiveSlidesMenuKeepsItOnScreen()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *groupMenu = window->findChild<QObject *>("showSlideMenuGroup");
+        QVERIFY(menu && groupMenu);
+        const auto openOn = [&](int slide) {
+            const bool opened = clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                                && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+            return opened;
+        };
+        const auto close = [&] {
+            QMetaObject::invokeMethod(menu, "close");
+            return QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        const auto tipOf = [&](const char *name) {
+            QQuickItem *item = popupItem(menu, name);
+            QTest::mouseMove(window, centreOf(*item));
+            auto *tip = item->findChild<QObject *>("menuItemToolTip");
+            return tip && QTest::qWaitFor([tip] { return tip->property("visible").toBool(); })
+                       ? tip->property("text").toString() : QString();
+        };
+
+        // Verse 1's second slide is on air.
+        auto *session = window->findChild<SongEditor *>();
+        const QVariantMap copied = m_services->slidesFor(0).value(2).toMap();
+        QVERIFY(session->selectSlideOf(copied.value("songId").toString(), copied.value("slideKey").toString()));
+        QVERIFY(session->copySlide(copied.value("slideKey").toString()));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(openOn(1));
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuCut")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuPaste")->isEnabled());   // after it: it keeps its number
+        QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuEdit")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuCopyStyle")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuMedia")->isEnabled());
+        QCOMPARE(tipOf("showSlideMenuDisable"), QStringLiteral("This slide is on screen now."));
+        QVERIFY(close());
+
+        // The slide before it in the group: disabling leaves the live one alone, deleting renumbers it.
+        QVERIFY(openOn(0));
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuCut")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuPaste")->isEnabled());
+        QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
+        QVERIFY(tipOf("showSlideMenuDelete").contains("would change"));
+        QVERIFY(tipOf("showSlideMenuCut").contains("would change"));
+        QVERIFY(tipOf("showSlideMenuPaste").contains("would change"));
+        QVERIFY(close());
+
+        // The menu follows the live slide while it's open and after it moves on.
+        QVERIFY(m_services->goLive(0, 2));
+        QVERIFY(openOn(0));
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(submenuItem(menu, groupMenu)->isEnabled());
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(close());
+    }
+
+    // In the list view, right-clicking a row opens the menu on its slide (#514).
+    void aListRowsMenuIsForItsSlide()
+    {
+        gridSettings()->setView(ServiceGridSettings::List);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        const QString key = m_services->slidesFor(0).value(0).toMap().value("slideKey").toString();
+        QQuickItem *row = serviceTile(window, 0, 0, "serviceListRow");
+        QVERIFY(row);
+        QVERIFY(clickCentre(window, row, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *session = window->findChild<SongEditor *>();
+        QCOMPARE(session->selectedKeys(), QStringList{key});
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // Right-clicking the row's thumbnail opens the menu too.
+        const QString secondKey = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
+        QVERIFY(clickCentre(window, findItem(serviceTile(window, 0, 1, "serviceListRow"), "serviceListTile"), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(session->selectedKeys(), QStringList{secondKey});
+    }
+
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
     void aTileMarksMissingMedia()
     {

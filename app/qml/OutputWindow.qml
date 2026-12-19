@@ -1,11 +1,13 @@
 import QtQuick
 import Visualis.Ui
 
-// An audience or stage output: a view of LiveState (plan 5.2) that owns no state of its
-// own. OutputController places, shows, and hides it.
+// An audience, stage or livestream output. It is a view of LiveState (plan 5.2) that owns no state
+// of its own. OutputController places, shows, and hides it.
 Window {
     id: root
     required property string role
+    // The color it cuts to when it's turned off (#422).
+    property color offColor: "black"
 
     objectName: role + "Output"
     title: "Visualis " + role
@@ -34,11 +36,19 @@ Window {
         sourceComponent: StageDisplay { objectName: "stageDisplay" }
     }
 
-    // When the output is off (#422), it cuts to black over everything, and the window stays on its display.
+    // The view the stream encoder captures (#386, plan 5.5).
+    Loader {
+        anchors.fill: parent
+        active: root.role === "livestream"
+        sourceComponent: LivestreamDisplay { objectName: "livestreamDisplay" }
+    }
+
+    // When the output is off (#422), it cuts to offColor over everything, and the window stays on
+    // its display.
     Rectangle {
         objectName: "outputOff"
         anchors.fill: parent
-        color: "black"
+        color: root.offColor
         visible: OutputController.turnedOff.includes(root.role)
     }
 }

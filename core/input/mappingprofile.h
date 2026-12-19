@@ -103,6 +103,9 @@ std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message);
 // just before a Program Change.
 bool isBankSelect(const MidiMessage &message);
 
+// Whether a row can match a message of this kind: Note On, Program Change or Control Change.
+bool canBeMapped(MidiMessage::Kind kind);
+
 // What a MIDI row matching a message runs.
 struct CommandCall
 {

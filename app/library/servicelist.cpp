@@ -1589,7 +1589,7 @@ bool ServiceList::updateItemProblems()
 {
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
-        problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
+        problems[item.id()] = itemPreflight(item, m_preflight ? m_preflight->checks() : MediaChecks{});
     QHash<QUuid, QString> troubles;
     if (m_preflight) {
         for (const QUuid &asset : serviceAssets()) {
@@ -1791,6 +1791,7 @@ QVariantList ServiceList::items() const
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
                                 {"mediaWarnings", problem.problems.join('\n')},
+                                {"missing", problem.missing},
                                 {"canRelink", problem.canRelink},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
@@ -1862,6 +1863,7 @@ QVariantList ServiceList::slidesFor(int index) const
         const bool editable = song && isStoredSongSlide(item, slide);
         map.insert("songId", editable ? braceless(item.source->ref) : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
+        map.insert("groupId", editable ? braceless(slide.slide.groupId) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399

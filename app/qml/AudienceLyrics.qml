@@ -19,6 +19,9 @@ Item {
     property slideContent content: LiveState.content
     // The output hides cleared text; a preview always shows its slide, and always cuts.
     property bool showsLive: true
+    // False leaves out a presentation slide's image, as the livestream does (#386), because a
+    // full-frame picture would cover the key color.
+    property bool showsImage: true
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
@@ -48,7 +51,7 @@ Item {
         return root.cleared ? "" : root.mainRegion().text
     }
     function incomingImage(): url {
-        return root.cleared ? "" : root.content.image
+        return root.cleared || !root.showsImage ? "" : root.content.image
     }
     // {id, text, style, styled, order} for each region except main that has text, in drawing
     // order. Empty when the output is cleared.

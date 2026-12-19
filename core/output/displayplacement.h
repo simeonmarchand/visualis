@@ -49,15 +49,19 @@ struct OutputPlacement
 // - An output goes on its chosen display: the one with that key, or among identical ones,
 //   the one nearest the saved position. When identical displays are fewer than the outputs
 //   that chose them, the nearest choice wins and the others wait.
-// - It's never put on the operator screen (plan 5.5). If that's the chosen display, it goes
-//   on the next free display instead, left to right, or waits if none is free.
+// - It's never put on the operator screen (plan 5.5). If that's the chosen display, an output in
+//   `standInRoles` goes on the next free display instead, left to right, or waits if none is free.
+//   Any other output waits. The livestream (#386) is one: a free display may be a lobby screen.
 // - When its display is missing, it waits for it rather than moving to another one.
+QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap<QString, DisplayChoice> &choices,
+                                            const QList<DisplayInfo> &displays, const QStringList &standInRoles);
+// Every role may take a stand-in.
 QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap<QString, DisplayChoice> &choices,
                                             const QList<DisplayInfo> &displays);
 
-// Gives each role without a choice the next free display, left to right. Free means not
-// the operator screen and not where another role's choice puts it. Roles stay unassigned
-// when no display is free.
+// Gives each of `roles` without a choice the next free display, left to right. A free display is
+// not the operator window's display and not any role's chosen display, including the choice of a
+// role outside `roles`. Roles stay unassigned when no display is free.
 QMap<QString, DisplayChoice> withDefaultDisplays(const QStringList &roles, QMap<QString, DisplayChoice> choices,
                                                  const QList<DisplayInfo> &displays);
 

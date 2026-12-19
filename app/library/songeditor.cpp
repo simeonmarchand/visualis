@@ -174,10 +174,32 @@ void SongEditor::followLibrary()
         emit changed();
     });
     connect(lib->ccliLicenseSetting(), &CcliLicense::numberChanged, this, &SongEditor::changed);   // the preview's credit
-    // Undo must not write the old library's edits into another library, even one that has this song.
-    connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::resetHistory);
+    connect(lib, &SongLibrary::libraryChanged, this, &SongEditor::libraryReplaced);
+    connect(lib, &SongLibrary::heldEditsWanted, this, [this](QStringList *held) {
+        if (!leaveSong())
+            held->append(m_song.title);
+    });
     m_followsTemplates = true;
     m_library = lib;
+}
+
+void SongEditor::libraryReplaced()
+{
+    // Nothing held for the old library is saved into the new one, and undo mustn't write the old
+    // library's edits into it either, even when it has this song.
+    if (m_pending != Pending::None && m_pending != Pending::SongRefused)
+        qCWarning(lcSongEditor).noquote()
+            << QStringLiteral("the last edits to \"%1\" were not saved: the library changed").arg(m_song.title);
+    m_wantedSongId.reset();
+    setPending(Pending::None);
+    SongLibrary *lib = library();
+    if (!lib || !lib->library() || m_song.id.isNull()) {
+        resetHistory();   // closed: the song reloads when a library opens
+        return;
+    }
+    // A restore (#351) or another library: show the song as this library has it.
+    const std::optional<Song> song = lib->loadSong(m_song.id);
+    showSong(song, song ? QString() : QStringLiteral("That song is no longer in the library."));
 }
 
 bool SongEditor::leaveSong()
@@ -717,23 +739,71 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     return idText(g.id);
 }
 
+SongEditor::CopiedSlide SongEditor::slideAt(const SlideRef &ref) const
+{
+    const Group *g = groupOf(ref);
+    // Copy only the overrides the slide shows (#124), so an oversized stored override is never copied.
+    return {g->slides[ref.index], slideOverrideAsShown(g->slideOverride(ref.index))};
+}
+
+void SongEditor::setCopiedSlide(CopiedSlide slide)
+{
+    const bool had = hasCopiedSlide();
+    m_copiedSlide = std::move(slide);
+    if (!had)
+        emit slideClipboardChanged();
+}
+
+QString SongEditor::insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide)
+{
+    Song candidate = m_song;
+    Group *g = candidate.group(ref.group);
+    g->fitSlideOverrides();
+    const int insertAt = ref.index + 1;
+    g->slides.insert(insertAt, slide.text);
+    g->slideOverrides.insert(insertAt, slide.overrides);
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref.group, insertAt}}))
+        return {};
+    return slideKey(ref.group, insertAt);
+}
+
 QString SongEditor::duplicateSlide(const QString &key)
 {
     const std::optional<SlideRef> ref = parseSlideKey(key);
+    return loaded() && ref ? insertSlideAfter(*ref, slideAt(*ref)) : QString();
+}
+
+bool SongEditor::copySlide(const QString &key)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
-        return {};
-    Song candidate = m_song;
-    Group *g = candidate.group(ref->group);
-    g->fitSlideOverrides();
-    const int insertAt = ref->index + 1;
-    const QString slideCopy = g->slides[ref->index];
-    // Copy only what shows (#124) so an oversized stored override is never duplicated.
-    const QJsonObject overrideCopy = slideOverrideAsShown(g->slideOverrides[ref->index]);
-    g->slides.insert(insertAt, slideCopy);
-    g->slideOverrides.insert(insertAt, overrideCopy);
-    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref->group, insertAt}}))
-        return {};
-    return slideKey(ref->group, insertAt);
+        return false;
+    setCopiedSlide(slideAt(*ref));
+    return true;
+}
+
+bool SongEditor::cutSlide(const QString &key)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    if (!loaded() || !ref)
+        return false;
+    CopiedSlide cut = slideAt(*ref);
+    if (!removeSlide(key))
+        return false;
+    setCopiedSlide(std::move(cut));
+    return true;
+}
+
+QString SongEditor::slideText(const QString &key) const
+{
+    const std::optional<SlideRef> ref = parseSlideKey(key);
+    return ref ? groupOf(*ref)->slides[ref->index] : QString();
+}
+
+QString SongEditor::pasteSlide(const QString &afterKey)
+{
+    const std::optional<SlideRef> ref = parseSlideKey(afterKey);
+    return loaded() && ref && m_copiedSlide ? insertSlideAfter(*ref, *m_copiedSlide) : QString();
 }
 
 bool SongEditor::removeSlide(const QString &key)
@@ -1317,19 +1387,16 @@ void SongEditor::setSlideBackground(const QString &backgroundId)
         setSelectedBackground(*background);
 }
 
-bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
+bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
 {
     const QUuid id = QUuid::fromString(songId);
-    const auto refuse = [&songId](const QString &why) {
+    const auto refuse = [&](const QString &why) {
         qCWarning(lcSongEditor).noquote()
-            << QStringLiteral("the background dropped on a slide of %1 wasn't set: %2").arg(songId, why);
+            << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);
         return false;
     };
-    const QUuid asset = QUuid::fromString(assetId);
-    if (asset.isNull())   // would clear the slide's background
-        return refuse(QStringLiteral("\"%1\" isn't a media asset").arg(assetId));
     if (id.isNull() || id != m_song.id) {
-        // Checked before leaving this song, so a drop that can't land leaves Edit as it was.
+        // This runs before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
@@ -1337,8 +1404,8 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (!parseSlideKey(*song, slideKey))
             return refuse(QStringLiteral("the song has no such slide"));
         followLibrary();
-        // Unlike setSongId, this refuses the drop while an edit is busy. It keeps any song that Edit
-        // is waiting to open.
+        // Unlike setSongId, this refuses while an edit is busy. It keeps any song that Edit is
+        // waiting to open.
         if (!leaveSong())
             return refuse(QStringLiteral("the library is busy"));
         showSong(song, {});
@@ -1355,9 +1422,10 @@ bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slid
         if (m_pending == Pending::SongRefused)
             return refuse(QStringLiteral("the open song has edits that weren't saved"));
     }
-    m_wantedSongId.reset();   // the drop is the operator's latest choice
+    m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);
-    return setSelectedBackground(BackgroundRef::media(asset));
+    selectRegion(kMainRegionId);   // the text Show mode shows, for the menu's text style items
+    return true;
 }
 
 bool SongEditor::setSelectedBackground(const BackgroundRef &background)
@@ -1421,7 +1489,12 @@ bool SongEditor::flush()
     qCWarning(lcSongEditor).noquote() << QStringLiteral("the style edit to \"%1\" was not saved: %2").arg(m_song.title, r.error);
     m_error = r.error;
     setPending(Pending::None);   // with m_error set, a song picked meanwhile is dropped
-    showStored(lib ? lib->loadSong(m_song.id) : std::nullopt, r.error);
+    if (!lib || !lib->library()) {
+        // Closed for a restore (#351): keep the song, which shows as stored when a library opens.
+        emit changed();
+        return false;
+    }
+    showStored(lib->loadSong(m_song.id), r.error);
     return false;
 }
 

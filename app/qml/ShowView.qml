@@ -13,11 +13,19 @@ Rectangle {
 
     // The view contract every mode's view keeps (#154).
     property bool available: true
-    function commitPending() {}
+    function commitPending() {
+        slideMenu.commitPending()   // Quick Edit's typing (#530)
+    }
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
+    // Selects slide `slideKey` of song `songId` in `session` for the slide menu (#514) and returns
+    // whether that worked. Main sets it, since the selection also changes what Edit shows.
+    required property var selectSlide
+
+    // Edit's song session, which the slide menu edits through (#514).
+    required property SongEditor session
 
     // What the toolbar names: the service, or the library song shown.
     readonly property string title: showsService ? ServiceList.openTitle
@@ -92,6 +100,25 @@ Rectangle {
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
+        // The menu edits the slide the session selects, so the slide is selected first.
+        onSlideMenuRequested: (itemIndex, slide, source) => {
+            const item = ServiceList.items[itemIndex]
+            slideMenu.openFor({
+                songId: slide.songId,
+                slideKey: slide.slideKey,
+                groupId: slide.groupId,
+                selected: slide.slideKey !== "" && view.selectSlide(slide.songId, slide.slideKey),
+                shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
+                itemBackground: item !== undefined && item.backgroundId !== "",
+                source: source
+            })
+        }
+    }
+
+    ShowSlideMenu {
+        id: slideMenu
+        session: view.session
+        onEditRequested: songId => view.editRequested(songId)
     }
 
     // The operator's transition for one layer (#414). A button shows its name and opens the kind

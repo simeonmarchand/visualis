@@ -49,6 +49,7 @@ qt_add_qml_module(visualis_ui
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
+        qml/LivestreamDisplay.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
         qml/BoxShape.qml
@@ -114,6 +115,8 @@ qt_add_qml_module(visualis_ui
         qml/SlideLabelRow.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
+        qml/ShowSlideMenu.qml
+        qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
@@ -139,6 +142,7 @@ qt_add_qml_module(visualis_ui
         output/latencyprobe.h output/latencyprobe.cpp
         output/previewlayout.h output/previewlayout.cpp
         output/stagelayout.h output/stagelayout.cpp
+        output/livestreamlook.h output/livestreamlook.cpp
         video/videoengine.h video/videoengine.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
         background/backgroundsource.h background/backgroundsource.cpp
@@ -173,6 +177,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
+        library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp
@@ -196,6 +201,7 @@ qt_add_qml_module(visualis_ui
         media/mediaprobe.h
         midi/midibackend.h midi/midibackend.cpp
         midi/midiinputs.h midi/midiinputs.cpp
+        midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp

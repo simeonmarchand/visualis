@@ -511,6 +511,32 @@ private slots:
         QCOMPARE(commandNames().size(), 14);
     }
 
+    // The cue log (#383) names what a cue ran the way the Mappings pane does, by title, with
+    // slides and items counted from 1.
+    void commandTextReadsAsTheOperatorSetsIt()
+    {
+        QCOMPARE(commandText("next_slide", {}), "Next Slide");
+        QCOMPARE(commandText("goto_slide", 2), "Go to Slide 3");
+        QCOMPARE(commandText("goto_item", 0), "Go to Item 1");
+        QCOMPARE(commandText("goto_item", QVariantList{4, 1}), "Go to Item 5, slide 2");
+        QCOMPARE(commandText("goto_group", "C"), "Go to Group C");
+        QCOMPARE(commandText("launch_rockets", QVariantList{3, 4}), "launch_rockets 3 4");
+        // An argument that's missing or unreadable isn't read as slide or item 1.
+        QCOMPARE(commandText("goto_slide", {}), "Go to Slide");
+        QCOMPARE(commandText("goto_slide", "x"), "Go to Slide");
+        QCOMPARE(commandText("goto_item", QVariantList{}), "Go to Item");
+        QCOMPARE(commandText("goto_item", QVariantList{2, "x"}), "Go to Item 3");
+        QCOMPARE(commandText("goto_group", {}), "Go to Group");
+    }
+
+    // The app log keeps the name and argument as stored too, for grepping.
+    void commandCodeIsTheStoredNameAndArgument()
+    {
+        QCOMPARE(commandCode("next_slide", {}), "next_slide");
+        QCOMPARE(commandCode("goto_slide", 2), "goto_slide 2");
+        QCOMPARE(commandCode("goto_item", QVariantList{4, 1}), "goto_item 4 1");
+    }
+
     void songIdNamesTheLiveSong()
     {
         LiveState live;
@@ -519,6 +545,123 @@ private slots:
         s.id = QUuid::createUuid();
         live.show(libraryItem(s));
         QCOMPARE(live.songId(), s.id.toString(QUuid::WithoutBraces));
+    }
+
+    // #514: the slide menu protects the slide on air by song id and slide key, whichever item,
+    // service or the library it went live from.
+    void slideKeyNamesTheLiveSongSlide()
+    {
+        LiveState live;
+        QVERIFY(live.slideKey().isEmpty());
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QUuid chorus = song.groups[1].id;
+        QVERIFY(live.show(libraryItem(song), 4));   // the second chorus
+        QCOMPARE(live.slideKey(), chorus.toString(QUuid::WithoutBraces) + "/0");
+        QVERIFY(live.goToSlide(1));
+        QCOMPARE(live.slideKey(), song.groups[0].id.toString(QUuid::WithoutBraces) + "/1");
+    }
+
+    void noSongSlideHasNoKey()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), service());
+        QVERIFY(live.next());
+        QVERIFY(live.slideKey().size() > 2);
+        QVERIFY(live.goToSlide(4));
+        QVERIFY(live.next());   // past the placeholder
+        QVERIFY(live.goToSlide(6));
+        QVERIFY(live.next());
+        QCOMPARE(live.currentText(), QStringLiteral("Welcome!"));
+        QVERIFY(live.slideKey().isEmpty());
+    }
+
+    void aRepeatedGroupsSlidesAreAllOnAir()
+    {
+        LiveState live;
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const QString chorus = song.groups[1].id.toString(QUuid::WithoutBraces) + "/0";
+        const QString verse = song.groups[0].id.toString(QUuid::WithoutBraces);
+        QVERIFY(live.show(libraryItem(song), 4));   // the second of three choruses
+        QVERIFY(live.isOnAir(id, chorus));          // the first chorus has the same key
+        QVERIFY(!live.isOnAir(id, verse + "/0"));
+        QVERIFY(!live.isOnAir(id, QString()));
+        QVERIFY(!live.isOnAir(QUuid::createUuid().toString(QUuid::WithoutBraces), chorus));
+    }
+
+    void theSameSongInAnotherItemOrFromTheLibraryIsOnAir()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const QString key = song.groups[2].id.toString(QUuid::WithoutBraces) + "/0";
+        const QList<LiveItem> twice = {liveItem(songItem(song), song, templateSet({}), {}),
+                                       liveItem(songItem(song), song, templateSet({}), {})};
+        LiveState live;
+        live.setService(QUuid::createUuid(), twice);
+        QVERIFY(live.next());                      // item 0, slide 0
+        QVERIFY(live.goToSlide(3));                // Verse 2
+        QVERIFY(live.isOnAir(id, key));
+        QVERIFY(live.goToSlide(6));
+        QVERIFY(live.next());                      // item 1, slide 0
+        QCOMPARE(live.itemIndex(), 1);
+        QVERIFY(!live.isOnAir(id, key));
+        QVERIFY(live.goToSlide(3));
+        QVERIFY(live.isOnAir(id, key));            // the other item's tile names the same slide
+
+        LiveState fromLibrary;
+        QVERIFY(fromLibrary.show(libraryItem(song), 3));
+        QVERIFY(fromLibrary.isOnAir(id, key));
+    }
+
+    void removingASlideBeforeTheLiveOneInItsGroupChangesAir()
+    {
+        Song song;
+        song.id = QUuid::createUuid();
+        song.title = "Three verses";
+        song.groups = {Group{QUuid::createUuid(), "Verse", "", {"a", "b", "c"}},
+                       Group{QUuid::createUuid(), "Chorus", "", {"x", "y"}}};
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {song.groups[0].id, song.groups[1].id}, {}}};
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const auto key = [&](int group, int index) {
+            return song.groups[group].id.toString(QUuid::WithoutBraces) + "/" + QString::number(index);
+        };
+        LiveState live;
+        QVERIFY(live.show(libraryItem(song), 1));   // Verse's b
+        QVERIFY(live.removingChangesAir(id, key(0, 0)));    // renumbers b
+        QVERIFY(live.removingChangesAir(id, key(0, 1)));    // b itself
+        QVERIFY(!live.removingChangesAir(id, key(0, 2)));   // after b
+        QVERIFY(!live.removingChangesAir(id, key(1, 0)));   // another group
+        QVERIFY(!live.removingChangesAir(QUuid::createUuid().toString(QUuid::WithoutBraces), key(0, 0)));
+        QVERIFY(!live.removingChangesAir(id, QStringLiteral("nonsense")));
+        QVERIFY(!live.removingChangesAir(id, key(0, 0).left(key(0, 0).size() - 1) + "x"));
+    }
+
+    // Pasting a slide after an earlier slide of the live slide's group renumbers the live slide, as
+    // removing one does (#530). Pasting after the live slide itself leaves its number unchanged.
+    void pastingAfterASlideBeforeTheLiveOneInItsGroupChangesAir()
+    {
+        Song song;
+        song.id = QUuid::createUuid();
+        song.title = "Three verses";
+        song.groups = {Group{QUuid::createUuid(), "Verse", "", {"a", "b", "c"}},
+                       Group{QUuid::createUuid(), "Chorus", "", {"x", "y"}}};
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {song.groups[0].id, song.groups[1].id}, {}}};
+        const QString id = song.id.toString(QUuid::WithoutBraces);
+        const auto key = [&](int group, int index) {
+            return song.groups[group].id.toString(QUuid::WithoutBraces) + "/" + QString::number(index);
+        };
+        LiveState live;
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 0)));   // nothing on air
+        QVERIFY(live.show(libraryItem(song), 1));   // Verse's b
+        QVERIFY(live.insertingAfterChangesAir(id, key(0, 0)));    // lands before b
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 1)));   // lands after b
+        QVERIFY(!live.insertingAfterChangesAir(id, key(0, 2)));
+        QVERIFY(!live.insertingAfterChangesAir(id, key(1, 0)));   // another group
+        QVERIFY(!live.insertingAfterChangesAir(QUuid::createUuid().toString(QUuid::WithoutBraces), key(0, 0)));
+        QVERIFY(!live.insertingAfterChangesAir(id, QStringLiteral("nonsense")));
     }
 
     void nextCrossesGroups()

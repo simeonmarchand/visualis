@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 
 #include <QGuiApplication>
@@ -27,20 +28,23 @@ void saveChoice(const QString &role, const QString &screen)
     settings.setValue("outputs/" + role + "-position", screenNamed(screen)->geometry().topLeft());
 }
 
-// Builds an OutputController with the operator window on display A and both output windows, without QML.
+// Builds an OutputController with the operator window on display A, or `operatorDisplay`, and every
+// output window, without QML.
 struct Outputs
 {
     QQuickWindow operatorWindow;
     QQuickWindow audience;
     QQuickWindow stage;
+    QQuickWindow livestream;
     OutputController controller;
 
-    Outputs()
+    explicit Outputs(const QString &operatorDisplay = QStringLiteral("Fake A"))
     {
-        operatorWindow.setScreen(screenNamed("Fake A"));
+        operatorWindow.setScreen(screenNamed(operatorDisplay));
         controller.setOperatorWindow(&operatorWindow);
         controller.addOutput("audience", &audience);
         controller.addOutput("stage", &stage);
+        controller.addOutput("livestream", &livestream);
     }
 
     // Returns the ref the Displays page offers for the display named `name`.
@@ -165,6 +169,111 @@ private slots:
         QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
+    // The livestream output (#386) is used only once the operator gives it a display. A free display
+    // isn't enough, because a church's spare display may be a lobby screen, not an encoder.
+    void theLivestreamTakesNoDisplayUntilOneIsChosen()
+    {
+        saveChoice("audience", "Fake B");
+        QSettings settings;
+        settings.setValue("outputs/stage", "Unplugged");   // so Fake C is free
+        settings.setValue("outputs/stage-position", QPoint(3000, 0));
+        Outputs outputs;
+        QVERIFY(!outputs.livestream.isVisible());
+        QVERIFY(!outputs.controller.onDisplay().contains("livestream"));
+        QVERIFY(!outputs.controller.chosen().contains("livestream"));
+        QCOMPARE(outputs.controller.status().value("livestream").toString(),
+                 QStringLiteral("Not in use: no display chosen"));
+        // This isn't a warning. Nothing was chosen, so nothing is missing.
+        QCOMPARE(outputs.controller.missingOutputs().size(), 1);   // the stage's
+    }
+
+    // The livestream's display is the one the operator window opened on. The livestream waits and
+    // says why; it doesn't take another display as a stand-in, as the audience would (#456).
+    void aLivestreamWhoseDisplayIsTheOperatorScreenWaits()
+    {
+        saveChoice("livestream", "Fake C");
+        Outputs outputs("Fake C");
+        QVERIFY(!outputs.livestream.isVisible());
+        QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake A"));
+        QCOMPARE(outputs.stage.screen()->name(), QStringLiteral("Fake B"));
+        QCOMPARE(outputs.controller.status().value("livestream").toString(),
+                 QStringLiteral("Waiting: chosen display is the operator screen"));
+        const QVariantList missing = outputs.controller.missingOutputs();
+        QCOMPARE(missing.size(), 1);
+        QCOMPARE(missing[0].toMap().value("reason").toString(), QStringLiteral("its display is the operator screen"));
+    }
+
+    // Choosing a display shows the livestream there, and a relaunch puts it back. The stage had that
+    // display, so the stage waits for one, as it would if two outputs picked the same display.
+    void aLivestreamOnItsChosenDisplayIsPlacedThere()
+    {
+        {
+            Outputs outputs;
+            QCOMPARE(outputs.stage.screen()->name(), QStringLiteral("Fake C"));
+            QSignalSpy placement(&outputs.controller, &OutputController::placementChanged);
+            outputs.controller.assign("livestream", outputs.ref("Fake C"));
+            QVERIFY(placement.count() > 0);
+            QVERIFY(outputs.livestream.isVisible());
+            QCOMPARE(outputs.livestream.screen()->name(), QStringLiteral("Fake C"));
+            QVERIFY(outputs.controller.chosen().contains("livestream"));
+            QCOMPARE(outputs.controller.assignments().value("livestream").toString(), outputs.ref("Fake C"));
+            QVERIFY(!outputs.stage.isVisible());
+        }
+        Outputs later;
+        QVERIFY(later.livestream.isVisible());
+        QCOMPARE(later.livestream.screen()->name(), QStringLiteral("Fake C"));
+    }
+
+    // Choosing a display for one output saves only that choice, not the others' defaults. A later
+    // launch then gives the audience whichever display is free at that time.
+    void choosingOneOutputsDisplayLeavesTheOthersOnDefaults()
+    {
+        {
+            Outputs outputs;
+            outputs.controller.assign("livestream", outputs.ref("Fake C"));
+            QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
+        }
+        Outputs later("Fake B");   // the operator window opens on B this time, so A is free
+        QVERIFY(later.audience.isVisible());
+        QCOMPARE(later.audience.screen()->name(), QStringLiteral("Fake A"));
+        QCOMPARE(later.controller.assignments().value("audience").toString(), later.ref("Fake A"));
+        QVERIFY(!later.controller.chosen().contains("audience"));
+    }
+
+    // Choosing None on the Displays page stops using the livestream output and forgets both its
+    // display choice and its off state.
+    // The stage had no choice of its own, so it takes the freed display again.
+    void unassigningTheLivestreamHidesItAndForgetsTheChoice()
+    {
+        {
+            Outputs outputs;
+            outputs.controller.assign("livestream", outputs.ref("Fake C"));
+            QVERIFY(outputs.livestream.isVisible());
+            outputs.controller.setTurnedOff("livestream", true);
+            outputs.controller.unassign("livestream");
+            // If it stayed off, it would hide with the toolbar's pill and come back off, unseen,
+            // with the next display.
+            QVERIFY(outputs.controller.turnedOff().isEmpty());
+            QVERIFY(!outputs.livestream.isVisible());
+            QVERIFY(!outputs.controller.chosen().contains("livestream"));
+            QCOMPARE(outputs.controller.status().value("livestream").toString(),
+                     QStringLiteral("Not in use: no display chosen"));
+            QCOMPARE(outputs.stage.screen()->name(), QStringLiteral("Fake C"));
+            QVERIFY(outputs.stage.isVisible());
+        }
+        QVERIFY(!QSettings().contains("outputs/livestream"));
+        Outputs later;
+        QVERIFY(!later.livestream.isVisible());
+    }
+
+    // Like the other outputs, the livestream can be turned off (#422).
+    void theLivestreamCanBeTurnedOff()
+    {
+        Outputs outputs;
+        outputs.controller.setTurnedOff("livestream", true);
+        QCOMPARE(outputs.controller.turnedOff(), QStringList{"livestream"});
+    }
+
     // The audience output is on a stand-in display, so its pill reads as on, not waiting. The
     // Live Output preview's badge says the output is on a display. When the output is turned off,
     // its tooltip says the display shows black, because the output is still up on a display
@@ -204,6 +313,105 @@ private slots:
         QVERIFY2(noteText.contains("shows black") && !noteText.contains("no display"), qPrintable(noteText));
         QCOMPARE(picker->property("currentIndex").toInt(), -1);
         QCOMPARE(picker->property("displayText").toString(), QStringLiteral("Choose a display"));
+    }
+
+    // On the Displays page (#386), the operator puts the livestream output on a display, sets how it
+    // looks, and takes it off again with None. The toolbar's Livestream pill shows only while the
+    // livestream output has a display.
+    void theLivestreamIsSetUpOnTheDisplaysPage()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        auto *look = m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook");
+        auto *livestream = window->findChild<QQuickWindow *>("livestreamOutput");
+        QQuickItem *pill = item(window, "livestreamOutputToggle");
+        QVERIFY(livestream && !livestream->isVisible());
+        QVERIFY(!pill->isVisible());
+
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QQuickItem *pane = findItem(settings->contentItem(), "displaysPane");
+        QTRY_VERIFY(pane->isVisible());
+        QQuickItem *picker = findItem(pane, "livestreamDisplayChoice");
+        QVERIFY(picker);
+        QCOMPARE(picker->property("displayText").toString(), QStringLiteral("None"));
+
+        choose(picker, "Fake C");
+        QTRY_VERIFY(livestream->isVisible());
+        QCOMPARE(livestream->screen()->name(), QStringLiteral("Fake C"));
+        QVERIFY(outputs->chosen().contains("livestream"));
+        QTRY_VERIFY(pill->isVisible());
+        QVERIFY(picker->property("displayText").toString().startsWith("Fake C"));
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "livestreamBackground"), "activated", Q_ARG(int, 1)));
+        QVERIFY(look->keyed());
+        auto *dialog = pane->findChild<QObject *>("livestreamKeyColorDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(findItem(pane, "livestreamKeyColor")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "livestreamKeyColor"), "clicked"));
+        dialog->setProperty("selectedColor", QColor("#00b140"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(look->keyColor(), QStringLiteral("#00B140"));
+        // When off, it shows the key color, not black. OutputWindow draws offColor, which tst_outputs
+        // checks.
+        QCOMPARE(livestream->property("offColor").value<QColor>(), QColor("#00B140"));
+
+        QQuickItem *lyrics = findItem(pane, "livestreamLyrics");
+        QVERIFY(lyrics->property("checked").toBool());
+        click(settings, lyrics);
+        QVERIFY(!look->showsLyrics());
+        QVERIFY(!lyrics->property("checked").toBool());
+
+        click(window, pill);
+        QTRY_COMPARE(outputs->turnedOff(), QStringList{"livestream"});
+
+        choose(picker, "None");
+        QTRY_VERIFY(!livestream->isVisible());
+        QVERIFY(!outputs->chosen().contains("livestream"));
+        QTRY_VERIFY(!pill->isVisible());
+    }
+
+    // Cmd+Shift+L turns the livestream output off and on (#386), as Cmd+Shift+1 and Cmd+Shift+2 do
+    // for the other outputs.
+    void cmdShiftLTurnsTheLivestreamOffAndOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        outputs->assign("livestream", outputs->displays().last().toMap().value("ref").toString());
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(outputs->turnedOff(), QStringList{"livestream"});
+        QTest::keyClick(window, Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(outputs->turnedOff().isEmpty());
+    }
+
+    // When the livestream's display is unplugged, the operator window warns about it by name.
+    void theBannerNamesAWaitingLivestream()
+    {
+        QSettings settings;
+        settings.setValue("outputs/livestream", "Unplugged");
+        settings.setValue("outputs/livestream-position", QPoint(3000, 0));
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "outputsWaiting");
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(banner->property("text").toString(),
+                 QStringLiteral("Livestream isn't showing: its display isn't connected."));
+    }
+
+private:
+    // Picks the entry whose label starts with `label`, as the operator would.
+    static void choose(QQuickItem *picker, const QString &label)
+    {
+        const int count = picker->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QString text;
+            QMetaObject::invokeMethod(picker, "textAt", Q_RETURN_ARG(QString, text), Q_ARG(int, i));
+            if (text.startsWith(label)) {
+                picker->setProperty("currentIndex", i);
+                QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, i)));
+                return;
+            }
+        }
+        QFAIL(qPrintable("no entry " + label));
     }
 };
 

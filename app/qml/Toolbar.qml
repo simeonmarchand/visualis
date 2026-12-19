@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The operator window's toolbar (spec §6.1): the mode buttons, the title of what the center
-// shows, the output on/off pills, Clear All and the right rail toggle.
+// shows, the MIDI light, the output on/off pills, Clear All and the right rail toggle.
 Rectangle {
     id: toolbar
     Layout.fillWidth: true
@@ -27,62 +27,56 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
-    // while the output is on a display, amber with "Off" while it's turned off, and plain while it waits for a display.
-    component OutputToggle: AbstractButton {
-        id: pill
-        required property string role
-        required property string title
-        property string shortcutText: ""
-        readonly property bool off: OutputController.turnedOff.includes(role)
-        readonly property bool onDisplay: OutputController.onDisplay.includes(role)
-        readonly property bool waiting: !off && !onDisplay
-        // The dot and label colour. A waiting pill keeps the plain background around it.
-        readonly property color tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)
+    // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
+    // pill has a fill and outline in `tone`. Outputs that are on or off and MIDI that's off use it.
+    // An untinted pill shows a hover and pressed fill. If it's framed, it also has a plain fill and outline.
+    component DotPill: AbstractButton {
+        id: dotPill
+        property color dotColor
+        property color labelColor
+        property color tone
+        property bool tinted: false
+        property bool framed: false
 
-        objectName: role + "OutputToggle"
-        text: off ? title + " Off" : title
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
-        implicitWidth: pillRow.implicitWidth + Theme.sm * 2
+        implicitWidth: dotRow.implicitWidth + Theme.sm * 2
         implicitHeight: 24
         padding: 0
-        onClicked: OutputController.toggle(role)
 
         contentItem: Item {
-            implicitWidth: pillRow.implicitWidth
-            implicitHeight: pillRow.implicitHeight
+            implicitWidth: dotRow.implicitWidth
+            implicitHeight: dotRow.implicitHeight
 
             RowLayout {
-                id: pillRow
+                id: dotRow
                 anchors.centerIn: parent
                 spacing: Theme.xs + 1
 
                 Rectangle {
+                    objectName: dotPill.objectName + "Dot"
                     Layout.preferredWidth: 6
                     Layout.preferredHeight: 6
                     radius: Theme.radiusPill
-                    color: pill.tone
+                    color: dotPill.dotColor
                 }
 
                 Text {
-                    text: pill.text
+                    text: dotPill.text
                     font: Theme.fontCaption
-                    color: pill.waiting && pill.hovered ? Theme.textPrimary : pill.tone
+                    color: dotPill.labelColor
                 }
             }
         }
 
         background: Rectangle {
             radius: Theme.radiusPill
-            color: {
-                if (pill.waiting)
-                    return pill.down ? Theme.bgSurfacePressed : (pill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface)
-                return Qt.alpha(pill.tone, pill.down ? 0.30 : (pill.hovered ? 0.25 : 0.18))
-            }
-            border.width: 1
-            border.color: pill.waiting ? (pill.hovered ? Theme.borderStrong : Theme.borderDefault)
-                                       : Qt.alpha(pill.tone, pill.hovered ? 0.55 : 0.35)
+            color: dotPill.tinted ? Qt.alpha(dotPill.tone, dotPill.down ? 0.30 : (dotPill.hovered ? 0.25 : 0.18))
+                 : dotPill.down ? Theme.bgSurfacePressed
+                 : dotPill.hovered ? Theme.bgSurfaceHover : (dotPill.framed ? Theme.bgSurface : "transparent")
+            border.width: dotPill.tinted || dotPill.framed ? 1 : 0
+            border.color: dotPill.tinted ? Qt.alpha(dotPill.tone, dotPill.hovered ? 0.55 : 0.35)
+                                         : (dotPill.hovered ? Theme.borderStrong : Theme.borderDefault)
 
             Behavior on color {
                 ColorAnimation {
@@ -91,11 +85,35 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
+    // while the output is on a display, amber with "Off" while it's turned off, and plain while it waits for a display.
+    component OutputToggle: DotPill {
+        id: pill
+        required property string role
+        readonly property var info: OutputController.role(role)
+        readonly property string title: info.title
+        property string shortcutText: ""
+        readonly property bool off: OutputController.turnedOff.includes(role)
+        readonly property bool onDisplay: OutputController.onDisplay.includes(role)
+        readonly property bool waiting: !off && !onDisplay
+        // The dot and label colour. A waiting pill keeps the plain background around it.
+        tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)
+        tinted: !waiting
+        framed: true
+
+        objectName: role + "OutputToggle"
+        text: off ? title + " Off" : title
+        dotColor: tone
+        labelColor: waiting && hovered ? Theme.textPrimary : tone
+        onClicked: OutputController.toggle(role)
 
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
-            text: pill.off ? pill.title + (pill.onDisplay ? " is off, showing black." : " is off and has no display yet.")
+            text: pill.off ? pill.title + (pill.onDisplay ? " is off, showing " + pill.info.offShows + "."
+                                                          : " is off and has no display yet.")
                              + " Click to turn it on."
                            : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
             shortcutText: pill.shortcutText
@@ -223,16 +241,54 @@ Rectangle {
                 Keys.onUpPressed: searchPanel.move(-1)
             }
 
+            // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
+            // dim green while one is connected. It warns when MIDI couldn't start, and is hidden
+            // where the platform has no MIDI yet. A click turns MIDI off and on (#384), like the
+            // output pills beside it. When MIDI is off, the pill is amber, says "MIDI Off", and doesn't flash.
+            DotPill {
+                id: midiLight
+                readonly property bool failed: MidiInputs.unavailableReason !== ""
+                readonly property bool off: !InputMappings.midiEnabled
+                objectName: "midiActivityLight"
+                visible: MidiInputs.supported
+                text: off ? "MIDI Off" : "MIDI"
+                tone: Theme.warning
+                tinted: off
+                dotColor: failed || off ? Theme.warning
+                        : MidiInputs.receiving ? Theme.success
+                        : MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary
+                labelColor: off ? Theme.warning : (hovered ? Theme.textPrimary : Theme.textSecondary)
+                onClicked: InputMappings.midiEnabled = !InputMappings.midiEnabled
+
+                VTooltip {
+                    visible: midiLight.hovered
+                    text: {
+                        // The reason MIDI can't start matters more than MIDI being off, so this caption stays.
+                        const status = midiLight.failed ? MidiInputs.unavailableReason
+                                     : midiLight.off ? "MIDI is off: cues are logged but run nothing."
+                                     : MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected."
+                        const click = midiLight.off ? "Click to turn MIDI on." : "Click to turn MIDI off."
+                        return status + " " + click + " Settings \u2192 MIDI has the inputs and the cue log."
+                    }
+                }
+            }
+
             OutputToggle {
                 role: "audience"
-                title: "Audience"
                 shortcutText: "\u21E7\u23181"
             }
 
             OutputToggle {
                 role: "stage"
-                title: "Stage"
                 shortcutText: "\u21E7\u23182"
+            }
+
+            // Shown only once the livestream output has a display (#386), because most services
+            // won't use it.
+            OutputToggle {
+                visible: OutputController.chosen.includes("livestream")
+                role: "livestream"
+                shortcutText: "\u21E7\u2318L"
             }
 
             VIconButton {
