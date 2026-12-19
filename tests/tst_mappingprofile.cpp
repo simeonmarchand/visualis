@@ -296,6 +296,16 @@ private slots:
         QVERIFY(!learned(midiRow(Source::NoteOn, 1, 60, "black"), message(MidiMessage::Kind(kind), 1, 61, 64)));
     }
 
+    // Ableton and some hardware send Bank Select (CC 0, then CC 32) before a Program Change, so
+    // learn mode waits for the Program Change. A row can still be set to CC 0 or 32 by hand.
+    void bankSelectIsntLearned()
+    {
+        const Mapping row = midiRow(Source::NoteOn, 1, 60, "black");
+        QVERIFY(!learned(row, message(MidiMessage::Kind::ControlChange, 1, 0, 1)));
+        QVERIFY(!learned(row, message(MidiMessage::Kind::ControlChange, 1, 32, 0)));
+        QVERIFY(learned(row, message(MidiMessage::Kind::ControlChange, 1, 1, 64)));
+    }
+
     // A key row stays a key row. Learn mode fills in MIDI rows only.
     void aKeyRowIsntLearned()
     {

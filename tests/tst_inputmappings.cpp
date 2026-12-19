@@ -399,11 +399,62 @@ private slots:
         const int row = m_mappings->addMidiRow();
         const Mapping before = m_mappings->activeProfile().mappings[row];
         QVERIFY(m_mappings->learn(row));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Learn for row .* refused"));
         m_backend->send(kVirtual.key, noteOn(4, 70));
         QTRY_COMPARE(m_mappings->learningRow(), -1);
         QCOMPARE(m_mappings->activeProfile().mappings[row], before);
         QCOMPARE(m_mappings->activeProfile().mappings[taken].command, "logo");
-        QVERIFY2(m_mappings->report().contains(QStringLiteral("Row %1 already").arg(taken + 1)), qPrintable(m_mappings->report()));
+        // The report and the log name the cue that came, so the operator can see what was sent.
+        const QString report = m_mappings->report();
+        QVERIFY2(report.contains("Note On 70") && report.contains(QStringLiteral("Row %1 already").arg(taken + 1)), qPrintable(report));
+    }
+
+    // A refused learn is a cue that did nothing, so the log says so at warning level.
+    void aRefusedLearnIsLoggedAsAWarning()
+    {
+        const int taken = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(taken, {{"channel", 1}, {"number", 70}}));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("Learn for row %1 refused Note On 70.*Row %2 already")
+                                                                  .arg(row + 1).arg(taken + 1)));
+        m_mappings->handleMidi(noteOn(1, 70));
+        QCOMPARE(m_mappings->learningRow(), -1);
+    }
+
+    void aLearnTheLibraryCantSaveChangesNothingAndSaysSo()
+    {
+        const int row = m_mappings->addMidiRow();
+        const Mapping before = m_mappings->activeProfile().mappings[row];
+        OtherProgram other(m_folder);
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(m_mappings->learn(row));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Learn for row .* refused Program Change 9.*in use"));
+        MidiMessage program;
+        program.kind = MidiMessage::Kind::ProgramChange;
+        program.data1 = 9;
+        m_mappings->handleMidi(program);
+        QCOMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(m_mappings->activeProfile().mappings[row], before);
+        QVERIFY2(m_mappings->report().contains("in use"), qPrintable(m_mappings->report()));
+        QVERIFY(other.releaseLock());
+    }
+
+    // The learning row can only stop being a MIDI row through setRow, not from Settings. Learn
+    // mode then ends and cues run as usual.
+    void aLearningRowThatBecomesAKeyRowStopsLearning()
+    {
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int cue = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(cue, {{"number", 40}, {"command", "next_slide"}}));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+        QVERIFY(m_mappings->setRow(row, {{"source", "key"}}));
+        m_mappings->handleMidi(noteOn(1, 40));
+        QCOMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(live->slideIndex(), 1);
     }
 
     // Learn mode ends when the rows it points into can change, so a cue never fills in a row

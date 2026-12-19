@@ -103,9 +103,9 @@ public:
 
     // Learn mode (#382). The next Note On, Program Change or Control Change from the MIDI inputs in
     // use sets the MIDI row's message, channel and number, as setRow would. It runs no command.
-    // Learning on another row moves learn mode to that row. A message that another row already
-    // matches is refused, as setRow refuses it, and learn mode ends. Returns false for a key row or
-    // a missing row.
+    // Learning on another row moves learn mode to that row. A message that another row already has
+    // as its trigger is refused, as setRow refuses it, and learn mode ends; the report names the
+    // message. Returns false for a key row or a missing row.
     Q_INVOKABLE bool learn(int row);
     Q_INVOKABLE void cancelLearn();
     // How long learn mode waits for a message before it ends and reports the timeout. The default is

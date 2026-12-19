@@ -95,7 +95,8 @@ bool sameTrigger(const Mapping &a, const Mapping &b);
 // `row` changed to match `message`, for learn mode (#382). The row takes its message, channel
 // and number from `message`, then is fitted as a Settings edit is. Learn mode doesn't learn the
 // velocity or value. A row with a pass keeps it if the new message can pass a number. Returns
-// nothing for a message that no row matches, such as a Note Off, or for a key row.
+// nothing for a message that no row matches, such as a Note Off, or for a key row. Bank Select
+// (Control Change 0 and 32) returns nothing too: it comes just before a Program Change.
 std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message);
 
 // What a MIDI row matching a message runs.

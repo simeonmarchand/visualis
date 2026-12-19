@@ -295,6 +295,9 @@ std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message)
     const std::optional<Source> source = sourceOf(message.kind);
     if (!row.isMidi() || !source)
         return std::nullopt;
+    // Bank Select, which Ableton and some hardware send just before a Program Change.
+    if (*source == Source::ControlChange && (message.data1 == 0 || message.data1 == 32))
+        return std::nullopt;
     Mapping m = row;
     m.source = *source;
     m.channel = message.channel;

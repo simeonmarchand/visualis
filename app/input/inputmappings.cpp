@@ -492,15 +492,23 @@ QString InputMappings::keyText(int key, int modifiers)
 
 void InputMappings::handleMidi(const MidiMessage &message)
 {
+    // Only setRow, not Settings, can make the learning row a key row. Cues then run as usual.
+    if (m_learningRow >= 0 && !activeProfile().mappings[m_learningRow].isMidi())
+        cancelLearn();
     if (m_learningRow >= 0) {
         // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
         // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
         if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
             const int row = m_learningRow;
             setLearningRow(-1);
-            // Logged the same way as a cue that runs, so the log shows when a Learn left on takes a cue.
-            qCInfo(lcMappings).noquote() << "Learned" << cueText(message) << "for row" << row + 1;
-            storeRow(row, *m);
+            // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
+            if (storeRow(row, *m)) {
+                qCInfo(lcMappings).noquote() << "Learned" << cueText(message) << "for row" << row + 1;
+            } else {
+                qCWarning(lcMappings).noquote()
+                    << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(cueText(message), m_report);
+                setReport(QStringLiteral("Couldn't learn %1. %2").arg(cueText(message), m_report));
+            }
         }
         return;
     }

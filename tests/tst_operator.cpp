@@ -4412,6 +4412,19 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "MIDI")));
         QTRY_COMPARE(mappings->learningRow(), -1);
 
+        // Going back to the operator window ends it, so a Learn left behind it can't take a live cue.
+        click(settings, learn);
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QTRY_VERIFY(learn->isVisible());
+        click(settings, learn);
+        QCOMPARE(mappings->learningRow(), row);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_COMPARE(mappings->learningRow(), -1);
+        QVERIFY(settings->isVisible());
+        settings->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
         QTRY_VERIFY(learn->isVisible());
         click(settings, learn);
