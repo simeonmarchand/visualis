@@ -2707,6 +2707,102 @@ private slots:
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
     }
 
+    // The slide menu's Copy keeps a slide's text and its overrides, and Paste puts them after another
+    // slide, in this song or another one (#530). The pasted slide is selected, and Undo removes it.
+    void aCopiedSlidePastesIntoAnotherSongWithItsOverrides()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(!m_editor->hasCopiedSlide());
+        QSignalSpy copied(m_editor.get(), &SongEditor::slideClipboardChanged);
+        QVERIFY(m_editor->copySlide(slideKey(1)));
+        QVERIFY(m_editor->hasCopiedSlide());
+        QCOMPARE(copied.count(), 1);
+        const QString text = previewSlide(1)["text"].toString();
+        QVERIFY(!text.isEmpty());
+
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
+        const QUuid verse = stored().groups[1].id;
+        const qsizetype verseSlides = stored().group(verse)->slides.size();
+        QVERIFY(m_editor->selectSlideOf(other, visualis::slideKey(verse, 0)));
+
+        const QString pasted = m_editor->pasteSlide(visualis::slideKey(verse, 0));
+        QCOMPARE(pasted, visualis::slideKey(verse, 1));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{pasted});
+        QVERIFY(m_editor->flush());
+        const Group pastedInto = *stored().group(verse);
+        QCOMPARE(pastedInto.slides.size(), verseSlides + 1);
+        QCOMPARE(pastedInto.slides[1], text);
+        QCOMPARE(overrides::overriddenProperties(pastedInto.slideOverride(1), "main"), QStringList{"color"});
+        QVERIFY(m_editor->hasCopiedSlide());   // pastes again
+
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(verse)->slides.size(), verseSlides);
+    }
+
+    // Cut is Copy, then Delete (#530): the slide leaves the song, Paste brings it back, and Undo in
+    // Edit reverts the cut.
+    void aCutSlideLeavesTheSongAndPastes()
+    {
+        const QString verse = slideKey(1).section('/', 0, 0);
+        QVERIFY(m_editor->setSlideText(m_editor->addSlide(verse, 0), "Second slide"));
+        const QString cutText = previewSlide(1)["text"].toString();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+
+        QVERIFY(m_editor->cutSlide(verse + "/0"));
+        QVERIFY(m_editor->hasCopiedSlide());
+        QCOMPARE(previewSlide(1)["text"].toString(), QStringLiteral("Second slide"));
+
+        QCOMPARE(m_editor->pasteSlide(verse + "/0"), verse + "/1");
+        QCOMPARE(previewSlide(2)["text"].toString(), cutText);
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+
+        m_editor->undo();   // the paste
+        m_editor->undo();   // the cut
+        QCOMPARE(previewSlide(1)["text"].toString(), cutText);
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Second slide"));
+    }
+
+    // Quick Edit starts from the slide's text (#530), which may be in a group the arrangement Edit
+    // shows leaves out.
+    void aSlidesTextIsReadByItsKey()
+    {
+        const QString verse = slideKey(1);
+        QCOMPARE(m_editor->slideText(verse),
+                 QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+        const QString arrangement = m_editor->addArrangement("Intro only");
+        m_editor->selectArrangement(arrangement);
+        while (!m_editor->sequence().isEmpty())
+            m_editor->removeStep(0);
+        QVERIFY(m_editor->previewSlides().isEmpty());
+        QCOMPARE(m_editor->slideText(verse),
+                 QStringLiteral("Amazing grace how sweet the sound\nThat saved a wretch like me"));
+        QCOMPARE(m_editor->slideText(QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), QString());
+    }
+
+    // Copy, Cut and Paste refuse a slide the song doesn't have, and Paste refuses with nothing copied
+    // (#530). A refused Cut leaves the clipboard as it was.
+    void theSlideClipboardRefusesWhatItCantDo()
+    {
+        QCOMPARE(m_editor->pasteSlide(slideKey(0)), QString());
+        const QString gone = QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0";
+        QVERIFY(!m_editor->copySlide(gone));
+        QVERIFY(!m_editor->cutSlide(gone));
+        QVERIFY(!m_editor->hasCopiedSlide());
+
+        const QString text = previewSlide(0)["text"].toString();
+        QVERIFY(m_editor->copySlide(slideKey(0)));
+        QVERIFY(!m_editor->cutSlide(gone));
+        QCOMPARE(m_editor->pasteSlide(gone), QString());
+        const QString pasted = m_editor->pasteSlide(slideKey(0));
+        QCOMPARE(previewSlide(1)["key"].toString(), pasted);
+        QCOMPARE(previewSlide(1)["text"].toString(), text);
+    }
+
     // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
     // busy save doesn't replace the dropped one, which keeps its undo step (#513).
     void aDropOpensItsSongOverOneEditWasWaitingFor()

@@ -670,6 +670,11 @@ bool LiveState::removingChangesAir(const QString &songId, const QString &slideKe
            && index <= live->indexInGroup;
 }
 
+bool LiveState::insertingAfterChangesAir(const QString &songId, const QString &slideKey) const
+{
+    return removingChangesAir(songId, slideKey) && !isOnAir(songId, slideKey);
+}
+
 QString LiveState::currentText() const
 {
     return m_content.regions.value(QStringLiteral("main")).text;

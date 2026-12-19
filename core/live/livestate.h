@@ -298,6 +298,9 @@ public:
     // or an earlier one in the live slide's group, whose removal renumbers the live slide so its
     // key then names the next slide (#514).
     Q_INVOKABLE bool removingChangesAir(const QString &songId, const QString &slideKey) const;
+    // Whether inserting a slide right after this one would change what's on air: it's an earlier
+    // slide of the live slide's group, so the live slide is renumbered (#530).
+    Q_INVOKABLE bool insertingAfterChangesAir(const QString &songId, const QString &slideKey) const;
     int slideCount() const { return int(m_live.slides.size()); }
     // The text layer's main text even while cleared: each output decides what clearing hides
     // (the audience shows nothing; a stage display may keep it). After a media slide it's
