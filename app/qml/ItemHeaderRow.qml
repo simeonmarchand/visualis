@@ -90,7 +90,7 @@ Item {
                 VBadge {
                     objectName: "gridHeaderMissing" + header.itemIndex
                     visible: (header.item.missing ?? "") !== ""
-                    tone: "warning"
+                    tone: "danger"
                     text: "Not in library"
                 }
                 VBadge {

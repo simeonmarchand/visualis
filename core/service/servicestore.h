@@ -58,7 +58,8 @@ public:
     using Decide = std::function<std::optional<Decision>(const Service &current)>;
     Result applyWithoutWaiting(const QUuid &id, const Decide &decide, Service *saved = nullptr);
     // A song or presentation item whose song or presentation is no longer in the library loads
-    // as a placeholder with its title (#528), so no item in a service refers to a missing song.
+    // as a placeholder with its title (#528), so no item in a service refers to a missing song or
+    // presentation.
     std::optional<Service> load(const QUuid &id) const;
     // Deletes the service and its cascaded items with Library::writeNow so it never waits
     // on a lock. Not ok if the library is busy (`busy` set) or if there was no such service.
