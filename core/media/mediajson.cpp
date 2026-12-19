@@ -70,7 +70,8 @@ MediaJsonResult mediaAssetsFromJson(const QByteArray &json)
         a.durationMs = x.value("durationMs").toInteger();
         a.frameRate = x.value("frameRate").toDouble();
         a.codec = x.value("codec").toString();
-        // An end action a later Visualis added (#420) plays as the default until this one knows it.
+        // This version doesn't know an end action that a later Visualis added (#420), so it plays
+        // the default.
         a.atEnd = atEndFromName(x.value("endAction").toString()).value_or(MediaAsset::AtEnd::Loop);
         a.created = QDateTime::fromString(x.value("created").toString(), Qt::ISODateWithMs);
         r.assets << a;

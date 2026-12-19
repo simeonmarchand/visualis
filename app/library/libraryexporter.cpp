@@ -12,7 +12,7 @@
 
 namespace {
 
-// `one` and `many` are translated whole sentences' parts, such as tr("%1 song") and tr("%1 songs").
+// `one` and `many` are whole translated phrases, such as tr("%1 song") and tr("%1 songs").
 QString countText(int n, const QString &one, const QString &many)
 {
     return (n == 1 ? one : many).arg(n);
@@ -55,7 +55,7 @@ LibraryExporter::~LibraryExporter()
 {
     if (!m_run)
         return;
-    // As with a backup, quitting doesn't wait: the worker stops at its next check and removes the
+    // As with a backup, quitting doesn't wait. The worker stops at its next check and removes the
     // part it wrote.
     m_run->state->stop = true;
     QThread *thread = m_run->thread;

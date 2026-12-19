@@ -14,8 +14,8 @@ class SongLibrary;
 
 // Exports the open library to a folder the operator picks, from File > Export Library… (#352,
 // plan 5.9). core's libraryexport.h describes what an export contains. The work runs on a worker
-// thread whose disk reads yield to the outputs' video, as a backup's do, so the operator keeps
-// working meanwhile.
+// thread whose disk reads have lower priority than the outputs' video reads, as a backup's do. The
+// operator can keep working while it runs.
 class LibraryExporter : public QObject
 {
     Q_OBJECT
@@ -23,13 +23,13 @@ class LibraryExporter : public QObject
     QML_SINGLETON
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
-    // What the last export did, for the operator; empty before the first.
+    // A summary of the last export for the operator. Empty before the first export.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
-    // The last export's folder, absolute; empty unless it succeeded.
+    // The absolute path of the last export's folder. Empty unless that export succeeded.
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
 
 public:
-    // Idle before the first export; then how the last one went.
+    // Idle before the first export, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
 
@@ -50,7 +50,7 @@ public:
     QString report() const { return m_report; }
     QString folder() const { return m_folder; }
 
-    // For tests: runs on the worker thread before the export starts.
+    // Tests set this. It runs on the worker thread before the export starts.
     void setBeforeExport(std::function<void()> before) { m_beforeExport = std::move(before); }
 
 signals:

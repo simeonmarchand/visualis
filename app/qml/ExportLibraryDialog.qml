@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Export Library… (#352): shows the export running and what it did. Main asks for the
-// folder first. An export is a readable copy that File > Import Library adds to any library; a backup is
-// what a restore puts back in its place.
+// File > Export Library… (#352) shows the export running and what it did. Main asks for the
+// folder first. An export is a readable copy that an import (#540) adds to any library. A
+// backup is what a restore puts back in the library's place.
 VDialog {
     id: dialog
     readonly property int status: LibraryExporter.status
@@ -17,7 +17,7 @@ VDialog {
     iconName: status === LibraryExporter.Failed ? "alert-circle" : "folder"
     iconColor: status === LibraryExporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
-    // A running export keeps the dialog up: Cancel stops it.
+    // The dialog stays open while an export runs. Cancel stops the export.
     closePolicy: LibraryExporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     contentItem: ScrollView {

@@ -9,9 +9,9 @@
 
 namespace visualis {
 
-// Presentations as JSON (plan 5.9): a library export's presentations/ (#352), read back by its
-// import (#540). The slide images aren't in the JSON: each slide names its PNG in the media
-// folder by hash.
+// Presentations as JSON (plan 5.9). A library export writes them to presentations/ (#352), and
+// its import (#540) reads them back. The slide images aren't in the JSON. Each slide names its
+// PNG in the media folder by hash.
 //
 // {"format": "visualis-presentation", "version": 1, "id": "…", "title": "Advent 3",
 //  "sourcePath": "/…/Sermon.pptx",

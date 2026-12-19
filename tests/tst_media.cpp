@@ -819,7 +819,7 @@ private slots:
         QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // #352: an export's media.json lists every asset, and its import (#540) reads them back.
+    // #352. An export's media.json lists every asset, and its import (#540) reads them back.
     void mediaAssetsRoundTripThroughJson()
     {
         MediaAsset video;

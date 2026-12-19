@@ -27,9 +27,9 @@ namespace {
 
 const QString kPartialSuffix = QStringLiteral(".partial");
 
-// File systems limit a name to 255 bytes (APFS and ext4 count UTF-8 bytes), so the stem is
-// budgeted in UTF-8 bytes, with room left for a collision tag " (n)", the longest suffix
-// (".visualis-presentation.json", 27 bytes) and QSaveFile's temporary ".XXXXXX":
+// File systems limit a name to 255 bytes, and APFS and ext4 count UTF-8 bytes. So the stem is
+// budgeted in UTF-8 bytes, with room left for a collision tag " (n)", the longest suffix,
+// ".visualis-presentation.json" at 27 bytes, and QSaveFile's temporary ".XXXXXX".
 // 120 + 16 + 27 + 7 bytes stays well under 255.
 constexpr qsizetype kMaxStemBytes = 120;
 constexpr qsizetype kMaxTagBytes = 16;
@@ -42,7 +42,7 @@ QString leftUtf8(const QString &s, qsizetype maxBytes)
     while (i < s.size()) {
         const bool pair = s[i].isHighSurrogate() && i + 1 < s.size() && s[i + 1].isLowSurrogate();
         const char32_t cp = pair ? QChar::surrogateToUcs4(s[i], s[i + 1]) : s[i].unicode();
-        // A lone surrogate is written as U+FFFD: 3 bytes.
+        // A lone surrogate is written as U+FFFD, which takes 3 bytes.
         const int n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
         if (bytes + n > maxBytes)
             break;

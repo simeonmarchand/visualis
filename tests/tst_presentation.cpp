@@ -524,7 +524,7 @@ private slots:
         QCOMPARE(live.slides[0].content->image, QString());
     }
 
-    // #352: an export writes presentations as JSON, and its import (#540) reads them back whole,
+    // #352. An export writes presentations as JSON, and its import (#540) reads them back whole
     // with the deck's stamp, so a changed deck still shows after the round trip (#347).
     void aPresentationRoundTripsThroughJson()
     {

@@ -85,7 +85,7 @@ struct TestLibrary {
         ServiceStore(*library).save(s, Library::Transaction::Lock::Wait);
         return s;
     }
-    // A media file as an import stores it, and its asset row.
+    // Stores a media file the way an import does, and adds its asset row.
     MediaAsset addMedia(const QByteArray &bytes, const QString &extension, const QString &originalName)
     {
         MediaAsset a;

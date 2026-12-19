@@ -9,8 +9,8 @@
 
 namespace visualis {
 
-// The media library's assets as JSON (plan 5.9): a library export's media.json (#352), read back
-// by its import (#540). The files themselves are beside it, named by hash.
+// The media library's assets as JSON (plan 5.9). A library export writes them to media.json
+// (#352), and its import (#540) reads them back. The files are beside it, named by hash.
 //
 // {"format": "visualis-media", "version": 1,
 //  "assets": [{"id": "…", "hash": "<sha-256>", "file": "ab/<sha-256>.mp4", "originalName": "Snow.mp4",

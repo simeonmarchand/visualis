@@ -15,7 +15,7 @@ namespace visualis {
 // The file steps that backups (backup.h) and exports (libraryexport.h) share.
 
 // Lowers the calling thread's disk priority so the outputs' video reads go first on a shared
-// disk, for a backup's or an export's worker. Time Machine does the same (#350).
+// disk. Backup and export workers call it. Time Machine does the same (#350).
 void yieldDiskToOthers();
 
 struct MediaFile {
@@ -50,10 +50,10 @@ struct DatabaseCopy {
 };
 
 // Writes a consistent copy of the database at `databasePath` to `target` with VACUUM INTO, on its
-// own read-only connection. In WAL mode the library can keep writing meanwhile. Then checks that
-// the copy is a complete database and returns its schema version for the manifest. A `durable`
-// copy is on the disk, not only in the OS's cache, when this returns; a copy that is read once and
-// thrown away needn't be.
+// own read-only connection. In WAL mode the library can keep writing while it runs. Then checks
+// that the copy is a complete database and returns its schema version for the manifest. When this
+// returns, a `durable` copy is on the disk, not only in the OS's cache. A copy that is read once
+// and thrown away doesn't need to be durable.
 enum class Durable { No, Yes };
 DatabaseCopy copyDatabase(const QString &databasePath, const QString &target, Durable durable = Durable::Yes);
 
@@ -63,10 +63,10 @@ bool inPool(const QString &pool, const MediaFile &m);
 
 bool writeSynced(const QString &path, const QByteArray &bytes);
 
-// Waits until the entries of `folder` (a file renamed into it, say) are on the disk, as
+// Waits until the entries of `folder`, such as a file just renamed into it, are on the disk, as
 // syncToDisk does for a file's data. A volunteer may pull the drive as soon as "Backed up" shows.
-// Best effort, as SQLite treats it: some filesystems (FUSE, some cloud folders) can't sync a
-// folder, and failing every backup there would be worse.
+// This is best effort, as in SQLite. Some filesystems, such as FUSE and some cloud folders, can't
+// sync a folder, and failing every backup there would be worse.
 void syncFolder(const QString &folder);
 
 struct MediaCopy {
@@ -100,7 +100,7 @@ public:
     StagedFolder(const StagedFolder &) = delete;
     StagedFolder &operator=(const StagedFolder &) = delete;
 
-    // Why the partial folder couldn't be created, for the operator; empty when it was.
+    // Why the partial folder couldn't be created, for the operator. Empty when it was created.
     QString error() const { return m_error; }
     QString name() const { return m_name; }
     QString path() const { return m_partial; }   // the partial folder, absolute
@@ -116,13 +116,14 @@ private:
     bool m_published = false;
 };
 
-// `title` as a file name without its suffix: characters macOS, Windows or Linux won't accept are
-// replaced, and it is at most 120 UTF-8 bytes, cut between characters, never inside one.
+// `title` as a file name without its suffix. Characters that macOS, Windows or Linux won't accept
+// are replaced, and the result is at most 120 UTF-8 bytes, cut between characters, never inside
+// one.
 QString fileNameStem(const QString &title);
 
-// Writes the files of one export folder (songs, services…), each named after its item's title
-// with `suffix`. A title used twice, ignoring case, gets " (2)". The folder is created with the
-// first file.
+// Writes the files of one export folder, such as songs or services, each named after its item's
+// title with `suffix`. A title used twice, ignoring case, gets " (2)". The folder is created with
+// the first file.
 class FolderWriter
 {
 public:

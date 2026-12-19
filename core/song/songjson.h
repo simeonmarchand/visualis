@@ -53,8 +53,8 @@ struct SongExportReport {
     QStringList written;                         // file names
     QList<std::pair<QString, QString>> failed;   // title, error
 };
-// Writes every song in the library to `folder`, one file each, through FolderWriter
-// (libraryfiles.h): titles that collide get " (2)".
+// Writes every song in the library to `folder`, one file each, through FolderWriter in
+// libraryfiles.h. Titles that collide get " (2)".
 SongExportReport exportSongs(SongStore &store, const QString &folder);
 
 // Imports every *.visualis-song.json in `folder`. Never overwrites: a song whose id is already

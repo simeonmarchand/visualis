@@ -33,8 +33,8 @@ const QString kMediaFolder = QStringLiteral("media");
 constexpr int kFormatVersion = 1;
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
-// how many were written; each that wasn't goes into `problems` as "<kind> "<title>": <why>".
-// `written` sees each item written.
+// how many were written. Each item that wasn't written goes into `problems` as
+// "<kind> "<title>": <why>". `written` is called with each item written.
 template <typename Summary, typename Item>
 int writeAll(const QList<Summary> &summaries, const QString &folder, const QString &suffix, const QString &kind,
              const std::function<QString(const Summary &)> &title,
@@ -116,7 +116,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     result.services = writeAll<ServiceSummary, Service>(
         services.list(), out.filePath(QStringLiteral("services")), QStringLiteral(".visualis-service.json"),
         QStringLiteral("Service"),
-        // Most services share a title, so the date leads.
+        // Most services share a title, so the date comes first.
         [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
         [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems);
 
@@ -130,7 +130,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    // The media files to copy, each once, with whose they are for the report.
+    // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;
     QHash<QString, QString> owner;
     qint64 needed = 0;
