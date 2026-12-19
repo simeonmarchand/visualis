@@ -2,7 +2,31 @@
 
 #include "template/templatejson.h"
 
+#include <QLoggingCategory>
+
 namespace visualis {
+
+namespace {
+
+Q_LOGGING_CATEGORY(lcLive, "visualis.live")
+
+QString liveItemKindName(const LiveItem &item)
+{
+    if (!item.source)
+        return QStringLiteral("library");
+    switch (item.source->kind) {
+    case ServiceItem::Kind::Song: return QStringLiteral("song");
+    case ServiceItem::Kind::Header: return QStringLiteral("header");
+    case ServiceItem::Kind::Media: return QStringLiteral("media");
+    case ServiceItem::Kind::Text: return QStringLiteral("text");
+    case ServiceItem::Kind::Scripture: return QStringLiteral("scripture");
+    case ServiceItem::Kind::Presentation: return QStringLiteral("presentation");
+    case ServiceItem::Kind::Placeholder: return QStringLiteral("placeholder");
+    }
+    return QStringLiteral("item");
+}
+
+} // namespace
 
 LiveState::LiveState(QObject *parent)
     : QObject(parent)
@@ -35,6 +59,13 @@ void LiveState::enterItem(const LiveItem &item, int index)
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
     enterSlide();
+    // Log only kind, title, and slide index — never lyrics, scripture verses, or body text (#355).
+    const QString title = m_live.song.title.isEmpty() ? QStringLiteral("(untitled)") : m_live.song.title;
+    const QString where = m_index >= 0
+        ? QStringLiteral("slide %1/%2").arg(m_index + 1).arg(m_live.slides.size())
+        : QStringLiteral("no slide");
+    qCInfo(lcLive).noquote()
+        << QStringLiteral("live [%1]: \"%2\" (%3)").arg(liveItemKindName(m_live), title, where);
     emit changed();
 }
 

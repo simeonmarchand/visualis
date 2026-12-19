@@ -10,9 +10,14 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QLoggingCategory>
 #include <QTimer>
 
 using namespace visualis;
+
+namespace {
+Q_LOGGING_CATEGORY(lcPlanImport, "visualis.pco.import")
+} // namespace
 
 PlanImporter::PlanImporter(QObject *parent)
     : QObject(parent)
@@ -267,6 +272,7 @@ bool PlanImporter::trySave(const PlanImport &r, const SongLinkReport &links, int
         return false;
     end();
     if (!saved.ok) {
+        qCWarning(lcPlanImport).noquote() << "plan import failed:" << service.title << "-" << saved.error;
         setStatus(saved.error);
         return true;
     }
@@ -278,6 +284,7 @@ bool PlanImporter::trySave(const PlanImport &r, const SongLinkReport &links, int
     status += linkNotes(links, unlinkedSongs);
     if (const QStringList notes = r.notes + unreadReferenceNotes(service); !notes.isEmpty())
         status += QLatin1Char(' ') + notes.join(QLatin1Char(' '));
+    qCInfo(lcPlanImport).noquote() << status;
     setStatus(status);
     emit imported(service.id.toString(QUuid::WithoutBraces), service.title);
     return true;
@@ -482,10 +489,14 @@ bool PlanImporter::tryApply(int request)
         emit reimportChanged();
         return true;
     }
-    if (!result.ok)
+    if (!result.ok) {
+        qCWarning(lcPlanImport).noquote() << "plan update failed:" << result.error;
         return stop(result.error);
-    stop(tr("Updated \"%1\" from Planning Center. %2").arg(saved.title, applied.summary())
-         + linkNotes(applied.links, missing));
+    }
+    const QString summary = tr("Updated \"%1\" from Planning Center. %2").arg(saved.title, applied.summary())
+                            + linkNotes(applied.links, missing);
+    qCInfo(lcPlanImport).noquote() << summary;
+    stop(summary);
     emit reimported(saved.id.toString(QUuid::WithoutBraces), pending.openAfter);
     return true;
 }
