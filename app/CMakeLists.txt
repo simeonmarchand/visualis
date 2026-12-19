@@ -27,6 +27,8 @@ qt_add_qml_module(visualis_ui
         qml/components/VBadge.qml
         qml/components/VCallout.qml
         qml/components/VListRowBackground.qml
+        qml/components/VObjectsHeader.qml
+        qml/components/VObjectRow.qml
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
         qml/components/VSlider.qml
@@ -56,6 +58,7 @@ qt_add_qml_module(visualis_ui
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
+        qml/StageObjectsList.qml
         qml/StageRegions.qml
         qml/StageView.qml
         qml/SlideImage.qml
@@ -70,6 +73,7 @@ qt_add_qml_module(visualis_ui
         qml/MidiPane.qml
         qml/MappingsPane.qml
         qml/GeneralPane.qml
+        qml/BackupPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
         qml/ReimportDialog.qml
@@ -157,9 +161,11 @@ qt_add_qml_module(visualis_ui
         library/cclilicense.h library/cclilicense.cpp
         library/churchlogo.h library/churchlogo.cpp
         library/deckwatch.h library/deckwatch.cpp
+        library/diskio.h
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
+        library/librarybackup.h library/librarybackup.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp
@@ -205,6 +211,7 @@ if(APPLE)
     target_sources(visualis_ui PRIVATE
         deck/installedfonts_mac.mm
         deck/pdfpages_mac.mm
+        library/diskio_mac.cpp
         media/mediaprobe_mac.mm
         midi/midibackend_mac.mm
         output/platformdisplay_mac.mm
@@ -227,6 +234,7 @@ else()
     target_sources(visualis_ui PRIVATE
         deck/installedfonts_other.cpp
         deck/pdfpages_other.cpp
+        library/diskio_other.cpp
         media/mediaprobe_other.cpp
         midi/midibackend_other.cpp
         output/platformdisplay_other.cpp

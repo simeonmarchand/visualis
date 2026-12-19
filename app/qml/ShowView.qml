@@ -17,6 +17,7 @@ Rectangle {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
+    signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
 
     // What the toolbar names: the service, or the library song shown.
     readonly property string title: showsService ? ServiceList.openTitle
@@ -90,6 +91,7 @@ Rectangle {
         visible: view.showsService
         onEditRequested: songId => view.editRequested(songId)
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
+        onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
     }
 
     // The operator's transition for one layer (#414). A button shows its name and opens the kind

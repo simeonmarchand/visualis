@@ -228,6 +228,7 @@ struct TextRegion {
     RegionSource source = RegionSource::CurrentSlide;
     ClockFormat clock;              // used when `source` is Clock
     QString text;                   // what a FixedText box shows (#395)
+    bool hidden = false;            // kept in the template but not drawn on the stage (#522)
 
     bool operator==(const TextRegion &) const = default;
 };

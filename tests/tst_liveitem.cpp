@@ -336,6 +336,48 @@ private slots:
         QCOMPARE(read.slides[1].content->regions["reference"].text, QStringLiteral("John 3:17"));
     }
 
+    // #504: a slide's own text for an added box shows in place of the template's text, on that
+    // slide alone. "" blanks the box there. Only fixed-text boxes read it, so "main" keeps the lyric.
+    void aSlidesOwnTextShowsInAnAddedBox()
+    {
+        Template lyrics = named("Georgia");
+        TextRegion label = newRegion(lyrics, RegionSource::FixedText);
+        label.text = QStringLiteral("Sing along");
+        lyrics.regions << label;
+        Song song = sample();
+        Group &verse = song.groups[0];
+        verse.fitSlideOverrides();
+        overrides::setRegionText(verse.slideOverrides[0], "text", "Communion");
+        overrides::setRegionText(verse.slideOverrides[1], "text", "");
+        overrides::setRegionText(verse.slideOverrides[1], "main", "Not a lyric");
+        const LiveItem live = liveItem(songItem(song, pick(lyrics)), song, templateSet({lyrics}), {});
+        QCOMPARE(live.slides[0].content->regions["text"].text, QStringLiteral("Communion"));
+        QVERIFY(!live.slides[0].content->regions["text"].styled);
+        QCOMPARE(live.slides[1].content->regions["text"].text, QString());
+        QCOMPARE(live.slides[1].content->regions["main"].text, QStringLiteral("Let earth receive"));
+        QCOMPARE(live.slides[2].content->regions["text"].text, QStringLiteral("Sing along"));
+        QVERIFY(live.warnings.isEmpty());
+    }
+
+    // #504: when a template loses a box, the slides' text for it stays stored, and the item reports
+    // how many of the song's slides have text that doesn't show, whatever the arrangement plays.
+    void textForABoxTheTemplateLostIsKeptAndWarned()
+    {
+        const Template lyrics = named("Georgia");   // no "label" region
+        Song song = sample();
+        for (Group &g : song.groups) {
+            g.fitSlideOverrides();
+            overrides::setRegionText(g.slideOverrides[0], "label", "Offering");
+        }
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Twice", {song.groups[0].id, song.groups[0].id}, {}}};
+        ServiceItem item = songItem(song, pick(lyrics));
+        item.arrangement = song.arrangements[0].id;
+        const LiveItem live = liveItem(item, song, templateSet({lyrics}), {});
+        QCOMPARE(live.warnings, QStringList{
+            QStringLiteral("Its template \"Georgia\" has no region \"label\", so 2 slides' text for it doesn't show.")});
+        QCOMPARE(overrides::regionText(live.song.groups[0].slideOverrides[0], "label"), QStringLiteral("Offering"));
+    }
+
     // Each region carries its place in the template's list. The outputs draw regions in that
     // order, later ones on top (#397).
     void eachRegionCarriesItsDrawingOrder()
@@ -856,6 +898,28 @@ private slots:
         QJsonObject itemOv;
         overrides::setBackground(itemOv, itemBg);
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
+    }
+
+    // A slide's background records whether it is set on the slide itself or on its service item,
+    // since Show mode's tiles draw only those (#513). One inherited from the group or the song isn't.
+    void aSlideBackgroundSaysWhetherItsTheSlidesOwn()
+    {
+        Song song = sample();
+        song.defaultBackground = QUuid::createUuid();
+        song.groups[1].defaultBackground = QUuid::createUuid();
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], song.defaultBackground);   // same asset as inherited
+
+        auto own = [](const LiveItem &live) {
+            QList<bool> out;
+            for (const LiveSlide &s : live.slides)
+                out << (s.background && s.background->own);
+            return out;
+        };
+        QCOMPARE(own(liveItem(songItem(song), song, templateSet({}), {})), (QList<bool>{false, true, false}));
+        QJsonObject itemOv;
+        overrides::setBackground(itemOv, QUuid::createUuid());
+        QCOMPARE(own(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<bool>{true, true, true}));
     }
 
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.

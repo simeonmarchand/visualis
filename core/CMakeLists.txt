@@ -2,6 +2,7 @@
 # testable on its own.
 qt_add_library(visualis_core STATIC
     library/library.h library/library.cpp
+    library/backup.h library/backup.cpp
     library/searchtext.h library/searchtext.cpp
     library/hexcolor.h library/hexcolor.cpp
     library/edithistory.h

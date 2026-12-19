@@ -586,6 +586,55 @@ private slots:
         QVERIFY(!lyrics.contains("text"));
     }
 
+    // A box hidden in the stage editor (#522) stays hidden after a save. Old templates have no
+    // "hidden" key, so every box in them loads as shown. A shown box saves without the key.
+    void aHiddenBoxRoundTrips()
+    {
+        Template t = builtInStageTemplate();
+        t.id = QUuid::createUuid();
+        t.regions[1].hidden = true;
+        const QJsonArray saved = object(templateToJson(t))["regions"].toArray();
+        QCOMPARE(saved[1].toObject()["hidden"], QJsonValue(true));
+        QVERIFY(!saved[0].toObject().contains("hidden"));
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+
+        const QJsonArray old{QJsonObject{{"id", "clock"}, {"source", "clock"}}};
+        const TemplateJsonResult o = templateFromJson(minimal({{"kind", "stage"}, {"regions", old}}));
+        QVERIFY2(o.tmpl && o.warnings.isEmpty(), qPrintable(o.error + o.warnings.join('\n')));
+        QVERIFY(!o.tmpl->regions[0].hidden);
+    }
+
+    // A "hidden": false read from a file is written back as it was. A box hidden and shown
+    // again before a save writes no key.
+    void aShownBoxKeepsTheHiddenKeyItWasReadWith()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"hidden", false}},
+                                 QJsonObject{{"id", "next"}, {"source", "next_slide"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        Template t = *r.tmpl;
+        QJsonArray saved = object(templateToJson(t))["regions"].toArray();
+        QCOMPARE(saved[0].toObject()["hidden"], QJsonValue(false));
+
+        t.regions[1].hidden = true;
+        t.regions[1].hidden = false;
+        saved = object(templateToJson(t))["regions"].toArray();
+        QVERIFY(!saved[1].toObject().contains("hidden"));
+    }
+
+    // A "hidden" value that isn't true or false is reported, and the box loads as shown.
+    void aBadHiddenIsReported()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"hidden", "yes"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("region \"clock\".hidden"), qPrintable(r.warnings[0]));
+        QVERIFY(!r.tmpl->regions[0].hidden);
+    }
+
     void aBadFixedTextIsReported_data()
     {
         QTest::addColumn<QJsonValue>("text");

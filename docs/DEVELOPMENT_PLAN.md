@@ -431,7 +431,7 @@ Rendering PDF pages needs a PDF rasterizer in the app. Qt PDF is a candidate, bu
 - SQLite in WAL mode with schema migrations, plus integrity check on start.
 - **Autosave:** every edit commits immediately. There's no "Save" button to forget.
 - **Live state journal:** current service, item, slide, and layer state written on every change to a small file, read on crash restart.
-- **Backup:** scheduled zip of the database (consistent snapshot through SQLite's backup API) plus a media manifest, to a user-chosen folder (e.g. a synced cloud folder or external drive). Keep the last N. Media is copied incrementally.
+- **Backup:** by hand or daily or weekly, to a user-chosen folder (e.g. a synced cloud folder or external drive): a dated folder per backup with a consistent snapshot of the database (`VACUUM INTO`) and a media manifest. Media is copied incrementally into a folder all backups share. Keep the last N (#350).
 - **Export format:** human-readable JSON/plain-text export of songs and services, so data never depends on this app's database. Also doubles as the test fixture format.
 - **Recovery test** is part of Phase 7 acceptance.
 

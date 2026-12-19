@@ -190,6 +190,10 @@ public:
     // puts the reason in `report`.
     Q_INVOKABLE bool setHeaderColor(const QString &serviceId, const QString &itemId, const QString &color);
     Q_INVOKABLE bool renameHeader(const QString &serviceId, const QString &itemId, const QString &title);
+    // Updates a text item's title and body (#507). Trims both; an empty title defaults to
+    // "Text", or "Blank" when the body is also empty, matching addText.
+    Q_INVOKABLE bool editText(const QString &serviceId, const QString &itemId, const QString &title,
+                              const QString &body);
     // A reading's passage (#206). Each saves at once and never waits on another program's
     // lock, as setItemTemplate; each is refused for an item that isn't a reading.
     // Its reference as written: refused, with the reason in `report`, when it can't be read. A
@@ -302,12 +306,14 @@ public:
     // when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
     // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
     // and has no text. Each slide also has `background`, a map of {id, still, trouble, kind,
-    // duration}. `id` is the asset the slide shows on an output with no background up. It comes from
-    // backgroundOrDefault and is the slide's own background, else the service's default. An output
-    // that already has a background up keeps that background. `still` is the asset's thumbnail URL,
-    // and `trouble` is mediaTrouble(). On a media slide, `kind` is "image" or "video" ("" when the
-    // asset isn't in the library), and `duration` is the item's duration. When the slide has no
-    // background, every field is empty.
+    // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
+    // `id` is the background set on the slide itself or on its service item, which the outputs show
+    // (#513). The tile doesn't draw a background inherited from the song, its group or the
+    // service. `still` is the asset's thumbnail URL, and `trouble` is mediaTrouble(). On a media
+    // slide, `kind` is "image" or "video", or "" when the asset isn't in the library.
+    // `duration` is the item's duration. When the tile draws no background, every field is empty.
+    // On a slide of a song item's stored song, `songId` is the song and `slideKey` names the slide
+    // in the same format as SongEditor's slide keys. Both are "" on other slides (isStoredSongSlide).
     Q_INVOKABLE QVariantList slidesFor(int index) const;
     // Ignores an id the open service doesn't have.
     Q_INVOKABLE void setCollapsed(const QString &itemId, bool collapsed);

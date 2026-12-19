@@ -112,6 +112,8 @@ public:
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
+    bool regionTakesSlideText() const override;
+    bool slideRegionTextOverridden() const override;
     QStringList warnings() const { return m_warnings; }
     QString error() const { return m_error; }
     bool canUndo() const { return m_history.canUndo() || hasRefusedEdit(); }
@@ -163,6 +165,12 @@ public:
     Q_INVOKABLE bool moveSlide(const QString &key, const QString &targetGroupId, int targetIndex);
     // Replaces one slide's text in place without touching its slideOverrides.
     bool setSlideText(const QString &key, const QString &text) override;
+    // Sets one slide's own text for a fixed-text region in place of the template's text, without
+    // touching its lyric. It saves the way style edits do. It refuses any other region, and any
+    // text over overrides::kMaxRegionTextLength, and puts the reason in `warnings`. Setting the
+    // text the box already shows changes nothing.
+    bool setSlideRegionText(const QString &key, const QString &regionId, const QString &text) override;
+    void resetSlideRegionText() override;
     // Splits one slide at `cursorPosition` into two slides in the same group, preserving
     // slideOverrides on the first and copying shown overrides to the new second slide.
     Q_INVOKABLE QString splitSlideAt(const QString &key, int cursorPosition);
@@ -228,6 +236,11 @@ public:
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
     void setSlideBackground(const QString &assetId) override;
+    // Handles media dropped on slide `slideKey` of song `songId` in Show mode (#513). Opens that
+    // song if it isn't open, selects only that slide and sets its background as setSlideBackground
+    // does. Returns false if the song has no such slide, or if it didn't open because a busy save
+    // holds the current song.
+    Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
@@ -241,6 +254,12 @@ signals:
 
 private:
     SongLibrary *library() const;
+    void followLibrary();   // the library's template and license changes, once it's known
+    // Saves this song's pending edits before another song opens. Returns false while a busy library
+    // holds an edit to this song. The editor then stays on this song.
+    bool leaveSong();
+    void showSong(const std::optional<visualis::Song> &song, const QString &error);
+    bool setSelectedBackground(const QUuid &asset);
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
@@ -263,7 +282,9 @@ private:
               qint64 mergeMs = History::kMergeMs);
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
-    std::optional<SlideRef> parseSlideKey(const QString &key) const;
+    std::optional<SlideRef> parseSlideKey(const QString &key) const { return parseSlideKey(m_song, key); }
+    // The slide `key` names in `song`, if `song` has it.
+    static std::optional<SlideRef> parseSlideKey(const visualis::Song &song, const QString &key);
     bool commitSlideMutation(visualis::Song &&candidate, const QList<SlideRef> &nextSelection);
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone
@@ -271,6 +292,9 @@ private:
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
+    // Does the same for `slides`, which need not be the selection.
+    bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
+                    const QString &mergeKey = {});
     void fitRegion();        // m_regionId to one the song's template has
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);

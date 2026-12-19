@@ -24,6 +24,8 @@ ListView {
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
+    // Media dropped on slide `slideKey` of song `songId` (#513).
+    signal slideBackgroundDropped(string songId, string slideKey, string assetId)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -45,6 +47,15 @@ ListView {
     // Where Next goes: the NEXT mark.
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
+    // The id of the item last picked in the sidebar, or "" for none. Its first slide stays marked
+    // until another item is selected, something goes live, or another service opens (#512).
+    property string pickedItemId: ""
+    readonly property int pickedItem: indexOfItem(pickedItemId)
+    // Compared by identity to decide when the mark ends, because a reorder moves liveItem without
+    // anything new going live.
+    readonly property string liveAndOpen: [ServiceList.openId, LiveState.serviceId, LiveState.itemId,
+                                           LiveState.slideIndex].join(" ")
+    onLiveAndOpenChanged: pickedItemId = ""
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
     // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
@@ -62,12 +73,11 @@ ListView {
 
     // Scrolls so item `itemIndex`'s slide `slide` is in view (its header when collapsed).
     function reveal(itemIndex: int, slide: int) {
-        revealAt(itemIndex, slide, ListView.Contain)
+        showRow(gridModel.rowOf(itemIndex, slide), ListView.Contain)
     }
 
-    // Like reveal, at `mode`, a ListView.PositionMode.
-    function revealAt(itemIndex: int, slide: int, mode: int) {
-        const row = gridModel.rowOf(itemIndex, slide)
+    // Scrolls model row `row` to `mode`, a ListView.PositionMode.
+    function showRow(row: int, mode: int) {
         if (row < 0)
             return
         // Rows of two heights: the list's length is a guess from the rows made so far, and
@@ -78,15 +88,27 @@ ListView {
         positionViewAtIndex(row, mode)
     }
 
-    // An item the operator picks comes into view: its header, or the live slide when it's the
-    // live item. A pick always counts, even of the item already selected.
+    // A selected item comes into view: its header, or the live slide when it's the live item.
+    // That covers an item added, relinked or left blank, and the live item when its service opens
+    // (ServiceList::select). A selection always counts, even of the item already selected, and
+    // ends an earlier pick's mark.
+    // A pick in the sidebar (ServiceList::pick, after select) then scrolls the item to the top and
+    // marks its first slide, or puts its header at the top when it shows no slides (#512). The live
+    // item keeps its live slide in view. Nothing goes live.
     Connections {
         target: ServiceList
         function onItemPicked(index: int) {
+            list.pickedItemId = ""
             if (index >= 0 && index === list.liveItem)
                 list.reveal(list.liveItem, list.liveSlide)
             else if (index >= 0)
                 list.reveal(index, -1)
+        }
+        function onOperatorPicked(index: int) {
+            if (index < 0 || index === list.liveItem)
+                return
+            list.pickedItemId = ServiceList.items[index].id
+            list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
         }
     }
 
@@ -131,7 +153,7 @@ ListView {
             if (liveItem >= 0)
                 scrollToLive()
             else if (place >= 0)
-                revealAt(place, -1, ListView.Beginning)
+                showRow(gridModel.rowOf(place, -1), ListView.Beginning)
         })
     }
     function scrollToLive() {
@@ -260,6 +282,27 @@ ListView {
         onChosen: name => ServiceList.renameHeader(headerMenu.serviceId, headerMenu.itemId, name)
     }
 
+    NameDialog {
+        id: textEditDialog
+        objectName: "textEditDialog"
+        title: "Edit text slide"
+        placeholder: "Title"
+        withBody: true
+        property string serviceId: ""
+        property string itemId: ""
+        function openFor(id: string) {
+            const item = ServiceList.items[list.indexOfItem(id)]
+            if (!item || item.kind !== "text")
+                return
+            serviceId = ServiceList.openId
+            itemId = id
+            initialName = item.title ?? ""
+            initialBody = item.body ?? ""
+            open()
+        }
+        onChosen: (name, body) => ServiceList.editText(serviceId, itemId, name, body)
+    }
+
     model: ServiceGridModel {
         id: gridModel
         services: ServiceList
@@ -285,6 +328,7 @@ ListView {
             onFocusRestored: list.forceActiveFocus()
             onEditRequested: songId => list.editRequested(songId)
             onReadingEditRequested: itemId => list.readingEditRequested(itemId)
+            onTextEditRequested: itemId => textEditDialog.openFor(itemId)
             onSettingsRequested: (itemId, button) => headerMenu.openFor(itemId, button)
         }
     }
@@ -336,7 +380,30 @@ ListView {
                             groupStart: slideData ? slideData.groupStart : false
                             isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
                             isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
+                            isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
+                            dropHighlighted: mediaDrop.containsDrag
+
+                            // Accepts an image or video from the media bin as the background set on
+                            // a song slide itself (#513). Other library items can't be backgrounds.
+                            DropArea {
+                                id: mediaDrop
+                                anchors.fill: parent
+                                enabled: tile.slideData ? tile.slideData.slideKey !== "" : false
+                                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                                function assetOf(source: var): string {
+                                    const media = source as MediaDrag
+                                    return media && (media.kind === "image" || media.kind === "video") ? media.assetId : ""
+                                }
+                                onEntered: drag => drag.accepted = assetOf(drag.source) !== ""
+                                onDropped: drop => {
+                                    const asset = assetOf(drop.source)
+                                    if (asset === "")
+                                        return
+                                    list.slideBackgroundDropped(tile.slideData.songId, tile.slideData.slideKey, asset)
+                                    drop.accept()
+                                }
+                            }
                         }
                     }
                 }
@@ -382,6 +449,7 @@ ListView {
                     slideNumber: slideItem.firstSlide + 1
                     isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
+                    isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
                 }
             }

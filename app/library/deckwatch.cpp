@@ -1,5 +1,7 @@
 #include "library/deckwatch.h"
 
+#include "library/diskio.h"
+
 #include <QFutureWatcher>
 #include <QPromise>
 #include <QThread>
@@ -52,6 +54,7 @@ void DeckWatch::look()
     });
     watcher->setFuture(promise->future());
     QThread *thread = QThread::create([promise, sources = m_sources.values()] {
+        throttleThreadDiskIo();
         promise->start();
         States states;
         for (const DeckSource &s : sources)

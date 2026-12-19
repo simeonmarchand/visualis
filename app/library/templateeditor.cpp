@@ -20,6 +20,21 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
+// A box's caption on the stage canvas (#522): its name, what it shows when the name doesn't say,
+// and whether it's hidden. For a source this version doesn't know, the caption uses the source
+// picker's label.
+QString regionCaption(const TextRegion &r)
+{
+    const QString shows = r.source == RegionSource::Unknown ? QStringLiteral("Unknown (from a later version)")
+                                                           : regionSourceLabel(r.source);
+    QString caption = r.name;
+    if (r.name != shows)
+        caption += QStringLiteral(" · ") + shows;
+    if (r.hidden)
+        caption += QStringLiteral(" · hidden");
+    return caption;
+}
+
 // The sample slide's group. Fixed, so every preview renders the same slide.
 const QUuid kSampleGroup{QStringLiteral("{b0f9c2a4-6a52-4d1e-9a39-3f0c4a1d7e21}")};
 
@@ -160,7 +175,13 @@ bool TemplateEditor::builtIn() const
 
 QVariantList TemplateEditor::regions() const
 {
-    return stageRegionMaps(m_tmpl);
+    QVariantList regions;
+    for (const TextRegion &r : m_tmpl.regions) {
+        QVariantMap map = stageRegionMap(r);
+        map.insert(QStringLiteral("caption"), regionCaption(r));
+        regions.append(map);
+    }
+    return regions;
 }
 
 void TemplateEditor::selectRegion(const QString &id)
@@ -288,6 +309,12 @@ QString TemplateEditor::regionSource() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
     return r ? regionSourceName(r->source) : QString();
+}
+
+bool TemplateEditor::regionOnPill() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r && m_tmpl.kind == TemplateKind::Stage && regionSourceLook(r->source) == SourceLook::Pill;
 }
 
 bool TemplateEditor::requireEditable()
@@ -555,6 +582,23 @@ void TemplateEditor::setRegionSource(const QString &source)
         return;
     }
     r->source = src;
+    edited();
+}
+
+bool TemplateEditor::regionHidden() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    return r && r->hidden;
+}
+
+void TemplateEditor::setRegionHidden(bool hidden)
+{
+    TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || !requireStage(QStringLiteral("Only a stage template's boxes can be hidden.")))
+        return;
+    if (r->hidden == hidden)
+        return;
+    r->hidden = hidden;
     edited();
 }
 

@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "ui/servicegridsettings.h"
 
@@ -99,7 +100,21 @@ private slots:
         QTRY_COMPARE(shownTiles(window, 1), 3);
     }
 
-    // Picking an item in the sidebar brings its header into view.
+    // A click on an item in the sidebar puts its first slide at the top of the grid and marks it.
+    // Nothing goes live (#512).
+    void clickingAnItemInTheSidebarScrollsToItsFirstSlide()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(pickRow(window, 7));
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
+        QTRY_VERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
+        QVERIFY(!item(window, "serviceTile7_1")->property("isSelected").toBool());
+        QVERIFY(!m_live->hasSlide());
+    }
+
+    // Selecting an item for any other reason than a sidebar click (an add, a relink, the live
+    // service opening) only brings its header into view, and marks nothing (#512).
     void selectingAnItemScrollsToIt()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -109,13 +124,65 @@ private slots:
         m_services->select(0);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader0")));
 
-        // Picking the selected item again, back from a library song, still brings it into view.
+        // Selecting the selected item again, back from a library song, still brings it into view.
         m_services->select(11);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
         QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
         m_services->showLibrarySong();
         m_services->select(11);
         QTRY_VERIFY(inView(grid, item(window, "gridHeader11")));
+
+        // It also drops a pick's mark: Return now takes the newly selected item live.
+        m_services->pick(9);
+        QTRY_VERIFY(item(window, "serviceTile9_0")->property("isSelected").toBool());
+        m_services->select(7);
+        QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 9), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile9_0"));
+        QVERIFY(!item(window, "serviceTile9_0")->property("isSelected").toBool());
+    }
+
+    // A pick puts the item's first slide at the top. This holds when the item is already selected
+    // and when the operator comes back from a library song. A header has no slides, so its header
+    // row goes to the top.
+    void aPickPutsTheFirstSlideAtTheTop()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        m_services->select(4);
+        QVERIFY(m_services->addHeader(m_services->openId(), "Sermon"));   // at 5, after the selected item
+        QQuickItem *grid = item(window, "serviceGrid");
+        m_services->pick(9);
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
+        m_services->pick(0);
+        QTRY_VERIFY(firstSlideAtTop(grid, 0));
+
+        m_services->pick(9);
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
+        QMetaObject::invokeMethod(grid, "positionViewAtBeginning");
+        m_services->showLibrarySong();
+        m_services->pick(9);
+        QTRY_VERIFY(firstSlideAtTop(grid, 9));
+
+        m_services->pick(5);
+        QTRY_VERIFY(headerAtTop(grid, 5));
+    }
+
+    // The list and text views also mark the picked item's first slide.
+    void aPickMarksTheFirstRow_data() { rowViews(); }
+    void aPickMarksTheFirstRow()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        QQuickWindow *window = longServiceWindow(12, 6);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickItem *grid = item(window, "serviceGrid");
+        m_services->pick(7);
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
+        QTRY_VERIFY(item(window, row + "7_0")->property("isSelected").toBool());
+        QVERIFY(!item(window, row + "7_1")->property("isSelected").toBool());
     }
 
     // Every live change brings the live slide into view straight away, also right after the
@@ -379,19 +446,62 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 4);
     }
 
-    // A pick brings the picked item into view, and the next slide change goes back to live (#184).
+    // A pick scrolls the picked item into view. The next slide change scrolls back to the live
+    // slide and drops the pick's mark (#184, #512).
     void aPickThenNextScrollsToTheLiveSlide()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         QVERIFY(m_services->goLive(0, 0));
         QTRY_VERIFY(inView(grid, item(window, "serviceTile0_0")));
-        m_services->select(7);
-        QTRY_VERIFY(inView(grid, item(window, "gridHeader7")));
+        m_services->pick(7);
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
         QVERIFY(!shownIn(grid, "serviceTile0_1"));
         QTest::keyClick(window, Qt::Key_Space);
         QCOMPARE(m_live->slideIndex(), 1);
         QTRY_VERIFY_WITH_TIMEOUT(shownIn(grid, "serviceTile0_1"), 1000);
+
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+    }
+
+    // The mark stays while items move with nothing new going live. The mark goes away when the
+    // operator picks the live item (#512).
+    void aPickKeepsItsMarkUntilTheLiveItemIsPicked()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 0));
+        m_services->pick(7);
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
+        QVERIFY(m_services->moveItem(0, 3));   // the live item's index changes
+        QTRY_COMPARE(grid->property("liveItem").toInt(), 3);
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
+
+        m_services->pick(3);
+        QTRY_VERIFY(inView(grid, item(window, "serviceTile3_0")));
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
+    }
+
+    // Opening another service drops the mark, so it's gone on coming back (#512).
+    void openingAnotherServiceDropsTheMark()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        const QString first = m_services->openId();
+        m_services->pick(7);
+        QTRY_VERIFY(item(window, "serviceTile7_0")->property("isSelected").toBool());
+
+        QVERIFY(m_services->createService("Other"));
+        QVERIFY(m_services->openService(first));
+        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, 7), Q_ARG(int, 0));
+        QTRY_VERIFY(shownIn(grid, "serviceTile7_0"));
+        QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
     }
 
     // The size control under the service resizes the grid's tiles and saves the size (#410).
@@ -642,8 +752,8 @@ private slots:
         QFETCH(QString, row);
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickWindow *window = serviceOperatorWindow();
-        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::white)));
-        QQuickItem *shown = serviceTile(window, 0, 0, row);
+        QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::white), "Dawn", 5));
+        QQuickItem *shown = serviceTile(window, 5, 0, row);
         QQuickItem *tile = view == ServiceGridSettings::Grid ? shown : findItem(shown, "serviceListTile");
         QVERIFY(tile);
         QTRY_COMPARE(findItem(tile, "slideStill")->property("status").toInt(), 1);   // Image.Ready
@@ -664,16 +774,55 @@ private slots:
         QCOMPARE(pixel(image, {tile->width() - 1, bottom}), matte);
     }
 
-    // A song's tiles draw the service's default background behind their text (#407), the same way
-    // the audience output does when no other background is up.
-    void aSongTileDrawsTheServiceBackground()
+    // A song slide's tile doesn't draw a background the slide inherits, here the service's default.
+    // The tile draws its text on a blank background (#513). The audience output still shows the
+    // default.
+    void aSongTileWithoutItsOwnBackgroundIsBlank()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->setServiceBackground(m_services->openId(), importStill("Dawn.png", Qt::darkGreen)));
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QCOMPARE(findItem(tile, "slideStill")->property("source").toUrl(), QUrl());
+        // A point inside the preview's bottom-left corner, clear of the corner's curve and the text.
+        const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
+        QTest::qWait(200);   // a still would have loaded by now
+        const QImage image = window->grabWindow();
+        const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+        QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
+    }
+
+    // Media dragged from the media bin onto a song slide's tile becomes the background set on that
+    // slide (#513). The drop goes through the song editor, as in Edit, and the tile draws the new
+    // background. Edit then opens on the dropped song, though another item was picked before.
+    void droppingMediaOnASlideSetsItsBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();
         const QString still = importStill("Dawn.png", Qt::darkGreen);
-        QVERIFY(m_services->setServiceBackground(m_services->openId(), still));
-        QQuickItem *picture = findItem(serviceTile(window, 0, 1), "slideStill");
-        QVERIFY(picture);
-        QTRY_COMPARE(picture->property("source").toUrl(), media()->asset(still).value("thumbnail").toUrl());
+        m_services->pick(1);   // Song 2, in the sidebar
+        click(window, item(window, "mediaTab"));
+        QQuickItem *from = item(window, "mediaTile0");
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        const QPoint start = from->mapToScene(QPointF(from->width() / 2, from->height() / 2)).toPoint();
+        const QPoint end = tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, start);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(window, start + (end - start) * step / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+
+        QTRY_COMPARE(findItem(serviceTile(window, 0, 1), "slideStill")->property("source").toUrl(),
+                     media()->asset(still).value("thumbnail").toUrl());
+        const QStringList key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString().split('/');
+        const Song song = *m_songs->loadSong(QUuid::fromString(itemField(0, "songId")));
+        QCOMPARE(overrideBackgroundId(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())),
+                 QUuid::fromString(still));
+        QCOMPARE(findItem(serviceTile(window, 0, 0), "slideStill")->property("source").toUrl(), QUrl());
+
+        QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, QStringLiteral("edit")));
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(session);
+        QCOMPARE(session->songId(), itemField(0, "songId"));
+        QCOMPARE(session->selectedKeys(), QStringList{key.join('/')});
+        QVERIFY(session->canUndo());
     }
 
     // Once the preflight finds a media item's file missing, the item's tile marks it Missing (#407).
@@ -790,16 +939,19 @@ private:
         return window;
     }
 
-    // Whether item `itemIndex`'s header row is the row at the top of the service grid. It asks the
-    // grid for the row, since a header waiting to be reused keeps its name.
-    static bool headerAtTop(QQuickItem *grid, int itemIndex)
+    // Whether the row showing slide `slide` of item `itemIndex` is the row at the top of the
+    // service grid. A `slide` of -1 means the item's header. The test asks the grid for the row,
+    // because a row waiting for reuse keeps its name.
+    static bool rowAtTop(QQuickItem *grid, int itemIndex, int slide)
     {
         int row = -1;
         QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, -1));
-        QQuickItem *header = row >= 0 ? placedItem(grid, row) : nullptr;
-        return header && qAbs(header->mapToItem(grid, QPointF(0, 0)).y()) < 1;
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QQuickItem *placed = row >= 0 ? placedItem(grid, row) : nullptr;
+        return placed && qAbs(placed->mapToItem(grid, QPointF(0, 0)).y()) < 1;
     }
+    static bool headerAtTop(QQuickItem *grid, int itemIndex) { return rowAtTop(grid, itemIndex, -1); }
+    static bool firstSlideAtTop(QQuickItem *grid, int itemIndex) { return rowAtTop(grid, itemIndex, 0); }
 
     // Whether `item` is on show inside the list's viewport.
     static bool inView(QQuickItem *list, QQuickItem *item)
