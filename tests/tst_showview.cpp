@@ -1019,11 +1019,85 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
+    // The slide menu's Copy, Paste and Cut reach the session's slide clipboard (#530). Cut asks first,
+    // as Delete does. The C++ cases are in tst_songeditor.
+    void theSlideClipboardItemsReachTheirActions()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        auto *confirm = window->findChild<QObject *>("showSlideCutDialog");
+        QVERIFY(menu && session && confirm);
+        const auto openOn = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        const qsizetype slides = m_services->slidesFor(0).size();
+
+        QVERIFY(openOn(0));
+        QVERIFY(!popupItem(menu, "showSlideMenuPaste")->isEnabled());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopy")));
+        QTRY_VERIFY(session->hasCopiedSlide());
+
+        QVERIFY(openOn(0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuPaste")));
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides + 1);
+
+        QVERIFY(openOn(1));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCut")));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(0).size(), slides + 1);
+        QMetaObject::invokeMethod(confirm, "accept");
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides);
+    }
+
+    // Quick Edit opens a text box over the tile, with the slide's text and the focus (#530). Done saves
+    // the text through the session; Escape drops the typing.
+    void quickEditChangesTheSlidesTextOverItsTile()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *editor = window->findChild<QObject *>("showSlideQuickEdit");
+        QVERIFY(menu && editor);
+        const QVariantMap slide = m_services->slidesFor(0).value(0).toMap();
+        QQuickItem *tile = serviceTile(window, 0, 0);
+        const auto quickEdit = [&] {
+            return clickCentre(window, tile, Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && clickCentre(window, popupItem(menu, "showSlideMenuQuickEdit"))
+                   && QTest::qWaitFor([editor] { return editor->property("opened").toBool(); });
+        };
+
+        QVERIFY(quickEdit());
+        auto *text = popupItem(editor, "showSlideQuickEditText");
+        QVERIFY(text);
+        QTRY_VERIFY(text->hasActiveFocus());
+        QCOMPARE(text->property("text").toString(), slide.value("text").toString());
+        const QPointF tileAt = tile->mapToScene({0, 0});
+        auto *box = editor->property("contentItem").value<QQuickItem *>()->parentItem();
+        QVERIFY(box->mapRectToScene(box->boundingRect()).contains(tileAt + QPointF(1, 1)));
+
+        // Escape drops the typing.
+        text->setProperty("text", "Not kept");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QCOMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(), slide.value("text").toString());
+
+        QVERIFY(quickEdit());
+        QCOMPARE(text->property("text").toString(), slide.value("text").toString());
+        text->setProperty("text", "Quick line one\nQuick line two");
+        QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
+        QTRY_VERIFY(!editor->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).value(0).toMap().value("text").toString(),
+                     QStringLiteral("Quick line one\nQuick line two"));
+    }
+
     // The slide on air can't be disabled or deleted from the menu, nor moved to another group, and
     // neither can an earlier slide of its group, whose removal renumbers it (#514). Which slide is on
     // air is LiveState's call (tst_livestate); this is the smoke test that the menu follows it.
     // Every other slide's menu, and the live slide's other items, work as before. Disable and Delete
-    // say why in a tooltip, as Add Media does. Group is a submenu, which has none.
+    // say why in a tooltip, as Add Media does. Group is a submenu, which has none. Cut follows Delete,
+    // and Paste is off after an earlier slide of the live one's group, which it would renumber (#530).
     void theLiveSlidesMenuKeepsItOnScreen()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1048,10 +1122,17 @@ private slots:
         };
 
         // Verse 1's second slide is on air.
+        auto *session = window->findChild<SongEditor *>();
+        const QVariantMap copied = m_services->slidesFor(0).value(2).toMap();
+        QVERIFY(session->selectSlideOf(copied.value("songId").toString(), copied.value("slideKey").toString()));
+        QVERIFY(session->copySlide(copied.value("slideKey").toString()));
         QVERIFY(m_services->goLive(0, 1));
         QVERIFY(openOn(1));
         QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuCut")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuPaste")->isEnabled());   // after it: it keeps its number
+        QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
         QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuEdit")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
@@ -1064,8 +1145,12 @@ private slots:
         QVERIFY(openOn(0));
         QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuCut")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuPaste")->isEnabled());
         QVERIFY(!submenuItem(menu, groupMenu)->isEnabled());
         QVERIFY(tipOf("showSlideMenuDelete").contains("would change"));
+        QVERIFY(tipOf("showSlideMenuCut").contains("would change"));
+        QVERIFY(tipOf("showSlideMenuPaste").contains("would change"));
         QVERIFY(close());
 
         // The menu follows the live slide while it's open and after it moves on.
