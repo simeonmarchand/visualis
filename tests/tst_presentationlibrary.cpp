@@ -113,8 +113,9 @@ private slots:
     }
 
     // Before deleting a presentation, the library names the services that show it. The delete
-    // removes its slide files. Its items stay and show nothing.
-    void deletingAPresentationDeletesItsSlidesAndEmptiesItsItems()
+    // removes its slide files. Its items stay as placeholders with their titles (#528), and the
+    // preflight says they show nothing.
+    void deletingAPresentationDeletesItsSlidesAndLeavesPlaceholders()
     {
         QVERIFY(m_services->createService("Sunday"));
         const QUuid sermon = addDeck("Sermon", {"one", "two"});
@@ -127,6 +128,24 @@ private slots:
         QVERIFY(!QFile::exists(slide));
         QCOMPARE(itemTitles(), QStringList{"Sermon"});
         QVERIFY(!row(0).value("hasSlides").toBool());
+        QCOMPARE(row(0).value("kind").toString(), QStringLiteral("placeholder"));
+        const QString warning = row(0).value("mediaWarnings").toString();
+        QVERIFY2(warning.contains("isn't in the library"), qPrintable(warning));
+        QCOMPARE(m_services->preflightSummary(),
+                 QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
+    }
+
+    // Show mode's service grid marks the item a deleted presentation left (#528), and only that one.
+    void showModeMarksTheItemOfADeletedPresentation()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        addDeck("Announcements", {"two"});
+        QVERIFY(presentations()->remove(id(sermon)));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QTRY_VERIFY(item(window, "gridHeaderMissing0")->isVisible());
+        QVERIFY(!item(window, "gridHeaderMissing1")->isVisible());
     }
 
     // A live presentation can't be deleted, because its slide files are on screen.

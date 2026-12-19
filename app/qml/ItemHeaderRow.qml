@@ -86,6 +86,13 @@ Item {
                     elide: Text.ElideRight
                 }
 
+                // Its song or presentation was deleted from the library, so it shows nothing (#528).
+                VBadge {
+                    objectName: "gridHeaderMissing" + header.itemIndex
+                    visible: (header.item.missing ?? "") !== ""
+                    tone: "warning"
+                    text: "Not in library"
+                }
                 VBadge {
                     visible: header.live
                     tone: "live"

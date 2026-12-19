@@ -619,6 +619,10 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
 
 void ServiceList::presentationsDeleted()
 {
+    // The open service is kept in memory, so its items become placeholders here, as a load would
+    // make them (#528).
+    if (m_open && m_store)
+        m_store->dropDeleted(*m_open);
     refreshShownServices();
 }
 
@@ -1790,7 +1794,9 @@ QVariantList ServiceList::items() const
                                 {"hasCustomSequence", it.kind == ServiceItem::Kind::Song && !it.customSequence.isEmpty()},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
-                                {"mediaWarnings", problem.problems.join('\n')},
+                                {"mediaWarnings", problem.missing.isEmpty() ? problem.problems.join('\n')
+                                                                            : problem.missing},
+                                {"missing", problem.missing},
                                 {"canRelink", problem.canRelink},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
                                 {"pcoRemoved", it.pcoRemoved},
