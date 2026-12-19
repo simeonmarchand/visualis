@@ -1,5 +1,6 @@
 #include "live/livestate.h"
 #include "output/latencyprobe.h"
+#include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 #include "output/stagelayout.h"
 #include "service/servicestore.h"
@@ -1386,6 +1387,76 @@ private slots:
         QCOMPARE(backgroundLate, 0);
     }
 
+    // #386: the livestream draws the live slide's text over its key color, and not the slide's
+    // background, which would cover the key.
+    void theLivestreamDrawsTheTextOverItsKeyColor()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *w = output("livestream");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
+        m_live->show(plainLyrics(), 1);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy to the world\nThe Lord is come"));
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));   // the text is drawn
+        QVERIFY(isMostly(w->grabWindow(), Qt::green));
+        QVERIFY(!findItem(w, "background"));
+        snapshot(w, "livestream-keyed");
+
+        livestreamLook()->setKeyed(false);
+        QVERIFY(isMostly(w->grabWindow(), Qt::black));
+    }
+
+    void theLivestreamCanLeaveOutTheText()
+    {
+        livestreamLook()->setKeyed(true);
+        livestreamLook()->setShowsLyrics(false);
+        QQuickWindow *w = output("livestream");
+        m_live->show(plainLyrics(), 1);
+        QTRY_VERIFY(isAll(w->grabWindow(), Qt::green));
+        QTest::qWait(100);   // to show the text doesn't arrive late
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+    }
+
+    // Go to black and go to logo take the text off the stream and leave the key color: a keyed stream
+    // then shows only the camera. The next slide brings the text back.
+    void goToBlackTakesTheTextOffTheLivestream()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *w = output("livestream");
+        m_live->show(plainLyrics(), 1);
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(isAll(w->grabWindow(), Qt::green));
+        m_live->next();
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
+    }
+
+    // Off (#422) shows the livestream's background, not black: black over a keyed stream would
+    // black out the camera.
+    void turningTheLivestreamOffShowsOnlyItsBackground()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *w = output("livestream");
+        m_live->show(plainLyrics(), 1);
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
+        outputs()->setTurnedOff("livestream", true);
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+        outputs()->setTurnedOff("livestream", false);
+        QVERIFY(!isAll(w->grabWindow(), Qt::green));
+    }
+
+    // A presentation slide is a full-frame picture (#345). On the livestream it would cover the key.
+    void theLivestreamLeavesOutAPresentationSlidesImage()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *w = output("livestream");
+        LiveItem item = libraryItem(oneSlide(""));
+        item.slides[0].content->image = m_media.value(addStill(Qt::red)).second;
+        m_live->show(item, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(audience->grabWindow(), Qt::red), 5000);
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+    }
+
     // Plan 5.2: an output owns no state, so a reopened window shows what's live.
     void aNewOutputWindowShowsWhatIsLive()
     {
@@ -1398,6 +1469,17 @@ private:
     OutputController *outputs() const
     {
         return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
+    LivestreamLook *livestreamLook() const
+    {
+        return m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook");
+    }
+
+    // A song with no text shadow, so its lyrics draw as plain Text: MultiEffect draws nothing offscreen.
+    static LiveItem plainLyrics()
+    {
+        return throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; });
     }
 
     BackgroundPlayer *player() const
@@ -1575,9 +1657,15 @@ private:
     }
 
     // The lyric Text that's fading in or shown (the other one is fading out).
-    static QQuickItem *visibleLyrics(QQuickWindow *w)
+    static QObject *lyricsLayer(QQuickWindow *w)
     {
         auto *layer = w->findChild<QObject *>("audienceLyrics");
+        return layer ? layer : w->findChild<QObject *>("livestreamLyrics");
+    }
+
+    static QQuickItem *visibleLyrics(QQuickWindow *w)
+    {
+        auto *layer = lyricsLayer(w);
         if (!layer)
             return nullptr;
         return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsA" : "lyricsB");
@@ -1606,7 +1694,7 @@ private:
 
     static QQuickItem *hiddenLyrics(QQuickWindow *w)
     {
-        auto *layer = w->findChild<QObject *>("audienceLyrics");
+        auto *layer = lyricsLayer(w);
         return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsB" : "lyricsA");
     }
 

@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → Displays (#261): the display each output is on, its status, and the stage
-// template. Set up once per room; the operator window's banners say when a display needs
+// Settings → Displays (#261): the display each output is on, its status, the stage
+// template, and how the livestream output looks (#386). Set up once per room; the operator window's banners say when a display needs
 // a look, and they and the toolbar's output pill open this tab.
 ScrollView {
     id: pane
@@ -15,6 +15,12 @@ ScrollView {
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
+
+    VColorDialog {
+        id: keyColorDialog
+        objectName: "livestreamKeyColorDialog"
+        onAccepted: LivestreamLook.keyColor = selectedColor.toString()
+    }
 
     ColumnLayout {
         width: pane.availableWidth
@@ -55,7 +61,8 @@ ScrollView {
         }
 
         Repeater {
-            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" }]
+            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" },
+                    { role: "livestream", title: "Livestream" }]
 
             delegate: ColumnLayout {
                 id: roleBlock
@@ -63,6 +70,8 @@ ScrollView {
                 required property int index
                 readonly property bool isOnDisplay: OutputController.onDisplay.includes(roleBlock.modelData.role)
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
+                // The livestream output is used only once it's given a display, so it offers None.
+                readonly property bool optional: roleBlock.modelData.role === "livestream"
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
@@ -116,8 +125,10 @@ ScrollView {
                     objectName: roleBlock.modelData.role + "OffNote"
                     Layout.fillWidth: true
                     visible: roleBlock.isOff
-                    text: roleBlock.isOnDisplay ? "Off: its display shows black until it's turned back on."
-                                               : "Off, with no display yet. A display it's given shows black until it's turned back on."
+                    readonly property string shows: roleBlock.optional ? "only its background" : "black"
+                    text: roleBlock.isOnDisplay ? "Off: its display shows " + shows + " until it's turned back on."
+                                               : "Off, with no display yet. A display it's given shows " + shows
+                                                 + " until it's turned back on."
                     font: Theme.fontCaption
                     color: Theme.warning
                     wrapMode: Text.WordWrap
@@ -128,16 +139,27 @@ ScrollView {
                     objectName: roleBlock.modelData.role + "DisplayChoice"
                     Layout.fillWidth: true
                     focusPolicy: Qt.NoFocus
-                    model: OutputController.displays
+                    model: roleBlock.optional ? [{ ref: "", label: "None" }].concat(OutputController.displays)
+                                              : OutputController.displays
                     textRole: "label"
                     valueRole: "ref"
                     currentIndex: assignedIndex()
                     displayText: currentIndex < 0 ? "Choose a display" : currentText
                     function assignedIndex(): int {
-                        return count > 0 ? indexOfValue(OutputController.assignments[roleBlock.modelData.role] ?? "") : -1
+                        if (count === 0)
+                            return -1
+                        const role = roleBlock.modelData.role
+                        if (roleBlock.optional && !OutputController.chosen.includes(role))
+                            return 0
+                        // "" is a chosen display that's missing, or on a stand-in, not None.
+                        const ref = OutputController.assignments[role] ?? ""
+                        return ref === "" ? -1 : indexOfValue(ref)
                     }
                     onActivated: {
-                        OutputController.assign(roleBlock.modelData.role, currentValue)
+                        if (currentValue === "")
+                            OutputController.unassign(roleBlock.modelData.role)
+                        else
+                            OutputController.assign(roleBlock.modelData.role, currentValue)
                         // Picking breaks the binding; restore it so the other role's picker
                         // and replugs keep this one showing the real assignment.
                         currentIndex = Qt.binding(choice.assignedIndex)
@@ -183,6 +205,68 @@ ScrollView {
                             text: StageLayout.problem
                             color: Theme.warning
                             font: Theme.fontCaption
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                // What the livestream draws (#386): the slide text over black or a key color.
+                Loader {
+                    active: roleBlock.optional
+                    visible: active
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.xs
+                    sourceComponent: ColumnLayout {
+                        spacing: Theme.xs
+
+                        Label {
+                            text: "Background"
+                            font: Theme.fontCaption
+                            color: Theme.textSecondary
+                        }
+
+                        RowLayout {
+                            spacing: Theme.sm
+
+                            VSegmentedControl {
+                                objectName: "livestreamBackground"
+                                compact: true
+                                segmentFocusPolicy: Qt.NoFocus
+                                model: [{ text: "Black", objectName: "livestreamBlack" },
+                                        { text: "Key Color", objectName: "livestreamKeyed" }]
+                                currentIndex: LivestreamLook.keyed ? 1 : 0
+                                onActivated: index => LivestreamLook.keyed = index === 1
+                            }
+
+                            VColorSwatch {
+                                objectName: "livestreamKeyColor"
+                                visible: LivestreamLook.keyed
+                                color: LivestreamLook.keyColor
+                                tooltipText: "Key color"
+                                onClicked: {
+                                    keyColorDialog.selectedColor = color
+                                    keyColorDialog.open()
+                                }
+                            }
+                        }
+
+                        VCheckBox {
+                            objectName: "livestreamLyrics"
+                            Layout.fillWidth: true
+                            text: "Show the slide text"
+                            checked: LivestreamLook.showsLyrics
+                            onToggled: {
+                                LivestreamLook.showsLyrics = checked
+                                checked = Qt.binding(() => LivestreamLook.showsLyrics)
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: "A stream encoder keys out the background, so the text shows over the camera."
+                                  + " Go to black and go to logo take the text off the stream."
+                            font: Theme.fontCaption
+                            color: Theme.textSecondary
                             wrapMode: Text.WordWrap
                         }
                     }

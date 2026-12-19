@@ -111,7 +111,10 @@ Rectangle {
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
-            text: pill.off ? pill.title + (pill.onDisplay ? " is off, showing black." : " is off and has no display yet.")
+            // The livestream shows its background when off (#386): black would black out a keyed stream.
+            text: pill.off ? pill.title + (!pill.onDisplay ? " is off and has no display yet."
+                                           : pill.role === "livestream" ? " is off, showing only its background."
+                                           : " is off, showing black.")
                              + " Click to turn it on."
                            : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
             shortcutText: pill.shortcutText
@@ -281,6 +284,14 @@ Rectangle {
                 role: "stage"
                 title: "Stage"
                 shortcutText: "\u21E7\u23182"
+            }
+
+            // Only once the livestream output has a display (#386): most services won't use it.
+            OutputToggle {
+                visible: OutputController.chosen.includes("livestream")
+                role: "livestream"
+                title: "Livestream"
+                shortcutText: "\u21E7\u2318L"
             }
 
             VIconButton {

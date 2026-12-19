@@ -14,7 +14,10 @@ Q_LOGGING_CATEGORY(lcOutput, "visualis.output")
 
 namespace {
 
-const QStringList kRoles{"audience", "stage"};
+const QStringList kRoles{"audience", "stage", "livestream"};
+// Roles that take a free display until the operator chooses one. The livestream output (#386) waits
+// for a choice: a spare display may be a lobby screen, not the stream encoder.
+const QStringList kDefaultedRoles{"audience", "stage"};
 const QString kNotConnected = QStringLiteral("its display isn't connected");
 // The audience's last shape, kept for the next launch (#509).
 const QString kAspectKey = QStringLiteral("outputs/audience-aspect");
@@ -158,6 +161,28 @@ void OutputController::confirmIdenticalDisplays()
     }
     QSettings().setValue("outputs/confirmed-identical", m_confirmedIdentical);
     emit displaysChanged();
+}
+
+void OutputController::unassign(const QString &role)
+{
+    if (!m_choices.remove(role))
+        return;
+    saveChoices();
+    qCInfo(lcOutput).noquote() << "unassign" << role;
+    if (m_settle.isSettling())
+        emit placementChanged();   // hidden once the displays settle
+    else
+        placeAll();
+}
+
+QStringList OutputController::chosen() const
+{
+    QStringList roles;
+    for (const QString &role : kRoles) {
+        if (m_choices.contains(role))
+            roles.append(role);
+    }
+    return roles;
 }
 
 void OutputController::setTurnedOff(const QString &role, bool off)
@@ -318,7 +343,7 @@ void OutputController::placeAll()
     const QList<DisplayInfo> displays = currentDisplays();
     // Defaults aren't saved: until the operator chooses, an unassigned output takes the next
     // free display each time, including one plugged in later.
-    m_choices = withDefaultDisplays(kRoles, m_choices, displays);
+    m_choices = withDefaultDisplays(kDefaultedRoles, m_choices, displays);
     m_placements = placeOutputs(kRoles, m_choices, displays);
     if (const QStringList shared = sharedKeys(displays); shared != m_loggedShared) {
         m_loggedShared = shared;
@@ -341,7 +366,8 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
         break;
     case OutputPlacement::Status::NoDisplayChosen:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: no free display"));
+        setStatus(role, kDefaultedRoles.contains(role) ? QStringLiteral("Waiting: no free display")
+                                                       : QStringLiteral("Not in use: no display chosen"));
         return;
     case OutputPlacement::Status::DisplayMissing:
         window->hide();

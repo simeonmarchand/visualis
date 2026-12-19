@@ -18,7 +18,7 @@ Q_DECLARE_LOGGING_CATEGORY(lcOutput)
 
 class QScreen;
 
-// Keeps each output window (audience, stage) borderless on its chosen display. Choices are
+// Keeps each output window (audience, stage, livestream) borderless on its chosen display. Choices are
 // saved by display identity, so they survive restarts, replugs, and the OS renumbering
 // displays (plan 5.5). An output is never put on the operator screen; when its display is
 // missing it hides until that same display returns.
@@ -42,6 +42,9 @@ class OutputController : public QObject
     // Roles whose output is on a display, either its chosen display or a stand-in. Code that
     // reports whether an output is showing reads this.
     Q_PROPERTY(QStringList onDisplay READ onDisplay NOTIFY placementChanged)
+    // Roles with a display chosen, connected or not. The audience and stage take a free display
+    // until one is chosen; the livestream output (#386) is in use only once it's given one.
+    Q_PROPERTY(QStringList chosen READ chosen NOTIFY placementChanged)
     // Role -> a line for the operator, e.g. "On W156F1" or "Waiting: display not connected".
     Q_PROPERTY(QVariantMap status READ status NOTIFY placementChanged)
     Q_PROPERTY(bool settling READ settling NOTIFY settlingChanged)
@@ -77,6 +80,8 @@ public:
 
     // Saves the choice. A role that had this display loses it. Choosing confirms identical displays.
     Q_INVOKABLE void assign(const QString &role, const QString &displayRef);
+    // Forgets the choice. The livestream output then hides; the audience or stage takes a free display.
+    Q_INVOKABLE void unassign(const QString &role);
     // The operator checked that identical displays carry the right outputs; don't ask again.
     Q_INVOKABLE void confirmIdenticalDisplays();
     void setTurnedOff(const QString &role, bool off);
@@ -85,6 +90,7 @@ public:
     QVariantList displays();
     QVariantMap assignments() const;
     QStringList onDisplay() const;
+    QStringList chosen() const;
     QVariantMap status() const { return m_status; }
     bool settling() const { return m_settle.isSettling(); }
     bool keepingDisplaysAwake() const { return m_sleepBlocker.isActive(); }
