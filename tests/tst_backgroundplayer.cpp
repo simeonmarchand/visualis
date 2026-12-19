@@ -816,7 +816,8 @@ private slots:
 
     // #506: a video loading in the back slot is silent until it shows. With a fade, the old video's
     // sound fades out as the new one's fades in, with a dip or a push as well (#414). With a cut,
-    // the new one's sound starts at once and the old one's ramps out quickly (#525).
+    // the picture changes at once, but the sound ramps over the minimum fade, as a cut clear's does
+    // (#525).
     void theSoundChangesWithTheBackgroundsTransition_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -845,8 +846,11 @@ private slots:
 
         QVERIFY(m_live->setBackground(c, kCut));
         sourceFor("/media/c")->becomeReady();
-        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
-        QTRY_COMPARE(newOne->volume, 0.0);   // ramped out (#525)
+        QCOMPARE(front().opacity, 1.0);   // the picture cuts...
+        QCOMPARE(back().opacity, 0.0);
+        QVERIFY(sourceFor("/media/c")->volume < 1);   // ...and the sound ramps, both ways (#525)
+        QTRY_COMPARE(sourceFor("/media/c")->volume, 1.0);
+        QCOMPARE(newOne->volume, 0.0);
     }
 
     // #414: after a pick mid-dip drops the unseen background, the old video's sound carries on
@@ -891,23 +895,27 @@ private slots:
     void aCutAwayFromAHeardVideoRampsItsSoundOut_data()
     {
         QTest::addColumn<QString>("to");
-        QTest::newRow("to a still") << "still";
-        QTest::newRow("to a video") << "video";
-        QTest::newRow("to no background") << "none";
+        QTest::addColumn<TransitionKind>("kind");   // at 0 ms any kind is a cut
+        QTest::newRow("to a still") << "still" << TransitionKind::Cut;
+        QTest::newRow("to a video") << "video" << TransitionKind::Cut;
+        QTest::newRow("to no background") << "none" << TransitionKind::Cut;
+        QTest::newRow("a 0 ms fade") << "video" << TransitionKind::Fade;
+        QTest::newRow("a 0 ms dip") << "video" << TransitionKind::Dip;
     }
     void aCutAwayFromAHeardVideoRampsItsSoundOut()
     {
         QFETCH(QString, to);
+        QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a");
         const QUuid b = to == "none" ? QUuid() : add(to == "video", "/media/b");
         m_playOnce << a;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(b, Transition{kind, 0}));
         if (FakeSource *next = sourceFor("/media/b"))
             next->becomeReady();
         QCOMPARE(m_player->showing(), b);
-        QCOMPARE(back().kind, QStringLiteral("none"));   // the picture cuts at once
+        QCOMPARE(front().opacity, 1.0);   // the picture cuts at once
         QCOMPARE(back().opacity, 0.0);
         QVERIFY(old->running);
         QCOMPARE(runningVideos(), to == "video" ? 2 : 1);
@@ -934,11 +942,11 @@ private slots:
         m_playOnce << a << c;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        show(b, kCut);
+        QVERIFY(m_live->setBackground(b, kCut));
+        sourceFor("/media/b")->becomeReady();
         QVERIFY(old->running);   // ramping out
 
         QVERIFY(m_live->setBackground(c, kCut));
-        QVERIFY(!old->running || old->path == "/media/c");
         QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
         QCOMPARE(m_player->showing(), b);
         sourceFor("/media/c")->becomeReady();
@@ -958,7 +966,8 @@ private slots:
         m_playOnce << a << b;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        show(b, kCut);
+        QVERIFY(m_live->setBackground(b, kCut));
+        sourceFor("/media/b")->becomeReady();
         QVERIFY(m_live->toggleBackgroundMuted());
         QCOMPARE(sourceFor("/media/b")->volume, 0.0);
         QVERIFY(old->running);
@@ -978,8 +987,8 @@ private slots:
         m_live->setOperatorTransition(LiveState::Layer::Background, kCut);
         QVERIFY(m_live->setBackground(b, kFade));
         sourceFor("/media/b")->becomeReady();
-        QVERIFY(!m_player->changing());
-        QCOMPARE(back().kind, QStringLiteral("none"));
+        QCOMPARE(front().opacity, 1.0);   // cut, not faded
+        QCOMPARE(back().opacity, 0.0);
         QVERIFY(old->running);
         QTRY_VERIFY(old->volume > 0 && old->volume < 1);
         QTRY_VERIFY(!old->running);

@@ -47,13 +47,13 @@ public:
 // of two slots. Outputs only draw the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
-// goes black in between, and swaps in once it has a picture. A cut swaps it in at once, but a
-// heard video it cuts away from plays on unseen while its sound ramps out (#525). The other kinds
-// change it as transitionMix draws the layer's transition (#414). Afterwards the player stops the
-// old slot, so a still never keeps a video decoder running, and two decoders run only while a
-// change or a ramp overlaps two videos (ADR 0001). A background that can't be
-// shown leaves the old one up, and the player passes it to LiveState::backgroundFailed(), so the
-// layer reports what's showing and why.
+// goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
+// other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
+// heard video is a change too: the picture cuts, but the sound changes over the minimum fade so it
+// doesn't click off (#525). Afterwards the player stops the old slot, so a still never keeps a
+// video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
+// A background that can't be shown leaves the old one up, and the player passes it to
+// LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
 // showing it again is instant. A dip or push also clears and shows with a fade, because there is
 // no second picture to dip to or push against, only the layer and black. The text layer clears
@@ -143,7 +143,8 @@ public:
     // For tests.
     int frontSlot() const { return m_front; }
     QUuid showing() const;
-    // A fade, dip or push between backgrounds is in progress.
+    // A change between backgrounds is in progress: a fade, dip or push, or the sound of a cut away
+    // from a heard video (#525).
     bool changing() const { return m_change.state() == QAbstractAnimation::Running; }
 
 signals:
@@ -186,9 +187,6 @@ private:
     void cancelPending();
     // Stops slot n's sources and empties it.
     void retire(int n);
-    // Takes slot n off screen at once after a cut. A heard video keeps playing unseen while its
-    // sound ramps out, so it doesn't click off (#525); anything else is retired at once.
-    void cutAway(int n);
     BackgroundSlot slot(int n) const;
     // True when slot n plays `source` and slot n is on screen.
     bool isShowing(int n, const BackgroundSource *source) const;
@@ -222,11 +220,6 @@ private:
     bool m_audible = true;
     double m_sound = 1;
     QVariantAnimation m_soundFade;
-    // The slot a cut took off screen while its video's sound ramps out (#525), or -1, and that
-    // video's share of the sound, ramping from where it was to 0.
-    int m_cutAway = -1;
-    double m_cutAwaySound = 0;
-    QVariantAnimation m_cutAwayFade;
     bool m_mutedShown = true;   // muted(), last emitted
     double m_volume = 1;
     QString m_fillMode;

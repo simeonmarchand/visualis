@@ -117,16 +117,6 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         m_sound = value.toDouble();
         applyAudio();
     });
-    m_cutAwayFade.setEndValue(0.0);
-    m_cutAwayFade.setDuration(kMinFadeMs);
-    connect(&m_cutAwayFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        m_cutAwaySound = value.toDouble();
-        applyAudio();
-    });
-    connect(&m_cutAwayFade, &QVariantAnimation::finished, this, [this] {
-        if (m_cutAway >= 0)
-            retire(m_cutAway);
-    });
 
     // A video that never plays (or a still that never decodes) would leave the layer saying
     // one thing and the outputs another, so a load that takes this long is given up.
@@ -285,10 +275,6 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &own, const Tra
         emit statusChanged();
         return;
     }
-    // The next one needs the slot a cut-away video ramps out in, so its sound stops there, as a
-    // change interrupted above stops the old one's.
-    if (m_cutAway >= 0)
-        retire(m_cutAway);
     Slot &next = back();
     if (asset.isNull()) {
         m_pending = Pending{asset, own, drawn};
@@ -367,18 +353,25 @@ void BackgroundPlayer::swapIn()
     m_front = 1 - m_front;
     Slot &in = *m_slots[m_front];
     in.transition = pending.own;
-    m_changeKind = transition.kind;
+    // Any kind at 0 ms is a cut.
+    m_changeKind = transition.ms > 0 ? transition.kind : TransitionKind::Cut;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
     // The old one starts from its current state. If it was cleared, it stays hidden.
     m_outFrom = m_slots[old]->opacity;
-    if (transition.kind != TransitionKind::Cut && transition.ms > 0) {
+    // A cut draws the new picture at once, but the sound changes over the minimum fade when the
+    // old video is heard, so it doesn't click off (#525).
+    const Slot &out = *m_slots[old];
+    const bool heard = out.source() == out.video.get() && !out.muted() && !out.video->paused()
+                       && m_outFrom > 0 && m_sound > 0;
+    const int ms = m_changeKind != TransitionKind::Cut ? transition.ms : heard ? kMinFadeMs : 0;
+    if (ms > 0) {
         drawChange(0);
-        m_change.setDuration(transition.ms);
+        m_change.setDuration(ms);
         m_change.start();
     } else {
         drawChange(1);
-        cutAway(old);
+        retire(old);
     }
     applyPaused();
     applyAudio();
@@ -442,35 +435,12 @@ void BackgroundPlayer::cancelPending()
 
 void BackgroundPlayer::retire(int n)
 {
-    if (n == m_cutAway) {
-        m_cutAway = -1;
-        m_cutAwayFade.stop();
-    }
     Slot &s = *m_slots[n];
     s.video->stop();
     s.still->stop();
     s.asset = QUuid();
     s.opacity = 0;
     s.offset = 0;
-}
-
-void BackgroundPlayer::cutAway(int n)
-{
-    Slot &s = *m_slots[n];
-    // Its share of the sound until now: the old slot's, as a change draws it (m_outFrom).
-    const double share = s.source() == s.video.get() && !s.muted() && !s.video->paused() ? m_outFrom : 0;
-    if (share == 0 || m_sound == 0) {
-        retire(n);
-        return;
-    }
-    s.still->stop();
-    s.asset = QUuid();
-    s.opacity = 0;
-    s.offset = 0;
-    m_cutAway = n;
-    m_cutAwaySound = share;
-    m_cutAwayFade.setStartValue(share);
-    m_cutAwayFade.start();
 }
 
 QString BackgroundPlayer::status() const
@@ -589,10 +559,6 @@ void BackgroundPlayer::applyAudio()
     const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
-        if (n == m_cutAway) {
-            s.video->setVolume(level * m_cutAwaySound);
-            continue;
-        }
         // The old one's sound goes from where it was, as its picture does (m_outFrom).
         const double share = n == m_front ? in : changing() ? m_outFrom * (1 - in) : 0;
         s.video->setVolume(s.muted() ? 0 : level * share);
