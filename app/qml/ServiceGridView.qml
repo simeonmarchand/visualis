@@ -27,8 +27,9 @@ ListView {
     // Media dropped on slide `slideKey` of song `songId` (#513).
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)
     // Slide `slide` of item `itemIndex` was right-clicked (#514). `slide` is a map from
-    // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide.
-    signal slideMenuRequested(int itemIndex, var slide)
+    // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
+    // tile or row that Quick Edit opens over (#530).
+    signal slideMenuRequested(int itemIndex, var slide, Item source)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -386,7 +387,7 @@ ListView {
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
                             rightClickable: true
-                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData)
+                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
 
                             // Accepts an image or video from the media bin as the background set on
@@ -456,7 +457,7 @@ ListView {
                     isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
                     isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
-                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData)
+                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
                 }
             }
         }

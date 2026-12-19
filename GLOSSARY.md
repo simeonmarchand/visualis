@@ -48,7 +48,9 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Service default background**: the background a service fills an empty layer with when a slide carries none (`Service::defaultBackground`). It never replaces a background that's up or cleared.
 
-**Output off**: an output that the operator turned off (#422). Its window stays on its display and shows black, so the display never shows the desktop. The setting applies per output and lasts for the session only. `OutputController::turnedOff` stores it, and the live state does not. Go to black (#360) is different because it is a live-state command.
+**Output off**: an output that the operator turned off (#422). Its window stays on its display and shows black, so the display never shows the desktop. The livestream output shows its own background instead, because black over a keyed stream would hide the camera. The setting applies per output and lasts for the session only. `OutputController::turnedOff` stores it, and the live state does not. Go to black (#360) is different because it is a live-state command.
+
+**Livestream output**: the third output, for a capture card or a stream encoder. Plan 5.5 calls for it, and #386 adds it. The livestream output draws a solid key color or black. If the church chooses, it also draws the live slide's text on top. It never draws the slide background or a presentation slide image. The livestream output appears only after the operator picks a display for it in Settings, under Displays. It never takes a free display by default. `LivestreamLook`, in `app/output/livestreamlook.h`, stores these choices. Go to black and go to logo remove the text from the livestream output and keep its background.
 
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 

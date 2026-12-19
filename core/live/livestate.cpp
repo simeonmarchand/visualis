@@ -656,18 +656,28 @@ bool LiveState::isOnAir(const QString &songId, const QString &slideKey) const
     return !songId.isEmpty() && !slideKey.isEmpty() && songId == this->songId() && slideKey == this->slideKey();
 }
 
-bool LiveState::removingChangesAir(const QString &songId, const QString &slideKey) const
+std::optional<std::pair<int, int>> LiveState::placeInLiveGroup(const QString &songId, const QString &slideKey) const
 {
-    if (isOnAir(songId, slideKey))
-        return true;
     const SongSlide *live = currentSlide();
     const qsizetype slash = slideKey.indexOf(QLatin1Char('/'));
-    if (!live || this->slideKey().isEmpty() || slash < 0 || songId != this->songId())
-        return false;
+    if (!live || this->slideKey().isEmpty() || slash < 0 || songId != this->songId()
+        || QStringView(slideKey).left(slash) != live->groupId.toString(QUuid::WithoutBraces))
+        return std::nullopt;
     bool ok = false;
     const int index = QStringView(slideKey).mid(slash + 1).toInt(&ok);
-    return ok && QStringView(slideKey).left(slash) == live->groupId.toString(QUuid::WithoutBraces)
-           && index <= live->indexInGroup;
+    return ok ? std::optional(std::pair{index, live->indexInGroup}) : std::nullopt;
+}
+
+bool LiveState::removingChangesAir(const QString &songId, const QString &slideKey) const
+{
+    const auto place = placeInLiveGroup(songId, slideKey);
+    return place && place->first <= place->second;
+}
+
+bool LiveState::insertingAfterChangesAir(const QString &songId, const QString &slideKey) const
+{
+    const auto place = placeInLiveGroup(songId, slideKey);
+    return place && place->first < place->second;
 }
 
 QString LiveState::currentText() const

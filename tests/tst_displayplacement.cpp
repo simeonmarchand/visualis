@@ -155,6 +155,31 @@ private slots:
         QVERIFY(!c.contains("stage"));
     }
 
+    // The livestream output takes no default (#386), but the display chosen for it is still taken,
+    // so the audience and stage don't default onto it.
+    void defaultsSkipADisplayChosenForARoleWithNoDefault()
+    {
+        const QList<DisplayInfo> displays{display("op", 0, true), display("B", 1920), display("C", 3840)};
+        const auto c = withDefaultDisplays(kRoles, {{"livestream", at("B", 1920)}}, displays);
+        QCOMPARE(c.value("audience"), at("C", 3840));
+        QVERIFY(!c.contains("stage"));
+        QCOMPARE(c.value("livestream"), at("B", 1920));
+    }
+
+    // Only roles that take a free display get a stand-in for the operator screen (#386). The
+    // livestream's chosen display is the operator's, so it waits rather than take the projector,
+    // and the audience gets the projector as its default.
+    void aRoleWithNoDefaultWaitsInsteadOfTakingAStandIn()
+    {
+        const QList<DisplayInfo> displays{display("X", 0, true), display("P", 1920)};
+        const auto c = withDefaultDisplays(kRoles, {{"livestream", at("X", 0)}}, displays);
+        QCOMPARE(c.value("audience"), at("P", 1920));
+        const auto placed = placeOutputs(kRoles + QStringList{"livestream"}, c, displays, kRoles);
+        QCOMPARE(placed.value("livestream").status, Status::OperatorScreen);
+        QCOMPARE(placed.value("audience").status, Status::Placed);
+        QCOMPARE(placed.value("audience").display.key, QStringLiteral("P"));
+    }
+
     void choosingATakenDisplayFreesItFromTheOtherRole()
     {
         const QList<DisplayInfo> displays{display("op", 0, true), display("B", 1920), display("C", 3840)};

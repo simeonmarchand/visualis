@@ -18,8 +18,8 @@ Q_DECLARE_LOGGING_CATEGORY(lcOutput)
 
 class QScreen;
 
-// Keeps each output window (audience, stage) borderless on its chosen display. Choices are
-// saved by display identity, so they survive restarts, replugs, and the OS renumbering
+// Keeps the audience, stage and livestream output windows borderless, each on its chosen display.
+// Choices are saved by display identity, so they survive restarts, replugs, and the OS renumbering
 // displays (plan 5.5). An output is never put on the operator screen; when its display is
 // missing it hides until that same display returns.
 //
@@ -34,6 +34,10 @@ class OutputController : public QObject
     // Displays an output can go on: every connected display except the operator screen,
     // as {ref, label}. A ref names one connected display, even among identical ones.
     Q_PROPERTY(QVariantList displays READ displays NOTIFY displaysChanged)
+    // Every output, in order, as {role, title, takesFreeDisplay, offShows}. `takesFreeDisplay` is
+    // false for the livestream (#386), which shows only once a display is chosen for it. `offShows`
+    // completes the sentence "its display shows …" for an output that's turned off.
+    Q_PROPERTY(QVariantList roles READ roles CONSTANT)
     // Maps each role to the ref of the display the operator chose for its output, while the
     // output is on that display. Otherwise the ref is "". The Displays page's picker shows this.
     // An output on a stand-in display (#456) has "", because its chosen display is the operator
@@ -42,6 +46,10 @@ class OutputController : public QObject
     // Roles whose output is on a display, either its chosen display or a stand-in. Code that
     // reports whether an output is showing reads this.
     Q_PROPERTY(QStringList onDisplay READ onDisplay NOTIFY placementChanged)
+    // Roles the operator chose a display for, whether connected or not. Defaults aren't included.
+    // Until the operator chooses, the audience and stage take a free display, and the livestream
+    // output (#386) isn't used.
+    Q_PROPERTY(QStringList chosen READ chosen NOTIFY placementChanged)
     // Role -> a line for the operator, e.g. "On W156F1" or "Waiting: display not connected".
     Q_PROPERTY(QVariantMap status READ status NOTIFY placementChanged)
     Q_PROPERTY(bool settling READ settling NOTIFY settlingChanged)
@@ -77,14 +85,21 @@ public:
 
     // Saves the choice. A role that had this display loses it. Choosing confirms identical displays.
     Q_INVOKABLE void assign(const QString &role, const QString &displayRef);
+    // Forgets the choice. The audience or stage then takes a free display. An output that takes no
+    // free display hides, and is turned back on so it doesn't come back off with its next display.
+    Q_INVOKABLE void unassign(const QString &role);
+    // The entry of `roles` for `name`, or an empty entry if no output has that name.
+    Q_INVOKABLE QVariantMap role(const QString &name) const;
     // The operator checked that identical displays carry the right outputs; don't ask again.
     Q_INVOKABLE void confirmIdenticalDisplays();
     void setTurnedOff(const QString &role, bool off);
     Q_INVOKABLE void toggle(const QString &role);
 
     QVariantList displays();
+    QVariantList roles() const;
     QVariantMap assignments() const;
     QStringList onDisplay() const;
+    QStringList chosen() const;
     QVariantMap status() const { return m_status; }
     bool settling() const { return m_settle.isSettling(); }
     bool keepingDisplaysAwake() const { return m_sleepBlocker.isActive(); }
@@ -116,6 +131,9 @@ private:
     // `missingReason` is why the output isn't showing although a display was chosen; else empty.
     void setStatus(const QString &role, const QString &status, const QString &missingReason = {});
     void saveChoices() const;
+    // The choices that placement uses, which are the operator's choices plus this session's
+    // defaults for the other roles.
+    QMap<QString, visualis::DisplayChoice> placementChoices() const;
     void updateSleepBlocker();
 
     visualis::DisplaySettle m_settle;
@@ -128,7 +146,8 @@ private:
     QMap<QString, QPointer<QQuickWindow>> m_outputs;
     QList<LatencyProbe *> m_probes;
     DisplaySleepBlocker m_sleepBlocker;
-    QMap<QString, visualis::DisplayChoice> m_choices;   // saved ones plus this session's defaults
+    QMap<QString, visualis::DisplayChoice> m_choices;    // the operator's choices; saved
+    QMap<QString, visualis::DisplayChoice> m_defaults;   // this session's defaults for the others; not saved
     QMap<QString, visualis::OutputPlacement> m_placements;
     QStringList m_confirmedIdentical;   // display keys
     QStringList m_loggedShared;
