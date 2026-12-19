@@ -63,7 +63,7 @@ class SongEditor : public SlideSession
     // step. Opening another song, or a change to this song outside the editor, resets the history.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
-    // Whether Show mode's slide menu has a slide to paste (#530).
+    // Whether a slide is copied, to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
 
 public:
@@ -165,7 +165,7 @@ public:
     QString addGroup(const QString &label, const QString &color = {}) override;
     // Copies the slide's text and slideOverrides right after `key`; returns the copy's key.
     QString duplicateSlide(const QString &key) override;
-    // Show mode's slide clipboard (#530). It outlasts opening another song, so a slide copied in one
+    // The session's slide clipboard (#530). It outlasts opening another song, so a slide copied in one
     // song pastes into another. Copy keeps the slide's text and the overrides it shows, as
     // duplicateSlide copies them.
     Q_INVOKABLE bool copySlide(const QString &key);
@@ -307,6 +307,15 @@ private:
     // The slide `key` names in `song`, if `song` has it.
     static std::optional<SlideRef> parseSlideKey(const visualis::Song &song, const QString &key);
     bool commitSlideMutation(visualis::Song &&candidate, const QList<SlideRef> &nextSelection);
+    // A slide's text and the overrides it shows, as Duplicate and the slide clipboard copy it.
+    struct CopiedSlide {
+        QString text;
+        QJsonObject overrides;
+    };
+    CopiedSlide slideAt(const SlideRef &ref) const;
+    void setCopiedSlide(CopiedSlide slide);   // signals the first copy
+    // Inserts `slide` right after `ref` in its group and selects it; returns its key, or "".
+    QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> selectedOverrides() const;
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
@@ -358,10 +367,6 @@ private:
     QString m_regionId = QStringLiteral("main");
     bool m_hasCopiedStyle = false;
     QJsonObject m_copiedRegionStyle;
-    struct CopiedSlide {
-        QString text;
-        QJsonObject overrides;
-    };
     std::optional<CopiedSlide> m_copiedSlide;
     Pending m_pending = Pending::None;
     QTimer m_styleSave;

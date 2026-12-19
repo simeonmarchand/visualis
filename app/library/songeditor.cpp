@@ -739,23 +739,38 @@ QString SongEditor::addGroup(const QString &label, const QString &color)
     return idText(g.id);
 }
 
+SongEditor::CopiedSlide SongEditor::slideAt(const SlideRef &ref) const
+{
+    const Group *g = groupOf(ref);
+    // Copy only what shows (#124) so an oversized stored override is never copied.
+    return {g->slides[ref.index], slideOverrideAsShown(g->slideOverride(ref.index))};
+}
+
+void SongEditor::setCopiedSlide(CopiedSlide slide)
+{
+    const bool had = hasCopiedSlide();
+    m_copiedSlide = std::move(slide);
+    if (!had)
+        emit slideClipboardChanged();
+}
+
+QString SongEditor::insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide)
+{
+    Song candidate = m_song;
+    Group *g = candidate.group(ref.group);
+    g->fitSlideOverrides();
+    const int insertAt = ref.index + 1;
+    g->slides.insert(insertAt, slide.text);
+    g->slideOverrides.insert(insertAt, slide.overrides);
+    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref.group, insertAt}}))
+        return {};
+    return slideKey(ref.group, insertAt);
+}
+
 QString SongEditor::duplicateSlide(const QString &key)
 {
     const std::optional<SlideRef> ref = parseSlideKey(key);
-    if (!loaded() || !ref)
-        return {};
-    Song candidate = m_song;
-    Group *g = candidate.group(ref->group);
-    g->fitSlideOverrides();
-    const int insertAt = ref->index + 1;
-    const QString slideCopy = g->slides[ref->index];
-    // Copy only what shows (#124) so an oversized stored override is never duplicated.
-    const QJsonObject overrideCopy = slideOverrideAsShown(g->slideOverrides[ref->index]);
-    g->slides.insert(insertAt, slideCopy);
-    g->slideOverrides.insert(insertAt, overrideCopy);
-    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref->group, insertAt}}))
-        return {};
-    return slideKey(ref->group, insertAt);
+    return loaded() && ref ? insertSlideAfter(*ref, slideAt(*ref)) : QString();
 }
 
 bool SongEditor::copySlide(const QString &key)
@@ -763,11 +778,7 @@ bool SongEditor::copySlide(const QString &key)
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return false;
-    const Group *g = groupOf(*ref);
-    const bool had = hasCopiedSlide();
-    m_copiedSlide = CopiedSlide{g->slides[ref->index], slideOverrideAsShown(g->slideOverride(ref->index))};
-    if (!had)
-        emit slideClipboardChanged();
+    setCopiedSlide(slideAt(*ref));
     return true;
 }
 
@@ -776,14 +787,10 @@ bool SongEditor::cutSlide(const QString &key)
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return false;
-    const Group *g = groupOf(*ref);
-    CopiedSlide cut{g->slides[ref->index], slideOverrideAsShown(g->slideOverride(ref->index))};
+    CopiedSlide cut = slideAt(*ref);
     if (!removeSlide(key))
         return false;
-    const bool had = hasCopiedSlide();
-    m_copiedSlide = std::move(cut);
-    if (!had)
-        emit slideClipboardChanged();
+    setCopiedSlide(std::move(cut));
     return true;
 }
 
@@ -796,17 +803,7 @@ QString SongEditor::slideText(const QString &key) const
 QString SongEditor::pasteSlide(const QString &afterKey)
 {
     const std::optional<SlideRef> ref = parseSlideKey(afterKey);
-    if (!loaded() || !ref || !m_copiedSlide)
-        return {};
-    Song candidate = m_song;
-    Group *g = candidate.group(ref->group);
-    g->fitSlideOverrides();
-    const int insertAt = ref->index + 1;
-    g->slides.insert(insertAt, m_copiedSlide->text);
-    g->slideOverrides.insert(insertAt, m_copiedSlide->overrides);
-    if (!commitSlideMutation(std::move(candidate), {SlideRef{ref->group, insertAt}}))
-        return {};
-    return slideKey(ref->group, insertAt);
+    return loaded() && ref && m_copiedSlide ? insertSlideAfter(*ref, *m_copiedSlide) : QString();
 }
 
 bool SongEditor::removeSlide(const QString &key)

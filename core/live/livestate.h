@@ -8,6 +8,7 @@
 #include <QUrl>
 
 #include <optional>
+#include <utility>
 
 namespace visualis {
 
@@ -365,6 +366,9 @@ signals:
     void refused(const QString &reason);
 
 private:
+    // The slide's index and the live slide's, when the slide is in the live slide's group of the live
+    // song; nullopt otherwise.
+    std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
     // A step next() takes: within the live item, or to item `item` of the service.
     struct Step {
         bool inLiveItem;
