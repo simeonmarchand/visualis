@@ -10,7 +10,9 @@ import Visualis.Ui
 // what a restore puts back in its place.
 VDialog {
     id: dialog
-    title: LibraryExporter.running ? "Exporting the library" : LibraryExporter.failed ? "Export failed" : "Library exported"
+    title: LibraryExporter.running ? "Exporting the library"
+           : LibraryExporter.failed ? "Export failed"
+           : LibraryExporter.folder === "" ? "Export cancelled" : "Library exported"
     iconName: LibraryExporter.failed ? "alert-circle" : "folder"
     iconColor: LibraryExporter.failed ? Theme.warning : Theme.accent
     preferredWidth: 520
