@@ -2510,6 +2510,74 @@ private slots:
         QCOMPARE(m_songs->loadSong(QUuid::fromString(other))->defaultBackground, QUuid::fromString(asset));
     }
 
+    // Right-clicking a Show mode tile selects its slide in Edit's session, in whichever song holds
+    // it, so the slide menu's items act on it (#514). Selecting changes nothing in the song. A slide
+    // that can't be selected leaves Edit as it was and is logged, under the same rules as a drop.
+    void aSlideOfAnySongIsSelectedForShowsMenu()
+    {
+        const QString first = m_editor->songId();
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const Song stored = *m_songs->loadSong(QUuid::fromString(other));
+        const QString key = visualis::slideKey(stored.groups[1].id, 0);
+
+        QVERIFY(m_editor->selectSlideOf(other, key));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+        QVERIFY(!m_editor->canUndo());
+        QCOMPARE(*m_songs->loadSong(QUuid::fromString(other)), stored);
+
+        const QRegularExpression refused("slide .* of .* wasn't selected");
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->selectSlideOf(first, key));
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->selectSlideOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key));
+        QCOMPARE(m_editor->songId(), other);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{key});
+    }
+
+    // Each item of the slide menu is an Edit action on the slide that selectSlideOf selected, in
+    // whichever song holds it (#514). A text style copied in one song pastes onto another's slide.
+    void theSlideMenuEditsTheSlideItSelected()
+    {
+        m_editor->selectSlide(slideKey(0), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->copySlideStyle(slideKey(0)));
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
+        const QUuid verse = stored().groups[1].id;
+        const QUuid chorus = stored().groups[2].id;
+        const QString verseKey = visualis::slideKey(verse, 0);
+
+        // Paste Text Style, Disable and Transitions.
+        QVERIFY(m_editor->selectSlideOf(other, verseKey));
+        QVERIFY(m_editor->pasteSlideStyle());
+        m_editor->setSlideEnabled(false);
+        m_editor->setSlideTransition({{"kind", "fade"}, {"ms", 500}});
+        QVERIFY(m_editor->flush());
+        const QJsonObject edited = stored().group(verse)->slideOverride(0);
+        QCOMPARE(overrides::overriddenProperties(edited, "main"), QStringList{"color"});
+        QVERIFY(!overrides::slideEnabled(edited));
+        QCOMPARE(edited["transition"].toObject()["kind"].toString(), QStringLiteral("fade"));
+
+        // Group: the slide goes to the end of the other group, with its overrides.
+        QVERIFY(m_editor->moveSlide(verseKey, idText(chorus), 1));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 2);
+        QCOMPARE(stored().group(chorus)->slideOverride(1), edited);
+
+        // Delete, which Undo in Edit brings back.
+        const QString movedKey = visualis::slideKey(chorus, 1);
+        QVERIFY(m_editor->selectSlideOf(other, movedKey));
+        QVERIFY(m_editor->removeSlide(movedKey));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 1);
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().group(chorus)->slides.size(), 2);
+    }
+
     // A drop that works is the operator's latest choice: a song Edit was waiting to open behind a
     // busy save doesn't replace the dropped one, which keeps its undo step (#513).
     void aDropOpensItsSongOverOneEditWasWaitingFor()

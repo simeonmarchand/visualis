@@ -241,6 +241,10 @@ public:
     // does. Returns false if the song has no such slide, or if it didn't open because a busy save
     // holds the current song.
     Q_INVOKABLE bool setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId);
+    // Opens song `songId` and selects only its slide `slideKey`, for Show mode's slide menu (#514),
+    // under the same rules as setSlideBackgroundOf. The song doesn't change. Returns false, and
+    // logs why, when the slide isn't selected.
+    Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
@@ -258,6 +262,9 @@ private:
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
+    // Opens the song and selects the slide for selectSlideOf and setSlideBackgroundOf; why it
+    // couldn't, or "".
+    QString openSlide(const QString &songId, const QString &slideKey);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const QUuid &asset);
     // The church's group list, which gives new groups their colors (#429).
