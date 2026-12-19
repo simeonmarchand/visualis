@@ -2743,8 +2743,8 @@ private slots:
         QCOMPARE(stored().group(verse)->slides.size(), verseSlides);
     }
 
-    // Cut is Copy, then Delete (#530): the slide leaves the song, Paste brings it back, and Undo in
-    // Edit reverts the cut.
+    // Cut is Copy, then Delete (#530): the slide leaves the song, and Paste puts it after the slide it's
+    // pasted on. Undo in Edit reverts the paste and the cut.
     void aCutSlideLeavesTheSongAndPastes()
     {
         const QString verse = slideKey(1).section('/', 0, 0);
