@@ -11,6 +11,14 @@ namespace visualis {
 
 namespace {
 QString key(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
+
+// SQL for the asset id in JSON column `column`'s "background" key, as key() writes ids, or NULL when
+// the column isn't JSON. The JSON is written in key()'s form too (overrides.h), but liveItem reads
+// any form QUuid::fromString takes, so this matches those.
+QString jsonBackgroundIdOf(const QString &column)
+{
+    return QStringLiteral("CASE WHEN json_valid(%1) THEN lower(trim(json_extract(%1, '$.background'), '{}')) END").arg(column);
+}
 QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
@@ -144,15 +152,12 @@ QList<MediaAsset> MediaStore::list() const
 
 MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
 {
-    // Ids are stored lowercase without braces. The override JSON is written that way too
-    // (overrides.h), but liveItem reads any form QUuid::fromString takes, so match those.
     UsedBy out;
     QSqlQuery q(m_library.database());
-    q.prepare("SELECT s.title FROM service s WHERE s.default_background = :id OR EXISTS ("
-              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND ("
-              "  (i.kind = 'media' AND i.ref_id = :id)"
-              "  OR CASE WHEN json_valid(i.overrides) THEN lower(trim(json_extract(i.overrides, '$.background'), '{}')) END = :id))"
-              " ORDER BY s.date DESC, s.title");
+    q.prepare(QStringLiteral("SELECT s.title FROM service s WHERE s.default_background = :id OR EXISTS ("
+                             " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND ("
+                             "  (i.kind = 'media' AND i.ref_id = :id) OR %1 = :id))"
+                             " ORDER BY s.date DESC, s.title").arg(jsonBackgroundIdOf(QStringLiteral("i.overrides"))));
     q.bindValue(":id", key(id));
     q.exec();
     while (q.next())
@@ -164,8 +169,8 @@ MediaStore::UsedBy MediaStore::usedBy(const QUuid &id) const
     q.exec();
     while (q.next())
         out.songs << q.value(0).toString();
-    q.prepare("SELECT name FROM template WHERE CASE WHEN json_valid(body) THEN"
-              " lower(trim(json_extract(body, '$.background'), '{}')) END = :id ORDER BY name COLLATE NOCASE");
+    q.prepare(QStringLiteral("SELECT name FROM template WHERE %1 = :id ORDER BY name COLLATE NOCASE")
+                  .arg(jsonBackgroundIdOf(QStringLiteral("body"))));
     q.bindValue(":id", key(id));
     q.exec();
     while (q.next())

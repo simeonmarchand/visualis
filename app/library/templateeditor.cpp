@@ -317,6 +317,16 @@ bool TemplateEditor::requireStage(const QString &why)
     return false;
 }
 
+bool TemplateEditor::requireNotStage(const QString &why)
+{
+    if (!requireEditable())
+        return false;
+    if (m_tmpl.kind != TemplateKind::Stage)
+        return true;
+    setProblems({}, why);
+    return false;
+}
+
 QString TemplateEditor::regionSource() const
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
@@ -665,12 +675,8 @@ void TemplateEditor::setBackgroundColor(const QString &color)
 
 void TemplateEditor::setBackgroundId(const QString &id)
 {
-    if (!requireEditable())
+    if (!requireNotStage(QStringLiteral("A stage template has a background color instead.")))
         return;
-    if (m_tmpl.kind == TemplateKind::Stage) {
-        setProblems({}, QStringLiteral("A stage template has a background color instead."));
-        return;
-    }
     const std::optional<BackgroundRef> background = parseBackground(id);
     if (!background) {
         setProblems({QStringLiteral("\"%1\" isn't a background.").arg(id.left(40))}, {});

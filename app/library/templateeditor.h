@@ -258,6 +258,8 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
+    // requireEditable, and false for a stage template, with `why` as the error.
+    bool requireNotStage(const QString &why);
     // The editor saves the change after a short delay. It records the change for undo with
     // `regionBefore` as the selected box, or else the box selected now. Edits with the same
     // non-empty `mergeKey` in quick succession make one step, as EditHistory describes.
