@@ -493,12 +493,12 @@ QString InputMappings::keyText(int key, int modifiers)
 void InputMappings::handleMidi(const MidiMessage &message)
 {
     if (m_learningRow >= 0) {
-        // The cue sent to teach a row runs nothing, so learning Black doesn't black the screen.
-        // A message no row answers, such as the Note Off after the Note On, is passed over.
+        // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
+        // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
         if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
             const int row = m_learningRow;
             setLearningRow(-1);
-            // Logged as a cue that runs is, so a cue taken by a Learn left on can be traced.
+            // Logged the same way as a cue that runs, so the log shows when a Learn left on takes a cue.
             qCInfo(lcMappings).noquote() << "Learned" << cueText(message) << "for row" << row + 1;
             storeRow(row, *m);
         }

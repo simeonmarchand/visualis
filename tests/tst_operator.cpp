@@ -4360,8 +4360,8 @@ private slots:
         settings->close();
     }
 
-    // #382: Learn on a MIDI row reaches InputMappings::learn, and the next cue fills in the row.
-    // A second click, Escape, another tab, or closing Settings ends learn mode.
+    // #382: Learn on a MIDI row calls InputMappings::learn, and the next cue fills in the row.
+    // A second click, Escape, another tab or closing Settings ends learn mode.
     void learnFillsAMidiRowFromTheNextCue()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -4382,7 +4382,7 @@ private slots:
         QTRY_VERIFY(learn->isVisible());
         click(settings, learn);
         QCOMPARE(mappings->learningRow(), row);
-        // While listening the pane says so, and an edit refused meanwhile still shows its reason.
+        // While learn mode waits, the pane shows a hint, and an edit refused meanwhile still shows its reason.
         QQuickItem *report = findItem(pane, "mappingReport");
         QVERIFY(report->isVisible());
         QVERIFY(report->property("text").toString().contains("Send the cue"));

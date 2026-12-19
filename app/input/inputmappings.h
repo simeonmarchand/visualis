@@ -101,13 +101,15 @@ public:
     // A key press as a mapping row's key, such as "PgDown" or "Alt+F1"; "" for a modifier alone.
     Q_INVOKABLE static QString keyText(int key, int modifiers);
 
-    // Learn mode (#382): the next Note On, Program Change or Control Change from the MIDI inputs
-    // in use sets the MIDI row's message, channel and number, as setRow would, and runs no command.
-    // Learning on another row moves to it. A message another row already answers is refused and
-    // ends learn mode, as setRow refuses it. Returns false for a key row or a row that isn't there.
+    // Learn mode (#382). The next Note On, Program Change or Control Change from the MIDI inputs in
+    // use sets the MIDI row's message, channel and number, as setRow would. It runs no command.
+    // Learning on another row moves learn mode to that row. A message that another row already
+    // matches is refused, as setRow refuses it, and learn mode ends. Returns false for a key row or
+    // a missing row.
     Q_INVOKABLE bool learn(int row);
     Q_INVOKABLE void cancelLearn();
-    // How long learn mode waits for a message before it ends and says so; a minute by default.
+    // How long learn mode waits for a message before it ends and reports the timeout. The default is
+    // one minute.
     void setLearnTimeout(int ms) { m_learnTimer.setInterval(ms); }
 
     // Runs the command the active profile maps the message to, through Commands::runCue. In learn

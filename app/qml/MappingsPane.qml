@@ -24,8 +24,10 @@ ColumnLayout {
         return InputMappings.commands.findIndex(c => c.name === name)
     }
 
-    // Learn mode (#382) ends when the pane goes, so a cue sent later can't change a row unseen.
-    // Not when Settings loses focus: the operator may switch to Ableton on this Mac to send the cue.
+    // Learn mode (#382) ends when the pane closes, so a cue sent later can't change a row the
+    // operator can't see.
+    // Learn mode doesn't end when Settings loses focus. The operator may switch to Ableton on this
+    // Mac to send the cue.
     readonly property bool onScreen: visible && (Window.window?.visible ?? false)
     onOnScreenChanged: if (!onScreen) InputMappings.cancelLearn()
     Shortcut {
@@ -211,7 +213,7 @@ ColumnLayout {
                     font: Theme.fontBody
                     color: Theme.textSecondary
                 }
-                // Fills in the message, channel and number from the next cue; a second click stops.
+                // Fills in the message, channel and number from the next cue. A second click stops learn mode.
                 VButton {
                     objectName: "mappingLearn" + row.index
                     visible: row.isMidi
@@ -346,7 +348,7 @@ ColumnLayout {
                     list.positionViewAtEnd()
             }
         }
-        // A refused edit's reason wins over the learn hint, so it's never hidden.
+        // A refused edit's reason replaces the learn hint, so the reason always shows.
         Label {
             objectName: "mappingReport"
             Layout.fillWidth: true

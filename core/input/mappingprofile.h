@@ -92,10 +92,10 @@ QString mappingProblem(const Mapping &mapping);
 // Whether the two rows answer the same key or message, so a profile can't hold both.
 bool sameTrigger(const Mapping &a, const Mapping &b);
 
-// `row` answering `message` instead, for learn mode (#382): its message, channel and number come
-// from `message`, then it's fitted as a Settings edit is. The velocity or value isn't learned. A
-// row with a pass keeps it if the new message can pass a number. Nothing for a message no row
-// answers, such as a Note Off, or for a key row.
+// `row` changed to match `message`, for learn mode (#382). The row takes its message, channel
+// and number from `message`, then is fitted as a Settings edit is. Learn mode doesn't learn the
+// velocity or value. A row with a pass keeps it if the new message can pass a number. Returns
+// nothing for a message that no row matches, such as a Note Off, or for a key row.
 std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message);
 
 // What a MIDI row matching a message runs.

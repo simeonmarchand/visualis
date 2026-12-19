@@ -335,7 +335,7 @@ private slots:
         QCOMPARE(roleData(m_mappings, row, "passes").toStringList(), (QStringList{"", "number"}));
     }
 
-    // #382: Learn on a MIDI row, then send the cue: the next message fills in the row's message,
+    // #382: Learn on a MIDI row, then send the cue. The next message fills in the row's message,
     // channel and number. The command stays as the operator picked it.
     void learnFillsTheRowFromTheNextMessage()
     {
@@ -364,8 +364,8 @@ private slots:
         QCOMPARE(roleData(m_mappings, row, "number").toInt(), 17);
     }
 
-    // The cue sent to teach a row doesn't run on the live service; the same cue after does. The
-    // Note Off that follows a Note On isn't learned over it.
+    // The cue sent in learn mode doesn't run on the live service. The same cue sent afterwards
+    // does. Learn mode doesn't overwrite the row with the Note Off that follows a Note On.
     void theLearnedCueRunsNothingUntilLearnEnds()
     {
         startMidi();
@@ -389,8 +389,8 @@ private slots:
         QTRY_COMPARE(live->slideIndex(), 1);
     }
 
-    // A message another row answers is refused, as setRow refuses it: moving it would take the
-    // other row's mapping away without the operator seeing.
+    // A message that another row matches is refused, as setRow refuses it. Moving it would take
+    // the other row's mapping away without the operator seeing.
     void learningWhatAnotherRowAnswersIsRefused()
     {
         startMidi();
@@ -433,8 +433,8 @@ private slots:
         m_mappings->handleMidi(noteOn(1, 99));   // nothing to fill in, nothing to crash on
     }
 
-    // A Learn left on in Settings can't take the first cue of the service. A learn that ends in
-    // time leaves no report behind.
+    // A Learn left on in Settings can't take the first cue of the service. A learn that ends
+    // before its timeout leaves no timeout report behind.
     void learnModeEndsOnItsOwnWhenNoCueComes()
     {
         startMidi();

@@ -255,7 +255,7 @@ private slots:
                             midiRow(Source::ControlChange, 1, 20, "black")));
     }
 
-    // #382: learn mode takes the message, channel and number from the cue it hears, and keeps
+    // #382: learn mode takes the message, channel and number from the cue it receives, and keeps
     // the row's command.
     void aLearnedRowTakesTheMessageChannelAndNumber_data()
     {
@@ -279,7 +279,7 @@ private slots:
         QCOMPARE(row->command, "black");
     }
 
-    // Those are what a cue's button release or a fader send; a row can't answer them, so learn
+    // A button release and a fader send these messages. No row can match them, so learn mode
     // waits for the next message.
     void aMessageNoRowAnswersIsntLearned_data()
     {
@@ -296,14 +296,14 @@ private slots:
         QVERIFY(!learned(midiRow(Source::NoteOn, 1, 60, "black"), message(MidiMessage::Kind(kind), 1, 61, 64)));
     }
 
-    // A key row stays a key row: learn mode fills in MIDI rows only.
+    // A key row stays a key row. Learn mode fills in MIDI rows only.
     void aKeyRowIsntLearned()
     {
         QVERIFY(!learned(keyRow("C", "black"), message(MidiMessage::Kind::NoteOn, 1, 60, 100)));
     }
 
-    // The velocity or value isn't part of what a row answers. A row that takes its number from
-    // the message keeps answering every number.
+    // The velocity or value isn't part of what a row matches. A row that takes its number from
+    // the message keeps matching every number.
     void aLearnedPassRowKeepsItsPass()
     {
         const Mapping slide = passRow(Source::NoteOn, 0, Pass::Number, "goto_slide", 1);
@@ -314,8 +314,8 @@ private slots:
         QCOMPARE(fromNote->channel, 3);
         QVERIFY(answersAnyNumber(*fromNote));
 
-        // A program change can't pass the item and the slide, so it passes the item, as when the
-        // operator picks Program Change for the row.
+        // A program change can't pass both the item and the slide, so it passes the item, as when
+        // the operator picks Program Change for the row.
         const Mapping item = passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item");
         const std::optional<Mapping> fromProgram = learned(item, message(MidiMessage::Kind::ProgramChange, 1, 4, 0));
         QVERIFY(fromProgram);
@@ -323,7 +323,7 @@ private slots:
         QCOMPARE(fromProgram->pass, Pass::Number);
         QCOMPARE(mappingProblem(*fromProgram), QString());
 
-        // A control change passes its value, so the controller number is learned.
+        // A control change passes its value, so learn mode learns the controller number.
         const std::optional<Mapping> fromControl = learned(slide, message(MidiMessage::Kind::ControlChange, 2, 20, 127));
         QVERIFY(fromControl);
         QCOMPARE(fromControl->number, 20);

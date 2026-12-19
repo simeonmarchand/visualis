@@ -16,7 +16,7 @@ using Kind = MidiMessage::Kind;
 using Source = Mapping::Source;
 using Pass = Mapping::Pass;
 
-// The row source that answers a message of this kind; nothing for a kind no row answers.
+// The row source that matches a message of this kind, or nothing for a kind that no row matches.
 std::optional<Source> sourceOf(Kind kind)
 {
     switch (kind) {
