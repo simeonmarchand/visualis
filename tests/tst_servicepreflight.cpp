@@ -895,12 +895,12 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // Show mode's tiles (#407) draw each slide's background from its thumbnail. The background is a
-    // media item's own asset, else the service's default. Once the preflight finds a background
-    // missing, the tile marks it. This includes the service's default.
+    // Show mode's tiles (#407) draw a media item's background from its thumbnail. A text slide's
+    // tile draws the background set on its item, but not the service's default (#513). Once the
+    // preflight finds that a background's file is missing, the tile shows the file as missing.
     void tilesShowEachSlidesBackgroundAndMarkMissingMedia()
     {
-        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Dove.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
@@ -916,9 +916,8 @@ private slots:
         QCOMPARE(background(0).value("trouble").toString(), QString());
         QCOMPARE(background(0).value("kind").toString(), QStringLiteral("image"));
         QVERIFY(!m_services->slidesFor(1).value(0).toMap().value("media").toBool());
-        QCOMPARE(background(1).value("id").toString(), ids[1]);
-        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[1]).value("thumbnail").toUrl());
-        QCOMPARE(background(1).value("trouble").toString(), QString());
+        QCOMPARE(background(1).value("id").toString(), QString());
+        QCOMPARE(background(1).value("still").toUrl(), QUrl());
 
         // The grid rereads the slides on serviceChanged.
         QSignalSpy changed(m_services, &ServiceList::serviceChanged);
@@ -926,19 +925,22 @@ private slots:
         QVERIFY(m_services->runPreflight(service));
         QTRY_COMPARE(background(0).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(changed.count() > 0);
-        QCOMPARE(background(1).value("trouble").toString(), QString());
 
+        // The text slide's tile draws no default background, so it shows no trouble.
         changed.clear();
         QVERIFY(QFile::remove(pathOf(ids[1])));
         QVERIFY(m_services->runPreflight(service));
-        QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
-        QVERIFY(changed.count() > 0);
+        QTRY_VERIFY(changed.count() > 0);
+        QCOMPARE(background(1).value("trouble").toString(), QString());
 
-        // A slide with its own background shows that background, not the default.
-        const QString text = m_services->items().value(1).toMap().value("id").toString();
-        QVERIFY(m_services->setItemBackground(service, text, ids[0]));
-        QCOMPARE(background(1).value("id").toString(), ids[0]);
-        QVERIFY(m_services->setServiceBackground(service, QString()));
+        // A background set on the text item shows on its tile, and is marked when it's missing.
+        const QString text = itemId(1);
+        QVERIFY(m_services->setItemBackground(service, text, ids[2]));
+        QCOMPARE(background(1).value("id").toString(), ids[2]);
+        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[2]).value("thumbnail").toUrl());
+        QCOMPARE(background(1).value("trouble").toString(), QString());
+        QVERIFY(m_services->setItemBackground(service, text, ids[1]));
+        QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
         QVERIFY(m_services->setItemBackground(service, text, QString()));
         QCOMPARE(background(1).value("id").toString(), QString());
         QCOMPARE(background(1).value("still").toUrl(), QUrl());

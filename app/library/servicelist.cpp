@@ -184,6 +184,16 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (m_open || (m_live && !m_live->serviceId().isNull()))
                 refresh(true);
         });
+        // A style edit or a background set on a slide itself (#513) changes only the items that use that song.
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
+            const auto hasSong = [&song](const QList<LiveItem> &items) {
+                return std::any_of(items.cbegin(), items.cend(), [&song](const LiveItem &item) {
+                    return item.source && item.source->kind == ServiceItem::Kind::Song && item.source->ref == song.id;
+                });
+            };
+            if (hasSong(m_liveItems) || (m_live && hasSong(m_live->serviceItems())))
+                refresh(true);
+        });
     }
     if (m_live)
         connect(m_live, &LiveState::changed, this, &ServiceList::followLive);
@@ -1775,22 +1785,26 @@ QVariantList ServiceList::slidesFor(int index) const
     if (index < 0 || index >= m_liveItems.size())
         return {};
     const LiveItem &item = m_liveItems[index];
-    QVariantList slides = slideMaps(item.slides, /*songGroups=*/item.source && item.source->kind == ServiceItem::Kind::Song);
-    const QUuid serviceDefault = m_open ? m_open->defaultBackground : QUuid();
+    const bool song = item.source && item.source->kind == ServiceItem::Kind::Song;
+    QVariantList slides = slideMaps(item.slides, /*songGroups=*/song);
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &slide = item.slides[i];
-        const std::optional<SlideBackground> background = backgroundOrDefault(slide, serviceDefault, {});
-        const QUuid asset = background ? background->asset : QUuid();
+        const bool media = !slide.content;
+        const bool drawn = slide.background && (media || slide.background->own);
+        const QUuid asset = drawn ? slide.background->asset : QUuid();
         auto still = m_stills.constFind(asset);
         if (still == m_stills.constEnd()) {
             const QString path = thumbnailPath(m_media, asset);
             still = m_stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
         }
-        const bool media = !slide.content;
         const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
+        // A song slide the editor can set a background on.
+        const bool editable = song && isStoredSongSlide(item, slide);
+        map.insert("songId", editable ? braceless(item.source->ref) : QString());
+        map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"still", *still},
