@@ -155,8 +155,8 @@ private slots:
         QVERIFY(!c.contains("stage"));
     }
 
-    // The livestream output takes no default (#386), but the display chosen for it is taken: the
-    // audience and stage don't default onto it.
+    // The livestream output takes no default (#386), but the display chosen for it is still taken,
+    // so the audience and stage don't default onto it.
     void defaultsSkipADisplayChosenForARoleWithNoDefault()
     {
         const QList<DisplayInfo> displays{display("op", 0, true), display("B", 1920), display("C", 3840)};

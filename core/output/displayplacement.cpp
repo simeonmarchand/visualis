@@ -78,7 +78,8 @@ QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap
 QMap<QString, DisplayChoice> withDefaultDisplays(const QStringList &roles, QMap<QString, DisplayChoice> choices,
                                                  const QList<DisplayInfo> &displays)
 {
-    // Every choice, not only those of `roles`: a role that takes no default still holds its display.
+    // Counts every choice, including those of roles outside `roles`, because a role that takes no
+    // default still holds its chosen display.
     const QMap<QString, OutputPlacement> placed = placeOutputs(choices.keys(), choices, displays);
     QList<int> free;
     for (int d = 0; d < displays.size(); ++d) {

@@ -1387,8 +1387,8 @@ private slots:
         QCOMPARE(backgroundLate, 0);
     }
 
-    // #386: the livestream draws the live slide's text over its key color, and not the slide's
-    // background, which would cover the key.
+    // The livestream (#386) draws the live slide's text over its key color. It doesn't draw the
+    // slide's background, which would cover the key color.
     void theLivestreamDrawsTheTextOverItsKeyColor()
     {
         livestreamLook()->setKeyed(true);
@@ -1416,8 +1416,8 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::green));
     }
 
-    // Go to black and go to logo take the text off the stream and leave the key color: a keyed stream
-    // then shows only the camera. The next slide brings the text back.
+    // Go to black and go to logo take the text off the stream and leave the key color, so a keyed
+    // stream shows only the camera. The next slide brings the text back.
     void goToBlackTakesTheTextOffTheLivestream()
     {
         livestreamLook()->setKeyed(true);
@@ -1430,8 +1430,9 @@ private slots:
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
     }
 
-    // Off (#422) cuts to the window's offColor. Main.qml sets the livestream's to its background,
-    // which tst_outputdisplays checks: black over a keyed stream would black out the camera.
+    // Turning an output off (#422) cuts to the window's offColor. Main.qml sets the livestream's
+    // offColor to its background color, because black over a keyed stream would hide the camera.
+    // tst_outputdisplays checks that setting.
     void turningTheLivestreamOffShowsItsOffColor()
     {
         livestreamLook()->setKeyed(true);
@@ -1444,7 +1445,7 @@ private slots:
         QVERIFY(!isAll(w->grabWindow(), Qt::green));
     }
 
-    // A presentation slide is a full-frame picture (#345). On the livestream it would cover the key.
+    // A presentation slide is a full-frame picture (#345). On the livestream it would cover the key color.
     void theLivestreamLeavesOutAPresentationSlidesImage()
     {
         livestreamLook()->setKeyed(true);
@@ -1476,7 +1477,7 @@ private:
         return m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook");
     }
 
-    // A song with no text shadow, so its lyrics draw as plain Text: MultiEffect draws nothing offscreen.
+    // A song with no text shadow, so its lyrics draw as plain Text. MultiEffect draws nothing offscreen.
     static LiveItem plainLyrics()
     {
         return throughTemplate(sample(), [](Template &t) { t.regions[0].style.shadow.enabled = false; });

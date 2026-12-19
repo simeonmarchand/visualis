@@ -20,12 +20,14 @@ struct Role
     QString title;
     // Takes a free display until the operator chooses one.
     bool takesFreeDisplay;
-    // What its display shows while it's turned off (#422), finishing "its display shows …".
+    // What its display shows while the output is off (#422). It completes the sentence
+    // "its display shows …".
     QString offShows;
 };
 
-// The livestream output (#386) waits for a choice: a spare display may be a lobby screen, not the
-// stream encoder. Off, it shows its own background: black over a keyed stream would hide the camera.
+// The livestream output (#386) waits until the operator chooses a display for it, because a spare
+// display may be a lobby screen, not the stream encoder. When off, it shows its own background,
+// because black over a keyed stream would hide the camera.
 const QList<Role> kRoleTable{
     {"audience", "Audience", true, "black"},
     {"stage", "Stage", true, "black"},
@@ -206,8 +208,8 @@ void OutputController::unassign(const QString &role)
         return;
     saveChoices();
     qCInfo(lcOutput).noquote() << "unassign" << role;
-    // An output that takes no free display hides now, and so does its pill. Left off, it would come
-    // back off, unseen, with the next display chosen for it.
+    // An output that takes no free display hides now, and its toolbar pill hides too. If it stayed
+    // off, it would come back off, unseen, when the operator next chooses a display for it.
     if (!kDefaultedRoles.contains(role))
         setTurnedOff(role, false);
     if (m_settle.isSettling())
@@ -406,9 +408,9 @@ void OutputController::onScreenRemoved(QScreen *screen)
 void OutputController::placeAll()
 {
     const QList<DisplayInfo> displays = currentDisplays();
-    // Defaults aren't saved. Until the operator chooses, an output keeps its default for the
-    // session, waiting for it if it's unplugged, and one with no default takes the next free
-    // display, including one plugged in later.
+    // Defaults aren't saved. Until the operator chooses a display, an output keeps its default display
+    // for the session and waits for it if it's unplugged. An output with no default takes the next
+    // free display, including one plugged in later.
     const QMap<QString, DisplayChoice> choices = withDefaultDisplays(kDefaultedRoles, placementChoices(), displays);
     for (auto it = choices.cbegin(); it != choices.cend(); ++it) {
         if (!m_choices.contains(it.key()))

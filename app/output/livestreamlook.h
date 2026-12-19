@@ -4,17 +4,17 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-// How the livestream output looks (#386, plan 5.5): a solid key color for chroma keying, or black,
-// with or without the live slide's text over it. Set in Settings → Displays and kept from one launch
-// to the next.
+// How the livestream output looks (#386, plan 5.5). It draws a solid key color for chroma keying,
+// or black, with or without the live slide's text over it. The operator sets it on the Displays
+// tab of Settings, and it is kept from one launch to the next.
 class LivestreamLook : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // True draws `keyColor` behind the text; false draws black.
+    // True draws `keyColor` behind the text, and false draws black.
     Q_PROPERTY(bool keyed READ keyed WRITE setKeyed NOTIFY changed)
-    // "#RRGGBB". Kept while the background is black, for the next time it's keyed.
+    // A "#RRGGBB" string. It is kept while the background is black, for the next time it's keyed.
     Q_PROPERTY(QString keyColor READ keyColor WRITE setKeyColor NOTIFY changed)
     Q_PROPERTY(bool showsLyrics READ showsLyrics WRITE setShowsLyrics NOTIFY changed)
     // What the output draws behind the text, as "#RRGGBB".
@@ -29,7 +29,7 @@ public:
     QString backgroundColor() const;
 
     void setKeyed(bool keyed);
-    // Refuses, and logs, anything but "#rrggbb" in either case.
+    // Refuses and logs anything but "#rrggbb", in upper or lower case.
     void setKeyColor(const QString &color);
     void setShowsLyrics(bool shows);
 

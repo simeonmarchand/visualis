@@ -4,8 +4,8 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-// #386: what the livestream output draws behind the slide text, and whether it draws the text.
-// tst_outputs checks that the livestream window draws these.
+// Tests for #386, covering what the livestream output draws behind the slide text and whether it
+// draws the text. tst_outputs checks that the livestream window draws these.
 class LivestreamLookTest : public QObject
 {
     Q_OBJECT
@@ -39,7 +39,7 @@ private slots:
         QCOMPARE(look.keyColor(), QStringLiteral("#0000FF"));   // kept for the next time it's keyed
     }
 
-    // Setting what's already set changes nothing, so QML bindings don't loop.
+    // Setting the current value again emits no change signal, so QML bindings don't loop.
     void settingTheSameValueSignalsNothing()
     {
         LivestreamLook look;
@@ -50,7 +50,7 @@ private slots:
         QCOMPARE(changed.count(), 0);
     }
 
-    // The church sets this up once; a relaunch keeps it.
+    // The church sets this up once, and a relaunch keeps it.
     void theLookIsKeptForTheNextLaunch()
     {
         {
@@ -65,7 +65,8 @@ private slots:
         QVERIFY(!later.showsLyrics());
     }
 
-    // A key color must be a solid "#RRGGBB": anything else keeps the color the stream is keyed on.
+    // A key color must be a solid "#RRGGBB". Any other value is refused, and the stream stays keyed
+    // on the current color.
     void aColorThatIsntHexIsRefused_data()
     {
         QTest::addColumn<QString>("color");
@@ -86,7 +87,8 @@ private slots:
         QCOMPARE(look.backgroundColor(), QStringLiteral("#00FF00"));
     }
 
-    // A saved color edited by hand into something unusable draws the default, not a broken key.
+    // If someone edits the saved color by hand into an invalid value, the output draws the default
+    // key color instead of a broken one.
     void aBadSavedColorDrawsTheDefault()
     {
         QSettings().setValue("outputs/livestream-look/key-color", "not a color");

@@ -169,7 +169,7 @@ private slots:
         QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
-    // #386: the livestream output is used only once the operator gives it a display. A free display
+    // The livestream output (#386) is used only once the operator gives it a display. A free display
     // isn't enough, because a church's spare display may be a lobby screen, not an encoder.
     void theLivestreamTakesNoDisplayUntilOneIsChosen()
     {
@@ -183,12 +183,12 @@ private slots:
         QVERIFY(!outputs.controller.chosen().contains("livestream"));
         QCOMPARE(outputs.controller.status().value("livestream").toString(),
                  QStringLiteral("Not in use: no display chosen"));
-        // Not a warning: nothing was chosen, so nothing is missing.
+        // This isn't a warning. Nothing was chosen, so nothing is missing.
         QCOMPARE(outputs.controller.missingOutputs().size(), 1);   // the stage's
     }
 
     // Choosing a display shows the livestream there, and a relaunch puts it back. The stage had that
-    // display, so the stage waits, as when two outputs pick one display.
+    // display, so the stage waits for one, as it would if two outputs picked the same display.
     void aLivestreamOnItsChosenDisplayIsPlacedThere()
     {
         {
@@ -224,7 +224,8 @@ private slots:
         QVERIFY(!later.controller.chosen().contains("audience"));
     }
 
-    // "None" on the Displays page stops using the livestream output, and the choice and off are forgotten.
+    // Choosing None on the Displays page stops using the livestream output and forgets both its
+    // display choice and its off state.
     // The stage had no choice of its own, so it takes the freed display again.
     void unassigningTheLivestreamHidesItAndForgetsTheChoice()
     {
@@ -234,7 +235,8 @@ private slots:
             QVERIFY(outputs.livestream.isVisible());
             outputs.controller.setTurnedOff("livestream", true);
             outputs.controller.unassign("livestream");
-            // Off would hide with the toolbar's pill and come back unseen with the next display.
+            // If it stayed off, it would hide with the toolbar's pill and come back off, unseen,
+            // with the next display.
             QVERIFY(outputs.controller.turnedOff().isEmpty());
             QVERIFY(!outputs.livestream.isVisible());
             QVERIFY(!outputs.controller.chosen().contains("livestream"));
@@ -297,8 +299,9 @@ private slots:
         QCOMPARE(picker->property("displayText").toString(), QStringLiteral("Choose a display"));
     }
 
-    // #386: the Displays page puts the livestream output on a display, sets how it looks, and takes
-    // it off again with None. The toolbar's Livestream pill shows only while it has a display.
+    // On the Displays page (#386), the operator puts the livestream output on a display, sets how it
+    // looks, and takes it off again with None. The toolbar's Livestream pill shows only while the
+    // livestream output has a display.
     void theLivestreamIsSetUpOnTheDisplaysPage()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -333,7 +336,8 @@ private slots:
         dialog->setProperty("selectedColor", QColor("#00b140"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(look->keyColor(), QStringLiteral("#00B140"));
-        // Off shows the key color, not black (OutputWindow draws offColor; tst_outputs).
+        // When off, it shows the key color, not black. OutputWindow draws offColor, which tst_outputs
+        // checks.
         QCOMPARE(livestream->property("offColor").value<QColor>(), QColor("#00B140"));
 
         QQuickItem *lyrics = findItem(pane, "livestreamLyrics");
@@ -351,7 +355,8 @@ private slots:
         QTRY_VERIFY(!pill->isVisible());
     }
 
-    // Cmd+Shift+L turns the livestream output off and on (#386), like Cmd+Shift+1 and 2 for the others.
+    // Cmd+Shift+L turns the livestream output off and on (#386), as Cmd+Shift+1 and Cmd+Shift+2 do
+    // for the other outputs.
     void cmdShiftLTurnsTheLivestreamOffAndOn()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -363,7 +368,7 @@ private slots:
         QTRY_VERIFY(outputs->turnedOff().isEmpty());
     }
 
-    // A livestream whose display is unplugged gets the operator window's warning, by name.
+    // When the livestream's display is unplugged, the operator window warns about it by name.
     void theBannerNamesAWaitingLivestream()
     {
         QSettings settings;

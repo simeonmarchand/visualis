@@ -19,8 +19,8 @@ Item {
     property slideContent content: LiveState.content
     // The output hides cleared text; a preview always shows its slide, and always cuts.
     property bool showsLive: true
-    // False leaves out a presentation slide's image, as the livestream does (#386): a full-frame
-    // picture would cover the key color.
+    // False leaves out a presentation slide's image, as the livestream does (#386), because a
+    // full-frame picture would cover the key color.
     property bool showsImage: true
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.

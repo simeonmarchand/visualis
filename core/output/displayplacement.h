@@ -55,9 +55,9 @@ struct OutputPlacement
 QMap<QString, OutputPlacement> placeOutputs(const QStringList &roles, const QMap<QString, DisplayChoice> &choices,
                                             const QList<DisplayInfo> &displays);
 
-// Gives each of `roles` without a choice the next free display, left to right. Free means not
-// the operator screen and not where any role's choice puts it, including a role outside `roles`.
-// Roles stay unassigned when no display is free.
+// Gives each of `roles` without a choice the next free display, left to right. A free display is
+// not the operator window's display and not any role's chosen display, including the choice of a
+// role outside `roles`. Roles stay unassigned when no display is free.
 QMap<QString, DisplayChoice> withDefaultDisplays(const QStringList &roles, QMap<QString, DisplayChoice> choices,
                                                  const QList<DisplayInfo> &displays);
 

@@ -283,7 +283,8 @@ Rectangle {
                 shortcutText: "\u21E7\u23182"
             }
 
-            // Only once the livestream output has a display (#386): most services won't use it.
+            // Shown only once the livestream output has a display (#386), because most services
+            // won't use it.
             OutputToggle {
                 visible: OutputController.chosen.includes("livestream")
                 role: "livestream"

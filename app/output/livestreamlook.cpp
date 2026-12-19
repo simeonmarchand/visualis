@@ -8,14 +8,14 @@ Q_LOGGING_CATEGORY(lcLivestream, "visualis.output.livestream")
 
 namespace {
 
-// A group of its own, apart from OutputController's outputs/<role> keys.
+// A settings group of its own, separate from OutputController's outputs/<role> keys.
 const QString kKeyedKey = QStringLiteral("outputs/livestream-look/keyed");
 const QString kKeyColorKey = QStringLiteral("outputs/livestream-look/key-color");
 const QString kLyricsKey = QStringLiteral("outputs/livestream-look/lyrics");
-// Pure green: what chroma keyers pick out by default.
+// Pure green, the color chroma keyers pick out by default.
 const QString kDefaultKeyColor = QStringLiteral("#00FF00");
 
-// `color` as stored, "#RRGGBB"; nullopt for anything else, including no color.
+// Returns `color` as stored if it is "#RRGGBB", and nullopt for anything else, including no color.
 std::optional<QString> keyColorOf(const QString &color)
 {
     const std::optional<QString> stored = visualis::storedColor(color);

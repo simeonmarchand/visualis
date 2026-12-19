@@ -325,7 +325,8 @@ ApplicationWindow {
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
-    // Off, it shows its own background: black over a keyed stream would hide the camera (#386).
+    // When off, it shows its own background, because black over a keyed stream would hide the
+    // camera (#386).
     OutputWindow { id: livestreamOutput; role: "livestream"; offColor: LivestreamLook.backgroundColor }
 
     // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
