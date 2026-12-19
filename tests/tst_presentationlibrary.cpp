@@ -1,0 +1,239 @@
+#include "deckharness.h"
+#include "fakesoffice.h"
+#include "library/library.h"
+#include "library/presentationlibrary.h"
+#include "media/mediafiles.h"
+#include "otherprogram.h"
+#include "presentation/presentationstore.h"
+
+#include <QDir>
+#include <QFile>
+#include <QtTest>
+
+using namespace visualis;
+
+// Tests the library's presentations (#491). The library lists them, adds them to any service,
+// and deletes them.
+class PresentationLibraryTest : public DeckHarness
+{
+    Q_OBJECT
+
+    // Adds a presentation with slides `names` to the end of the open service and returns its id.
+    QUuid addDeck(const QString &title, const QStringList &names) { return addDeck(m_services->openId(), title, names); }
+
+    // Adds the presentation to service `serviceId`, whether or not that service is open.
+    QUuid addDeck(const QString &serviceId, const QString &title, const QStringList &names)
+    {
+        Presentation p;
+        p.title = title;
+        QStringList partials;
+        for (const DeckSlide &s : convertedSlides(names)) {
+            p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
+            partials << s.partial;
+        }
+        const std::optional<ServiceList::Placement> end = m_services->placementFor(serviceId, -1);
+        if (!end || !m_services->addPresentation(serviceId, p, partials, *end).ok)
+            qFatal("couldn't add the test presentation");
+        for (const PresentationStore::Summary &s : PresentationStore(*m_songs->library()).list()) {
+            if (s.title == title)
+                return s.id;
+        }
+        qFatal("the test presentation isn't listed");
+    }
+
+    static QString id(const QUuid &uuid) { return uuid.toString(QUuid::WithoutBraces); }
+
+    QString slidePath(const QUuid &presentation, int slide) const
+    {
+        const std::optional<Presentation> p = PresentationStore(*m_songs->library()).load(presentation);
+        return p ? QDir(mediaFolder()).filePath(p->slides.value(slide).file) : QString();
+    }
+
+    PresentationLibrary *presentations() const
+    {
+        return m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
+    }
+
+    QStringList listed(const char *field = "title") const
+    {
+        QStringList out;
+        for (const QVariant &p : presentations()->presentations())
+            out << p.toMap().value(field).toString();
+        return out;
+    }
+
+    QStringList itemTitles() const
+    {
+        QStringList out;
+        for (const QVariant &item : m_services->items())
+            out << item.toMap().value("title").toString();
+        return out;
+    }
+
+private slots:
+    void init() { QVERIFY(initHarness()); }
+    void cleanup() { m_engine.reset(); }
+
+    // The operator can add a presentation imported for one service to another service (#491).
+    // The new item takes the presentation's title and shows its slides.
+    void aStoredPresentationIsAddedToAnotherService()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one", "two"});
+        QVERIFY(m_services->createService("Midweek"));
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", ""));
+        QVERIFY(m_services->addText(m_services->openId(), "Close", ""));
+
+        QVERIFY(m_services->addStoredPresentation(m_services->openId(), id(sermon), 1));
+        QCOMPARE(itemTitles(), (QStringList{"Welcome", "Sermon", "Close"}));
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QVERIFY(row(1).value("hasSlides").toBool());
+    }
+
+    // The library lists every presentation by title, with its first slide as the thumbnail
+    // (#491). It updates when a deck is added to any service. The sidebar's filter filters the
+    // list.
+    void theLibraryListsPresentationsAndFollowsNewOnes()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one", "two"});
+        QCOMPARE(listed(), QStringList{"Sermon"});
+        addDeck("Announcements", {"three"});
+        QCOMPARE(listed(), (QStringList{"Announcements", "Sermon"}));
+        QCOMPARE(listed("details"), (QStringList{"1 slide, in 1 service", "2 slides, in 1 service"}));
+        QCOMPARE(presentations()->presentations()[1].toMap().value("thumbnail").toUrl(),
+                 QUrl::fromLocalFile(slidePath(sermon, 0)));
+
+        presentations()->setSearch("serm");
+        QCOMPARE(listed(), QStringList{"Sermon"});
+        presentations()->setSearch("");
+        m_services->removeItem(m_services->openId(), row(0).value("id").toString());
+        QCOMPARE(listed("details"), (QStringList{"1 slide, in 1 service", "2 slides, in no service"}));
+        QCOMPARE(presentations()->unusedCount(), 1);
+    }
+
+    // Before deleting a presentation, the library names the services that show it. The delete
+    // removes its slide files. Its items stay and show nothing.
+    void deletingAPresentationDeletesItsSlidesAndEmptiesItsItems()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one", "two"});
+        const QString slide = slidePath(sermon, 0);
+        QVERIFY(QFile::exists(slide));
+        QCOMPARE(presentations()->usedBy(id(sermon)), QStringList{"Sunday"});
+
+        QVERIFY(presentations()->remove(id(sermon)));
+        QCOMPARE(listed(), QStringList());
+        QVERIFY(!QFile::exists(slide));
+        QCOMPARE(itemTitles(), QStringList{"Sermon"});
+        QVERIFY(!row(0).value("hasSlides").toBool());
+    }
+
+    // A live presentation can't be deleted, because its slide files are on screen.
+    void aLivePresentationIsntDeleted()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one", "two"});
+        QVERIFY(m_services->goLive(0));
+
+        QVERIFY(!presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Couldn't delete \"Sermon\": it's live. Show something else before deleting it."));
+        QCOMPARE(listed(), QStringList{"Sermon"});
+        QVERIFY(QFile::exists(slidePath(sermon, 0)));
+    }
+
+    // Removing an item keeps its presentation, so each week's deck would stay in the library
+    // forever. One action deletes every presentation that no service shows, except a live one.
+    void unusedPresentationsAreDeletedTogetherExceptALiveOne()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid kept = addDeck("Kept", {"one"});
+        const QUuid old = addDeck("Old", {"two"});
+        const QUuid live = addDeck("Live", {"three"});
+        QVERIFY(m_services->goLive(2));
+        QVERIFY(m_services->removeItem(m_services->openId(), row(2).value("id").toString()));
+        QVERIFY(m_services->removeItem(m_services->openId(), row(1).value("id").toString()));
+        QCOMPARE(presentations()->unusedCount(), 2);
+        const QString oldSlide = slidePath(old, 0);
+
+        QVERIFY(presentations()->removeUnused());
+        QCOMPARE(listed(), (QStringList{"Kept", "Live"}));
+        QVERIFY(!QFile::exists(oldSlide));
+        QVERIFY(QFile::exists(slidePath(live, 0)));
+        QVERIFY(QFile::exists(slidePath(kept, 0)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Deleted 1 unused presentation. \"Live\" is live, so it wasn't deleted."));
+
+        QVERIFY(m_services->goLive(0));
+        QVERIFY(presentations()->removeUnused());
+        QCOMPARE(listed(), QStringList{"Kept"});
+        QCOMPARE(presentations()->report(), QStringLiteral("Deleted 1 unused presentation."));
+        QVERIFY(!presentations()->removeUnused());
+        QCOMPARE(presentations()->report(), QStringLiteral("Every presentation is in a service."));
+    }
+
+    // A deck takes seconds to convert, and the operator may open another service meanwhile.
+    void aDeckSavedIntoAServiceThatIsntOpenIsListed()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Midweek"));
+        QCOMPARE(listed(), QStringList());
+        addDeck(sunday, "Sermon", {"one"});
+        QCOMPARE(listed("details"), QStringList{"1 slide, in 1 service"});
+    }
+
+    // Two delete dialogs can be open on the same presentation. When the second dialog deletes,
+    // it reports why nothing happened.
+    void deletingAPresentationThatsGoneIsReported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        QVERIFY(presentations()->remove(id(sermon)));
+        QVERIFY(!presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Nothing was deleted: that presentation is no longer in the library."));
+    }
+
+    // A delete that failed because the library was busy leaves its report. A retry that works
+    // clears it, so the old error doesn't stay under a list that no longer has the deck.
+    void aDeleteThatWorksClearsAnEarlierError()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!presentations()->remove(id(sermon)));
+            QCOMPARE(presentations()->report(),
+                     QStringLiteral("Couldn't delete \"Sermon\": another program is using the library. Try again."));
+        }
+        QVERIFY(presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(), QString());
+    }
+
+    // Another program deleted the row, and nothing told the list.
+    void aPresentationDeletedElsewhereIsReportedGone()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        QCOMPARE(listed(), QStringList{"Sermon"});
+        writeOutside("DELETE FROM presentation WHERE id = ?", {id(sermon)});
+
+        QVERIFY(!presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Nothing was deleted: that presentation is no longer in the library."));
+    }
+
+    void aDeletedPresentationIsntAdded()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(!m_services->addStoredPresentation(m_services->openId(), id(QUuid::createUuid()), -1));
+        QVERIFY(m_services->items().isEmpty());
+        QCOMPARE(m_services->report(), QStringLiteral("Nothing was added: that presentation is no longer in the library."));
+    }
+};
+
+FAKESOFFICE_TEST_MAIN(PresentationLibraryTest, QTEST_MAIN_SETUP())
+#include "tst_presentationlibrary.moc"

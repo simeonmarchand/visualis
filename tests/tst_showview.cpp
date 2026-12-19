@@ -296,6 +296,81 @@ private slots:
                      QStringLiteral("Song 2"));
     }
 
+    // #414 entry points. Each layer's button under the service opens its transition controls, whose
+    // kind and length set the operator's transition in LiveState. "Template" unsets it.
+    void theTransitionButtonsSetTheOperatorsTransitions()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *text = item(window, "contentOperatorTransition");
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Text: Template"));
+        click(window, text);
+        QQuickItem *popup = item(window, "contentTransitionControls");
+        QTRY_VERIFY(popup->isVisible());
+
+        choose(findItem(popup, "transitionKind"), "dip");
+        QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 300})));
+        QMetaObject::invokeMethod(findItem(popup, "transitionMs"), "valueEdited", Q_ARG(double, 800));
+        QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 800})));
+        QCOMPARE(text->property("text").toString(), QStringLiteral("Text: Dip · 800 ms"));
+        choose(findItem(popup, "transitionKind"), "");
+        QCOMPARE(m_live->operatorTransition(LiveState::Layer::Content), std::nullopt);
+        QCOMPARE(m_live->operatorTransition(LiveState::Layer::Background), std::nullopt);
+
+        QQuickItem *background = item(window, "backgroundOperatorTransition");
+        click(window, background);
+        QQuickItem *backgroundPopup = item(window, "backgroundTransitionControls");
+        QTRY_VERIFY(backgroundPopup->isVisible());
+        choose(findItem(backgroundPopup, "transitionKind"), "push");
+        QCOMPARE(m_live->operatorTransition(LiveState::Layer::Background), (std::optional(Transition{TransitionKind::Push, 600})));
+        QCOMPARE(background->property("text").toString(), QStringLiteral("Background: Push · 600 ms"));
+    }
+
+    // #414: Esc closes an open transition popover and nothing else. It mustn't clear the screen.
+    void escClosesTheTransitionPopoverWithoutClearing()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 1));
+        click(window, item(window, "contentOperatorTransition"));
+        auto *popup = window->findChild<QObject *>("contentOperatorTransitionPopup");
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(!m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Escape);   // closed: Esc is Clear All again
+        QVERIFY(m_live->textCleared());
+    }
+
+    // #414: on a narrow window the transition buttons take a line of their own rather than run
+    // under the view buttons; on a wide one they share the line.
+    void theTransitionButtonsNeverOverlapTheViewButtons()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickItem *transitions = item(window, "operatorTransitions");
+        QQuickItem *picker = item(window, "serviceViewPicker");
+        QQuickItem *bar = item(window, "serviceBar");
+        const auto sceneRect = [](QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
+        window->resize(window->minimumWidth(), window->height());
+        QTRY_VERIFY(bar->property("stacked").toBool());
+        QVERIFY(!sceneRect(transitions).intersects(sceneRect(picker)));
+        QVERIFY(sceneRect(bar).contains(sceneRect(transitions)));
+        QVERIFY(sceneRect(bar).contains(sceneRect(picker)));
+        window->resize(1800, window->height());
+        QTRY_VERIFY(!bar->property("stacked").toBool());
+        QVERIFY(!sceneRect(transitions).intersects(sceneRect(picker)));
+    }
+
+    // #414: the transitions stay under a library song, where the service's view buttons go.
+    void theTransitionButtonsShowUnderALibrarySong()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        m_songs->select(m_songs->songs().first().toMap().value("id").toString());
+        m_services->showLibrarySong();
+        QTRY_VERIFY(item(window, "slideGrid")->isVisible());
+        QVERIFY(item(window, "contentOperatorTransition")->isVisible());
+        QVERIFY(!item(window, "serviceViewPicker")->isVisible());
+    }
+
     // A library song the operator picks shows on its own, as before, and goes live from
     // there; picking an item brings the whole service back.
     void aLibrarySongStillShowsInTheLibraryGrid()
@@ -789,6 +864,17 @@ private slots:
     }
 
 private:
+    // Picks the choice with `value` in a combo box, as the operator does.
+    static void choose(QQuickItem *combo, const QString &value)
+    {
+        QVERIFY(combo);
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(combo, "indexOfValue", Q_RETURN_ARG(int, index), Q_ARG(QVariant, value)));
+        QVERIFY(index >= 0);
+        combo->setProperty("currentIndex", index);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
+    }
+
     static void tileViews()
     {
         QTest::addColumn<int>("view");

@@ -3,16 +3,20 @@ import QtMultimedia
 import Visualis.Ui
 
 // The background layer as BackgroundPlayer plays it (#98): its two slots, each a video or a
-// still, the one showing (or fading in) on top. A view only: everything comes from the player.
+// still, and the one showing or coming in on top, each at the offset a push gives it (#414). It
+// has no logic of its own. Every value comes from the player.
 Item {
     id: root
     opacity: BackgroundPlayer.opacity
+    clip: true   // a pushed slot stays inside a preview or stage picture box
 
     component SlotView: Item {
         id: view
         required property backgroundSlot slot
         readonly property alias videoSink: video.videoSink
-        anchors.fill: parent
+        width: parent.width
+        height: parent.height
+        x: slot.offset * width
         z: slot.front ? 1 : 0
         opacity: slot.opacity
         visible: slot.kind !== "none" && slot.opacity > 0

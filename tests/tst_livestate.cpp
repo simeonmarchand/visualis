@@ -1,6 +1,7 @@
 #include "live/commands.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "template/templatejson.h"
 
 #include <QSet>
 #include <QSignalSpy>
@@ -1241,6 +1242,125 @@ private slots:
         live.showBackground();
         QVERIFY(live.setBackground(shown, Transition{}));
         QVERIFY(live.backgroundAlert().isEmpty());   // a background that shows ends the alert
+    }
+
+    // #414: the text layer's next change uses the operator's transition for the text in place of
+    // the slide's, and so the template's, until the operator unsets it. LiveState never stores it
+    // in the layer, so unsetting it brings back the slide's transition even for a slide already up.
+    void theOperatorsTextTransitionWinsUntilLetGo()
+    {
+        const Transition dip{TransitionKind::Dip, 500};
+        LiveItem item = libraryItem(sample());
+        for (LiveSlide &s : item.slides)
+            s.content->transition = kFade;   // as a slide override would set it
+        LiveState live;
+        live.show(item, 0);
+        QSignalSpy changed(&live, &LiveState::changed);
+        QSignalSpy operatorChanged(&live, &LiveState::operatorTransitionsChanged);
+
+        live.setOperatorTransition(LiveState::Layer::Content, dip);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::optional(dip));
+        QCOMPARE(operatorChanged.count(), 1);
+        QCOMPARE(changed.count(), 0);   // nothing on screen changes, so the outputs do nothing
+        QCOMPARE(live.content().transition, dip);
+        QVERIFY(live.next());
+        QCOMPARE(live.content().transition, dip);
+
+        const Transition push{TransitionKind::Push, 300};
+        live.setOperatorTransition(LiveState::Layer::Content, push);
+        live.clearText();
+        QCOMPARE(live.content().transition, push);
+
+        live.setOperatorTransition(LiveState::Layer::Content, std::nullopt);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);
+        QCOMPARE(live.content().transition, kFade);   // the cleared slide's own again
+        QVERIFY(live.next());
+        QCOMPARE(live.content().transition, kFade);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Background), std::nullopt);   // never set
+    }
+
+    // #414: the background layer's next change, whether a new background, Clear or Show, uses the
+    // operator's transition in place of the one a slide, item or pick carries. The layer keeps its
+    // own, which the journal records and which comes back when the operator unsets theirs.
+    void theOperatorsBackgroundTransitionWinsUntilLetGo()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+        const Transition push{TransitionKind::Push, 700};
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b}}.fn());
+        live.setBackground(a, Transition{});
+        live.setOperatorTransition(LiveState::Layer::Background, push);
+        QCOMPARE(live.background().transition, push);
+        QCOMPARE(live.storedBackground().transition, Transition{});
+
+        // Clear with a push, pick Template, then Show. The background comes back with its own transition, not push.
+        live.clearBackground();
+        QCOMPARE(live.background().transition, push);
+        live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
+        live.showBackground();
+        QCOMPARE(live.background(), (BackgroundLayer{a, false, Transition{}}));
+
+        const Transition dip{TransitionKind::Dip, 400};
+        live.setOperatorTransition(LiveState::Layer::Background, dip);
+        QVERIFY(live.setBackground(b, kFade));
+        QCOMPARE(live.background(), (BackgroundLayer{b, false, dip}));
+        QCOMPARE(live.storedBackground(), (BackgroundLayer{b, false, kFade}));
+        live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
+        QCOMPARE(live.background().transition, kFade);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);   // never set
+    }
+
+    // #414: the operator's transitions belong to the operator, not the service, so taking another
+    // service live keeps them.
+    void operatorTransitionsOutliveTheService()
+    {
+        const Transition dip{TransitionKind::Dip, 500};
+        LiveState live;
+        live.setOperatorTransition(LiveState::Layer::Content, dip);
+        live.setOperatorTransition(LiveState::Layer::Background, dip);
+        QVERIFY(live.goToServiceItem(QUuid::createUuid(), service(), {}, 1));
+        QVERIFY(live.goToServiceItem(QUuid::createUuid(), service(), {}, 1));
+        QCOMPARE(live.content().transition, dip);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::optional(dip));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Background), std::optional(dip));
+    }
+
+    // #414: QML changes them by name, as the template editor changes a template's, with {kind},
+    // {ms} or both. Kind "" unsets the layer's, and LiveState remembers its kind and length for next
+    // time, starting from a template's defaults. A change it can't take changes nothing.
+    void qmlChangesOperatorTransitionsByName()
+    {
+        LiveState live;
+        QSignalSpy operatorChanged(&live, &LiveState::operatorTransitionsChanged);
+        const auto set = [&live](const QString &layer, const QVariantMap &change) {
+            return live.setOperatorTransition(layer, change);
+        };
+        const auto shown = [&live](const QString &layer) { return live.property("operatorTransitions").toMap()[layer].toMap(); };
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", ""}, {"ms", Transitions{}.content.ms}, {"text", ""}}));
+        QCOMPARE(shown("background"), (QVariantMap{{"kind", ""}, {"ms", Transitions{}.background.ms}, {"text", ""}}));
+
+        QVERIFY(set("content", {{"kind", "dip"}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, Transitions{}.content.ms})));
+        QVERIFY(set("content", {{"ms", 800}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Dip, 800})));
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", "dip"}, {"ms", 800}, {"text", "Dip · 800 ms"}}));
+
+        QVERIFY(set("content", {{"kind", ""}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), std::nullopt);
+        QCOMPARE(shown("content"), (QVariantMap{{"kind", ""}, {"ms", 800}, {"text", ""}}));
+        QVERIFY(set("content", {{"kind", "fade"}}));   // back on, with the length it had
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Fade, 800})));
+
+        QVERIFY(set("background", {{"kind", "push"}}));
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Background), (std::optional(Transition{TransitionKind::Push, Transitions{}.background.ms})));
+        const int changes = operatorChanged.count();
+
+        QVERIFY(!set("content", {{"kind", "wipe"}}));
+        QVERIFY(!set("content", {{"ms", templatelimits::kMaxTransitionMs + 1}}));
+        QVERIFY(!set("props", {{"kind", "cut"}}));
+        QVERIFY(set("content", {{"kind", "fade"}}));   // no change
+        QCOMPARE(operatorChanged.count(), changes);
+        QCOMPARE(live.operatorTransition(LiveState::Layer::Content), (std::optional(Transition{TransitionKind::Fade, 800})));
     }
 
     // #361: fade_background clears or shows the layer with a fade, whatever its transition. Clear

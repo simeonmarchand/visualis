@@ -2,7 +2,10 @@
 
 #include "library/library.h"
 #include "media/mediafiles.h"
+#include "media/mediastore.h"
 
+#include <QFile>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -110,6 +113,48 @@ std::optional<Presentation> PresentationStore::load(const QUuid &id) const
     return p;
 }
 
+QList<PresentationStore::Summary> PresentationStore::list() const
+{
+    QList<Summary> out;
+    QSqlQuery q(m_library.database());
+    // write() numbers the slides from 0, so the first is at position 0.
+    q.exec("SELECT p.id, p.title,"
+           " (SELECT COUNT(*) FROM presentation_slide s WHERE s.presentation_id = p.id),"
+           " f.content_hash, f.file, COALESCE(u.services, 0)"
+           " FROM presentation p"
+           " LEFT JOIN presentation_slide f ON f.presentation_id = p.id AND f.position = 0"
+           // This reads the items in one pass, because ref_id has no index and this code runs on
+           // every service edit.
+           " LEFT JOIN (SELECT ref_id, COUNT(DISTINCT service_id) AS services FROM service_item"
+           "  WHERE kind = 'presentation' GROUP BY ref_id) u ON u.ref_id = p.id"
+           " ORDER BY p.title COLLATE NOCASE, p.created_at");
+    while (q.next()) {
+        Summary s;
+        s.id = QUuid::fromString(q.value(0).toString());
+        s.title = q.value(1).toString();
+        s.slideCount = q.value(2).toInt();
+        if (const QString file = q.value(4).toString(); isValidMediaFile(file, q.value(3).toString()))
+            s.firstSlideFile = file;
+        s.services = q.value(5).toInt();
+        out << s;
+    }
+    return out;
+}
+
+QStringList PresentationStore::usedBy(const QUuid &id) const
+{
+    QStringList out;
+    QSqlQuery q(m_library.database());
+    q.prepare("SELECT s.title FROM service s WHERE EXISTS ("
+              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND i.kind = 'presentation' AND i.ref_id = ?)"
+              " ORDER BY s.date DESC, s.title");
+    q.addBindValue(key(id));
+    q.exec();
+    while (q.next())
+        out << q.value(0).toString();
+    return out;
+}
+
 QString PresentationStore::publishAndWrite(Presentation &presentation, const QStringList &partials)
 {
     if (partials.size() != presentation.slides.size())
@@ -138,6 +183,77 @@ PresentationStore::Result PresentationStore::replaceSlides(const QUuid &id, Pres
     if (const QString error = tx.commit(); !error.isEmpty())
         return {false, error};
     return {};
+}
+
+PresentationStore::Result PresentationStore::remove(const QList<QUuid> &ids)
+{
+    return removeWhere([&]() -> std::optional<QStringList> {
+        QStringList keys;
+        for (const QUuid &id : ids)
+            keys << key(id);
+        return keys;
+    });
+}
+
+PresentationStore::Result PresentationStore::removeUnused(const QUuid &keep)
+{
+    return removeWhere([&]() -> std::optional<QStringList> {
+        QSqlQuery q(m_library.database());
+        q.prepare("SELECT id FROM presentation WHERE id != ? AND id NOT IN ("
+                  " SELECT ref_id FROM service_item WHERE kind = 'presentation')");
+        q.addBindValue(key(keep));
+        if (!q.exec())
+            return std::nullopt;
+        QStringList keys;
+        while (q.next())
+            keys << q.value(0).toString();
+        if (q.lastError().isValid())   // a read that stopped part way
+            return std::nullopt;
+        return keys;
+    });
+}
+
+PresentationStore::Result PresentationStore::removeWhere(const std::function<std::optional<QStringList>()> &pick)
+{
+    QSet<QString> files;
+    int removed = 0;
+    {
+        Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+        if (!tx.ok())
+            return {false, tx.error(), tx.busy()};
+        const std::optional<QStringList> keys = pick();
+        if (!keys)
+            return {false, QStringLiteral("The library's presentations couldn't be read.")};
+        QSqlQuery q(m_library.database());
+        for (const QString &id : *keys) {
+            q.prepare("SELECT file, content_hash FROM presentation_slide WHERE presentation_id = ?");
+            q.addBindValue(id);
+            if (const QString error = run(q); !error.isEmpty())
+                return {false, error};
+            while (q.next()) {
+                // Delete only the file at its hash's path, as load() checks, so no file outside
+                // media/ is deleted.
+                if (const QString file = q.value(0).toString(); isValidMediaFile(file, q.value(1).toString()))
+                    files.insert(file);
+            }
+            q.prepare("DELETE FROM presentation WHERE id = ?");   // its slides go with it
+            q.addBindValue(id);
+            if (const QString error = run(q); !error.isEmpty())
+                return {false, error};
+            removed += q.numRowsAffected();
+        }
+        if (const QString error = tx.commit(); !error.isEmpty())
+            return {false, error};
+    }
+    // The rows decide what exists. The next sweep deletes a file that a failed delete left behind.
+    const MediaStore media(m_library);
+    for (const QString &file : std::as_const(files)) {
+        if (media.isReferenced(file))
+            continue;
+        if (const QString path = containedPath(m_library.mediaPath(), file); !path.isEmpty())
+            QFile::remove(path);
+    }
+    return {.removed = removed};
 }
 
 } // namespace visualis

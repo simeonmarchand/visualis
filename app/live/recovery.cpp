@@ -119,7 +119,7 @@ void Recovery::write()
     s.arrangement = m_live->arrangementId();
     s.slideIndex = m_live->slideIndex();
     s.textCleared = m_live->textCleared();
-    s.background = m_live->background();
+    s.background = m_live->storedBackground();
     s.service = m_live->serviceId();
     s.item = m_live->itemId();
     if (m_live->liveServiceId() != m_live->serviceId())
