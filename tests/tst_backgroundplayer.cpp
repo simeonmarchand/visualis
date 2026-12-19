@@ -1045,6 +1045,59 @@ private slots:
         QCOMPARE(running(), QStringList{"/media/c"});
     }
 
+    // #529: picks made while one waits for a ramping video's slot. Only the newest loads, and going
+    // back to what's showing drops the waiting one. The ramp runs on in both cases.
+    void aPickWhileOneWaitsReplacesIt_data()
+    {
+        QTest::addColumn<QString>("then");
+        QTest::newRow("a newer pick") << "d";
+        QTest::newRow("back to what's showing") << "b";
+    }
+    void aPickWhileOneWaitsReplacesIt()
+    {
+        QFETCH(QString, then);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c"),
+                    d = add(true, "/media/d");
+        const QHash<QString, QUuid> picks{{"b", b}, {"d", d}};
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));   // waits
+        QVERIFY(m_live->setBackground(BackgroundRef::media(picks[then]), kCut));
+        QCOMPARE(sourceFor("/media/a"), old);   // still ramping out
+        QVERIFY(old->volume > 0);
+
+        QTRY_VERIFY(!sourceFor("/media/a"));
+        QCOMPARE(old->loads, then == "d" ? 2 : 1);   // a, then only the newest
+        QVERIFY(!sourceFor("/media/c"));
+        if (then == "d") {
+            sourceFor("/media/d")->becomeReady();
+            QCOMPARE(running(), QStringList{"/media/d"});
+        } else {
+            QCOMPARE(running(), QStringList{"/media/b"});
+            QVERIFY(m_player->status() != QStringLiteral("Loading"));
+        }
+    }
+
+    // #529: the ramping video failing while a pick waits for its slot doesn't refuse the pick.
+    void theRampingVideoFailingDoesNotRefuseTheWaitingPick()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        old->fail("decoder error");
+        QCOMPARE(m_live->storedBackground().background.mediaAsset(), c);
+        QTRY_VERIFY(sourceFor("/media/c"));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), c);
+    }
+
     // #525: while a cut-away video ramps out, the volume slider still lowers it, and the mute button
     // mutes only the video on screen.
     void theRampFollowsTheVolumeButNotTheMute()
