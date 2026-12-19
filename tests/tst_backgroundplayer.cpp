@@ -950,6 +950,41 @@ private slots:
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);
     }
 
+    // #525: while a cut-away video ramps out, the volume slider still lowers it, and the mute button
+    // mutes only the video on screen.
+    void theRampFollowsTheVolumeButNotTheMute()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        show(b, kCut);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QCOMPARE(sourceFor("/media/b")->volume, 0.0);
+        QVERIFY(old->running);
+        QVERIFY(old->volume > 0);
+        m_player->setVolume(0);
+        QCOMPARE(old->volume, 0.0);
+        QTRY_VERIFY(!old->running);
+    }
+
+    // #525: the operator's cut (#414) ramps the old sound out over a layer that fades.
+    void anOperatorCutRampsTheSoundOutToo()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        m_live->setOperatorTransition(LiveState::Layer::Background, kCut);
+        QVERIFY(m_live->setBackground(b, kFade));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(!m_player->changing());
+        QCOMPARE(back().kind, QStringLiteral("none"));
+        QVERIFY(old->running);
+        QTRY_VERIFY(old->volume > 0 && old->volume < 1);
+        QTRY_VERIFY(!old->running);
+    }
+
     // #525: a cut away from a video that isn't heard stops it at once: nothing to ramp out, so it
     // never keeps a second decoder running.
     void aCutAwayFromASilentVideoStopsItAtOnce_data()

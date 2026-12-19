@@ -123,7 +123,10 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         m_cutAwaySound = value.toDouble();
         applyAudio();
     });
-    connect(&m_cutAwayFade, &QVariantAnimation::finished, this, [this] { retire(m_cutAway); });
+    connect(&m_cutAwayFade, &QVariantAnimation::finished, this, [this] {
+        if (m_cutAway >= 0)
+            retire(m_cutAway);
+    });
 
     // A video that never plays (or a still that never decodes) would leave the layer saying
     // one thing and the outputs another, so a load that takes this long is given up.
