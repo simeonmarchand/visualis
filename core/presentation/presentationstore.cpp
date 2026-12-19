@@ -2,7 +2,10 @@
 
 #include "library/library.h"
 #include "media/mediafiles.h"
+#include "media/mediastore.h"
 
+#include <QFile>
+#include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -110,6 +113,44 @@ std::optional<Presentation> PresentationStore::load(const QUuid &id) const
     return p;
 }
 
+QList<PresentationStore::Summary> PresentationStore::list() const
+{
+    QList<Summary> out;
+    QSqlQuery q(m_library.database());
+    q.exec("SELECT p.id, p.title, p.created_at,"
+           " (SELECT COUNT(*) FROM presentation_slide s WHERE s.presentation_id = p.id),"
+           " (SELECT s.content_hash FROM presentation_slide s WHERE s.presentation_id = p.id ORDER BY s.position LIMIT 1),"
+           " (SELECT s.file FROM presentation_slide s WHERE s.presentation_id = p.id ORDER BY s.position LIMIT 1),"
+           " (SELECT COUNT(DISTINCT i.service_id) FROM service_item i WHERE i.kind = 'presentation' AND i.ref_id = p.id)"
+           " FROM presentation p ORDER BY p.title COLLATE NOCASE, p.created_at");
+    while (q.next()) {
+        Summary s;
+        s.id = QUuid::fromString(q.value(0).toString());
+        s.title = q.value(1).toString();
+        s.created = QDateTime::fromString(q.value(2).toString(), Qt::ISODateWithMs);
+        s.slideCount = q.value(3).toInt();
+        if (const QString file = q.value(5).toString(); isValidMediaFile(file, q.value(4).toString()))
+            s.firstSlideFile = file;
+        s.services = q.value(6).toInt();
+        out << s;
+    }
+    return out;
+}
+
+QStringList PresentationStore::usedBy(const QUuid &id) const
+{
+    QStringList out;
+    QSqlQuery q(m_library.database());
+    q.prepare("SELECT s.title FROM service s WHERE EXISTS ("
+              " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND i.kind = 'presentation' AND i.ref_id = ?)"
+              " ORDER BY s.date DESC, s.title");
+    q.addBindValue(key(id));
+    q.exec();
+    while (q.next())
+        out << q.value(0).toString();
+    return out;
+}
+
 QString PresentationStore::publishAndWrite(Presentation &presentation, const QStringList &partials)
 {
     if (partials.size() != presentation.slides.size())
@@ -137,6 +178,41 @@ PresentationStore::Result PresentationStore::replaceSlides(const QUuid &id, Pres
         return {false, error};
     if (const QString error = tx.commit(); !error.isEmpty())
         return {false, error};
+    return {};
+}
+
+PresentationStore::Result PresentationStore::remove(const QList<QUuid> &ids)
+{
+    QSet<QString> files;
+    {
+        Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+        if (!tx.ok())
+            return {false, tx.error(), tx.busy()};
+        QSqlQuery q(m_library.database());
+        for (const QUuid &id : ids) {
+            const std::optional<Presentation> p = load(id);
+            if (!p)
+                continue;
+            for (const PresentationSlide &s : p->slides) {
+                if (!s.file.isEmpty())   // load() empties a file that isn't its hash's
+                    files.insert(s.file);
+            }
+            q.prepare("DELETE FROM presentation WHERE id = ?");   // its slides go with it
+            q.addBindValue(key(id));
+            if (const QString error = run(q); !error.isEmpty())
+                return {false, error};
+        }
+        if (const QString error = tx.commit(); !error.isEmpty())
+            return {false, error};
+    }
+    // The rows are the truth: a file left behind by a failed delete goes in the next sweep.
+    const MediaStore media(m_library);
+    for (const QString &file : std::as_const(files)) {
+        if (media.isReferenced(file))
+            continue;
+        if (const QString path = containedPath(m_library.mediaPath(), file); !path.isEmpty())
+            QFile::remove(path);
+    }
     return {};
 }
 

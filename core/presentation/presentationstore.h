@@ -26,6 +26,21 @@ public:
     // never opens a file outside the media folder.
     std::optional<Presentation> load(const QUuid &id) const;
 
+    // A presentation as the library lists it (#491).
+    struct Summary {
+        QUuid id;
+        QString title;
+        int slideCount = 0;
+        QString firstSlideFile;   // relative to media/; empty when it has no slides or the row is bad
+        int services = 0;         // how many services have an item that shows it
+        QDateTime created;
+    };
+    // Every presentation, sorted by title, ignoring case.
+    QList<Summary> list() const;
+    // The titles of the services with an item that shows presentation `id`, newest first, so
+    // deleting it can ask first.
+    QStringList usedBy(const QUuid &id) const;
+
     // `partials` holds the slides' copies in media/.partial/, in slide order. Publishes each copy
     // to its slide's file, then writes `presentation` as write() does. Runs only inside a
     // transaction the caller opened. Returns empty on success, otherwise the reason it failed.
@@ -40,6 +55,10 @@ public:
     // in one transaction that doesn't wait for the write lock. The presentation keeps its id,
     // title and created time, so every item that shows it shows the new slides.
     Result replaceSlides(const QUuid &id, Presentation fresh, const QStringList &partials);
+    // Deletes the presentations in one transaction that doesn't wait for the write lock, then
+    // each of their slide files that no other row uses (#491). An id that isn't in the library
+    // is skipped. Items that show a deleted presentation stay in their services, showing nothing.
+    Result remove(const QList<QUuid> &ids);
 
 private:
     Library &m_library;

@@ -5,6 +5,7 @@
 #include "live/liveitem.h"
 #include "presentation/decksource.h"
 #include "presentation/presentationstore.h"
+#include "service/servicestore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
 
@@ -64,6 +65,36 @@ void writeFile(const QString &path, const QByteArray &bytes)
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
         qFatal("couldn't write %s", qPrintable(path));
+}
+
+// Writes each slide's file into the media folder, as publishing would.
+void writeSlideFiles(Library &library, const QList<PresentationSlide> &slides)
+{
+    for (const PresentationSlide &s : slides) {
+        const QString path = QDir(library.mediaPath()).filePath(s.file);
+        if (!QDir().mkpath(QFileInfo(path).path()))
+            qFatal("couldn't make %s", qPrintable(path));
+        writeFile(path, "png");
+    }
+}
+
+// Saves a service dated `date` with one presentation item for each of `shown`.
+QUuid saveServiceShowing(Library &library, const QString &title, QDate date, const QList<QUuid> &shown)
+{
+    Service s;
+    s.title = title;
+    s.date = date;
+    for (const QUuid &id : shown) {
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        item.title = QStringLiteral("Deck");
+        item.ref = id;
+        s.items << item;
+    }
+    if (!ServiceStore(library).save(s).ok)
+        qFatal("couldn't save the test service");
+    return s.id;
 }
 
 void setModified(const QString &path, const QDateTime &time)
@@ -340,6 +371,100 @@ private slots:
         QVERIFY(media.save(a).ok);
         QVERIFY(media.remove(a.id).ok);
         QVERIFY(QFile::exists(path));
+    }
+
+    // The library lists its presentations by title (#491), each with how many slides it has,
+    // its first slide for a thumbnail, and how many services show it.
+    void theLibraryListsItsPresentations()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("sermon"), .slides = {slide("one"), slide("two")}};
+        Presentation kids{.title = QStringLiteral("Announcements"), .slides = {slide("three")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        QCOMPARE(saveAlone(*library, kids), QString());
+        saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {sermon.id});
+        saveServiceShowing(*library, "Christmas", QDate(2026, 12, 24), {sermon.id, sermon.id});
+
+        const QList<PresentationStore::Summary> list = PresentationStore(*library).list();
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list[0].id, kids.id);
+        QCOMPARE(list[0].title, QStringLiteral("Announcements"));
+        QCOMPARE(list[0].slideCount, 1);
+        QCOMPARE(list[0].firstSlideFile, kids.slides[0].file);
+        QCOMPARE(list[0].services, 0);
+        QCOMPARE(list[1].id, sermon.id);
+        QCOMPARE(list[1].slideCount, 2);
+        QCOMPARE(list[1].firstSlideFile, sermon.slides[0].file);
+        QCOMPARE(list[1].services, 2);
+    }
+
+    // Deleting a presentation names the services that show it first, newest first (#491).
+    void aPresentationNamesTheServicesThatShowIt()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
+        Presentation other{.title = QStringLiteral("Other"), .slides = {slide("two")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        QCOMPARE(saveAlone(*library, other), QString());
+        saveServiceShowing(*library, "Sunday", QDate(2026, 12, 20), {sermon.id});
+        saveServiceShowing(*library, "Christmas", QDate(2026, 12, 24), {sermon.id, sermon.id});
+        saveServiceShowing(*library, "Youth", QDate(2026, 12, 22), {other.id});
+
+        const PresentationStore store(*library);
+        QCOMPARE(store.usedBy(sermon.id), (QStringList{"Christmas", "Sunday"}));
+        QCOMPARE(store.usedBy(other.id), QStringList{"Youth"});
+        QCOMPARE(store.usedBy(QUuid::createUuid()), QStringList());
+    }
+
+    // Deleting a presentation deletes its slides' files, unless another presentation or a
+    // media asset stores the same file (#491).
+    void deletingAPresentationDeletesTheSlideFilesNothingElseUses()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"),
+                            .slides = {slide("one"), slide("blank"), slide("blank"), slide("shared"), slide("logo")}};
+        Presentation other{.title = QStringLiteral("Other"), .slides = {slide("shared")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        QCOMPARE(saveAlone(*library, other), QString());
+        writeSlideFiles(*library, sermon.slides);
+        MediaAsset logo{{}, sermon.slides[4].contentHash, sermon.slides[4].file, "Logo.png", MediaAsset::Kind::Image,
+                        0, 0, 0, 0, {}, {}};
+        QVERIFY(MediaStore(*library).save(logo).ok);
+        const auto exists = [&](const PresentationSlide &s) {
+            return QFile::exists(QDir(library->mediaPath()).filePath(s.file));
+        };
+
+        PresentationStore store(*library);
+        const PresentationStore::Result r = store.remove({sermon.id, QUuid::createUuid()});
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QVERIFY(!store.load(sermon.id));
+        QVERIFY(!exists(sermon.slides[0]));
+        QVERIFY(!exists(sermon.slides[1]));
+        QVERIFY(exists(sermon.slides[3]));   // Other's
+        QVERIFY(exists(sermon.slides[4]));   // the logo's
+        QCOMPARE(store.load(other.id)->slides, other.slides);
+        QCOMPARE(store.list().size(), 1);
+    }
+
+    // A delete never waits for another program's lock. It deletes nothing, rows or files.
+    void aBusyLibraryDeletesNoPresentation()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        Presentation sermon{.title = QStringLiteral("Sermon"), .slides = {slide("one")}};
+        QCOMPARE(saveAlone(*library, sermon), QString());
+        writeSlideFiles(*library, sermon.slides);
+        OtherProgram other(lib.path());
+        QVERIFY(other.holdWriteLock());
+
+        const PresentationStore::Result r = PresentationStore(*library).remove({sermon.id});
+        QVERIFY(!r.ok);
+        QVERIFY(r.busy);
+        QVERIFY(PresentationStore(*library).load(sermon.id));
+        QVERIFY(QFile::exists(QDir(library->mediaPath()).filePath(sermon.slides[0].file)));
     }
 
     // Only a presentation's own song shows an image. A song file can name an image in its slide
