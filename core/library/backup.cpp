@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <limits>
 #include <optional>
 
@@ -43,6 +44,8 @@ const QString kLockFile = QStringLiteral("backup.lock");
 const QString kPartialSuffix = QStringLiteral(".partial");
 const QString kLibraryIdSetting = QStringLiteral("backup_library_id");
 const QString kBeforeRestoreKey = QStringLiteral("beforeRestore");
+const QString kLibraryMediaFolder = QStringLiteral("media");
+const QString kRestoreFolder = QStringLiteral("restore.partial");   // in the library's folder
 constexpr int kManifestFormat = 1;
 
 struct MediaFile {
@@ -449,6 +452,144 @@ BackupSummary inspectBackup(const QString &backup)
     for (const MediaFile &m : manifest->media)
         summary.missingMedia += inPool(pool, m) ? 0 : 1;
     return summary;
+}
+
+namespace {
+
+struct MediaRestore {
+    bool cancelled = false;
+    int copied = 0;
+    int missing = 0;
+};
+
+// Copies the files of `media` from the shared folder `pool` into the library's `mediaFolder`,
+// skipping those it already has. A file that's missing, unreadable, or whose content doesn't
+// match the hash in its name is skipped and counted: the rest of the library is still worth
+// restoring, and its items show as missing media.
+MediaRestore restoreMedia(const QList<MediaFile> &media, const QString &pool, const QString &mediaFolder,
+                          const std::atomic_bool *stop)
+{
+    MediaRestore out;
+    QSet<QString> folders;
+    for (const MediaFile &m : media) {
+        if (inPool(mediaFolder, m))
+            continue;
+        const PartialCopy copy = copyToPartial(QDir(pool).filePath(m.file), mediaFolder,
+                                               std::numeric_limits<qint64>::max(), stop);
+        if (copy.cancelled) {
+            out.cancelled = true;
+            return out;
+        }
+        // A thumbnail is named by its video's hash, not its own.
+        const bool damaged = copy.ok() && !m.file.startsWith(QStringLiteral("thumbs/")) && copy.hash != hashOf(m.file);
+        if (damaged)
+            QFile::remove(copy.path);
+        if (!copy.ok() || damaged || !publishPartial(copy.path, mediaFolder, m.file).ok()) {
+            ++out.missing;
+            continue;
+        }
+        ++out.copied;
+        folders.insert(QFileInfo(QDir(mediaFolder).filePath(m.file)).absolutePath());
+    }
+    if (!folders.isEmpty())
+        folders.insert(QDir(mediaFolder).absolutePath());
+    for (const QString &folder : folders)
+        syncFolder(folder);
+    return out;
+}
+
+} // namespace
+
+RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, const std::atomic_bool *stop)
+{
+    RestoreResult result;
+    const QDir folder(backup);
+    const std::optional<Manifest> manifest = readManifest(folder);
+    if (!manifest) {
+        result.error = QStringLiteral("%1 isn't a backup this Visualis can read.").arg(QDir::toNativeSeparators(backup));
+        return result;
+    }
+    const QDir root(QFileInfo(folder.absolutePath()).absolutePath());
+    const RootLock lock(root, QFileInfo(root.absolutePath()).absolutePath());
+    if (!lock.error().isEmpty()) {
+        result.error = lock.error();
+        return result;
+    }
+    const QString staging = QDir(libraryFolder).filePath(kRestoreFolder);
+    QDir(staging).removeRecursively();   // left by a restore that didn't finish
+    auto fail = [&](const QString &error) {
+        QDir(staging).removeRecursively();
+        result.error = error;
+        return result;
+    };
+    if (!QDir().mkpath(staging))
+        return fail(QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(staging)));
+    if (!QFile::copy(folder.filePath(kDatabaseFile), QDir(staging).filePath(kDatabaseFile)))
+        return fail(QStringLiteral("couldn't copy the backup's library from %1").arg(QDir::toNativeSeparators(backup)));
+    {
+        // Opening it migrates an older schema and refuses a newer one or a damaged file.
+        const Library::OpenResult staged = Library::open(staging);
+        if (!staged.library)
+            return fail(staged.message);
+        result.counts = countLibrary(*staged.library);
+    }
+    if (stop && *stop) {
+        QDir(staging).removeRecursively();
+        result.cancelled = true;
+        return result;
+    }
+
+    const QString pool = root.filePath(kPoolFolder);
+    const QString mediaFolder = QDir(libraryFolder).filePath(kLibraryMediaFolder);
+    qint64 needed = 0;
+    for (const MediaFile &m : manifest->media)
+        needed += inPool(mediaFolder, m) || !inPool(pool, m) ? 0 : m.size;
+    if (const qint64 free = QStorageInfo(libraryFolder).bytesAvailable(); free >= 0 && needed > free) {
+        const QLocale locale;
+        return fail(QStringLiteral("there isn't room on this Mac: the backup's media needs %1 and %2 is free.")
+                        .arg(locale.formattedDataSize(needed), locale.formattedDataSize(free)));
+    }
+    const MediaRestore media = restoreMedia(manifest->media, pool, mediaFolder, stop);
+    if (media.cancelled) {
+        QDir(staging).removeRecursively();
+        result.cancelled = true;
+        return result;
+    }
+    result.mediaCopied = media.copied;
+    result.mediaMissing = media.missing;
+    return result;
+}
+
+QString finishRestore(const QString &libraryFolder)
+{
+    const QDir library(libraryFolder);
+    const QString staged = library.filePath(kRestoreFolder + u'/' + kDatabaseFile);
+    const QString database = library.filePath(kDatabaseFile);
+    if (!QFileInfo(staged).isFile())
+        return QStringLiteral("the backup's copy of the library is gone from %1").arg(QDir::toNativeSeparators(libraryFolder));
+    // Changes still in the old database's log would be lost, or applied to the new database.
+    for (const QString &log : {database + QStringLiteral("-wal"), database + QStringLiteral("-journal"),
+                               staged + QStringLiteral("-wal"), staged + QStringLiteral("-journal")}) {
+        if (QFileInfo(log).size() > 0)
+            return QStringLiteral("another program has the library open. Quit it, then restore again.");
+    }
+    if (QFile f(staged); !f.open(QIODevice::ReadWrite) || !syncToDisk(f))
+        return QStringLiteral("couldn't write the restored library to the disk");
+    QFile::remove(database + QStringLiteral("-wal"));
+    QFile::remove(database + QStringLiteral("-shm"));
+    // One rename that replaces the old file, so a crash leaves one database or the other whole.
+    std::error_code error;
+    std::filesystem::rename(QFileInfo(staged).filesystemFilePath(), QFileInfo(database).filesystemFilePath(), error);
+    if (error)
+        return QStringLiteral("couldn't replace the library: %1").arg(QString::fromStdString(error.message()));
+    syncFolder(library.absolutePath());
+    discardRestore(libraryFolder);
+    return {};
+}
+
+void discardRestore(const QString &libraryFolder)
+{
+    QDir(QDir(libraryFolder).filePath(kRestoreFolder)).removeRecursively();
 }
 
 QString backupLibraryId(Library &library)

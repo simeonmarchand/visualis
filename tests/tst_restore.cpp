@@ -42,10 +42,15 @@ QString hashOf(const QByteArray &bytes)
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
-bool exec(Library &library, const QString &sql)
+// Runs `sql` with `values` bound in order, and a new id bound first.
+bool insert(Library &library, const QString &sql, const QVariantList &values)
 {
     QSqlQuery q(library.database());
-    return q.exec(sql);
+    q.prepare(sql);
+    q.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    for (const QVariant &v : values)
+        q.addBindValue(v);
+    return q.exec();
 }
 
 // A library in its own folder, as it would be on one Mac.
@@ -61,13 +66,11 @@ struct TestLibrary {
 
     bool addSong(const QString &title)
     {
-        return exec(*library, QStringLiteral("INSERT INTO song (id, title, created_at, updated_at) VALUES ('%1', '%2', '', '')")
-                                  .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), title));
+        return insert(*library, QStringLiteral("INSERT INTO song (id, title, created_at, updated_at) VALUES (?, ?, '', '')"), {title});
     }
     bool addService(const QString &title)
     {
-        return exec(*library, QStringLiteral("INSERT INTO service (id, title, created_at, updated_at) VALUES ('%1', '%2', '', '')")
-                                  .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), title));
+        return insert(*library, QStringLiteral("INSERT INTO service (id, title, created_at, updated_at) VALUES (?, ?, '', '')"), {title});
     }
     // Adds `bytes` as a media file with its media_asset row, and returns its path relative to
     // media/.
@@ -77,9 +80,9 @@ struct TestLibrary {
         const QString file = visualis::mediaFileFor(hash, QStringLiteral("mp4"));
         if (!writeFile(library->mediaPath() + u'/' + file, bytes))
             return {};
-        const bool saved = exec(*library, QStringLiteral("INSERT INTO media_asset (id, content_hash, file, kind, created_at) "
-                                                         "VALUES ('%1', '%2', '%3', 'video', '')")
-                                              .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), hash, file));
+        const bool saved = insert(*library, QStringLiteral("INSERT INTO media_asset (id, content_hash, file, kind, created_at) "
+                                                           "VALUES (?, ?, ?, 'video', '')"),
+                                  {hash, file});
         return saved ? file : QString();
     }
     visualis::BackupResult backUp(const QString &backupFolder, const QDateTime &when, const QString &id,
@@ -104,6 +107,16 @@ std::vector<visualis::Migration> olderSchema(int version)
 {
     const std::vector<visualis::Migration> &all = Library::migrations();
     return {all.begin(), all.begin() + version};
+}
+
+QStringList songTitles(Library &library)
+{
+    QStringList titles;
+    QSqlQuery q(library.database());
+    q.exec(QStringLiteral("SELECT title FROM song ORDER BY title"));
+    while (q.next())
+        titles << q.value(0).toString();
+    return titles;
 }
 
 } // namespace
@@ -202,6 +215,184 @@ private slots:
         const visualis::BackupSummary summary = visualis::inspectBackup(folder.path());
         QVERIFY(!summary.ok());
         QVERIFY(!summary.error.isEmpty());
+    }
+
+    // The library stays open while the restore is staged; only its media folder gains files.
+    void stagingCopiesTheBackupsMediaIntoThisLibraryByHash()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        QVERIFY(mac1.addSong("Amazing Grace"));
+        const QString video = mac1.addMedia("video bytes");
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(mac2.addSong("Mac 2's own"));
+
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, mac2.folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        QCOMPARE(staged.mediaCopied, 1);
+        QCOMPARE(staged.mediaMissing, 0);
+        QCOMPARE(staged.counts.songs, 1);
+        QCOMPARE(readAll(mac2.library->mediaPath() + u'/' + video), QByteArray("video bytes"));
+        QCOMPARE(songTitles(*mac2.library), QStringList{"Mac 2's own"});
+    }
+
+    void mediaThisLibraryHasIsntCopiedAgain()
+    {
+        TestLibrary lib;
+        QTemporaryDir backups;
+        QVERIFY(!lib.addMedia("video bytes").isEmpty());
+        const auto made = lib.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, lib.folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        QCOMPARE(staged.mediaCopied, 0);
+    }
+
+    // A file whose content no longer matches its name never goes into the library. The rest of
+    // the restore goes ahead, and the item shows as missing media.
+    void aDamagedMediaFileIsSkippedAndCounted()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const QString video = mac1.addMedia("video bytes");
+        const QString still = mac1.addMedia("still bytes");
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(writeFile(backups.filePath("Visualis Backups/media/" + video), "VIDEO BYTES"));
+
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, mac2.folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        QCOMPARE(staged.mediaCopied, 1);
+        QCOMPARE(staged.mediaMissing, 1);
+        QVERIFY(!QFileInfo::exists(mac2.library->mediaPath() + u'/' + video));
+        QVERIFY(QFileInfo::exists(mac2.library->mediaPath() + u'/' + still));
+    }
+
+    void stagingABackupFromANewerVisualisChangesNothing()
+    {
+        TestLibrary newer(newerSchema()), lib;
+        QTemporaryDir backups;
+        const QString video = newer.addMedia("video bytes");
+        const auto made = newer.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, lib.folder);
+        QVERIFY(!staged.ok());
+        QVERIFY2(staged.error.contains("newer Visualis"), qPrintable(staged.error));
+        QVERIFY(!QFileInfo::exists(lib.library->mediaPath() + u'/' + video));
+        QVERIFY(!QFileInfo::exists(lib.folder + "/restore.partial"));
+    }
+
+    void finishingReplacesTheClosedLibrarysDatabase()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        QVERIFY(mac1.addSong("Amazing Grace"));
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(mac2.addSong("Mac 2's own"));
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        mac2.library.reset();
+
+        QCOMPARE(visualis::finishRestore(mac2.folder), QString());
+        QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
+        auto reopened = Library::open(mac2.folder);
+        QVERIFY2(reopened.library, qPrintable(reopened.message));
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Amazing Grace"});
+    }
+
+    // An older backup is brought up to this schema while staged, so a failed step never touches
+    // the library.
+    void aBackupFromAnOlderVisualisIsMigrated()
+    {
+        TestLibrary older(olderSchema(3)), lib;
+        QTemporaryDir backups;
+        QVERIFY(older.addSong("Amazing Grace"));
+        const auto made = older.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        const visualis::RestoreResult staged = visualis::stageRestore(made.snapshot, lib.folder);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        lib.library.reset();
+
+        QCOMPARE(visualis::finishRestore(lib.folder), QString());
+        auto reopened = Library::open(lib.folder);
+        QVERIFY2(reopened.library, qPrintable(reopened.message));
+        QCOMPARE(reopened.library->schemaVersion(), Library::latestVersion());
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Amazing Grace"});
+    }
+
+    // Changes another program wrote that are still in the write-ahead log would be lost, or
+    // worse, applied to the restored database.
+    void finishingRefusesWhileAnotherProgramHasUnsavedChanges()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(made.ok());
+        QVERIFY(mac2.addSong("Mac 2's own"));
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        mac2.library.reset();
+        QVERIFY(writeFile(mac2.folder + "/library.sqlite-wal", "another program's changes"));
+
+        QVERIFY(!visualis::finishRestore(mac2.folder).isEmpty());
+        QVERIFY(QFile::remove(mac2.folder + "/library.sqlite-wal"));
+        auto reopened = Library::open(mac2.folder);
+        QVERIFY2(reopened.library, qPrintable(reopened.message));
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
+    }
+
+    void finishingWithNothingStagedFails()
+    {
+        TestLibrary lib;
+        QVERIFY(lib.addSong("Kept"));
+        lib.library.reset();
+        QVERIFY(!visualis::finishRestore(lib.folder).isEmpty());
+        auto reopened = Library::open(lib.folder);
+        QCOMPARE(songTitles(*reopened.library), QStringList{"Kept"});
+    }
+
+    void discardingRemovesWhatWasStaged()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+        QVERIFY(QFileInfo::exists(mac2.folder + "/restore.partial"));
+        visualis::discardRestore(mac2.folder);
+        QVERIFY(!QFileInfo::exists(mac2.folder + "/restore.partial"));
+    }
+
+    // The acceptance test of #351: last week's backup from the church's Mac, restored on a second
+    // Mac whose library lives elsewhere and has its own id.
+    void lastWeeksBackupRestoresOnASecondMac()
+    {
+        TestLibrary churchMac, secondMac;
+        QTemporaryDir drive;
+        QVERIFY(churchMac.addSong("Amazing Grace") && churchMac.addService("Sunday"));
+        QVERIFY(churchMac.library->setSetting("church.name", "Grace Church").ok());
+        const QString video = churchMac.addMedia("video bytes");
+        const QString id = visualis::backupLibraryId(*churchMac.library);
+        QVERIFY(churchMac.backUp(drive.path(), kSunday.addDays(-7), id).ok());
+        churchMac.library.reset();
+        churchMac.dir.remove();   // the church's Mac died
+
+        const QList<visualis::BackupEntry> found = visualis::listBackups(drive.path());
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found[0].libraryId != visualis::backupLibraryId(*secondMac.library));
+        QVERIFY(visualis::inspectBackup(found[0].path).ok());
+        QVERIFY(visualis::stageRestore(found[0].path, secondMac.folder).ok());
+        secondMac.library.reset();
+        QCOMPARE(visualis::finishRestore(secondMac.folder), QString());
+
+        auto restored = Library::open(secondMac.folder);
+        QVERIFY2(restored.library, qPrintable(restored.message));
+        QCOMPARE(restored.library->setting("church.name"), QStringLiteral("Grace Church"));
+        QCOMPARE(visualis::countLibrary(*restored.library).services, 1);
+        QCOMPARE(readAll(restored.library->mediaPath() + u'/' + video), QByteArray("video bytes"));
+        // It continues the church's backups.
+        QCOMPARE(visualis::backupLibraryId(*restored.library), id);
     }
 };
 

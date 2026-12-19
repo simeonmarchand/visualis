@@ -91,6 +91,31 @@ struct BackupSummary {
 // call from any thread.
 BackupSummary inspectBackup(const QString &backup);
 
+struct RestoreResult {
+    QString error;   // for the operator; empty on success
+    bool cancelled = false;
+    int mediaCopied = 0;    // files copied into the library's media folder
+    int mediaMissing = 0;   // files the manifest lists that were missing or damaged in the backup folder
+    LibraryCounts counts;   // what the restored library holds
+    bool ok() const { return error.isEmpty() && !cancelled; }
+};
+
+// The first step of restoring `backup` into the library in `libraryFolder`. The library stays
+// open meanwhile. Copies the backup's database into the library's restore.partial folder, brings
+// it to this schema and checks it, then copies the media its manifest lists into the library's
+// media folder, by hash, so it fits whatever path the library has on this Mac. Holds the backup
+// folder's lock, so a backup's cleanup can't remove media this reads. Media a failed restore
+// copied stays until the library's next open removes the files no row uses. Safe to call from
+// any thread.
+RestoreResult stageRestore(const QString &backup, const QString &libraryFolder,
+                           const std::atomic_bool *stop = nullptr);
+// The last step: replaces the library's database with the staged one. The library must be
+// closed. The replacement is one rename, so a crash leaves either database whole. Returns why it
+// failed, leaving the library as it was, or empty on success.
+QString finishRestore(const QString &libraryFolder);
+// Removes what stageRestore staged when the restore won't finish.
+void discardRestore(const QString &libraryFolder);
+
 enum class BackupSchedule { Off, Daily, Weekly };
 
 // Whether a scheduled backup is due, given the newest backup's time. The time is invalid when
