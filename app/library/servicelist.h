@@ -140,8 +140,9 @@ public:
     // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
-    // An item showing a presentation already in the library (#491), titled as the presentation,
-    // at `at` as addMedia. Refused, with `report` saying why, when the presentation is gone.
+    // Adds an item at `at`, as addMedia does, that shows a presentation already in the library
+    // (#491). The item takes the presentation's title. Refuses when the presentation is gone,
+    // and `report` gives the reason.
     Q_INVOKABLE bool addStoredPresentation(const QString &serviceId, const QString &presentationId, int at = -1);
     // Where a new item goes in a service: after the item `after` (null: at the top), or at the
     // end. It names that item by id, so it still holds when the list changes before the item
@@ -184,7 +185,8 @@ public:
     // caller reports with reportPresentationSaved or reportPresentationNotSaved.
     visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, visualis::Presentation fresh,
                                                        const QStringList &partials);
-    // Presentations were deleted from the library (#491): the items that showed them now show nothing.
+    // Presentations were deleted from the library (#491). The items that showed them now show
+    // nothing.
     void presentationsDeleted();
     // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
     std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
@@ -371,8 +373,8 @@ public:
 signals:
     void servicesChanged();
     void serviceChanged();
-    // A service that isn't open was saved, such as a deck arriving in it after the operator
-    // opened another (#491).
+    // A service that isn't open was saved. For example, a deck finished converting into it after
+    // the operator opened another service (#491).
     void storedServiceChanged(const QUuid &id);
     void selectionChanged();
     void reportChanged();
@@ -441,8 +443,8 @@ private:
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
     // live item is rendered again from what it was when it went live.
     void refresh(bool contentChanged = true);
-    // Refreshes the open service and the live one, after a song or presentation they may show
-    // was changed or deleted.
+    // Refreshes the open service and the live service after a song or presentation they may show
+    // changed or was deleted.
     void refreshShownServices();
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.

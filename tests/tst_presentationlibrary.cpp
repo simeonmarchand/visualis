@@ -11,15 +11,16 @@
 
 using namespace visualis;
 
-// The library's presentations (#491): listed, added to any service, and deleted.
+// Tests the library's presentations (#491). The library lists them, adds them to any service,
+// and deletes them.
 class PresentationLibraryTest : public DeckHarness
 {
     Q_OBJECT
 
-    // Adds a presentation of slides `names` to the open service, at the end, and returns its id.
+    // Adds a presentation with slides `names` to the end of the open service and returns its id.
     QUuid addDeck(const QString &title, const QStringList &names) { return addDeck(m_services->openId(), title, names); }
 
-    // Adds it to service `serviceId`, open or not.
+    // Adds the presentation to service `serviceId`, whether or not that service is open.
     QUuid addDeck(const QString &serviceId, const QString &title, const QStringList &names)
     {
         Presentation p;
@@ -72,8 +73,8 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // A presentation imported for one service can be added to another (#491). The item is titled
-    // as the presentation and shows its slides.
+    // The operator can add a presentation imported for one service to another service (#491).
+    // The new item takes the presentation's title and shows its slides.
     void aStoredPresentationIsAddedToAnotherService()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -88,8 +89,9 @@ private slots:
         QVERIFY(row(1).value("hasSlides").toBool());
     }
 
-    // The library lists every presentation by title (#491), with its first slide as the
-    // thumbnail, and follows decks added to services. The sidebar's filter filters it.
+    // The library lists every presentation by title, with its first slide as the thumbnail
+    // (#491). It updates when a deck is added to any service. The sidebar's filter filters the
+    // list.
     void theLibraryListsPresentationsAndFollowsNewOnes()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -109,8 +111,8 @@ private slots:
         QCOMPARE(presentations()->unusedCount(), 1);
     }
 
-    // Deleting a presentation names the services that show it first, deletes its slide files,
-    // and its items stay, showing nothing.
+    // Before deleting a presentation, the library names the services that show it. The delete
+    // removes its slide files. Its items stay and show nothing.
     void deletingAPresentationDeletesItsSlidesAndEmptiesItsItems()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -126,7 +128,7 @@ private slots:
         QVERIFY(!row(0).value("hasSlides").toBool());
     }
 
-    // Its slide files are on screen, so a live presentation can't be deleted.
+    // A live presentation can't be deleted, because its slide files are on screen.
     void aLivePresentationIsntDeleted()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -140,8 +142,8 @@ private slots:
         QVERIFY(QFile::exists(slidePath(sermon, 0)));
     }
 
-    // Removing an item keeps its presentation, so each week's deck would stay forever. One action
-    // deletes every presentation no service shows, except one that's still live.
+    // Removing an item keeps its presentation, so each week's deck would stay in the library
+    // forever. One action deletes every presentation that no service shows, except a live one.
     void unusedPresentationsAreDeletedTogetherExceptALiveOne()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -170,7 +172,7 @@ private slots:
         QCOMPARE(presentations()->report(), QStringLiteral("Every presentation is in a service."));
     }
 
-    // A deck converts for seconds, and the operator may open another service meanwhile.
+    // A deck takes seconds to convert, and the operator may open another service meanwhile.
     void aDeckSavedIntoAServiceThatIsntOpenIsListed()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -181,8 +183,8 @@ private slots:
         QCOMPARE(listed("details"), QStringList{"1 slide, in 1 service"});
     }
 
-    // Two delete dialogs can be open on the same presentation; the second one's delete says why
-    // nothing happened.
+    // Two delete dialogs can be open on the same presentation. When the second dialog deletes,
+    // it reports why nothing happened.
     void deletingAPresentationThatsGoneIsReported()
     {
         QVERIFY(m_services->createService("Sunday"));

@@ -28,8 +28,8 @@ PresentationLibrary::PresentationLibrary(SongLibrary *songs, ServiceList *servic
 {
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &PresentationLibrary::reload);
-    // An item added or removed changes which services show a presentation, and adding a deck
-    // adds one, in the open service or another.
+    // Adding or removing an item changes which services show a presentation. Adding a deck,
+    // in the open service or another, adds a presentation.
     if (m_services) {
         connect(m_services, &ServiceList::servicesChanged, this, &PresentationLibrary::reload);
         connect(m_services, &ServiceList::serviceChanged, this, &PresentationLibrary::reload);
@@ -54,7 +54,7 @@ void PresentationLibrary::reload()
 {
     Library *library = this->library();
     QList<PresentationStore::Summary> fresh = library ? PresentationStore(*library).list() : QList<PresentationStore::Summary>{};
-    // serviceChanged comes with every edit; rebuilding the tiles each time would end a drag.
+    // serviceChanged fires on every edit. Rebuilding the tiles each time would end a drag.
     if (fresh == m_list)
         return;
     m_list = std::move(fresh);
@@ -114,7 +114,7 @@ bool PresentationLibrary::remove(const QString &id)
         setReport(tr("Nothing was deleted: that presentation is no longer in the library."));
         return false;
     }
-    // Its slide files are on screen.
+    // The live presentation's slide files are on screen.
     if (!uuid.isNull() && uuid == livePresentation()) {
         setReport(tr("Couldn't delete \"%1\": it's live. Show something else before deleting it.").arg(listed->title));
         return false;

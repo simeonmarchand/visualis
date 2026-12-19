@@ -36,10 +36,10 @@ public:
         int services = 0;         // how many services have an item that shows it
         bool operator==(const Summary &) const = default;
     };
-    // Every presentation, sorted by title, ignoring case.
+    // Returns every presentation, sorted by title without regard to case.
     QList<Summary> list() const;
-    // The titles of the services with an item that shows presentation `id`, newest first, so
-    // deleting it can ask first.
+    // Returns the titles of the services with an item that shows presentation `id`, newest
+    // first. The delete dialog lists them before deleting.
     QStringList usedBy(const QUuid &id) const;
 
     // `partials` holds the slides' copies in media/.partial/, in slide order. Publishes each copy
@@ -57,17 +57,19 @@ public:
     // in one transaction that doesn't wait for the write lock. The presentation keeps its id,
     // title and created time, so every item that shows it shows the new slides.
     Result replaceSlides(const QUuid &id, Presentation fresh, const QStringList &partials);
-    // Deletes the presentations in one transaction that doesn't wait for the write lock, then
-    // each of their slide files that no other row uses (#491). An id that isn't in the library
-    // is skipped. Items that show a deleted presentation stay in their services, showing nothing.
+    // Deletes the presentations in one transaction that doesn't wait for the write lock (#491).
+    // Then it deletes each of their slide files that no other row uses. It skips an id that isn't
+    // in the library. Items that show a deleted presentation stay in their services and show
+    // nothing.
     Result remove(const QList<QUuid> &ids);
-    // Deletes, as remove() does, every presentation no service item shows, except `keep`. Which
-    // ones are unused is decided in the same transaction as the delete.
+    // Deletes every presentation that no service item shows, except `keep`, as remove() does.
+    // The same transaction decides which presentations are unused and deletes them.
     Result removeUnused(const QUuid &keep);
 
 private:
-    // Deletes the presentations `pick` names (by key), in one transaction that doesn't wait for
-    // the write lock, then their slide files that no other row uses. `pick` runs inside it.
+    // Deletes the presentations whose keys `pick` returns, in one transaction that doesn't wait
+    // for the write lock. Then it deletes their slide files that no other row uses. `pick` runs
+    // inside the transaction.
     Result removeWhere(const std::function<std::optional<QStringList>()> &pick);
 
     Library &m_library;

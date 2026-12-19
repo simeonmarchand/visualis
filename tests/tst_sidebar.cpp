@@ -334,8 +334,8 @@ private slots:
         QCOMPARE(addSong->property("text").toString(), why);
     }
 
-    // #491: the Media tab also lists the library's presentations. One that no service shows is
-    // marked, and its menu adds it to the open service.
+    // The Media tab also lists the library's presentations (#491). It marks a presentation that
+    // no service shows, and the tile's menu adds the presentation to the open service.
     void aPresentationTilesMenuAddsItToTheService()
     {
         storeDeck("Sermon");
@@ -1474,8 +1474,8 @@ private:
         return m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
     }
 
-    // Stores a one-slide presentation titled `title` that no service shows, as a deck whose item
-    // was removed leaves it.
+    // Stores a one-slide presentation titled `title` that no service shows. Removing a deck's
+    // item leaves the same state.
     void storeDeck(const QString &title)
     {
         Library &library = *m_songs->library();

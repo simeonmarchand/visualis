@@ -3,19 +3,19 @@ import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
 
-// One tile of a library grid (#97, #491): a 16:9 thumbnail over a caption, with the details as a
-// tooltip. Children go over the whole tile (its drag); `overlays` go over the thumbnail (a
-// badge or a chip).
+// One tile of a library grid (#97, #491). It has a 16:9 thumbnail over a caption and shows the
+// details as a tooltip. Children, such as the tile's drag, cover the whole tile. `overlays`,
+// such as a badge or a chip, cover the thumbnail.
 Item {
     id: tile
 
     property url thumbnail: ""
     property string caption: ""
     property string details: ""
-    // The border's color when the tile is marked (live or selected); transparent when it isn't.
+    // The border's color when the tile is live or selected, and transparent otherwise.
     property color highlight: "transparent"
     property alias overlays: frame.data
-    // The thumbnail's area, which sizes a drag's image.
+    // The thumbnail's area, which sets the size of a drag's image.
     readonly property alias frame: frame
     readonly property bool hovered: hover.hovered
 

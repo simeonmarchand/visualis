@@ -123,7 +123,8 @@ QList<PresentationStore::Summary> PresentationStore::list() const
            " f.content_hash, f.file, COALESCE(u.services, 0)"
            " FROM presentation p"
            " LEFT JOIN presentation_slide f ON f.presentation_id = p.id AND f.position = 0"
-           // One pass over the items: ref_id has no index, and this runs on every service edit.
+           // This reads the items in one pass, because ref_id has no index and this code runs on
+           // every service edit.
            " LEFT JOIN (SELECT ref_id, COUNT(DISTINCT service_id) AS services FROM service_item"
            "  WHERE kind = 'presentation' GROUP BY ref_id) u ON u.ref_id = p.id"
            " ORDER BY p.title COLLATE NOCASE, p.created_at");
@@ -230,7 +231,8 @@ PresentationStore::Result PresentationStore::removeWhere(const std::function<std
             if (const QString error = run(q); !error.isEmpty())
                 return {false, error};
             while (q.next()) {
-                // Only a file that is its hash's, as load() checks, so nothing outside media/ goes.
+                // Delete only the file at its hash's path, as load() checks, so no file outside
+                // media/ is deleted.
                 if (const QString file = q.value(0).toString(); isValidMediaFile(file, q.value(1).toString()))
                     files.insert(file);
             }
@@ -243,7 +245,7 @@ PresentationStore::Result PresentationStore::removeWhere(const std::function<std
         if (const QString error = tx.commit(); !error.isEmpty())
             return {false, error};
     }
-    // The rows are the truth: a file left behind by a failed delete goes in the next sweep.
+    // The rows decide what exists. The next sweep deletes a file that a failed delete left behind.
     const MediaStore media(m_library);
     for (const QString &file : std::as_const(files)) {
         if (media.isReferenced(file))

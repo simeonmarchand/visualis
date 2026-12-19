@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// What an empty library grid says (#97, #491): that nothing matches the filter, or what to do
-// to fill it.
+// The message an empty library grid shows (#97, #491). It says that nothing matches the
+// filter, or it tells the operator how to fill the grid.
 ColumnLayout {
     id: root
 

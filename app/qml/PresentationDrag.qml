@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// A presentation tile dragged into the service (#491).
+// The drag of a presentation tile into the service (#491).
 LibraryDrag {
     id: root
 

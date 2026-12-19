@@ -373,8 +373,8 @@ private slots:
         QVERIFY(QFile::exists(path));
     }
 
-    // The library lists its presentations by title (#491), each with how many slides it has,
-    // its first slide for a thumbnail, and how many services show it.
+    // The library lists its presentations by title (#491). Each has its slide count, its first
+    // slide as a thumbnail, and the number of services that show it.
     void theLibraryListsItsPresentations()
     {
         QTemporaryDir lib;
@@ -399,7 +399,8 @@ private slots:
         QCOMPARE(list[1].services, 2);
     }
 
-    // Deleting a presentation names the services that show it first, newest first (#491).
+    // Before deleting a presentation, the library names the services that show it, newest first
+    // (#491).
     void aPresentationNamesTheServicesThatShowIt()
     {
         QTemporaryDir lib;
@@ -449,7 +450,8 @@ private slots:
         QCOMPARE(store.list().size(), 1);
     }
 
-    // A delete never waits for another program's lock. It deletes nothing, rows or files.
+    // A delete never waits for another program's lock. When the lock is held, it deletes no rows
+    // and no files.
     void aBusyLibraryDeletesNoPresentation()
     {
         QTemporaryDir lib;
@@ -468,7 +470,7 @@ private slots:
     }
 
     // Deleting the unused presentations decides which are unused in the same transaction as the
-    // delete (#491). The one it's told to keep (the live one) stays even when unused.
+    // delete (#491). The presentation passed as `keep`, the live one, stays even when unused.
     void unusedPresentationsAreDeletedExceptTheOneToKeep()
     {
         QTemporaryDir lib;

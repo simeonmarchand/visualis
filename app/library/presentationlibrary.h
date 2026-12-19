@@ -17,21 +17,22 @@ class Library;
 class LiveState;
 }
 
-// The library's presentations (#491): the list the sidebar shows, and deleting them. A deck
-// becomes a presentation when it's added to a service (#345); removing the item keeps it, so
-// this is where the operator reuses it in another service or deletes it with its slide files.
-// The library itself is SongLibrary's; this follows it.
+// Lists the library's presentations for the sidebar and deletes them (#491). A deck becomes
+// a presentation when the operator adds it to a service (#345). Removing the item keeps the
+// presentation, so the operator reuses it in another service or deletes it with its slide
+// files here. SongLibrary owns the library, and this class follows it.
 class PresentationLibrary : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY presentationsChanged)
-    // The presentations whose title matches the search, sorted by title. Each map has id, title,
-    // thumbnail (the first slide's file URL, or empty), details ("2 slides, in 1 service") and
-    // services (how many services show it).
+    // Returns the presentations whose title matches the search, sorted by title. Each map has
+    // the keys id, title, thumbnail, details and services. thumbnail is the first slide's file
+    // URL, or empty. details reads "2 slides, in 1 service". services is the number of services
+    // that show the presentation.
     Q_PROPERTY(QVariantList presentations READ presentations NOTIFY presentationsChanged)
-    // How many presentations no service shows, whatever the search.
+    // Returns how many presentations no service shows, ignoring the search.
     Q_PROPERTY(int unusedCount READ unusedCount NOTIFY presentationsChanged)
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -40,13 +41,15 @@ public:
                         QObject *parent = nullptr);
     static PresentationLibrary *create(QQmlEngine *qml, QJSEngine *);
 
-    // The titles of the services that show the presentation, newest first, for the delete dialog.
+    // Returns the titles of the services that show the presentation, newest first, for the
+    // delete dialog.
     Q_INVOKABLE QStringList usedBy(const QString &id) const;
-    // Deletes the presentation and the slide files nothing else uses. Refused while it's live,
-    // since its slide files are on screen. Items that show it stay, showing nothing.
+    // Deletes the presentation and the slide files that nothing else uses. Refuses while the
+    // presentation is live, because its slide files are on screen. Items that show it stay in
+    // their services and show nothing.
     Q_INVOKABLE bool remove(const QString &id);
-    // Deletes every presentation no service shows, except a live one. Returns false when
-    // nothing could be deleted; `report` says what happened either way.
+    // Deletes every presentation that no service shows, except a live one. Returns false when
+    // it deleted nothing. Either way, `report` holds a message about what happened.
     Q_INVOKABLE bool removeUnused();
 
     QString search() const { return m_search; }
@@ -62,10 +65,11 @@ signals:
 private:
     visualis::Library *library() const;
     void reload();
-    // After a delete: reads the list again and refreshes the services, whose items may have
-    // shown what was deleted.
+    // After a delete, reads the list again and refreshes the services, because their items may
+    // have shown a deleted presentation.
     void deleted();
-    // The presentation the live item shows; null when the live item isn't a presentation.
+    // Returns the presentation the live item shows, or null when the live item isn't a
+    // presentation.
     QUuid livePresentation() const;
     void setReport(const QString &report);
 

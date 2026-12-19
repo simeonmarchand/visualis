@@ -14,7 +14,8 @@ ColumnLayout {
     property alias mediaClicksGoLive: mediaPane.clicksGoLive
 
     property string tab: "songs"   // "songs", "media" or "services"
-    // What the Media tab shows: "media" (images and videos) or "presentations" (#491).
+    // What the Media tab shows (#491). The value is "media" for images and videos, or
+    // "presentations".
     property string mediaKind: "media"
     // The Services tab shows the open service's items instead of the list. Switching to another
     // tab keeps this state, so returning to Services shows the service again.

@@ -4,15 +4,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The library's presentations (#491): a grid of decks by their first slide, filtered by the
-// sidebar's filter. Drag a tile into the service, or right-click it to add it there or delete it.
-// A deck no service shows is marked Unused, and one button deletes all of those.
+// The library's presentations as a grid, one tile per deck showing its first slide (#491). The
+// sidebar's filter filters the grid. The operator drags a tile into the service, or right-clicks
+// it to add it there or delete it. A deck that no service shows is marked Unused, and one
+// button deletes all the Unused decks.
 ColumnLayout {
     id: pane
     spacing: Theme.sm
 
-    // A tile is being dragged. The sidebar then keeps this pane shown beneath the service, because
-    // hiding the pane would cancel the drag.
+    // True while a tile is being dragged. The sidebar then keeps this pane shown beneath the
+    // service, because hiding the pane would cancel the drag.
     property bool dragging: false
 
     GridView {
@@ -59,7 +60,7 @@ ColumnLayout {
                 ghostHeight: tile.frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
-                // A reload mid-drag rebuilds the tile, and its drag then ends without a change.
+                // A reload during a drag rebuilds the tile, and the drag then ends and changes nothing.
                 Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {

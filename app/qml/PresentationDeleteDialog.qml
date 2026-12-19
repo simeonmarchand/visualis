@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Always asks, as deleting media does (#491). When a service shows the presentation, it names
-// the services, since their items will show nothing.
+// The dialog always asks before deleting, as deleting media does (#491). When a service shows
+// the presentation, the dialog names those services, because their items will show nothing.
 DeleteConfirm {
     id: deleteDialog
     objectName: "presentationDeleteDialog"
