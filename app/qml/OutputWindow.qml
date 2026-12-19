@@ -6,6 +6,8 @@ import Visualis.Ui
 Window {
     id: root
     required property string role
+    // What it cuts to when it's turned off (#422).
+    property color offColor: "black"
 
     objectName: role + "Output"
     title: "Visualis " + role
@@ -41,12 +43,11 @@ Window {
         sourceComponent: LivestreamDisplay { objectName: "livestreamDisplay" }
     }
 
-    // When the output is off (#422), it cuts to black over everything, and the window stays on its display.
-    // The livestream cuts to its own background instead: over a key feed, black would black out the stream.
+    // When the output is off (#422), it cuts to offColor over everything, and the window stays on its display.
     Rectangle {
         objectName: "outputOff"
         anchors.fill: parent
-        color: root.role === "livestream" ? LivestreamLook.backgroundColor : "black"
+        color: root.offColor
         visible: OutputController.turnedOff.includes(root.role)
     }
 }

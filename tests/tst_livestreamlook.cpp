@@ -89,7 +89,7 @@ private slots:
     // A saved color edited by hand into something unusable draws the default, not a broken key.
     void aBadSavedColorDrawsTheDefault()
     {
-        QSettings().setValue("outputs/livestream-key-color", "not a color");
+        QSettings().setValue("outputs/livestream-look/key-color", "not a color");
         LivestreamLook look;
         QCOMPARE(look.keyColor(), QStringLiteral("#00FF00"));
     }

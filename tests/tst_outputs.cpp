@@ -1430,12 +1430,12 @@ private slots:
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
     }
 
-    // Off (#422) shows the livestream's background, not black: black over a keyed stream would
-    // black out the camera.
-    void turningTheLivestreamOffShowsOnlyItsBackground()
+    // Off (#422) cuts to the window's offColor. Main.qml sets the livestream's to its background,
+    // which tst_outputdisplays checks: black over a keyed stream would black out the camera.
+    void turningTheLivestreamOffShowsItsOffColor()
     {
         livestreamLook()->setKeyed(true);
-        QQuickWindow *w = output("livestream");
+        QQuickWindow *w = output("livestream", {{"offColor", QColor(Qt::green)}});
         m_live->show(plainLyrics(), 1);
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
         outputs()->setTurnedOff("livestream", true);
@@ -1641,10 +1641,11 @@ private:
         return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
     }
 
-    QQuickWindow *output(const QString &role)
+    QQuickWindow *output(const QString &role, QVariantMap properties = {})
     {
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
-        std::unique_ptr<QObject> obj(component.createWithInitialProperties({{"role", role}}));
+        properties.insert("role", role);
+        std::unique_ptr<QObject> obj(component.createWithInitialProperties(properties));
         auto *w = qobject_cast<QQuickWindow *>(obj.get());
         if (!w)
             qFatal("%s", qPrintable(component.errorString()));

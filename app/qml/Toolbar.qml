@@ -92,7 +92,8 @@ Rectangle {
     component OutputToggle: DotPill {
         id: pill
         required property string role
-        required property string title
+        readonly property var info: OutputController.role(role)
+        readonly property string title: info.title
         property string shortcutText: ""
         readonly property bool off: OutputController.turnedOff.includes(role)
         readonly property bool onDisplay: OutputController.onDisplay.includes(role)
@@ -111,10 +112,8 @@ Rectangle {
         VTooltip {
             objectName: pill.role + "OutputTip"
             visible: pill.hovered
-            // The livestream shows its background when off (#386): black would black out a keyed stream.
-            text: pill.off ? pill.title + (!pill.onDisplay ? " is off and has no display yet."
-                                           : pill.role === "livestream" ? " is off, showing only its background."
-                                           : " is off, showing black.")
+            text: pill.off ? pill.title + (pill.onDisplay ? " is off, showing " + pill.info.offShows + "."
+                                                          : " is off and has no display yet.")
                              + " Click to turn it on."
                            : pill.title + ": " + (OutputController.status[pill.role] ?? "") + ". Click to turn it off."
             shortcutText: pill.shortcutText
@@ -276,13 +275,11 @@ Rectangle {
 
             OutputToggle {
                 role: "audience"
-                title: "Audience"
                 shortcutText: "\u21E7\u23181"
             }
 
             OutputToggle {
                 role: "stage"
-                title: "Stage"
                 shortcutText: "\u21E7\u23182"
             }
 
@@ -290,7 +287,6 @@ Rectangle {
             OutputToggle {
                 visible: OutputController.chosen.includes("livestream")
                 role: "livestream"
-                title: "Livestream"
                 shortcutText: "\u21E7\u2318L"
             }
 

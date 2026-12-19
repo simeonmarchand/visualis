@@ -28,7 +28,8 @@ void saveChoice(const QString &role, const QString &screen)
     settings.setValue("outputs/" + role + "-position", screenNamed(screen)->geometry().topLeft());
 }
 
-// Builds an OutputController with the operator window on display A and every output window, without QML.
+// Builds an OutputController with the operator window on display A, or `operatorDisplay`, and every
+// output window, without QML.
 struct Outputs
 {
     QQuickWindow operatorWindow;
@@ -37,9 +38,9 @@ struct Outputs
     QQuickWindow livestream;
     OutputController controller;
 
-    Outputs()
+    explicit Outputs(const QString &operatorDisplay = QStringLiteral("Fake A"))
     {
-        operatorWindow.setScreen(screenNamed("Fake A"));
+        operatorWindow.setScreen(screenNamed(operatorDisplay));
         controller.setOperatorWindow(&operatorWindow);
         controller.addOutput("audience", &audience);
         controller.addOutput("stage", &stage);
@@ -207,7 +208,23 @@ private slots:
         QCOMPARE(later.livestream.screen()->name(), QStringLiteral("Fake C"));
     }
 
-    // "None" on the Displays page stops using the livestream output, and the choice is forgotten.
+    // Choosing a display for one output saves only that choice, not the others' defaults. A later
+    // launch then gives the audience whichever display is free at that time.
+    void choosingOneOutputsDisplayLeavesTheOthersOnDefaults()
+    {
+        {
+            Outputs outputs;
+            outputs.controller.assign("livestream", outputs.ref("Fake C"));
+            QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
+        }
+        Outputs later("Fake B");   // the operator window opens on B this time, so A is free
+        QVERIFY(later.audience.isVisible());
+        QCOMPARE(later.audience.screen()->name(), QStringLiteral("Fake A"));
+        QCOMPARE(later.controller.assignments().value("audience").toString(), later.ref("Fake A"));
+        QVERIFY(!later.controller.chosen().contains("audience"));
+    }
+
+    // "None" on the Displays page stops using the livestream output, and the choice and off are forgotten.
     // The stage had no choice of its own, so it takes the freed display again.
     void unassigningTheLivestreamHidesItAndForgetsTheChoice()
     {
@@ -215,7 +232,10 @@ private slots:
             Outputs outputs;
             outputs.controller.assign("livestream", outputs.ref("Fake C"));
             QVERIFY(outputs.livestream.isVisible());
+            outputs.controller.setTurnedOff("livestream", true);
             outputs.controller.unassign("livestream");
+            // Off would hide with the toolbar's pill and come back unseen with the next display.
+            QVERIFY(outputs.controller.turnedOff().isEmpty());
             QVERIFY(!outputs.livestream.isVisible());
             QVERIFY(!outputs.controller.chosen().contains("livestream"));
             QCOMPARE(outputs.controller.status().value("livestream").toString(),
@@ -313,6 +333,8 @@ private slots:
         dialog->setProperty("selectedColor", QColor("#00b140"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(look->keyColor(), QStringLiteral("#00B140"));
+        // Off shows the key color, not black (OutputWindow draws offColor; tst_outputs).
+        QCOMPARE(livestream->property("offColor").value<QColor>(), QColor("#00B140"));
 
         QQuickItem *lyrics = findItem(pane, "livestreamLyrics");
         QVERIFY(lyrics->property("checked").toBool());

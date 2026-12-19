@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Settings → Displays (#261): the display each output is on, its status, the stage
-// template, and how the livestream output looks (#386). Set up once per room; the operator window's banners say when a display needs
-// a look, and they and the toolbar's output pill open this tab.
+// Settings → Displays (#261): the display each output is on, its status, the stage template,
+// and how the livestream output looks (#386). Set up once per room; the operator window's
+// banners say when a display needs a look, and they and the toolbar's output pill open this tab.
 ScrollView {
     id: pane
     objectName: "displaysPane"
@@ -61,8 +61,7 @@ ScrollView {
         }
 
         Repeater {
-            model: [{ role: "audience", title: "Audience" }, { role: "stage", title: "Stage" },
-                    { role: "livestream", title: "Livestream" }]
+            model: OutputController.roles
 
             delegate: ColumnLayout {
                 id: roleBlock
@@ -70,8 +69,9 @@ ScrollView {
                 required property int index
                 readonly property bool isOnDisplay: OutputController.onDisplay.includes(roleBlock.modelData.role)
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
-                // The livestream output is used only once it's given a display, so it offers None.
-                readonly property bool optional: roleBlock.modelData.role === "livestream"
+                // An output that takes no free display (the livestream) is used only once it's
+                // given one, so it offers None.
+                readonly property bool optional: !roleBlock.modelData.takesFreeDisplay
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
@@ -125,10 +125,10 @@ ScrollView {
                     objectName: roleBlock.modelData.role + "OffNote"
                     Layout.fillWidth: true
                     visible: roleBlock.isOff
-                    readonly property string shows: roleBlock.optional ? "only its background" : "black"
-                    text: roleBlock.isOnDisplay ? "Off: its display shows " + shows + " until it's turned back on."
-                                               : "Off, with no display yet. A display it's given shows " + shows
-                                                 + " until it's turned back on."
+                    text: roleBlock.isOnDisplay
+                          ? "Off: its display shows " + roleBlock.modelData.offShows + " until it's turned back on."
+                          : "Off, with no display yet. A display it's given shows " + roleBlock.modelData.offShows
+                            + " until it's turned back on."
                     font: Theme.fontCaption
                     color: Theme.warning
                     wrapMode: Text.WordWrap
@@ -212,7 +212,7 @@ ScrollView {
 
                 // What the livestream draws (#386): the slide text over black or a key color.
                 Loader {
-                    active: roleBlock.optional
+                    active: roleBlock.modelData.role === "livestream"
                     visible: active
                     Layout.fillWidth: true
                     Layout.topMargin: Theme.xs

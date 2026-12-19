@@ -8,11 +8,19 @@ Q_LOGGING_CATEGORY(lcLivestream, "visualis.output.livestream")
 
 namespace {
 
-const QString kKeyedKey = QStringLiteral("outputs/livestream-keyed");
-const QString kKeyColorKey = QStringLiteral("outputs/livestream-key-color");
-const QString kLyricsKey = QStringLiteral("outputs/livestream-lyrics");
+// A group of its own, apart from OutputController's outputs/<role> keys.
+const QString kKeyedKey = QStringLiteral("outputs/livestream-look/keyed");
+const QString kKeyColorKey = QStringLiteral("outputs/livestream-look/key-color");
+const QString kLyricsKey = QStringLiteral("outputs/livestream-look/lyrics");
 // Pure green: what chroma keyers pick out by default.
 const QString kDefaultKeyColor = QStringLiteral("#00FF00");
+
+// `color` as stored, "#RRGGBB"; nullopt for anything else, including no color.
+std::optional<QString> keyColorOf(const QString &color)
+{
+    const std::optional<QString> stored = visualis::storedColor(color);
+    return stored && !stored->isEmpty() ? stored : std::nullopt;
+}
 
 } // namespace
 
@@ -22,8 +30,7 @@ LivestreamLook::LivestreamLook(QObject *parent)
     QSettings settings;
     m_keyed = settings.value(kKeyedKey, false).toBool();
     m_showsLyrics = settings.value(kLyricsKey, true).toBool();
-    const std::optional<QString> saved = visualis::storedColor(settings.value(kKeyColorKey).toString());
-    m_keyColor = saved && !saved->isEmpty() ? *saved : kDefaultKeyColor;
+    m_keyColor = keyColorOf(settings.value(kKeyColorKey).toString()).value_or(kDefaultKeyColor);
 }
 
 QString LivestreamLook::backgroundColor() const
@@ -43,8 +50,8 @@ void LivestreamLook::setKeyed(bool keyed)
 
 void LivestreamLook::setKeyColor(const QString &color)
 {
-    const std::optional<QString> stored = visualis::storedColor(color);
-    if (!stored || stored->isEmpty()) {
+    const std::optional<QString> stored = keyColorOf(color);
+    if (!stored) {
         qCWarning(lcLivestream).noquote() << "not a key color, kept" << m_keyColor << ":" << color;
         return;
     }
