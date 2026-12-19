@@ -237,19 +237,26 @@ Scan scan(const QDir &root)
 
 // Keeps the backup `made` just now and the newest `keep` - 1 other backups of `libraryId`, and
 // removes the rest. The new one counts first, whatever the dates of the others: one dated in the
-// future (the Mac's clock was ahead) never pushes it out. Then removes the shared media files
-// that no remaining backup lists, unless some backup's manifest can't be read; returns that
-// backup's folder name. Runs only after a backup succeeds, so a failing drive never loses the old
-// backups.
+// future (the Mac's clock was ahead) never pushes it out. Backups made before a restore are
+// counted apart, with their own `keep`: a restore never pushes out a regular backup, which may be
+// the one it restores, and a restore and its undo don't push out two. Then removes the shared
+// media files that no remaining backup lists, unless some backup's manifest can't be read;
+// returns that backup's folder name. Runs only after a backup succeeds, so a failing drive never
+// loses the old backups.
 QString prune(const QDir &root, const QString &libraryId, int keep, const QString &made)
 {
     const Scan found = scan(root);
     QSet<QString> needed;
-    int ours = 1;   // the new one
+    int ours[2] = {0, 0};   // regular, made before a restore
+    for (const Snapshot &s : found.backups) {
+        if (QFileInfo(s.path).fileName() == made)
+            ++ours[s.manifest.beforeRestore];   // the new one
+    }
     for (const Snapshot &s : found.backups) {
         const bool isNew = QFileInfo(s.path).fileName() == made;
         // One that can't be removed (locked files, another user's) stays whole, with its media.
-        if (!isNew && s.manifest.libraryId == libraryId && ++ours > keep && QDir(s.path).removeRecursively())
+        if (!isNew && s.manifest.libraryId == libraryId && ++ours[s.manifest.beforeRestore] > keep
+            && QDir(s.path).removeRecursively())
             continue;
         needed.unite(s.manifest.hashes);
     }
@@ -594,6 +601,13 @@ FinishResult finishRestore(const QString &libraryFolder, const QString &libraryI
 {
     FinishResult result;
     auto cleanUp = qScopeGuard([&] { discardRestore(libraryFolder); });
+    // Held until the swap is done, so no other Visualis opens the database meanwhile.
+    QString inUse;
+    const std::unique_ptr<QLockFile> lock = Library::lock(libraryFolder, &inUse);
+    if (!lock) {
+        result.error = inUse;
+        return result;
+    }
     const QString staged = Library::databasePath(QDir(libraryFolder).filePath(kRestoreFolder));
     const QString database = Library::databasePath(libraryFolder);
     if (!QFileInfo(staged).isFile()) {

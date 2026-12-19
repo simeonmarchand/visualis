@@ -55,6 +55,11 @@ public:
     // Same, with a given schema history. For tests.
     static OpenResult open(const QString &folder, const std::vector<Migration> &migrations);
 
+    // Takes library.lock in `folder` as open() does, for work on a closed library's files, such
+    // as a restore replacing its database (#351). Null, with `why` saying so, while another
+    // Visualis has the library open.
+    static std::unique_ptr<QLockFile> lock(const QString &folder, QString *why);
+
     static const std::vector<Migration> &migrations();
     // Why `migrations` isn't versions 1, 2, …, N in order (N ≥ 1), or empty when it is. open() refuses
     // such a list: a library is migrated past every version at or below its own, so a gap

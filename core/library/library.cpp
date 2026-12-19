@@ -394,6 +394,15 @@ Library::~Library()
     QSqlDatabase::removeDatabase(m_connectionName);
 }
 
+std::unique_ptr<QLockFile> Library::lock(const QString &folder, QString *why)
+{
+    OpenResult refused;
+    std::unique_ptr<QLockFile> held = lockFolder(folder, refused);
+    if (!held && why)
+        *why = refused.message;
+    return held;
+}
+
 QString Library::databasePath() const
 {
     return databasePath(m_folder);

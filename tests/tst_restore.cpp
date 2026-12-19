@@ -86,11 +86,11 @@ struct TestLibrary {
         return saved ? file : QString();
     }
     visualis::BackupResult backUp(const QString &backupFolder, const QDateTime &when, const QString &id,
-                                  bool beforeRestore = false) const
+                                  bool beforeRestore = false, int keep = 10) const
     {
         visualis::BackupSource source{library->databasePath(), library->mediaPath(), id};
         source.beforeRestore = beforeRestore;
-        return visualis::backUpLibrary(source, backupFolder, 10, when);
+        return visualis::backUpLibrary(source, backupFolder, keep, when);
     }
 };
 
@@ -148,6 +148,28 @@ private slots:
         QCOMPARE(all[1].libraryId, QStringLiteral("library-a"));
         QCOMPARE(all[1].created, kSunday);
         QVERIFY(!all[1].beforeRestore);
+    }
+
+    // Backups made before a restore count apart from the others toward the number kept. So a
+    // restore never pushes out the oldest regular backup, which may be the one being restored,
+    // and a restore and its undo don't push out two.
+    void backupsMadeBeforeARestoreDontPushOutRegularOnes()
+    {
+        TestLibrary lib;
+        QTemporaryDir backups;
+        QVERIFY(lib.backUp(backups.path(), kSunday, "library-a", false, 1).ok());
+        QVERIFY(lib.backUp(backups.path(), kSunday.addDays(1), "library-a", true, 1).ok());
+        QCOMPARE(visualis::listBackups(backups.path()).size(), 2);
+
+        QVERIFY(lib.backUp(backups.path(), kSunday.addDays(2), "library-a", true, 1).ok());
+        const QList<visualis::BackupEntry> all = visualis::listBackups(backups.path());
+        QCOMPARE(all.size(), 2);
+        QCOMPARE(all[0].created, kSunday.addDays(2));
+        QVERIFY(all[0].beforeRestore);
+        QCOMPARE(all[1].created, kSunday);
+
+        QVERIFY(lib.backUp(backups.path(), kSunday.addDays(3), "library-a", false, 1).ok());
+        QCOMPARE(visualis::listBackups(backups.path()).size(), 2);
     }
 
     void inspectingABackupCountsWhatItHolds()
@@ -440,6 +462,23 @@ private slots:
         auto reopened = Library::open(mac2.folder);
         QVERIFY2(reopened.library, qPrintable(reopened.message));
         QCOMPARE(songTitles(*reopened.library), QStringList{"Mac 2's own"});
+    }
+
+    // Another Visualis that opened the library meanwhile would have the database replaced under
+    // it, so finishing takes the library's lock as opening it does.
+    void finishingRefusesWhileTheLibraryIsOpen()
+    {
+        TestLibrary mac1, mac2;
+        QTemporaryDir backups;
+        const auto made = mac1.backUp(backups.path(), kSunday, "library-a");
+        QVERIFY(mac2.addSong("Mac 2's own"));
+        QVERIFY(visualis::stageRestore(made.snapshot, mac2.folder).ok());
+
+        const visualis::FinishResult finished = finish(mac2.folder, backups.path());
+        QVERIFY(!finished.ok());
+        QVERIFY2(finished.error.contains("open in"), qPrintable(finished.error));
+        QCOMPARE(songTitles(*mac2.library), QStringList{"Mac 2's own"});
+        QCOMPARE(visualis::listBackups(backups.path()).size(), 1);   // no backup made either
     }
 
     void finishingWithNothingStagedFails()
