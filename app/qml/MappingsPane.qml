@@ -212,13 +212,18 @@ ColumnLayout {
                 }
                 VComboBox {
                     objectName: "mappingCommand" + row.index
+                    // Settings can't pick a song's slide, so Go to Song Slide is offered only on a
+                    // slide hot key's row (#532), which the slide's menu in Show sets.
+                    readonly property var choices: row.argumentKind === "song_slide" ? InputMappings.commands
+                        : InputMappings.commands.filter(c => c.argument !== "song_slide")
+                    function shown(): int { return choices.findIndex(c => c.name === row.command) }
                     Layout.fillWidth: true
-                    model: InputMappings.commands
+                    model: choices
                     textRole: "title"
-                    currentIndex: pane.commandIndex(row.command)
+                    currentIndex: shown()
                     onActivated: index => {
-                        row.set({ command: InputMappings.commands[index].name })
-                        currentIndex = Qt.binding(() => pane.commandIndex(row.command))
+                        row.set({ command: choices[index].name })
+                        currentIndex = Qt.binding(() => shown())
                     }
                 }
                 VIconButton {

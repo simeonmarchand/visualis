@@ -4522,6 +4522,17 @@ private slots:
         QVERIFY(slide->property("text").toString().startsWith("Amazing Grace: "));
         QVERIFY(!findItem(pane, "mappingArgument" + r)->isVisible());
         QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
+        QQuickItem *command = findItem(pane, "mappingCommand" + r);
+        QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
+        QCOMPARE(command->property("count").toInt(), commandNames().size());
+
+        // Other rows don't offer it, since Settings can't pick a slide.
+        click(settings, findItem(pane, "addKeyMapping"));
+        const QString added = QString::number(mappings->rowCount() - 1);
+        QQuickItem *other = nullptr;
+        QTRY_VERIFY((other = findItem(pane, "mappingCommand" + added)));
+        QCOMPARE(other->property("count").toInt(), commandNames().size() - 1);
+        QCOMPARE(other->property("currentText").toString(), "Next Slide");
         settings->close();
     }
 
