@@ -15,10 +15,6 @@ ColumnLayout {
     // hiding the pane would cancel the drag.
     property bool dragging: false
 
-    // Saving a deck into a service that isn't open signals nothing, so the list is read again
-    // whenever it comes into view.
-    onVisibleChanged: if (visible) PresentationLibrary.reload()
-
     GridView {
         id: grid
         objectName: "presentationGrid"

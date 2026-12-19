@@ -184,9 +184,9 @@ public:
     // caller reports with reportPresentationSaved or reportPresentationNotSaved.
     visualis::ServiceStore::Result replacePresentation(const QUuid &presentation, visualis::Presentation fresh,
                                                        const QStringList &partials);
-    // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
     // Presentations were deleted from the library (#491): the items that showed them now show nothing.
     void presentationsDeleted();
+    // The deck file of presentation item `itemId` in the open service `serviceId`, when it has one.
     std::optional<visualis::DeckSource> deckSource(const QString &serviceId, const QString &itemId) const;
     Q_INVOKABLE bool removeItem(const QString &serviceId, const QString &itemId);
     // These set a header's color and title (#412). The color is "#rrggbb", or empty for none.
@@ -371,6 +371,9 @@ public:
 signals:
     void servicesChanged();
     void serviceChanged();
+    // A service that isn't open was saved, such as a deck arriving in it after the operator
+    // opened another (#491).
+    void storedServiceChanged(const QUuid &id);
     void selectionChanged();
     void reportChanged();
     void preflightChanged();
@@ -438,6 +441,9 @@ private:
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
     // live item is rendered again from what it was when it went live.
     void refresh(bool contentChanged = true);
+    // Refreshes the open service and the live one, after a song or presentation they may show
+    // was changed or deleted.
+    void refreshShownServices();
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.
     std::optional<visualis::LiveItem> keptLive(bool render) const;

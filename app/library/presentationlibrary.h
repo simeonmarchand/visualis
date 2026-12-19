@@ -13,6 +13,7 @@ class ServiceList;
 class SongLibrary;
 
 namespace visualis {
+class Library;
 class LiveState;
 }
 
@@ -47,8 +48,6 @@ public:
     // Deletes every presentation no service shows, except a live one. Returns false when
     // nothing could be deleted; `report` says what happened either way.
     Q_INVOKABLE bool removeUnused();
-    // Reads the list again. Saving a deck into a service that isn't open signals nothing.
-    Q_INVOKABLE void reload();
 
     QString search() const { return m_search; }
     void setSearch(const QString &search);
@@ -61,8 +60,13 @@ signals:
     void reportChanged();
 
 private:
-    // Why presentation `id` can't be deleted now; empty when it can.
-    QString whyInUse(const QUuid &id) const;
+    visualis::Library *library() const;
+    void reload();
+    // After a delete: reads the list again and refreshes the services, whose items may have
+    // shown what was deleted.
+    void deleted();
+    // The presentation the live item shows; null when the live item isn't a presentation.
+    QUuid livePresentation() const;
     void setReport(const QString &report);
 
     QPointer<SongLibrary> m_songs;

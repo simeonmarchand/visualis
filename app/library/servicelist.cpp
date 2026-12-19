@@ -180,10 +180,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
         connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
-        connect(m_songs, &SongLibrary::storedSongsChanged, this, [this] {
-            if (m_open || (m_live && !m_live->serviceId().isNull()))
-                refresh(true);
-        });
+        connect(m_songs, &SongLibrary::storedSongsChanged, this, &ServiceList::refreshShownServices);
         // A style edit or a background set on a slide itself (#513) changes only the items that use that song.
         connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
             const auto hasSong = [&song](const QList<LiveItem> &items) {
@@ -601,6 +598,11 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
 }
 
 void ServiceList::presentationsDeleted()
+{
+    refreshShownServices();
+}
+
+void ServiceList::refreshShownServices()
 {
     if (m_open || (m_live && !m_live->serviceId().isNull()))
         refresh(true);
@@ -1178,6 +1180,7 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         // current screen.
         if (m_live && runningServiceId() == id)
             syncLiveService(keptLive(false), false);
+        emit storedServiceChanged(id);
         return r;
     }
     // Another program may have changed the list, so the selection tracks its item by id.

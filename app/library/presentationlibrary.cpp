@@ -29,10 +29,11 @@ PresentationLibrary::PresentationLibrary(SongLibrary *songs, ServiceList *servic
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &PresentationLibrary::reload);
     // An item added or removed changes which services show a presentation, and adding a deck
-    // adds one.
+    // adds one, in the open service or another.
     if (m_services) {
         connect(m_services, &ServiceList::servicesChanged, this, &PresentationLibrary::reload);
         connect(m_services, &ServiceList::serviceChanged, this, &PresentationLibrary::reload);
+        connect(m_services, &ServiceList::storedServiceChanged, this, &PresentationLibrary::reload);
     }
     reload();
 }
@@ -44,9 +45,14 @@ PresentationLibrary *PresentationLibrary::create(QQmlEngine *qml, QJSEngine *)
                                    qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"));
 }
 
+Library *PresentationLibrary::library() const
+{
+    return m_songs ? m_songs->library() : nullptr;
+}
+
 void PresentationLibrary::reload()
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
     QList<PresentationStore::Summary> fresh = library ? PresentationStore(*library).list() : QList<PresentationStore::Summary>{};
     // serviceChanged comes with every edit; rebuilding the tiles each time would end a drag.
     if (fresh == m_list)
@@ -93,72 +99,73 @@ int PresentationLibrary::unusedCount() const
 
 QStringList PresentationLibrary::usedBy(const QString &id) const
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
     return library ? PresentationStore(*library).usedBy(QUuid::fromString(id)) : QStringList{};
 }
 
 bool PresentationLibrary::remove(const QString &id)
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
+    if (!library)
+        return false;
     const QUuid uuid = QUuid::fromString(id);
     const auto listed = std::ranges::find(m_list, uuid, &PresentationStore::Summary::id);
-    if (!library || listed == m_list.cend())
+    if (listed == m_list.cend()) {
+        setReport(tr("Nothing was deleted: that presentation is no longer in the library."));
         return false;
-    if (const QString why = whyInUse(uuid); !why.isEmpty()) {
-        setReport(tr("Couldn't delete \"%1\": %2").arg(listed->title, why));
+    }
+    // Its slide files are on screen.
+    if (!uuid.isNull() && uuid == livePresentation()) {
+        setReport(tr("Couldn't delete \"%1\": it's live. Show something else before deleting it.").arg(listed->title));
         return false;
     }
     if (const PresentationStore::Result r = PresentationStore(*library).remove({uuid}); !r.ok) {
         setReport(tr("Couldn't delete \"%1\": %2").arg(listed->title, whyNotDeleted(r)));
         return false;
     }
-    reload();
-    if (m_services)
-        m_services->presentationsDeleted();
+    deleted();
     return true;
 }
 
 bool PresentationLibrary::removeUnused()
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
     if (!library)
         return false;
-    reload();   // a deck saved into a service that isn't open signals nothing
-    QList<QUuid> unused;
-    QStringList live;
-    for (const PresentationStore::Summary &p : std::as_const(m_list)) {
-        if (p.services > 0)
-            continue;
-        if (whyInUse(p.id).isEmpty())
-            unused << p.id;
-        else
-            live << p.title;
+    const QUuid live = livePresentation();
+    const auto liveRow = std::ranges::find(m_list, live, &PresentationStore::Summary::id);
+    const PresentationStore::Result r = PresentationStore(*library).removeUnused(live);
+    if (!r.ok) {
+        setReport(tr("Couldn't delete the unused presentations: %1").arg(whyNotDeleted(r)));
+        return false;
     }
     QStringList report;
-    if (!unused.isEmpty()) {
-        if (const PresentationStore::Result r = PresentationStore(*library).remove(unused); !r.ok) {
-            setReport(tr("Couldn't delete the unused presentations: %1").arg(whyNotDeleted(r)));
-            return false;
-        }
-        report << (unused.size() == 1 ? tr("Deleted 1 unused presentation.")
-                                      : tr("Deleted %1 unused presentations.").arg(unused.size()));
-    }
-    for (const QString &title : std::as_const(live))
-        report << tr("\"%1\" is live, so it wasn't deleted.").arg(title);
+    if (r.removed > 0)
+        report << (r.removed == 1 ? tr("Deleted 1 unused presentation.")
+                                  : tr("Deleted %1 unused presentations.").arg(r.removed));
+    if (!live.isNull() && liveRow != m_list.cend() && liveRow->services == 0)
+        report << tr("\"%1\" is live, so it wasn't deleted.").arg(liveRow->title);
     if (report.isEmpty())
         report << tr("Every presentation is in a service.");
     setReport(report.join(' '));
-    if (unused.isEmpty())
+    if (r.removed == 0)
         return false;
-    reload();   // no item shows them, so the services stay as they are
+    deleted();
     return true;
 }
 
-QString PresentationLibrary::whyInUse(const QUuid &id) const
+void PresentationLibrary::deleted()
+{
+    reload();
+    if (m_services)
+        m_services->presentationsDeleted();
+}
+
+QUuid PresentationLibrary::livePresentation() const
 {
     const LiveItem *live = m_live ? &m_live->item() : nullptr;
-    if (live && live->source && live->source->kind == ServiceItem::Kind::Presentation && live->source->ref == id)
-        return tr("it's live. Show something else before deleting it.");
+    if (live && live->source && live->source->kind == ServiceItem::Kind::Presentation)
+        return live->source->ref;
     return {};
 }
 

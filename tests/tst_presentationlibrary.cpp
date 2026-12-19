@@ -17,7 +17,10 @@ class PresentationLibraryTest : public DeckHarness
     Q_OBJECT
 
     // Adds a presentation of slides `names` to the open service, at the end, and returns its id.
-    QUuid addDeck(const QString &title, const QStringList &names)
+    QUuid addDeck(const QString &title, const QStringList &names) { return addDeck(m_services->openId(), title, names); }
+
+    // Adds it to service `serviceId`, open or not.
+    QUuid addDeck(const QString &serviceId, const QString &title, const QStringList &names)
     {
         Presentation p;
         p.title = title;
@@ -26,8 +29,8 @@ class PresentationLibraryTest : public DeckHarness
             p.slides << PresentationSlide{s.contentHash, mediaFileFor(s.contentHash, kDeckSlideExtension), s.size};
             partials << s.partial;
         }
-        const std::optional<ServiceList::Placement> end = m_services->placementFor(m_services->openId(), -1);
-        if (!end || !m_services->addPresentation(m_services->openId(), p, partials, *end).ok)
+        const std::optional<ServiceList::Placement> end = m_services->placementFor(serviceId, -1);
+        if (!end || !m_services->addPresentation(serviceId, p, partials, *end).ok)
             qFatal("couldn't add the test presentation");
         for (const PresentationStore::Summary &s : PresentationStore(*m_songs->library()).list()) {
             if (s.title == title)
@@ -165,6 +168,29 @@ private slots:
         QCOMPARE(presentations()->report(), QStringLiteral("Deleted 1 unused presentation."));
         QVERIFY(!presentations()->removeUnused());
         QCOMPARE(presentations()->report(), QStringLiteral("Every presentation is in a service."));
+    }
+
+    // A deck converts for seconds, and the operator may open another service meanwhile.
+    void aDeckSavedIntoAServiceThatIsntOpenIsListed()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Midweek"));
+        QCOMPARE(listed(), QStringList());
+        addDeck(sunday, "Sermon", {"one"});
+        QCOMPARE(listed("details"), QStringList{"1 slide, in 1 service"});
+    }
+
+    // Two delete dialogs can be open on the same presentation; the second one's delete says why
+    // nothing happened.
+    void deletingAPresentationThatsGoneIsReported()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        QVERIFY(presentations()->remove(id(sermon)));
+        QVERIFY(!presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Nothing was deleted: that presentation is no longer in the library."));
     }
 
     void aDeletedPresentationIsntAdded()
