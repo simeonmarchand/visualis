@@ -611,6 +611,59 @@ private slots:
         QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#000000"));
     }
 
+    // A lyrics, scripture or title template's background (#535) is a media asset or a color, set
+    // through the shared picker's ids, and saves like any edit.
+    void theTemplateBackgroundChangesAndPersists()
+    {
+        m_editor->create("Christmas");
+        QCOMPARE(m_editor->backgroundId(), QString());
+        const QUuid asset = QUuid::createUuid();
+        m_editor->setBackgroundId(asset.toString(QUuid::WithoutBraces));
+        QVERIFY(m_editor->error().isEmpty() && m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->backgroundId(), asset.toString(QUuid::WithoutBraces));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::media(asset));
+
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::solid("#336699"));
+
+        m_editor->undo();
+        QCOMPARE(m_editor->backgroundId(), asset.toString(QUuid::WithoutBraces));
+
+        m_editor->setBackgroundId("");   // the picker's None
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().background.isNull());
+    }
+
+    void aTemplateBackgroundThatIsntOneIsRefused()
+    {
+        m_editor->create("Christmas");
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setBackgroundId("sunrise.mp4");
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QCOMPARE(changed.count(), 1);   // the control goes back
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::solid("#336699"));
+    }
+
+    // The stage draws its own background color, and a built-in can't change.
+    void onlyAnEditableNonStageTemplateTakesATemplateBackground()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().background.isNull());
+
+        m_editor->select(builtInLyricsTemplateId().toString(QUuid::WithoutBraces));
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->backgroundId(), QString());
+    }
+
     // A source from a later version is kept through edits to the box and the rest of the
     // template, so opening the file in this version doesn't lose it.
     void anUnknownSourceSurvivesAnEdit()

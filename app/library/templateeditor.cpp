@@ -663,6 +663,24 @@ void TemplateEditor::setBackgroundColor(const QString &color)
     edited(QStringLiteral("backgroundColor"));
 }
 
+void TemplateEditor::setBackgroundId(const QString &id)
+{
+    if (!requireEditable())
+        return;
+    if (m_tmpl.kind == TemplateKind::Stage) {
+        setProblems({}, QStringLiteral("A stage template has a background color instead."));
+        return;
+    }
+    const std::optional<BackgroundRef> background = parseBackground(id);
+    if (!background) {
+        setProblems({QStringLiteral("\"%1\" isn't a background.").arg(id.left(40))}, {});
+        emit templateChanged();   // the control goes back
+        return;
+    }
+    m_tmpl.background = *background;
+    edited();   // each choice is its own undo step
+}
+
 void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
 {
