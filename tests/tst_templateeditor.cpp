@@ -307,7 +307,8 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->addRegion("next_arrangement_group");
         m_editor->flush();
-        const TextRegion *added = stored().region("next_arrangement_group");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("next_arrangement_group");
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Next group in arrangement"));
         QCOMPARE(added->style.weight, builtInStageTemplate().region("group")->style.weight);
@@ -328,7 +329,8 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->addRegion("audience_output");
         m_editor->flush();
-        const TextRegion *added = stored().region("audience_output");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("audience_output");
         QVERIFY(added);
         QCOMPARE(added->source, RegionSource::AudienceOutput);
         QCOMPARE(added->name, QStringLiteral("Audience output"));
@@ -446,7 +448,8 @@ private slots:
         const QVariantMap label = m_editor->regions().last().toMap();
         QCOMPARE(label.value("text").toString(), QStringLiteral("NEXT"));
         m_editor->flush();
-        const TextRegion *added = stored().region("fixed_text");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("fixed_text");
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Fixed text"));
         QCOMPARE(added->text, QStringLiteral("NEXT"));
