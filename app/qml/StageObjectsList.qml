@@ -82,6 +82,20 @@ Rectangle {
                 // The box being renamed, kept from the double-click: an undo from the menu bar can
                 // reorder the rows while the field is open.
                 property string renamingId
+                // Saves the name being typed to the box it was typed for.
+                function finishRename() {
+                    if (!renaming)
+                        return
+                    renaming = false
+                    list.renamed(renamingId, nameEdit.text)
+                }
+                // Another box moved into this row while its name was open: save the name, so the
+                // field doesn't sit on the other box's row. After the regions binding settles, since
+                // the save changes the regions again.
+                onRegionChanged: {
+                    if (renaming && region.id !== renamingId)
+                        Qt.callLater(finishRename)
+                }
                 // How far a drag has moved the row, in pixels.
                 property real dragDy: 0
 
@@ -102,12 +116,7 @@ Rectangle {
                         visible: row.renaming
                         font: Theme.fontBody
                         maximumLength: list.maxNameLength
-                        onEditingFinished: {
-                            if (!row.renaming)
-                                return
-                            row.renaming = false
-                            list.renamed(row.renamingId, text)
-                        }
+                        onEditingFinished: row.finishRename()
                         Keys.onEscapePressed: row.renaming = false
                     },
                     VIconButton {

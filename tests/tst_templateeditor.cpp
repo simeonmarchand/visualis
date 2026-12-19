@@ -2447,6 +2447,29 @@ private slots:
         QTRY_COMPARE(editor->regionName(), QStringLiteral("Song"));
         QCOMPARE(editor->regionId(), QStringLiteral("title"));
 
+        // A rename open while an undo from the menu bar reorders the rows is saved to the box
+        // that was double-clicked, not the one that moves into its row.
+        editor->selectRegion("clock");
+        editor->moveRegion(-1);
+        QCOMPARE(regionIds(*editor), (QStringList{"group", "clock", "title", "current", "next"}));
+        QQuickItem *clockRow = nullptr;
+        QTRY_VERIFY((clockRow = themeItem(window, "stageObject_clock")));
+        QTest::mouseDClick(window, Qt::LeftButton, {}, clockRow->mapToScene(QPointF(20, clockRow->height() / 2)).toPoint());
+        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_clock")) && rename->hasActiveFocus());
+        for (const QChar c : QStringLiteral("Time"))
+            QTest::keyClick(window, c.toLatin1());
+        editor->undo();
+        QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
+        auto nameOf = [editor](const QString &id) {
+            for (const QVariant &r : editor->regions()) {
+                if (r.toMap().value("id") == id)
+                    return r.toMap().value("name").toString();
+            }
+            return QString();
+        };
+        QTRY_COMPARE(nameOf("clock"), QStringLiteral("Time"));
+        QCOMPARE(nameOf("title"), QStringLiteral("Song"));
+
         // After a drag up one row, "current" no longer draws under the clock box.
         QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
         QQuickItem *current = themeItem(window, "stageObject_current");
