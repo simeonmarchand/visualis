@@ -15,16 +15,23 @@ const QString kSettingsKey = QStringLiteral("outputs/stage-template");
 
 } // namespace
 
+QVariantMap stageRegionMap(const TextRegion &r)
+{
+    const SourceLook look = regionSourceLook(r.source);
+    return QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
+                       {"style", QVariant::fromValue(r.style)}, {"clockFormat", QVariant::fromValue(r.clock)},
+                       {"text", r.text},
+                       {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill},
+                       {"dimsWhenCleared", regionSourceDimsWhenCleared(r.source)},
+                       {"hidden", r.hidden}};
+}
+
 QVariantList stageRegionMaps(const Template &tmpl)
 {
     QVariantList regions;
     for (const TextRegion &r : tmpl.regions) {
-        const SourceLook look = regionSourceLook(r.source);
-        regions.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"source", regionSourceName(r.source)},
-                                   {"style", QVariant::fromValue(r.style)}, {"clockFormat", QVariant::fromValue(r.clock)},
-                                   {"text", r.text},
-                                   {"wraps", look == SourceLook::Wrapped}, {"onPill", look == SourceLook::Pill},
-                                   {"dimsWhenCleared", regionSourceDimsWhenCleared(r.source)}});
+        if (!r.hidden)
+            regions.append(stageRegionMap(r));
     }
     return regions;
 }

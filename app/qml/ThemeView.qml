@@ -264,6 +264,35 @@ Item {
                 text: editor.name
                 onEditingFinished: editor.rename(text)
             }
+            // A stage template's boxes (#522). A name being typed is saved to the box it was typed for.
+            StageObjectsList {
+                visible: view.stageKind
+                Layout.fillWidth: true
+                Layout.preferredHeight: 220
+                Layout.minimumHeight: 120
+                regions: view.regions
+                selectedId: editor.regionId
+                editable: !editor.builtIn
+                maxNameLength: editor.maxTextLength
+                onPicked: id => {
+                    view.commitPending()
+                    editor.regionId = id
+                }
+                onRenamed: (id, name) => {
+                    editor.regionId = id
+                    editor.renameRegion(name)
+                }
+                onMoved: (id, by) => {
+                    view.commitPending()
+                    editor.regionId = id
+                    editor.moveRegion(by)
+                }
+                onHiddenToggled: (id, hidden) => {
+                    view.commitPending()
+                    editor.regionId = id
+                    editor.regionHidden = hidden
+                }
+            }
         }
 
         // The preview with its sample text, and the region's properties: beside it when
@@ -303,28 +332,46 @@ Item {
                     color: Theme.textSecondary
                 }
 
-                Item {
+                // The pasteboard is the margin around the screen. It gives handles and captions at the
+                // screen's edges room to show (#522).
+                Rectangle {
                     id: stageArea
+                    objectName: "templatePasteboard"
+                    readonly property real pad: 24
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    color: Theme.bgPanel
+                    radius: Theme.radiusSm
 
                     Rectangle {
                         id: stage
                         objectName: "templatePreview"
                         // A stage template is drawn on the 16:9 canvas the stage output scales.
-                        readonly property real fit: Math.min(stageArea.width, stageArea.height * view.shape)
+                        readonly property real fit: Math.max(0, Math.min(stageArea.width - 2 * stageArea.pad,
+                                                                         (stageArea.height - 2 * stageArea.pad) * view.shape))
                         width: fit
                         height: fit / view.shape
                         anchors.centerIn: parent
                         color: Theme.canvasBlack
-                        clip: true
+                        // Only the output preview clips to the screen. The frame, its handles, and the
+                        // box captions can extend onto the pasteboard.
+
+                        // Outlines the screen's edge.
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -1
+                            color: "transparent"
+                            border.color: Theme.borderStrong
+                            border.width: 1
+                        }
 
                         // A lyrics template: the sample text over the audience's background now,
-                        // if any, and the safe area. Loaded only while it shows, so a stage box
-                        // drag doesn't render the lyrics preview on every move.
+                        // if any. It loads only while visible, so dragging a stage box doesn't render
+                        // the lyrics preview on every move.
                         Loader {
                             anchors.fill: parent
                             active: !view.stageKind
+                            clip: true
                             sourceComponent: Item {
                                 BackgroundView { anchors.fill: parent }
                                 AudienceLyrics {
@@ -335,22 +382,12 @@ Item {
                                     frameOverride: regionFrame.dragging && editor.regionId === "main"
                                                    ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                                 }
-                                // A guide only, not drawn on the outputs.
-                                Rectangle {
-                                    objectName: "safeAreaGuide"
-                                    x: stage.width * editor.safeAreaX
-                                    y: stage.height * editor.safeAreaY
-                                    width: stage.width * (1 - 2 * editor.safeAreaX)
-                                    height: stage.height * (1 - 2 * editor.safeAreaY)
-                                    color: "transparent"
-                                    border.color: Theme.accentMuted
-                                    border.width: 1
-                                }
                             }
                         }
 
                         // A stage template as the stage draws it, with sample text, and a box
-                        // per region under the selected one's frame.
+                        // per region under the selected one's frame. The canvas doesn't draw a hidden
+                        // box, but it shows the box's outline and caption.
                         Loader {
                             anchors.fill: parent
                             active: view.stageKind
@@ -359,7 +396,8 @@ Item {
                                     id: stagePreview
                                     objectName: "stageTemplatePreview"
                                     anchors.fill: parent
-                                    regions: view.regions
+                                    clip: true
+                                    regions: view.regions.filter(r => !r.hidden)
                                     backgroundColor: editor.backgroundColor
                                     texts: ({
                                         current_slide: editor.sampleText,
@@ -390,31 +428,47 @@ Item {
                                     delegate: Item {
                                         id: box
                                         required property int index
-                                        readonly property var region: view.regions[index] ?? {id: "", name: "", style: {frame: Qt.rect(0, 0, 0, 0)}}
+                                        readonly property var region: view.regions[index] ?? {id: "", name: "", caption: "", hidden: false,
+                                                                                              style: {frame: Qt.rect(0, 0, 0, 0)}}
                                         objectName: "stageBox_" + region.id
                                         readonly property rect frame: regionFrame.dragging && region.id === editor.regionId
                                                                       ? regionFrame.dragFrame : region.style.frame
-                                        z: 1 - frame.width * frame.height
+                                        // Every box stacks above the stage preview (z 0), which paints the whole
+                                        // screen. Shown boxes stack above every hidden box, so a shown box gets
+                                        // the press where they overlap. A hidden box gets a press only where no
+                                        // shown box covers it.
+                                        z: (hidden ? 1 : 2) - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
                                         width: stage.width * frame.width
                                         height: stage.height * frame.height
+
+                                        readonly property bool hidden: region.hidden
+                                        readonly property bool selected: region.id === editor.regionId
 
                                         Rectangle {
                                             anchors.fill: parent
                                             color: "transparent"
                                             border.color: Theme.borderStrong
                                             border.width: 1
+                                            opacity: box.hidden ? 0.5 : 1
                                         }
-                                        // Its name, on the editor's canvas only.
+                                        // The box's caption sits above the box, as in ProPresenter, on the
+                                        // editor's canvas only (#522). It can overlap the box above or
+                                        // extend onto the pasteboard.
                                         Text {
-                                            x: 3
-                                            y: 2
-                                            text: box.region.name
-                                            color: box.region.id === editor.regionId ? Theme.accent : Theme.textSecondary
+                                            objectName: "stageCaption_" + box.region.id
+                                            x: 0
+                                            y: -height - 1
+                                            // At least 80 px for a narrow box, but not past the pasteboard's right edge.
+                                            width: Math.max(box.width, Math.min(80, stage.width + stageArea.pad - box.x))
+                                            text: box.region.caption
+                                            color: box.selected ? Theme.accent : Theme.textSecondary
+                                            opacity: box.hidden ? 0.6 : 1
                                             font: Theme.fontCaption
+                                            elide: Text.ElideRight
                                             style: Text.Outline
-                                            styleColor: "black"
+                                            styleColor: Theme.canvasBlack
                                         }
                                         MouseArea {
                                             id: boxArea
@@ -437,6 +491,20 @@ Item {
                                     }
                                 }
                             }
+                        }
+
+                        // The safe area that the Box align buttons align to. It is a guide on the
+                        // canvas and isn't drawn on the outputs. It comes after both previews so it
+                        // draws on top of them, since they fill the whole screen.
+                        Rectangle {
+                            objectName: "safeAreaGuide"
+                            x: stage.width * editor.safeAreaX
+                            y: stage.height * editor.safeAreaY
+                            width: stage.width * (1 - 2 * editor.safeAreaX)
+                            height: stage.height * (1 - 2 * editor.safeAreaY)
+                            color: "transparent"
+                            border.color: Theme.accentMuted
+                            border.width: 1
                         }
 
                         // The region's frame: drag inside to move it, a handle to resize it. Its
@@ -743,6 +811,11 @@ Item {
                         regions: view.regions
                         regionId: editor.regionId
                         hasCopiedStyle: editor.hasCopiedStyle
+                        // The Objects list selects a stage template's boxes.
+                        regionPickerVisible: !view.stageKind
+                        colorNote: editor.regionOnPill
+                                   ? "Group labels take their text color from the group's color, and have no outline."
+                                   : ""
                         // A built-in's look can still be copied.
                         editable: !editor.builtIn
                         refHeight: view.refHeight
@@ -778,10 +851,9 @@ Item {
                         onResizeRequested: (orientation, size) => editor.resizeFrame(orientation, size, view.aspectLocked)
                     }
 
-                    // A lyrics template's safe area and transitions. The stage draws boxes on
-                    // the whole screen, without transitions.
+                    // The safe area is the guide on the canvas that the Box align buttons align to.
+                    // A stage template has one too (#522).
                     ColumnLayout {
-                        visible: !view.stageKind
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
@@ -795,6 +867,14 @@ Item {
                             Label { text: "Top, bottom"; color: Theme.textPrimary }
                             PercentField { objectName: "safeAreaY"; to: editor.maxSafeArea * 100; fraction: editor.safeAreaY; onFractionEdited: f => editor.setSafeArea(editor.safeAreaX, f) }
                         }
+                    }
+
+                    // Transitions, for a lyrics template only. The stage draws its boxes without transitions.
+                    ColumnLayout {
+                        visible: !view.stageKind
+                        enabled: !editor.builtIn
+                        Layout.fillWidth: true
+                        spacing: Theme.sm
 
                         Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                         TransitionControls {
