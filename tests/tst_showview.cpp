@@ -791,6 +791,22 @@ private slots:
         QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
     }
 
+    // A song item's tiles draw its own solid color background (#399) under the text.
+    void aSongTileDrawsItsItemsColorBackground()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString item = m_services->items()[0].toMap().value("id").toString();
+        QVERIFY(m_services->setItemBackground(m_services->openId(), item, "#008000"));
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        QTRY_VERIFY(findItem(tile, "slideColor")->isVisible());
+        const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
+        QTRY_VERIFY([&] {
+            const QImage image = window->grabWindow();
+            const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+            return image.pixelColor(int(p.x()), int(p.y())) == QColor("#008000");
+        }());
+    }
+
     // Media dragged from the media bin onto a song slide's tile becomes the background set on that
     // slide (#513). The drop goes through the song editor, as in Edit, and the tile draws the new
     // background. Edit then opens on the dropped song, though another item was picked before.
@@ -813,7 +829,7 @@ private slots:
                      media()->asset(still).value("thumbnail").toUrl());
         const QStringList key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString().split('/');
         const Song song = *m_songs->loadSong(QUuid::fromString(itemField(0, "songId")));
-        QCOMPARE(overrideBackgroundId(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())),
+        QCOMPARE(overrideBackground(song.group(QUuid::fromString(key[0]))->slideOverride(key[1].toInt())).mediaAsset(),
                  QUuid::fromString(still));
         QCOMPARE(findItem(serviceTile(window, 0, 0), "slideStill")->property("source").toUrl(), QUrl());
 

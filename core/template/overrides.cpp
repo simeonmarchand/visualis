@@ -150,12 +150,12 @@ void setTemplate(QJsonObject &overrides, const QUuid &templateId)
         overrides["template"] = templateId.toString(QUuid::WithoutBraces);
 }
 
-void setBackground(QJsonObject &overrides, const QUuid &assetId)
+void setBackground(QJsonObject &overrides, const BackgroundRef &background)
 {
-    if (assetId.isNull())
+    if (background.isNull())
         overrides.remove("background");
     else
-        overrides["background"] = assetId.toString(QUuid::WithoutBraces);
+        overrides["background"] = background.toString();
 }
 
 bool slideEnabled(const QJsonObject &overrides)

@@ -88,12 +88,12 @@ private slots:
     void backgroundsSurviveAReimport()
     {
         Service mine = local({song("1", "Amazing Grace")});
-        mine.defaultBackground = QUuid::createUuid();
-        overrides::setBackground(mine.items[0].overrides, QUuid::createUuid());
+        mine.defaultBackground = BackgroundRef::media(QUuid::createUuid());
+        overrides::setBackground(mine.items[0].overrides, BackgroundRef::media(QUuid::createUuid()));
         const ReimportResult r = mergeReimport(mine, import({song("1", "Amazing Grace", {"Chorus"})}));
         QCOMPARE(kinds(r), QList<CK>{CK::Changed});
         QCOMPARE(r.service.defaultBackground, mine.defaultBackground);
-        QCOMPARE(overrideBackgroundId(r.service.items[0].overrides), overrideBackgroundId(mine.items[0].overrides));
+        QCOMPARE(overrideBackground(r.service.items[0].overrides).mediaAsset(), overrideBackground(mine.items[0].overrides).mediaAsset());
     }
 
     void anotherSongInItsPlaceNeedsASongAgain()

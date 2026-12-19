@@ -63,7 +63,7 @@ private slots:
         QVERIFY(m_services->renameService(easter, "Easter Morning"));
         QVERIFY(m_services->setServiceBackground(easter, asset));
         QCOMPARE(store.load(QUuid::fromString(easter))->title, QStringLiteral("Easter Morning"));
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(asset));
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground.mediaAsset(), QUuid::fromString(asset));
         // The row holds the data its menu needs.
         QCOMPARE(row(easter).value("title").toString(), QStringLiteral("Easter Morning"));
         QCOMPARE(row(easter).value("backgroundId").toString(), asset);

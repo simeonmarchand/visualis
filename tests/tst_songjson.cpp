@@ -39,8 +39,8 @@ Song fullSong()
     s.arrangements[0].pcoArrangementId = "36584590";
     s.created = QDateTime(QDate(2026, 11, 21), QTime(9, 30, 15, 123), QTimeZone::UTC);
     s.updated = s.created.addSecs(3600);
-    s.defaultBackground = QUuid::createUuid();   // #99
-    s.groups[0].defaultBackground = QUuid::createUuid();
+    s.defaultBackground = BackgroundRef::media(QUuid::createUuid());   // #99
+    s.groups[0].defaultBackground = BackgroundRef::solid("#336699");   // a solid color (#399)
     s.groups[1].regionText = {{"reference", "John 3:16"}, {"attribution", "KJV &amp; more"}};   // #205
     s.credits.artist = "Chris Tomlin";   // #403
     s.credits.album = "See the Morning";

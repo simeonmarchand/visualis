@@ -604,12 +604,12 @@ private slots:
         const QUuid songBg = QUuid::createUuid(), groupBg = QUuid::createUuid(), itemBg = QUuid::createUuid();
         Song song = sample();
         song.defaultTemplate = t.id;
-        song.defaultBackground = songBg;
-        song.groups[1].defaultBackground = groupBg;
+        song.defaultBackground = BackgroundRef::media(songBg);
+        song.groups[1].defaultBackground = BackgroundRef::media(groupBg);
         auto backgrounds = [](const LiveItem &live) {
             QList<QUuid> out;
             for (const LiveSlide &s : live.slides)
-                out << (s.background ? s.background->asset : QUuid());
+                out << (s.background ? s.background->background.mediaAsset() : QUuid());
             return out;
         };
 
@@ -620,7 +620,7 @@ private slots:
         QCOMPARE(backgrounds(liveSong(song, {}, templateSet({t}), {})), (QList<QUuid>{songBg, songBg, groupBg}));
 
         QJsonObject overrides;
-        overrides::setBackground(overrides, itemBg);
+        overrides::setBackground(overrides, BackgroundRef::media(itemBg));
         QCOMPARE(backgrounds(liveItem(songItem(song, overrides), song, templateSet({t}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
 
         // A blank step the song has no group for (Planning Center's Intro) takes the song's.
@@ -641,8 +641,8 @@ private slots:
         text.body = "Welcome!";
         QVERIFY(!liveItem(text, std::nullopt, templateSet({}), {}).slides[0].background);
         const QUuid asset = QUuid::createUuid();
-        overrides::setBackground(text.overrides, asset);
-        QCOMPARE(liveItem(text, std::nullopt, templateSet({}), {}).slides[0].background->asset, asset);
+        overrides::setBackground(text.overrides, BackgroundRef::media(asset));
+        QCOMPARE(liveItem(text, std::nullopt, templateSet({}), {}).slides[0].background->background.mediaAsset(), asset);
     }
 
     // A media item is one slide carrying its asset as the background and no text, so the
@@ -658,7 +658,7 @@ private slots:
         QVERIFY(live.error.isEmpty());
         QCOMPARE(live.slides.size(), 1);
         QVERIFY(!live.slides[0].content);
-        QCOMPARE(live.slides[0].background, (SlideBackground{media.ref, builtInLyricsTemplate().transitions.background}));
+        QCOMPARE(live.slides[0].background, (SlideBackground{BackgroundRef::media(media.ref), builtInLyricsTemplate().transitions.background}));
         QCOMPARE(live.slides[0].slide.groupLabel, QStringLiteral("Countdown"));
         QCOMPARE(live.song.title, QStringLiteral("Countdown"));   // the journal keeps it
         QCOMPARE(liveItem(media, live.song, templateSet({}), {}), live);   // recovery renders it the same
@@ -876,17 +876,17 @@ private slots:
         const QUuid itemBg = QUuid::createUuid();
 
         Song song = sample();
-        song.defaultBackground = songBg;
-        song.groups[1].defaultBackground = groupBg;
+        song.defaultBackground = BackgroundRef::media(songBg);
+        song.groups[1].defaultBackground = BackgroundRef::media(groupBg);
         song.groups[0].fitSlideOverrides();
         song.groups[1].fitSlideOverrides();
-        overrides::setBackground(song.groups[0].slideOverrides[1], slideBg);
-        overrides::setBackground(song.groups[1].slideOverrides[0], slideBg);
+        overrides::setBackground(song.groups[0].slideOverrides[1], BackgroundRef::media(slideBg));
+        overrides::setBackground(song.groups[1].slideOverrides[0], BackgroundRef::media(slideBg));
 
         auto backgrounds = [](const LiveItem &live) {
             QList<QUuid> out;
             for (const LiveSlide &s : live.slides)
-                out << (s.background ? s.background->asset : QUuid());
+                out << (s.background ? s.background->background.mediaAsset() : QUuid());
             return out;
         };
 
@@ -896,8 +896,36 @@ private slots:
 
         // Service item override still wins on every slide of the item.
         QJsonObject itemOv;
-        overrides::setBackground(itemOv, itemBg);
+        overrides::setBackground(itemOv, BackgroundRef::media(itemBg));
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
+    }
+
+    // A solid color (#399) is chosen in the same precedence order as a media asset: item, slide,
+    // group, song.
+    void aSolidColorIsABackgroundLikeAnAsset()
+    {
+        const BackgroundRef navy = BackgroundRef::solid("#000080"), red = BackgroundRef::solid("#CC0000"),
+                            white = BackgroundRef::solid("#FFFFFF");
+        Song song = sample();
+        song.defaultBackground = navy;
+        song.groups[1].defaultBackground = red;
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], white);
+        auto backgrounds = [](const LiveItem &live) {
+            QList<BackgroundRef> out;
+            for (const LiveSlide &s : live.slides)
+                out << (s.background ? s.background->background : BackgroundRef());
+            return out;
+        };
+        QCOMPARE(backgrounds(liveItem(songItem(song), song, templateSet({}), {})),
+                 (QList<BackgroundRef>{navy, white, red}));
+
+        QJsonObject itemOv;
+        overrides::setBackground(itemOv, red);
+        QCOMPARE(itemOv.value("background").toString(), QStringLiteral("#CC0000"));
+        QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})),
+                 (QList<BackgroundRef>{red, red, red}));
+        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own);
     }
 
     // A slide's background records whether it is set on the slide itself or on its service item,
@@ -905,8 +933,8 @@ private slots:
     void aSlideBackgroundSaysWhetherItsTheSlidesOwn()
     {
         Song song = sample();
-        song.defaultBackground = QUuid::createUuid();
-        song.groups[1].defaultBackground = QUuid::createUuid();
+        song.defaultBackground = BackgroundRef::media(QUuid::createUuid());
+        song.groups[1].defaultBackground = BackgroundRef::media(QUuid::createUuid());
         song.groups[0].fitSlideOverrides();
         overrides::setBackground(song.groups[0].slideOverrides[1], song.defaultBackground);   // same asset as inherited
 
@@ -918,7 +946,7 @@ private slots:
         };
         QCOMPARE(own(liveItem(songItem(song), song, templateSet({}), {})), (QList<bool>{false, true, false}));
         QJsonObject itemOv;
-        overrides::setBackground(itemOv, QUuid::createUuid());
+        overrides::setBackground(itemOv, BackgroundRef::media(QUuid::createUuid()));
         QCOMPARE(own(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<bool>{true, true, true}));
     }
 
@@ -966,15 +994,15 @@ private slots:
         t.transitions.background = {TransitionKind::Fade, 700};
         Song song = sample();
         song.defaultTemplate = t.id;
-        song.groups[1].defaultBackground = groupBg;
+        song.groups[1].defaultBackground = BackgroundRef::media(groupBg);
         const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
         const Transition cut{TransitionKind::Cut, 0};
 
-        QCOMPARE(backgroundOrDefault(live.slides[0], serviceBg, cut), (SlideBackground{serviceBg, cut}));
-        QCOMPARE(backgroundOrDefault(live.slides[2], serviceBg, cut),
-                 (SlideBackground{groupBg, Transition{TransitionKind::Fade, 700}}));
+        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(serviceBg), cut), (SlideBackground{BackgroundRef::media(serviceBg), cut}));
+        QCOMPARE(backgroundOrDefault(live.slides[2], BackgroundRef::media(serviceBg), cut),
+                 (SlideBackground{BackgroundRef::media(groupBg), Transition{TransitionKind::Fade, 700}}));
         QCOMPARE(backgroundOrDefault(live.slides[0], {}, cut), std::nullopt);
-        QCOMPARE(backgroundOrDefault(live.slides[2], {}, cut)->asset, groupBg);
+        QCOMPARE(backgroundOrDefault(live.slides[2], {}, cut)->background.mediaAsset(), groupBg);
     }
 
     // A presentation item (#345) shows its deck's slides. Each slide is an image on the content

@@ -277,17 +277,36 @@ private slots:
         QVERIFY(picker);
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, sunrise)));
         QCOMPARE(m_live->backgroundId(), sunrise);
-        QTRY_COMPARE_WITH_TIMEOUT(player->showing(), QUuid::fromString(sunrise), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(player->showing().mediaAsset(), QUuid::fromString(sunrise), 5000);
         QCOMPARE(player->status(), QStringLiteral("Showing a still"));
 
         // Its file goes missing from the media folder: picking it warns and keeps Sunrise.
         QVERIFY(QFile::remove(checkMedia(media->snapshot(), QUuid::fromString(cross)).path));
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, cross)));
         QCOMPARE(m_live->backgroundId(), sunrise);
-        QCOMPARE(player->showing(), QUuid::fromString(sunrise));
+        QCOMPARE(player->showing().mediaAsset(), QUuid::fromString(sunrise));
         auto *alert = window->findChild<QQuickItem *>("backgroundAlert");
         QTRY_VERIFY(alert->isVisible());
         QVERIFY2(alert->property("text").toString().contains("Cross.png"), qPrintable(alert->property("text").toString()));
+    }
+
+    // The picker's Color button (#399) picks a solid color through the color dialog. The color goes
+    // where a media choice goes, which here is the live background.
+    void thePickersColorButtonChoosesASolidColor()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *picker = window->findChild<QObject *>("backgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QObject *button = picker->findChild<QObject *>("colorBackground");
+        auto *dialog = picker->findChild<QObject *>("backgroundColorDialog");
+        QVERIFY(button && dialog);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
     }
 
     // #493: the live background picker closes on the first click of a double-click on a background.
@@ -1153,8 +1172,8 @@ private slots:
         QVERIFY(!m_services->setItemBackground(service, QUuid::createUuid().toString(QUuid::WithoutBraces), own));
 
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
-        QCOMPARE(overrideBackgroundId(stored.items[0].overrides), QUuid::fromString(own));
-        QCOMPARE(stored.defaultBackground, QUuid::fromString(fallback));
+        QCOMPARE(overrideBackground(stored.items[0].overrides).mediaAsset(), QUuid::fromString(own));
+        QCOMPARE(stored.defaultBackground.mediaAsset(), QUuid::fromString(fallback));
 
         QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->backgroundId(), own);
@@ -1165,9 +1184,38 @@ private slots:
         QVERIFY(m_services->setItemBackground(service, itemId(0), ""));
         QVERIFY(m_services->setServiceBackground(service, ""));
         const Service cleared = *ServiceStore(*m_songs->library()).load(QUuid::fromString(m_services->openId()));
-        QVERIFY(overrideBackgroundId(cleared.items[0].overrides).isNull());
+        QVERIFY(overrideBackground(cleared.items[0].overrides).mediaAsset().isNull());
         QVERIFY(cleared.defaultBackground.isNull());
         QCOMPARE(m_services->serviceBackgroundId(), QString());
+    }
+
+    // An item's background and the service's default can be a solid color (#399) in the form the picker
+    // returns, and they go live without a media check.
+    void anItemAndAServiceCanHaveAColorBackground()
+    {
+        const QStringList ids = makeSongs({"Amazing Grace", "Holy Spirit"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(ids[0]));
+        QVERIFY(m_services->addSong(ids[1]));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->setItemBackground(service, itemId(0), "#336699"));
+        QVERIFY(m_services->setServiceBackground(service, "#000000"));
+        QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), QStringLiteral("#336699"));
+        QCOMPARE(m_services->serviceBackgroundId(), QStringLiteral("#000000"));
+        const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(service));
+        QCOMPARE(overrideBackground(stored.items[0].overrides), BackgroundRef::solid("#336699"));
+        QCOMPARE(stored.defaultBackground, BackgroundRef::solid("#000000"));
+        // Something that isn't a background is refused and clears nothing.
+        QVERIFY(!m_services->setItemBackground(service, itemId(0), "#bad"));
+        QVERIFY(!m_services->setServiceBackground(service, "#bad"));
+        QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), QStringLiteral("#336699"));
+        QCOMPARE(m_services->serviceBackgroundId(), QStringLiteral("#000000"));
+
+        QVERIFY(m_services->goLive(0));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
+        QVERIFY(m_live->pickBackground(""));
+        QVERIFY(m_services->goLive(1));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#000000"));   // the default fills the empty layer
     }
 
     // Adding items requires the open service's id (#130). The service list refuses any
@@ -1241,11 +1289,11 @@ private slots:
         ServiceStore store(*m_songs->library());
         {
             const Service stored = *store.load(QUuid::fromString(easter));
-            QVERIFY(overrideBackgroundId(stored.items[0].overrides).isNull());
-            QVERIFY(overrideBackgroundId(stored.items[1].overrides).isNull());
-            QVERIFY(overrideBackgroundId(stored.items[2].overrides).isNull());
-            QCOMPARE(overrideBackgroundId(stored.items[3].overrides), QUuid::fromString(asset));
-            QCOMPARE(overrideBackgroundId(stored.items[4].overrides), QUuid::fromString(asset));
+            QVERIFY(overrideBackground(stored.items[0].overrides).mediaAsset().isNull());
+            QVERIFY(overrideBackground(stored.items[1].overrides).mediaAsset().isNull());
+            QVERIFY(overrideBackground(stored.items[2].overrides).mediaAsset().isNull());
+            QCOMPARE(overrideBackground(stored.items[3].overrides).mediaAsset(), QUuid::fromString(asset));
+            QCOMPARE(overrideBackground(stored.items[4].overrides).mediaAsset(), QUuid::fromString(asset));
         }
 
         // Same report under the lock if another program turned the item into a header on disk.
@@ -1260,7 +1308,7 @@ private slots:
             QCOMPARE(reported.count(), 1);
             QVERIFY2(m_services->report().contains("can't have a background"), qPrintable(m_services->report()));
             const Service after = *store.load(QUuid::fromString(easter));
-            QVERIFY(overrideBackgroundId(after.items[3].overrides).isNull());
+            QVERIFY(overrideBackground(after.items[3].overrides).mediaAsset().isNull());
             // Restore text item for the rest of the test.
             onDisk.items[3].kind = ServiceItem::Kind::Text;
             QVERIFY(store.save(onDisk).ok);
@@ -1427,8 +1475,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
         QCOMPARE(m_services->serviceBackgroundId(), second);
         ServiceStore store(*m_songs->library());
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(third));
-        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground.mediaAsset(), QUuid::fromString(third));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
 
         // So does choosing "None".
         QVERIFY(m_services->openService(easter));
@@ -1437,20 +1485,20 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
         QCOMPARE(m_services->serviceBackgroundId(), second);
         QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
-        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
 
         // While the same service stays open, picking an asset or "None" shows immediately.
         QVERIFY(m_services->openService(easter));
         openDefaultPicker();
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, third)));
         QCOMPARE(m_services->serviceBackgroundId(), third);
-        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground, QUuid::fromString(third));
+        QCOMPARE(store.load(QUuid::fromString(easter))->defaultBackground.mediaAsset(), QUuid::fromString(third));
 
         openDefaultPicker();
         QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QString())));
         QCOMPARE(m_services->serviceBackgroundId(), QString());
         QVERIFY(store.load(QUuid::fromString(easter))->defaultBackground.isNull());
-        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground, QUuid::fromString(second));
+        QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
     }
 
     // #130: service, add, and media tile menus close when another service opens, and neither

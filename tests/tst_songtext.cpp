@@ -100,7 +100,7 @@ private slots:
     void editingAGroupKeepsItsBackground()
     {
         Song s = sample();
-        s.groups[2].defaultBackground = QUuid::createUuid();
+        s.groups[2].defaultBackground = BackgroundRef::media(QUuid::createUuid());
         verifyLossless(s);
         QString text = lyricsText(s);
         text.replace("set free", "set free!");

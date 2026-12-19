@@ -197,12 +197,12 @@ private slots:
         show(a, kCut);
         QCOMPARE(running(), QStringList{"/media/a"});
 
-        QVERIFY(m_live->setBackground(b, fade ? kFade : kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), fade ? kFade : kCut));
         // The old one stays up while the new one loads: never black in between.
         QCOMPARE(running(), (QStringList{"/media/a", "/media/b"}));
-        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
         sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         if (fade) {
             QCOMPARE(running(), (QStringList{"/media/a", "/media/b"}));   // both, while they overlap
             QTRY_COMPARE(running(), QStringList{"/media/b"});
@@ -221,7 +221,7 @@ private slots:
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Fade, 400}));
         sourceFor("/media/b")->becomeReady();
         QCOMPARE(runningVideos(), 2);
         QTRY_VERIFY(front().opacity > 0 && front().opacity < 1);   // partway, however slow the machine
@@ -236,7 +236,7 @@ private slots:
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
         show(a, kCut);
         m_live->clearBackground();
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 2000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 2000}));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_player->changing());
         // Checks the first half, where the old one would show if it came back.
@@ -274,18 +274,18 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 4000}));
         sourceFor("/media/b")->becomeReady();
         QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);   // a fading out, b not yet in
         const double faded = back().opacity;
 
-        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         QVERIFY(!m_player->changing());
-        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
         QCOMPARE(front().opacity, faded);
         QCOMPARE(running(), (QStringList{"/media/a", "/media/c"}));   // b is gone
         sourceFor("/media/c")->becomeReady();
-        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(front().opacity, 1.0);
         QCOMPARE(running(), QStringList{"/media/c"});
     }
@@ -304,21 +304,21 @@ private slots:
         QFETCH(TransitionKind, kind);
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{kind, 4000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, 4000}));
         sourceFor("/media/b")->becomeReady();
         if (kind == TransitionKind::Dip)
             QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);
         else
             QTRY_VERIFY(front().opacity > 0);
         m_live->clearBackground();
-        QVERIFY(m_live->setBackground(c, kCut));
-        QCOMPARE(m_player->showing(), b);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QCOMPARE(front().opacity, 0.0);
         QCOMPARE(back().opacity, 0.0);
         QVERIFY(!running().contains("/media/a"));
 
         sourceFor("/media/c")->fail("no frames");
-        QCOMPARE(m_live->storedBackground().asset, b);
+        QCOMPARE(m_live->storedBackground().background.mediaAsset(), b);
         QVERIFY(m_live->storedBackground().cleared);
     }
 
@@ -327,11 +327,11 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 4000}));
         sourceFor("/media/b")->becomeReady();
         QTRY_VERIFY(back().opacity < 1 && front().opacity == 0);
-        QVERIFY(m_live->setBackground(a, kCut));
-        QCOMPARE(m_player->showing(), a);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(a), kCut));
+        QCOMPARE(m_player->showing().mediaAsset(), a);
         QCOMPARE(front().opacity, 1.0);
         QCOMPARE(running(), QStringList{"/media/a"});
     }
@@ -343,9 +343,9 @@ private slots:
         const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
         QCOMPARE(front().offset, 0.0);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Push, 2000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Push, 2000}));
         sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QTRY_VERIFY(front().offset > 0 && front().offset < 1);
         const BackgroundSlot in = front(), out = back();
         QVERIFY(qAbs(out.offset - (in.offset - 1)) < 1e-9);   // the old one's right edge meets the new one's left
@@ -360,18 +360,18 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(true, "/media/b"), c = add(false, "/media/c");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 2000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Fade, 2000}));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_player->changing());
         QTRY_VERIFY(front().opacity > 0);   // b partly shown: unseen, it would be dropped instead
 
-        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         // The fade went at once, so the one fading out is free for the newest.
         QVERIFY(!m_player->changing());
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
         sourceFor("/media/c")->becomeReady();
-        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(running(), QStringList{"/media/c"});
     }
 
@@ -379,14 +379,14 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         FakeSource *slow = sourceFor("/media/b");   // a still decoding
-        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         QCOMPARE(running(), (QStringList{"/media/a", "/media/c"}));
         slow->becomeReady();   // too late: it's been replaced
-        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
         sourceFor("/media/c")->becomeReady();
-        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(running(), QStringList{"/media/c"});
     }
 
@@ -394,8 +394,8 @@ private slots:
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, kCut));
-        QVERIFY(m_live->setBackground(a, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(a), kCut));
         QCOMPARE(running(), QStringList{"/media/a"});
         QCOMPARE(sourceFor("/media/a")->loads, 1);
     }
@@ -408,7 +408,7 @@ private slots:
         show(a, kCut);
         m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         for (int i = 0; i < 3; ++i) {
-            QVERIFY(m_live->setBackground(a, kFade));
+            QVERIFY(m_live->setBackground(BackgroundRef::media(a), kFade));
             m_live->next();
         }
         QCOMPARE(sourceFor("/media/a")->loads, 1);
@@ -424,7 +424,7 @@ private slots:
         m_live->show(liveSong(song(), {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         Song own = song();
-        own.defaultBackground = a;
+        own.defaultBackground = BackgroundRef::media(a);
         m_live->show(liveSong(own, {}, templateSet({}), {}), 0);
         while (m_live->next()) {}
         QCOMPARE(sourceFor("/media/a")->loads, 1);
@@ -439,9 +439,9 @@ private slots:
         const QUuid a = add(false, "/media/a"), b = add(true, "/media/b");
         m_live->setOperatorTransition(LiveState::Layer::Background, Transition{TransitionKind::Dip, 300});
         show(a, kCut);   // drawn with the operator's dip; the layer's own is the cut
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->fail("no frames");
-        QCOMPARE(m_live->storedBackground().asset, a);
+        QCOMPARE(m_live->storedBackground().background.mediaAsset(), a);
         m_live->setOperatorTransition(LiveState::Layer::Background, std::nullopt);
         QCOMPARE(m_live->storedBackground().transition, kCut);
         QCOMPARE(m_live->background().transition, kCut);
@@ -451,20 +451,20 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->fail("the image is damaged");
-        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
         QCOMPARE(running(), QStringList{"/media/a"});
         QCOMPARE(front().opacity, 1.0);
         // The layer says what the outputs show, and why the other isn't.
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY2(m_live->backgroundAlert().contains("the image is damaged"), qPrintable(m_live->backgroundAlert()));
 
         // Asking again tries again.
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QCOMPARE(running(), (QStringList{"/media/a", "/media/b"}));
         sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QVERIFY(m_live->backgroundAlert().isEmpty());
     }
 
@@ -476,10 +476,10 @@ private slots:
         show(a, kCut);
         m_live->clearBackground();
         QCOMPARE(m_player->opacity(), 0.0);
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QVERIFY(front().opacity == 0 || m_player->opacity() == 0);   // nothing of A shows
         sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QCOMPARE(front().opacity, 1.0);
         QCOMPARE(m_player->opacity(), 1.0);
     }
@@ -489,10 +489,10 @@ private slots:
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
         show(a, kCut);
         m_live->clearBackground();
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->fail("damaged");
         // Back to A as it was: cleared. The operator never asked for A back on air.
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(m_live->backgroundCleared());
         QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
         QTRY_COMPARE(m_player->opacity(), 0.0);
@@ -507,10 +507,10 @@ private slots:
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, kCut));   // loading
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));   // loading
         m_live->clearBackground();
         sourceFor("/media/b")->fail("damaged");
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(m_live->backgroundCleared());
         QTRY_COMPARE(m_player->opacity(), 0.0);
         m_live->showBackground();   // asked for now
@@ -525,9 +525,9 @@ private slots:
         m_player->setLoadTimeout(200);
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, Transition{TransitionKind::Fade, 300});
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QCOMPARE(m_player->status(), QStringLiteral("Loading"));
-        QTRY_COMPARE(m_live->background().asset, a);
+        QTRY_COMPARE(m_live->background().background.mediaAsset(), a);
         QCOMPARE(running(), QStringList{"/media/a"});   // one decoder again
         QVERIFY2(m_live->backgroundAlert().contains("didn't start"), qPrintable(m_live->backgroundAlert()));
         QVERIFY(m_player->status() != QStringLiteral("Loading"));
@@ -539,11 +539,11 @@ private slots:
     {
         m_player->setLoadTimeout(200);
         const QUuid a = add(true, "/media/a");
-        QVERIFY(m_live->setBackground(a, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(a), kCut));
         QTest::qWait(100);
         sourceFor("/media/a")->becomeReady();
         QTest::qWait(250);
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(m_live->backgroundAlert().isEmpty());
     }
 
@@ -557,7 +557,7 @@ private slots:
         m_live->clearBackground();
         QCOMPARE(m_player->whyInUse(a), QStringLiteral("it's the current background (cleared)"));
         m_live->showBackground();
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QVERIFY(!m_player->whyInUse(a).isEmpty());   // A is still up while B loads
         QCOMPARE(m_player->whyInUse(b), QStringLiteral("it's loading as the background"));
         QVERIFY(m_player->whyInUse(c).isEmpty());
@@ -569,9 +569,9 @@ private slots:
         const QUuid a = add(false, "/media/a"), b = QUuid::createUuid();
         show(a, kCut);
         m_media[b] = {MediaAsset::Kind::Image, QString()};
-        QVERIFY(m_live->setBackground(b, kCut));
-        QCOMPARE(m_player->showing(), a);
-        QCOMPARE(m_live->background().asset, a);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QCOMPARE(m_player->showing().mediaAsset(), a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(!m_live->backgroundAlert().isEmpty());
     }
 
@@ -580,7 +580,7 @@ private slots:
         const QUuid a = add(true, "/media/a");
         show(a, kCut);
         QVERIFY(m_live->setBackground({}, Transition{TransitionKind::Fade, 300}));
-        QCOMPARE(m_player->showing(), QUuid());
+        QCOMPARE(m_player->showing().mediaAsset(), QUuid());
         QTRY_VERIFY(back().opacity > 0 && back().opacity < 1);   // fading out over black
         QTRY_COMPARE(running(), QStringList{});
         QCOMPARE(front().kind, QStringLiteral("none"));
@@ -631,7 +631,7 @@ private slots:
         QCOMPARE(m_player->position(), 12'000);
         QCOMPARE(moved.count(), 1);
 
-        QVERIFY(m_live->setBackground(b, kCut));   // loading behind it
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));   // loading behind it
         m_player->seek(3'000);
         QCOMPARE(sourceFor("/media/a")->at, 3'000);
         QCOMPARE(sourceFor("/media/b")->at, 0);
@@ -655,7 +655,7 @@ private slots:
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QSignalSpy changed(m_player.get(), &BackgroundPlayer::transportChanged);
         QVERIFY(m_live->toggleBackgroundPaused());
         QVERIFY(!sourceFor("/media/a")->isPaused);   // the one showing isn't the layer's any more
@@ -672,10 +672,10 @@ private slots:
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
         QVERIFY(m_live->toggleBackgroundPaused());
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QVERIFY(!m_live->background().paused);   // a new background plays
         sourceFor("/media/b")->fail("no frames");
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(m_live->background().paused);
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
@@ -739,12 +739,12 @@ private slots:
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
         show(a, kCut);
         QVERIFY(m_live->toggleBackgroundMuted());
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QCOMPARE(m_live->background().muted, std::nullopt);   // a new background starts from its end action
         QVERIFY(!m_player->muted());
         QCOMPARE(sourceFor("/media/a")->volume, 1.0);
         sourceFor("/media/b")->fail("no frames");
-        QCOMPARE(m_live->background().asset, a);
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
         QCOMPARE(m_live->background().muted, std::optional(false));
         QVERIFY(!m_player->muted());
         QCOMPARE(sourceFor("/media/a")->volume, 1.0);
@@ -758,7 +758,7 @@ private slots:
         m_playOnce << a;
         show(a, kCut);
         FakeSource *heard = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         QVERIFY(!m_live->toggleBackgroundMuted());
         QCOMPARE(heard->volume, 1.0);
         sourceFor("/media/b")->becomeReady();
@@ -832,7 +832,7 @@ private slots:
         m_playOnce << a << b << c;
         show(a, kCut);
         FakeSource *oldOne = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, Transition{kind, 400}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, 400}));
         FakeSource *newOne = sourceFor("/media/b");
         QCOMPARE(newOne->volume, 0.0);   // loading
         QCOMPARE(oldOne->volume, 1.0);
@@ -844,7 +844,7 @@ private slots:
         QCOMPARE(newOne->volume, 1.0);
         QCOMPARE(oldOne->volume, 0.0);
 
-        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(front().opacity, 1.0);   // the picture cuts...
         QCOMPARE(back().opacity, 0.0);
@@ -861,10 +861,10 @@ private slots:
         m_playOnce << a << b << c;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Dip, 4000}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 4000}));
         sourceFor("/media/b")->becomeReady();
         QTRY_VERIFY(back().opacity < 0.9 && front().opacity == 0);
-        QVERIFY(m_live->setBackground(c, Transition{TransitionKind::Fade, 4000}));   // drops b
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), Transition{TransitionKind::Fade, 4000}));   // drops b
         const double dropped = old->volume;
         QVERIFY(dropped < 1);
         sourceFor("/media/c")->becomeReady();
@@ -881,7 +881,7 @@ private slots:
         FakeSource *old = sourceFor("/media/a");
         m_live->clearBackground();
         QTRY_COMPARE(old->volume, 0.0);
-        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Fade, 400}));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_player->changing());
         while (m_player->changing()) {
@@ -899,6 +899,7 @@ private slots:
         QTest::newRow("to a still") << "still" << TransitionKind::Cut;
         QTest::newRow("to a video") << "video" << TransitionKind::Cut;
         QTest::newRow("to no background") << "none" << TransitionKind::Cut;
+        QTest::newRow("to a color") << "color" << TransitionKind::Cut;   // #399
         QTest::newRow("a 0 ms fade") << "video" << TransitionKind::Fade;
         QTest::newRow("a 0 ms dip") << "video" << TransitionKind::Dip;
     }
@@ -907,7 +908,9 @@ private slots:
         QFETCH(QString, to);
         QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a");
-        const QUuid b = to == "none" ? QUuid() : add(to == "video", "/media/b");
+        const BackgroundRef b = to == "none"    ? BackgroundRef()
+                                : to == "color" ? BackgroundRef::solid("#336699")
+                                                : BackgroundRef::media(add(to == "video", "/media/b"));
         m_playOnce << a;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
@@ -934,6 +937,43 @@ private slots:
         QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
     }
 
+    // A solid color (#399) needs nothing loaded, so it's in front immediately, in a slot of its own kind,
+    // and the still before it stops. It has no transport. A color changes to and from other
+    // backgrounds with the layer's transition, like a still.
+    void aColorShowsAtOnceAndChangesLikeAStill()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        const BackgroundRef navy = BackgroundRef::solid("#000080");
+        QVERIFY(m_live->setBackground(navy, kCut));
+        QCOMPARE(m_player->showing(), navy);
+        QCOMPARE(front().kind, QStringLiteral("color"));
+        QCOMPARE(front().color, QStringLiteral("#000080"));
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(back().kind, QStringLiteral("none"));
+        QCOMPARE(running(), QStringList{});
+        QVERIFY(!m_player->hasTransport());
+        QCOMPARE(m_player->showingId(), QStringLiteral("#000080"));
+        QCOMPARE(m_player->status(), QStringLiteral("Showing a color"));   // Output settings shows it
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kFade));
+        QCOMPARE(m_player->showing(), navy);   // stays up while the still loads
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QVERIFY(m_player->changing());
+        QCOMPARE(back().kind, QStringLiteral("color"));   // fading out under the still
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(back().kind, QStringLiteral("none"));
+
+        const BackgroundRef red = BackgroundRef::solid("#CC0000");
+        QVERIFY(m_live->setBackground(red, kFade));
+        QCOMPARE(m_player->showing(), red);
+        QVERIFY(m_player->changing());
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(front().color, QStringLiteral("#CC0000"));
+        QCOMPARE(running(), QStringList{});
+    }
+
     // #525: a pick while a cut-away video's sound ramps out needs that video's slot, so the pick ends
     // the ramp, as a pick mid-fade ends the fade. The new background loads and stays.
     void aPickDuringTheRampStopsTheOldVideoAndLoadsTheNext()
@@ -942,19 +982,19 @@ private slots:
         m_playOnce << a << c;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(old->running);   // ramping out
 
-        QVERIFY(m_live->setBackground(c, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
         QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         sourceFor("/media/c")->becomeReady();
-        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);
         QTest::qWait(500);   // past where the old ramp would have ended
         QCOMPARE(running(), QStringList{"/media/c"});
-        QCOMPARE(m_player->showing(), c);
+        QCOMPARE(m_player->showing().mediaAsset(), c);
         QCOMPARE(sourceFor("/media/c")->volume, 1.0);
     }
 
@@ -966,7 +1006,7 @@ private slots:
         m_playOnce << a << b;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->becomeReady();
         QVERIFY(m_live->toggleBackgroundMuted());
         QCOMPARE(sourceFor("/media/b")->volume, 0.0);
@@ -985,7 +1025,7 @@ private slots:
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
         m_live->setOperatorTransition(LiveState::Layer::Background, kCut);
-        QVERIFY(m_live->setBackground(b, kFade));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kFade));
         sourceFor("/media/b")->becomeReady();
         QCOMPARE(front().opacity, 1.0);   // cut, not faded
         QCOMPARE(back().opacity, 0.0);
@@ -1018,9 +1058,9 @@ private slots:
         if (why == "black")
             QVERIFY(m_live->goToBlack());
         QTRY_VERIFY(old->isPaused || old->volume == 0);
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/b")->becomeReady();
-        QCOMPARE(m_player->showing(), b);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
         QVERIFY(!m_player->changing());
         QVERIFY(!old->running);
         QCOMPARE(running(), QStringList{"/media/b"});
@@ -1097,7 +1137,7 @@ private slots:
         QVERIFY(!sourceFor("/media/a")->isPaused);   // the engine plays it from the beginning
 
         // The old video ending while the next one loads doesn't pause the next one.
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         sourceFor("/media/a")->end();
         QVERIFY(!m_live->background().paused);
     }
@@ -1118,7 +1158,7 @@ private slots:
         QVERIFY(showing->playOnce);
         QCOMPARE(showing->loads, loads);
 
-        QVERIFY(m_live->setBackground(b, kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
         m_player->setAtEnd(b, MediaAsset::AtEnd::Hold);
         QVERIFY(sourceFor("/media/b")->playOnce);
         m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
@@ -1221,7 +1261,7 @@ private slots:
     void aPlayerMadeLaterShowsWhatsLive()
     {
         const QUuid a = add(false, "/media/a");
-        m_live->setBackground(a, kCut);
+        m_live->setBackground(BackgroundRef::media(a), kCut);
         m_live->clearBackground();
         m_player.reset();
         m_sources.clear();
@@ -1232,7 +1272,7 @@ private slots:
         });
         QCOMPARE(m_player->opacity(), 0.0);
         sourceFor("/media/a")->becomeReady();
-        QCOMPARE(m_player->showing(), a);
+        QCOMPARE(m_player->showing().mediaAsset(), a);
     }
 
     // #261: still scaling is saved, and the app's player reads it at the next start. The test goes
@@ -1373,10 +1413,10 @@ private:
     // Sets the background and lets it load.
     void show(const QUuid &id, const Transition &t)
     {
-        QVERIFY(m_live->setBackground(id, t));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(id), t));
         if (FakeSource *s = sourceFor(m_media[id].second))
             s->becomeReady();
-        QCOMPARE(m_player->showing(), id);
+        QCOMPARE(m_player->showing().mediaAsset(), id);
         QTRY_VERIFY(!m_player->changing());
     }
 

@@ -17,9 +17,11 @@ Item {
     // to black or logo (#360), and black while the audience output is off (#422). False always
     // shows the slide's text and cuts between slides, as a preview does.
     property bool mirrorsAudience: false
-    // True draws the background as the player plays it. False draws `backgroundStill`, if set.
+    // True draws the background as the player plays it. False draws `backgroundStill`, if set, or
+    // `backgroundColor` ("#RRGGBB", #399), if set.
     property bool liveBackground: false
     property url backgroundStill
+    property string backgroundColor
     // False leaves out the black under the picture, for a view that draws its own (a tile's
     // rounded preview).
     property bool backdrop: true
@@ -39,6 +41,13 @@ Item {
         anchors.fill: parent
         active: root.liveBackground
         sourceComponent: BackgroundView { objectName: "background" }
+    }
+
+    Rectangle {
+        objectName: "slideColor"
+        anchors.fill: parent
+        visible: !root.liveBackground && root.backgroundColor !== ""
+        color: root.backgroundColor || "black"
     }
 
     Image {
