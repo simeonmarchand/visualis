@@ -2104,6 +2104,33 @@ private slots:
         QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
     }
 
+    // #509 review: a lower third is listed with the lyrics templates, so the Lyrics section's
+    // Duplicate and Delete act on it when it's selected.
+    void theLyricsSectionCopiesAndDeletesALowerThird()
+    {
+        Template lowerThird = builtInLyricsTemplate();
+        lowerThird.id = QUuid();
+        lowerThird.kind = TemplateKind::LowerThird;
+        lowerThird.name = QStringLiteral("Name strap");
+        QVERIFY(m_templates->save(lowerThird).ok);
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *duplicate = themeItem(window, "duplicateTemplateButton");
+        auto *remove = themeItem(window, "deleteTemplateButton");
+        QVERIFY(editor && duplicate && remove);
+
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = themeItem(window, "template_" + idText(lowerThird.id))));
+        click(window, row);
+        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+        QTRY_VERIFY(duplicate->isEnabled());
+        QVERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
+        QCOMPARE(editor->name(), QStringLiteral("Name strap copy"));
+        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+    }
+
     // #509: the New, row, Duplicate and Delete controls in Theme mode's Scripture section call the editor.
     void theScriptureSectionMakesPicksCopiesAndDeletesScriptureTemplates()
     {

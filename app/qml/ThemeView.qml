@@ -109,7 +109,8 @@ Item {
         required property string deleteNote
         property bool fills: false
         readonly property bool isLyrics: kind === "lyrics"
-        readonly property bool current: editor.kind === kind
+        // Lower thirds are listed with the lyrics templates (TemplateLibrary.entries).
+        readonly property bool current: editor.kind === kind || (isLyrics && editor.kind === "lower_third")
         readonly property string infix: isLyrics ? "" : kind.charAt(0).toUpperCase() + kind.slice(1)
         readonly property string prefix: isLyrics ? "template" : kind + "Template"
 
