@@ -138,8 +138,8 @@ ApplicationWindow {
     }
 
     // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
-    // drop (#513) or its right-click menu (#514). An earlier pick in the sidebar, or a reading Edit
-    // showed, no longer takes its place. False, and nothing changes, if the session refused it.
+    // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
+    // reading that Edit showed. Returns false and changes nothing if the session refused it.
     function selectSlide(songId: string, slideKey: string): bool {
         if (!songSession.selectSlideOf(songId, slideKey))
             return false

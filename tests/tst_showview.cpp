@@ -825,8 +825,8 @@ private slots:
         QVERIFY(session->canUndo());
     }
 
-    // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable reaches
-    // the song editor, which stores the slide disabled, so it leaves the service's slides.
+    // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable item
+    // calls the song editor, which stores the slide disabled, so the slide leaves the service's slides.
     void aTilesMenuDisablesItsSlide()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -856,7 +856,7 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
-    // Each other item of the slide menu reaches its action (#514). The C++ cases are in tst_songeditor.
+    // Each other item of the slide menu calls its action (#514). The C++ cases are in tst_songeditor.
     void eachSlideMenuItemReachesItsAction()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -896,8 +896,8 @@ private slots:
             QCOMPARE(popupItem(groupMenu, "showSlideMenuGroup_" + g.value("label").toString())->property("chosen").toBool(),
                      g.value("id").toString() == ownGroup);
         }
-        // Offscreen, a click on a submenu's item doesn't reach it, as with the header's colors in
-        // tst_serviceedits.
+        // Offscreen, a click on a submenu's item doesn't reach the item, as with the header's colors
+        // in tst_serviceedits.
         QVERIFY(QMetaObject::invokeMethod(popupItem(groupMenu, "showSlideMenuGroup_" + last.value("label").toString()), "triggered"));
         QTRY_COMPARE(session->selectedKeys(),
                      QStringList{last.value("id").toString() + '/' + last.value("slideCount").toString()});
@@ -913,7 +913,7 @@ private slots:
         QVERIFY(session->flush());
         QTRY_VERIFY(m_services->slidesFor(0).size() < slides);
 
-        // Edit Slide opens Edit on it.
+        // Edit Slide opens Edit on the slide.
         QVERIFY(openOn(0));
         const QStringList selected = session->selectedKeys();
         QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuEdit")));
@@ -939,7 +939,7 @@ private slots:
         QMetaObject::invokeMethod(menu, "close");
         QTRY_VERIFY(!menu->property("visible").toBool());
 
-        // The row's thumbnail opens it too.
+        // Right-clicking the row's thumbnail opens the menu too.
         const QString secondKey = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
         QVERIFY(clickCentre(window, findItem(serviceTile(window, 0, 1, "serviceListRow"), "serviceListTile"), Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());

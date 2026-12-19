@@ -2537,7 +2537,7 @@ private slots:
     }
 
     // Each item of the slide menu is an Edit action on the slide that selectSlideOf selected, in
-    // whichever song holds it (#514). A text style copied in one song pastes onto another's slide.
+    // whichever song holds it (#514). A text style copied in one song pastes onto another song's slide.
     void theSlideMenuEditsTheSlideItSelected()
     {
         m_editor->selectSlide(slideKey(0), false);
@@ -2567,7 +2567,7 @@ private slots:
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
         QCOMPARE(stored().group(chorus)->slideOverride(1), edited);
 
-        // Delete, which Undo in Edit brings back.
+        // Delete, which Undo in Edit reverts.
         const QString movedKey = visualis::slideKey(chorus, 1);
         QVERIFY(m_editor->selectSlideOf(other, movedKey));
         QVERIFY(m_editor->removeSlide(movedKey));

@@ -18,7 +18,7 @@ Rectangle {
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
-    // Slide `slideKey` of song `songId` was right-clicked: select it in `session` (#514).
+    // Slide `slideKey` of song `songId` was right-clicked. Select it in `session` (#514).
     signal slideSelectRequested(string songId, string slideKey)
 
     // Edit's song session, which the slide menu edits through (#514).

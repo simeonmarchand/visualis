@@ -6,11 +6,11 @@ import Visualis.Ui
 
 // Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. Its items
 // edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
-// opens it selects the slide first. When the session doesn't hold that slide alone (a slide that
-// isn't a song slide, or a selection the session refused), every item is disabled. The items that
-// come with later issues aren't listed: Quick Edit, Cut, Copy and Paste (#530), Themes (#531),
-// Hot Key (#532), Go to Next Timer (#377), Add Action (#428) and Label (#405). Edit's own slide
-// menu is SlideStrip's slideContextMenu.
+// opens it selects the slide first. Every item is disabled when the session doesn't hold that slide
+// alone, which happens for a slide that isn't a song slide or a selection the session refused. The
+// items that come with later issues aren't listed: Quick Edit, Cut, Copy and Paste (#530), Themes
+// (#531), Hot Key (#532), Go to Next Timer (#377), Add Action (#428) and Label (#405). Edit's own
+// slide menu is SlideStrip's slideContextMenu.
 Item {
     id: root
 
@@ -46,7 +46,7 @@ Item {
             onTriggered: root.editRequested(root.songId)
         }
         VMenuSeparator {}
-        // Show mode lists only enabled slides, so there's nothing here to enable. Edit can.
+        // Show mode lists only enabled slides, so there's nothing here to enable. Edit can enable slides.
         VMenuItem {
             objectName: "showSlideMenuDisable"
             text: "Disable"
@@ -85,7 +85,7 @@ Item {
                     swatch: modelData.color !== "" ? modelData.color : "transparent"
                     inChoiceList: true
                     chosen: modelData.id === root.groupId
-                    // At the end of the other group, as a drop on its header in Edit puts it.
+                    // At the end of the other group, where a drop on its header in Edit puts it.
                     onTriggered: {
                         if (!chosen)
                             root.session.moveSlide(root.slideKey, modelData.id, modelData.slideCount)
@@ -146,7 +146,7 @@ Item {
         objectName: "showSlideMenuBackgroundPicker"
     }
 
-    // A song slide is the song's, in every service that uses it, as in Edit.
+    // A song slide belongs to the song in every service that uses it, as in Edit.
     DeleteConfirm {
         id: deleteDialog
         objectName: "showSlideDeleteDialog"

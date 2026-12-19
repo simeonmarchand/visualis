@@ -505,8 +505,8 @@ private slots:
     }
 
     // Only a slide the stored song has can take a background (#513) or open the slide menu (#514).
-    // An Intro step a Planning Center sequence adds, and the blank slide shown for a group with no
-    // slides, have no key and no group. The menu's Group item marks the slide's group.
+    // An Intro step that a Planning Center sequence adds has no key and no group. So does the blank
+    // slide shown for a group with no slides. The menu's Group item marks the slide's group.
     void aSlideTheStoredSongLacksHasNoKey()
     {
         QVERIFY(m_services->createService("Sunday"));

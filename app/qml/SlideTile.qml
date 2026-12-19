@@ -40,7 +40,7 @@ Item {
     property bool dropHighlighted: false
 
     signal clicked(int modifiers)
-    // Only while rightClickable, so a right-click elsewhere still reaches what's under the tile.
+    // Only while rightClickable, so a right-click elsewhere still reaches the item under the tile.
     signal rightClicked()
     property bool rightClickable: false
 

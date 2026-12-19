@@ -1315,7 +1315,7 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
         return false;
     };
     if (id.isNull() || id != m_song.id) {
-        // Checked before leaving this song, so a slide that can't be selected leaves Edit as it was.
+        // This runs before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
