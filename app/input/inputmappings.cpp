@@ -106,7 +106,11 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     m_learnTimer.setInterval(std::chrono::minutes(1));
     connect(&m_learnTimer, &QTimer::timeout, this, [this] {
         cancelLearn();
-        setReport(QStringLiteral("No MIDI message came in a minute, so Learn stopped. Check the inputs ticked in the MIDI tab."));
+        setReport(m_skippedBankSelect
+                      ? QStringLiteral("Learn stopped after a minute. It skips Bank Select (Control Change 0 and 32), "
+                                       "which is all that came; set those on the row by hand.")
+                      : QStringLiteral("No MIDI message came in a minute, so Learn stopped. Check the inputs ticked in "
+                                       "the MIDI tab."));
     });
     reload();
 }
@@ -498,7 +502,10 @@ void InputMappings::handleMidi(const MidiMessage &message)
     if (m_learningRow >= 0) {
         // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
         // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
-        if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
+        if (isBankSelect(message)) {
+            qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << cueText(message);
+            m_skippedBankSelect = true;
+        } else if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
             const int row = m_learningRow;
             setLearningRow(-1);
             // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
@@ -524,6 +531,7 @@ bool InputMappings::learn(int row)
     if (!activeProfile().mappings[row].isMidi())
         return refuse(QStringLiteral("Learn is for MIDI rows. For a key row, click its key, then press the key."));
     setReport({});
+    m_skippedBankSelect = false;
     setLearningRow(row);
     return true;
 }

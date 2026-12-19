@@ -290,13 +290,17 @@ bool sameTrigger(const Mapping &a, const Mapping &b)
     return answersAnyNumber(a) || a.number == b.number;
 }
 
+bool isBankSelect(const MidiMessage &message)
+{
+    return message.kind == Kind::ControlChange && (message.data1 == 0 || message.data1 == 32);
+}
+
 std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message)
 {
     const std::optional<Source> source = sourceOf(message.kind);
     if (!row.isMidi() || !source)
         return std::nullopt;
-    // Bank Select, which Ableton and some hardware send just before a Program Change.
-    if (*source == Source::ControlChange && (message.data1 == 0 || message.data1 == 32))
+    if (isBankSelect(message))
         return std::nullopt;
     Mapping m = row;
     m.source = *source;

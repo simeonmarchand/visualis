@@ -4413,7 +4413,6 @@ private slots:
         QTRY_COMPARE(mappings->learningRow(), -1);
 
         // Going back to the operator window ends it, so a Learn left behind it can't take a live cue.
-        click(settings, learn);
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
         QTRY_VERIFY(learn->isVisible());
         click(settings, learn);

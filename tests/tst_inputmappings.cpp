@@ -500,6 +500,17 @@ private slots:
         QVERIFY(m_mappings->learn(row));
         QTRY_COMPARE(m_mappings->learningRow(), -1);
         QVERIFY2(m_mappings->report().contains("No MIDI message"), qPrintable(m_mappings->report()));
+
+        // When only Bank Select came, the report says Learn skips it rather than blaming the inputs.
+        QVERIFY(m_mappings->learn(row));
+        MidiMessage bank;
+        bank.kind = MidiMessage::Kind::ControlChange;
+        bank.data1 = 0;
+        bank.data2 = 1;
+        m_backend->send(kVirtual.key, bank);
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QVERIFY2(m_mappings->report().contains("Bank Select") && !m_mappings->report().contains("No MIDI message"),
+                 qPrintable(m_mappings->report()));
     }
 
     void learnIsOnlyForMidiRows()

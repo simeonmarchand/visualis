@@ -153,5 +153,7 @@ private:
     QString m_report;
     int m_learningRow = -1;
     QTimer m_learnTimer;
+    // Whether this learn skipped Bank Select, so the timeout report doesn't blame the inputs.
+    bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
 };

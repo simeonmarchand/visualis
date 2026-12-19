@@ -99,6 +99,10 @@ bool sameTrigger(const Mapping &a, const Mapping &b);
 // (Control Change 0 and 32) returns nothing too: it comes just before a Program Change.
 std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message);
 
+// Whether the message is Bank Select (Control Change 0 or 32), which Ableton and some hardware send
+// just before a Program Change.
+bool isBankSelect(const MidiMessage &message);
+
 // What a MIDI row matching a message runs.
 struct CommandCall
 {
