@@ -1003,6 +1003,41 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
+    // The slide on air can't be disabled, deleted or moved to another group from the menu (#514).
+    // Every other slide's menu, and the live slide's other items, work as before. Disable and Delete
+    // say why in a tooltip, as Add Media does. Group is a submenu, which has none.
+    void theLiveSlidesMenuKeepsItOnScreen()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        QVERIFY(m_services->goLive(0, 0));
+
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 0), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDelete")->isEnabled());
+        QVERIFY(!submenuItem(menu, window->findChild<QObject *>("showSlideMenuGroup"))->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuEdit")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuCopyStyle")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuMedia")->isEnabled());
+
+        QQuickItem *disable = popupItem(menu, "showSlideMenuDisable");
+        QTest::mouseMove(window, centreOf(*disable));
+        auto *tip = disable->findChild<QObject *>("menuItemToolTip");
+        QVERIFY(tip);
+        QTRY_VERIFY(tip->property("visible").toBool());
+        QCOMPARE(tip->property("text").toString(), QStringLiteral("This slide is on screen now."));
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuDelete")->isEnabled());
+    }
+
     // In the list view, right-clicking a row opens the menu on its slide (#514).
     void aListRowsMenuIsForItsSlide()
     {
