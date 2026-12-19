@@ -24,6 +24,22 @@ ColumnLayout {
         return InputMappings.commands.findIndex(c => c.name === name)
     }
 
+    // Learn mode (#382) ends when the pane goes, so a cue sent later can't change a row unseen.
+    // Not when Settings loses focus: the operator may switch to Ableton on this Mac to send the cue.
+    onVisibleChanged: if (!visible) InputMappings.cancelLearn()
+    Connections {
+        target: pane.Window.window
+        function onVisibleChanged() {
+            if (!pane.Window.window.visible)
+                InputMappings.cancelLearn()
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: InputMappings.learningRow >= 0
+        onActivated: InputMappings.cancelLearn()
+    }
+
     NameDialog {
         id: renameDialog
         objectName: "renameProfileDialog"
@@ -201,6 +217,15 @@ ColumnLayout {
                     font: Theme.fontBody
                     color: Theme.textSecondary
                 }
+                // Fills in the message, channel and number from the next cue; a second click stops.
+                VButton {
+                    objectName: "mappingLearn" + row.index
+                    visible: row.isMidi
+                    readonly property bool learning: InputMappings.learningRow === row.index
+                    text: learning ? "Listening…" : "Learn"
+                    variant: learning ? "primary" : "secondary"
+                    onClicked: learning ? InputMappings.cancelLearn() : InputMappings.learn(row.index)
+                }
 
                 VIcon {
                     name: "chevron-right"
@@ -328,7 +353,17 @@ ColumnLayout {
             }
         }
         Label {
+            objectName: "mappingLearnHint"
+            visible: InputMappings.learningRow >= 0
+            Layout.fillWidth: true
+            text: "Send the cue from Playback or Ableton now. Esc stops."
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+        Label {
             objectName: "mappingReport"
+            visible: InputMappings.learningRow < 0
             Layout.fillWidth: true
             text: InputMappings.report
             font: Theme.fontCaption

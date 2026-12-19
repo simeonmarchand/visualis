@@ -4360,6 +4360,58 @@ private slots:
         settings->close();
     }
 
+    // #382: Learn on a MIDI row reaches InputMappings::learn, and the next cue fills in the row.
+    // A second click, Escape, another tab, or closing Settings ends learn mode.
+    void learnFillsAMidiRowFromTheNextCue()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowExposed(settings));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        click(settings, findItem(pane, "addMidiMapping"));
+        const int row = mappings->rowCount() - 1;
+        QQuickItem *learn = nullptr;
+        QTRY_VERIFY((learn = findItem(pane, "mappingLearn" + QString::number(row))));
+        QTRY_VERIFY(learn->isVisible());
+        click(settings, learn);
+        QCOMPARE(mappings->learningRow(), row);
+        visualis::MidiMessage cue;
+        cue.kind = visualis::MidiMessage::Kind::ProgramChange;
+        cue.channel = 6;
+        cue.data1 = 21;
+        mappings->handleMidi(cue);
+        QCOMPARE(mappings->activeProfile().mappings[row].source, Mapping::Source::ProgramChange);
+        QCOMPARE(mappings->learningRow(), -1);
+
+        click(settings, learn);
+        QCOMPARE(mappings->learningRow(), row);
+        click(settings, learn);
+        QCOMPARE(mappings->learningRow(), -1);
+
+        click(settings, learn);
+        QTest::keyClick(settings, Qt::Key_Escape);
+        QCOMPARE(mappings->learningRow(), -1);
+        QVERIFY(settings->isVisible());   // Escape ended learn mode only
+
+        click(settings, learn);
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "MIDI")));
+        QTRY_COMPARE(mappings->learningRow(), -1);
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QTRY_VERIFY(learn->isVisible());
+        click(settings, learn);
+        QCOMPARE(mappings->learningRow(), row);
+        settings->close();
+        QTRY_COMPARE(mappings->learningRow(), -1);
+    }
+
     // The Groups pane in Settings edits the name, color, and hot key of each group in the
     // church's group list (#429).
     void settingsGroupsEditsTheGroupList()
