@@ -699,11 +699,11 @@ private slots:
         QVERIFY(media.save(a).ok);
         TemplateStore templates(*library);
         Template christmas = builtInLyricsTemplate();
-        christmas.id = {};
+        christmas.id = QUuid();
         christmas.name = "Christmas";
         christmas.background = BackgroundRef::media(a.id);
         Template colored = builtInLyricsTemplate();
-        colored.id = {};
+        colored.id = QUuid();
         colored.name = "Navy";
         colored.background = BackgroundRef::solid("#000080");
         QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
