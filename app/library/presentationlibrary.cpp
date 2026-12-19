@@ -108,10 +108,12 @@ bool PresentationLibrary::remove(const QString &id)
     Library *library = this->library();
     if (!library)
         return false;
+    setReport(QString());   // an earlier failure's report would outlive the deck it named
     const QUuid uuid = QUuid::fromString(id);
+    const QString gone = tr("Nothing was deleted: that presentation is no longer in the library.");
     const auto listed = std::ranges::find(m_list, uuid, &PresentationStore::Summary::id);
     if (listed == m_list.cend()) {
-        setReport(tr("Nothing was deleted: that presentation is no longer in the library."));
+        setReport(gone);
         return false;
     }
     // The live presentation's slide files are on screen.
@@ -119,8 +121,14 @@ bool PresentationLibrary::remove(const QString &id)
         setReport(tr("Couldn't delete \"%1\": it's live. Show something else before deleting it.").arg(listed->title));
         return false;
     }
-    if (const PresentationStore::Result r = PresentationStore(*library).remove({uuid}); !r.ok) {
+    const PresentationStore::Result r = PresentationStore(*library).remove({uuid});
+    if (!r.ok) {
         setReport(tr("Couldn't delete \"%1\": %2").arg(listed->title, whyNotDeleted(r)));
+        return false;
+    }
+    if (r.removed == 0) {   // another program deleted it first
+        setReport(gone);
+        reload();
         return false;
     }
     deleted();

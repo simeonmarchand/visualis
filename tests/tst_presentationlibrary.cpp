@@ -3,6 +3,7 @@
 #include "library/library.h"
 #include "library/presentationlibrary.h"
 #include "media/mediafiles.h"
+#include "otherprogram.h"
 #include "presentation/presentationstore.h"
 
 #include <QDir>
@@ -190,6 +191,36 @@ private slots:
         QVERIFY(m_services->createService("Sunday"));
         const QUuid sermon = addDeck("Sermon", {"one"});
         QVERIFY(presentations()->remove(id(sermon)));
+        QVERIFY(!presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(),
+                 QStringLiteral("Nothing was deleted: that presentation is no longer in the library."));
+    }
+
+    // A delete that failed because the library was busy leaves its report. A retry that works
+    // clears it, so the old error doesn't stay under a list that no longer has the deck.
+    void aDeleteThatWorksClearsAnEarlierError()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!presentations()->remove(id(sermon)));
+            QCOMPARE(presentations()->report(),
+                     QStringLiteral("Couldn't delete \"Sermon\": another program is using the library. Try again."));
+        }
+        QVERIFY(presentations()->remove(id(sermon)));
+        QCOMPARE(presentations()->report(), QString());
+    }
+
+    // Another program deleted the row, and nothing told the list.
+    void aPresentationDeletedElsewhereIsReportedGone()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QUuid sermon = addDeck("Sermon", {"one"});
+        QCOMPARE(listed(), QStringList{"Sermon"});
+        writeOutside("DELETE FROM presentation WHERE id = ?", {id(sermon)});
+
         QVERIFY(!presentations()->remove(id(sermon)));
         QCOMPARE(presentations()->report(),
                  QStringLiteral("Nothing was deleted: that presentation is no longer in the library."));
