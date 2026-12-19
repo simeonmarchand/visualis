@@ -27,11 +27,16 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // A pill with a status dot and a caption. The output and MIDI buttons use this shape.
+    // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
+    // pill is filled and outlined in `tone`, as an output that's on or off, or MIDI that's off.
+    // An untinted pill shows a hover and pressed fill, on a plain fill and outline if it's framed.
     component DotPill: AbstractButton {
         id: dotPill
         property color dotColor
         property color labelColor
+        property color tone
+        property bool tinted: false
+        property bool framed: false
 
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -63,6 +68,23 @@ Rectangle {
                 }
             }
         }
+
+        background: Rectangle {
+            radius: Theme.radiusPill
+            color: dotPill.tinted ? Qt.alpha(dotPill.tone, dotPill.down ? 0.30 : (dotPill.hovered ? 0.25 : 0.18))
+                 : dotPill.down ? Theme.bgSurfacePressed
+                 : dotPill.hovered ? Theme.bgSurfaceHover : (dotPill.framed ? Theme.bgSurface : "transparent")
+            border.width: dotPill.tinted || dotPill.framed ? 1 : 0
+            border.color: dotPill.tinted ? Qt.alpha(dotPill.tone, dotPill.hovered ? 0.55 : 0.35)
+                                         : (dotPill.hovered ? Theme.borderStrong : Theme.borderDefault)
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easingType
+                }
+            }
+        }
     }
 
     // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
@@ -76,32 +98,15 @@ Rectangle {
         readonly property bool onDisplay: OutputController.onDisplay.includes(role)
         readonly property bool waiting: !off && !onDisplay
         // The dot and label colour. A waiting pill keeps the plain background around it.
-        readonly property color tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)
+        tone: off ? Theme.warning : (onDisplay ? Theme.success : Theme.textSecondary)
+        tinted: !waiting
+        framed: true
 
         objectName: role + "OutputToggle"
         text: off ? title + " Off" : title
         dotColor: tone
         labelColor: waiting && hovered ? Theme.textPrimary : tone
         onClicked: OutputController.toggle(role)
-
-        background: Rectangle {
-            radius: Theme.radiusPill
-            color: {
-                if (pill.waiting)
-                    return pill.down ? Theme.bgSurfacePressed : (pill.hovered ? Theme.bgSurfaceHover : Theme.bgSurface)
-                return Qt.alpha(pill.tone, pill.down ? 0.30 : (pill.hovered ? 0.25 : 0.18))
-            }
-            border.width: 1
-            border.color: pill.waiting ? (pill.hovered ? Theme.borderStrong : Theme.borderDefault)
-                                       : Qt.alpha(pill.tone, pill.hovered ? 0.55 : 0.35)
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-        }
 
         VTooltip {
             objectName: pill.role + "OutputTip"
@@ -241,31 +246,28 @@ Rectangle {
             DotPill {
                 id: midiLight
                 readonly property bool failed: MidiInputs.unavailableReason !== ""
-                readonly property bool off: !MidiInputs.enabled
+                readonly property bool off: !InputMappings.midiEnabled
                 objectName: "midiActivityLight"
                 visible: MidiInputs.supported
                 text: off ? "MIDI Off" : "MIDI"
+                tone: Theme.warning
+                tinted: off
                 dotColor: failed || off ? Theme.warning
                         : MidiInputs.receiving ? Theme.success
                         : MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary
                 labelColor: off ? Theme.warning : (hovered ? Theme.textPrimary : Theme.textSecondary)
-                onClicked: MidiInputs.enabled = !MidiInputs.enabled
-
-                background: Rectangle {
-                    radius: Theme.radiusPill
-                    color: midiLight.off ? Qt.alpha(Theme.warning, midiLight.down ? 0.30 : (midiLight.hovered ? 0.25 : 0.18))
-                         : midiLight.down ? Theme.bgSurfacePressed : (midiLight.hovered ? Theme.bgSurfaceHover : "transparent")
-                    border.width: midiLight.off ? 1 : 0
-                    border.color: Qt.alpha(Theme.warning, midiLight.hovered ? 0.55 : 0.35)
-                }
+                onClicked: InputMappings.midiEnabled = !InputMappings.midiEnabled
 
                 VTooltip {
                     visible: midiLight.hovered
-                    text: (midiLight.off ? "MIDI is off: cues are logged but run nothing. Click to turn it on."
-                           : (midiLight.failed ? MidiInputs.unavailableReason
-                              : (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected."))
-                             + " Click to turn MIDI off.")
-                          + " Settings \u2192 MIDI has the inputs and the cue log."
+                    text: {
+                        // Why MIDI can't start matters more than its being off, so it's kept.
+                        const status = midiLight.failed ? MidiInputs.unavailableReason
+                                     : midiLight.off ? "MIDI is off: cues are logged but run nothing."
+                                     : MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected."
+                        const click = midiLight.off ? "Click to turn MIDI on." : "Click to turn MIDI off."
+                        return status + " " + click + " Settings \u2192 MIDI has the inputs and the cue log."
+                    }
                 }
             }
 

@@ -114,32 +114,6 @@ private slots:
         QVERIFY(heardFrom(midi, *fake, {kVirtual, kIac}).isEmpty());
     }
 
-    // MIDI off (#384) is saved on this computer, so it stays off after a restart. Messages still
-    // come through while it's off, so the cue log and learn mode see them.
-    void midiOffIsSavedAndMessagesStillArrive()
-    {
-        {
-            MidiInputs midi(std::make_unique<FakeMidiBackend>(QList{kVirtual}));
-            QVERIFY(midi.enabled());
-            QSignalSpy changed(&midi, &MidiInputs::enabledChanged);
-            midi.setEnabled(false);
-            midi.setEnabled(false);
-            QCOMPARE(changed.count(), 1);
-            QVERIFY(!midi.enabled());
-        }
-        {
-            auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual});
-            FakeMidiBackend *fake = backend.get();
-            MidiInputs midi(std::move(backend));
-            QVERIFY(!midi.enabled());
-            midi.start();
-            QCOMPARE(heardFrom(midi, *fake, {kVirtual}), QSet<QString>{kVirtual.key});
-            midi.setEnabled(true);
-        }
-        MidiInputs midi(std::make_unique<FakeMidiBackend>(QList{kVirtual}));
-        QVERIFY(midi.enabled());
-    }
-
     // Cues run from each message from a chosen input. The message carries the time the backend
     // stamped on arrival, not the time the GUI thread handled it.
     void messagesArriveWithTheirArrivalTime()

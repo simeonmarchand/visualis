@@ -14,7 +14,6 @@
 #include <functional>
 
 class Commands;
-class MidiInputs;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -44,6 +43,10 @@ class InputMappings : public QAbstractListModel
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The MIDI row that the next MIDI message fills in (#382), or -1.
     Q_PROPERTY(int learningRow READ learningRow NOTIFY learningChanged)
+    // Whether MIDI cues run (#384). The toolbar's MIDI light turns MIDI off and on, and it stays
+    // off on this computer until turned on. While it's off, cues are still logged, and learn mode
+    // still learns.
+    Q_PROPERTY(bool midiEnabled READ midiEnabled WRITE setMidiEnabled NOTIFY midiEnabledChanged)
 
 public:
     enum Role {
@@ -72,6 +75,8 @@ public:
     QVariantList commands() const;
     QString report() const { return m_report; }
     int learningRow() const { return m_learningRow; }
+    bool midiEnabled() const { return m_midiEnabled; }
+    void setMidiEnabled(bool enabled);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -124,6 +129,7 @@ signals:
     void mappingsChanged();
     void reportChanged();
     void learningChanged();
+    void midiEnabledChanged();
 
 private:
     // What a MIDI message did, for the cue log.
@@ -170,5 +176,5 @@ private:
     bool m_skippedBankSelect = false;
     QPointer<Commands> m_commands;
     QPointer<MidiCueLog> m_cueLog;
-    QPointer<MidiInputs> m_midi;
+    bool m_midiEnabled = true;
 };

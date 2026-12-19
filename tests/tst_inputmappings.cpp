@@ -606,7 +606,6 @@ private slots:
     void aCueWhileMidiIsOffRunsNothing()
     {
         startMidi();
-        auto *midi = m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs");
         auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
@@ -614,7 +613,10 @@ private slots:
         const int row = m_mappings->addMidiRow();
         QVERIFY(m_mappings->setRow(row, {{"channel", 1}, {"number", 20}, {"command", "next_slide"}}));
 
-        midi->setEnabled(false);
+        QSignalSpy changed(m_mappings, &InputMappings::midiEnabledChanged);
+        m_mappings->setMidiEnabled(false);
+        m_mappings->setMidiEnabled(false);
+        QCOMPARE(changed.count(), 1);
         m_backend->send(kVirtual.key, noteOn(1, 20));
         QTRY_COMPARE(log->rowCount(), 1);
         QCOMPARE(live->slideIndex(), 0);
@@ -626,7 +628,7 @@ private slots:
         QTRY_COMPARE(log->rowCount(), 2);
         QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
 
-        midi->setEnabled(true);
+        m_mappings->setMidiEnabled(true);
         m_backend->send(kVirtual.key, noteOn(1, 20));
         QTRY_COMPARE(live->slideIndex(), 1);
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
@@ -637,13 +639,25 @@ private slots:
     void learnWorksWhileMidiIsOff()
     {
         startMidi();
-        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->setEnabled(false);
+        m_mappings->setMidiEnabled(false);
         const int row = m_mappings->addMidiRow();
         QVERIFY(m_mappings->learn(row));
         m_backend->send(kVirtual.key, noteOn(3, 45));
         QTRY_COMPARE(m_mappings->learningRow(), -1);
         QCOMPARE(roleData(m_mappings, row, "channel").toInt(), 3);
         QCOMPARE(roleData(m_mappings, row, "number").toInt(), 45);
+    }
+
+    // MIDI off is saved on this computer, so it's still off after a restart.
+    void midiOffLastsThroughARestart()
+    {
+        QVERIFY(m_mappings->midiEnabled());
+        m_mappings->setMidiEnabled(false);
+        startApp();
+        QVERIFY(!m_mappings->midiEnabled());
+        m_mappings->setMidiEnabled(true);
+        startApp();
+        QVERIFY(m_mappings->midiEnabled());
     }
 
     void learnIsOnlyForMidiRows()
