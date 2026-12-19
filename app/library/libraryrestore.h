@@ -2,6 +2,7 @@
 
 #include "library/backup.h"
 
+#include <QDateTime>
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 class LibraryBackup;
 class QJSEngine;
@@ -17,10 +19,10 @@ class SongLibrary;
 
 // Restores the open library from a backup in the backup folder (#351), from the Backup pane of
 // Settings. inspect() reads the backup and sets `confirmation`; restore() then replaces the
-// library:
-//   1. stages the backup's database and media beside the open library (stageRestore);
-//   2. closes the library and backs it up as it is, so the restore can be undone;
-//   3. swaps the staged database in (finishRestore) and opens the library again.
+// library in two steps on worker threads:
+//   1. Staging, with the library open: stageRestore.
+//   2. Finishing, with the library closed: finishRestore backs the library up as it is, so the
+//      restore can be undone, then swaps the staged database in. The library opens again after.
 // Nothing starts while a service is live or a backup runs, and backups are held until it ends.
 // A service that goes live during step 1 stops the restore before the library is closed.
 class LibraryRestore : public QObject
@@ -45,22 +47,25 @@ class LibraryRestore : public QObject
 public:
     LibraryRestore(SongLibrary *songs, LibraryBackup *backup, QObject *parent = nullptr);
     ~LibraryRestore() override;
+    // Restores wait while LiveState and the outputs show a live service.
     static LibraryRestore *create(QQmlEngine *qml, QJSEngine *);
 
+    // Nothing starts while this returns true. The default returns false.
+    void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
     // Reads the backup in folder `backup` (a LibraryBackup::backups path) on the worker thread,
     // then sets `confirmation`, or `report` if it can't be restored. Returns false when it
     // can't start.
     Q_INVOKABLE bool inspect(const QString &backup);
-    // Restores the inspected backup. Returns false, with `report` saying why, when nothing
-    // waits for confirmation or a service is live.
+    // Restores the inspected backup. Returns false when nothing waits for confirmation, or, with
+    // `report` saying why, when a service is live or a backup started meanwhile.
     Q_INVOKABLE bool restore();
     // Forgets the inspected backup.
     Q_INVOKABLE void cancel();
 
-    bool running() const { return !m_status.isEmpty(); }
+    bool running() const { return m_step != Step::Idle; }
     bool canRestore() const;
-    QString status() const { return m_status; }
-    QString confirmation() const { return m_confirmation; }
+    QString status() const;
+    QString confirmation() const;
     QString report() const { return m_report; }
     bool failed() const { return m_failed; }
 
@@ -71,23 +76,37 @@ signals:
     void reportChanged();
 
 private:
-    // Runs `work` on a new thread and hands its result to `done` on this thread. `work` must
-    // use only its captures: the thread may outlive this object at quit.
+    enum class Step { Idle, Inspecting, Staging, Finishing };
+    // A backup inspect() read, waiting for the operator to confirm.
+    struct Pending {
+        QString path;
+        visualis::BackupSummary summary;
+        bool thisLibrary = false;
+        visualis::LibraryCounts now;   // the open library's, when the backup was read
+    };
+    // What restore() hands on from step to step.
+    struct Restoring {
+        QString libraryFolder;
+        QDateTime created;   // the backup's
+    };
+
+    // Moves to `step` and runs `work` on a new thread, then hands its result to `done` on this
+    // thread. `done` starts the next step or calls end(). `work` must use only its captures: the
+    // thread may outlive this object at quit.
     template <typename Result>
-    void onWorker(const QString &status, std::function<Result()> work, std::function<void(Result)> done);
-    void staged(const visualis::RestoreResult &result);
-    void swapped(const visualis::BackupResult &before, const QString &error);
+    void onWorker(Step step, std::function<Result()> work, std::function<void(Result)> done);
+    bool serviceLive() const { return m_isLive && m_isLive(); }
+    void staged(const Restoring &restoring, const visualis::RestoreResult &result);
+    void finished(const Restoring &restoring, const visualis::RestoreResult &staged, const visualis::FinishResult &result);
+    // Back to Idle, with the outcome for the operator.
     void end(const QString &report, bool failed);
-    void setConfirmation(const QString &confirmation);
+    void setPending(std::optional<Pending> pending);
 
     SongLibrary *m_songs;
     LibraryBackup *m_backup;
-    QString m_status;
-    QString m_backupPath;   // the inspected backup
-    visualis::BackupSummary m_summary;
-    QString m_confirmation;
-    QString m_libraryFolder;   // while restoring
-    visualis::RestoreResult m_staged;
+    std::function<bool()> m_isLive;
+    Step m_step = Step::Idle;
+    std::optional<Pending> m_pending;
     QString m_report;
     bool m_failed = false;
     std::shared_ptr<std::atomic_bool> m_stop = std::make_shared<std::atomic_bool>(false);

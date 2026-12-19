@@ -94,6 +94,24 @@ struct LibraryBackup::Run {
     std::shared_ptr<State> state = std::make_shared<State>();
 };
 
+std::function<bool()> serviceLiveCheck(QQmlEngine *qml)
+{
+    QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
+    QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    return [live, outputs] {
+        if (!live || !outputs || outputs->onDisplay().isEmpty())
+            return false;
+        const bool slide = live->hasSlide() && !live->textCleared();
+        const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
+        return slide || background;
+    };
+}
+
+QString backupTime(const QDateTime &created)
+{
+    return QLocale().toString(created.toLocalTime(), QLocale::ShortFormat);
+}
+
 LibraryBackup::LibraryBackup(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
@@ -141,16 +159,7 @@ LibraryBackup::~LibraryBackup()
 LibraryBackup *LibraryBackup::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *backup = new LibraryBackup(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
-    QPointer<visualis::LiveState> live = qml->singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
-    QPointer<OutputController> outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    // A service is live when an output is showing and has a slide or a background on it.
-    backup->setLiveCheck([live, outputs] {
-        if (!live || !outputs || outputs->onDisplay().isEmpty())
-            return false;
-        const bool slide = live->hasSlide() && !live->textCleared();
-        const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
-        return slide || background;
-    });
+    backup->setLiveCheck(serviceLiveCheck(qml));
     return backup;
 }
 
@@ -304,11 +313,11 @@ void LibraryBackup::finish()
             emit reportChanged();
     } else {
         const Run::State &s = *run->state;
-        m_lastBackup = s.last.isValid() ? QLocale().toString(s.last.toLocalTime(), QLocale::ShortFormat) : QString();
+        m_lastBackup = s.last.isValid() ? backupTime(s.last) : QString();
         m_backups.clear();
         for (const visualis::BackupEntry &b : s.all)
             m_backups << QVariantMap{{"path", b.path},
-                                     {"created", QLocale().toString(b.created.toLocalTime(), QLocale::ShortFormat)},
+                                     {"created", backupTime(b.created)},
                                      {"thisLibrary", b.libraryId == run->libraryId},
                                      {"beforeRestore", b.beforeRestore}};
         if (!run->backUp) {

@@ -1,4 +1,5 @@
 #include "library/medialibrary.h"
+#include "library/backup.h"
 #include "library/songlibrary.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
@@ -234,6 +235,8 @@ void MediaLibrary::libraryChanged()
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (library) {
         removeStalePartialCopies(library->mediaPath(), kStalePartial);
+        // What a restore stopped by a quit left (#351).
+        visualis::discardRestore(library->folder());
         m_store = std::make_unique<MediaStore>(*library);
         // A crash between publishing and saving leaves a file no row uses (#114). Swept only
         // when every hash could be read, since a missing one would cost a file in use.

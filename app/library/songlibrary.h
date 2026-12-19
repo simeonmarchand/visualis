@@ -188,6 +188,7 @@ private:
     void saveImported();   // one time-budgeted batch of what the worker has read
     void stopImport();     // tells the worker to stop and keeps the report so far
     void dropLibrary();    // stops an import and closes the library, with no signal
+    void notifyLibraryChanged();   // after another library opened, or none
     void finishImport();
     ImportSummary importSummary() const;
     void setReport(const QString &report);

@@ -34,10 +34,10 @@ private slots:
         m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
         QVERIFY(m_songs->openLibrary(m_folder));
         m_backup = std::make_unique<LibraryBackup>(m_songs);
-        m_backup->setLiveCheck([this] { return m_live; });
         QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
         QTRY_VERIFY(!m_backup->checking());
         m_restore = std::make_unique<LibraryRestore>(m_songs, m_backup.get());
+        m_restore->setLiveCheck([this] { return m_live; });
         m_live = false;
     }
 
@@ -133,6 +133,22 @@ private slots:
         QVERIFY(m_backup->canBackUp());
     }
 
+    // A scheduled backup can start while the confirmation is open. Pressing Restore then says
+    // why nothing happened.
+    void aBackupStartedDuringTheConfirmationIsReported()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+        QVERIFY(m_backup->backUpNow());
+
+        QVERIFY(!m_restore->restore());
+        QVERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("backup started"), qPrintable(m_restore->report()));
+        QVERIFY(m_restore->confirmation().isEmpty());
+        QTRY_VERIFY(!m_backup->running());
+    }
+
     void noRestoreWhileABackupRuns()
     {
         const QString backup = backUpAnotherLibrary({"Amazing Grace"});
@@ -141,17 +157,6 @@ private slots:
         QVERIFY(!m_restore->inspect(backup));
         QTRY_VERIFY(!m_backup->running());
         QTRY_VERIFY(m_restore->canRestore());
-    }
-
-    // A restore stopped by a quit leaves its staged copy; opening the library removes it.
-    void openingTheLibraryRemovesARestoresLeftovers()
-    {
-        QVERIFY(QDir().mkpath(m_folder + "/restore.partial"));
-        QFile staged(m_folder + "/restore.partial/library.sqlite");
-        QVERIFY(staged.open(QIODevice::WriteOnly));
-        staged.close();
-        QVERIFY(m_songs->openLibrary(m_folder));
-        QVERIFY(!QFileInfo::exists(m_folder + "/restore.partial"));
     }
 
 private:

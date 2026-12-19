@@ -129,10 +129,7 @@ bool SongLibrary::openLibrary(const QString &folder)
         m_error = result.message;
         qCWarning(lcLibrary).noquote() << "library not opened:" << folder << "-" << result.message;
     }
-    emit libraryChanged();
-    emit storedSongsChanged();
-    emit songsChanged();
-    emit selectionChanged();
+    notifyLibraryChanged();
     return m_library != nullptr;
 }
 
@@ -140,6 +137,11 @@ void SongLibrary::closeLibrary()
 {
     dropLibrary();
     m_error.clear();
+    notifyLibraryChanged();
+}
+
+void SongLibrary::notifyLibraryChanged()
+{
     emit libraryChanged();
     emit storedSongsChanged();
     emit songsChanged();

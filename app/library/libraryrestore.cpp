@@ -3,9 +3,7 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
-#include <QDateTime>
 #include <QFileInfo>
-#include <QLocale>
 #include <QQmlEngine>
 #include <QThread>
 
@@ -28,25 +26,9 @@ QString describe(const visualis::LibraryCounts &c)
              count(c.presentations, QStringLiteral("presentation"), QStringLiteral("presentations")));
 }
 
-QString when(const QDateTime &created)
+QString liveReport()
 {
-    return QLocale().toString(created.toLocalTime(), QLocale::ShortFormat);
-}
-
-QString confirmationText(const visualis::BackupSummary &backup, bool thisLibrary, const visualis::LibraryCounts &now)
-{
-    QStringList lines{LibraryRestore::tr("Restore the backup from %1?").arg(when(backup.created))};
-    lines << (backup.beforeRestore ? LibraryRestore::tr("It's a library as it was just before a restore.")
-              : thisLibrary        ? LibraryRestore::tr("It's a backup of this library.")
-                                   : LibraryRestore::tr("It's a backup of another library, such as one from another Mac."));
-    lines << LibraryRestore::tr("The backup has %1. This library has %2, and all of it will be replaced.")
-                 .arg(describe(backup.counts), describe(now));
-    if (backup.missingMedia > 0)
-        lines << LibraryRestore::tr("%1 of the backup's media files aren't in the backup folder. Their items will show as "
-                                    "missing media.")
-                     .arg(backup.missingMedia);
-    lines << LibraryRestore::tr("Visualis backs up this library first, so you can restore it again.");
-    return lines.join(u"\n\n");
+    return LibraryRestore::tr("A service is live. Restore the library after the service.");
 }
 
 } // namespace
@@ -61,26 +43,23 @@ LibraryRestore::LibraryRestore(SongLibrary *songs, LibraryBackup *backup, QObjec
         connect(m_backup, &LibraryBackup::canBackUpChanged, this, &LibraryRestore::canRestoreChanged);
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryRestore::canRestoreChanged);
-        connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
-            // The inspected backup was compared with the library that was open.
-            setConfirmation({});
-            // What a restore stopped by a quit left behind.
-            if (!running() && m_songs->library())
-                visualis::discardRestore(m_songs->library()->folder());
-        });
+        // The inspected backup was compared with the library that was open.
+        connect(m_songs, &SongLibrary::libraryChanged, this, [this] { setPending(std::nullopt); });
     }
 }
 
 LibraryRestore::~LibraryRestore()
 {
-    // A worker still copying stops; one backing up the closed library finishes on its own.
+    // A worker still copying stops; one finishing the restore runs to the end on its own.
     *m_stop = true;
 }
 
 LibraryRestore *LibraryRestore::create(QQmlEngine *qml, QJSEngine *)
 {
-    return new LibraryRestore(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
-                              qml->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup"));
+    auto *restore = new LibraryRestore(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"),
+                                       qml->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup"));
+    restore->setLiveCheck(serviceLiveCheck(qml));
+    return restore;
 }
 
 bool LibraryRestore::canRestore() const
@@ -89,19 +68,47 @@ bool LibraryRestore::canRestore() const
            && !m_backup->running();
 }
 
+QString LibraryRestore::status() const
+{
+    switch (m_step) {
+    case Step::Idle:
+        return {};
+    case Step::Inspecting:
+        return tr("Reading the backup…");
+    case Step::Staging:
+        return tr("Copying the backup…");
+    case Step::Finishing:
+        return tr("Backing up the library as it is, then replacing it…");
+    }
+    return {};
+}
+
+QString LibraryRestore::confirmation() const
+{
+    if (!m_pending)
+        return {};
+    const visualis::BackupSummary &backup = m_pending->summary;
+    QStringList lines{tr("Restore the backup from %1?").arg(backupTime(backup.created))};
+    lines << (backup.beforeRestore      ? tr("It's a library as it was just before a restore.")
+              : m_pending->thisLibrary ? tr("It's a backup of this library.")
+                                       : tr("It's a backup of another library, such as one from another Mac."));
+    lines << tr("The backup has %1. This library has %2, and all of it will be replaced.")
+                 .arg(describe(backup.counts), describe(m_pending->now));
+    if (backup.missingMedia > 0)
+        lines << tr("%1 of the backup's media files aren't in the backup folder. Their items will show as missing media.")
+                     .arg(backup.missingMedia);
+    lines << tr("Visualis backs up this library first, so you can restore it again.");
+    return lines.join(u"\n\n");
+}
+
 template <typename Result>
-void LibraryRestore::onWorker(const QString &status, std::function<Result()> work, std::function<void(Result)> done)
+void LibraryRestore::onWorker(Step step, std::function<Result()> work, std::function<void(Result)> done)
 {
     auto result = std::make_shared<Result>();
     QThread *thread = QThread::create([result, work = std::move(work)] { *result = work(); });
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &QThread::finished, this, [this, result, done = std::move(done)] {
-        m_status.clear();
-        done(std::move(*result));
-        if (m_status.isEmpty())   // `done` started no other step
-            emit runningChanged();
-    });
-    m_status = status;
+    connect(thread, &QThread::finished, this, [result, done = std::move(done)] { done(std::move(*result)); });
+    m_step = step;
     emit runningChanged();
     thread->start(QThread::LowPriority);
 }
@@ -110,23 +117,24 @@ bool LibraryRestore::inspect(const QString &backup)
 {
     if (!canRestore())
         return false;
-    if (m_backup->serviceLive()) {
-        end(tr("A service is live. Restore the library after the service."), true);
+    if (serviceLive()) {
+        end(liveReport(), true);
         return false;
     }
-    setConfirmation({});
+    setPending(std::nullopt);
     end({}, false);
-    m_backupPath = backup;
     onWorker<visualis::BackupSummary>(
-        tr("Reading the backup…"), [backup] { return visualis::inspectBackup(backup); },
-        [this](const visualis::BackupSummary &summary) {
+        Step::Inspecting, [backup] { return visualis::inspectBackup(backup); },
+        [this, backup](const visualis::BackupSummary &summary) {
             visualis::Library *library = m_songs->library();
             if (!summary.ok()) {
                 end(tr("This backup can't be restored: %1").arg(summary.error), true);
-            } else if (library) {
-                m_summary = summary;
-                setConfirmation(confirmationText(summary, summary.libraryId == visualis::backupLibraryId(*library),
-                                                 visualis::countLibrary(*library)));
+            } else if (!library) {
+                end(tr("The library closed while the backup was read. Choose the backup again."), true);
+            } else {
+                setPending(Pending{backup, summary, summary.libraryId == visualis::backupLibraryId(*library),
+                                   visualis::countLibrary(*library)});
+                end({}, false);
             }
         });
     return true;
@@ -134,31 +142,38 @@ bool LibraryRestore::inspect(const QString &backup)
 
 bool LibraryRestore::restore()
 {
-    if (m_confirmation.isEmpty() || !canRestore())
+    if (!m_pending)
         return false;
-    setConfirmation({});
-    if (m_backup->serviceLive()) {
-        end(tr("A service is live. Restore the library after the service."), true);
+    const Pending pending = *m_pending;
+    setPending(std::nullopt);
+    if (!canRestore()) {
+        end(m_backup && m_backup->running() ? tr("A backup started. Restore again when it's done.")
+                                            : tr("The library can't be restored now. Choose the backup again."),
+            true);
+        return false;
+    }
+    if (serviceLive()) {
+        end(liveReport(), true);
         return false;
     }
     m_backup->setHeld(true);
-    m_libraryFolder = m_songs->library()->folder();
+    const Restoring restoring{m_songs->library()->folder(), pending.summary.created};
     *m_stop = false;
     onWorker<visualis::RestoreResult>(
-        tr("Copying the backup…"),
-        [backup = m_backupPath, folder = m_libraryFolder, stop = m_stop] {
+        Step::Staging,
+        [backup = pending.path, folder = restoring.libraryFolder, stop = m_stop] {
             return visualis::stageRestore(backup, folder, stop.get());
         },
-        [this](const visualis::RestoreResult &result) { staged(result); });
+        [this, restoring](const visualis::RestoreResult &result) { staged(restoring, result); });
     return true;
 }
 
 void LibraryRestore::cancel()
 {
-    setConfirmation({});
+    setPending(std::nullopt);
 }
 
-void LibraryRestore::staged(const visualis::RestoreResult &result)
+void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreResult &result)
 {
     if (!result.ok()) {
         end(result.cancelled ? tr("The restore was stopped. The library wasn't changed.")
@@ -167,52 +182,36 @@ void LibraryRestore::staged(const visualis::RestoreResult &result)
         return;
     }
     visualis::Library *library = m_songs->library();
-    const QString id = library && library->folder() == m_libraryFolder ? visualis::backupLibraryId(*library) : QString();
+    const bool same = library && library->folder() == restoring.libraryFolder;
+    const QString id = same ? visualis::backupLibraryId(*library) : QString();
     QString stopped;
-    if (m_backup->serviceLive())
+    if (serviceLive())
         stopped = tr("The restore stopped because a service went live. The library wasn't changed.");
-    else if (!library || library->folder() != m_libraryFolder)
+    else if (!same)
         stopped = tr("The restore stopped because another library was opened.");
     else if (id.isEmpty())
         stopped = tr("The restore stopped: another program is using the library. The library wasn't changed.");
     if (!stopped.isEmpty()) {
-        visualis::discardRestore(m_libraryFolder);
+        visualis::discardRestore(restoring.libraryFolder);
         end(stopped, true);
         return;
     }
-    m_staged = result;
-    visualis::BackupSource before{library->databasePath(), library->mediaPath(), id};
-    before.beforeRestore = true;
-    // Closed, so the backup is the library exactly as it's replaced: no edit lands in between.
+    // Closed, so the backup finishRestore makes is the library exactly as it's replaced.
     m_songs->closeLibrary();
-    using Outcome = std::pair<visualis::BackupResult, QString>;
-    onWorker<Outcome>(
-        tr("Backing up the library as it is, then replacing it…"),
-        [before, backupFolder = m_backup->folder(), keep = m_backup->keep(), folder = m_libraryFolder] {
-            const visualis::BackupResult made = visualis::backUpLibrary(before, backupFolder, keep, QDateTime::currentDateTimeUtc());
-            if (!made.ok()) {
-                visualis::discardRestore(folder);
-                return Outcome{made, QString()};
-            }
-            const QString error = visualis::finishRestore(folder);
-            if (!error.isEmpty())
-                visualis::discardRestore(folder);
-            return Outcome{made, error};
+    onWorker<visualis::FinishResult>(
+        Step::Finishing,
+        [folder = restoring.libraryFolder, id, backupFolder = m_backup->folder(), keep = m_backup->keep()] {
+            return visualis::finishRestore(folder, id, backupFolder, keep, QDateTime::currentDateTimeUtc());
         },
-        [this](const Outcome &outcome) { swapped(outcome.first, outcome.second); });
+        [this, restoring, result](const visualis::FinishResult &finish) { finished(restoring, result, finish); });
 }
 
-void LibraryRestore::swapped(const visualis::BackupResult &before, const QString &error)
+void LibraryRestore::finished(const Restoring &restoring, const visualis::RestoreResult &staged,
+                              const visualis::FinishResult &result)
 {
-    m_songs->openLibrary(m_libraryFolder);
-    if (!before.ok()) {
-        end(tr("The restore stopped because the library couldn't be backed up first. It wasn't changed. %1")
-                .arg(before.cancelled ? QString() : before.error),
-            true);
-        return;
-    }
-    if (!error.isEmpty()) {
-        end(tr("The restore failed: %1. The library wasn't changed.").arg(error), true);
+    m_songs->openLibrary(restoring.libraryFolder);
+    if (!result.ok()) {
+        end(tr("The restore failed: %1. The library wasn't changed.").arg(result.error), true);
         return;
     }
     if (!m_songs->library()) {
@@ -220,26 +219,31 @@ void LibraryRestore::swapped(const visualis::BackupResult &before, const QString
         return;
     }
     QString report = tr("Restored the backup from %1: %2. To undo this, restore the backup from %3.")
-                         .arg(when(m_summary.created), describe(m_staged.counts),
-                              QFileInfo(before.snapshot).fileName());
-    if (m_staged.mediaMissing > 0)
+                         .arg(backupTime(restoring.created), describe(staged.counts),
+                              QFileInfo(result.before.snapshot).fileName());
+    if (staged.mediaMissing > 0)
         report += u' ' + tr("%1 media files were missing or damaged in the backup folder. Their items show as missing media.")
-                             .arg(m_staged.mediaMissing);
+                             .arg(staged.mediaMissing);
     end(report, false);
 }
 
 void LibraryRestore::end(const QString &report, bool failed)
 {
-    m_backup->setHeld(false);
+    const bool wasRunning = running();
+    m_step = Step::Idle;
     m_report = report;
     m_failed = failed;
+    if (m_backup)
+        m_backup->setHeld(false);
     emit reportChanged();
+    if (wasRunning)
+        emit runningChanged();
 }
 
-void LibraryRestore::setConfirmation(const QString &confirmation)
+void LibraryRestore::setPending(std::optional<Pending> pending)
 {
-    if (confirmation == m_confirmation)
+    if (!pending && !m_pending)
         return;
-    m_confirmation = confirmation;
+    m_pending = std::move(pending);
     emit confirmationChanged();
 }

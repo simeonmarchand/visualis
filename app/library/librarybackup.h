@@ -16,6 +16,12 @@ class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
+// Whether a service is live: an output is showing and has a slide or a background on it.
+// Scheduled backups and restores wait while it is.
+std::function<bool()> serviceLiveCheck(QQmlEngine *qml);
+// A backup's time as the operator sees it: local, short format.
+QString backupTime(const QDateTime &created);
+
 // Backs up the open library to a folder the church chooses (#350, plan 5.9). A backup runs on a
 // schedule, or when the operator asks for one from File > Back Up Library Now or from Settings.
 // backup.h describes what a backup contains. The work runs on a worker thread whose disk reads
@@ -73,8 +79,6 @@ public:
     bool checkSchedule();
     // Scheduled backups wait while this returns true. The default returns false.
     void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
-    // Whether a service is live, by the check above.
-    bool serviceLive() const { return m_isLive && m_isLive(); }
     // While held, no backup or folder read starts. A restore holds backups while it reads the
     // backup folder and replaces the library. Letting go checks the schedule at once.
     void setHeld(bool held);
