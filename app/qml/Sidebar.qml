@@ -195,7 +195,6 @@ ColumnLayout {
                 // Four tabs don't fit the column at its narrowest, so presentations (#491) share
                 // the Media tab.
                 VSegmentedControl {
-                    id: mediaKind
                     objectName: "mediaKindPicker"
                     Layout.fillWidth: true
                     Layout.margins: Theme.sm

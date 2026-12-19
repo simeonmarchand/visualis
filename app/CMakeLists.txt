@@ -91,6 +91,8 @@ qt_add_qml_module(visualis_ui
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
         qml/LibraryDrag.qml
+        qml/LibraryEmptyState.qml
+        qml/LibraryTile.qml
         qml/MediaDrag.qml
         qml/PresentationDrag.qml
         qml/SongDrag.qml

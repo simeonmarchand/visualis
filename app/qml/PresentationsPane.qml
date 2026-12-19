@@ -29,74 +29,34 @@ ColumnLayout {
         model: PresentationLibrary.presentations
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: Item {
+        delegate: LibraryTile {
             id: tile
             required property var modelData
             required property int index
             objectName: "presentationTile" + index
             width: grid.cellWidth
             height: grid.cellHeight
-
-            Rectangle {
-                anchors.fill: parent
+            thumbnail: modelData.thumbnail
+            caption: modelData.title
+            details: modelData.details
+            overlays: VBadge {
+                objectName: "presentationUnused" + tile.index
+                anchors.left: parent.left
+                anchors.top: parent.top
                 anchors.margins: Theme.xs
-                radius: Theme.radiusSm
-                color: hover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-                border.width: 1
-                border.color: hover.hovered ? Theme.borderStrong : Theme.borderSubtle
-                clip: true
-
-                Rectangle {
-                    id: frame
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    height: Math.round(width * 9 / 16)
-                    color: Theme.canvasBlack
-
-                    Image {
-                        anchors.fill: parent
-                        source: tile.modelData.thumbnail
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true   // decoding a full-size slide never holds up the window
-                        sourceSize.width: 320
-                    }
-
-                    VBadge {
-                        objectName: "presentationUnused" + tile.index
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.margins: Theme.xs
-                        visible: tile.modelData.services === 0
-                        text: "Unused"
-                        tone: "neutral"
-                        filled: true
-                    }
-                }
-
-                Label {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: frame.bottom
-                    anchors.bottom: parent.bottom
-                    anchors.leftMargin: Theme.xs + 2
-                    anchors.rightMargin: Theme.xs + 2
-                    verticalAlignment: Text.AlignVCenter
-                    text: tile.modelData.title
-                    elide: Text.ElideMiddle
-                    font: Theme.fontCaption
-                    color: hover.hovered ? Theme.textPrimary : Theme.textSecondary
-                }
+                visible: tile.modelData.services === 0
+                text: "Unused"
+                tone: "neutral"
+                filled: true
             }
 
             PresentationDrag {
-                id: dragged
                 anchors.fill: parent
                 presentationId: tile.modelData.id
                 presentationTitle: tile.modelData.title
                 thumbnail: tile.modelData.thumbnail
-                ghostWidth: frame.width
-                ghostHeight: frame.height
+                ghostWidth: tile.frame.width
+                ghostHeight: tile.frame.height
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onDraggingChanged: pane.dragging = dragging
                 // A reload mid-drag rebuilds the tile, and its drag then ends without a change.
@@ -111,37 +71,15 @@ ColumnLayout {
                     tileMenu.popup()
                 }
             }
-
-            VTooltip {
-                visible: hover.hovered
-                text: tile.modelData.details
-            }
-            HoverHandler { id: hover }
         }
 
-        ColumnLayout {
+        LibraryEmptyState {
             anchors.centerIn: parent
             width: Math.max(0, parent.width - Theme.xl)
             visible: grid.count === 0
-            spacing: Theme.xs + 2
-
-            VIcon {
-                Layout.alignment: Qt.AlignHCenter
-                name: PresentationLibrary.search !== "" ? "search" : "image"
-                size: 22
-                color: Theme.textTertiary
-            }
-
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                font: Theme.fontCaption
-                color: Theme.textSecondary
-                text: PresentationLibrary.search !== ""
-                      ? "No presentation matches."
-                      : "No presentations yet. Add a deck or PDF to a service to import it."
-            }
+            searching: PresentationLibrary.search !== ""
+            emptyText: "No presentations yet. Add a deck or PDF to a service to import it."
+            noMatchText: "No presentation matches."
         }
     }
 
