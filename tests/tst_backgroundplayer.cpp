@@ -998,28 +998,51 @@ private slots:
         QCOMPARE(running(), QStringList{});
     }
 
-    // #525: a pick while a cut-away video's sound ramps out needs that video's slot, so the pick ends
-    // the ramp, as a pick mid-fade ends the fade. The new background loads and stays.
-    void aPickDuringTheRampStopsTheOldVideoAndLoadsTheNext()
+    // #529: a pick partway through a change away from a heard video needs that video's slot. The
+    // picture jumps to the end of the change at once, as the change would end, but the old video's
+    // sound ramps out from where it was, as on a cut (#525). The pick loads once the old one stops.
+    void aPickMidChangeRampsTheHeardOldVideoOut_data()
     {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("mid-fade") << TransitionKind::Fade;
+        QTest::newRow("mid-push") << TransitionKind::Push;
+        QTest::newRow("during a cut's ramp") << TransitionKind::Cut;
+    }
+    void aPickMidChangeRampsTheHeardOldVideoOut()
+    {
+        QFETCH(TransitionKind, kind);
         const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
-        m_playOnce << a << c;
+        m_playOnce << a;
         show(a, kCut);
         FakeSource *old = sourceFor("/media/a");
-        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, kind == TransitionKind::Cut ? 0 : 4000}));
         sourceFor("/media/b")->becomeReady();
-        QVERIFY(old->running);   // ramping out
+        QVERIFY(m_player->changing());
+        if (kind != TransitionKind::Cut)
+            QTRY_VERIFY(old->volume < 1);   // partway
 
         QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
-        QCOMPARE(running(), (QStringList{"/media/b", "/media/c"}));
         QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);   // the picture is at the end of the change
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().opacity, 0.0);
+        QCOMPARE(sourceFor("/media/a"), old);   // c will load in its slot once it's free
+        QVERIFY(old->volume > 0);
+        double last = old->volume;
+        QElapsedTimer waited;
+        waited.start();
+        while (sourceFor("/media/a")) {
+            QVERIFY(waited.elapsed() < 5000);
+            QVERIFY2(old->volume <= last, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(last)));
+            QVERIFY(!sourceFor("/media/c"));   // waits for the old one's slot
+            last = old->volume;
+            QTest::qWait(10);
+        }
+        QCOMPARE(old->volume, 0.0);
+        QVERIFY(sourceFor("/media/c"));
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(m_player->showing().mediaAsset(), c);
-        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
-        QTest::qWait(500);   // past where the old ramp would have ended
         QCOMPARE(running(), QStringList{"/media/c"});
-        QCOMPARE(m_player->showing().mediaAsset(), c);
-        QCOMPARE(sourceFor("/media/c")->volume, 1.0);
     }
 
     // #525: while a cut-away video ramps out, the volume slider still lowers it, and the mute button

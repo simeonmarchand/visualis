@@ -53,8 +53,10 @@ public:
 // goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
 // other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
 // heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
-// doesn't click off (#525). Afterwards the player stops the old slot, so a still never keeps a
-// video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
+// doesn't click off (#525). A pick partway through a change away from a heard video does the same:
+// the picture goes to the end of the change and the sound ramps on, and the pick waits for the old
+// slot (#529). Afterwards the player stops the old slot, so a still never keeps a video decoder
+// running, and two decoders run only while a change overlaps two videos (ADR 0001).
 // When a background can't be shown, the old one stays up, and the player passes the failed
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
@@ -178,6 +180,10 @@ private:
     void refuse(const QUuid &asset, const QString &why);
     // The loading background failed: drop it and refuse it.
     void giveUp(const QString &why);
+    // Loads m_pending in the back slot, or refuses it.
+    void loadPending();
+    // A pick is loading in the back slot. While a change runs, a pick waits for it instead.
+    bool loading() const { return m_pending && !changing(); }
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
@@ -185,6 +191,11 @@ private:
     // pick never flashes it. The old one stays in front as faded as it is, and the next change
     // starts from there, as the text does (#414).
     void dropUnseenChange();
+    // Ends a change in progress for a new pick. When the old background is a heard video, the
+    // picture goes to the end at once, but the sound ramps the rest of the way over the minimum fade
+    // as on a cut (#525, #529), so the old video doesn't click off. The pick waits for its slot.
+    // Otherwise it's finishChange().
+    void cutChangeShort();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
@@ -203,6 +214,8 @@ private:
     void applyAudio();
     // Slot n's share of the layer's sound, 0 to 1, before mute and volume.
     double share(int n) const;
+    // Whether slot n's video can be heard now.
+    bool heard(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }
