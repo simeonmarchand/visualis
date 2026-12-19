@@ -18,7 +18,8 @@ struct BackgroundPlayer::Slot {
     QUuid asset;   // null when empty
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     double opacity = 0;
-    Transition transition;          // the one it arrived with, for LiveState if the next fails
+    double offset = 0;              // BackgroundSlot::offset
+    Transition transition;          // the layer's own as it arrived, for LiveState if the next fails
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
     bool playsOnce = false;
     // The layer's mute while this slot showed it (#506), kept for a fade out or a failed pick.
@@ -100,18 +101,14 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         }
         m_slots[n] = std::move(slot);
     }
-    m_fade.setStartValue(0.0);
-    m_fade.setEndValue(1.0);
-    connect(&m_fade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
-        const double t = value.toDouble();
-        Slot &in = *m_slots[m_front];
-        in.opacity = t;
-        if (in.asset.isNull())   // fading to nothing: the old one fades out over black instead
-            back().opacity = 1 - t;
+    m_change.setStartValue(0.0);
+    m_change.setEndValue(1.0);
+    connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        drawChange(value.toDouble());
         applyAudio();
         emit slotsChanged();
     });
-    connect(&m_fade, &QVariantAnimation::finished, this, &BackgroundPlayer::endFade);
+    connect(&m_change, &QVariantAnimation::finished, this, &BackgroundPlayer::endChange);
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_opacity = value.toDouble();
         emit opacityChanged();
@@ -191,29 +188,42 @@ void BackgroundPlayer::setFillMode(const QString &mode)
 
 void BackgroundPlayer::layerChanged()
 {
-    const BackgroundLayer &layer = m_live->background();
-    const bool changing = layer.asset != m_wanted;
+    // The layer as stored, so a failed pick hands back its own transition, and the transition
+    // to draw changes with, which is the operator's when set (#414).
+    const BackgroundLayer &layer = m_live->storedBackground();
+    const Transition drawn = m_live->background().transition;
+    const bool newAsset = layer.asset != m_wanted;
     int soundMs = kMinFadeMs;
-    if (changing && !m_pending)
+    if (newAsset && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
-    // A new background un-clears the layer; the cleared one mustn't show while it loads.
-    if (m_cleared && !layer.cleared && changing && m_slots[m_front]->opacity > 0) {
-        m_slots[m_front]->opacity = 0;
-        emit slotsChanged();
+    // A new background un-clears the layer; the cleared one mustn't show while it loads. A change
+    // under way ends first, unseen since the layer is cleared, so the cleared background stays the
+    // one in front and the one it was replacing can't come back.
+    if (m_cleared && !layer.cleared && newAsset) {
+        finishChange();
+        if (m_slots[m_front]->opacity > 0) {
+            m_slots[m_front]->opacity = 0;
+            emit slotsChanged();
+        }
     }
     if (layer.cleared != m_cleared) {
         m_cleared = layer.cleared;
+        // Clear or Show, not a pick that un-clears the layer: it's for the one on screen too, so a
+        // pick still loading that fails puts that one back as the operator left the layer.
+        if (!newAsset)
+            m_frontCleared = m_cleared;
         // Shown again after a failed pick over it was put back cleared: it was left hidden.
         Slot &front = *m_slots[m_front];
-        if (!m_cleared && !changing && !front.asset.isNull() && front.opacity == 0 && !fading()) {
+        if (!m_cleared && !newAsset && !front.asset.isNull() && front.opacity == 0 && !changing()) {
             front.opacity = 1;
             emit slotsChanged();
         }
         const double target = m_cleared ? 0 : 1;
         m_clearFade.stop();
         // fade_background fades even when the layer's transition is a cut, so the fade never takes 0 ms.
-        const int ms = layer.forceFade ? std::max(layer.transition.ms, kMinFadeMs) : layer.transition.ms;
-        if ((layer.forceFade || layer.transition.kind == TransitionKind::Fade) && ms > 0) {
+        const int ms = layer.forceFade ? std::max(drawn.ms, kMinFadeMs) : drawn.ms;
+        // A dip or a push clears and shows the whole layer with a fade.
+        if ((layer.forceFade || drawn.kind != TransitionKind::Cut) && ms > 0) {
             m_clearFade.setStartValue(m_opacity);
             m_clearFade.setEndValue(target);
             m_clearFade.setDuration(ms);
@@ -235,9 +245,9 @@ void BackgroundPlayer::layerChanged()
         m_soundFade.start();
     }
     // Every slide change lands here; only a different asset does anything.
-    if (changing) {
+    if (newAsset) {
         m_wanted = layer.asset;
-        play(layer.asset, layer.transition);
+        play(layer.asset, layer.transition, drawn);
     }
     if (!m_pending)
         m_frontCleared = m_cleared;
@@ -249,13 +259,16 @@ void BackgroundPlayer::layerChanged()
     }
 }
 
-void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
+void BackgroundPlayer::play(const QUuid &asset, const Transition &own, const Transition &drawn)
 {
-    finishFade();
+    if (changing() && m_slots[m_front]->opacity == 0)
+        dropUnseenChange();
+    finishChange();
     cancelPending();
     if (asset == m_slots[m_front]->asset) {   // back to what's showing
-        // Hidden for a pick that failed; it stays hidden if the layer went back to cleared.
-        if (m_slots[m_front]->opacity == 0 && !asset.isNull() && !m_cleared) {
+        // Hidden for a pick that failed, or partway out when a dip was dropped; it stays hidden if
+        // the layer went back to cleared.
+        if (m_slots[m_front]->opacity < 1 && !asset.isNull() && !m_cleared) {
             m_slots[m_front]->opacity = 1;
             emit slotsChanged();
         }
@@ -264,7 +277,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     }
     Slot &next = back();
     if (asset.isNull()) {
-        m_pending = Pending{asset, transition};
+        m_pending = Pending{asset, own, drawn};
         swapIn();
         return;
     }
@@ -278,7 +291,7 @@ void BackgroundPlayer::play(const QUuid &asset, const Transition &transition)
     next.kind = check.kind;
     next.setPlaysOnce(check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
-    m_pending = Pending{asset, transition};
+    m_pending = Pending{asset, own, drawn};
     next.source()->load(check.path);
     m_loadTimer.start();
     emit statusChanged();
@@ -334,19 +347,30 @@ void BackgroundPlayer::sourceFailed(int n, BackgroundSource *source, const QStri
 void BackgroundPlayer::swapIn()
 {
     m_loadTimer.stop();
-    const Transition transition = std::exchange(m_pending, std::nullopt)->transition;
+    const Pending pending = *std::exchange(m_pending, std::nullopt);
+    const Transition &transition = pending.drawn;
     const int old = m_front;
     m_front = 1 - m_front;
     Slot &in = *m_slots[m_front];
-    in.transition = transition;
+    in.transition = pending.own;
+    // Any kind at 0 ms is a cut.
+    m_changeKind = transition.ms > 0 ? transition.kind : TransitionKind::Cut;
     if (!in.asset.isNull() && in.kind == MediaAsset::Kind::Image)
         ++in.imageGeneration;
-    if (transition.kind == TransitionKind::Fade && transition.ms > 0) {
-        in.opacity = 0;
-        m_fade.setDuration(transition.ms);
-        m_fade.start();
+    // The old one starts from its current state. If it was cleared, it stays hidden.
+    m_outFrom = m_slots[old]->opacity;
+    // A cut draws the new picture at once. When the old video is heard, the sound ramps over the
+    // minimum fade so it doesn't click off (#525).
+    const Slot &out = *m_slots[old];
+    const bool heard = out.source() == out.video.get() && !out.muted() && !out.video->paused()
+                       && m_outFrom > 0 && m_sound > 0;
+    const int ms = m_changeKind != TransitionKind::Cut ? transition.ms : heard ? kMinFadeMs : 0;
+    if (ms > 0) {
+        drawChange(0);
+        m_change.setDuration(ms);
+        m_change.start();
     } else {
-        in.opacity = 1;
+        drawChange(1);
         retire(old);
     }
     applyPaused();
@@ -358,17 +382,43 @@ void BackgroundPlayer::swapIn()
     emit positionChanged();
 }
 
-void BackgroundPlayer::finishFade()
+void BackgroundPlayer::drawChange(double progress)
 {
-    if (!fading())
-        return;
-    m_fade.stop();
-    endFade();
+    Slot &in = *m_slots[m_front];
+    Slot &out = back();
+    // A background covers the one beneath it; fading to no background shows black through.
+    const TransitionMix mix = transitionMix(m_changeKind, progress, !in.asset.isNull());
+    in.opacity = mix.inOpacity;
+    in.offset = mix.inOffset;
+    out.opacity = m_outFrom * mix.outOpacity;
+    out.offset = mix.outOffset;
 }
 
-void BackgroundPlayer::endFade()
+void BackgroundPlayer::dropUnseenChange()
 {
-    m_slots[m_front]->opacity = 1;
+    m_change.stop();
+    const int unseen = m_front;
+    m_front = 1 - m_front;
+    retire(unseen);
+    applyPaused();
+    applyAudio();
+    reportShowing();
+    emit slotsChanged();
+    emit transportChanged();
+    emit positionChanged();
+}
+
+void BackgroundPlayer::finishChange()
+{
+    if (!changing())
+        return;
+    m_change.stop();
+    endChange();
+}
+
+void BackgroundPlayer::endChange()
+{
+    drawChange(1);
     retire(1 - m_front);
     applyAudio();
     emit slotsChanged();
@@ -390,6 +440,7 @@ void BackgroundPlayer::retire(int n)
     s.still->stop();
     s.asset = QUuid();
     s.opacity = 0;
+    s.offset = 0;
 }
 
 QString BackgroundPlayer::status() const
@@ -504,10 +555,12 @@ void BackgroundPlayer::applyAudio()
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
-    const double in = m_slots[m_front]->opacity;
+    // How far a change between backgrounds has progressed, for any kind. A push keeps both opaque.
+    const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
-        const double share = n == m_front ? in : fading() ? 1 - in : 0;
+        // The old one's sound goes from where it was, as its picture does (m_outFrom).
+        const double share = n == m_front ? in : changing() ? m_outFrom * (1 - in) : 0;
         s.video->setVolume(s.muted() ? 0 : level * share);
     }
     if (muted() != m_mutedShown) {
@@ -536,6 +589,7 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
     const Slot &s = *m_slots[n];
     BackgroundSlot out;
     out.opacity = s.opacity;
+    out.offset = s.offset;
     out.front = n == m_front;
     if (s.asset.isNull())
         return out;

@@ -547,10 +547,7 @@ double SongEditor::safeAreaY() const
 
 QString SongEditor::templateTransitionText() const
 {
-    const Transition t = songTemplate().transitions.content;
-    return t.kind == TransitionKind::Fade
-        ? QStringLiteral("Fade · %1 ms").arg(t.ms)
-        : QStringLiteral("Cut");
+    return transitionText(songTemplate().transitions.content);
 }
 
 void SongEditor::selectRegion(const QString &id)

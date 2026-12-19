@@ -7,11 +7,13 @@ import Visualis.Ui
 // region's text is plain unless the content marks it as styled, as scripture's markup does
 // (#205). A presentation slide's image (#345) is drawn under the text. Two layers take turns,
 // and each keeps its own slide's text, style and image. With a "fade"
-// transition the new slide fades in on one while the old one fades out on the other; with
-// "cut" the swap is instant, with no animation frames. Clearing the text uses the live
-// slide's transition (#96).
+// transition the new slide fades in on one while the old one fades out on the other. A "dip"
+// fades the old one out and then the new one in. A "push" slides the new one in from the right
+// as the old one leaves to the left (#414). A "cut" swaps them at once, with no animation
+// frames. Clearing the text uses the live slide's transition (#96).
 Item {
     id: root
+    clip: true   // a pushed layer stays inside a preview of the live output
 
     // What to draw: the live slide's content by default; a preview passes its own.
     property slideContent content: LiveState.content
@@ -31,6 +33,12 @@ Item {
     property bool revealPending: false
 
     readonly property bool cleared: root.showsLive && LiveState.textCleared
+
+    // The change to the slide showing now (#414): its transition, how far through it is, and the
+    // opacity the slide going out had when it began.
+    property layerTransition changeTransition
+    property real progress: 1
+    property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` holds now.
     function mainRegion(): contentRegion {
@@ -85,8 +93,8 @@ Item {
             return
         }
         const incoming = root.showingA ? layerB : layerA
-        fade.stop()
-        // A Next mid-fade lands on the slide still fading out: it goes at once, so its text
+        change.stop()
+        // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
         incoming.show(text, region, others, key, image)
@@ -104,15 +112,29 @@ Item {
         const shown = root.showingA ? layerA : layerB
         root.showingA = !root.showingA
         const transition = root.content.transition
-        if (root.showsLive && transition.kind === "fade" && transition.ms > 0) {
-            fadeIn.target = incoming
-            fadeOut.target = shown
-            fade.duration = transition.ms
-            fade.start()
+        root.changeTransition = transition
+        // The slide going out starts from its current state, which can be partway through the last change.
+        root.outFrom = shown.lyricOpacity
+        if (root.showsLive && transition.kind !== "cut" && transition.ms > 0) {
+            root.drawChange(0)
+            change.duration = transition.ms
+            change.start()
         } else {
-            incoming.lyricOpacity = 1
-            shown.lyricOpacity = 0
+            root.drawChange(1)
         }
+    }
+
+    // Draws both layers `progress` (0 to 1) through the change to the one showing, as transitionMix
+    // returns, so each kind looks the same as on the background (#414). A slide cut short mid-push
+    // moves back into place at once when the next change starts.
+    function drawChange(progress: real) {
+        const mix = root.changeTransition.mix(progress, false)
+        const incoming = root.showingA ? layerA : layerB
+        const outgoing = root.showingA ? layerB : layerA
+        incoming.lyricOpacity = mix.inOpacity
+        incoming.shift = mix.inOffset
+        outgoing.lyricOpacity = root.outFrom * mix.outOpacity
+        outgoing.shift = mix.outOffset
     }
 
     onContentChanged: sync()
@@ -124,13 +146,15 @@ Item {
                     incomingImage())
     }
 
-    ParallelAnimation {
-        id: fade
-        objectName: "lyricsFade"
-        property int duration
-        NumberAnimation { id: fadeIn; property: "lyricOpacity"; to: 1; duration: fade.duration }
-        NumberAnimation { id: fadeOut; property: "lyricOpacity"; to: 0; duration: fade.duration }
+    NumberAnimation {
+        id: change
+        objectName: "lyricsChange"
+        target: root
+        property: "progress"
+        from: 0
+        to: 1
     }
+    onProgressChanged: drawChange(progress)
 
     // Draws one region's text in the region's frame and style, over its box, with the text's shadow.
     component RegionText: Item {
@@ -197,6 +221,7 @@ Item {
     component Layer: Item {
         id: textLayer
         required property string lyricName
+        objectName: lyricName + "Layer"
         property string text
         property regionStyle textStyle
         property int textOrder   // main's place in the template; regions draw in that order
@@ -205,9 +230,12 @@ Item {
         property string textKey
         property url image
         property real lyricOpacity
+        property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property bool ready: slideImage.status !== Image.Loading
-        anchors.fill: parent
+        x: shift * width
+        width: parent.width
+        height: parent.height
         visible: lyricOpacity > 0   // the idle layer's shadow pass costs nothing
 
         onReadyChanged: root.reveal()

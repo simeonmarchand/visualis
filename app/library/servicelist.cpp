@@ -34,6 +34,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace visualis;
 
@@ -233,9 +234,28 @@ void ServiceList::biblesChanged()
 {
     if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
         m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
-    // The service's readings are expanded again in the church's translations as they are now,
-    // but a live reading is kept exactly as it is on screen: split again, it could put other
-    // verses under the reader. It's let go once something else goes live (followLive).
+    expandReadingsAgain();
+}
+
+void ServiceList::setAudienceAspect(qreal aspect)
+{
+    if (!std::isfinite(aspect) || aspect <= 0 || qFuzzyCompare(aspect, m_audienceAspect))
+        return;
+    m_audienceAspect = aspect;
+    expandReadingsAgain();
+}
+
+QSize ServiceList::audienceSize() const
+{
+    return QSize(qMax(1, qRound(1080 * m_audienceAspect)), 1080);
+}
+
+void ServiceList::expandReadingsAgain()
+{
+    // ServiceList expands the service's readings again with the church's current translations and
+    // the audience output's current shape. It keeps a live reading as it is on screen, because
+    // splitting it again could put other verses under the reader. followLive() releases the live
+    // reading once something else goes live.
     if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture
         && m_frozenReading != m_live->itemId()) {
         // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:
@@ -769,7 +789,7 @@ ServiceList::Reading ServiceList::expandReading(const ServiceItem &item, const T
 {
     Reading r{item, {}, {}};
     if (m_scripture)
-        r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates);
+        r.expansion = m_scripture->expand(item, m_songs ? m_songs->library() : nullptr, templates, audienceSize());
     r.live = liveItem(item, r.expansion.song, templates, m_songs ? m_songs->ccliLicense() : QString());
     r.live.warnings = r.expansion.warnings + r.live.warnings;
     return r;
@@ -1421,7 +1441,8 @@ void ServiceList::resumeLive()
     // another, it was frozen through a Bibles change before the crash, and stays frozen.
     if (complete && source->kind == ServiceItem::Kind::Scripture && m_scripture) {
         const ScriptureExpansion again = m_scripture->expand(*source, m_songs ? m_songs->library() : nullptr,
-                                                             m_songs ? m_songs->templates() : templateSet({}));
+                                                             m_songs ? m_songs->templates() : templateSet({}),
+                                                             audienceSize());
         if (again.song == m_live->item().song)
             m_keptWarnings = again.warnings;
         else

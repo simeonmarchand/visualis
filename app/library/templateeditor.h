@@ -34,7 +34,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // Its own signal, not templateChanged: a style edit mustn't rewrite a name field mid-typing.
     Q_PROPERTY(QString name READ name NOTIFY nameChanged)
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
-    // "lyrics", "title" or "stage" (#161, #363). Theme mode shows the editor for this kind.
+    // "lyrics", "scripture", "title" or "stage" (#161, #363, #509). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
     // One map {id, name, source, style, hidden, caption, ...} per region of the template, in the
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
@@ -143,7 +143,8 @@ public:
     bool hasCopiedStyle() const { return m_copiedStyle.has_value(); }
 
     // Creates a template that copies the built-in one of `kind`, then saves and selects it.
-    // `kind` is "lyrics", "title", or "stage". "stage" copies the Default stage layout.
+    // `kind` is "lyrics", "scripture", "title" or "stage". A new "scripture" template copies the
+    // single-translation Scripture template, and a new "stage" template copies the Default stage layout.
     // Returns the new id, or "" if the save failed or `kind` is none of those.
     Q_INVOKABLE QString create(const QString &name, const QString &kind = QStringLiteral("lyrics"));
     // A copy of the selected template, edits and all, saved and selected.
@@ -173,7 +174,7 @@ public:
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
-    // that. A kind other than "cut" or "fade", or a length out of range, is refused, with
+    // that. It refuses a kind transitionKindFromName doesn't recognize, or a length out of range, with
     // `warnings` saying why.
     Q_INVOKABLE void setTransition(const QString &layer, const QVariantMap &change);
     // Adds a box showing `source`, placed mid-screen and selected. `source` is a name, as in

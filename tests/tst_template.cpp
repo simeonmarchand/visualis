@@ -127,6 +127,101 @@ private slots:
         QCOMPARE(r.tmpl->transitions.background.kind, TransitionKind::Cut);
     }
 
+    // #414: dip and push round-trip through a template file on either layer, under the names the
+    // file and QML use.
+    void everyTransitionKindRoundTrips_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("cut") << "cut" << TransitionKind::Cut;
+        QTest::newRow("fade") << "fade" << TransitionKind::Fade;
+        QTest::newRow("dip") << "dip" << TransitionKind::Dip;
+        QTest::newRow("push") << "push" << TransitionKind::Push;
+    }
+
+    void everyTransitionKindRoundTrips()
+    {
+        QFETCH(QString, name);
+        QFETCH(TransitionKind, kind);
+        Template t = sample();
+        t.transitions.content = {kind, 450};
+        t.transitions.background = {kind, 700};
+        QCOMPARE(t.transitions.content.kindName(), name);
+        const QByteArray json = templateToJson(t);
+        QCOMPARE(QJsonDocument::fromJson(json)["transitions"]["content"]["kind"].toString(), name);
+        const TemplateJsonResult r = templateFromJson(json);
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QVERIFY(r.warnings.isEmpty());
+        QCOMPARE(r.tmpl->transitions, t.transitions);
+        QCOMPARE(transitionKindFromName(name), std::optional(kind));
+    }
+
+    // #414: what each kind draws partway through a change, the same on every renderer. Checks the
+    // opacity and offset, in output widths, of the incoming and outgoing pictures.
+    void eachKindMixesTheTwoPictures_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::addColumn<double>("progress");
+        QTest::addColumn<bool>("covers");
+        QTest::addColumn<TransitionMix>("mix");
+        const TransitionMix done{1, 0, 0, 0};
+        QTest::newRow("cut") << TransitionKind::Cut << 0.3 << false << done;
+        QTest::newRow("fade starts") << TransitionKind::Fade << 0.0 << false << TransitionMix{0, 1, 0, 0};
+        QTest::newRow("fade crossfades") << TransitionKind::Fade << 0.25 << false << TransitionMix{0.25, 0.75, 0, 0};
+        QTest::newRow("fade over a cover") << TransitionKind::Fade << 0.25 << true << TransitionMix{0.25, 1, 0, 0};
+        QTest::newRow("dip, first half") << TransitionKind::Dip << 0.25 << false << TransitionMix{0, 0.5, 0, 0};
+        QTest::newRow("dip, halfway") << TransitionKind::Dip << 0.5 << true << TransitionMix{0, 0, 0, 0};
+        QTest::newRow("dip, second half") << TransitionKind::Dip << 0.75 << false << TransitionMix{0.5, 0, 0, 0};
+        QTest::newRow("push starts") << TransitionKind::Push << 0.0 << false << TransitionMix{1, 1, 1, 0};
+        QTest::newRow("push") << TransitionKind::Push << 0.25 << true << TransitionMix{1, 1, 0.75, -0.25};
+        for (TransitionKind k : {TransitionKind::Fade, TransitionKind::Dip, TransitionKind::Push})
+            QTest::addRow("%s ends in place", qPrintable(transitionKindName(k))) << k << 1.0 << true << done;
+    }
+
+    void eachKindMixesTheTwoPictures()
+    {
+        QFETCH(TransitionKind, kind);
+        QFETCH(double, progress);
+        QFETCH(bool, covers);
+        QFETCH(TransitionMix, mix);
+        QCOMPARE(transitionMix(kind, progress, covers), mix);
+        QCOMPARE(Transition({kind, 500}).mix(progress, covers), mix);
+    }
+
+    // #414: the one label every view gives a transition.
+    void aTransitionIsNamedForTheOperator_data()
+    {
+        QTest::addColumn<Transition>("transition");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("cut") << Transition{TransitionKind::Cut, 300} << "Cut";
+        QTest::newRow("fade") << Transition{TransitionKind::Fade, 450} << "Fade · 450 ms";
+        QTest::newRow("dip") << Transition{TransitionKind::Dip, 800} << "Dip · 800 ms";
+        QTest::newRow("push") << Transition{TransitionKind::Push, 0} << "Push · 0 ms";
+    }
+
+    void aTransitionIsNamedForTheOperator()
+    {
+        QFETCH(Transition, transition);
+        QFETCH(QString, text);
+        QCOMPARE(transitionText(transition), text);
+    }
+
+    // #414: a layer by the name the template JSON and QML give it.
+    void transitionsFindALayerByName()
+    {
+        Transitions t;
+        QCOMPARE(t.layer(QStringLiteral("content")), &t.content);
+        QCOMPARE(t.layer(QStringLiteral("background")), &t.background);
+        QCOMPARE(t.layer(QStringLiteral("props")), nullptr);
+        QCOMPARE(std::as_const(t).layer(QStringLiteral("content")), &t.content);
+    }
+
+    void anUnknownTransitionKindNameIsNone()
+    {
+        QCOMPARE(transitionKindFromName(QStringLiteral("wipe")), std::nullopt);
+        QCOMPARE(transitionKindFromName(QString()), std::nullopt);
+    }
+
     void jsonRoundTrips()
     {
         Template t = sample();

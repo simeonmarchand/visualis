@@ -115,3 +115,11 @@ struct LayerTransitionForeign
     QML_FOREIGN(visualis::Transition)
     QML_VALUE_TYPE(layerTransition)
 };
+
+// What layerTransition.mix(progress, covers) returns (#414).
+struct TransitionMixForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::TransitionMix)
+    QML_VALUE_TYPE(transitionMix)
+};

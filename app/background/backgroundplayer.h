@@ -29,12 +29,16 @@ struct BackgroundSlot {
     Q_PROPERTY(QString kind MEMBER kind)      // "none", "video", or "image"
     Q_PROPERTY(QUrl image MEMBER image)       // a still's picture, from the "background" image provider
     Q_PROPERTY(double opacity MEMBER opacity)
+    // Where it's drawn across the output, in output widths: 0 in place, 1 just off the right
+    // edge. Only a push moves it (#414).
+    Q_PROPERTY(double offset MEMBER offset)
     Q_PROPERTY(bool front MEMBER front)       // drawn on top: the one showing, or fading in
 
 public:
     QString kind = QStringLiteral("none");
     QUrl image;
     double opacity = 0;
+    double offset = 0;
     bool front = false;
 };
 
@@ -43,13 +47,17 @@ public:
 // of two slots. Outputs only draw the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
-// goes black in between, and swaps in once it has a picture: at once for a cut, or fading in
-// over the old one for a fade. Afterwards the old slot is stopped, so a still never keeps a
-// video decoder running, and two decoders run only while a video-to-video fade overlaps them
-// (ADR 0001). A background that can't be shown leaves the old one up and is handed back to
-// LiveState::backgroundFailed(), so the layer says what's showing and why.
-// Clearing fades the whole layer out (or cuts) with the layer's transition, and keeps it playing
-// so showing it again is instant.
+// goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
+// other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
+// heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
+// doesn't click off (#525). Afterwards the player stops the old slot, so a still never keeps a
+// video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
+// When a background can't be shown, the old one stays up, and the player passes the failed
+// background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
+// Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
+// showing it again is instant. A dip or push also clears and shows with a fade, because there is
+// no second picture to dip to or push against, only the layer and black. The text layer clears
+// with its own kind, because its clear is a change to an empty slide (#414).
 class BackgroundPlayer : public QObject
 {
     Q_OBJECT
@@ -135,7 +143,9 @@ public:
     // For tests.
     int frontSlot() const { return m_front; }
     QUuid showing() const;
-    bool fading() const { return m_fade.state() == QAbstractAnimation::Running; }
+    // A change between backgrounds is in progress: a fade, dip or push, or the sound of a cut away
+    // from a heard video ramping (#525).
+    bool changing() const { return m_change.state() == QAbstractAnimation::Running; }
 
 signals:
     void slotsChanged();
@@ -151,11 +161,12 @@ private:
     struct Slot;
     struct Pending {
         QUuid asset;
-        visualis::Transition transition;
+        visualis::Transition own;     // the layer's, which a failed pick hands back
+        visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
     };
 
     void layerChanged();
-    void play(const QUuid &asset, const visualis::Transition &transition);
+    void play(const QUuid &asset, const visualis::Transition &own, const visualis::Transition &drawn);
     // Slot n's source became ready or failed; ignored unless it's the one loading.
     void sourceReady(int n, BackgroundSource *source);
     void sourceFailed(int n, BackgroundSource *source, const QString &why);
@@ -164,9 +175,15 @@ private:
     // The loading background failed: drop it and refuse it.
     void giveUp(const QString &why);
     void swapIn();
-    // A fade in progress ends at once; endFade() is its natural end.
-    void finishFade();
-    void endFade();
+    // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
+    void drawChange(double progress);
+    // Drops the background coming in while it hasn't shown yet (the first half of a dip), so a new
+    // pick never flashes it. The old one stays in front as faded as it is, and the next change
+    // starts from there, as the text does (#414).
+    void dropUnseenChange();
+    // Ends a change in progress at once. endChange() ends a change that runs its full length.
+    void finishChange();
+    void endChange();
     void cancelPending();
     // Stops slot n's sources and empties it.
     void retire(int n);
@@ -193,7 +210,9 @@ private:
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
     std::optional<Pending> m_pending;   // loading in the back slot
     QTimer m_loadTimer;
-    QVariantAnimation m_fade;           // the front slot fading in
+    QVariantAnimation m_change;         // the front slot coming in, 0 to 1
+    visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
+    double m_outFrom = 1;               // the old slot's opacity when the change began: 0 if cleared
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
     // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is

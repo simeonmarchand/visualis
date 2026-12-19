@@ -5,6 +5,8 @@
 #include <QScreen>
 #include <QSettings>
 
+#include <cmath>
+
 using namespace visualis;
 using namespace std::chrono_literals;
 
@@ -14,6 +16,8 @@ namespace {
 
 const QStringList kRoles{"audience", "stage"};
 const QString kNotConnected = QStringLiteral("its display isn't connected");
+// The audience's last shape, kept for the next launch (#509).
+const QString kAspectKey = QStringLiteral("outputs/audience-aspect");
 
 // About 2 s with no display change: long enough to ride out a monitor that reconnects
 // every second after wake (#4), short enough that a replug feels prompt.
@@ -64,6 +68,8 @@ OutputController::OutputController(QObject *parent)
             m_choices[role] = {key, settings.value("outputs/" + role + "-position").toPoint()};
     }
     m_confirmedIdentical = settings.value("outputs/confirmed-identical").toStringList();
+    if (const qreal aspect = settings.value(kAspectKey).toReal(); std::isfinite(aspect) && aspect > 0)
+        m_audienceAspect = aspect;
 
     connect(&m_settle, &DisplaySettle::settlingChanged, this, [this](bool settling) {
         qCInfo(lcOutput) << (settling ? "displays settling" : "displays settled");
@@ -356,8 +362,13 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
     const bool moved = !window->isVisible() || window->screen() != *it || window->geometry() != (*it)->geometry();
     window->setScreen(*it);
     window->setGeometry((*it)->geometry());
-    if (const QRect g = (*it)->geometry(); role == QLatin1String("audience") && !g.isEmpty())
-        m_audienceAspect = qreal(g.width()) / g.height();
+    if (const QRect g = (*it)->geometry(); role == QLatin1String("audience") && !g.isEmpty()) {
+        const qreal aspect = qreal(g.width()) / g.height();
+        if (aspect != m_audienceAspect) {
+            m_audienceAspect = aspect;
+            QSettings().setValue(kAspectKey, aspect);
+        }
+    }
     window->show();
     raiseAboveMenuBar(window);
     setStatus(role, p.status == OutputPlacement::Status::Placed

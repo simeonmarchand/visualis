@@ -774,14 +774,14 @@ private slots:
     {
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
         QCOMPARE(m_editor->templateId(), idText(builtInLyricsTemplateId()));   // by default
-        QCOMPARE(strings(templates->entries(), "name"), (QStringList{"Lyrics", "Scripture", "Scripture side by side"}));
+        QCOMPARE(strings(templates->entries(), "name"), QStringList{"Lyrics"});
         Template t = builtInLyricsTemplate();
         t.id = QUuid();
         t.name = "Christmas";
         t.regions[0].style.color = "#ff0000";
         QVERIFY(templates->save(t).ok);
         QCOMPARE(strings(templates->entries(), "name"),
-                 (QStringList{"Lyrics", "Scripture", "Scripture side by side", "Christmas"}));
+                 (QStringList{"Lyrics", "Christmas"}));
 
         m_editor->setTemplateId(idText(t.id));
         QCOMPARE(m_editor->templateId(), idText(t.id));
@@ -907,6 +907,16 @@ private slots:
         QVERIFY(m_editor->overriddenProperties().isEmpty());
         QVERIFY(m_editor->flush());
         QCOMPARE(storedOverride(2), QJsonObject());
+    }
+
+    // #414: the inspector labels the template's transition of any kind as transitionText does.
+    void theTemplatesTransitionIsNamed()
+    {
+        Template t = saveTemplate("Ours");
+        t.transitions.content = {TransitionKind::Dip, 450};
+        QVERIFY(m_templates->save(t).ok);
+        m_editor->setTemplateId(idText(t.id));
+        QCOMPARE(m_editor->templateTransitionText(), QStringLiteral("Dip · 450 ms"));
     }
 
     // #96: a slide overrides its text transition; the rest follow the template's.

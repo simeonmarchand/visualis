@@ -95,9 +95,9 @@ Item {
 
     // One kind's templates: a header with New / Duplicate / Delete, clear of the sample text
     // however narrow the column is (#165), then the list. Stage objects are named
-    // "stageTemplate…" and "…StageTemplateButton", title ones "titleTemplate…" and
-    // "…TitleTemplateButton", lyrics ones "template…" and "…TemplateButton". A list that
-    // sets `fills` takes the column's height. The other lists are as tall as their rows.
+    // "stageTemplate…" and "…StageTemplateButton", and title and scripture ones follow the same
+    // pattern. Lyrics ones are "template…" and "…TemplateButton". A list that sets `fills` takes
+    // the column's height. The other lists are as tall as their rows.
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind
@@ -109,7 +109,8 @@ Item {
         required property string deleteNote
         property bool fills: false
         readonly property bool isLyrics: kind === "lyrics"
-        readonly property bool current: editor.kind === kind
+        // Lower thirds are listed with the lyrics templates (TemplateLibrary.entries).
+        readonly property bool current: editor.kind === kind || (isLyrics && editor.kind === "lower_third")
         readonly property string infix: isLyrics ? "" : kind.charAt(0).toUpperCase() + kind.slice(1)
         readonly property string prefix: isLyrics ? "template" : kind + "Template"
 
@@ -237,6 +238,14 @@ Item {
                 deleteNote: "Songs using it show with the built-in template instead."
                 fills: true
                 Layout.fillHeight: true
+            }
+            TemplateSection {
+                kind: "scripture"
+                title: "Scripture"
+                iconName: "file-text"
+                newName: "New scripture template"
+                entries: TemplateLibrary.scriptureEntries
+                deleteNote: "Readings using it show with the built-in Scripture template instead."
             }
             TemplateSection {
                 kind: "title"

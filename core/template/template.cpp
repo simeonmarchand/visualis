@@ -17,6 +17,7 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
+const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
 // LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
@@ -513,6 +514,54 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name)
     if (i < 0)
         return std::nullopt;
     return CreditSlides(i);
+}
+
+QString transitionKindName(TransitionKind kind)
+{
+    return kTransitionKindNames.value(int(kind));
+}
+
+std::optional<TransitionKind> transitionKindFromName(const QString &name)
+{
+    const qsizetype i = kTransitionKindNames.indexOf(name);
+    if (i < 0)
+        return std::nullopt;
+    return TransitionKind(i);
+}
+
+TransitionMix transitionMix(TransitionKind kind, double progress, bool covers)
+{
+    const double t = std::clamp(progress, 0.0, 1.0);
+    if (t >= 1)
+        return {};
+    switch (kind) {
+    case TransitionKind::Cut:
+        return {};
+    case TransitionKind::Fade:
+        return {t, covers ? 1 : 1 - t, 0, 0};
+    case TransitionKind::Dip:
+        return {std::max(0.0, 2 * t - 1), std::max(0.0, 1 - 2 * t), 0, 0};
+    case TransitionKind::Push:
+        return {1, 1, 1 - t, -t};
+    }
+    return {};
+}
+
+QString transitionText(const Transition &transition)
+{
+    QString kind = transition.kindName();
+    kind[0] = kind[0].toUpper();
+    return transition.kind == TransitionKind::Cut ? kind : QStringLiteral("%1 · %2 ms").arg(kind).arg(transition.ms);
+}
+
+Transition *Transitions::layer(const QString &name)
+{
+    return const_cast<Transition *>(std::as_const(*this).layer(name));
+}
+
+const Transition *Transitions::layer(const QString &name) const
+{
+    return name == QLatin1String("content") ? &content : name == QLatin1String("background") ? &background : nullptr;
 }
 
 std::optional<TemplateKind> templateKindFromName(const QString &name)
