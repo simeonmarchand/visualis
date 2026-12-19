@@ -140,6 +140,9 @@ public:
     // ("Romans 8:28–39"), in the church's default translation, at `at` as addMedia. Refused,
     // with `report` saying why, when the reference can't be read.
     Q_INVOKABLE bool addScripture(const QString &serviceId, const QString &reference, int at = -1);
+    // An item showing a presentation already in the library (#491), titled as the presentation,
+    // at `at` as addMedia. Refused, with `report` saying why, when the presentation is gone.
+    Q_INVOKABLE bool addStoredPresentation(const QString &serviceId, const QString &presentationId, int at = -1);
     // Where a new item goes in a service: after the item `after` (null: at the top), or at the
     // end. It names that item by id, so it still holds when the list changes before the item
     // goes in, as it can while a deck converts (#345). If that item is gone, the end.

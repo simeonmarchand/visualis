@@ -525,6 +525,24 @@ bool ServiceList::addScripture(const QString &serviceId, const QString &referenc
     return insert(item, at);
 }
 
+bool ServiceList::addStoredPresentation(const QString &serviceId, const QString &presentationId, int at)
+{
+    if (!isOpen(serviceId))
+        return false;
+    Library *library = m_songs ? m_songs->library() : nullptr;
+    const std::optional<Presentation> presentation =
+        library ? PresentationStore(*library).load(QUuid::fromString(presentationId)) : std::nullopt;
+    if (!presentation) {
+        setReport(tr("Nothing was added: that presentation is no longer in the library."));
+        return false;
+    }
+    ServiceItem item;
+    item.kind = ServiceItem::Kind::Presentation;
+    item.title = presentation->title;
+    item.ref = presentation->id;
+    return insert(item, at);
+}
+
 ServiceStore::Result ServiceList::addPresentation(const QString &serviceId, Presentation presentation,
                                                   const QStringList &partials, const Placement &where)
 {
