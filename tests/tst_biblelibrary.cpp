@@ -363,6 +363,42 @@ private slots:
         QVERIFY(services.slidesFor(0).size() > 1);
     }
 
+    // #509: when the audience output changes shape, the service's readings are split again for
+    // it. A live reading stays as it is on screen until something else goes live, as with a
+    // change of translation, so the slide under the reader doesn't move.
+    void aNewAudienceShapeSplitsTheReadingsAgain()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        Template big = builtInScriptureTemplate();
+        big.id = QUuid();
+        big.name = QStringLiteral("Big");
+        big.region("main")->style.maxSize = big.region("main")->style.minSize = 0.16;
+        QVERIFY(songs.templateLibrary()->save(big).ok);
+        openReading(songs, services, QStringLiteral("Romans 16:24-27"), {{"template", big.id.toString(QUuid::WithoutBraces)}});
+        const qsizetype wide = services.slidesFor(0).size();
+
+        services.setAudienceAspect(4.0 / 3.0);
+        const qsizetype narrow = services.slidesFor(0).size();
+        QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
+
+        QVERIFY(services.goLive(0));
+        const LiveItem shown = live.item();
+        services.setAudienceAspect(16.0 / 9.0);
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(services.slidesFor(0).size(), narrow);
+
+        Song song;
+        song.title = QStringLiteral("Joy to the World");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("Joy to the world")}}};
+        live.show(liveSong(song, {}, templateSet({}), {}), 0);
+        QCOMPARE(services.slidesFor(0).size(), wide);
+    }
+
     // #205 review: after a crash on a reading, the app comes back to it with the bundled
     // Bibles gone; the service keeps it as it was on screen rather than drop it.
     void aReadingComesBackAfterACrashWithoutTheBibles()
@@ -1527,7 +1563,7 @@ private slots:
         // Columns whose text is so large that each verse needs a slide of its own.
         for (TextRegion &r : templates[builtInSideBySideScriptureTemplateId()].regions) {
             if (r.id.startsWith(QLatin1String("main")))
-                r.style.maxSize = r.style.minSize = 0.3;
+                r.style.maxSize = r.style.minSize = 0.16;
         }
         const ScriptureExpansion single = expander.expand(item, nullptr, templates);
         QVERIFY(single.song);
@@ -1538,6 +1574,38 @@ private slots:
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(e.song->groups, single.song->groups);
+    }
+
+    // #509: a reading is split for the audience output's shape. Text sizes are fractions of the
+    // height, so a narrower screen fits fewer words on a line and needs more slides.
+    void aReadingIsSplitForTheAudiencesShape()
+    {
+        ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Scripture;
+        item.body = QStringLiteral("Romans 16:24-27");
+        TemplateSet templates = templateSet({});
+        templates[builtInScriptureTemplateId()].region("main")->style.maxSize = 0.16;
+        templates[builtInScriptureTemplateId()].region("main")->style.minSize = 0.16;
+        const auto slides = [&] {
+            const ScriptureExpansion e = expander.expand(item, nullptr, templates);
+            return e.song ? e.song->groups.size() : 0;
+        };
+
+        const qsizetype wide = slides();   // 16:9 until told otherwise
+        QVERIFY(wide > 0);
+        expander.setAspect(4.0 / 3.0);
+        const qsizetype square = slides();
+        QVERIFY2(square > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(square).arg(wide)));
+        expander.setAspect(16.0 / 9.0);
+        QCOMPARE(slides(), wide);
+
+        // A shape that isn't one is ignored.
+        for (const qreal bad : {0.0, -1.0, std::numeric_limits<qreal>::quiet_NaN(), std::numeric_limits<qreal>::infinity()}) {
+            expander.setAspect(bad);
+            QCOMPARE(slides(), wide);
+        }
     }
 };
 

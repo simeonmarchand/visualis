@@ -8,13 +8,12 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 
+#include <cmath>
+
 namespace visualis {
 
 namespace {
 
-// The audience output's shape: outputs don't report theirs to the service list yet, so this
-// assumes 16:9. Text sizes are fractions of the height, so only the shape matters.
-const QSize kOutputSize(1920, 1080);
 // Expansions kept: far more than a service has readings. Past it they're all made again.
 constexpr qsizetype kKept = 200;
 
@@ -86,6 +85,12 @@ ScriptureExpander::ScriptureExpander(QString biblesPath)
 
 ScriptureExpander::~ScriptureExpander() = default;
 
+void ScriptureExpander::setAspect(qreal aspect)
+{
+    if (std::isfinite(aspect) && aspect > 0)
+        m_outputSize = QSize(qMax(1, qRound(1080 * aspect)), 1080);
+}
+
 ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *library, const TemplateSet &templates)
 {
     const PassageLayout layout = itempassage::layout(item.passage);
@@ -107,7 +112,8 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     QCryptographicHash hash(QCryptographicHash::Sha256);
     for (const QString &part : {item.id.toString(), item.title, item.body, tmpl.id.toString(),
                                 QString::number(tmpl.revision), QString::number(int(layout)),
-                                single ? QString::number(single->revision) : QString()})
+                                single ? QString::number(single->revision) : QString(),
+                                QString::number(m_outputSize.width())})
         hash.addData((part + QChar(0)).toUtf8());
     hash.addData(QJsonDocument(item.overrides).toJson(QJsonDocument::Compact));
     hash.addData(QJsonDocument(item.passage).toJson(QJsonDocument::Compact));
@@ -125,13 +131,13 @@ ScriptureExpansion ScriptureExpander::expand(const ServiceItem &item, Library *l
     // The reading split to fit `with`'s "main", and in side by side its "main_2" too.
     const auto expandWith = [&](const Template &with) {
         const RegionStyle main = effectiveStyle(with, QStringLiteral("main"), item.overrides).value_or(RegionStyle{});
-        const LayoutTextMeasure measure(main, kOutputSize);
+        const LayoutTextMeasure measure(main, m_outputSize);
         // Side by side fits each slide to both columns; without a second column it alternates.
         std::optional<LayoutTextMeasure> secondMeasure;
         std::optional<BothColumns> both;
         if (layout == PassageLayout::SideBySide) {
             if (const auto second = effectiveStyle(with, QStringLiteral("main_2"), item.overrides)) {
-                secondMeasure.emplace(*second, kOutputSize);
+                secondMeasure.emplace(*second, m_outputSize);
                 both.emplace(measure, *secondMeasure);
             }
         }

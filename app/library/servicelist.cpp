@@ -12,6 +12,7 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
+#include "output/outputcontroller.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
 #include "presentation/presentationstore.h"
@@ -34,6 +35,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 
 using namespace visualis;
 
@@ -213,6 +215,13 @@ ServiceList *ServiceList::create(QQmlEngine *qml, QJSEngine *)
     return list;
 }
 
+void ServiceList::followOutputs(OutputController *outputs)
+{
+    setAudienceAspect(outputs->audienceAspect());
+    connect(outputs, &OutputController::placementChanged, this,
+            [this, outputs] { setAudienceAspect(outputs->audienceAspect()); });
+}
+
 void ServiceList::followMissingSearch(MissingMediaSearch *search)
 {
     if (m_missingSearch)
@@ -227,6 +236,8 @@ void ServiceList::followBibles(BibleLibrary *bibles)
     disconnect(m_biblesChanged);
     m_bibles = bibles;
     m_scripture = bibles ? std::make_unique<ScriptureExpander>(bibles->biblesPath()) : nullptr;
+    if (m_scripture)
+        m_scripture->setAspect(m_audienceAspect);
     if (bibles)
         m_biblesChanged = connect(bibles, &BibleLibrary::changed, this, &ServiceList::biblesChanged);
     biblesChanged();
@@ -234,11 +245,29 @@ void ServiceList::followBibles(BibleLibrary *bibles)
 
 void ServiceList::biblesChanged()
 {
-    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath())
+    if (m_bibles && m_scripture && m_scripture->biblesPath() != m_bibles->biblesPath()) {
         m_scripture = std::make_unique<ScriptureExpander>(m_bibles->biblesPath());   // another bibles.sqlite
-    // The service's readings are expanded again in the church's translations as they are now,
-    // but a live reading is kept exactly as it is on screen: split again, it could put other
-    // verses under the reader. It's let go once something else goes live (followLive).
+        m_scripture->setAspect(m_audienceAspect);
+    }
+    expandReadingsAgain();
+}
+
+void ServiceList::setAudienceAspect(qreal aspect)
+{
+    if (!std::isfinite(aspect) || aspect <= 0 || qFuzzyCompare(aspect, m_audienceAspect))
+        return;
+    m_audienceAspect = aspect;
+    if (m_scripture)
+        m_scripture->setAspect(aspect);
+    expandReadingsAgain();
+}
+
+void ServiceList::expandReadingsAgain()
+{
+    // The service's readings are expanded again with the church's translations and the audience's
+    // shape as they are now, but a live reading is kept exactly as it is on screen: split again,
+    // it could put other verses under the reader. It's let go once something else goes live
+    // (followLive).
     if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture
         && m_frozenReading != m_live->itemId()) {
         // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:
