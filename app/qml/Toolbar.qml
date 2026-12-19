@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The operator window's toolbar (spec §6.1): the mode buttons, the title of what the center
-// shows, the output on/off pills, Clear All and the right rail toggle.
+// shows, the MIDI light, the output on/off pills, Clear All and the right rail toggle.
 Rectangle {
     id: toolbar
     Layout.fillWidth: true
@@ -22,6 +22,7 @@ Rectangle {
     signal modeRequested(string mode)
     signal templatesRequested()
     signal outputsRequested()
+    signal midiRequested()
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
@@ -221,6 +222,57 @@ Rectangle {
                 onAccepted: searchPanel.activateCurrent()
                 Keys.onDownPressed: searchPanel.move(1)
                 Keys.onUpPressed: searchPanel.move(-1)
+            }
+
+            // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
+            // dim green while one is connected. Hidden where MIDI isn't available yet.
+            AbstractButton {
+                id: midiLight
+                objectName: "midiActivityLight"
+                visible: MidiInputs.unavailableReason === ""
+                focusPolicy: Qt.NoFocus
+                hoverEnabled: true
+                implicitWidth: midiRow.implicitWidth + Theme.sm * 2
+                implicitHeight: 24
+                padding: 0
+                onClicked: toolbar.midiRequested()
+
+                contentItem: Item {
+                    implicitWidth: midiRow.implicitWidth
+                    implicitHeight: midiRow.implicitHeight
+
+                    RowLayout {
+                        id: midiRow
+                        anchors.centerIn: parent
+                        spacing: Theme.xs + 1
+
+                        Rectangle {
+                            objectName: "midiActivityDot"
+                            Layout.preferredWidth: 6
+                            Layout.preferredHeight: 6
+                            radius: Theme.radiusPill
+                            color: MidiCueLog.active ? Theme.success
+                                                     : (MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary)
+                        }
+
+                        Text {
+                            text: "MIDI"
+                            font: Theme.fontCaption
+                            color: midiLight.hovered ? Theme.textPrimary : Theme.textSecondary
+                        }
+                    }
+                }
+
+                background: Rectangle {
+                    radius: Theme.radiusPill
+                    color: midiLight.down ? Theme.bgSurfacePressed : (midiLight.hovered ? Theme.bgSurfaceHover : "transparent")
+                }
+
+                VTooltip {
+                    visible: midiLight.hovered
+                    text: (MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected.")
+                          + " Click for the inputs and the cue log."
+                }
             }
 
             OutputToggle {
