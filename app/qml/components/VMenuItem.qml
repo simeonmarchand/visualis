@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import Visualis.Ui
@@ -13,6 +14,8 @@ MenuItem {
     property bool inChoiceList: false
     property bool chosen: false
     readonly property bool hasSwatch: swatch.a > 0
+    // Shown on hover, also while the item is disabled, so it can say why.
+    property string toolTip: ""
 
     // This width fits the whole label, so the VMenu can grow to show it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
@@ -79,5 +82,18 @@ MenuItem {
     background: Rectangle {
         radius: Theme.radiusSm
         color: menuItem.highlighted ? Theme.bgSurfaceHover : "transparent"
+    }
+
+    Loader {
+        active: menuItem.toolTip !== ""
+        sourceComponent: Item {
+            HoverHandler { id: hover }
+            VTooltip {
+                objectName: "menuItemToolTip"
+                visible: hover.hovered
+                text: menuItem.toolTip
+            }
+        }
+        anchors.fill: parent
     }
 }

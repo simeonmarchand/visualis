@@ -114,6 +114,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideLabelRow.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
+        qml/ShowSlideMenu.qml
         qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
         qml/PassageDocumentPanel.qml
@@ -171,6 +172,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
+        library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
         library/mediapreflight.cpp

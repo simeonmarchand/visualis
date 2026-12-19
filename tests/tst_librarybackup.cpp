@@ -1,10 +1,12 @@
 #include "library/backup.h"
+#include "library/library.h"
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -254,6 +256,48 @@ private slots:
         QTRY_VERIFY(!m_backup->checking());
         QVERIFY(!m_backup->running());
         QCOMPARE(backups(m_backups), 0);
+    }
+
+    // A second Mac restores the church's library from its backups (#351).
+    void theFolderListsEveryLibrarysBackups()
+    {
+        QTemporaryDir other;
+        auto opened = visualis::Library::open(other.path());
+        QVERIFY(opened.library);
+        const visualis::BackupSource source{opened.library->databasePath(), opened.library->mediaPath(), "another-library"};
+        QVERIFY(visualis::backUpLibrary(source, m_backups, 10, QDateTime::currentDateTimeUtc().addDays(-7)).ok());
+
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        QCOMPARE(m_backup->backups().size(), 1);
+        QVERIFY(!m_backup->backups()[0].toMap().value("thisLibrary").toBool());
+        QVERIFY(m_backup->lastBackup().isEmpty());   // it's another library's
+
+        QVERIFY(m_backup->backUpNow());
+        QTRY_VERIFY(!m_backup->running());
+        QCOMPARE(m_backup->backups().size(), 2);
+        const QVariantMap newest = m_backup->backups()[0].toMap();
+        QVERIFY(newest.value("thisLibrary").toBool());
+        QVERIFY(!newest.value("beforeRestore").toBool());
+        QVERIFY(QFileInfo(newest.value("path").toString()).isDir());
+        QVERIFY(!newest.value("created").toString().isEmpty());
+    }
+
+    // A restore holds backups, so none starts while it reads the backup folder or replaces the
+    // library.
+    void aHeldBackupDoesntStart()
+    {
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        m_backup->setHeld(true);
+        QVERIFY(!m_backup->canBackUp());
+        QVERIFY(!m_backup->backUpNow());
+        QVERIFY(!m_backup->checkSchedule());
+
+        m_backup->setHeld(false);
+        QVERIFY(m_backup->canBackUp());
+        QVERIFY(m_backup->checking());   // it caught up at once
+        QTRY_VERIFY(!m_backup->checking());
     }
 
 private:

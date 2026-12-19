@@ -99,16 +99,28 @@ void TemplateEditor::componentComplete()
         // Before the new library's templates are read: an edit made in the old one stays there,
         // even if the new one has a template with the same id (a copy).
         connect(m_library, &TemplateLibrary::libraryChanged, this, [this] {
+            if (m_pending)
+                qCWarning(lcTemplateEditor).noquote()
+                    << QStringLiteral("the last edit to \"%1\" was not saved: the library changed").arg(m_tmpl.name);
             discardPending();
             resetHistory();   // undo mustn't write the old library's edits into this one
         });
         connect(m_library, &TemplateLibrary::templatesChanged, this, &TemplateEditor::follow);
+        // Before a restore (#351) closes the library.
+        connect(m_library, &TemplateLibrary::heldEditsWanted, this, [this](QStringList *held) {
+            flush();
+            if (m_pending)
+                held->append(m_tmpl.name);
+        });
     }
     follow();
 }
 
 void TemplateEditor::follow()
 {
+    // Closed for a restore (#351): keep the template, which shows as stored when a library opens.
+    if (m_library && !m_library->libraryOpen())
+        return;
     const TemplateSet set = m_library ? m_library->templates() : templateSet({});
     const auto it = set.constFind(m_tmpl.id);
     if (it == set.cend()) {
