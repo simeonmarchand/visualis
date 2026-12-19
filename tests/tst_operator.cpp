@@ -1205,6 +1205,11 @@ private slots:
         const Service stored = *ServiceStore(*m_songs->library()).load(QUuid::fromString(service));
         QCOMPARE(overrideBackground(stored.items[0].overrides), BackgroundRef::solid("#336699"));
         QCOMPARE(stored.defaultBackground, BackgroundRef::solid("#000000"));
+        // Something that isn't a background is refused and clears nothing.
+        QVERIFY(!m_services->setItemBackground(service, itemId(0), "#bad"));
+        QVERIFY(!m_services->setServiceBackground(service, "#bad"));
+        QCOMPARE(m_services->items()[0].toMap()["backgroundId"].toString(), QStringLiteral("#336699"));
+        QCOMPARE(m_services->serviceBackgroundId(), QStringLiteral("#000000"));
 
         QVERIFY(m_services->goLive(0));
         QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));

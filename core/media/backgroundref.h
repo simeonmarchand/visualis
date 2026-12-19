@@ -3,6 +3,8 @@
 #include <QString>
 #include <QUuid>
 
+#include <optional>
+
 namespace visualis {
 
 // A background that a song, group, service, service item or slide names (plan 5.2 Layers): a
@@ -36,5 +38,8 @@ private:
 
 // Reads the stored form. Anything that isn't an asset id or "#rrggbb" (either case) is none.
 BackgroundRef backgroundFromString(const QString &s);
+// Reads a setter's input: "" is none, and anything else that isn't a background is nullopt, so a
+// setter can refuse it instead of clearing what's saved.
+std::optional<BackgroundRef> parseBackground(const QString &s);
 
 } // namespace visualis

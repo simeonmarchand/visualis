@@ -116,6 +116,18 @@ private slots:
         QCOMPARE(BackgroundRef::media(id), asset);
     }
 
+    // A setter's input (#399): "" chooses none, but anything else that isn't a background is
+    // refused, so a bad string never clears a saved background.
+    void aSetterRefusesWhatIsntABackground()
+    {
+        QCOMPARE(parseBackground(""), std::optional(BackgroundRef()));
+        QCOMPARE(parseBackground("#336699"), std::optional(BackgroundRef::solid("#336699")));
+        const QUuid id = QUuid::createUuid();
+        QCOMPARE(parseBackground(id.toString(QUuid::WithoutBraces)), std::optional(BackgroundRef::media(id)));
+        QCOMPARE(parseBackground("#12"), std::nullopt);
+        QCOMPARE(parseBackground("red"), std::nullopt);
+    }
+
     // A video's length as the media pane and the service list show it (#409).
     void durationReadsAsMinutesAndSeconds()
     {

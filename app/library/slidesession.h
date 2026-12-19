@@ -136,7 +136,7 @@ public:
     Q_INVOKABLE virtual void setSlideTransition(const QVariantMap &change) = 0;
     Q_INVOKABLE virtual void resetSlideTransition() = 0;
     Q_INVOKABLE virtual void setSlideEnabled(bool enabled) = 0;
-    // An asset id, a colour "#RRGGBB" (#399), or "" for none.
+    // An asset id, a color "#RRGGBB" (#399), or "" for none; anything else changes nothing.
     Q_INVOKABLE virtual void setSlideBackground(const QString &backgroundId) = 0;
     Q_INVOKABLE virtual void setSlideNotes(const QString &notes) = 0;
 

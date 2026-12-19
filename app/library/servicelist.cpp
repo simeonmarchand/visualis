@@ -980,13 +980,17 @@ bool ServiceList::setItemBackground(const QString &serviceId, const QString &ite
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    const BackgroundRef chosen = backgroundFromString(backgroundId);
+    const std::optional<BackgroundRef> chosen = parseBackground(backgroundId);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: that isn't a background."));
+        return false;
+    }
     return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (!canHaveBackground(s.items[i]))
                 return tr("Nothing was changed: that item can't have a background.");
-            overrides::setBackground(s.items[i].overrides, chosen);
+            overrides::setBackground(s.items[i].overrides, *chosen);
             return QString();
         },
         tr("The background wasn't changed: the library is in use by another program. Try again."));
@@ -1140,11 +1144,15 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
 
 bool ServiceList::setServiceBackground(const QString &serviceId, const QString &backgroundId)
 {
-    const BackgroundRef chosen = backgroundFromString(backgroundId);
+    const std::optional<BackgroundRef> chosen = parseBackground(backgroundId);
+    if (!chosen) {
+        setReport(tr("Nothing was changed: that isn't a background."));
+        return false;
+    }
     if (!applyTo(
             QUuid::fromString(serviceId),
             [&](Service &s) {
-                s.defaultBackground = chosen;
+                s.defaultBackground = *chosen;
                 return true;
             },
             tr("The default background wasn't changed: the library is in use by another program. Try again.")))

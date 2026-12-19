@@ -1245,7 +1245,9 @@ private slots:
 
         live.setMediaCheck(FakeMedia{{still}}.fn());
         QVERIFY(live.pickBackground(still.toString(QUuid::WithoutBraces)));
-        QVERIFY(live.pickBackground("#000000"));   // the picker hands a colour over as its id
+        QVERIFY(live.pickBackground("#000000"));   // the picker hands a color over as its id
+        QVERIFY(!live.pickBackground("#bad"));   // refused: it never clears the layer
+        QCOMPARE(live.backgroundId(), QStringLiteral("#000000"));
         QCOMPARE(live.background().background, BackgroundRef::solid("#000000"));
         QVERIFY(live.pickBackground(""));
         QVERIFY(live.backgroundId().isEmpty());

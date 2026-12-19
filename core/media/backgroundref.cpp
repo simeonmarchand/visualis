@@ -31,4 +31,12 @@ BackgroundRef backgroundFromString(const QString &s)
     return BackgroundRef::media(QUuid::fromString(s));
 }
 
+std::optional<BackgroundRef> parseBackground(const QString &s)
+{
+    const BackgroundRef ref = backgroundFromString(s);
+    if (ref.isNull() && !s.isEmpty())
+        return std::nullopt;
+    return ref;
+}
+
 } // namespace visualis

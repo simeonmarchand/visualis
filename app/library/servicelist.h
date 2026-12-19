@@ -268,7 +268,7 @@ public:
     Q_INVOKABLE bool setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
-    // an asset id or a colour "#RRGGBB" (#399).
+    // an asset id or a color "#RRGGBB" (#399); anything else is refused, and `report` says so.
     // Neither waits on another program's lock, the same as setItemTemplate. The live output
     // changes on the next slide, not immediately.
     Q_INVOKABLE bool setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId);

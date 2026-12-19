@@ -351,6 +351,14 @@ private slots:
         m_editor->setSlideBackground("#FFFFFF");
         QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
         QCOMPARE(previewSlide(1)["backgroundId"].toString(), QStringLiteral("#FFFFFF"));
+
+        // Something that isn't a background changes nothing: it never clears one.
+        m_editor->setBackgroundId("#bad");
+        m_editor->setGroupBackground(chorusId, "#bad");
+        m_editor->setSlideBackground("#bad");
+        QCOMPARE(m_editor->backgroundId(), QStringLiteral("#336699"));
+        QCOMPARE(strings(m_editor->groups(), "backgroundId")[2], QStringLiteral("#CC0000"));
+        QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
         QVERIFY(m_editor->flush());
     }
 

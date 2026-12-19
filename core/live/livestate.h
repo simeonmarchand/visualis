@@ -239,7 +239,7 @@ public:
     bool setBackground(const BackgroundRef &background, const Transition &transition);
     // The operator picked `id` from the media library or the picker: an asset id, a colour
     // "#RRGGBB", or empty for none. It changes with the live item's template's background
-    // transition.
+    // transition. Anything else is refused: it returns false and the layer stays.
     Q_INVOKABLE bool pickBackground(const QString &id);
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.

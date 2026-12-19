@@ -460,7 +460,8 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
 
 bool LiveState::pickBackground(const QString &id)
 {
-    return setBackground(backgroundFromString(id), m_live.tmpl.transitions.background);
+    const std::optional<BackgroundRef> background = parseBackground(id);
+    return background && setBackground(*background, m_live.tmpl.transitions.background);
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)

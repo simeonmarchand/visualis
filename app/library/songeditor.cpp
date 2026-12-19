@@ -27,6 +27,16 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
+// A setter's background (#399), or nullopt, logged, when `id` isn't one, so a bad value never
+// clears a saved background.
+std::optional<BackgroundRef> chosenBackground(const QString &id)
+{
+    const std::optional<BackgroundRef> background = parseBackground(id);
+    if (!background)
+        qCWarning(lcSongEditor).noquote() << QStringLiteral("ignored a background that isn't one: \"%1\"").arg(id);
+    return background;
+}
+
 // Returns typed or pasted text with every line break as "\n".
 QString normalizedNewlines(QString text)
 {
@@ -384,10 +394,10 @@ void SongEditor::setGroupColor(const QString &id, const QString &color)
 void SongEditor::setGroupBackground(const QString &id, const QString &backgroundId)
 {
     Group *g = m_song.group(QUuid::fromString(id));
-    const BackgroundRef background = backgroundFromString(backgroundId);
-    if (!g || background == g->defaultBackground)
+    const std::optional<BackgroundRef> background = chosenBackground(backgroundId);
+    if (!g || !background || *background == g->defaultBackground)
         return;
-    g->defaultBackground = background;
+    g->defaultBackground = *background;
     save();
 }
 
@@ -398,10 +408,10 @@ QString SongEditor::backgroundId() const
 
 void SongEditor::setBackgroundId(const QString &id)
 {
-    const BackgroundRef background = backgroundFromString(id);
-    if (!loaded() || background == m_song.defaultBackground)
+    const std::optional<BackgroundRef> background = chosenBackground(id);
+    if (!loaded() || !background || *background == m_song.defaultBackground)
         return;
-    m_song.defaultBackground = background;
+    m_song.defaultBackground = *background;
     save();
 }
 
@@ -1303,7 +1313,8 @@ void SongEditor::setSlideEnabled(bool enabled)
 
 void SongEditor::setSlideBackground(const QString &backgroundId)
 {
-    setSelectedBackground(backgroundFromString(backgroundId));
+    if (const std::optional<BackgroundRef> background = chosenBackground(backgroundId))
+        setSelectedBackground(*background);
 }
 
 bool SongEditor::setSlideBackgroundOf(const QString &songId, const QString &slideKey, const QString &assetId)
