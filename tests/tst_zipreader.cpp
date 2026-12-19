@@ -297,16 +297,47 @@ private slots:
     // Some zip writers put each entry's sizes after its data. The new zip states them up front.
     void anEntryWithItsSizesAfterItsDataIsCopied()
     {
-        const QString path = zip({{"a.xml", "<a/>"}, {"b.xml", QByteArray("<b/>").repeated(100)}});
+        const QByteArray b = QByteArray("<b/>").repeated(100);
+        const QString path = zip({{"a.xml", "<a/>"}, {"b.xml", b}, {"c.xml", "<c/>"}});
+        // Rewrite b.xml as streaming writers do: no CRC or sizes in its local header, and a signed
+        // data descriptor holding them after its data. Later offsets move by the descriptor's size.
         QByteArray bytes = contents(path);
-        set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", true) + zf::local::kFlags, zf::kSizesAfter);
+        const qsizetype local = syntheticdeck::headerOf(bytes, "b.xml", true);
+        const char *central = bytes.constData() + syntheticdeck::headerOf(bytes, "b.xml", false);
+        const quint32 crc = qFromLittleEndian<quint32>(central + zf::central::kCrc);
+        const quint32 compressed = qFromLittleEndian<quint32>(central + zf::central::kCompressedSize);
+        const quint32 uncompressed = qFromLittleEndian<quint32>(central + zf::central::kUncompressedSize);
+        QByteArray descriptor(16, '\0');
+        set32(descriptor, 0, 0x08074b50);
+        set32(descriptor, 4, crc);
+        set32(descriptor, 8, compressed);
+        set32(descriptor, 12, uncompressed);
+        const qsizetype dataEnd = local + zf::local::kSize
+                                  + qFromLittleEndian<quint16>(bytes.constData() + local + zf::local::kNameLength)
+                                  + qFromLittleEndian<quint16>(bytes.constData() + local + zf::local::kExtraLength) + compressed;
+        bytes.insert(dataEnd, descriptor);
+        set16(bytes, local + zf::local::kFlags, zf::kSizesAfter);
+        for (const int field : {zf::local::kCrc, zf::local::kCompressedSize, zf::local::kUncompressedSize})
+            set32(bytes, local + field, 0);
         set16(bytes, syntheticdeck::headerOf(bytes, "b.xml", false) + zf::central::kFlags, zf::kSizesAfter);
+        const qsizetype cCentral = syntheticdeck::headerOf(bytes, "c.xml", false);
+        set32(bytes, cCentral + zf::central::kLocalHeaderOffset,
+              qFromLittleEndian<quint32>(bytes.constData() + cCentral + zf::central::kLocalHeaderOffset) + 16);
+        const qsizetype end = bytes.size() - zf::end::kSize;   // the zip has no comment
+        set32(bytes, end + zf::end::kDirectoryOffset, qFromLittleEndian<quint32>(bytes.constData() + end + zf::end::kDirectoryOffset) + 16);
         overwrite(path, bytes);
+        verifyWithUnzip(path);   // so the layout is one a real reader accepts
+        QCOMPARE(ZipReader(path).read("c.xml", 1000), QByteArray("<c/>"));
+
         QCOMPARE(replaceZipEntry(path, "a.xml", "<new/>"), QString());
         const QByteArray replaced = contents(path);
         QCOMPARE(qFromLittleEndian<quint16>(replaced.constData() + syntheticdeck::headerOf(replaced, "b.xml", false)
                                             + zf::central::kFlags), 0);
-        QCOMPARE(ZipReader(path).read("b.xml", 1000), QByteArray("<b/>").repeated(100));
+        QCOMPARE(replaced.indexOf(descriptor.first(4)), -1);   // the descriptor isn't copied
+        ZipReader reader(path);
+        QCOMPARE(reader.read("a.xml", 1000), QByteArray("<new/>"));
+        QCOMPARE(reader.read("b.xml", 1000), b);
+        QCOMPARE(reader.read("c.xml", 1000), QByteArray("<c/>"));
         verifyWithUnzip(path);
     }
 
