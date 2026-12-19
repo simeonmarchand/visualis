@@ -33,6 +33,10 @@ void writeFile(const QString &path, const QByteArray &bytes)
 
 } // namespace
 
+// How a retry test protects its source deck.
+enum class Lock { None, ReadOnly, Locked };
+Q_DECLARE_METATYPE(Lock)
+
 // Tests the first step of turning a deck into slides (#343): LibreOffice converts it to PDF.
 class DeckConvertTest : public QObject
 {
@@ -54,6 +58,32 @@ class DeckConvertTest : public QObject
         if (!file.open(QIODevice::ReadOnly))
             return {};
         return QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
+    }
+
+    // Finder's "Locked" (UF_IMMUTABLE). Always unlocked off macOS.
+    static bool setLocked(const QString &path, bool locked)
+    {
+#ifdef Q_OS_DARWIN
+        struct stat info {};
+        const QByteArray name = QFile::encodeName(path);
+        if (::stat(name.constData(), &info) != 0)
+            return false;
+        return ::chflags(name.constData(), locked ? info.st_flags | UF_IMMUTABLE : info.st_flags & ~UF_IMMUTABLE) == 0;
+#else
+        Q_UNUSED(path)
+        return !locked;
+#endif
+    }
+
+    static bool isLocked(const QString &path)
+    {
+#ifdef Q_OS_DARWIN
+        struct stat info {};
+        return ::stat(QFile::encodeName(path).constData(), &info) == 0 && (info.st_flags & UF_IMMUTABLE);
+#else
+        Q_UNUSED(path)
+        return false;
+#endif
     }
 
     // The --convert-to format of each fake LibreOffice run, once kRuns is set.
@@ -82,6 +112,8 @@ private slots:
 
     void cleanup()
     {
+        setLocked(m_deck, false);   // so init can remove it
+        setLocked(m_work + "/deck.pptx", false);
         qunsetenv(fakesoffice::kPptx);
         qunsetenv(fakesoffice::kRuns);
     }
@@ -461,17 +493,22 @@ private slots:
         QTest::addColumn<QByteArray>("mode");
         QTest::addColumn<QString>("flag");
         QTest::addColumn<QString>("version");
+        QTest::addColumn<Lock>("lock");
         const QString flag = "embedTrueTypeFonts=\"1\"";
-        QTest::newRow("crash") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1";
-        QTest::newRow("exit code") << QByteArray("fail-on-embedded-fonts") << flag << "26.8.3.1";
+        QTest::newRow("crash") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::None;
+        QTest::newRow("exit code") << QByteArray("fail-on-embedded-fonts") << flag << "26.8.3.1" << Lock::None;
         QTest::newRow("single quotes and true") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts = 'true'"
-                                                << "26.8.3.1";
+                                                << "26.8.3.1" << Lock::None;
         // Only 26.8.3 was tested (spike #516). An older version may decode the fonts too, so it
         // gets the retry, and the warning doesn't claim the fonts caused the failure.
-        QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1";
+        QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1" << Lock::None;
         // QFile::copy keeps the source's permissions, and a deck from a read-only share has none
         // to write.
-        QTest::newRow("a read-only deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1";
+        QTest::newRow("a read-only deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::ReadOnly;
+#ifdef Q_OS_DARWIN
+        // Finder's "Locked" sets UF_IMMUTABLE, and the APFS clone QFile::copy makes keeps it.
+        QTest::newRow("a locked deck") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1" << Lock::Locked;
+#endif
     }
 
     void aDeckWhoseEmbeddedFontsCrashLibreOfficeIsConvertedWithoutThem()
@@ -479,6 +516,7 @@ private slots:
         QFETCH(QByteArray, mode);
         QFETCH(QString, flag);
         QFETCH(QString, version);
+        QFETCH(Lock, lock);
         fake(mode);
         // Lobster is a good EOT and Pacifico a broken one. Without the embedded fonts neither is
         // drawn, so the check after the retry reports both.
@@ -488,8 +526,11 @@ private slots:
              {"Pacifico", {{"regular", syntheticdeck::eot("Pacifico", "Pacifico", syntheticdeck::kEotMtx)}}}},
             "saveSubsetFonts=\"1\" " + flag);
         QVERIFY(syntheticdeck::write(m_deck, parts, false));
-        if (QByteArrayView(QTest::currentDataTag()) == "a read-only deck")
+        if (lock == Lock::ReadOnly)
             QVERIFY(QFile::setPermissions(m_deck, QFileDevice::ReadOwner | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+        if (lock == Lock::Locked)
+            QVERIFY(setLocked(m_deck, true));
+        const QFileDevice::Permissions permissions = QFile::permissions(m_deck);
         qputenv(fakesoffice::kRuns, QFile::encodeName(m_dir.filePath("runs.log")));
         QFile original(m_deck);
         QVERIFY(original.open(QIODevice::ReadOnly));
@@ -504,6 +545,8 @@ private slots:
         QCOMPARE(runs(), (QStringList{"pdf", "pdf"}));
         QVERIFY(original.seek(0));
         QCOMPARE(original.readAll(), deckBytes);   // the user's file is never changed
+        QCOMPARE(QFile::permissions(m_deck), permissions);
+        QCOMPARE(isLocked(m_deck), lock == Lock::Locked);
         // The copy keeps the list and its other settings. LibreOffice ignores the list without the
         // flag.
         const QByteArray presentation = ZipReader(m_work + "/deck.pptx").read("ppt/presentation.xml", 100000);

@@ -46,6 +46,8 @@ constexpr int kSize = 46;   // then the name, the extra field and the comment
 } // namespace central
 namespace end {   // the end-of-central-directory record, last in the file
 constexpr quint32 kSignature = 0x06054b50;
+constexpr int kEntriesOnDisk = 8;
+constexpr int kEntries = 10;
 constexpr int kDirectorySize = 12;
 constexpr int kDirectoryOffset = 16;
 constexpr int kCommentLength = 20;

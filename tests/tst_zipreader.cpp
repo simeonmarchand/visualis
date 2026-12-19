@@ -353,8 +353,8 @@ private slots:
         for (int i = 0; i < 10; ++i)
             bytes.insert(record + recordSize, copy);
         const qsizetype end = bytes.size() - zf::end::kSize;
-        set16(bytes, end + 8, 12);    // the entries on this disk
-        set16(bytes, end + 10, 12);   // all the entries
+        set16(bytes, end + zf::end::kEntriesOnDisk, 12);
+        set16(bytes, end + zf::end::kEntries, 12);
         set32(bytes, end + zf::end::kDirectorySize, qFromLittleEndian<quint32>(bytes.constData() + end + zf::end::kDirectorySize)
                                                         + 10 * recordSize);
         overwrite(path, bytes);

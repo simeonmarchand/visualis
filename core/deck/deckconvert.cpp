@@ -289,6 +289,30 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
     return read;
 }
 
+// Copies `deck` into a new file at `copy`, which Visualis can rewrite for the retry. Returns why
+// it couldn't, or empty. Not QFile::copy: on APFS that clones the file with its flags and
+// permissions. A Finder-locked deck then gives a locked clone that QFile::copy can't finish, and
+// a read-only deck gives a copy the retry can't rewrite.
+QString copyDeck(const QString &deck, const QString &copy)
+{
+    constexpr qint64 kStepBytes = 1024 * 1024;
+    QFile source(deck);
+    if (!source.open(QIODevice::ReadOnly))
+        return source.errorString();
+    QFile target(copy);
+    if (!target.open(QIODevice::WriteOnly))
+        return target.errorString();
+    for (QByteArray chunk = source.read(kStepBytes); !chunk.isEmpty(); chunk = source.read(kStepBytes)) {
+        if (target.write(chunk) != chunk.size())
+            return target.errorString();
+    }
+    if (source.error() != QFileDevice::NoError)
+        return source.errorString();
+    if (!target.flush())
+        return target.errorString();
+    return {};
+}
+
 } // namespace
 
 PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QString &workFolder,
@@ -307,11 +331,8 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
         return failed(DeckFailure::Unreadable, QStringLiteral("\"%1\" couldn't be found.").arg(name));
     const QDir work(workFolder);
     const QString copy = work.filePath(QStringLiteral("deck.") + QFileInfo(deck).suffix().toLower());
-    if (QFile source(deck); !source.copy(copy))
-        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, source.errorString()));
-    // QFile::copy keeps the deck's permissions. The retry below rewrites the copy, so a deck from a
-    // read-only share must still give a copy Visualis can write.
-    QFile::setPermissions(copy, QFile::permissions(copy) | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+    if (const QString error = copyDeck(deck, copy); !error.isEmpty())
+        return failed(DeckFailure::Unreadable, QStringLiteral("Couldn't read \"%1\": %2").arg(name, error));
 
     // Check the fonts first, so the fonts config LibreOffice draws with includes their rules.
     const QDeadlineTimer deadline(options.timeoutMs);
