@@ -45,9 +45,18 @@ struct EmbeddedFonts {
 // fit in it, so a font whose header runs past it counts as not embedded.
 inline constexpr qint64 kMaxEmbeddedFontHeaderBytes = 64 * 1024;
 
-// Reads the deck's embedded-font list and the start of each part it refers to. A part that can't
-// be read leaves that font out. It never makes the package report an error.
+// Reads the deck's embedded-font list and the start of each part it refers to. A font part that
+// can't be read, or is past the read budget, leaves that font out without making the package
+// report an error. Reading presentation.xml and its relationships counts against the budget like
+// any XML part, so check `deck.error()` before calling this when that matters.
 EmbeddedFonts embeddedFontsIn(PptxPackage &deck);
+
+// Removes embedTrueTypeFonts from `<p:presentation>` in the .pptx at `pptx`, so LibreOffice
+// ignores its embedded fonts (spike #516). The list stays, so the file differs in that one
+// attribute. Returns whether it removed it; it doesn't when the deck has no such attribute, its
+// presentation part isn't UTF-8, or the zip can't be rewritten (replaceZipEntry). Only for a
+// copy: it rewrites the file.
+bool dropEmbeddedFonts(const QString &pptx);
 
 // One installed face: a family and one of its styles, as the font file names them.
 struct FontFace {

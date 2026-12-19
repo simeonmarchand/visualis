@@ -450,15 +450,22 @@ private slots:
     {
         QTest::addColumn<QByteArray>("mode");
         QTest::addColumn<QString>("flag");
-        QTest::newRow("crash") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts=\"1\"";
-        QTest::newRow("exit code") << QByteArray("fail-on-embedded-fonts") << "embedTrueTypeFonts=\"1\"";
-        QTest::newRow("single quotes and true") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts = 'true'";
+        QTest::addColumn<QString>("version");
+        const QString flag = "embedTrueTypeFonts=\"1\"";
+        QTest::newRow("crash") << QByteArray("crash-on-embedded-fonts") << flag << "26.8.3.1";
+        QTest::newRow("exit code") << QByteArray("fail-on-embedded-fonts") << flag << "26.8.3.1";
+        QTest::newRow("single quotes and true") << QByteArray("crash-on-embedded-fonts") << "embedTrueTypeFonts = 'true'"
+                                                << "26.8.3.1";
+        // Only 26.8.3 was tested (spike #516). An older version may decode the fonts too, so it
+        // gets the retry, and the warning doesn't claim the fonts were why it failed.
+        QTest::newRow("an older LibreOffice") << QByteArray("crash-on-embedded-fonts") << flag << "7.6.4.1";
     }
 
     void aDeckWhoseEmbeddedFontsCrashLibreOfficeIsConvertedWithoutThem()
     {
         QFETCH(QByteArray, mode);
         QFETCH(QString, flag);
+        QFETCH(QString, version);
         fake(mode);
         const auto parts = syntheticdeck::withEmbeddedFonts(
             syntheticdeck::oneSlide({"Lobster"}), {{"Lobster", {{"regular", syntheticdeck::eot("Lobster", "Lobster", syntheticdeck::kEotMtx)}}}},
@@ -468,10 +475,11 @@ private slots:
         QVERIFY(original.open(QIODevice::ReadOnly));
         const QByteArray deckBytes = original.readAll();
 
-        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = "26.8.3.1"});
+        const PdfConversion pdf = convertToPdf(self(), m_deck, m_work, {.libreOfficeVersion = version});
         QVERIFY2(pdf.ok(), qPrintable(pdf.error));
         QVERIFY(QFile::exists(pdf.pdf));
-        QVERIFY2(pdf.fonts.warning.contains("embedded"), qPrintable(pdf.fonts.warning));
+        QCOMPARE(pdf.fonts.warning, QString("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
+                                            "converted it without them."));
         QCOMPARE(pdf.fonts.missing, QStringList{"Lobster"});
         QVERIFY(original.seek(0));
         QCOMPARE(original.readAll(), deckBytes);   // the user's file is never changed

@@ -1,6 +1,7 @@
 #include "deck/deckfonts.h"
 
 #include "deck/pptxpackage.h"
+#include "deck/zipreader.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -224,13 +225,6 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
 
 namespace {
 
-// PresentationML's namespace, and its name in decks saved as "Strict Open XML".
-bool isPresentationMl(QStringView uri)
-{
-    return uri == QLatin1String("http://schemas.openxmlformats.org/presentationml/2006/main")
-           || uri == QLatin1String("http://purl.oclc.org/ooxml/presentationml/main");
-}
-
 // Offsets in an Embedded OpenType header (W3C EOT submission, 2008). Fields are little-endian.
 namespace eot {
 constexpr int kVersion = 8;
@@ -333,6 +327,25 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
             embedded.names << names;
     }
     return embedded;
+}
+
+bool dropEmbeddedFonts(const QString &pptx)
+{
+    const QString presentation = PptxPackage(pptx, nullptr).presentation();
+    if (presentation.isEmpty())
+        return false;
+    // Latin-1 keeps every byte, and UTF-8 encodes the markup as ASCII. A UTF-16 part doesn't match.
+    const QString xml = QString::fromLatin1(ZipReader(pptx).read(presentation, PptxPackage::kMaxPartBytes));
+    static const QRegularExpression root(QStringLiteral(R"(<(?:[\w.-]+:)?presentation\b(?:[^>"']|"[^"]*"|'[^']*')*>)"));
+    static const QRegularExpression flag(QStringLiteral(R"(\s+embedTrueTypeFonts\s*=\s*(?:"[^"]*"|'[^']*'))"));
+    const QRegularExpressionMatch tag = root.match(xml);
+    if (!tag.hasMatch())
+        return false;
+    QString newTag = tag.captured();
+    if (newTag.remove(flag).size() == tag.capturedLength())
+        return false;
+    const QString without = xml.left(tag.capturedStart()) + newTag + xml.mid(tag.capturedEnd());
+    return replaceZipEntry(pptx, presentation, without.toLatin1()).isEmpty();
 }
 
 FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded)

@@ -14,6 +14,8 @@ namespace visualis {
 // The namespace of r:id and other references to relationships, or its name in decks saved as
 // "Strict Open XML".
 bool isOfficeRelationships(QStringView uri);
+// PresentationML's namespace, or its name in decks saved as "Strict Open XML".
+bool isPresentationMl(QStringView uri);
 
 // Reads a .pptx's parts and follows their relationships (#484, #346). It caps each part it reads,
 // whatever size the zip states, and caps the total of the parts it reads, so a damaged or

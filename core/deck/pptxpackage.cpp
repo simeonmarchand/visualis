@@ -37,6 +37,12 @@ bool isOfficeRelationships(QStringView uri)
            || uri == QLatin1String("http://purl.oclc.org/ooxml/officeDocument/relationships");
 }
 
+bool isPresentationMl(QStringView uri)
+{
+    return uri == QLatin1String("http://schemas.openxmlformats.org/presentationml/2006/main")
+           || uri == QLatin1String("http://purl.oclc.org/ooxml/presentationml/main");
+}
+
 PptxPackage::PptxPackage(const QString &path, const std::atomic_bool *cancel, qint64 maxBytesRead)
     : m_zip(path)
     , m_cancel(cancel)

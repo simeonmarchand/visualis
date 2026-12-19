@@ -1,6 +1,5 @@
 #include "deck/deckconvert.h"
 #include "deck/process.h"
-#include "deck/zipreader.h"
 #include "media/mediafiles.h"
 #include "template/overrides.h"
 
@@ -8,11 +7,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QUrl>
+#include <QVersionNumber>
 
 #include <algorithm>
-#include <utility>
 
 namespace visualis {
 
@@ -71,12 +69,7 @@ bool fontsAreChecked(const QString &fileName)
 
 bool drawsEmbeddedFonts(const QString &libreOfficeVersion)
 {
-    const QStringList parts = libreOfficeVersion.split(QLatin1Char('.'));
-    bool majorOk = false;
-    bool minorOk = false;
-    const int major = parts.value(0).toInt(&majorOk);
-    const int minor = parts.value(1).toInt(&minorOk);
-    return majorOk && minorOk && std::pair(major, minor) >= std::pair(26, 8);
+    return QVersionNumber::fromString(libreOfficeVersion) >= QVersionNumber(26, 8);
 }
 
 QStringList libreOfficeFontFolders(const QString &soffice)
@@ -203,7 +196,9 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     case ProgramRun::Outcome::FailedToStart:
         return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice couldn't be started (%1).").arg(soffice)};
     case ProgramRun::Outcome::Crashed:
-        return {{}, DeckFailure::ConverterFailed, QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name), true};
+        return {.failure = DeckFailure::ConverterFailed,
+                .error = QStringLiteral("LibreOffice crashed while converting \"%1\".").arg(name),
+                .aborted = true};
     case ProgramRun::Outcome::TimedOut:
         return {{}, DeckFailure::TimedOut, timedOut(timeoutMs, name)};
     case ProgramRun::Outcome::Cancelled:
@@ -214,12 +209,12 @@ Converted runLibreOffice(const QString &soffice, const QString &copy, const QStr
     }
     if (run.exitCode != 0) {
         const QString said = firstLine(run.output);
-        return {{}, DeckFailure::ConverterFailed,
-                QStringLiteral("LibreOffice couldn't convert \"%1\" (exit code %2)%3")
+        return {.failure = DeckFailure::ConverterFailed,
+                .error = QStringLiteral("LibreOffice couldn't convert \"%1\" (exit code %2)%3")
                     .arg(name)
                     .arg(run.exitCode)
                     .arg(said.isEmpty() ? QStringLiteral(".") : QStringLiteral(": ") + said),
-                true};
+                .aborted = true};
     }
     const QString made = QDir(outFolder).filePath(QFileInfo(copy).completeBaseName() + '.' + format);
     if (!QFileInfo(made).isFile())
@@ -264,7 +259,6 @@ struct PptxRead {
     QStringList fonts;
     DeckNotesRead notes;
     EmbeddedFonts embedded;   // read from .pptx, .pptm and .ppsx copies only
-    QString presentation;     // the presentation part of those copies
     QString error;   // why neither was read
 };
 
@@ -274,45 +268,24 @@ PptxRead readPptxOf(const QString &soffice, const QString &copy, const QString &
                     const PdfOptions &options, const std::atomic_bool *cancel)
 {
     if (!fontsAreChecked(copy))
-        return {{}, {}, {}, {}, QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
+        return {.error = QStringLiteral("Visualis reads the fonts and notes of PowerPoint decks only.")};
     QString pptx = copy;
     if (!kOfficeOpenXml.contains(QFileInfo(copy).suffix())) {
         const Converted converted = runLibreOffice(soffice, copy, name, QStringLiteral("pptx"), {}, timeoutMs, options, cancel);
         if (converted.failure != DeckFailure::None)
-            return {{}, {}, {}, {}, converted.error};
+            return {.error = converted.error};
         pptx = converted.file;
     }
     PptxPackage package(pptx, cancel);
-    PptxRead read{fontsIn(package), notesIn(package), {}, {}, package.error()};
+    PptxRead read{.fonts = fontsIn(package), .notes = notesIn(package), .error = package.error()};
     if (!read.error.isEmpty())
-        return {{}, {}, {}, {}, read.error};
+        return {.error = read.error};
     // Read after the fonts and notes, so the fonts can't use up the read budget before them.
     // LibreOffice makes a .ppt's PDF from the .ppt, so the .pptx it made says nothing about the
     // fonts the PDF shows.
-    if (pptx == copy) {
+    if (pptx == copy)
         read.embedded = embeddedFontsIn(package);
-        read.presentation = package.presentation();
-    }
     return read;
-}
-
-// Removes embedTrueTypeFonts from `<p:presentation>` in the work copy's presentation part, so
-// LibreOffice ignores the deck's embedded fonts (spike #516). Returns whether it did. The list
-// stays, so the copy differs from the deck in that one attribute.
-bool dropEmbeddedFonts(const QString &copy, const QString &presentation)
-{
-    // Latin-1 keeps every byte, and UTF-8 encodes the markup as ASCII. A UTF-16 part doesn't match.
-    const QString xml = QString::fromLatin1(ZipReader(copy).read(presentation, PptxPackage::kMaxPartBytes));
-    static const QRegularExpression root(QStringLiteral(R"(<(?:[\w.-]+:)?presentation\b(?:[^>"']|"[^"]*"|'[^']*')*>)"));
-    static const QRegularExpression flag(QStringLiteral(R"(\s+embedTrueTypeFonts\s*=\s*(?:"[^"]*"|'[^']*'))"));
-    const QRegularExpressionMatch tag = root.match(xml);
-    if (!tag.hasMatch())
-        return false;
-    QString newTag = tag.captured();
-    if (newTag.remove(flag).size() == tag.capturedLength())
-        return false;
-    const QString without = xml.left(tag.capturedStart()) + newTag + xml.mid(tag.capturedEnd());
-    return replaceZipEntry(copy, presentation, without.toLatin1()).isEmpty();
 }
 
 } // namespace
@@ -349,12 +322,14 @@ PdfConversion convertToPdf(const QString &soffice, const QString &deck, const QS
     QString fontsWarning;
     // A broken embedded font makes LibreOffice abort, which would lose the whole deck (spike
     // #516). Convert once more without the embedded fonts, and check the fonts without them.
-    if (pdf.aborted && read.embedded.listed && dropEmbeddedFonts(copy, read.presentation)) {
+    if (pdf.aborted && read.embedded.listed && dropEmbeddedFonts(copy)) {
         check = checkFonts(read.fonts, options.installedFonts);
         pdf = runLibreOffice(soffice, copy, name, QStringLiteral("pdf"), check.rules, int(deadline.remainingTime()),
                              options, cancel);
-        fontsWarning = QStringLiteral("LibreOffice crashed on the fonts embedded in the deck, so Visualis converted it "
-                                      "without them.");
+        // Only the first run had the embedded fonts. Older versions weren't tested, so don't say
+        // the fonts caused the failure.
+        fontsWarning = QStringLiteral("LibreOffice couldn't convert the deck with its embedded fonts, so Visualis "
+                                      "converted it without them.");
     }
     if (pdf.failure == DeckFailure::TimedOut)   // say the whole conversion's limit, not what was left of it
         return failed(DeckFailure::TimedOut, timedOut(options.timeoutMs, name));

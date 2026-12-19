@@ -322,6 +322,51 @@ private slots:
         QCOMPARE(checkFonts(fonts, m_installed, read.names).missing, QStringList{"No Such Font"});
     }
 
+    // #518: after LibreOffice crashes on a deck's embedded fonts, the work copy loses
+    // embedTrueTypeFonts, so LibreOffice ignores the list, and nothing else changes.
+    void droppingTheEmbeddedFontsRemovesOnlyTheFlag_data()
+    {
+        QTest::addColumn<QByteArray>("presentation");
+        QTest::addColumn<QByteArray>("expected");   // empty: left as it was
+        const QByteArray list = "<p:embeddedFontLst><p:embeddedFont><p:font typeface=\"Lobster\"/></p:embeddedFont></p:embeddedFontLst>";
+        const QByteArray ns = "xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+        QTest::newRow("prefixed") << "<?xml version=\"1.0\"?><p:presentation " + ns + " saveSubsetFonts=\"1\" embedTrueTypeFonts=\"1\">" + list + "</p:presentation>"
+                                  << "<?xml version=\"1.0\"?><p:presentation " + ns + " saveSubsetFonts=\"1\">" + list + "</p:presentation>";
+        QTest::newRow("unprefixed")
+            << QByteArray("<presentation xmlns=\"http://schemas.openxmlformats.org/presentationml/2006/main\" embedTrueTypeFonts=\"true\"/>")
+            << QByteArray("<presentation xmlns=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>");
+        QTest::newRow("single quotes and spaces") << "<p:presentation " + ns + "\n  embedTrueTypeFonts = '1'>" + list + "</p:presentation>"
+                                                  << "<p:presentation " + ns + ">" + list + "</p:presentation>";
+        QTest::newRow("a > in an earlier attribute") << "<p:presentation " + ns + " x=\"a>b\" embedTrueTypeFonts=\"1\"/>"
+                                                     << "<p:presentation " + ns + " x=\"a>b\"/>";
+        QTest::newRow("no flag") << "<p:presentation " + ns + ">" + list + "</p:presentation>" << QByteArray();
+        QTest::newRow("only on another element") << "<p:presentation " + ns + "><p:x embedTrueTypeFonts=\"1\"/></p:presentation>"
+                                                 << QByteArray();
+        QStringEncoder utf16(QStringConverter::Utf16LE, QStringConverter::Flag::WriteBom);
+        QTest::newRow("UTF-16") << QByteArray(utf16(QString("<p:presentation " + ns + " embedTrueTypeFonts=\"1\"/>")))
+                                << QByteArray();
+    }
+
+    void droppingTheEmbeddedFontsRemovesOnlyTheFlag()
+    {
+        QFETCH(QByteArray, presentation);
+        QFETCH(QByteArray, expected);
+        const QByteArray slide = syntheticdeck::slide({"Lobster"});
+        const QString path = deck({{"_rels/.rels", syntheticdeck::rels({{"officeDocument", "ppt/presentation.xml"}})},
+                                   {"ppt/presentation.xml", presentation},
+                                   {"ppt/slides/slide1.xml", slide}});
+        QCOMPARE(dropEmbeddedFonts(path), !expected.isEmpty());
+        ZipReader zip(path);
+        QCOMPARE(zip.read("ppt/presentation.xml", 100000), expected.isEmpty() ? presentation : expected);
+        QCOMPARE(zip.read("ppt/slides/slide1.xml", 100000), slide);
+    }
+
+    void aDeckWithNoPresentationPartHasNoFlagToDrop()
+    {
+        QVERIFY(!dropEmbeddedFonts(deck(syntheticdeck::oneSlide({"Lobster"}))));
+        QVERIFY(!dropEmbeddedFonts(m_dir.filePath("missing.pptx")));
+    }
+
     // A font part past the read budget leaves that font missing, but the fonts and notes read
     // before it still count (#518).
     void aFontPartPastTheReadBudgetIsntAPackageError()
