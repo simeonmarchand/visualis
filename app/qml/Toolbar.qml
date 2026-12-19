@@ -28,8 +28,8 @@ Rectangle {
     signal showRequested()
 
     // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
-    // pill is filled and outlined in `tone`, as an output that's on or off, or MIDI that's off.
-    // An untinted pill shows a hover and pressed fill, on a plain fill and outline if it's framed.
+    // pill has a fill and outline in `tone`. Outputs that are on or off and MIDI that's off use it.
+    // An untinted pill shows a hover and pressed fill. If it's framed, it also has a plain fill and outline.
     component DotPill: AbstractButton {
         id: dotPill
         property color dotColor
@@ -242,7 +242,7 @@ Rectangle {
             // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
             // dim green while one is connected. It warns when MIDI couldn't start, and is hidden
             // where the platform has no MIDI yet. A click turns MIDI off and on (#384), like the
-            // output pills beside it: off, it's amber with "MIDI Off" and doesn't flash.
+            // output pills beside it. When MIDI is off, the pill is amber, says "MIDI Off", and doesn't flash.
             DotPill {
                 id: midiLight
                 readonly property bool failed: MidiInputs.unavailableReason !== ""
@@ -261,7 +261,7 @@ Rectangle {
                 VTooltip {
                     visible: midiLight.hovered
                     text: {
-                        // Why MIDI can't start matters more than its being off, so it's kept.
+                        // The reason MIDI can't start matters more than MIDI being off, so this caption stays.
                         const status = midiLight.failed ? MidiInputs.unavailableReason
                                      : midiLight.off ? "MIDI is off: cues are logged but run nothing."
                                      : MidiInputs.listening ? "MIDI: listening." : "MIDI: no input connected."

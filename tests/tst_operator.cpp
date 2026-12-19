@@ -4307,7 +4307,7 @@ private slots:
     }
 
     // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it turns MIDI
-    // off and on (#384): off, it's amber and says so.
+    // off and on (#384). When MIDI is off, the light is amber and says "MIDI Off".
     void theMidiLightFlashesAndTurnsMidiOff()
     {
         FakeMidiBackend *backend = nullptr;

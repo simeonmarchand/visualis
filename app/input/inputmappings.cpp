@@ -541,7 +541,7 @@ void InputMappings::setMidiEnabled(bool enabled)
         return;
     m_midiEnabled = enabled;
     QSettings().setValue(kMidiEnabledKey, enabled);
-    // Logged so a missed cue can be traced to MIDI being off at the time.
+    // The log entry lets the operator trace a missed cue to MIDI being off at the time.
     qCInfo(lcMappings) << (enabled ? "MIDI turned on" : "MIDI turned off");
     emit midiEnabledChanged();
 }

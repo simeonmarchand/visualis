@@ -43,9 +43,9 @@ class InputMappings : public QAbstractListModel
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     // The MIDI row that the next MIDI message fills in (#382), or -1.
     Q_PROPERTY(int learningRow READ learningRow NOTIFY learningChanged)
-    // Whether MIDI cues run (#384). The toolbar's MIDI light turns MIDI off and on, and it stays
-    // off on this computer until turned on. While it's off, cues are still logged, and learn mode
-    // still learns.
+    // Whether MIDI cues run (#384). The MIDI light in the toolbar turns MIDI off and on. MIDI stays
+    // off on this computer until the operator turns it on. While MIDI is off, the cue log still records
+    // cues, and learn mode still learns.
     Q_PROPERTY(bool midiEnabled READ midiEnabled WRITE setMidiEnabled NOTIFY midiEnabledChanged)
 
 public:

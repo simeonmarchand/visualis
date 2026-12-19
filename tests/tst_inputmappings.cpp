@@ -601,8 +601,8 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
     }
 
-    // While MIDI is off (#384) a mapped cue runs nothing, and the cue log says MIDI was off and
-    // what didn't run. Turning MIDI on runs the next cue.
+    // While MIDI is off (#384) a mapped cue runs nothing. The cue log says MIDI was off and names
+    // the command that didn't run. After MIDI is turned on, the next cue runs.
     void aCueWhileMidiIsOffRunsNothing()
     {
         startMidi();
@@ -623,7 +623,7 @@ private slots:
         QCOMPARE(roleData(log, 0, "result").toString(), "MIDI off, so Next Slide didn't run");
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::MidiOff));
 
-        // An unmapped message would run nothing either way, so the log says what it says with MIDI on.
+        // An unmapped message runs nothing whether MIDI is on or off, so its log entry matches the one with MIDI on.
         m_backend->send(kVirtual.key, noteOn(1, 22));
         QTRY_COMPARE(log->rowCount(), 2);
         QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
@@ -634,8 +634,8 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
     }
 
-    // Learn runs no command, so it works while MIDI is off: the operator can set up a row
-    // during a service without the band's cues running.
+    // Learn runs no command, so it works while MIDI is off. The operator can set up a row
+    // during a service without running the band's cues.
     void learnWorksWhileMidiIsOff()
     {
         startMidi();
@@ -648,7 +648,7 @@ private slots:
         QCOMPARE(roleData(m_mappings, row, "number").toInt(), 45);
     }
 
-    // MIDI off is saved on this computer, so it's still off after a restart.
+    // This computer saves the MIDI off setting, so MIDI is still off after a restart.
     void midiOffLastsThroughARestart()
     {
         QVERIFY(m_mappings->midiEnabled());
