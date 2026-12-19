@@ -2767,6 +2767,25 @@ private slots:
         QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Second slide"));
     }
 
+    // A Cut the library refuses keeps the slide in the song and the clipboard as it was (#530): the
+    // slide is copied only once it's removed.
+    void aRefusedCutKeepsTheEarlierCopy()
+    {
+        const QString copiedText = previewSlide(1)["text"].toString();
+        QVERIFY(m_editor->copySlide(slideKey(1)));
+        QVERIFY(m_editor->setSlideText(slideKey(2), "Cut me"));
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QVERIFY(!m_editor->cutSlide(slideKey(2)));
+        QVERIFY(m_editor->error().startsWith("Couldn't save"));
+        QCOMPARE(previewSlide(2)["text"].toString(), QStringLiteral("Cut me"));
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+
+        const QString pasted = m_editor->pasteSlide(slideKey(0));
+        QVERIFY(!pasted.isEmpty());
+        QCOMPARE(m_editor->slideText(pasted), copiedText);
+    }
+
     // Quick Edit starts from the slide's text (#530). The slide may be in a group that the
     // arrangement shown in Edit leaves out.
     void aSlidesTextIsReadByItsKey()
