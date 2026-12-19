@@ -3,7 +3,6 @@
 #include "library/songlibrary.h"
 #include "live/commands.h"
 #include "live/commandsqml.h"
-#include "midi/midicuelog.h"
 #include "midi/midiinputs.h"
 
 #include <QKeySequence>
@@ -483,56 +482,52 @@ QString InputMappings::keyText(int key, int modifiers)
 
 void InputMappings::handleMidi(const MidiMessage &message)
 {
+    const CueResult result = respondTo(message);
+    // Logged after the cue ran, so the log never holds it up.
+    if (m_cueLog)
+        m_cueLog->add(message, result.outcome, result.text);
+}
+
+InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
+{
     using Outcome = MidiCueLog::Outcome;
-    // Logged after the command ran, so the log never holds up the cue.
-    const auto log = [&](Outcome outcome, const QString &result) {
-        if (m_cueLog)
-            m_cueLog->add(message, outcome, result);
-    };
     // Only setRow, not Settings, can make the learning row a key row. Cues then run as usual.
     if (m_learningRow >= 0 && !activeProfile().mappings[m_learningRow].isMidi())
         cancelLearn();
-    if (m_learningRow >= 0) {
-        // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
-        // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
-        if (isBankSelect(message)) {
-            qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << describe(message);
-            m_skippedBankSelect = true;
-            log(Outcome::Learn, QStringLiteral("Learn skipped Bank Select"));
-        } else if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
-            const int row = m_learningRow;
-            setLearningRow(-1);
-            // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
-            if (storeRow(row, *m)) {
-                qCInfo(lcMappings).noquote() << "Learned" << describe(message) << "for row" << row + 1;
-                log(Outcome::Learn, QStringLiteral("Learned for row %1").arg(row + 1));
-            } else {
-                const QString why = m_report;
-                qCWarning(lcMappings).noquote()
-                    << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(describe(message), why);
-                setReport(QStringLiteral("Couldn't learn %1. %2").arg(describe(message), why));
-                log(Outcome::Learn, QStringLiteral("Learn refused it: %1").arg(why));
-            }
-        } else {
-            log(Outcome::Learn, QStringLiteral("Learn skipped it"));
-        }
-        return;
-    }
+    if (m_learningRow >= 0)
+        return learnFrom(message);
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
-    if (!call) {
-        // Only these kinds can be mapped, so a Note Off isn't a cue anyone forgot to map.
-        const bool mappable = message.kind == MidiMessage::Kind::NoteOn || message.kind == MidiMessage::Kind::ProgramChange
-                              || message.kind == MidiMessage::Kind::ControlChange;
-        log(Outcome::NoMapping, mappable ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue"));
-        return;
-    }
-    if (!m_commands)
-        return;
+    if (!call)
+        return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
     const QString text = commandText(call->command, call->argument);
-    if (m_commands->runCue(describe(message), call->command, call->argument))
-        log(Outcome::Ran, text);
-    else
-        log(Outcome::NothingToDo, text + QStringLiteral(" (nothing to do)"));
+    const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, text};
+}
+
+InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
+{
+    using Outcome = MidiCueLog::Outcome;
+    // The cue sent in learn mode runs no command, so learning Black doesn't black the screen.
+    // Learn mode skips a message that no row can match, such as the Note Off after the Note On.
+    if (isBankSelect(message)) {
+        qCInfo(lcMappings).noquote() << "Learn skipped Bank Select:" << midiText(message);
+        m_skippedBankSelect = true;
+        return {Outcome::Learn, QStringLiteral("Learn skipped Bank Select")};
+    }
+    const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message);
+    if (!m)
+        return {Outcome::Learn, QStringLiteral("Learn skipped it")};
+    const int row = m_learningRow;
+    setLearningRow(-1);
+    // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
+    if (storeRow(row, *m)) {
+        qCInfo(lcMappings).noquote() << "Learned" << midiText(message) << "for row" << row + 1;
+        return {Outcome::Learn, QStringLiteral("Learned for row %1").arg(row + 1)};
+    }
+    const QString why = m_report;
+    qCWarning(lcMappings).noquote() << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(midiText(message), why);
+    setReport(QStringLiteral("Couldn't learn %1. %2").arg(midiText(message), why));
+    return {Outcome::Learn, QStringLiteral("Learn refused it: %1").arg(why)};
 }
 
 bool InputMappings::learn(int row)

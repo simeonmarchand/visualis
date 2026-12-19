@@ -520,7 +520,15 @@ private slots:
         QCOMPARE(commandText("goto_item", 0), "Go to Item 1");
         QCOMPARE(commandText("goto_item", QVariantList{4, 1}), "Go to Item 5, slide 2");
         QCOMPARE(commandText("goto_group", "C"), "Go to Group C");
-        QCOMPARE(commandText("launch_rockets", 3), "launch_rockets 3");
+        QCOMPARE(commandText("launch_rockets", QVariantList{3, 4}), "launch_rockets 3 4");
+    }
+
+    // The app log keeps the name and argument as stored too, for grepping.
+    void commandCodeIsTheStoredNameAndArgument()
+    {
+        QCOMPARE(commandCode("next_slide", {}), "next_slide");
+        QCOMPARE(commandCode("goto_slide", 2), "goto_slide 2");
+        QCOMPARE(commandCode("goto_item", QVariantList{4, 1}), "goto_item 4 1");
     }
 
     void songIdNamesTheLiveSong()

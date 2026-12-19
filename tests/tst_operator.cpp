@@ -4263,7 +4263,7 @@ private slots:
         QVERIFY(backend);
         const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
         const QColor success = theme->property("success").value<QColor>();
-        QQuickItem *dot = item(window, "midiActivityDot");
+        QQuickItem *dot = item(window, "midiActivityLightDot");
         QVERIFY(dot->property("color").value<QColor>() != success);
 
         visualis::MidiMessage note;

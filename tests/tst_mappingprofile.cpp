@@ -294,6 +294,15 @@ private slots:
     {
         QFETCH(int, kind);
         QVERIFY(!learned(midiRow(Source::NoteOn, 1, 60, "black"), message(MidiMessage::Kind(kind), 1, 61, 64)));
+        QVERIFY(!canBeMapped(MidiMessage::Kind(kind)));
+    }
+
+    // The cue log (#383) calls a message of these kinds unmapped when no row has it.
+    void noteOnProgramChangeAndControlChangeCanBeMapped()
+    {
+        QVERIFY(canBeMapped(MidiMessage::Kind::NoteOn));
+        QVERIFY(canBeMapped(MidiMessage::Kind::ProgramChange));
+        QVERIFY(canBeMapped(MidiMessage::Kind::ControlChange));
     }
 
     // Ableton and some hardware send Bank Select (CC 0, then CC 32) before a Program Change, so

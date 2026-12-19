@@ -5,6 +5,7 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <chrono>
 
 namespace {
 
@@ -30,9 +31,16 @@ MidiInputs::MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent)
     });
     // Queued when the backend emits on its own thread, so this runs on this object's thread.
     connect(m_backend.get(), &MidiBackend::messageReceived, this, [this](const visualis::MidiMessage &message) {
-        if (m_listening.contains(message.input))
-            emit messageReceived(message);
+        if (!m_listening.contains(message.input))
+            return;
+        emit messageReceived(message);
+        // After the cue has run, so the light never holds it up.
+        setReceiving(true);
+        m_receivingTimer.start();
     });
+    m_receivingTimer.setSingleShot(true);
+    m_receivingTimer.setInterval(std::chrono::milliseconds(150));
+    connect(&m_receivingTimer, &QTimer::timeout, this, [this] { setReceiving(false); });
 
     QSettings settings;
     if (settings.contains(kSettingsKey + QStringLiteral("/size"))) {
@@ -149,6 +157,20 @@ void MidiInputs::save() const
         settings.setValue("name", m_picked->at(i).name);
     }
     settings.endArray();
+}
+
+QString MidiInputs::nameOf(const QString &key) const
+{
+    const auto it = std::find_if(m_inputs.cbegin(), m_inputs.cend(), [&](const Input &input) { return input.key == key; });
+    return it != m_inputs.cend() ? it->name : key;
+}
+
+void MidiInputs::setReceiving(bool receiving)
+{
+    if (m_receiving == receiving)
+        return;
+    m_receiving = receiving;
+    emit receivingChanged();
 }
 
 QVariantList MidiInputs::inputsForQml() const

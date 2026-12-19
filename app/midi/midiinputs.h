@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -29,6 +30,8 @@ class MidiInputs : public QObject
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY inputsChanged)
     // Whether a chosen input is connected, so cues can arrive. The MIDI light (#383) shows it.
     Q_PROPERTY(bool listening READ listening NOTIFY inputsChanged)
+    // On for a moment after each message from a chosen input, so the MIDI light flashes.
+    Q_PROPERTY(bool receiving READ receiving NOTIFY receivingChanged)
 
 public:
     struct Input
@@ -53,10 +56,14 @@ public:
     QList<Input> inputs() const { return m_inputs; }
     QString unavailableReason() const { return m_unavailableReason; }
     bool listening() const { return !m_listening.isEmpty(); }
+    bool receiving() const { return m_receiving; }
+    // The input's name, kept while it's disconnected if it's chosen; the key for an input not listed.
+    QString nameOf(const QString &key) const;
     Q_INVOKABLE void setChosen(const QString &key, bool chosen);
 
 signals:
     void inputsChanged();
+    void receivingChanged();
     // A message from a chosen input, with the time it arrived. MIDI cues run from these.
     void messageReceived(const visualis::MidiMessage &message);
 
@@ -76,6 +83,7 @@ private:
     // Rebuilds `inputs` and the keys listened to.
     void refresh();
     void save() const;
+    void setReceiving(bool receiving);
 
     std::unique_ptr<MidiBackend> m_backend;
     // The operator's pick, unset until the operator first chooses.
@@ -85,4 +93,6 @@ private:
     // The keys that are both chosen and present. Only their messages are passed on.
     QStringList m_listening;
     QString m_unavailableReason;
+    bool m_receiving = false;
+    QTimer m_receivingTimer;
 };

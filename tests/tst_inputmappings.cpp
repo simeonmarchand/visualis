@@ -316,7 +316,7 @@ private slots:
         auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
         const int row = m_mappings->addMidiRow();
         QVERIFY(m_mappings->setRow(row, {{"number", 10}, {"command", "goto_item"}, {"argument", 40}}));
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Note On 10.*goto_item 40 \\(nothing to do\\)"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Note On 10.*: Go to Item 41 \\(goto_item 40\\) \\(nothing to do\\)$"));
         m_mappings->handleMidi(noteOn(1, 10));
         QCOMPARE(live->slideIndex(), 0);
         QTest::failOnWarning(QRegularExpression(".*"));
@@ -537,18 +537,18 @@ private slots:
         QCOMPARE(roleData(log, 0, "input").toString(), "Visualis");
         QCOMPARE(roleData(log, 0, "message").toString(), "Note On 20 (velocity 100), channel 1");
         QCOMPARE(roleData(log, 0, "result").toString(), "Go to Slide 2");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "ran");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("nothing to do"));
         m_backend->send(kVirtual.key, noteOn(1, 21));
         QTRY_COMPARE(log->rowCount(), 2);
         QCOMPARE(roleData(log, 0, "result").toString(), "Go to Item 41 (nothing to do)");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "nothing_to_do");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::NothingToDo));
 
         m_backend->send(kVirtual.key, noteOn(1, 22));
         QTRY_COMPARE(log->rowCount(), 3);
         QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "no_mapping");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::NoMapping));
 
         // No row can map a Note Off, so the log doesn't call it unmapped.
         MidiMessage noteOff = noteOn(1, 20, 0);
@@ -557,7 +557,7 @@ private slots:
         QTRY_COMPARE(log->rowCount(), 4);
         QCOMPARE(roleData(log, 0, "message").toString(), "Note Off 20, channel 1");
         QCOMPARE(roleData(log, 0, "result").toString(), "Not a cue");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "no_mapping");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::NoMapping));
     }
 
     // A cue that learn mode took (#382) ran nothing, and the log says what learn did with it.
@@ -577,19 +577,19 @@ private slots:
         m_backend->send(kVirtual.key, bank);
         QTRY_COMPARE(log->rowCount(), 1);
         QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped Bank Select");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
 
         MidiMessage noteOff = noteOn(1, 30, 0);
         noteOff.kind = MidiMessage::Kind::NoteOff;
         m_backend->send(kVirtual.key, noteOff);
         QTRY_COMPARE(log->rowCount(), 2);
         QCOMPARE(roleData(log, 0, "result").toString(), "Learn skipped it");
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
 
         m_backend->send(kVirtual.key, noteOn(2, 30));
         QTRY_COMPARE(log->rowCount(), 3);
         QCOMPARE(roleData(log, 0, "result").toString(), QStringLiteral("Learned for row %1").arg(row + 1));
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
 
         QVERIFY(m_mappings->learn(row));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Learn for row .* refused"));
@@ -598,7 +598,7 @@ private slots:
         const QString refused = roleData(log, 0, "result").toString();
         QVERIFY2(refused.startsWith("Learn refused it") && refused.contains(QStringLiteral("Row %1 already").arg(taken + 1)),
                  qPrintable(refused));
-        QCOMPARE(roleData(log, 0, "outcome").toString(), "learn");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
     }
 
     void learnIsOnlyForMidiRows()

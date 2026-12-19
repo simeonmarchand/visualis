@@ -249,6 +249,41 @@ private slots:
         QVERIFY(midi.listening());
     }
 
+    // The MIDI light (#383) comes on with each message from a chosen input and goes off on its
+    // own. A burst keeps it on with one change each way, so a stream of messages doesn't repaint
+    // the toolbar for each.
+    void receivingFlashesForEachMessageFromAChosenInput()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        QSignalSpy changed(&midi, &MidiInputs::receivingChanged);
+        fake->send(kUsb.key, noteOn(1));   // not chosen
+        QVERIFY(!midi.receiving());
+
+        for (int note = 0; note < 3; ++note)
+            fake->send(kVirtual.key, noteOn(note));
+        QVERIFY(midi.receiving());
+        QCOMPARE(changed.count(), 1);
+        QTRY_VERIFY(!midi.receiving());
+        QCOMPARE(changed.count(), 2);
+    }
+
+    // The cue log shows an input by name, even after it disconnects.
+    void nameOfGivesTheInputsName()
+    {
+        auto backend = std::make_unique<FakeMidiBackend>(QList{kVirtual, kUsb});
+        FakeMidiBackend *fake = backend.get();
+        MidiInputs midi(std::move(backend));
+        midi.start();
+        midi.setChosen(kUsb.key, true);
+        QCOMPARE(midi.nameOf(kUsb.key), kUsb.name);
+        fake->unplug(kUsb.key);
+        QCOMPARE(midi.nameOf(kUsb.key), kUsb.name);
+        QCOMPARE(midi.nameOf("source:Unknown"), "source:Unknown");
+    }
+
     // Two identical interfaces have the same name, so they can't be told apart across restarts.
     // Visualis treats them as one input and listens to both.
     void identicalInterfacesAreOneInput()

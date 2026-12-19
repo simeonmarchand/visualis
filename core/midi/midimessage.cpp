@@ -41,7 +41,7 @@ QList<MidiMessage> parseUmpWords(const quint32 *words, qsizetype count)
     return messages;
 }
 
-QString describe(const MidiMessage &m)
+QString midiText(const MidiMessage &m)
 {
     using Kind = MidiMessage::Kind;
     switch (m.kind) {

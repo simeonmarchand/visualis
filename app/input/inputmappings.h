@@ -1,6 +1,7 @@
 #pragma once
 
 #include "input/mappingprofile.h"
+#include "midi/midicuelog.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -13,7 +14,6 @@
 #include <functional>
 
 class Commands;
-class MidiCueLog;
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
@@ -125,6 +125,16 @@ signals:
     void learningChanged();
 
 private:
+    // What a MIDI message did, for the cue log.
+    struct CueResult
+    {
+        MidiCueLog::Outcome outcome;
+        QString text;
+    };
+
+    // Runs the message's command, or in learn mode fills in the learning row with it.
+    CueResult respondTo(const visualis::MidiMessage &message);
+    CueResult learnFrom(const visualis::MidiMessage &message);
     void reload();
     visualis::Library *library() const;
     void setReport(const QString &why);

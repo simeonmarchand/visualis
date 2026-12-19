@@ -4,6 +4,16 @@
 
 namespace visualis {
 
+namespace {
+
+// goto_item takes an item, or [item, slide].
+QVariantList itemParts(const QVariant &arg)
+{
+    return arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+}
+
+} // namespace
+
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
 {
     if (name == "next_slide")
@@ -16,7 +26,7 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return ok && live.goToSlide(n);
     }
     if (name == "goto_item") {
-        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+        const QVariantList parts = itemParts(arg);
         bool itemOk = false, slideOk = true;
         const int item = parts.value(0).toInt(&itemOk);
         const int slide = parts.size() > 1 ? parts[1].toInt(&slideOk) : 0;
@@ -115,14 +125,14 @@ QString commandText(const QString &name, const QVariant &arg)
 {
     const QString title = commandTitle(name);
     if (title.isEmpty())
-        return arg.isValid() ? name + QLatin1Char(' ') + arg.toString() : name;
+        return commandCode(name, arg);
     switch (commandArgument(name)) {
     case CommandArgument::None:
         return title;
     case CommandArgument::SlideIndex:
         return QStringLiteral("%1 %2").arg(title).arg(arg.toInt() + 1);
     case CommandArgument::ItemIndex: {
-        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList{arg};
+        const QVariantList parts = itemParts(arg);
         QString text = QStringLiteral("%1 %2").arg(title).arg(parts.value(0).toInt() + 1);
         if (parts.size() > 1)
             text += QStringLiteral(", slide %1").arg(parts[1].toInt() + 1);
@@ -132,6 +142,15 @@ QString commandText(const QString &name, const QVariant &arg)
         return title + QLatin1Char(' ') + arg.toString();
     }
     return title;
+}
+
+QString commandCode(const QString &name, const QVariant &arg)
+{
+    if (!arg.isValid())
+        return name;
+    // An [item, slide] argument prints as "2 5"; arg.toString() would print nothing.
+    const QString argText = arg.typeId() == QMetaType::QVariantList ? arg.toStringList().join(QLatin1Char(' ')) : arg.toString();
+    return name + QLatin1Char(' ') + argText;
 }
 
 } // namespace visualis

@@ -104,7 +104,7 @@ private slots:
     }
 
     // The cue log (#383) and the app log name each message the way Playback and Ableton show it.
-    void describeNamesEachKind_data()
+    void midiTextNamesEachKind_data()
     {
         QTest::addColumn<MidiMessage>("message");
         QTest::addColumn<QString>("text");
@@ -118,11 +118,11 @@ private slots:
         QTest::newRow("pitch bend") << message(Kind::PitchBend, 5, 0, 64) << "Pitch Bend 8192, channel 5";
     }
 
-    void describeNamesEachKind()
+    void midiTextNamesEachKind()
     {
         QFETCH(MidiMessage, message);
         QFETCH(QString, text);
-        QCOMPARE(describe(message), text);
+        QCOMPARE(midiText(message), text);
     }
 
     void noWords()

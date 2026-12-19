@@ -28,9 +28,47 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
+    // A pill with a status dot and a caption, the shape of the output and MIDI buttons.
+    component DotPill: AbstractButton {
+        id: dotPill
+        property color dotColor
+        property color labelColor
+
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        implicitWidth: dotRow.implicitWidth + Theme.sm * 2
+        implicitHeight: 24
+        padding: 0
+
+        contentItem: Item {
+            implicitWidth: dotRow.implicitWidth
+            implicitHeight: dotRow.implicitHeight
+
+            RowLayout {
+                id: dotRow
+                anchors.centerIn: parent
+                spacing: Theme.xs + 1
+
+                Rectangle {
+                    objectName: dotPill.objectName + "Dot"
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: Theme.radiusPill
+                    color: dotPill.dotColor
+                }
+
+                Text {
+                    text: dotPill.text
+                    font: Theme.fontCaption
+                    color: dotPill.labelColor
+                }
+            }
+        }
+    }
+
     // An output's on/off pill (#422), like ProPresenter's Audience and Stage buttons. The pill is green
     // while the output is on a display, amber with "Off" while it's turned off, and plain while it waits for a display.
-    component OutputToggle: AbstractButton {
+    component OutputToggle: DotPill {
         id: pill
         required property string role
         required property string title
@@ -43,36 +81,9 @@ Rectangle {
 
         objectName: role + "OutputToggle"
         text: off ? title + " Off" : title
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        implicitWidth: pillRow.implicitWidth + Theme.sm * 2
-        implicitHeight: 24
-        padding: 0
+        dotColor: tone
+        labelColor: waiting && hovered ? Theme.textPrimary : tone
         onClicked: OutputController.toggle(role)
-
-        contentItem: Item {
-            implicitWidth: pillRow.implicitWidth
-            implicitHeight: pillRow.implicitHeight
-
-            RowLayout {
-                id: pillRow
-                anchors.centerIn: parent
-                spacing: Theme.xs + 1
-
-                Rectangle {
-                    Layout.preferredWidth: 6
-                    Layout.preferredHeight: 6
-                    radius: Theme.radiusPill
-                    color: pill.tone
-                }
-
-                Text {
-                    text: pill.text
-                    font: Theme.fontCaption
-                    color: pill.waiting && pill.hovered ? Theme.textPrimary : pill.tone
-                }
-            }
-        }
 
         background: Rectangle {
             radius: Theme.radiusPill
@@ -226,42 +237,15 @@ Rectangle {
 
             // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
             // dim green while one is connected. Hidden where MIDI isn't available yet.
-            AbstractButton {
+            DotPill {
                 id: midiLight
                 objectName: "midiActivityLight"
                 visible: MidiInputs.unavailableReason === ""
-                focusPolicy: Qt.NoFocus
-                hoverEnabled: true
-                implicitWidth: midiRow.implicitWidth + Theme.sm * 2
-                implicitHeight: 24
-                padding: 0
+                text: "MIDI"
+                dotColor: MidiInputs.receiving ? Theme.success
+                                               : (MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary)
+                labelColor: hovered ? Theme.textPrimary : Theme.textSecondary
                 onClicked: toolbar.midiRequested()
-
-                contentItem: Item {
-                    implicitWidth: midiRow.implicitWidth
-                    implicitHeight: midiRow.implicitHeight
-
-                    RowLayout {
-                        id: midiRow
-                        anchors.centerIn: parent
-                        spacing: Theme.xs + 1
-
-                        Rectangle {
-                            objectName: "midiActivityDot"
-                            Layout.preferredWidth: 6
-                            Layout.preferredHeight: 6
-                            radius: Theme.radiusPill
-                            color: MidiCueLog.active ? Theme.success
-                                                     : (MidiInputs.listening ? Qt.alpha(Theme.success, 0.45) : Theme.textTertiary)
-                        }
-
-                        Text {
-                            text: "MIDI"
-                            font: Theme.fontCaption
-                            color: midiLight.hovered ? Theme.textPrimary : Theme.textSecondary
-                        }
-                    }
-                }
 
                 background: Rectangle {
                     radius: Theme.radiusPill

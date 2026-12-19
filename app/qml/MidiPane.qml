@@ -106,6 +106,13 @@ ScrollView {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: VScrollBar {}
 
+            // The time column fits the widest time at the current font size.
+            TextMetrics {
+                id: timeWidth
+                font: Theme.fontMonoCaption
+                text: "00:00:00"
+            }
+
             delegate: RowLayout {
                 id: entry
                 required property int index
@@ -113,26 +120,26 @@ ScrollView {
                 required property string input
                 required property string message
                 required property string result
-                required property string outcome
+                required property int outcome
                 objectName: "midiCueLogEntry" + index
                 width: ListView.view.width
                 spacing: Theme.sm
 
                 Label {
-                    Layout.preferredWidth: 56
+                    Layout.preferredWidth: timeWidth.advanceWidth
                     text: entry.time
                     font: Theme.fontMonoCaption
                     color: Theme.textSecondary
                 }
                 Label {
-                    Layout.preferredWidth: 110
+                    Layout.preferredWidth: cueLog.width * 0.2
                     text: entry.input
                     font: Theme.fontCaption
                     color: Theme.textSecondary
                     elide: Text.ElideRight
                 }
                 Label {
-                    Layout.preferredWidth: 210
+                    Layout.preferredWidth: cueLog.width * 0.35
                     text: entry.message
                     font: Theme.fontCaption
                     color: Theme.textPrimary
@@ -144,8 +151,8 @@ ScrollView {
                     text: entry.result
                     font: Theme.fontCaption
                     // What ran reads plainly. A cue with nothing to do stands out, since no one saw it fail.
-                    color: entry.outcome === "nothing_to_do" ? Theme.warning
-                         : entry.outcome === "ran" ? Theme.textPrimary : Theme.textTertiary
+                    color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
+                         : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
                     elide: Text.ElideRight
                 }
             }

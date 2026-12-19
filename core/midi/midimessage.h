@@ -34,7 +34,7 @@ QList<MidiMessage> parseUmpWords(const quint32 *words, qsizetype count);
 
 // The message as the operator reads it in the cue log (#383) and the app log, such as
 // "Note On 60 (velocity 100), channel 3".
-QString describe(const MidiMessage &message);
+QString midiText(const MidiMessage &message);
 
 } // namespace visualis
 
