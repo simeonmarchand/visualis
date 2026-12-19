@@ -244,7 +244,7 @@ Item {
 
             Label {
                 Layout.fillWidth: true
-                text: "In Show, this key takes the slide live. It's kept in the mapping profile \""
+                text: "In Show, when this song is live or in the service being run, this key takes the slide live. It's kept in the mapping profile \""
                     + InputMappings.profileNames[InputMappings.activeIndex] + "\" with the other keys, in Settings > Mappings."
                 font: Theme.fontBody
                 color: Theme.textSecondary

@@ -603,11 +603,11 @@ InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (!call)
         return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
-    const QString command = describe(call->command, call->argument);
     if (!m_midiEnabled)
-        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(command)};
+        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(describe(call->command, call->argument))};
+    // Described after it runs: naming a song slide reads the song from the library.
     const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
-    return {ran ? Outcome::Ran : Outcome::NothingToDo, command};
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, describe(call->command, call->argument)};
 }
 
 InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
