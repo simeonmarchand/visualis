@@ -5,6 +5,7 @@
 #include <QByteArray>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include <optional>
 
 #include "songimport.h"
@@ -52,10 +53,12 @@ QString songFileName(const QString &title);
 struct SongExportReport {
     QStringList written;                         // file names
     QList<std::pair<QString, QString>> failed;   // title, error
+    bool cancelled = false;                      // `stop` was set before every song was written
 };
 // Writes every song in the library to `folder`, one file each, through FolderWriter in
 // libraryfiles.h. Titles that collide get " (2)".
-SongExportReport exportSongs(SongStore &store, const QString &folder);
+// Checks `stop` before each song.
+SongExportReport exportSongs(SongStore &store, const QString &folder, const std::atomic_bool *stop = nullptr);
 
 // Imports every *.visualis-song.json in `folder`. Never overwrites: a song whose id is already
 // in the library is skipped. A title already in the library under another id is imported with

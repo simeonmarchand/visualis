@@ -271,11 +271,15 @@ QString songFileName(const QString &title)
     return fileNameStem(title) + kSuffix;
 }
 
-SongExportReport exportSongs(SongStore &store, const QString &folder)
+SongExportReport exportSongs(SongStore &store, const QString &folder, const std::atomic_bool *stop)
 {
     SongExportReport report;
     FolderWriter writer(folder, kSuffix);
     for (const SongSummary &summary : store.list()) {
+        if (stop && *stop) {
+            report.cancelled = true;
+            break;
+        }
         const std::optional<Song> song = store.load(summary.id);
         if (!song) {
             report.failed << std::pair{summary.title, QStringLiteral("couldn't be read from the library")};

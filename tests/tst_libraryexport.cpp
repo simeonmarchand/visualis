@@ -1,4 +1,5 @@
 #include "library/libraryexport.h"
+#include "library/libraryfiles.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -46,7 +47,7 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
 }
 
-QString hashOf(const QByteArray &bytes)
+QString sha256Of(const QByteArray &bytes)
 {
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
@@ -90,7 +91,7 @@ struct TestLibrary {
     MediaAsset addMedia(const QByteArray &bytes, const QString &extension, const QString &originalName)
     {
         MediaAsset a;
-        a.contentHash = hashOf(bytes);
+        a.contentHash = sha256Of(bytes);
         a.file = mediaFileFor(a.contentHash, extension);
         a.originalName = originalName;
         a.kind = extension == u"mp4" ? MediaAsset::Kind::Video : MediaAsset::Kind::Image;
@@ -112,7 +113,7 @@ struct TestLibrary {
         p.title = title;
         p.sourcePath = QStringLiteral("/Users/pastor/Sermon.pptx");
         for (const QByteArray &bytes : slides) {
-            const QString hash = hashOf(bytes);
+            const QString hash = sha256Of(bytes);
             const QString file = mediaFileFor(hash, QStringLiteral("png"));
             writeFile(library->mediaPath() + u'/' + file, bytes);
             p.slides << PresentationSlide{hash, file, QSize(1280, 720), QStringLiteral("notes for ") + QString::fromUtf8(bytes)};
@@ -207,7 +208,7 @@ private slots:
         const QJsonArray slides = o.value("slides").toArray();
         QCOMPARE(slides.size(), 2);
         const QJsonObject second = slides.at(1).toObject();
-        QCOMPARE(second.value("file").toString(), mediaFileFor(hashOf("slide two"), "png"));
+        QCOMPARE(second.value("file").toString(), mediaFileFor(sha256Of("slide two"), "png"));
         QCOMPARE(second.value("width").toInt(), 1280);
         QCOMPARE(second.value("height").toInt(), 720);
         QCOMPARE(second.value("notes").toString(), QStringLiteral("notes for slide two"));
@@ -221,14 +222,14 @@ private slots:
         lib.addMedia("image bytes", "jpg", "Candles.jpg");
         // A thumbnail is made again from its video, and a stray file belongs to no asset.
         writeFile(lib.library->mediaPath() + u'/' + thumbnailFile(video.contentHash), "thumb");
-        writeFile(lib.library->mediaPath() + u'/' + mediaFileFor(hashOf("stray"), "jpg"), "stray");
+        writeFile(lib.library->mediaPath() + u'/' + mediaFileFor(sha256Of("stray"), "jpg"), "stray");
         QTemporaryDir out;
 
         const LibraryExportResult result = lib.exportTo(out.path());
 
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.media, 2);
-        QStringList expected{mediaFileFor(hashOf("video bytes"), "mp4"), mediaFileFor(hashOf("image bytes"), "jpg")};
+        QStringList expected{mediaFileFor(sha256Of("video bytes"), "mp4"), mediaFileFor(sha256Of("image bytes"), "jpg")};
         expected.sort();
         QCOMPARE(filesIn(result.folder + "/media"), expected);
         QCOMPARE(readAll(result.folder + "/media/" + video.file), QByteArray("video bytes"));
@@ -242,7 +243,7 @@ private slots:
         QCOMPARE(assets.at(0).toObject().value("originalName").toString(), QStringLiteral("Candles.jpg"));
         const QJsonObject v = assets.at(1).toObject();
         QCOMPARE(QUuid::fromString(v.value("id").toString()), video.id);
-        QCOMPARE(v.value("hash").toString(), hashOf("video bytes"));
+        QCOMPARE(v.value("hash").toString(), sha256Of("video bytes"));
         QCOMPARE(v.value("file").toString(), video.file);
         QCOMPARE(v.value("kind").toString(), QStringLiteral("video"));
         QCOMPARE(v.value("width").toInt(), 1920);
@@ -265,7 +266,7 @@ private slots:
         const LibraryExportResult result = lib.exportTo(out.path());
 
         QVERIFY2(result.ok(), qPrintable(result.error));
-        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(hashOf("kept bytes"), "jpg")});
+        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(sha256Of("kept bytes"), "jpg")});
         QCOMPARE(result.problems.size(), 1);
         QVERIFY2(result.problems.first().contains("Gone.jpg"), qPrintable(result.problems.first()));
         // The report counts what was exported; the manifest counts what media.json lists.
@@ -285,19 +286,19 @@ private slots:
         const LibraryExportResult result = lib.exportTo(out.path());
 
         QVERIFY2(result.ok(), qPrintable(result.error));
-        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(hashOf("kept bytes"), "jpg")});
+        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(sha256Of("kept bytes"), "jpg")});
         QCOMPARE(result.problems.size(), 1);
         QVERIFY2(result.problems.first().contains("Damaged.jpg"), qPrintable(result.problems.first()));
         QCOMPARE(result.media, 1);
     }
 
-    // Any other error, such as a full or read-only destination, would fail every file after it,
-    // so the export stops rather than publish a folder without its media. An unreadable source
-    // stands in for it here, as backups treat it the same way.
-    void aMediaFileThatCantBeCopiedFailsTheExport()
+    // A file the library can't read (its permissions, an iCloud file not downloaded, a bad
+    // sector) is the library's problem, like a missing one: it's reported and the rest exported.
+    void anUnreadableMediaFileIsReportedAndTheRestExported()
     {
         TestLibrary lib;
         const MediaAsset locked = lib.addMedia("locked bytes", "jpg", "Locked.jpg");
+        lib.addMedia("kept bytes", "jpg", "Kept.jpg");
         const QString path = lib.library->mediaPath() + u'/' + locked.file;
         QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions()));
         auto restore = qScopeGuard([&] { QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner); });
@@ -307,9 +308,46 @@ private slots:
 
         const LibraryExportResult result = lib.exportTo(out.path());
 
-        QVERIFY(!result.ok());
-        QVERIFY2(result.error.contains("Locked.jpg"), qPrintable(result.error));
-        QCOMPARE(QDir(out.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(filesIn(result.folder + "/media"), QStringList{mediaFileFor(sha256Of("kept bytes"), "jpg")});
+        QCOMPARE(result.problems.size(), 1);
+        QVERIFY2(result.problems.first().contains("Locked.jpg"), qPrintable(result.problems.first()));
+        QCOMPARE(result.media, 1);
+    }
+
+    // The export fails on a destination error and reports a source error (above), so the media
+    // copy must tell them apart. A destination that can't be written stands in for a full disk.
+    void aMediaCopyTellsAFailedDestinationFromAFailedSource()
+    {
+        QTemporaryDir from, to;
+        const QString file = mediaFileFor(sha256Of("bytes"), "jpg");
+        QVERIFY(writeFile(from.filePath(file), "bytes"));
+        const QList<MediaFile> media{{file, 5}, {mediaFileFor(sha256Of("gone"), "jpg"), 4}};
+        QVERIFY(QFile::setPermissions(to.path(), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        auto restore = qScopeGuard([&] { QFile::setPermissions(to.path(), QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner); });
+        if (QFile f(to.filePath("probe")); f.open(QIODevice::WriteOnly))
+            QSKIP("this user can write into a read-only folder");
+
+        QList<std::pair<QString, bool>> failed;   // file, from the source
+        copyMedia(media, from.path(), to.path(), true, nullptr, [&](const MediaFile &m, const QString &, bool sourceFailed) {
+            failed << std::pair{m.file, sourceFailed};
+            return true;
+        });
+
+        QCOMPARE(failed, (QList<std::pair<QString, bool>>{{media[0].file, false}, {media[1].file, true}}));
+    }
+
+    void cancellingWhileSongsAreWrittenStopsBeforeTheNext()
+    {
+        TestLibrary lib;
+        lib.addSong(QStringLiteral("Amazing Grace"));
+        QTemporaryDir out;
+        const std::atomic_bool stop = true;
+
+        const SongExportReport report = exportSongs(*std::make_unique<SongStore>(*lib.library), out.path(), &stop);
+
+        QVERIFY(report.cancelled);
+        QVERIFY(report.written.isEmpty());
     }
 
     // APFS treats the composed and decomposed forms of a name as one file, so two titles that

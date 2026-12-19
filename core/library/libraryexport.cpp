@@ -37,17 +37,19 @@ constexpr int kFormatVersion = 1;
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
 // how many were written. Each item that wasn't written goes into `problems` as
-// "<kind> "<title>": <why>". `written` is called with each item written.
+// "<kind> "<title>": <why>". `written` is called with each item written. Stops before the next item once `stop` is set.
 template <typename Summary, typename Item>
 int writeAll(const QList<Summary> &summaries, const QString &folder, const QString &suffix, const QString &kind,
              const std::function<QString(const Summary &)> &title,
              const std::function<std::optional<Item>(const Summary &)> &load,
              const std::function<QByteArray(const Item &)> &toJson, QStringList &problems,
-             const std::function<void(const Item &)> &written = {})
+             const std::atomic_bool *stop, const std::function<void(const Item &)> &written = {})
 {
     FolderWriter writer(folder, suffix);
     int count = 0;
     for (const Summary &summary : summaries) {
+        if (stop && *stop)
+            break;
         const std::optional<Item> item = load(summary);
         const QString error = item ? writer.write(title(summary), toJson(*item)).error
                                    : QStringLiteral("couldn't be read from the library");
@@ -110,7 +112,9 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return cancel();
 
     SongStore songs(library);
-    const SongExportReport songReport = exportSongs(songs, out.filePath(QStringLiteral("songs")));
+    const SongExportReport songReport = exportSongs(songs, out.filePath(QStringLiteral("songs")), stop);
+    if (songReport.cancelled)
+        return cancel();
     result.songs = int(songReport.written.size());
     for (const auto &[title, error] : songReport.failed)
         result.problems << QStringLiteral("Song \"%1\": %2").arg(title, error);
@@ -121,7 +125,9 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         QStringLiteral("Service"),
         // Most services share a title, so the date comes first.
         [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
-        [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems);
+        [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems, stop);
+    if (stopped())
+        return cancel();
 
     const TemplateStore templates(library);
     QList<TemplateSummary> own = templates.list();
@@ -129,7 +135,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     result.templates = writeAll<TemplateSummary, Template>(
         own, out.filePath(QStringLiteral("templates")), QStringLiteral(".visualis-template.json"),
         QStringLiteral("Template"), [](const TemplateSummary &t) { return t.name; },
-        [&](const TemplateSummary &t) { return templates.load(t.id); }, templateToJson, result.problems);
+        [&](const TemplateSummary &t) { return templates.load(t.id); }, templateToJson, result.problems, stop);
     if (stopped())
         return cancel();
 
@@ -156,7 +162,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         QStringLiteral(".visualis-presentation.json"), QStringLiteral("Presentation"),
         [](const PresentationStore::Summary &p) { return p.title; },
         [&](const PresentationStore::Summary &p) { return presentations.load(p.id); }, presentationToJson,
-        result.problems, [&](const Presentation &p) {
+        result.problems, stop, [&](const Presentation &p) {
             for (int i = 0; i < p.slides.size(); ++i)
                 needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
         });
@@ -172,16 +178,15 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (const QString full = roomError(needed, parentFolder); !full.isEmpty())
         return fail(full);
     const QString mediaOut = out.filePath(kMediaFolder);
-    // As in a backup, a missing or damaged file is the library's problem, so it is reported and
-    // the export goes on. Any other error, such as a full or read-only destination, would fail
+    // A file the library can't give (missing, unreadable, damaged) is reported and the export
+    // goes on. An error writing the copy, such as a full or read-only destination, would fail
     // every file after it, so the export stops rather than publish a folder without its media.
     QSet<QString> notCopied;
     const MediaCopy copied = copyMedia(media, mediaFolder, mediaOut, true, stop,
-                                       [&](const MediaFile &m, const QString &error) {
-                                           const QString source = QDir(mediaFolder).filePath(m.file);
-                                           if (QFileInfo::exists(source) && error != kMediaContentMismatch) {
-                                               result.error = QStringLiteral("couldn't copy %1 (%2): %3")
-                                                                  .arg(owner.value(m.file), QDir::toNativeSeparators(source), error);
+                                       [&](const MediaFile &m, const QString &error, bool sourceFailed) {
+                                           if (!sourceFailed) {
+                                               result.error = QStringLiteral("couldn't copy %1 into the export: %2")
+                                                                  .arg(owner.value(m.file), error);
                                                return false;
                                            }
                                            result.problems << QStringLiteral("%1: %2").arg(owner.value(m.file), error);

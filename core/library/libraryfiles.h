@@ -69,9 +69,6 @@ bool writeSynced(const QString &path, const QByteArray &bytes);
 // sync a folder, and failing every backup there would be worse.
 void syncFolder(const QString &folder);
 
-// copyMedia's reason for a file whose content doesn't match the hash in its name.
-extern const QString kMediaContentMismatch;
-
 struct MediaCopy {
     bool cancelled = false;
     int copied = 0;
@@ -81,10 +78,12 @@ struct MediaCopy {
 // import into a library, each file goes through the .partial folder of `to` and is synced to
 // disk. So are the folders it is copied into. See mediafiles.h. With `verify`, a copy whose
 // content doesn't match the hash in its name fails. A thumbnail is named by its video's hash,
-// so it isn't checked. When a file fails, the copy calls `failed` with the file and the reason.
-// `failed` returns whether to go on.
+// so it isn't checked. When a file fails, the copy calls `failed` with the file, the reason, and
+// whether the source failed (missing, unreadable, or not matching its hash) rather than the copy's
+// writing. `failed` returns whether to go on.
 MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QString &to, bool verify,
-                    const std::atomic_bool *stop, const std::function<bool(const MediaFile &, const QString &)> &failed);
+                    const std::atomic_bool *stop,
+                    const std::function<bool(const MediaFile &, const QString &error, bool sourceFailed)> &failed);
 
 // Why `needed` bytes of media don't fit on the disk of `folder`. Empty when they fit or the
 // disk's free space can't be read.
@@ -120,13 +119,14 @@ private:
 };
 
 // `title` as a file name without its suffix. Characters that macOS, Windows or Linux won't accept
-// are replaced, a name Windows keeps for a device (CON, NUL, COM1…) gets "_", and the result is at
+// are replaced, a name Windows keeps for a device (CON, NUL, COM1, CONIN$…) gets "_", and the result is at
 // most 120 UTF-8 bytes, cut between characters, never inside one.
 QString fileNameStem(const QString &title);
 
 // Writes the files of one export folder, such as songs or services, each named after its item's
 // title with `suffix`. A title used twice gets " (2)", ignoring case and Unicode form, as APFS
-// does. The folder is created with the first file.
+// does. A file already in the folder is never replaced: its name gets " (n)" too. The folder is
+// created with the first file.
 class FolderWriter
 {
 public:

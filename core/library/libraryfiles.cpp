@@ -61,8 +61,6 @@ QString leftUtf8(const QString &s, qsizetype maxBytes)
 
 } // namespace
 
-const QString kMediaContentMismatch = QStringLiteral("its content doesn't match its name");
-
 void yieldDiskToOthers()
 {
 #ifdef Q_OS_MACOS
@@ -141,7 +139,8 @@ void syncFolder(const QString &folder)
 }
 
 MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QString &to, bool verify,
-                    const std::atomic_bool *stop, const std::function<bool(const MediaFile &, const QString &)> &failed)
+                    const std::atomic_bool *stop,
+                    const std::function<bool(const MediaFile &, const QString &error, bool sourceFailed)> &failed)
 {
     MediaCopy out;
     QSet<QString> folders;
@@ -154,14 +153,16 @@ MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QS
             break;
         }
         QString error = copy.error;
+        bool sourceFailed = copy.sourceFailed;
         if (copy.ok() && verify && !m.file.startsWith(QStringLiteral("thumbs/")) && copy.hash != hashOf(m.file)) {
             QFile::remove(copy.path);
-            error = kMediaContentMismatch;
+            error = QStringLiteral("its content doesn't match its name");
+            sourceFailed = true;
         } else if (copy.ok()) {
             error = publishPartial(copy.path, to, m.file).error;
         }
         if (!error.isEmpty()) {
-            if (!failed(m, error))
+            if (!failed(m, error, sourceFailed))
                 break;
             continue;
         }
@@ -226,7 +227,7 @@ QString fileNameStem(const QString &title)
     if (name.isEmpty())
         name = QStringLiteral("Untitled");
     // Windows reads the part before the first dot, whatever the extension, as a device.
-    static const QRegularExpression device(QStringLiteral("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]) *$"),
+    static const QRegularExpression device(QStringLiteral("^(CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[1-9\u00b9\u00b2\u00b3]|LPT[1-9\u00b9\u00b2\u00b3]) *$"),
                                            QRegularExpression::CaseInsensitiveOption);
     const QString base = name.section(u'.', 0, 0);
     if (device.match(base).hasMatch())

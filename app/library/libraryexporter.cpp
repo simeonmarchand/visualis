@@ -57,8 +57,9 @@ LibraryExporter::~LibraryExporter()
     if (!m_run)
         return;
     // Quitting kills a worker that is still running, before it removes its .partial folder, so
-    // stop it and wait. A stopped media copy ends within a chunk, but a database snapshot can't be
-    // stopped part-way, so the wait is bounded. Past it, the folder is left behind.
+    // stop it and wait. A stopped export ends before its next file, or within a chunk of a media
+    // file, but a database snapshot can't be stopped part-way, so the wait is bounded. Past it,
+    // the folder is left behind.
     m_run->state->stop = true;
     QThread *thread = m_run->thread;
     disconnect(thread, nullptr, this, nullptr);

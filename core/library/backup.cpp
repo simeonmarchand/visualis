@@ -201,7 +201,7 @@ PoolCopy copyToPool(const QList<MediaFile> &media, const QString &mediaFolder, c
         needed += inPool(pool, m) ? 0 : m.size;
     if (out.error = roomError(needed, backupFolder); !out.error.isEmpty())
         return out;
-    const MediaCopy copied = copyMedia(media, mediaFolder, pool, false, stop, [&](const MediaFile &m, const QString &error) {
+    const MediaCopy copied = copyMedia(media, mediaFolder, pool, false, stop, [&](const MediaFile &m, const QString &error, bool) {
         const QString source = QDir(mediaFolder).filePath(m.file);
         if (!QFileInfo::exists(source)) {
             out.gone.insert(m.file);
@@ -421,7 +421,7 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
         return fail(room);
     // A file that's missing, unreadable or damaged is skipped and counted. The rest of the
     // library is still worth restoring, and the skipped file's items show as missing media.
-    const MediaCopy restored = copyMedia(manifest->media, pool, mediaFolder, true, stop, [&](const MediaFile &, const QString &) {
+    const MediaCopy restored = copyMedia(manifest->media, pool, mediaFolder, true, stop, [&](const MediaFile &, const QString &, bool) {
         ++result.mediaMissing;
         return true;
     });
