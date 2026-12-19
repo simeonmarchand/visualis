@@ -148,7 +148,7 @@ QString commandCode(const QString &name, const QVariant &arg)
 {
     if (!arg.isValid())
         return name;
-    // An [item, slide] argument prints as "2 5"; arg.toString() would print nothing.
+    // An [item, slide] argument prints as "2 5". arg.toString() would print nothing.
     const QString argText = arg.typeId() == QMetaType::QVariantList ? arg.toStringList().join(QLatin1Char(' ')) : arg.toString();
     return name + QLatin1Char(' ') + argText;
 }

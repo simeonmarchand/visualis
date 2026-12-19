@@ -28,7 +28,7 @@ bool Commands::runFrom(const QString &origin, const QString &name, const QVarian
     if (auto *outputs = engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController"))
         outputs->markCommand(name);
     const bool ok = visualis::runCommand(*live, name, arg);
-    // As the cue log shows it, with the stored form after it for grepping.
+    // The command as the cue log shows it, followed by the stored form for grepping.
     QString line = visualis::commandText(name, arg);
     if (!visualis::commandTitle(name).isEmpty())
         line += QStringLiteral(" (%1)").arg(visualis::commandCode(name, arg));

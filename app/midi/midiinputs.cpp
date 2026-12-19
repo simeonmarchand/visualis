@@ -34,7 +34,7 @@ MidiInputs::MidiInputs(std::unique_ptr<MidiBackend> backend, QObject *parent)
         if (!m_listening.contains(message.input))
             return;
         emit messageReceived(message);
-        // After the cue has run, so the light never holds it up.
+        // Runs after the cue, so the light never delays it.
         setReceiving(true);
         m_receivingTimer.start();
     });

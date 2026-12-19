@@ -511,7 +511,7 @@ private slots:
         QCOMPARE(commandNames().size(), 14);
     }
 
-    // The cue log (#383) says what a cue ran as the Mappings pane shows it: by title, with
+    // The cue log (#383) names what a cue ran the way the Mappings pane does, by title, with
     // slides and items counted from 1.
     void commandTextReadsAsTheOperatorSetsIt()
     {

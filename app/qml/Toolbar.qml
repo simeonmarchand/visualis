@@ -28,7 +28,7 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // A pill with a status dot and a caption, the shape of the output and MIDI buttons.
+    // A pill with a status dot and a caption. The output and MIDI buttons use this shape.
     component DotPill: AbstractButton {
         id: dotPill
         property color dotColor
@@ -236,7 +236,7 @@ Rectangle {
             }
 
             // The MIDI light (#383) flashes as each message arrives from the inputs in use, and is
-            // dim green while one is connected. Hidden where MIDI isn't available yet.
+            // dim green while one is connected. It's hidden where MIDI isn't available yet.
             DotPill {
                 id: midiLight
                 objectName: "midiActivityLight"

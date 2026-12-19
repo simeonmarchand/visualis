@@ -8,7 +8,7 @@ import Visualis.Ui
 // The MIDI pane in Settings (#380) lists the MIDI inputs Visualis listens to for cues from
 // Playback or Ableton. The operator chooses them once per computer. A chosen input that
 // disconnects stays listed, and Visualis listens to it again when it's back. Below them, the
-// cue log (#383) lists what each message did, so a missed cue can be traced after a service.
+// cue log (#383) lists what each message did, so the operator can trace a missed cue after a service.
 ScrollView {
     id: pane
     objectName: "midiPane"
@@ -150,7 +150,7 @@ ScrollView {
                     Layout.fillWidth: true
                     text: entry.result
                     font: Theme.fontCaption
-                    // What ran reads plainly. A cue with nothing to do stands out, since no one saw it fail.
+                    // Cues that ran show in plain text. A cue with nothing to do stands out, since no one saw it fail.
                     color: entry.outcome === MidiCueLog.NothingToDo ? Theme.warning
                          : entry.outcome === MidiCueLog.Ran ? Theme.textPrimary : Theme.textTertiary
                     elide: Text.ElideRight

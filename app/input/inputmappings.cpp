@@ -519,7 +519,7 @@ InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
         return {Outcome::Learn, QStringLiteral("Learn skipped it")};
     const int row = m_learningRow;
     setLearningRow(-1);
-    // The log shows what a cue taken by a Learn left on did. A refused one did nothing.
+    // If Learn was left on, the log shows what learn mode did with the cue. A refused cue did nothing.
     if (storeRow(row, *m)) {
         qCInfo(lcMappings).noquote() << "Learned" << midiText(message) << "for row" << row + 1;
         return {Outcome::Learn, QStringLiteral("Learned for row %1").arg(row + 1)};

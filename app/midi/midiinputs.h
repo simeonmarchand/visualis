@@ -57,7 +57,7 @@ public:
     QString unavailableReason() const { return m_unavailableReason; }
     bool listening() const { return !m_listening.isEmpty(); }
     bool receiving() const { return m_receiving; }
-    // The input's name, kept while it's disconnected if it's chosen; the key for an input not listed.
+    // The input's name. A chosen input keeps its name while disconnected. An unlisted input shows its key.
     QString nameOf(const QString &key) const;
     Q_INVOKABLE void setChosen(const QString &key, bool chosen);
 

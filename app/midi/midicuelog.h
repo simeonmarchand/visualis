@@ -10,10 +10,10 @@ class MidiInputs;
 class QJSEngine;
 class QQmlEngine;
 
-// The cue log (#383): the MIDI messages that came from the chosen inputs since Visualis started,
-// newest first, each with what it did, so a missed cue can be traced after a service. The MIDI
-// pane in Settings shows it. It's kept in memory only: the app log keeps the commands cues ran
-// across restarts.
+// The cue log (#383) lists the MIDI messages from the chosen inputs since Visualis started,
+// newest first, each with what it did, so the operator can trace a missed cue after a service.
+// The MIDI pane in Settings shows it. The cue log lives in memory only. The app log keeps the
+// commands cues ran across restarts.
 class MidiCueLog : public QAbstractListModel
 {
     Q_OBJECT
@@ -44,7 +44,7 @@ public:
     static MidiCueLog *create(QQmlEngine *qml, QJSEngine *);
 
     // Adds the message at the top, and drops the oldest entry past kCapacity. `result` is what
-    // it did, such as the command it ran; the log adds "(nothing to do)" for NothingToDo.
+    // it did, such as the command it ran. The log adds "(nothing to do)" for NothingToDo.
     void add(const visualis::MidiMessage &message, Outcome outcome, const QString &result);
 
     int rowCount(const QModelIndex &parent = {}) const override;

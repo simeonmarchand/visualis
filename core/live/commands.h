@@ -33,7 +33,7 @@ enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey };
 CommandArgument commandArgument(const QString &name);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
-// The command and its argument as the operator reads them, such as "Go to Slide 3": slides
+// The command and its argument as the operator reads them, such as "Go to Slide 3". Slides
 // and items count from 1, as the Mappings pane shows them.
 QString commandText(const QString &name, const QVariant &arg);
 // The command's name and argument as stored, such as "goto_slide 2", for grepping the app log.

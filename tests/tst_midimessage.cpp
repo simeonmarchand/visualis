@@ -114,7 +114,7 @@ private slots:
         QTest::newRow("control change") << message(Kind::ControlChange, 16, 7, 127) << "Control Change 7 = 127, channel 16";
         QTest::newRow("program change") << message(Kind::ProgramChange, 9, 17, 0) << "Program Change 17, channel 9";
         QTest::newRow("channel pressure") << message(Kind::ChannelPressure, 4, 90, 0) << "Channel Pressure 90, channel 4";
-        // Pitch bend carries 14 bits, least significant first; 8192 is the centre.
+        // Pitch bend carries 14 bits, least significant first. 8192 is the centre.
         QTest::newRow("pitch bend") << message(Kind::PitchBend, 5, 0, 64) << "Pitch Bend 8192, channel 5";
     }
 

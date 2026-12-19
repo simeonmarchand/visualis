@@ -514,8 +514,8 @@ private slots:
                  qPrintable(m_mappings->report()));
     }
 
-    // #383: the cue log lists each message from the inputs in use with what it did, after it
-    // did it, so logging never holds up the cue.
+    // The cue log (#383) lists each message from the inputs in use with what it did. It logs
+    // after the cue runs, so logging never holds up the cue.
     void eachCueIsLoggedWithWhatItDid()
     {
         startMidi();

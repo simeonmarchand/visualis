@@ -4247,7 +4247,7 @@ private slots:
         QVERIFY(!focused->property("checked").toBool());
     }
 
-    // #383: the MIDI light in the toolbar flashes when a message arrives, and clicking it opens
+    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it opens
     // Settings at the MIDI pane, whose cue log lists the message.
     void theMidiLightOpensTheCueLog()
     {

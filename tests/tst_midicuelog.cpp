@@ -30,8 +30,8 @@ QVariant roleData(const QAbstractItemModel &model, int row, const QByteArray &ro
 
 } // namespace
 
-// The cue log (#383): what each MIDI message from the inputs in use did, newest
-// first, so a missed cue can be traced after a service.
+// The cue log (#383) lists what each MIDI message from the inputs in use did, newest
+// first, so the operator can trace a missed cue after a service.
 class MidiCueLogTest : public QObject
 {
     Q_OBJECT
@@ -85,7 +85,7 @@ private slots:
     }
 
     // The log is a bounded ring, so a long service or a stream of Control Changes can't grow it
-    // without end. The oldest entries go first.
+    // without limit. The oldest entries go first.
     void theLogKeepsTheLatestEntries()
     {
         MidiCueLog log(m_midi.get());
