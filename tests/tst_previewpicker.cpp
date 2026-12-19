@@ -5,6 +5,7 @@
 #include "template/template.h"
 
 #include <QElapsedTimer>
+#include <QSettings>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -35,7 +36,11 @@ class PreviewPickerTest : public OperatorHarness
 private slots:
     void init() { QVERIFY(initHarness()); }
 
-    void cleanup() { m_engine.reset(); }
+    void cleanup()
+    {
+        m_engine.reset();
+        QSettings().clear();
+    }
 
     void theDefaultIsTheAudienceThenEachStageTemplate()
     {
@@ -242,6 +247,7 @@ private slots:
 
         const QList<QQuickItem *> combos = visibleComboBoxes(window->contentItem());
         QVERIFY(combos.contains(item(window, "previewModeToggle")));
+        QVERIFY(combos.contains(item(window, "railStageLayoutChoice")));
         QVERIFY(combos.contains(item(window, "arrangementCombo")));
 
         for (QQuickItem *combo : std::as_const(combos)) {
