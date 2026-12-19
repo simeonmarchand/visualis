@@ -273,6 +273,7 @@ Item {
                 regions: view.regions
                 selectedId: editor.regionId
                 editable: !editor.builtIn
+                maxNameLength: editor.maxTextLength
                 onPicked: id => {
                     view.commitPending()
                     editor.regionId = id
@@ -432,10 +433,11 @@ Item {
                                         objectName: "stageBox_" + region.id
                                         readonly property rect frame: regionFrame.dragging && region.id === editor.regionId
                                                                       ? regionFrame.dragFrame : region.style.frame
-                                        // Shown boxes stack above every hidden box, so a shown box gets the
-                                        // press where they overlap. A hidden box gets a press only where no
+                                        // Every box stacks above the stage preview (z 0), which paints the whole
+                                        // screen. Shown boxes stack above every hidden box, so a shown box gets
+                                        // the press where they overlap. A hidden box gets a press only where no
                                         // shown box covers it.
-                                        z: (hidden ? 0 : 1) - frame.width * frame.height
+                                        z: (hidden ? 1 : 2) - frame.width * frame.height
                                         x: stage.width * frame.x
                                         y: stage.height * frame.y
                                         width: stage.width * frame.width
@@ -458,7 +460,8 @@ Item {
                                             objectName: "stageCaption_" + box.region.id
                                             x: 0
                                             y: -height - 1
-                                            width: Math.max(box.width, 80)
+                                            // At least 80 px for a narrow box, but not past the pasteboard's right edge.
+                                            width: Math.max(box.width, Math.min(80, stage.width + stageArea.pad - box.x))
                                             text: box.region.caption
                                             color: box.selected ? Theme.accent : Theme.textSecondary
                                             opacity: box.hidden ? 0.6 : 1

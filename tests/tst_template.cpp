@@ -511,6 +511,24 @@ private slots:
         QVERIFY(!o.tmpl->regions[0].hidden);
     }
 
+    // A "hidden": false read from a file is written back as it was. A box hidden and shown
+    // again before a save writes no key.
+    void aShownBoxKeepsTheHiddenKeyItWasReadWith()
+    {
+        const QJsonArray regions{QJsonObject{{"id", "clock"}, {"source", "clock"}, {"hidden", false}},
+                                 QJsonObject{{"id", "next"}, {"source", "next_slide"}}};
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"regions", regions}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        Template t = *r.tmpl;
+        QJsonArray saved = object(templateToJson(t))["regions"].toArray();
+        QCOMPARE(saved[0].toObject()["hidden"], QJsonValue(false));
+
+        t.regions[1].hidden = true;
+        t.regions[1].hidden = false;
+        saved = object(templateToJson(t))["regions"].toArray();
+        QVERIFY(!saved[1].toObject().contains("hidden"));
+    }
+
     // A "hidden" value that isn't true or false is reported, and the box loads as shown.
     void aBadHiddenIsReported()
     {

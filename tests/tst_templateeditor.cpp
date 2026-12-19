@@ -2461,6 +2461,39 @@ private slots:
         QCOMPARE(editor->regionId(), QStringLiteral("current"));
     }
 
+    // In an Objects list long enough to scroll, a row drag still moves the box, not the list (#522).
+    void aRowDragReordersALongObjectsList()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Band", "stage");
+        for (int i = 0; i < 5; ++i)
+            editor->addRegion("fixed_text");
+        QCOMPARE(editor->regions().size(), 10);
+        QQuickItem *list = nullptr;
+        QTRY_VERIFY((list = themeItem(window, "stageObjectsList")) && list->height() > 0);
+        window->grabWindow();
+        QVERIFY2(list->property("contentHeight").toReal() > list->height(), "the list doesn't scroll");
+        QCOMPARE(list->property("contentY").toReal(), 0.0);
+
+        const QStringList before = regionIds(*editor);
+        QQuickItem *title = themeItem(window, "stageObject_title");
+        QVERIFY(title);
+        const QPoint from = title->mapToScene(QPointF(30, title->height() / 2)).toPoint();
+        const QPoint to = from + QPoint(0, int(title->height()));
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+        QStringList expected = before;
+        expected.move(1, 2);
+        QTRY_COMPARE(regionIds(*editor), expected);
+        QCOMPARE(list->property("contentY").toReal(), 0.0);
+    }
+
     // A group pill sets its own text color and has no outline, so a note explaining why replaces
     // those controls (#519).
     void aPillBoxShowsWhyItHasNoTextColor()
@@ -2508,6 +2541,22 @@ private slots:
         QVERIFY(caption);
         QVERIFY(rect(caption).bottom() <= rect(screen).top() + 0.5);
         QVERIFY(rect(pasteboard).contains(rect(caption)));
+
+        // A hidden box's outline and caption draw over the stage's opaque background, and a press
+        // where no shown box covers it selects it.
+        editor->selectRegion("clock");
+        editor->setRegionHidden(true);
+        editor->selectRegion("title");
+        QQuickItem *clock = nullptr;
+        QTRY_VERIFY((clock = themeItem(window, "stageBox_clock")) && clock->property("hidden").toBool());
+        QQuickItem *preview = themeItem(window, "stageTemplatePreview");
+        QCOMPARE(clock->parentItem(), preview->parentItem());
+        const QList<QQuickItem *> boxSiblings = clock->parentItem()->childItems();
+        QVERIFY2(clock->z() > preview->z()
+                     || (clock->z() == preview->z() && boxSiblings.indexOf(clock) > boxSiblings.indexOf(preview)),
+                 "a hidden box is drawn under the stage preview");
+        click(window, clock);
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
 
         // The guide draws on top of the stage's opaque background, not under it.
         auto *guide = themeItem(window, "safeAreaGuide");

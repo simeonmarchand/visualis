@@ -17,6 +17,8 @@ Rectangle {
     property var regions: []
     property string selectedId
     property bool editable: true
+    // The longest name TemplateEditor saves.
+    property int maxNameLength: 200
 
     signal picked(string id)
     signal renamed(string id, string name)
@@ -77,6 +79,9 @@ Rectangle {
                 required property int index
                 readonly property var region: list.regions[index] ?? {id: "", name: "", source: "", hidden: false}
                 property bool renaming: false
+                // The box being renamed, kept from the double-click: an undo from the menu bar can
+                // reorder the rows while the field is open.
+                property string renamingId
                 // How far a drag has moved the row, in pixels.
                 property real dragDy: 0
 
@@ -96,11 +101,12 @@ Rectangle {
                         Layout.fillWidth: true
                         visible: row.renaming
                         font: Theme.fontBody
+                        maximumLength: list.maxNameLength
                         onEditingFinished: {
                             if (!row.renaming)
                                 return
                             row.renaming = false
-                            list.renamed(row.region.id, text)
+                            list.renamed(row.renamingId, text)
                         }
                         Keys.onEscapePressed: row.renaming = false
                     },
@@ -121,6 +127,7 @@ Rectangle {
                         if (!list.editable)
                             return
                         nameEdit.text = row.region.name
+                        row.renamingId = row.region.id
                         row.renaming = true
                         nameEdit.forceActiveFocus()
                         nameEdit.selectAll()
