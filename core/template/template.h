@@ -491,8 +491,8 @@ TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &
 
 // The template an override picks, or null.
 QUuid overrideTemplateId(const QJsonObject &overrides);
-// The background a service item's or slide's override shows (#99): a media asset or a solid color
-// (#399), or null.
+// The background a service item's or slide's override shows (#99). It is a media asset, a solid
+// color (#399), or null.
 BackgroundRef overrideBackground(const QJsonObject &overrides);
 
 // The region's style with the overrides applied: an overridden property sticks, everything

@@ -72,9 +72,9 @@ public:
     QUrl imageUrl() const { return image.isEmpty() ? QUrl() : QUrl::fromLocalFile(image); }
 };
 
-// The live background (GLOSSARY.md "Background layer"): a media asset or a solid color (#399),
-// whether it's cleared, and the transition it arrived with, which clearing and showing it use too
-// (#98).
+// The live background (GLOSSARY.md "Background layer"). It holds a media asset or a solid color
+// (#399), whether it's cleared, and the transition it went live with. Clearing and showing it use
+// that transition too (#98).
 struct BackgroundLayer {
     BackgroundRef background;   // null: no background
     bool cleared = false;
@@ -87,8 +87,8 @@ struct BackgroundLayer {
     bool operator==(const BackgroundLayer &) const = default;
 };
 
-// The background a slide carries (#99): a media asset or a solid color (#399), and the transition
-// it changes with (the template's background transition).
+// The background a slide carries (#99). It holds a media asset or a solid color (#399), and the
+// transition it changes with, which is the template's background transition.
 struct SlideBackground {
     BackgroundRef background;
     Transition transition;

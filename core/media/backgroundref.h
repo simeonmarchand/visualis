@@ -7,17 +7,16 @@
 
 namespace visualis {
 
-// A background that a song, group, service, service item or slide names (plan 5.2 Layers): a
-// media asset, or a solid color (#399). Stored as one string, the asset id without braces or
-// "#RRGGBB", in the same columns and JSON keys that held only asset ids before. It holds one or
-// the other, never both.
+// A background that a song, group, service, service item or slide names (plan 5.2 Layers). It is a
+// media asset or a solid color (#399), never both. It is stored as one string, the asset id without
+// braces or "#RRGGBB", in the same columns and JSON keys that held only asset ids before.
 class BackgroundRef
 {
 public:
     BackgroundRef() = default;   // none
     // None when `asset` is null.
     static BackgroundRef media(const QUuid &asset);
-    // None when `color` isn't "#rrggbb" (either case).
+    // None when `color` isn't "#rrggbb" in upper or lower case.
     static BackgroundRef solid(const QString &color);
 
     // The media asset, or null for none or a color.
@@ -36,10 +35,11 @@ private:
     QString m_color;
 };
 
-// Reads the stored form. Anything that isn't an asset id or "#rrggbb" (either case) is none.
+// Reads the stored form. Anything that isn't an asset id or "#rrggbb" in upper or lower case is
+// none.
 BackgroundRef backgroundFromString(const QString &s);
-// Reads a setter's input: "" is none, and anything else that isn't a background is nullopt, so a
-// setter can refuse it instead of clearing what's saved.
+// Reads a setter's input. "" is none, and anything else that isn't a background is nullopt, so a
+// setter can refuse it instead of clearing the saved background.
 std::optional<BackgroundRef> parseBackground(const QString &s);
 
 } // namespace visualis

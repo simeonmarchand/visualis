@@ -333,8 +333,8 @@ private slots:
         QVERIFY(m_songs->loadSong(songId)->group(QUuid::fromString(chorusId))->defaultBackground.isNull());
     }
 
-    // #399: a solid color is set on the song, a group and a slide as an asset is, by the
-    // "#RRGGBB" the picker hands over.
+    // A solid color (#399) is set on the song, a group and a slide the same way as an asset,
+    // using the "#RRGGBB" string the picker returns.
     void aSolidColorIsSetOnTheSongItsGroupsAndASlide()
     {
         const QString chorusId = strings(m_editor->groups(), "id")[2];
@@ -352,7 +352,7 @@ private slots:
         QCOMPARE(m_editor->slideBackgroundId(), QStringLiteral("#FFFFFF"));
         QCOMPARE(previewSlide(1)["backgroundId"].toString(), QStringLiteral("#FFFFFF"));
 
-        // Something that isn't a background changes nothing: it never clears one.
+        // Something that isn't a background changes nothing, so it never clears a saved background.
         m_editor->setBackgroundId("#bad");
         m_editor->setGroupBackground(chorusId, "#bad");
         m_editor->setSlideBackground("#bad");

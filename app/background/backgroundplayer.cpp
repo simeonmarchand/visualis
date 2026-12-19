@@ -32,7 +32,7 @@ struct BackgroundPlayer::Slot {
         video->setPlayOnce(once);
     }
 
-    // The source playing its asset; null when it's empty or holds a color, which needs none.
+    // The source that plays its asset, or null when it's empty or holds a color. A color needs no source.
     BackgroundSource *source() const
     {
         if (background.mediaAsset().isNull())
@@ -247,7 +247,7 @@ void BackgroundPlayer::layerChanged()
         m_soundFade.setDuration(soundMs);
         m_soundFade.start();
     }
-    // Every slide change lands here; only a different background does anything.
+    // Every slide change calls this. Only a different background changes anything.
     if (newBackground) {
         m_wanted = layer.background;
         play(layer.background, layer.transition, drawn);
@@ -282,7 +282,8 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
     const QUuid asset = background.mediaAsset();
     MediaCheck check;
     if (!asset.isNull()) {
-        // LiveState checked it a moment ago; this finds the file, which may have gone since.
+        // LiveState checked the asset just before this call. This looks up the file, which may have
+        // been removed since.
         check = m_live->checkMedia(asset);
         if (!check.ok() || check.path.isEmpty()) {
             refuse(asset, check.message.isEmpty() ? QStringLiteral("The background's file can't be found.")

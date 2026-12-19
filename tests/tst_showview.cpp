@@ -791,7 +791,7 @@ private slots:
         QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
     }
 
-    // A song item's own solid color background (#399) is drawn on its tiles, under the text.
+    // A song item's tiles draw its own solid color background (#399) under the text.
     void aSongTileDrawsItsItemsColorBackground()
     {
         QQuickWindow *window = serviceOperatorWindow();

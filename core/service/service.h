@@ -47,8 +47,8 @@ struct Service {
     QString pcoPlanUrl;         // the plan in Planning Center's web app (P3 finding 7)
     QDateTime lastImportedAt;   // UTC; invalid if never imported
     QList<ServiceItem> items;   // in order
-    // The background that fills an empty background layer (#99): a media asset or a solid color
-    // (#399). It never replaces one that's up.
+    // The background that fills an empty background layer (#99). It is a media asset or a solid
+    // color (#399). It never replaces a background that's already live.
     BackgroundRef defaultBackground;
     // Imported items the operator deleted (#56), by Planning Center id, with what Planning
     // Center said when each was last merged: a re-import doesn't bring them back unless they

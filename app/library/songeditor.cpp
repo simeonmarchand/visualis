@@ -27,8 +27,8 @@ namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
 
-// A setter's background (#399), or nullopt, logged, when `id` isn't one, so a bad value never
-// clears a saved background.
+// Returns the background a setter got (#399). When `id` isn't a background, it logs that and
+// returns nullopt, so a bad value never clears a saved background.
 std::optional<BackgroundRef> chosenBackground(const QString &id)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);

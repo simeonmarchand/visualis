@@ -261,7 +261,7 @@ VDialog {
 
         Item { Layout.fillWidth: true }
 
-        // No alpha: a background fills the output.
+        // No alpha, because a background fills the output.
         VColorDialog {
             id: colorDialog
             objectName: "backgroundColorDialog"

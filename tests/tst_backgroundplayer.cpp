@@ -937,7 +937,7 @@ private slots:
         QCOMPARE(runningVideos(), to == "video" ? 1 : 0);
     }
 
-    // #399: a solid color needs nothing loaded, so it's in front at once, in a slot of its own kind,
+    // A solid color (#399) needs nothing loaded, so it's in front immediately, in a slot of its own kind,
     // and the still before it stops. It has no transport. A color changes to and from other
     // backgrounds with the layer's transition, like a still.
     void aColorShowsAtOnceAndChangesLikeAStill()

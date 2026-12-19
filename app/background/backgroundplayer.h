@@ -46,7 +46,7 @@ public:
 
 // Plays the live background layer (GLOSSARY.md "Background player", #98). It watches
 // LiveState, resolves the layer's asset, and plays it through a video or a still source in one
-// of two slots. A solid color (#399) needs no source, so it is ready at once. Outputs only draw
+// of two slots. A solid color (#399) needs no source, so it is ready immediately. Outputs only draw
 // the slots, so they stay views of the live state (plan 5.2).
 //
 // A new background loads in the slot that isn't showing while the old one stays up, so nothing
@@ -86,7 +86,7 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
-    // The background on screen as LiveState.backgroundId writes it, read by the loop button (#495).
+    // The background on screen, in LiveState.backgroundId's format. The loop button reads it (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
     // Whether the video on screen is muted (#506). LiveState owns muting through mute_background. A
     // video that loops is muted until the operator unmutes it, and one that plays once is heard.

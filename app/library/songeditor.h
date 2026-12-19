@@ -53,7 +53,7 @@ class SongEditor : public SlideSession
     // The template it shows with (#94); the built-in's id when it has none of its own.
     Q_PROPERTY(QString templateId READ templateId WRITE setTemplateId NOTIFY changed)
     // The song's default background (#99): an asset id, a color "#RRGGBB" (#399), or "" for none.
-    // A group's, in `groups`, wins over it. Setting anything else changes nothing.
+    // A group's background, in `groups`, overrides it. Setting anything else changes nothing.
     Q_PROPERTY(QString backgroundId READ backgroundId WRITE setBackgroundId NOTIFY changed)
     // The song's artwork as a media asset id, or "" for none (#403).
     Q_PROPERTY(QString artworkId READ artworkId WRITE setArtworkId NOTIFY changed)
@@ -142,7 +142,7 @@ public:
 
     Q_INVOKABLE void renameGroup(const QString &id, const QString &label);
     Q_INVOKABLE void setGroupColor(const QString &id, const QString &color);
-    // `backgroundId` is an asset id, a color "#RRGGBB" (#399), or "" for none; anything else
+    // `backgroundId` is an asset id, a color "#RRGGBB" (#399), or "" for none. Anything else
     // changes nothing.
     Q_INVOKABLE void setGroupBackground(const QString &id, const QString &backgroundId);
     Q_INVOKABLE void removeGroup(const QString &id);

@@ -403,8 +403,8 @@ private slots:
         QCOMPARE(r.snapshot->background.muted, std::nullopt);   // as its end action says (#506)
     }
 
-    // A solid color background (#399) comes back from the journal as the color. A snapshot whose only
-    // live state is a color isn't empty, so recovery puts the color back after a crash.
+    // A solid color background (#399) is restored from the journal as the color. A snapshot whose only
+    // live state is a color isn't empty, so recovery restores the color after a crash.
     void aColorBackgroundRoundTrips()
     {
         LiveSnapshot s;

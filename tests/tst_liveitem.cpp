@@ -900,7 +900,8 @@ private slots:
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<QUuid>{itemBg, itemBg, itemBg}));
     }
 
-    // A solid color (#399) is chosen and ranked exactly as a media asset is: item, slide, group, song.
+    // A solid color (#399) is chosen in the same precedence order as a media asset: item, slide,
+    // group, song.
     void aSolidColorIsABackgroundLikeAnAsset()
     {
         const BackgroundRef navy = BackgroundRef::solid("#000080"), red = BackgroundRef::solid("#CC0000"),

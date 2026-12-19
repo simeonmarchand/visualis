@@ -116,7 +116,7 @@ private slots:
         QCOMPARE(BackgroundRef::media(id), asset);
     }
 
-    // A setter's input (#399): "" chooses none, but anything else that isn't a background is
+    // In a setter's input (#399), "" chooses none. Anything else that isn't a background is
     // refused, so a bad string never clears a saved background.
     void aSetterRefusesWhatIsntABackground()
     {
