@@ -24,6 +24,8 @@ struct BackupSource {
     QString databasePath;
     QString mediaFolder;
     QString libraryId;   // backupLibraryId(); a folder may hold backups of several libraries
+    // Made by a restore (#351) of the library as it was just before, so the restore can be undone.
+    bool beforeRestore = false;
 };
 
 struct BackupResult {
@@ -52,12 +54,17 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
 struct BackupEntry {
     QString path;        // the backup's folder, absolute
     QDateTime created;   // UTC
+    QString libraryId;
+    bool beforeRestore = false;   // see BackupSource
 };
 
 // The complete backups of library `libraryId` in `backupFolder`, newest first. A folder without
 // a readable manifest doesn't count. It is a backup in progress, or something Visualis didn't
 // write.
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
+// Every library's backups in `backupFolder`, newest first. A second Mac restores another
+// library's backup.
+QList<BackupEntry> listBackups(const QString &backupFolder);
 
 enum class BackupSchedule { Off, Daily, Weekly };
 

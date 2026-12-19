@@ -41,6 +41,7 @@ const QString kManifestFile = QStringLiteral("manifest.json");
 const QString kLockFile = QStringLiteral("backup.lock");
 const QString kPartialSuffix = QStringLiteral(".partial");
 const QString kLibraryIdSetting = QStringLiteral("backup_library_id");
+const QString kBeforeRestoreKey = QStringLiteral("beforeRestore");
 constexpr int kManifestFormat = 1;
 
 struct MediaFile {
@@ -194,6 +195,7 @@ bool writeSynced(const QString &path, const QByteArray &bytes)
 struct Manifest {
     QString libraryId;
     QDateTime created;
+    bool beforeRestore = false;
     QSet<QString> hashes;   // of the media files it lists
 };
 
@@ -228,6 +230,7 @@ Scan scan(const QDir &root)
         Manifest m;
         m.libraryId = o.value(QStringLiteral("library")).toString();
         m.created = QDateTime::fromString(o.value(QStringLiteral("created")).toString(), Qt::ISODate);
+        m.beforeRestore = o.value(kBeforeRestoreKey).toBool();
         if (o.value(QStringLiteral("format")).toInt() != kManifestFormat || !m.created.isValid()
             || m.libraryId.isEmpty() || !names.contains(kDatabaseFile)) {
             if (out.unreadable.isEmpty())
@@ -478,13 +481,15 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         if (!copied.gone.contains(m.file))
             listed.append(QJsonObject{{QStringLiteral("file"), m.file}, {QStringLiteral("size"), m.size}});
     }
-    const QJsonObject manifest{
+    QJsonObject manifest{
         {QStringLiteral("format"), kManifestFormat},
         {QStringLiteral("library"), library.libraryId},
         {QStringLiteral("created"), now.toUTC().toString(Qt::ISODate)},
         {QStringLiteral("schemaVersion"), database.schemaVersion},
         {QStringLiteral("media"), listed},
     };
+    if (library.beforeRestore)
+        manifest.insert(kBeforeRestoreKey, true);
     if (!writeSynced(QDir(partial).filePath(kManifestFile), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the backup's manifest"));
     syncFolder(partial);
@@ -499,11 +504,16 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
 
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId)
 {
+    QList<BackupEntry> entries = listBackups(backupFolder);
+    entries.removeIf([&](const BackupEntry &e) { return e.libraryId != libraryId; });
+    return entries;
+}
+
+QList<BackupEntry> listBackups(const QString &backupFolder)
+{
     QList<BackupEntry> entries;
-    for (const Snapshot &s : scan(QDir(QDir(backupFolder).filePath(kBackupsFolder))).backups) {
-        if (s.manifest.libraryId == libraryId)
-            entries << BackupEntry{s.path, s.manifest.created};
-    }
+    for (const Snapshot &s : scan(QDir(QDir(backupFolder).filePath(kBackupsFolder))).backups)
+        entries << BackupEntry{s.path, s.manifest.created, s.manifest.libraryId, s.manifest.beforeRestore};
     return entries;
 }
 

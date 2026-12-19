@@ -56,6 +56,7 @@ set_tests_properties(tst_outputdisplays PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_library visualis_core)
 visualis_add_test(tst_backup visualis_core)
+visualis_add_test(tst_restore visualis_core)
 visualis_add_test(tst_edithistory visualis_core)
 visualis_add_test(tst_songs visualis_core)
 visualis_add_test(tst_labels visualis_core)
