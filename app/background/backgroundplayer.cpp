@@ -641,8 +641,8 @@ double BackgroundPlayer::share(int n) const
         return s.opacity;
     // In a fade the old picture stays opaque beneath the new picture, or fades out when there's no
     // new picture. In a push both pictures stay opaque. In both, the sound follows the change's
-    // progress. The old slot's sound starts
-    // from its current level, as the old picture does (m_outFrom).
+    // progress. The old slot's sound starts from its current level, as the old picture does
+    // (m_outFrom).
     const double in = m_change.currentValue().toDouble();
     return n == m_front ? in : m_outFrom * (1 - in);
 }
