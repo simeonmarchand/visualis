@@ -320,7 +320,8 @@ void LibraryBackup::finish()
             setReport(backupReport(s.result), !s.result.ok());
         }
     }
-    if (startNext && !start(backUpNext) && backUpNext && !m_failed)
+    // A held backup runs when the hold ends.
+    if (startNext && !start(backUpNext) && backUpNext && !m_held && !m_failed)
         setReport(tr("The backup couldn't start: no library is open."), true);
     if (running() != wasRunning)
         emit runningChanged();

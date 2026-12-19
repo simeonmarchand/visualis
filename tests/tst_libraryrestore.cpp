@@ -1,0 +1,188 @@
+#include "library/backup.h"
+#include "library/library.h"
+#include "library/librarybackup.h"
+#include "library/libraryrestore.h"
+#include "library/songlibrary.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QQmlApplicationEngine>
+#include <QSettings>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QUrl>
+#include <QUuid>
+#include <QtTest>
+
+#include <memory>
+
+// Tests restoring the open library from a backup (#351), the way the Backup pane of Settings
+// starts it. tst_restore tests what a restore copies and replaces.
+class LibraryRestoreTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        QVERIFY(m_dir.isValid());
+        QSettings().clear();
+        m_folder = m_dir.filePath(QString::number(++m_n));
+        m_backups = m_dir.filePath(QString::number(m_n) + "-backups");
+        QVERIFY(QDir().mkpath(m_backups));
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        QVERIFY(m_songs->openLibrary(m_folder));
+        m_backup = std::make_unique<LibraryBackup>(m_songs);
+        m_backup->setLiveCheck([this] { return m_live; });
+        QVERIFY(m_backup->setFolder(QUrl::fromLocalFile(m_backups)));
+        QTRY_VERIFY(!m_backup->checking());
+        m_restore = std::make_unique<LibraryRestore>(m_songs, m_backup.get());
+        m_live = false;
+    }
+
+    void cleanup()
+    {
+        m_restore.reset();
+        m_backup.reset();
+        m_engine.reset();
+    }
+
+    void inspectingAsksToConfirmWhatWillBeReplaced()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace", "Be Thou My Vision"});
+        QVERIFY(m_songs->createFromPaste("This Mac's song", "Some lyrics"));
+        QVERIFY(m_restore->canRestore());
+
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+        const QString confirmation = m_restore->confirmation();
+        QVERIFY2(confirmation.contains("another library"), qPrintable(confirmation));
+        QVERIFY2(confirmation.contains("2 songs"), qPrintable(confirmation));
+        QVERIFY2(confirmation.contains("1 song,"), qPrintable(confirmation));
+        QVERIFY2(confirmation.contains("backs up this library first"), qPrintable(confirmation));
+
+        m_restore->cancel();
+        QVERIFY(m_restore->confirmation().isEmpty());
+        QVERIFY(!m_restore->restore());
+    }
+
+    void restoringReplacesTheOpenLibrary()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_songs->createFromPaste("This Mac's song", "Some lyrics"));
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+
+        QVERIFY(m_restore->restore());
+        QVERIFY(m_restore->running());
+        QVERIFY(!m_backup->canBackUp());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
+        QVERIFY(m_songs->library());
+        QCOMPARE(titles(), QStringList{"Amazing Grace"});
+        QVERIFY2(m_restore->report().contains("Restored"), qPrintable(m_restore->report()));
+
+        // The library as it was is a backup of its own, so the restore can be undone.
+        QTRY_VERIFY(!m_backup->checking());
+        QTRY_VERIFY(std::any_of(m_backup->backups().begin(), m_backup->backups().end(),
+                                [](const QVariant &b) { return b.toMap().value("beforeRestore").toBool(); }));
+    }
+
+    void aBackupFromANewerVisualisIsRefusedBeforeConfirming()
+    {
+        std::vector<visualis::Migration> newer = visualis::Library::migrations();
+        newer.push_back({visualis::Library::latestVersion() + 1, {"CREATE TABLE from_the_future (x)"}});
+        const QString backup = backUpAnotherLibrary({}, newer);
+
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("newer Visualis"), qPrintable(m_restore->report()));
+        QVERIFY(m_restore->confirmation().isEmpty());
+    }
+
+    void nothingIsRestoredWhileAServiceIsLive()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+
+        m_live = true;
+        QVERIFY(!m_restore->restore());
+        QVERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("live"), qPrintable(m_restore->report()));
+        QVERIFY(m_restore->confirmation().isEmpty());
+        QVERIFY(!m_restore->inspect(backup));
+    }
+
+    // The copy can take minutes; the library isn't closed under a service that went live.
+    void aServiceGoingLiveDuringTheCopyStopsTheRestore()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_songs->createFromPaste("This Mac's song", "Some lyrics"));
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+
+        QVERIFY(m_restore->restore());
+        m_live = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QVERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("live"), qPrintable(m_restore->report()));
+        QCOMPARE(titles(), QStringList{"This Mac's song"});
+        QVERIFY(!QFileInfo::exists(m_folder + "/restore.partial"));
+        QVERIFY(m_backup->canBackUp());
+    }
+
+    void noRestoreWhileABackupRuns()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        QVERIFY(m_backup->backUpNow());
+        QVERIFY(!m_restore->canRestore());
+        QVERIFY(!m_restore->inspect(backup));
+        QTRY_VERIFY(!m_backup->running());
+        QTRY_VERIFY(m_restore->canRestore());
+    }
+
+private:
+    // Backs up a library with these songs, as another Mac would, into the backup folder. Returns
+    // the backup's folder.
+    QString backUpAnotherLibrary(const QStringList &songs,
+                                 const std::vector<visualis::Migration> &migrations = visualis::Library::migrations())
+    {
+        QTemporaryDir other;
+        auto opened = visualis::Library::open(other.path(), migrations);
+        if (!opened.library)
+            return {};
+        for (const QString &title : songs) {
+            QSqlQuery q(opened.library->database());
+            q.prepare("INSERT INTO song (id, title, created_at, updated_at) VALUES (?, ?, '', '')");
+            q.addBindValue(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            q.addBindValue(title);
+            if (!q.exec())
+                return {};
+        }
+        const visualis::BackupSource source{opened.library->databasePath(), opened.library->mediaPath(), "another-library"};
+        return visualis::backUpLibrary(source, m_backups, 10, QDateTime::currentDateTimeUtc().addDays(-7)).snapshot;
+    }
+
+    QStringList titles() const
+    {
+        QStringList out;
+        for (const QVariant &song : m_songs->songs())
+            out << song.toMap().value("title").toString();
+        return out;
+    }
+
+    QTemporaryDir m_dir;
+    int m_n = 0;
+    QString m_folder;
+    QString m_backups;
+    bool m_live = false;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    SongLibrary *m_songs = nullptr;
+    std::unique_ptr<LibraryBackup> m_backup;
+    std::unique_ptr<LibraryRestore> m_restore;
+};
+
+QTEST_MAIN(LibraryRestoreTest)
+#include "tst_libraryrestore.moc"

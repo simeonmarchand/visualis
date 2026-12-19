@@ -67,6 +67,9 @@ public:
     // Opens (or creates) the library. On failure the list is empty and `error` says why;
     // the rest of the app keeps working.
     Q_INVOKABLE bool openLibrary(const QString &folder);
+    // Closes the library, leaving no library open and no error, so a restore (#351) can replace
+    // its database. openLibrary opens it again.
+    void closeLibrary();
 
     Q_INVOKABLE void select(const QString &id);
     // Returns {id, title} for the songs matching `query`, in the same form `songs` uses for
@@ -184,6 +187,7 @@ private:
     bool startImport(const ImportJob &job);
     void saveImported();   // one time-budgeted batch of what the worker has read
     void stopImport();     // tells the worker to stop and keeps the report so far
+    void dropLibrary();    // stops an import and closes the library, with no signal
     void finishImport();
     ImportSummary importSummary() const;
     void setReport(const QString &report);
