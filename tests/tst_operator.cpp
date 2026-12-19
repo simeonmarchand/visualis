@@ -4285,11 +4285,14 @@ private slots:
     }
 
     // The MIDI pane in Settings lists the MIDI inputs (#380), and ticking one makes Visualis
-    // listen to it.
+    // listen to it. Its cue log (#383) lists each message with what it did.
     void settingsMidiPicksAnInput()
     {
-        MidiInputs::setQmlBackendFactory([] {
-            return std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}, {"source:USB MIDI", "USB MIDI", false}});
+        FakeMidiBackend *backend = nullptr;
+        MidiInputs::setQmlBackendFactory([&backend] {
+            auto fake = std::make_unique<FakeMidiBackend>(QList<MidiInputInfo>{{"virtual", "Visualis", true}, {"source:USB MIDI", "USB MIDI", false}});
+            backend = fake.get();
+            return fake;
         });
         const auto restore = qScopeGuard([] { MidiInputs::setQmlBackendFactory(nullptr); });
         QQuickWindow *window = liveOperatorWindow();
@@ -4322,11 +4325,19 @@ private slots:
         QVERIFY(focused);
         QCOMPARE(focused->objectName(), "midiInput:source:USB MIDI");
         QVERIFY(!focused->property("checked").toBool());
+
+        visualis::MidiMessage note;
+        note.data1 = 64;
+        note.data2 = 100;
+        backend->send("virtual", note);
+        QQuickItem *result = nullptr;
+        QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
+        QCOMPARE(result->property("text").toString(), "Unmapped");
     }
 
-    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it opens
-    // Settings at the MIDI pane, whose cue log lists the message.
-    void theMidiLightOpensTheCueLog()
+    // The MIDI light (#383) in the toolbar flashes when a message arrives. Clicking it turns MIDI
+    // off and on (#384). When MIDI is off, the light is amber and says "MIDI Off".
+    void theMidiLightFlashesAndTurnsMidiOff()
     {
         FakeMidiBackend *backend = nullptr;
         MidiInputs::setQmlBackendFactory([&backend] {
@@ -4349,15 +4360,16 @@ private slots:
         backend->send("virtual", note);
         QCOMPARE(dot->property("color").value<QColor>(), success);
 
-        click(window, item(window, "midiActivityLight"));
-        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
-        QTRY_VERIFY(settings->isVisible());
-        QQuickItem *pane = findItem(settings->contentItem(), "midiPane");
-        QVERIFY(pane);
-        QTRY_VERIFY(pane->isVisible());
-        QQuickItem *result = nullptr;
-        QTRY_VERIFY((result = findItem(pane, "midiCueResult")));
-        QCOMPARE(result->property("text").toString(), "Unmapped");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        const auto turnOn = qScopeGuard([mappings] { mappings->setMidiEnabled(true); });   // saved per computer
+        QQuickItem *light = item(window, "midiActivityLight");
+        click(window, light);
+        QVERIFY(!mappings->midiEnabled());
+        QCOMPARE(light->property("text").toString(), "MIDI Off");
+        QCOMPARE(dot->property("color").value<QColor>(), theme->property("warning").value<QColor>());
+        click(window, light);
+        QVERIFY(mappings->midiEnabled());
+        QCOMPARE(light->property("text").toString(), "MIDI");
     }
 
     // When CoreMIDI fails to start, the MIDI light stays in the toolbar as a warning, so the

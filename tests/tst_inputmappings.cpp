@@ -601,6 +601,75 @@ private slots:
         QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Learn));
     }
 
+    // While MIDI is off (#384) a mapped cue runs nothing. The cue log says MIDI was off and names
+    // the command that didn't run. After MIDI is turned on, the next cue runs.
+    void aCueWhileMidiIsOffRunsNothing()
+    {
+        startMidi();
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"channel", 1}, {"number", 20}, {"command", "next_slide"}}));
+
+        QSignalSpy changed(m_mappings, &InputMappings::midiEnabledChanged);
+        m_mappings->setMidiEnabled(false);
+        m_mappings->setMidiEnabled(false);
+        QCOMPARE(changed.count(), 1);
+        m_backend->send(kVirtual.key, noteOn(1, 20));
+        QTRY_COMPARE(log->rowCount(), 1);
+        QCOMPARE(live->slideIndex(), 0);
+        QCOMPARE(roleData(log, 0, "result").toString(), "MIDI off, so Next Slide didn't run");
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::MidiOff));
+
+        // An unmapped message runs nothing whether MIDI is on or off, so its log entry matches the one with MIDI on.
+        m_backend->send(kVirtual.key, noteOn(1, 22));
+        QTRY_COMPARE(log->rowCount(), 2);
+        QCOMPARE(roleData(log, 0, "result").toString(), "Unmapped");
+
+        m_mappings->setMidiEnabled(true);
+        m_backend->send(kVirtual.key, noteOn(1, 20));
+        QTRY_COMPARE(live->slideIndex(), 1);
+        QCOMPARE(roleData(log, 0, "outcome").toInt(), int(MidiCueLog::Outcome::Ran));
+    }
+
+    // Learn runs no command, so it works while MIDI is off. The operator can set up a row
+    // during a service without running the band's cues.
+    void learnWorksWhileMidiIsOff()
+    {
+        startMidi();
+        m_mappings->setMidiEnabled(false);
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+        m_backend->send(kVirtual.key, noteOn(3, 45));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(roleData(m_mappings, row, "channel").toInt(), 3);
+        QCOMPARE(roleData(m_mappings, row, "number").toInt(), 45);
+    }
+
+    // This computer saves the MIDI off setting, so MIDI is still off after a restart.
+    // The app log says MIDI started off, so a missed cue can be traced to it.
+    void midiOffLastsThroughARestart()
+    {
+        QVERIFY(m_mappings->midiEnabled());
+        m_mappings->setMidiEnabled(false);
+        QTest::ignoreMessage(QtInfoMsg, "MIDI starts off, as it was left at the last quit");
+        startApp();
+        QVERIFY(!m_mappings->midiEnabled());
+        m_mappings->setMidiEnabled(true);
+        startApp();
+        QVERIFY(m_mappings->midiEnabled());
+    }
+
+    // A saved value that isn't a yes or no leaves MIDI on, as it is before any choice.
+    void anUnreadableMidiSettingLeavesMidiOn()
+    {
+        QSettings().setValue("midi/enabled", "oops");
+        startApp();
+        QVERIFY(m_mappings->midiEnabled());
+    }
+
     void learnIsOnlyForMidiRows()
     {
         QVERIFY(!m_mappings->learn(rowWithKey(m_mappings, "Right")));

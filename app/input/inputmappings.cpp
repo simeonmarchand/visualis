@@ -20,6 +20,8 @@ namespace {
 const QString kSettingKey = QStringLiteral("input_mappings");
 // The profile this computer uses, stored beside its MIDI inputs (plan 7).
 const QString kActiveKey = QStringLiteral("input/profile");
+// Whether MIDI cues run on this computer (#384).
+const QString kMidiEnabledKey = QStringLiteral("midi/enabled");
 
 using Source = Mapping::Source;
 using Pass = Mapping::Pass;
@@ -87,6 +89,10 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     // or a removed row.
     connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
     connect(this, &QAbstractItemModel::rowsAboutToBeRemoved, this, &InputMappings::cancelLearn);
+    m_midiEnabled = QSettings().value(kMidiEnabledKey, true).toBool();
+    // Logged so a missed cue can be traced to MIDI having been left off.
+    if (!m_midiEnabled)
+        qCInfo(lcMappings) << "MIDI starts off, as it was left at the last quit";
     m_learnTimer.setSingleShot(true);
     m_learnTimer.setInterval(std::chrono::minutes(1));
     connect(&m_learnTimer, &QTimer::timeout, this, [this] {
@@ -499,8 +505,11 @@ InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (!call)
         return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
+    const QString command = commandText(call->command, call->argument);
+    if (!m_midiEnabled)
+        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(command)};
     const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
-    return {ran ? Outcome::Ran : Outcome::NothingToDo, commandText(call->command, call->argument)};
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, command};
 }
 
 InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
@@ -527,6 +536,17 @@ InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)
     qCWarning(lcMappings).noquote() << QStringLiteral("Learn for row %1 refused %2: %3").arg(row + 1).arg(midiText(message), why);
     setReport(QStringLiteral("Couldn't learn %1. %2").arg(midiText(message), why));
     return {Outcome::Learn, QStringLiteral("Learn refused it: %1").arg(why)};
+}
+
+void InputMappings::setMidiEnabled(bool enabled)
+{
+    if (m_midiEnabled == enabled)
+        return;
+    m_midiEnabled = enabled;
+    QSettings().setValue(kMidiEnabledKey, enabled);
+    // The log entry lets the operator trace a missed cue to MIDI being off at the time.
+    qCInfo(lcMappings) << (enabled ? "MIDI turned on" : "MIDI turned off");
+    emit midiEnabledChanged();
 }
 
 bool InputMappings::learn(int row)
