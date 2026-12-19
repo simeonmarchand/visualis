@@ -104,19 +104,29 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         }
         m_slots[n] = std::move(slot);
     }
-    m_change.setStartValue(0.0);
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        // Setting the start or the duration of a stopped change emits too. Each caller draws the
+        // change itself before it starts, and the audio must not jump to the stopped state between.
+        if (!changing())
+            return;
         drawChange(value.toDouble());
         applyAudio();
         emit slotsChanged();
     });
-    connect(&m_change, &QVariantAnimation::finished, this, &BackgroundPlayer::endChange);
+    connect(&m_change, &QVariantAnimation::finished, this, [this] {
+        endChange();
+        if (m_pending && m_pending->stage == Pending::Stage::Waiting)
+            loadPending();
+    });
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_opacity = value.toDouble();
         emit opacityChanged();
     });
     connect(&m_soundFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        // Setting the start or end of the stopped fade emits the last fade's end value (#529).
+        if (m_soundFade.state() != QAbstractAnimation::Running)
+            return;
         m_sound = value.toDouble();
         applyAudio();
     });
@@ -126,7 +136,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     m_loadTimer.setSingleShot(true);
     m_loadTimer.setInterval(10'000);
     connect(&m_loadTimer, &QTimer::timeout, this, [this] {
-        if (m_pending)
+        if (loading())
             giveUp(QStringLiteral("it didn't start within %1 s").arg(m_loadTimer.interval() / 1000.0));
     });
 
@@ -264,9 +274,7 @@ void BackgroundPlayer::layerChanged()
 
 void BackgroundPlayer::play(const BackgroundRef &background, const Transition &own, const Transition &drawn)
 {
-    if (changing() && m_slots[m_front]->opacity == 0)
-        dropUnseenChange();
-    finishChange();
+    endChangeForPick();
     cancelPending();
     if (background == m_slots[m_front]->background) {   // back to what's showing
         // Hidden for a pick that failed, or partway out when a dip was dropped; it stays hidden if
@@ -278,7 +286,6 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
         emit statusChanged();
         return;
     }
-    Slot &next = back();
     const QUuid asset = background.mediaAsset();
     MediaCheck check;
     if (!asset.isNull()) {
@@ -290,12 +297,26 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
                                                   : check.message);
             return;
         }
-        next.kind = check.kind;
     }
-    next.background = background;
-    next.setPlaysOnce(!asset.isNull() && check.atEnd != MediaAsset::AtEnd::Loop);
+    m_pending = Pending{background, own, drawn, check, Pending::Stage::Waiting};
+    if (changing()) {   // the old background's sound is ramping out in the back slot
+        emit statusChanged();
+        return;
+    }
+    loadPending();
+}
+
+void BackgroundPlayer::loadPending()
+{
+    m_pending->stage = Pending::Stage::Loading;
+    Slot &next = back();
+    const MediaCheck check = m_pending->check;   // swapIn() and giveUp() reset m_pending
+    const bool hasAsset = !m_pending->background.mediaAsset().isNull();
+    if (hasAsset)
+        next.kind = check.kind;
+    next.background = m_pending->background;
+    next.setPlaysOnce(hasAsset && check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
-    m_pending = Pending{background, own, drawn};
     if (BackgroundSource *source = next.source()) {
         source->load(check.path);
         m_loadTimer.start();
@@ -342,13 +363,13 @@ void BackgroundPlayer::setLoadTimeout(int ms)
 
 void BackgroundPlayer::sourceReady(int n, BackgroundSource *source)
 {
-    if (m_pending && n != m_front && m_slots[n]->source() == source)
+    if (loading() && n != m_front && m_slots[n]->source() == source)
         swapIn();
 }
 
 void BackgroundPlayer::sourceFailed(int n, BackgroundSource *source, const QString &why)
 {
-    if (m_pending && n != m_front && m_slots[n]->source() == source)
+    if (loading() && n != m_front && m_slots[n]->source() == source)
         giveUp(why);
 }
 
@@ -357,6 +378,7 @@ void BackgroundPlayer::swapIn()
     m_loadTimer.stop();
     const Pending pending = *std::exchange(m_pending, std::nullopt);
     const Transition &transition = pending.drawn;
+    const bool oldHeard = heard(m_front);
     const int old = m_front;
     m_front = 1 - m_front;
     Slot &in = *m_slots[m_front];
@@ -369,12 +391,10 @@ void BackgroundPlayer::swapIn()
     m_outFrom = m_slots[old]->opacity;
     // A cut draws the new picture at once. When the old video is heard, the sound ramps over the
     // minimum fade so it doesn't click off (#525).
-    const Slot &out = *m_slots[old];
-    const bool heard = out.source() == out.video.get() && !out.muted() && !out.video->paused()
-                       && m_outFrom > 0 && m_sound > 0;
-    const int ms = m_changeKind != TransitionKind::Cut ? transition.ms : heard ? kMinFadeMs : 0;
+    const int ms = m_changeKind != TransitionKind::Cut ? transition.ms : oldHeard ? kMinFadeMs : 0;
     if (ms > 0) {
         drawChange(0);
+        m_change.setStartValue(0.0);
         m_change.setDuration(ms);
         m_change.start();
     } else {
@@ -405,6 +425,7 @@ void BackgroundPlayer::drawChange(double progress)
 void BackgroundPlayer::dropUnseenChange()
 {
     m_change.stop();
+    dropWaitingPick();
     const int unseen = m_front;
     m_front = 1 - m_front;
     retire(unseen);
@@ -416,12 +437,43 @@ void BackgroundPlayer::dropUnseenChange()
     emit positionChanged();
 }
 
+void BackgroundPlayer::endChangeForPick()
+{
+    if (!changing())
+        return;
+    if (m_slots[m_front]->opacity == 0) {
+        dropUnseenChange();
+        return;
+    }
+    if (!heard(1 - m_front)) {
+        finishChange();
+        return;
+    }
+    if (m_changeKind == TransitionKind::Cut)
+        return;   // already ramping
+    // Each slot's sound continues from its current level. The old slot's sound falls from its
+    // share, and the new slot's sound rises from its share.
+    const double progress = m_change.currentValue().toDouble();
+    // The ramp takes the minimum fade, or less if the change had less time left, so the pick never
+    // waits longer than the change would have run.
+    const int ms = std::clamp(m_change.duration() - m_change.currentTime(), 1, kMinFadeMs);
+    m_change.stop();
+    m_changeKind = TransitionKind::Cut;
+    drawChange(progress);
+    m_change.setStartValue(progress);
+    m_change.setDuration(ms);
+    m_change.start();
+    applyAudio();
+    emit slotsChanged();
+}
+
 void BackgroundPlayer::finishChange()
 {
     if (!changing())
         return;
     m_change.stop();
     endChange();
+    dropWaitingPick();
 }
 
 void BackgroundPlayer::endChange()
@@ -436,9 +488,17 @@ void BackgroundPlayer::cancelPending()
 {
     if (!m_pending)
         return;
+    const bool wasLoading = loading();
     m_loadTimer.stop();
     m_pending.reset();
-    retire(1 - m_front);
+    if (wasLoading)
+        retire(1 - m_front);
+}
+
+void BackgroundPlayer::dropWaitingPick()
+{
+    if (m_pending && m_pending->stage == Pending::Stage::Waiting)
+        m_pending.reset();
 }
 
 void BackgroundPlayer::retire(int n)
@@ -560,23 +620,40 @@ void BackgroundPlayer::applyAudio()
     Slot &front = *m_slots[m_front];
     if (m_live && front.source() && front.background == m_live->background().background)
         front.layerMuted = m_live->background().muted;
-    // Clearing and covering the layer fade both slots' sound. During a fade between backgrounds the
-    // old one's sound fades out as the new one's fades in. A video loading in the back slot is silent.
+    // Clearing the layer and covering the layer both fade the sound of both slots.
     const double level = QtAudio::convertVolume(float(m_volume), QtAudio::LogarithmicVolumeScale,
                                                 QtAudio::LinearVolumeScale)
                          * m_sound;
-    // How far a change between backgrounds has progressed, for any kind. A push keeps both opaque.
-    const double in = changing() ? m_change.currentValue().toDouble() : m_slots[m_front]->opacity;
     for (int n = 0; n < 2; ++n) {
         const Slot &s = *m_slots[n];
-        // The old one's sound goes from where it was, as its picture does (m_outFrom).
-        const double share = n == m_front ? in : changing() ? m_outFrom * (1 - in) : 0;
-        s.video->setVolume(s.muted() ? 0 : level * share);
+        s.video->setVolume(s.muted() ? 0 : level * share(n));
     }
     if (muted() != m_mutedShown) {
         m_mutedShown = muted();
         emit mutedChanged();
     }
+}
+
+double BackgroundPlayer::share(int n) const
+{
+    const Slot &s = *m_slots[n];
+    if (!changing())
+        return n == m_front ? s.opacity : 0;   // a video loading in the back slot is silent
+    // A dip goes through black, so each slot's sound follows its own picture (#529).
+    if (m_changeKind == TransitionKind::Dip)
+        return s.opacity;
+    // In a fade the old picture stays opaque beneath the new picture, or fades out when there's no
+    // new picture. In a push both pictures stay opaque. In both, the sound follows the change's
+    // progress. The old slot's sound starts from its current level, as the old picture does
+    // (m_outFrom).
+    const double in = m_change.currentValue().toDouble();
+    return n == m_front ? in : m_outFrom * (1 - in);
+}
+
+bool BackgroundPlayer::heard(int n) const
+{
+    const Slot &s = *m_slots[n];
+    return s.source() == s.video.get() && !s.muted() && !s.video->paused() && share(n) > 0 && m_sound > 0;
 }
 
 bool BackgroundPlayer::isShowing(int n, const BackgroundSource *source) const
@@ -609,8 +686,8 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
         return out;
     }
     out.kind = s.kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");
-    const bool loading = m_pending && n != m_front;   // a still being decoded isn't drawn yet
-    if (s.kind == MediaAsset::Kind::Image && !loading)
+    const bool decoding = loading() && n != m_front;   // a still being decoded isn't drawn yet
+    if (s.kind == MediaAsset::Kind::Image && !decoding)
         out.image = QUrl(QStringLiteral("image://background/%1/%2").arg(n).arg(s.imageGeneration));
     return out;
 }

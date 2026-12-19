@@ -53,7 +53,9 @@ public:
 // goes black in between, and swaps in once it has a picture. A cut swaps it in at once. The
 // other kinds change it as transitionMix draws the layer's transition (#414). A cut away from a
 // heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
-// doesn't click off (#525). Afterwards the player stops the old slot, so a still never keeps a
+// doesn't click off (#525). A pick made partway through a change away from a heard video works the
+// same way. The picture jumps to the end of the change, the sound keeps ramping, and the pick
+// waits for the old slot (#529). Afterwards the player stops the old slot. A still never keeps a
 // video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
 // When a background can't be shown, the old one stays up, and the player passes the failed
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
@@ -166,6 +168,10 @@ private:
         visualis::BackgroundRef background;
         visualis::Transition own;     // the layer's, which a failed pick hands back
         visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
+        visualis::MediaCheck check;   // the asset's file, looked up when it was picked
+        // Waiting for the back slot, where the old video's sound is ramping out (#529). Then
+        // loading the pick into it.
+        enum class Stage { Waiting, Loading } stage;
     };
 
     void layerChanged();
@@ -178,6 +184,9 @@ private:
     void refuse(const QUuid &asset, const QString &why);
     // The loading background failed: drop it and refuse it.
     void giveUp(const QString &why);
+    // Loads m_pending into the back slot, or swaps it in when there's nothing to load.
+    void loadPending();
+    bool loading() const { return m_pending && m_pending->stage == Pending::Stage::Loading; }
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
@@ -185,10 +194,20 @@ private:
     // pick never flashes it. The old one stays in front as faded as it is, and the next change
     // starts from there, as the text does (#414).
     void dropUnseenChange();
+    // Ends a change in progress so a new pick can start. If the incoming background isn't visible
+    // yet, dropUnseenChange drops it. If the old background is a heard video, the picture jumps to
+    // the end at once. The sound ramps the rest of the way over the minimum fade, or the time the
+    // change had left, if that's shorter, as on a cut (#525, #529), so the old video doesn't click
+    // off. The pick waits for the old video's slot.
+    // Otherwise finishChange ends the change at once.
+    void endChangeForPick();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
     void finishChange();
     void endChange();
     void cancelPending();
+    // If a change stops early, a pick waiting for its end would never load. Every caller that stops
+    // a change early is about to replace the pick, so this drops the pick.
+    void dropWaitingPick();
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
@@ -201,6 +220,10 @@ private:
     void applyPaused();
     // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
+    // Returns slot n's share of the layer's sound, from 0 to 1, before mute and volume apply.
+    double share(int n) const;
+    // Returns whether slot n's video can be heard now.
+    bool heard(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }
@@ -212,7 +235,7 @@ private:
     bool m_cleared = false;
     bool m_paused = false;   // the layer's, last seen
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
-    std::optional<Pending> m_pending;   // loading in the back slot
+    std::optional<Pending> m_pending;   // waiting for the back slot, or loading in it
     QTimer m_loadTimer;
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
