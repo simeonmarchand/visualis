@@ -255,6 +255,75 @@ private slots:
                             midiRow(Source::ControlChange, 1, 20, "black")));
     }
 
+    // #382: learn mode takes the message, channel and number from the cue it hears, and keeps
+    // the row's command.
+    void aLearnedRowTakesTheMessageChannelAndNumber_data()
+    {
+        QTest::addColumn<int>("kind");
+        QTest::addColumn<int>("source");
+        QTest::newRow("note on") << int(MidiMessage::Kind::NoteOn) << int(Source::NoteOn);
+        QTest::newRow("program change") << int(MidiMessage::Kind::ProgramChange) << int(Source::ProgramChange);
+        QTest::newRow("control change") << int(MidiMessage::Kind::ControlChange) << int(Source::ControlChange);
+    }
+
+    void aLearnedRowTakesTheMessageChannelAndNumber()
+    {
+        QFETCH(int, kind);
+        QFETCH(int, source);
+        const Mapping before = midiRow(Source::NoteOn, 0, 60, "black");
+        const std::optional<Mapping> row = learned(before, message(MidiMessage::Kind(kind), 12, 33, 0));
+        QVERIFY(row);
+        QCOMPARE(row->source, Source(source));
+        QCOMPARE(row->channel, 12);
+        QCOMPARE(row->number, 33);
+        QCOMPARE(row->command, "black");
+    }
+
+    // Those are what a cue's button release or a fader send; a row can't answer them, so learn
+    // waits for the next message.
+    void aMessageNoRowAnswersIsntLearned_data()
+    {
+        QTest::addColumn<int>("kind");
+        QTest::newRow("note off") << int(MidiMessage::Kind::NoteOff);
+        QTest::newRow("pitch bend") << int(MidiMessage::Kind::PitchBend);
+        QTest::newRow("channel pressure") << int(MidiMessage::Kind::ChannelPressure);
+        QTest::newRow("poly pressure") << int(MidiMessage::Kind::PolyPressure);
+    }
+
+    void aMessageNoRowAnswersIsntLearned()
+    {
+        QFETCH(int, kind);
+        QVERIFY(!learned(midiRow(Source::NoteOn, 1, 60, "black"), message(MidiMessage::Kind(kind), 1, 61, 64)));
+    }
+
+    // The velocity or value isn't part of what a row answers. A row that takes its number from
+    // the message keeps answering every number.
+    void aLearnedPassRowKeepsItsPass()
+    {
+        const Mapping slide = passRow(Source::NoteOn, 0, Pass::Number, "goto_slide", 1);
+        const std::optional<Mapping> fromNote = learned(slide, message(MidiMessage::Kind::NoteOn, 3, 7, 90));
+        QVERIFY(fromNote);
+        QCOMPARE(fromNote->pass, Pass::Number);
+        QCOMPARE(fromNote->countFrom, 1);
+        QCOMPARE(fromNote->channel, 3);
+        QVERIFY(answersAnyNumber(*fromNote));
+
+        // A program change can't pass the item and the slide, so it passes the item, as when the
+        // operator picks Program Change for the row.
+        const Mapping item = passRow(Source::NoteOn, 1, Pass::ItemAndSlide, "goto_item");
+        const std::optional<Mapping> fromProgram = learned(item, message(MidiMessage::Kind::ProgramChange, 1, 4, 0));
+        QVERIFY(fromProgram);
+        QCOMPARE(fromProgram->source, Source::ProgramChange);
+        QCOMPARE(fromProgram->pass, Pass::Number);
+        QCOMPARE(mappingProblem(*fromProgram), QString());
+
+        // A control change passes its value, so the controller number is learned.
+        const std::optional<Mapping> fromControl = learned(slide, message(MidiMessage::Kind::ControlChange, 2, 20, 127));
+        QVERIFY(fromControl);
+        QCOMPARE(fromControl->number, 20);
+        QCOMPARE(fromControl->pass, Pass::Number);
+    }
+
     // The keys Visualis had before #381, so nothing changes until the operator edits them.
     void theDefaultProfileHasTheKeysVisualisAlwaysHad()
     {

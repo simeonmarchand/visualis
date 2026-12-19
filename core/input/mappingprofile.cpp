@@ -283,6 +283,21 @@ bool sameTrigger(const Mapping &a, const Mapping &b)
     return answersAnyNumber(a) || a.number == b.number;
 }
 
+std::optional<Mapping> learned(const Mapping &row, const MidiMessage &message)
+{
+    Mapping m = row;
+    switch (message.kind) {
+    case Kind::NoteOn: m.source = Source::NoteOn; break;
+    case Kind::ProgramChange: m.source = Source::ProgramChange; break;
+    case Kind::ControlChange: m.source = Source::ControlChange; break;
+    case Kind::NoteOff: case Kind::PolyPressure: case Kind::ChannelPressure: case Kind::PitchBend:
+        return std::nullopt;
+    }
+    m.channel = message.channel;
+    m.number = message.data1;
+    return fitted(m, row);
+}
+
 std::optional<CommandCall> commandFor(const MappingProfile &profile, const MidiMessage &message)
 {
     const Mapping *best = nullptr;

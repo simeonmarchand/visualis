@@ -98,6 +98,16 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
 {
     if (songs)
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+    // Learn mode points at a row, so it ends whenever rows can move: another profile, a reload
+    // or a removed row.
+    connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
+    connect(this, &QAbstractItemModel::rowsAboutToBeRemoved, this, &InputMappings::cancelLearn);
+    m_learnTimer.setSingleShot(true);
+    m_learnTimer.setInterval(std::chrono::minutes(1));
+    connect(&m_learnTimer, &QTimer::timeout, this, [this] {
+        cancelLearn();
+        setReport(QStringLiteral("No MIDI message came in a minute, so Learn stopped. Check the inputs ticked in the MIDI tab."));
+    });
     reload();
 }
 
@@ -448,11 +458,15 @@ bool InputMappings::setRow(int row, const QVariantMap &fields)
     if (fields.contains("argument"))
         m.argument = fields["argument"];
 
-    m = fitted(m, activeProfile().mappings[row]);
-    if (const QString problem = rowProblem(m, row); !problem.isEmpty())
+    return storeRow(row, fitted(m, activeProfile().mappings[row]));
+}
+
+bool InputMappings::storeRow(int row, const Mapping &mapping)
+{
+    if (const QString problem = rowProblem(mapping, row); !problem.isEmpty())
         return refuse(problem);
     QList<Mapping> next = activeProfile().mappings;
-    next[row] = m;
+    next[row] = mapping;
     return editRows(next, [&] {
         m_profiles[m_active].mappings = next;
         emit dataChanged(index(row), index(row));
@@ -478,7 +492,45 @@ QString InputMappings::keyText(int key, int modifiers)
 
 void InputMappings::handleMidi(const MidiMessage &message)
 {
+    if (m_learningRow >= 0) {
+        // The cue sent to teach a row runs nothing, so learning Black doesn't black the screen.
+        // A message no row answers, such as the Note Off after the Note On, is passed over.
+        if (const std::optional<Mapping> m = learned(activeProfile().mappings[m_learningRow], message)) {
+            const int row = m_learningRow;
+            setLearningRow(-1);
+            storeRow(row, *m);
+        }
+        return;
+    }
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (call && m_commands)
         m_commands->runCue(cueText(message), call->command, call->argument);
+}
+
+bool InputMappings::learn(int row)
+{
+    if (row < 0 || row >= rowCount())
+        return refuse(QStringLiteral("There's no row %1.").arg(row + 1));
+    if (!activeProfile().mappings[row].isMidi())
+        return refuse(QStringLiteral("Learn is for MIDI rows. For a key row, click its key, then press the key."));
+    setReport({});
+    setLearningRow(row);
+    return true;
+}
+
+void InputMappings::cancelLearn()
+{
+    setLearningRow(-1);
+}
+
+void InputMappings::setLearningRow(int row)
+{
+    if (row >= 0)
+        m_learnTimer.start();
+    else
+        m_learnTimer.stop();
+    if (m_learningRow != row) {
+        m_learningRow = row;
+        emit learningChanged();
+    }
 }

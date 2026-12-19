@@ -335,6 +335,130 @@ private slots:
         QCOMPARE(roleData(m_mappings, row, "passes").toStringList(), (QStringList{"", "number"}));
     }
 
+    // #382: Learn on a MIDI row, then send the cue: the next message fills in the row's message,
+    // channel and number. The command stays as the operator picked it.
+    void learnFillsTheRowFromTheNextMessage()
+    {
+        startMidi();
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"command", "black"}}));
+        QSignalSpy learning(m_mappings, &InputMappings::learningChanged);
+        QVERIFY(m_mappings->learn(row));
+        QCOMPARE(m_mappings->learningRow(), row);
+
+        MidiMessage program;
+        program.kind = MidiMessage::Kind::ProgramChange;
+        program.channel = 9;
+        program.data1 = 17;
+        m_backend->send(kVirtual.key, program);
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(learning.count(), 2);
+        QCOMPARE(roleData(m_mappings, row, "source").toString(), "program_change");
+        QCOMPARE(roleData(m_mappings, row, "channel").toInt(), 9);
+        QCOMPARE(roleData(m_mappings, row, "number").toInt(), 17);
+        QCOMPARE(roleData(m_mappings, row, "command").toString(), "black");
+        QVERIFY(m_mappings->report().isEmpty());
+
+        QVERIFY(m_songs->openLibrary(m_folder));   // saved
+        QCOMPARE(roleData(m_mappings, row, "source").toString(), "program_change");
+        QCOMPARE(roleData(m_mappings, row, "number").toInt(), 17);
+    }
+
+    // The cue sent to teach a row doesn't run on the live service; the same cue after does. The
+    // Note Off that follows a Note On isn't learned over it.
+    void theLearnedCueRunsNothingUntilLearnEnds()
+    {
+        startMidi();
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"));
+        QVERIFY(m_songs->goLive(0));
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(row, {{"command", "next_slide"}}));
+        QVERIFY(m_mappings->learn(row));
+
+        MidiMessage noteOff = noteOn(2, 50, 0);
+        noteOff.kind = MidiMessage::Kind::NoteOff;
+        m_backend->send(kVirtual.key, noteOff);
+        m_backend->send(kVirtual.key, noteOn(2, 50));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(roleData(m_mappings, row, "source").toString(), "note_on");
+        QCOMPARE(roleData(m_mappings, row, "number").toInt(), 50);
+        QCOMPARE(live->slideIndex(), 0);
+
+        m_backend->send(kVirtual.key, noteOn(2, 50));
+        QTRY_COMPARE(live->slideIndex(), 1);
+    }
+
+    // A message another row answers is refused, as setRow refuses it: moving it would take the
+    // other row's mapping away without the operator seeing.
+    void learningWhatAnotherRowAnswersIsRefused()
+    {
+        startMidi();
+        const int taken = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->setRow(taken, {{"channel", 4}, {"number", 70}, {"command", "logo"}}));
+        const int row = m_mappings->addMidiRow();
+        const Mapping before = m_mappings->activeProfile().mappings[row];
+        QVERIFY(m_mappings->learn(row));
+        m_backend->send(kVirtual.key, noteOn(4, 70));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QCOMPARE(m_mappings->activeProfile().mappings[row], before);
+        QCOMPARE(m_mappings->activeProfile().mappings[taken].command, "logo");
+        QVERIFY2(m_mappings->report().contains(QStringLiteral("Row %1 already").arg(taken + 1)), qPrintable(m_mappings->report()));
+    }
+
+    // Learn mode ends when the rows it points into can change, so a cue never fills in a row
+    // the operator didn't pick.
+    void learnModeEndsWhenTheRowsChange()
+    {
+        const int first = m_mappings->addMidiRow();
+        const int second = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(first));
+        QVERIFY(m_mappings->learn(second));   // moves to the other row
+        QCOMPARE(m_mappings->learningRow(), second);
+        m_mappings->cancelLearn();
+        QCOMPARE(m_mappings->learningRow(), -1);
+
+        QVERIFY(m_mappings->learn(second));
+        QVERIFY(m_mappings->removeRow(first));
+        QCOMPARE(m_mappings->learningRow(), -1);
+
+        QVERIFY(m_mappings->learn(first));
+        QVERIFY(m_mappings->addProfile() >= 0);
+        QCOMPARE(m_mappings->learningRow(), -1);
+
+        m_mappings->setActiveIndex(0);
+        QVERIFY(m_mappings->learn(first));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_mappings->learningRow(), -1);
+        m_mappings->handleMidi(noteOn(1, 99));   // nothing to fill in, nothing to crash on
+    }
+
+    // A Learn left on in Settings can't take the first cue of the service. A learn that ends in
+    // time leaves no report behind.
+    void learnModeEndsOnItsOwnWhenNoCueComes()
+    {
+        startMidi();
+        m_mappings->setLearnTimeout(50);
+        const int row = m_mappings->addMidiRow();
+        QVERIFY(m_mappings->learn(row));
+        m_backend->send(kVirtual.key, noteOn(1, 30));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QTest::qWait(100);
+        QVERIFY(m_mappings->report().isEmpty());
+
+        QVERIFY(m_mappings->learn(row));
+        QTRY_COMPARE(m_mappings->learningRow(), -1);
+        QVERIFY2(m_mappings->report().contains("No MIDI message"), qPrintable(m_mappings->report()));
+    }
+
+    void learnIsOnlyForMidiRows()
+    {
+        QVERIFY(!m_mappings->learn(rowWithKey(m_mappings, "Right")));
+        QVERIFY(m_mappings->report().contains("key"));
+        QVERIFY(!m_mappings->learn(m_mappings->rowCount()));
+        QCOMPARE(m_mappings->learningRow(), -1);
+    }
+
     // A library edited by hand or by another version can't take Return away from the operator,
     // or leave two shortcuts on one key so that neither fires.
     void storedKeysThatWouldBreakTheOperatorKeysAreSkipped()
@@ -371,6 +495,11 @@ private slots:
     }
 
 private:
+    void startMidi()
+    {
+        m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->start();
+    }
+
     // A fresh engine on the same library and computer settings, as after a restart.
     void startApp()
     {
