@@ -416,6 +416,11 @@ private slots:
         auto dangling = deckWith({{"Lobster", {{"regular", lobster}}}});
         dangling["ppt/presentation.xml"].replace("r:id=\"rId2\"", "r:id=\"rId9\"");
         QTest::newRow("a dangling relationship") << dangling << true;
+        // A relationship with no Id must not stand in for a part with no r:id.
+        auto noIds = deckWith({{"Lobster", {{"regular", lobster}}}});
+        noIds["ppt/presentation.xml"].replace(" r:id=\"rId2\"", "");
+        noIds["ppt/_rels/presentation.xml.rels"].replace("Id=\"rId2\" ", "");
+        QTest::newRow("no r:id, and a relationship with no Id") << noIds << true;
         auto malformed = deckWith({{"Lobster", {{"regular", lobster}}}});
         malformed["ppt/presentation.xml"].replace("</p:embeddedFont>", "</p:embedded>");
         QTest::newRow("a malformed list") << malformed << false;

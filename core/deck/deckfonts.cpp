@@ -315,7 +315,8 @@ EmbeddedFonts embeddedFontsIn(PptxPackage &package)
         QStringList names;
         bool drawn = !ids.isEmpty();
         for (const QString &id : ids) {
-            const QString part = targets.value(id);
+            // A relationship with no Id is stored under "", so a part with no r:id would find it.
+            const QString part = id.isEmpty() ? QString() : targets.value(id);
             const std::optional<QStringList> header = part.isEmpty() ? std::nullopt
                                                                      : eotNames(package.readStart(part, kMaxEmbeddedFontHeaderBytes));
             if (!header) {
