@@ -6,6 +6,9 @@
 #include <QString>
 #include <QUuid>
 
+#include <optional>
+#include <utility>
+
 namespace visualis {
 
 // One slide as the operator steps through it: the text plus where it sits in the song.
@@ -26,6 +29,18 @@ struct SongSlide {
 
 // The song editor and Show mode's grid name a song's slide for QML as "groupId/index".
 QString slideKey(const QUuid &group, int indexInGroup);
+// The group and index a key from slideKey() names; nothing for text that isn't one.
+std::optional<std::pair<QUuid, int>> parseSlideKey(QStringView key);
+
+// One slide of a stored song: the song, and the slide's group and index in that group, as
+// slideKey() names them. A slide's hot key (#532) names its slide this way.
+struct SongSlideRef
+{
+    QUuid song;
+    QUuid group;
+    int index = 0;
+    friend bool operator==(const SongSlideRef &, const SongSlideRef &) = default;
+};
 
 // The slides to step through for a song, in order (Song::playOrder picks the arrangement).
 //  - A repeated group appears again at each step that uses it.

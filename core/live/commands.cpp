@@ -35,8 +35,8 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
     if (name == "goto_group")
         return live.goToGroupWithHotKey(arg.toString().left(1));
     if (name == "goto_song_slide") {
-        const QVariantList parts = arg.typeId() == QMetaType::QVariantList ? arg.toList() : QVariantList();
-        return parts.size() == 2 && live.goToSongSlide(parts[0].toString(), parts[1].toString());
+        const std::optional<SongSlideRef> slide = songSlideRef(arg);
+        return slide && live.goToSongSlide(*slide);
     }
     if (name == "clear_text") {
         live.clearText();
@@ -105,6 +105,25 @@ const CommandInfo *findCommand(const QString &name)
 }
 
 } // namespace
+
+QVariant songSlideArgument(const SongSlideRef &slide)
+{
+    return QVariantList{slide.song.toString(QUuid::WithoutBraces), slideKey(slide.group, slide.index)};
+}
+
+std::optional<SongSlideRef> songSlideRef(const QVariant &arg)
+{
+    if (arg.typeId() != QMetaType::QVariantList)
+        return std::nullopt;
+    const QVariantList parts = arg.toList();
+    if (parts.size() != 2)
+        return std::nullopt;
+    const QUuid song = QUuid::fromString(parts[0].toString());
+    const auto slide = parseSlideKey(parts[1].toString());
+    if (song.isNull() || !slide)
+        return std::nullopt;
+    return SongSlideRef{song, slide->first, slide->second};
+}
 
 QStringList commandNames()
 {

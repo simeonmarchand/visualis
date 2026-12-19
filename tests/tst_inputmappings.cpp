@@ -386,6 +386,9 @@ private slots:
         QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());   // not a key any more
         m_mappings->handleMidi(noteOn(1, 5));
         QTRY_COMPARE(live->slideKey(), chorus);
+        // The cue log names the slide.
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        QCOMPARE(roleData(log, 0, "result").toString(), "Go to Song Slide (Song: Chorus)");
     }
 
     // A cue for an item the service doesn't have changes nothing, and the log says why.

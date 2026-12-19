@@ -1,8 +1,12 @@
 #pragma once
 
+#include "song/slidelist.h"
+
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+
+#include <optional>
 
 namespace visualis {
 
@@ -29,6 +33,11 @@ class LiveState;
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
+
+// goto_song_slide's argument, [song id, slide key], as the mapping profile stores it.
+QVariant songSlideArgument(const SongSlideRef &slide);
+// The song slide an argument names; nothing for anything else.
+std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 
 // What a command's argument is, so Settings (#381) can offer the right field.
 enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide };

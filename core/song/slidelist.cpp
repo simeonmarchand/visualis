@@ -36,6 +36,19 @@ bool tooManyPlayed(qint64 count, QString *error)
 
 } // namespace
 
+std::optional<std::pair<QUuid, int>> parseSlideKey(QStringView key)
+{
+    const qsizetype slash = key.indexOf(QLatin1Char('/'));
+    if (slash < 0)
+        return std::nullopt;
+    const QUuid group = QUuid::fromString(key.left(slash));
+    bool ok = false;
+    const int index = key.mid(slash + 1).toInt(&ok);
+    if (group.isNull() || !ok || index < 0)
+        return std::nullopt;
+    return std::pair{group, index};
+}
+
 QString slideKey(const QUuid &group, int indexInGroup)
 {
     return (group.isNull() ? QString() : group.toString(QUuid::WithoutBraces)) + QLatin1Char('/')
