@@ -25,7 +25,8 @@ Item {
     // Whether the view's selection of this slide worked. A refused one can leave the same key
     // selected in an open song that differs from the stored one the tile shows.
     property bool selected: false
-    // The groups the service item shows, which Group may move the slide to.
+    // The groups the service item shows, which Group may move the slide to. A group whose slides are
+    // all disabled, or that has none, isn't among them, so Group offers it only in Edit.
     property var shownGroups: []
     // Whether the service item has its own background, which shows over the slide's.
     property bool itemBackground: false
@@ -77,7 +78,7 @@ Item {
             objectName: "showSlideMenuMedia"
             text: "Add Media Action…"
             enabled: root.ready && !root.itemBackground
-            toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu." : ""
+            toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu in the service list." : ""
             onTriggered: backgroundPicker.pick(root.session.slideBackgroundId,
                                                id => root.session.setSlideBackground(id))
         }
@@ -99,7 +100,7 @@ Item {
                     swatch: modelData.color !== "" ? modelData.color : "transparent"
                     inChoiceList: true
                     chosen: modelData.id === root.groupId
-                    // In a group the item doesn't show, the slide would leave the service.
+                    // In a group the item doesn't show, the slide would drop out of this item.
                     enabled: chosen || root.shownGroups.includes(modelData.id)
                     // At the end of the other group, where a drop on its header in Edit puts it.
                     onTriggered: {
