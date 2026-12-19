@@ -23,18 +23,18 @@ QList<MediaUse> mediaUses(const LiveItem &item)
     // the item's own, else the slide's group's default, else the song's.
     const QUuid own = !item.source ? QUuid()
                       : item.source->kind == ServiceItem::Kind::Media ? item.source->ref
-                                                                      : overrideBackgroundId(item.source->overrides);
+                                                                      : overrideBackground(item.source->overrides).mediaAsset();
     QList<MediaUse> out;
     QSet<QUuid> seen;
     for (const LiveSlide &s : item.slides) {
-        if (!s.background || s.background->asset.isNull() || seen.contains(s.background->asset))
+        const QUuid asset = s.background ? s.background->background.mediaAsset() : QUuid();   // a color has no file
+        if (asset.isNull() || seen.contains(asset))
             continue;
-        const QUuid asset = s.background->asset;
         seen.insert(asset);
         const Group *group = item.song.group(s.slide.groupId);
         if (asset == own)
             out << MediaUse{asset, MediaUse::Owner::Item, {}};
-        else if (group && group->defaultBackground == asset)
+        else if (group && group->defaultBackground == BackgroundRef::media(asset))
             out << MediaUse{asset, MediaUse::Owner::Group, group->label};
         else
             out << MediaUse{asset, MediaUse::Owner::Song, {}};
@@ -42,7 +42,7 @@ QList<MediaUse> mediaUses(const LiveItem &item)
     return out;
 }
 
-QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceDefault)
+QList<QUuid> preflightAssets(const QList<LiveItem> &items, const BackgroundRef &serviceDefault)
 {
     QList<QUuid> out;
     QSet<QUuid> seen;
@@ -52,7 +52,7 @@ QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceD
             out << id;
         }
     };
-    take(serviceDefault);
+    take(serviceDefault.mediaAsset());
     for (const LiveItem &item : items) {
         for (const MediaUse &use : mediaUses(item))
             take(use.asset);
@@ -107,14 +107,15 @@ QString mediaTrouble(const MediaChecks &checks, const QUuid &asset)
     return {};
 }
 
-QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks)
+QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
-    if (!broken(checks, serviceDefault))
+    const QUuid asset = serviceDefault.mediaAsset();   // null for none or a color, which has no file
+    if (asset.isNull() || !broken(checks, asset))
         return {};
-    return QStringLiteral("The service's default background: %1").arg(checks[serviceDefault].message);
+    return QStringLiteral("The service's default background: %1").arg(checks[asset].message);
 }
 
-QString preflightSummary(const QList<LiveItem> &items, const QUuid &serviceDefault, const MediaChecks &checks)
+QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault, const MediaChecks &checks)
 {
     int media = 0, templates = 0;
     for (const LiveItem &item : items) {

@@ -2,9 +2,10 @@ import QtQuick
 import QtMultimedia
 import Visualis.Ui
 
-// The background layer as BackgroundPlayer plays it (#98): its two slots, each a video or a
-// still, and the one showing or coming in on top, each at the offset a push gives it (#414). It
-// has no logic of its own. Every value comes from the player.
+// The background layer as BackgroundPlayer plays it (#98). It draws the player's two slots, each a
+// video, a still or a solid color (#399). The slot that is showing or transitioning in is on top.
+// Each slot sits at the offset a push transition gives it (#414). This view has no logic of its own,
+// and every value comes from the player.
 Item {
     id: root
     opacity: BackgroundPlayer.opacity
@@ -34,6 +35,12 @@ Item {
             source: view.slot.image
             cache: false   // each new still has its own URL; keep no old ones around
             fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+        }
+        Rectangle {
+            objectName: "backgroundColor"
+            anchors.fill: parent
+            visible: view.slot.kind === "color"
+            color: view.slot.color || "black"
         }
     }
 

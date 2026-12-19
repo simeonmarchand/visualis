@@ -37,7 +37,8 @@ struct MediaUse {
 QList<MediaUse> mediaUses(const LiveItem &item);
 
 // Every distinct asset a service with these items and default background would show.
-QList<QUuid> preflightAssets(const QList<LiveItem> &items, const QUuid &serviceDefault);
+// A color default has no file, so it isn't one.
+QList<QUuid> preflightAssets(const QList<LiveItem> &items, const BackgroundRef &serviceDefault);
 
 struct ItemPreflight {
     enum class OwnMedia { None, Media, Background };
@@ -60,11 +61,12 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 QString mediaTrouble(const MediaChecks &checks, const QUuid &asset);
 
 // What's wrong with the service's default background, for the operator; empty when nothing is.
-QString defaultBackgroundProblem(const QUuid &serviceDefault, const MediaChecks &checks);
+QString defaultBackgroundProblem(const BackgroundRef &serviceDefault, const MediaChecks &checks);
 
 // One line for the whole service: how many items have broken media or a missing template
 // (#93 shows those with the built-in), and the default background's problem. Empty when
 // nothing's wrong.
-QString preflightSummary(const QList<LiveItem> &items, const QUuid &serviceDefault, const MediaChecks &checks);
+QString preflightSummary(const QList<LiveItem> &items, const BackgroundRef &serviceDefault,
+                         const MediaChecks &checks);
 
 } // namespace visualis

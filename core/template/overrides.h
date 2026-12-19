@@ -19,7 +19,7 @@
 //    "regions": {"main": {"color": "#ffcc00", "maxSize": 0.07, "shadow": {"opacity": 0.5},
 //                         "frame": {"y": 0.6}}},
 //    "transition": {"kind": "fade", "ms": 400},
-//    "background": "<media asset id>"}
+//    "background": "<media asset id>" or "#RRGGBB"}
 //
 // Every key is optional, and keys Visualis doesn't know are kept through every edit.
 //  - "regions": per region id, properties named as in the template JSON (templatejson.h),
@@ -29,9 +29,9 @@
 //  - "template": another template for a service item. On a slide it's ignored.
 //  - "transition": the text's transition (#96), on a slide or an item, keys as in the
 //    template's transitions.content. Either key alone applies; the editor sets both.
-//  - "background": a media asset id (#99, #180). On a service item it wins over every
-//    slide's, group's, and song's background. On a slide it wins over the group's and
-//    song's defaults.
+//  - "background": a media asset id (#99, #180) or a solid color "#RRGGBB" (#399). On a
+//    service item it overrides every slide's, group's, and song's background. On a slide it
+//    overrides the group's and song's defaults.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -73,8 +73,9 @@ void resetAll(QJsonObject &overrides);
 
 // A service item's template; a null id removes the choice.
 void setTemplate(QJsonObject &overrides, const QUuid &templateId);
-// A service item's or slide's background (a media asset); a null id removes it, so the defaults show.
-void setBackground(QJsonObject &overrides, const QUuid &assetId);
+// A service item's or slide's background, a media asset or a solid color. A null background
+// removes the override, so the defaults show.
+void setBackground(QJsonObject &overrides, const BackgroundRef &background);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

@@ -31,7 +31,7 @@ constexpr QLatin1StringView kSummaryColumns("id, title, date, pco_plan_id, defau
 ServiceSummary summaryFrom(const QSqlQuery &q)
 {
     return ServiceSummary{uuid(q.value(0)), q.value(1).toString(), QDate::fromString(q.value(2).toString(), Qt::ISODate),
-                          !q.value(3).toString().isEmpty(), uuid(q.value(4))};
+                          !q.value(3).toString().isEmpty(), backgroundFromString(q.value(4).toString())};
 }
 QStringList listFrom(const QVariant &v)
 {
@@ -148,7 +148,7 @@ QString ServiceStore::write(Service &s)
         "pco_plan_url = excluded.pco_plan_url, last_imported_at = excluded.last_imported_at, "
         "default_background = excluded.default_background, updated_at = excluded.updated_at",
         {serviceId, s.title, s.date.isValid() ? s.date.toString(Qt::ISODate) : QStringLiteral(""), text(s.pcoPlanId),
-         text(s.pcoServiceTypeId), text(s.pcoPlanUrl), timestamp(s.lastImportedAt), key(s.defaultBackground),
+         text(s.pcoServiceTypeId), text(s.pcoPlanUrl), timestamp(s.lastImportedAt), text(s.defaultBackground.toString()),
          timestamp(s.created), timestamp(s.updated)});
     if (!err.isEmpty())
         return err;
@@ -262,7 +262,7 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     s.created = fromTimestamp(q.value(5));
     s.updated = fromTimestamp(q.value(6));
     s.pcoPlanUrl = q.value(7).toString();
-    s.defaultBackground = uuid(q.value(8));
+    s.defaultBackground = backgroundFromString(q.value(8).toString());
 
     QSqlQuery items(db);
     items.prepare("SELECT id, kind, title, ref_id, arrangement_id, custom_sequence, body, service_position, "

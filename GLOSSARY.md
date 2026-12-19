@@ -32,7 +32,9 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Search folders**: folders on this Mac that the user picks in the General section of Settings. When a library file is missing, the app looks in these folders for a file with the same name. The search runs after the preflight, or when the user clicks Search now. The app uses a found file only when its SHA-256 matches the asset's SHA-256 (#421). The code is `MissingMediaSearch` in `app/library/missingmediasearch.h`.
 
-**Background layer**: the live asset id, whether it's cleared, and the transition it arrived with. `BackgroundLayer` in `core/live/liveitem.h`; outputs are views of it.
+**Background layer**: the live background, whether it is cleared, and the transition it arrived with. The live background is a media asset or a solid color. The type is `BackgroundLayer` in `core/live/liveitem.h`. Outputs are views of the background layer.
+
+**Solid color background**: a background that is one color. It is stored as `"#RRGGBB"` in every place where an asset id can name a background (#399). A solid color background is a value, not a media asset. It has no file, so it is never missing and never appears in the media library. `BackgroundRef` in `core/media/backgroundref.h` holds either a media asset id or a solid color.
 
 **Operator transition**: the transition that the operator sets for the text layer or the background layer in the bottom bar of Show mode (#414). While an operator transition is set, it replaces the slide and template transitions for everything that goes on or off that layer. The slide and template transitions do not change, so setting the layer back to Template restores them. An operator transition is not an override in the sense defined above. Nothing saves it, and the app starts with no operator transition set. `LiveState::setOperatorTransition` in `core/live/livestate.h` sets it.
 
@@ -48,7 +50,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 
-**Background player**: the app module that plays the background layer through the video or still adapter, in two slots so a fade can overlap them. `BackgroundPlayer` in `app/background/`.
+**Background player**: the app module that plays the background layer. It plays a media asset through the video adapter or the still adapter, or it draws a solid color. It uses two slots so that a fade can overlap them. The type is `BackgroundPlayer` in `app/background/`.
 
 **Fixed text**: a box that shows text saved in its template instead of text from a live source or the slide. Every slide shows the same text unless the slide sets its own text, as described below. Examples are a stage's "NEXT" label (#395) and a box added to a lyrics template (#397). Its source is `RegionSource::FixedText`, stored as `"fixed_text"`. Its text is `TextRegion::text`, stored in the region's `"text"` key. Users edit the text in Theme mode's box controls. In a lyrics or scripture template, a user can set a slide's own text for the box in Edit mode (#504). Edit mode stores that text in the slide's override. The slide's text replaces the template's text on that slide only. The text is stored under the box's id, so it shows in any added box with that id in the song's template, such as another template's box or a new box that reuses a removed box's id.
 
