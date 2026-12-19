@@ -55,9 +55,8 @@ struct ItemPreflight {
 };
 
 // What's wrong with the item's media as `checks` found it. An asset not checked yet, or
-// whose check was stopped, is no problem yet. Also whether it's a placeholder that lost its
-// song or presentation: one with no Planning Center snapshot, since one from Planning Center
-// has its own way to pick a song.
+// whose check was stopped, is no problem yet. Also whether it lost its song or presentation
+// (lostFromLibrary).
 ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks);
 
 // The mark a tile shows for `asset` after a finished check (#407). It is "Missing" when the asset

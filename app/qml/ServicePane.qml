@@ -244,20 +244,21 @@ ColumnLayout {
 
                 // The item shows, but not as configured (#93), for example with a missing template or
                 // a bad override, or a presentation's deck changed since it was imported (#347). The
-                // marker is red when the preflight found the item's media missing or damaged (#100).
-                // Click it to fix the problem.
+                // marker is red when the preflight found the item's media missing or damaged (#100),
+                // or found that its song or presentation isn't in the library, so it shows nothing
+                // (#528). Click it to fix the problem.
                 Rectangle {
                     id: warning
                     objectName: "itemWarning" + row.itemIndex
-                    readonly property bool media: row.modelData.mediaWarnings !== ""
-                    readonly property string toolTipText: [row.modelData.mediaWarnings, row.modelData.deckWarning,
-                                                           row.modelData.warnings]
+                    readonly property bool serious: row.modelData.mediaWarnings !== "" || row.modelData.missing !== ""
+                    readonly property string toolTipText: [row.modelData.missing, row.modelData.mediaWarnings,
+                                                           row.modelData.deckWarning, row.modelData.warnings]
                                                           .filter(w => w !== "").join("\n")
                     visible: toolTipText !== ""
                     width: 18
                     height: 18
                     radius: Theme.radiusPill
-                    color: media ? Theme.danger : Theme.warning
+                    color: serious ? Theme.danger : Theme.warning
 
                     Label {
                         anchors.centerIn: parent

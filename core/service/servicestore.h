@@ -57,11 +57,11 @@ public:
     };
     using Decide = std::function<std::optional<Decision>(const Service &current)>;
     Result applyWithoutWaiting(const QUuid &id, const Decide &decide, Service *saved = nullptr);
-    // Applies dropDeleted, so a service never points at nothing.
+    // Applies markDeletedAsPlaceholders, so a service never points at nothing.
     std::optional<Service> load(const QUuid &id) const;
     // Turns each song or presentation item whose song or presentation is no longer in the
     // library into a placeholder with its title (#528).
-    void dropDeleted(Service &service) const;
+    void markDeletedAsPlaceholders(Service &service) const;
     // Deletes the service and its cascaded items with Library::writeNow so it never waits
     // on a lock. Not ok if the library is busy (`busy` set) or if there was no such service.
     Result remove(const QUuid &id);
@@ -78,5 +78,12 @@ private:
 
     Library &m_library;
 };
+
+// Whether `item` is what markDeletedAsPlaceholders leaves: a placeholder that didn't come from
+// Planning Center, so it shows nothing because its song or presentation isn't in the library.
+// An item of a kind this build doesn't know also loads as such a placeholder. A Planning Center
+// placeholder is a plan note or a song not linked yet; one left by a deleted song looks the same,
+// so it isn't counted.
+bool lostFromLibrary(const ServiceItem &item);
 
 } // namespace visualis

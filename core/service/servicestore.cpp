@@ -51,10 +51,18 @@ QString run(QSqlDatabase db, const QString &sql, const QVariantList &values)
     return q.exec() ? QString() : q.lastError().text();
 }
 
-bool rowExists(QSqlDatabase db, const char *table, const QUuid &id)
+bool songExists(QSqlDatabase db, const QUuid &id)
 {
     QSqlQuery q(db);
-    q.prepare(QStringLiteral("SELECT 1 FROM %1 WHERE id = ?").arg(QLatin1StringView(table)));
+    q.prepare("SELECT 1 FROM song WHERE id = ?");
+    q.addBindValue(key(id));
+    return q.exec() && q.next();
+}
+
+bool presentationExists(QSqlDatabase db, const QUuid &id)
+{
+    QSqlQuery q(db);
+    q.prepare("SELECT 1 FROM presentation WHERE id = ?");
     q.addBindValue(key(id));
     return q.exec() && q.next();
 }
@@ -290,7 +298,7 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
         it.color = items.value(13).toString();
         s.items << it;
     }
-    dropDeleted(s);
+    markDeletedAsPlaceholders(s);
     QSqlQuery removed(db);
     removed.prepare("SELECT pco_item_id, import_snapshot FROM service_removed_pco_item WHERE service_id = ?");
     removed.addBindValue(key(id));
@@ -300,20 +308,24 @@ std::optional<Service> ServiceStore::load(const QUuid &id) const
     return s;
 }
 
-void ServiceStore::dropDeleted(Service &service) const
+void ServiceStore::markDeletedAsPlaceholders(Service &service) const
 {
     QSqlDatabase db = m_library.database();
     for (ServiceItem &it : service.items) {
-        const char *table = it.kind == ServiceItem::Kind::Song           ? "song"
-                            : it.kind == ServiceItem::Kind::Presentation ? "presentation"
-                                                                         : nullptr;
-        if (!table || rowExists(db, table, it.ref))
+        const bool deleted = (it.kind == ServiceItem::Kind::Song && !songExists(db, it.ref))
+                             || (it.kind == ServiceItem::Kind::Presentation && !presentationExists(db, it.ref));
+        if (!deleted)
             continue;
-        // Deleted from the library: keep the place and the title, so the operator sees what's gone.
+        // Keep the place and the title, so the operator sees what's gone.
         it.kind = ServiceItem::Kind::Placeholder;
         it.ref = QUuid();
         it.arrangement = QUuid();
     }
+}
+
+bool lostFromLibrary(const ServiceItem &item)
+{
+    return item.kind == ServiceItem::Kind::Placeholder && item.importSnapshot.isEmpty();
 }
 
 ServiceStore::Result ServiceStore::remove(const QUuid &id)

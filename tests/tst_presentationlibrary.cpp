@@ -129,14 +129,16 @@ private slots:
         QCOMPARE(itemTitles(), QStringList{"Sermon"});
         QVERIFY(!row(0).value("hasSlides").toBool());
         QCOMPARE(row(0).value("kind").toString(), QStringLiteral("placeholder"));
-        const QString warning = row(0).value("mediaWarnings").toString();
-        QVERIFY2(warning.contains("isn't in the library"), qPrintable(warning));
+        const QString missing = row(0).value("missing").toString();
+        QVERIFY2(missing.contains("isn't in the library"), qPrintable(missing));
+        QCOMPARE(row(0).value("mediaWarnings").toString(), QString());   // it has no media to check
         QCOMPARE(m_services->preflightSummary(),
                  QStringLiteral("1 item shows nothing: its song or presentation isn't in the library."));
     }
 
-    // Show mode's service grid marks the item a deleted presentation left (#528), and only that one.
-    void showModeMarksTheItemOfADeletedPresentation()
+    // The service list's red marker and Show mode's service grid mark the item a deleted
+    // presentation left (#528), and only that one.
+    void theItemOfADeletedPresentationIsMarked()
     {
         QVERIFY(m_services->createService("Sunday"));
         const QUuid sermon = addDeck("Sermon", {"one"});
@@ -144,6 +146,14 @@ private slots:
         QVERIFY(presentations()->remove(id(sermon)));
 
         QQuickWindow *window = loadOperatorWindow();
+        QTRY_VERIFY(shown(window, "itemWarning0"));
+        QQuickItem *marker = item(window, "itemWarning0");
+        const QString toolTip = marker->property("toolTipText").toString();
+        QVERIFY2(toolTip.contains("isn't in the library"), qPrintable(toolTip));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        QCOMPARE(marker->property("color").value<QColor>(), theme->property("danger").value<QColor>());
+        QVERIFY(!item(window, "itemWarning1")->isVisible());
+
         QTRY_VERIFY(item(window, "gridHeaderMissing0")->isVisible());
         QVERIFY(!item(window, "gridHeaderMissing1")->isVisible());
     }

@@ -619,15 +619,15 @@ ServiceStore::Result ServiceList::replacePresentation(const QUuid &presentation,
 
 void ServiceList::presentationsDeleted()
 {
-    // The open service is kept in memory, so its items become placeholders here, as a load would
-    // make them (#528).
-    if (m_open && m_store)
-        m_store->dropDeleted(*m_open);
     refreshShownServices();
 }
 
 void ServiceList::refreshShownServices()
 {
+    // The open service is kept in memory, so the items whose song or presentation was deleted
+    // become placeholders here, as a load would make them (#528).
+    if (m_open && m_store)
+        m_store->markDeletedAsPlaceholders(*m_open);
     if (m_open || (m_live && !m_live->serviceId().isNull()))
         refresh(true);
 }
@@ -1593,7 +1593,7 @@ bool ServiceList::updateItemProblems()
 {
     QHash<QUuid, ItemPreflight> problems;
     for (const LiveItem &item : std::as_const(m_liveItems))
-        problems[item.id()] = m_preflight ? itemPreflight(item, m_preflight->checks()) : ItemPreflight{};
+        problems[item.id()] = itemPreflight(item, m_preflight ? m_preflight->checks() : MediaChecks{});
     QHash<QUuid, QString> troubles;
     if (m_preflight) {
         for (const QUuid &asset : serviceAssets()) {
@@ -1794,8 +1794,7 @@ QVariantList ServiceList::items() const
                                 {"hasCustomSequence", it.kind == ServiceItem::Kind::Song && !it.customSequence.isEmpty()},
                                 {"hasSlides", !m_liveItems.value(i).slides.isEmpty()},
                                 {"warnings", m_liveItems.value(i).warnings.join('\n')},
-                                {"mediaWarnings", problem.missing.isEmpty() ? problem.problems.join('\n')
-                                                                            : problem.missing},
+                                {"mediaWarnings", problem.problems.join('\n')},
                                 {"missing", problem.missing},
                                 {"canRelink", problem.canRelink},
                                 {"songPlaceholder", songPlaceholder}, {"suggestions", m_suggestions.value(i)},
