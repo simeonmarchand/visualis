@@ -262,7 +262,8 @@ private slots:
     }
 
     // #509: scripture templates have their own list, where the operator creates, duplicates and
-    // deletes them as with the other kinds. A new one starts as the built-in Scripture template.
+    // deletes them as with the other kinds. A new scripture template starts as a copy of the
+    // built-in Scripture template.
     void aScriptureTemplateIsMadeCopiedAndDeletedInItsOwnList()
     {
         QCOMPARE(names(m_templates->scriptureEntries()), (QStringList{"Scripture", "Scripture side by side"}));

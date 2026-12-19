@@ -30,8 +30,8 @@ public:
 
     // `library` gives the church's translations; without one, KJV then BSB. The item's passage
     // gives the layout and the translations to show (readingTranslations). Side by side
-    // measures each slide against both columns. `outputSize` is the audience output's (#509):
-    // text sizes are fractions of its height, so only its shape changes the split.
+    // measures each slide against both columns. `outputSize` is the audience output's size (#509).
+    // Text sizes are fractions of the output's height, so only its shape changes the split.
     ScriptureExpansion expand(const ServiceItem &item, Library *library, const TemplateSet &templates,
                               QSize outputSize);
     // Drops the expansions kept, for another library.

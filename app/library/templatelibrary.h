@@ -28,7 +28,8 @@ class TemplateLibrary : public QObject
     // keeps its place while a template is being edited.
     // This list leaves out scripture, stage and title templates, which have their own lists.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
-    // The same for scripture templates (#509): the built-in Scripture and side-by-side ones first.
+    // The same list for scripture templates (#509), with the built-in Scripture and side-by-side
+    // templates first.
     Q_PROPERTY(QVariantList scriptureEntries READ scriptureEntries NOTIFY entriesChanged)
     // The same for stage templates, for the stage output's picker (#140): Default first.
     Q_PROPERTY(QVariantList stageEntries READ stageEntries NOTIFY entriesChanged)
@@ -68,6 +69,6 @@ private:
 
     QPointer<SongLibrary> m_songs;
     visualis::TemplateSet m_templates;
-    // The editors' lists by kind. Lower thirds are listed with the lyrics templates.
+    // Each editor's list, by kind. The lyrics list includes lower thirds.
     QHash<visualis::TemplateKind, QVariantList> m_lists;
 };

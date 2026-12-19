@@ -61,8 +61,9 @@ class OutputController : public QObject
     // The audience display's width divided by its height. The stage's picture boxes use this shape
     // (#392). While the audience output waits for its display, this is the ratio of the last display
     // it was on. It is 16:9 until the audience output has been on a display.
-    // Readings are split for this shape too (#509). Keeping the last display's shape, rather than
-    // going back to 16:9, means a projector that drops out mid-service doesn't re-split them.
+    // ServiceList splits readings for this shape too (#509). OutputController keeps the last
+    // display's shape instead of going back to 16:9. A projector that drops out mid-service then
+    // doesn't make ServiceList split the readings again.
     Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
 
 public:

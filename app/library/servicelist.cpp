@@ -255,10 +255,10 @@ QSize ServiceList::audienceSize() const
 
 void ServiceList::expandReadingsAgain()
 {
-    // The service's readings are expanded again with the church's translations and the audience's
-    // shape as they are now, but a live reading is kept exactly as it is on screen: split again,
-    // it could put other verses under the reader. It's let go once something else goes live
-    // (followLive).
+    // ServiceList expands the service's readings again with the church's current translations and
+    // the audience output's current shape. It keeps a live reading as it is on screen, because
+    // splitting it again could put other verses under the reader. followLive() releases the live
+    // reading once something else goes live.
     if (m_live && m_live->item().source && m_live->item().source->kind == ServiceItem::Kind::Scripture
         && m_frozenReading != m_live->itemId()) {
         // What its expansion warned about (a fallback, a cut passage), for keptLive to keep:

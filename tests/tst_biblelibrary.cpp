@@ -27,7 +27,7 @@ using namespace visualis;
 
 namespace {
 
-// A 16:9 audience output, as ServiceList passes it until it's told another shape.
+// A 16:9 audience output, which ServiceList uses until something sets another shape.
 const QSize kWide(1920, 1080);
 
 // The row for `abbrev` in a list of translations, in the form BibleLibrary and PassageEditor return.
@@ -366,9 +366,9 @@ private slots:
         QVERIFY(services.slidesFor(0).size() > 1);
     }
 
-    // #509: when the audience output changes shape, the service's readings are split again for
-    // it. A live reading stays as it is on screen until something else goes live, as with a
-    // change of translation, so the slide under the reader doesn't move.
+    // #509: when the audience output changes shape, ServiceList splits the service's readings again
+    // for the new shape. A live reading stays as it is on screen until something else goes live, as
+    // with a change of translation, so the slide under the reader doesn't change.
     void aNewAudienceShapeSplitsTheReadingsAgain()
     {
         SongLibrary songs;
@@ -388,7 +388,7 @@ private slots:
         services.setAudienceAspect(4.0 / 3.0);
         const qsizetype narrow = services.slidesFor(0).size();
         QVERIFY2(narrow > wide, qPrintable(QStringLiteral("4:3 %1, 16:9 %2").arg(narrow).arg(wide)));
-        // A shape that isn't one is ignored.
+        // ServiceList ignores a shape that isn't a positive number.
         for (const qreal bad : {0.0, -1.0, std::numeric_limits<qreal>::quiet_NaN(), std::numeric_limits<qreal>::infinity()}) {
             services.setAudienceAspect(bad);
             QCOMPARE(services.slidesFor(0).size(), narrow);
@@ -1584,8 +1584,8 @@ private slots:
         QCOMPARE(e.song->groups, single.song->groups);
     }
 
-    // #509: a reading is split for the audience output's shape. Text sizes are fractions of the
-    // height, so a narrower screen fits fewer words on a line and needs more slides.
+    // #509: ScriptureExpander splits a reading for the audience output's shape. Text sizes are
+    // fractions of the height, so a narrower screen fits fewer words on a line and needs more slides.
     void aReadingIsSplitForTheAudiencesShape()
     {
         ScriptureExpander expander(buildBiblesFrom({{"KJV", "romans_standard_usfx.xml"}}));
