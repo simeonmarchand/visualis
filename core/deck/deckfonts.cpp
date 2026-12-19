@@ -4,6 +4,8 @@
 
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
+#include <QtEndian>
 #include <QXmlStreamReader>
 
 #include <algorithm>
@@ -220,15 +222,133 @@ std::optional<FontFace> resolveFont(const QString &name, const QList<FontFace> &
     return std::nullopt;
 }
 
-FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed)
+namespace {
+
+// PresentationML's namespace, and its name in decks saved as "Strict Open XML".
+bool isPresentationMl(QStringView uri)
 {
+    return uri == QLatin1String("http://schemas.openxmlformats.org/presentationml/2006/main")
+           || uri == QLatin1String("http://purl.oclc.org/ooxml/presentationml/main");
+}
+
+// Offsets in an Embedded OpenType header (W3C EOT submission, 2008). Fields are little-endian.
+namespace eot {
+constexpr int kVersion = 8;
+constexpr int kFlags = 12;
+constexpr int kMagicNumber = 34;
+constexpr int kFamilyNameSize = 82;   // then FamilyName, and the other names, each after 2 bytes of padding
+constexpr quint16 kMagic = 0x504C;
+constexpr quint32 kCompressed = 0x4;   // TTEMBED_TTCOMPRESSED: MicroType Express
+} // namespace eot
+
+// Returns the family name and full name in the EOT header at the start of `bytes`, or nothing
+// when it doesn't start with an EOT LibreOffice 26.8 is known to draw: version 1.0, 2.1 or 2.2,
+// not compressed with MicroType Express (spike #516: untested), and with all four of its names
+// within `bytes`. LibreOffice ignores a bare TrueType part.
+std::optional<QStringList> eotNames(const QByteArray &bytes)
+{
+    const auto u16 = [&](qsizetype at) { return qFromLittleEndian<quint16>(bytes.constData() + at); };
+    const auto u32 = [&](qsizetype at) { return qFromLittleEndian<quint32>(bytes.constData() + at); };
+    if (bytes.size() < eot::kFamilyNameSize || u16(eot::kMagicNumber) != eot::kMagic)
+        return std::nullopt;
+    if (const quint32 version = u32(eot::kVersion); version != 0x00010000 && version != 0x00020001 && version != 0x00020002)
+        return std::nullopt;
+    if (u32(eot::kFlags) & eot::kCompressed)
+        return std::nullopt;
+    QStringList names;   // family, style, version and full name, each UTF-16LE
+    for (qsizetype at = eot::kFamilyNameSize; names.size() < 4; at += 2) {   // skip the padding
+        if (at + 2 > bytes.size())
+            return std::nullopt;
+        const quint16 size = u16(at);
+        at += 2;
+        if (at + size > bytes.size())
+            return std::nullopt;
+        QString name;
+        for (qsizetype c = at; c + 1 < at + size; c += 2)
+            name += QChar(u16(c));
+        while (name.endsWith(QChar(0)))
+            name.chop(1);
+        names << name;
+        at += size;
+    }
+    return QStringList{names.at(0), names.at(3)};
+}
+
+} // namespace
+
+EmbeddedFonts embeddedFontsIn(PptxPackage &package)
+{
+    const QString presentation = package.presentation();
+    if (presentation.isEmpty())
+        return {};
+    bool flagged = false;
+    QList<QStringList> entries;   // each `<p:embeddedFont>`'s parts, by relationship id
+    bool inEntry = false;
+    QXmlStreamReader xml(package.read(presentation));
+    while (!xml.atEnd()) {
+        const QXmlStreamReader::TokenType token = xml.readNext();
+        if (!isPresentationMl(xml.namespaceUri()))
+            continue;
+        const QStringView name = xml.name();
+        if (name == QLatin1String("embeddedFont")) {
+            inEntry = token == QXmlStreamReader::StartElement;
+            if (inEntry)
+                entries.append(QStringList());
+        }
+        if (token != QXmlStreamReader::StartElement)
+            continue;
+        if (name == QLatin1String("presentation")) {
+            const QStringView flag = xml.attributes().value(QLatin1String("embedTrueTypeFonts"));
+            flagged = flag == QLatin1String("1") || flag == QLatin1String("true");
+        } else if (inEntry && (name == QLatin1String("regular") || name == QLatin1String("bold") || name == QLatin1String("italic")
+                               || name == QLatin1String("boldItalic"))) {
+            QString id;   // r:id; a part with none can't be found
+            for (const QXmlStreamAttribute &a : xml.attributes()) {
+                if (a.name() == QLatin1String("id") && isOfficeRelationships(a.namespaceUri()))
+                    id = a.value().toString();
+            }
+            entries.last() << id;
+        }
+    }
+    // LibreOffice can't open a deck whose presentation part is malformed, so nothing in it counts.
+    if (xml.hasError() || !flagged || entries.isEmpty())
+        return {};
+
+    EmbeddedFonts embedded{true, {}};
+    const QHash<QString, QString> targets = package.relationshipTargets(presentation);
+    for (const QStringList &ids : std::as_const(entries)) {
+        QStringList names;
+        bool drawn = !ids.isEmpty();
+        for (const QString &id : ids) {
+            const QString part = targets.value(id);
+            const std::optional<QStringList> eot = part.isEmpty() ? std::nullopt
+                                                                  : eotNames(package.readStart(part, kMaxEmbeddedFontHeaderBytes));
+            if (!eot) {
+                drawn = false;
+                break;
+            }
+            names << *eot;
+        }
+        if (drawn)
+            embedded.names << names;
+    }
+    return embedded;
+}
+
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded)
+{
+    QSet<QString> embeddedKeys;
+    for (const QString &name : embedded)
+        embeddedKeys.insert(key(name));
     FontCheck check;
     for (const QString &name : names) {
         const std::optional<FontFace> face = resolveFont(name, installed);
-        if (!face)
-            check.missing << name;
-        else if (key(name) != key(face->family))
+        if (!face) {
+            if (!embeddedKeys.contains(key(name)))
+                check.missing << name;
+        } else if (key(name) != key(face->family)) {
             check.rules << FontRule{name, *face};
+        }
     }
     return check;
 }

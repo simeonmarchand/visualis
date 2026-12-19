@@ -3,12 +3,17 @@
 #include "deck/zipreader.h"
 
 #include <QByteArray>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 
 #include <atomic>
 
 namespace visualis {
+
+// The namespace of r:id and other references to relationships, or its name in decks saved as
+// "Strict Open XML".
+bool isOfficeRelationships(QStringView uri);
 
 // Reads a .pptx's parts and follows their relationships (#484, #346). It caps each part it reads,
 // whatever size the zip states, and caps the total of the parts it reads, so a damaged or
@@ -39,9 +44,20 @@ public:
     // the bytes read from the file and the bytes they inflate to.
     QString read(const QString &part);
 
+    // Returns the first `maxBytes` bytes of a part, which may be binary, such as an embedded font
+    // (#518). Returns empty when the part is missing or damaged, after a cancel, or once the parts
+    // read add up to `maxBytesRead`. Unlike read(), passing the budget here isn't an error().
+    QByteArray readStart(const QString &part, qint64 maxBytes);
+
     // Returns the target of `part`'s relationship of type `type`, such as "slideLayout" or
     // "theme". Returns empty when there is none.
     QString related(const QString &part, const QString &type);
+
+    // The targets of `part`'s relationships, by relationship id, as `r:id` attributes refer to them.
+    QHash<QString, QString> relationshipTargets(const QString &part);
+
+    // The presentation part, ppt/presentation.xml in most decks. Empty when there is none.
+    QString presentation();
 
     // The deck's slide parts in the order of presentation.xml's slide list, which is the order the
     // deck shows them in. Empty when the deck has no presentation part.

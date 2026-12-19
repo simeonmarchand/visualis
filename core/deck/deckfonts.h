@@ -29,6 +29,26 @@ QStringList fontsIn(PptxPackage &deck);
 DeckFontsRead readDeckFonts(const QString &pptx, const std::atomic_bool *cancel = nullptr,
                             qint64 maxBytesRead = PptxPackage::kMaxBytesRead);
 
+// The fonts a .pptx embeds (#518), as LibreOffice 26.8 reads them (spike #516). It reads them
+// only when `<p:presentation>` sets embedTrueTypeFonts, and only from EOT parts.
+struct EmbeddedFonts {
+    // Whether presentation.xml sets embedTrueTypeFonts and lists at least one embedded font, so
+    // LibreOffice decodes the list's parts when it opens the deck.
+    bool listed = false;
+    // The names LibreOffice registers the fonts it can draw under: the family name and the full
+    // name in each EOT header. A list entry counts only when it has a part and every part it
+    // refers to is an EOT LibreOffice reads: not MicroType Express, which is untested.
+    QStringList names;
+};
+
+// The size of the start of each font part embeddedFontsIn reads. The header's four names must
+// fit in it, so a font whose header runs past it counts as not embedded.
+inline constexpr qint64 kMaxEmbeddedFontHeaderBytes = 64 * 1024;
+
+// Reads the deck's embedded-font list and the start of each part it refers to. A part that can't
+// be read leaves that font out. It never makes the package report an error.
+EmbeddedFonts embeddedFontsIn(PptxPackage &deck);
+
 // One installed face: a family and one of its styles, as the font file names them.
 struct FontFace {
     QString family;   // "Open Sans"
@@ -58,7 +78,9 @@ struct FontCheck {
     QList<FontRule> rules;   // for libreOfficeFontsConfig
 };
 
-// Resolves each of a deck's fonts with resolveFont.
-FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed);
+// Resolves each of a deck's fonts with resolveFont. A font that isn't installed isn't missing
+// either when its name matches one of `embedded`, the names of the fonts LibreOffice draws from
+// the deck itself (EmbeddedFonts::names), as resolveFont compares names.
+FontCheck checkFonts(const QStringList &names, const QList<FontFace> &installed, const QStringList &embedded = {});
 
 } // namespace visualis

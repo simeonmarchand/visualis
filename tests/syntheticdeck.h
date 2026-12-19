@@ -196,5 +196,92 @@ inline QMap<QString, QByteArray> deckWithNotes(const QList<NotesSlide> &slides)
     return parts;
 }
 
+// EOT versions (#518): 1.0, 2.1 and 2.2, the one LibreOffice writes.
+constexpr quint32 kEot10 = 0x00010000;
+constexpr quint32 kEot21 = 0x00020001;
+constexpr quint32 kEot22 = 0x00020002;
+constexpr quint32 kEotMtx = 0x4;          // TTEMBED_TTCOMPRESSED: MicroType Express
+constexpr quint32 kEotXor = 0x10000000;   // TTEMBED_XORENCRYPTDATA
+
+// An Embedded OpenType font part (#518): the header with these names and flags, then `data` in
+// place of the font, which no reader in Visualis decodes.
+inline QByteArray eot(const QString &family, const QString &fullName, quint32 flags = 0, quint32 version = kEot22,
+                      const QString &style = QStringLiteral("Regular"), const QByteArray &data = "font data")
+{
+    QByteArray eot(82, '\0');   // the fixed fields, up to FamilyNameSize
+    const auto u16 = [&](quint16 value) { eot.append(2, '\0'); qToLittleEndian(value, eot.data() + eot.size() - 2); };
+    const auto u32 = [&](quint32 value) { eot.append(4, '\0'); qToLittleEndian(value, eot.data() + eot.size() - 4); };
+    const auto name = [&](const QString &text) {
+        u16(quint16(text.size() * 2));
+        for (const QChar c : text)
+            u16(c.unicode());
+    };
+    qToLittleEndian(version, eot.data() + 8);
+    qToLittleEndian(flags, eot.data() + 12);
+    qToLittleEndian(quint16(0x504C), eot.data() + 34);   // MagicNumber
+    name(family);
+    u16(0);
+    name(style);
+    u16(0);
+    name(QStringLiteral("Version 1.0"));
+    u16(0);
+    name(fullName);
+    if (version >= kEot21) {
+        u16(0);
+        u16(0);   // no RootString
+    }
+    if (version >= kEot22) {
+        u32(0);   // RootStringCheckSum
+        u32(0);   // EUDCCodePage
+        u16(0);
+        u16(0);   // no Signature
+        u32(0);   // EUDCFlags
+        u32(0);   // no EUDC font
+    }
+    qToLittleEndian(quint32(data.size()), eot.data() + 4);   // FontDataSize
+    eot += data;
+    qToLittleEndian(quint32(eot.size()), eot.data());        // EOTSize
+    return eot;
+}
+
+// One `<p:embeddedFont>` of a deck built by withEmbeddedFonts.
+struct EmbeddedFont {
+    QString typeface;
+    // Each part's style ("regular", "bold", "italic" or "boldItalic") and bytes. Empty bytes: a
+    // relationship to a part that doesn't exist.
+    QList<QPair<QString, QByteArray>> parts;
+};
+
+// Adds a presentation part to a deck from oneSlide, with `fonts` in its embedded-font list, as
+// LibreOffice 26.8 and PowerPoint save a deck with "Embed fonts in the file". `presentationAttributes`
+// goes on `<p:presentation>`.
+inline QMap<QString, QByteArray> withEmbeddedFonts(QMap<QString, QByteArray> parts, const QList<EmbeddedFont> &fonts,
+                                                   const QString &presentationAttributes = QStringLiteral("embedTrueTypeFonts=\"1\""))
+{
+    QList<QPair<QString, QString>> presentationRels{{"slide", "slides/slide1.xml"}};
+    QString list;
+    int font = 0;
+    for (const EmbeddedFont &embedded : fonts) {
+        list += QStringLiteral("<p:embeddedFont><p:font typeface=\"%1\"/>").arg(embedded.typeface.toHtmlEscaped());
+        for (const auto &[style, bytes] : embedded.parts) {
+            const QString target = QStringLiteral("fonts/font%1.fntdata").arg(++font);
+            presentationRels << QPair<QString, QString>{"font", target};
+            list += QStringLiteral("<p:%1 r:id=\"rId%2\"/>").arg(style).arg(presentationRels.size());
+            if (!bytes.isEmpty())
+                parts.insert("ppt/" + target, bytes);
+        }
+        list += QStringLiteral("</p:embeddedFont>");
+    }
+    parts.insert("_rels/.rels", rels({{"officeDocument", "ppt/presentation.xml"}}));
+    parts.insert("ppt/_rels/presentation.xml.rels", rels(presentationRels));
+    parts.insert("ppt/presentation.xml",
+                 QStringLiteral(R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="%1" xmlns:p="%2" xmlns:r="%3" %4><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:embeddedFontLst>%5</p:embeddedFontLst></p:presentation>
+)")
+                     .arg(QLatin1String(kA), QLatin1String(kP), QLatin1String(kR), presentationAttributes, list)
+                     .toUtf8());
+    return parts;
+}
+
 } // namespace syntheticdeck
 #endif

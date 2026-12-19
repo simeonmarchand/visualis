@@ -9,6 +9,8 @@
 
 using namespace visualis;
 
+using Parts = QMap<QString, QByteArray>;   // a deck's parts, for QFETCH
+
 // Tests reading the fonts a deck uses (#484).
 class DeckFontsTest : public QObject
 {
@@ -272,6 +274,118 @@ private slots:
         QCOMPARE(check.rules.at(0).name, QString("Open Sans Semibold"));
         QCOMPARE(check.rules.at(0).face, (FontFace{"Open Sans", "SemiBold", 600, false}));
         QCOMPARE(check.rules.at(1).name, QString("Helvetica Neue Light"));
+    }
+
+    // #518: LibreOffice 26.8 draws a font the deck embeds as EOT, so a font the Mac lacks isn't
+    // missing when the deck embeds it.
+    void anEmbeddedFontIsntMissing_data()
+    {
+        using syntheticdeck::eot;
+        using Fonts = QList<syntheticdeck::EmbeddedFont>;
+        QTest::addColumn<Fonts>("embedded");
+        QTest::addColumn<QString>("presentationAttributes");
+        QTest::addColumn<QString>("slideFont");
+        const QString flag = "embedTrueTypeFonts=\"1\"";
+        QTest::newRow("EOT 2.2") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster Regular")}}}} << flag << "Lobster";
+        QTest::newRow("EOT 2.1") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster", 0, syntheticdeck::kEot21)}}}}
+                                 << flag << "Lobster";
+        QTest::newRow("EOT 1.0") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster", 0, syntheticdeck::kEot10)}}}}
+                                 << flag << "Lobster";
+        QTest::newRow("XOR-encrypted") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster", syntheticdeck::kEotXor)}}}}
+                                       << flag << "Lobster";
+        QTest::newRow("regular and bold")
+            << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster")}, {"bold", eot("Lobster", "Lobster Bold", 0, syntheticdeck::kEot22, "Bold")}}}}
+            << flag << "Lobster";
+        QTest::newRow("the full name") << Fonts{{"Lobster Two", {{"bold", eot("Lobster Two", "Lobster Two Bold")}}}} << flag
+                                       << "Lobster Two Bold";
+        QTest::newRow("another case and spacing") << Fonts{{"Lobster", {{"regular", eot("Lobster Two", "Lobster Two")}}}}
+                                                  << flag << "lobstertwo";
+        // LibreOffice registers the font under the header's name, not the list's typeface.
+        QTest::newRow("the list names it otherwise") << Fonts{{"Lobster Std", {{"regular", eot("Lobster", "Lobster")}}}}
+                                                     << flag << "Lobster";
+        QTest::newRow("the flag as true") << Fonts{{"Lobster", {{"regular", eot("Lobster", "Lobster")}}}}
+                                          << "embedTrueTypeFonts=\"true\"" << "Lobster";
+    }
+
+    void anEmbeddedFontIsntMissing()
+    {
+        QFETCH(QList<syntheticdeck::EmbeddedFont>, embedded);
+        QFETCH(QString, presentationAttributes);
+        QFETCH(QString, slideFont);
+        const auto deckParts = syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({slideFont, "Arial", "No Such Font"}),
+                                                                embedded, presentationAttributes);
+        PptxPackage package(deck(deckParts), nullptr);
+        const QStringList fonts = fontsIn(package);
+        const EmbeddedFonts read = embeddedFontsIn(package);
+        QVERIFY2(package.error().isEmpty(), qPrintable(package.error()));
+        QVERIFY(read.listed);
+        QCOMPARE(checkFonts(fonts, m_installed, read.names).missing, QStringList{"No Such Font"});
+    }
+
+    // A font part past the read budget leaves that font missing, but the fonts and notes read
+    // before it still count (#518).
+    void aFontPartPastTheReadBudgetIsntAPackageError()
+    {
+        const QString path = deck({{"ppt/fonts/font1.fntdata", syntheticdeck::eot("Lobster", "Lobster")}});
+        PptxPackage package(path, nullptr, 1);
+        QVERIFY(!package.readStart("ppt/fonts/font1.fntdata", kMaxEmbeddedFontHeaderBytes).isEmpty());
+        QVERIFY(package.readStart("ppt/fonts/font1.fntdata", kMaxEmbeddedFontHeaderBytes).isEmpty());
+        QCOMPARE(package.error(), QString());
+    }
+
+    // A false warning is better than a silent substitution: a font stays missing unless
+    // LibreOffice 26.8 is known to draw it (spike #516).
+    void anEmbeddedFontLibreOfficeWontDrawIsMissing_data()
+    {
+        using syntheticdeck::eot;
+        using Fonts = QList<syntheticdeck::EmbeddedFont>;
+        QTest::addColumn<Parts>("parts");
+        QTest::addColumn<bool>("listed");
+        const auto deckWith = [](const Fonts &fonts, const QString &attributes = "embedTrueTypeFonts=\"1\"") {
+            return syntheticdeck::withEmbeddedFonts(syntheticdeck::oneSlide({"Lobster"}), fonts, attributes);
+        };
+        const QByteArray lobster = eot("Lobster", "Lobster");
+        QTest::newRow("no list") << syntheticdeck::oneSlide({"Lobster"}) << false;
+        QTest::newRow("no embedTrueTypeFonts") << deckWith({{"Lobster", {{"regular", lobster}}}}, "") << false;
+        QTest::newRow("embedTrueTypeFonts off") << deckWith({{"Lobster", {{"regular", lobster}}}}, "embedTrueTypeFonts=\"0\"")
+                                                << false;
+        QTest::newRow("an empty list") << deckWith({}) << false;
+        QTest::newRow("an entry with no parts") << deckWith({{"Lobster", {}}}) << true;
+        QTest::newRow("a bare TrueType part") << deckWith({{"Lobster", {{"regular", QByteArray("\0\1\0\0", 4) + "glyf"}}}})
+                                              << true;
+        QTest::newRow("MicroType Express") << deckWith({{"Lobster", {{"regular", eot("Lobster", "Lobster", syntheticdeck::kEotMtx)}}}})
+                                           << true;
+        QTest::newRow("EOT regular, bare TrueType bold")
+            << deckWith({{"Lobster", {{"regular", lobster}, {"bold", QByteArray("\0\1\0\0", 4) + "glyf"}}}}) << true;
+        QTest::newRow("a part that doesn't exist") << deckWith({{"Lobster", {{"regular", lobster}, {"bold", {}}}}}) << true;
+        QTest::newRow("an unknown EOT version")
+            << deckWith({{"Lobster", {{"regular", eot("Lobster", "Lobster", 0, 0x00030000)}}}}) << true;
+        QTest::newRow("another name in the header") << deckWith({{"Lobster", {{"regular", eot("Pacifico", "Pacifico")}}}})
+                                                    << true;
+        QTest::newRow("a header cut short") << deckWith({{"Lobster", {{"regular", lobster.first(90)}}}}) << true;
+        // The full name starts past the 64 KB the check reads of each part.
+        QTest::newRow("a header over the cap")
+            << deckWith({{"Lobster", {{"regular", eot(QString(32000, 'f'), "Lobster", 0, syntheticdeck::kEot22, QString(32000, 's'))}}}})
+            << true;
+
+        auto dangling = deckWith({{"Lobster", {{"regular", lobster}}}});
+        dangling["ppt/presentation.xml"].replace("r:id=\"rId2\"", "r:id=\"rId9\"");
+        QTest::newRow("a dangling relationship") << dangling << true;
+        auto malformed = deckWith({{"Lobster", {{"regular", lobster}}}});
+        malformed["ppt/presentation.xml"].replace("</p:embeddedFont>", "</p:embedded>");
+        QTest::newRow("a malformed list") << malformed << false;
+    }
+
+    void anEmbeddedFontLibreOfficeWontDrawIsMissing()
+    {
+        QFETCH(Parts, parts);
+        QFETCH(bool, listed);
+        PptxPackage package(deck(parts), nullptr);
+        const QStringList fonts = fontsIn(package);
+        const EmbeddedFonts read = embeddedFontsIn(package);
+        QVERIFY2(package.error().isEmpty(), qPrintable(package.error()));
+        QCOMPARE(read.listed, listed);
+        QCOMPARE(checkFonts(fonts, m_installed, read.names).missing, QStringList{"Lobster"});
     }
 };
 
