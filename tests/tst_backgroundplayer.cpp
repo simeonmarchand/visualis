@@ -850,6 +850,25 @@ private slots:
         QVERIFY2(old->volume <= dropped, qPrintable(QStringLiteral("%1 after %2").arg(old->volume).arg(dropped)));
     }
 
+    // #414: a cleared video stays silent while the next background fades in over it: its sound
+    // goes out with its picture, which was hidden.
+    void aClearedVideoStaysSilentUnderTheNextChange()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        m_live->clearBackground();
+        QTRY_COMPARE(old->volume, 0.0);
+        QVERIFY(m_live->setBackground(b, Transition{TransitionKind::Fade, 400}));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        while (m_player->changing()) {
+            QCOMPARE(old->volume, 0.0);
+            QTest::qWait(20);
+        }
+    }
+
     // #506: clearing the background fades its sound out with the picture. A cut clears the picture
     // at once, but the sound still fades out quickly, so it doesn't click off. fade_background and
     // Clear All clear it too. Showing it again brings the sound back.
