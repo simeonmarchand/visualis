@@ -625,7 +625,7 @@ private slots:
         QQuickItem *backUpNow = findItem(settings->contentItem(), "backUpNow");
         QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
@@ -641,7 +641,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(backup->backUpNow());
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
 
         QQuickItem *restoreButton = nullptr;
@@ -683,7 +683,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QTRY_VERIFY(settings->isVisible());
