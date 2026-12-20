@@ -26,11 +26,12 @@ struct MediaUse {
         Slide,   // a slide's own background, on the song; `group` is its group's label
         Group,   // a group's default background, on the song
         Song,    // the song's default background
-        Template,   // the item's template's background (#535)
+        Template,   // the background of the template a slide renders with (#535, #531)
     };
     QUuid asset;
     Owner owner = Owner::Item;
-    QString group;   // Slide, Group: the group's label
+    QString group;          // Slide, Group: the group's label
+    QString templateName;   // Template: the template's name
 
     bool operator==(const MediaUse &) const = default;
 };

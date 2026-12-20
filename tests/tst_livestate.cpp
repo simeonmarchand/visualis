@@ -2088,6 +2088,27 @@ private slots:
         QCOMPARE(live.background().background.mediaAsset(), QUuid());
     }
 
+    // #531: the default goes up with the background transition of the template the slide renders
+    // with, and so does a background picked while that slide is live.
+    void theServiceDefaultTakesTheSlidesOwnTemplatesTransition()
+    {
+        const QUuid fallback = QUuid::createUuid(), picked = QUuid::createUuid();
+        Template own = builtInLyricsTemplate();
+        own.id = QUuid::createUuid();
+        own.transitions.background = {TransitionKind::Fade, 900};
+        Song song = sample();
+        song.id = QUuid::createUuid();
+        song.groups[0].slideOverrides = {QJsonObject{{"template", own.id.toString(QUuid::WithoutBraces)}}};
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{fallback, picked}}.fn());
+        live.setService(QUuid::createUuid(), {liveItem(songItem(song), song, templateSet({own}), {})},
+                        BackgroundRef::media(fallback));
+        QVERIFY(live.goToItem(0, 0));
+        QCOMPARE(live.background().transition, (Transition{TransitionKind::Fade, 900}));
+        QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces)));
+        QCOMPARE(live.background().transition, (Transition{TransitionKind::Fade, 900}));
+    }
+
     // PR #127 review: a service default that won't decode isn't tried again on every slide,
     // which would reload the player and flicker the alert, until the default changes.
     void aServiceDefaultThatFailedIsntRetriedOnEveryMove()

@@ -39,7 +39,7 @@ QList<MediaUse> mediaUses(const LiveItem &item)
             out << MediaUse{asset, MediaUse::Owner::Song, {}};
             break;
         case Source::Template:
-            out << MediaUse{asset, MediaUse::Owner::Template, {}};
+            out << MediaUse{asset, MediaUse::Owner::Template, {}, item.templateOf(s).name};
             break;
         case Source::Service:   // backgroundOrDefault's, never on an item's slides
             break;
@@ -98,7 +98,7 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
             break;
         case MediaUse::Owner::Template:
             out.problems << QStringLiteral("The background of the template \"%1\": %2 Change it in Theme mode.")
-                                .arg(item.tmpl.name, why);
+                                .arg(use.templateName, why);
             break;
         }
     }
