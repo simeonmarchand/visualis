@@ -171,6 +171,7 @@ private slots:
     // so a hidden import's banner can say so too.
     void aPartlyCopiedExportEndsWithProblems()
     {
+        QUrl partial;
         const QString copy = m_dir.filePath("partial");
         QVERIFY(QDir().mkpath(copy));
         {
@@ -180,10 +181,10 @@ private slots:
                                                                QDateTime::currentDateTimeUtc());
             QVERIFY2(exported.ok(), qPrintable(exported.error));
             QVERIFY(QFile::remove(exported.folder + "/songs/Imported Hymn.visualis-song.json"));
-            m_partial = QUrl::fromLocalFile(exported.folder);
+            partial = QUrl::fromLocalFile(exported.folder);
         }
 
-        QVERIFY(m_importer->importFrom(m_partial));
+        QVERIFY(m_importer->importFrom(partial));
         QTRY_VERIFY(!m_importer->running());
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Done);
@@ -301,8 +302,7 @@ private:
     QTemporaryDir m_dir;
     int m_n = 0;
     QUrl m_export;       // one song
-    QUrl m_fullExport;
-    QUrl m_partial;   // a service, a template, a presentation and a media file
+    QUrl m_fullExport;   // a service, a template, a presentation and a media file
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     SongLibrary *m_songs = nullptr;
     std::unique_ptr<LibraryImporter> m_importer;
