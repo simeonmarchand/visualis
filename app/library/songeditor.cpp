@@ -103,7 +103,7 @@ SongEditor::SongEditor(QObject *parent)
     m_songRetry.setInterval(kSaveDelayMs);
     connect(&m_songRetry, &QTimer::timeout, this, [this] { save(); });
     connect(this, &SongEditor::changed, this, &SongEditor::selectionChanged);
-    // Before QML's handlers, so they read the refitted region.
+    // Do this before QML's handlers run, so they read the refitted region.
     connect(this, &SongEditor::selectionChanged, this, &SongEditor::followInspectedTemplate);
 }
 
@@ -1353,10 +1353,10 @@ bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<Q
             problems << why;
             continue;
         }
-        // Rules between properties, on the style it would show with. A problem it already had
-        // (an imported override) isn't this edit's. Both are judged on the template it shows with
-        // after the edit (#544), so a template pick adds no problem the slide's overrides didn't
-        // already have there.
+        // Rules between properties, on the style it would show with. A problem it already had (an
+        // imported override) isn't this edit's. The check judges both against the template the
+        // slide shows with after the edit (#544). So a template pick adds no problem that the
+        // slide's overrides didn't already have there.
         const Template t = slideTemplate(next);
         QStringList before, after;
         effectiveStyle(t, m_regionId, was, &before);

@@ -292,10 +292,11 @@ private:
     visualis::Arrangement *shownArrangement(bool create);
     visualis::TemplateSet templates() const;   // the library's, else only the built-ins
     visualis::Template songTemplate() const;
-    // The template a slide with overrides `shown` (as slideOverrideAsShown gives them) renders
-    // with: its own (#531), else the song's.
+    // The template that a slide renders with, given its overrides `shown` in the form that
+    // slideOverrideAsShown returns. That is the slide's own template (#531), else the song's.
     visualis::Template slideTemplate(const QJsonObject &shown) const;
-    // The template the inspector shows (#544): the first selected slide's, else the song's.
+    // The template the inspector shows (#544). It is the first selected slide's template, else the
+    // song's.
     visualis::Template inspectedTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
     QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
@@ -335,18 +336,20 @@ private:
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
-    // Does the same for `slides`, which need not be the selection. `notes` become the warnings
-    // when the edit is taken.
+    // Does the same for `slides`, which need not be the selection. When the edit goes through,
+    // `notes` become the warnings.
     bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
                     const QString &mergeKey = {}, const QStringList &notes = {});
-    // An edit of the selected region, as editSelected, on each selected slide whose template has
-    // that region (#544). `edit` gets the slide's template. A slide whose template lacks it is left
-    // alone, and the warnings say how many. False when no selected slide has the region.
+    // Applies an edit of the selected region, like editSelected, to each selected slide whose
+    // template has that region (#544). `edit` receives the slide's template. Slides whose template
+    // lacks the region keep their values, and the warnings give their count. Returns false when no
+    // selected slide has the region.
     bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
                             const QString &mergeKey = {});
-    // The one place the inspector follows its template (#544), on every selectionChanged (which
-    // also follows every `changed`): m_regionId to one that template has, and
-    // inspectedTemplateChanged when the template differs from the last one announced.
+    // The only place where the inspector follows its template (#544). It runs on every
+    // selectionChanged, which also fires after every `changed`. It moves m_regionId to a region
+    // that template has, and emits inspectedTemplateChanged when the template differs from the last
+    // one announced.
     void followInspectedTemplate();
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey, const QStringList &notes = {});

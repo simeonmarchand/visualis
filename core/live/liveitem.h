@@ -196,10 +196,10 @@ TemplateKind templateKindFor(ServiceItem::Kind kind);
 TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                               TemplateKind kind = TemplateKind::Lyrics);
 
-// The template a slide whose overrides pick `wanted` (#531) renders with, in an item that renders
-// with `itemTmpl`: `wanted` when `templates` has it and it has a "main" region to hold the text,
-// else `itemTmpl`. When the slide's pick can't be used, `problem` says why. The result refers to
-// `itemTmpl` or into `templates`.
+// Returns the template that a slide renders with when its overrides pick `wanted` (#531) and its
+// item renders with `itemTmpl`. The result is `wanted` when `templates` has it and it has a "main"
+// region to hold the text, else `itemTmpl`. When the slide can't use its pick, `problem` gets the
+// reason. The result points to `itemTmpl` or into `templates`.
 const Template &chooseSlideTemplate(const Template &itemTmpl, const TemplateSet &templates, const QUuid &wanted,
                                     QString *problem = nullptr);
 

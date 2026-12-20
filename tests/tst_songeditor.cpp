@@ -1069,8 +1069,9 @@ private slots:
         QCOMPARE(font(1), songFont);
     }
 
-    // #544: the inspector reads the template the first selected slide renders with: its own
-    // (#531), else the song's. regions and safeArea* notify only when that template changes.
+    // #544. The inspector reads the template that the first selected slide renders with. That is
+    // the slide's own template (#531), else the song's. regions and safeArea* notify only when that
+    // template changes.
     void theInspectorFollowsTheFirstSelectedSlidesTemplate()
     {
         Template own;
@@ -1104,8 +1105,9 @@ private slots:
         QCOMPARE(spy.count(), 2);
     }
 
-    // #504 with #531: a box only the slide's own template has takes that slide's text. Selecting
-    // a slide whose template has no such box goes back to its first region.
+    // #504 with #531. A box that only the slide's own template has takes that slide's text.
+    // Selecting a slide whose template has no such box moves the inspector back to its first
+    // region.
     void aBoxOnlyTheSlidesTemplateHasTakesItsText()
     {
         Template own;
@@ -1124,8 +1126,8 @@ private slots:
         QVERIFY(!m_editor->setSlideRegionText(slideKey(2), "text", "Not here"));
     }
 
-    // #544: a region edit on slides with different templates leaves alone a slide whose template
-    // has no such region, and says so, instead of saving an override that can't show.
+    // #544. A region edit on slides with different templates skips a slide whose template has no
+    // such region and adds a warning about it. It doesn't save an override that can't show.
     void aRegionEditSkipsASlideWhoseTemplateLacksTheRegion()
     {
         Template own;
@@ -1147,7 +1149,7 @@ private slots:
         QCOMPARE(storedOverride(2), QJsonObject());
     }
 
-    // #544: edits check and apply each slide's values against its own template.
+    // #544. Edits check and apply each slide's values against that slide's own template.
     void editsUseEachSlidesOwnTemplate()
     {
         Template own;
@@ -1168,8 +1170,8 @@ private slots:
         QVERIFY(qAbs(previewStyle(1).frame.right() - (1.0 - own.safeAreaX)) < 1e-4);
         QVERIFY(qAbs(previewStyle(2).frame.right() - (1.0 - builtInLyricsTemplate().safeAreaX)) < 1e-4);
 
-        // Slide 2's minSize is over the slide template's maxSize, but the pick adds no problem the
-        // slide's style didn't already have there, so it isn't refused.
+        // Slide 2's minSize is over the slide template's maxSize. The pick adds no problem that the
+        // slide's style didn't already have there, so the editor doesn't refuse it.
         m_editor->selectSlide(slideKey(2), false);
         m_editor->setSlideTemplate(idText(own.id));
         QCOMPARE(m_editor->slideTemplateId(), idText(own.id));
@@ -3312,8 +3314,9 @@ private:
         m_editor->setTemplateId(idText(t.id));
         QCOMPARE(m_editor->templateId(), idText(t.id));
     }
-    // Slide 1 gets its own template (#531): font Futura, a wider safe area with a narrower main
-    // box inside it, a smaller maxSize, and a fixed-text box "text". The song keeps the built-in.
+    // Slide 1 gets its own template (#531): font Futura, a wider safe area with a narrower main box
+    // inside it, a smaller maxSize, and a fixed-text box "text". The song keeps the built-in
+    // template.
     void useOwnTemplateOnSlide1(Template &t)
     {
         t = saveTemplate("Own");
