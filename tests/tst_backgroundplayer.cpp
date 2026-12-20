@@ -1334,7 +1334,7 @@ private slots:
         QTest::addColumn<int>("clearMs");       // 0: a cut clear
         QTest::newRow("a cut-away video ramping out, cut clear") << true << 0;
         QTest::newRow("the cleared video, cut clear") << false << 0;
-        QTest::newRow("the cleared video, partway through a faded clear") << false << 1000;
+        QTest::newRow("the cleared video, partway through a faded clear") << false << 4000;
     }
     void aPickThatUnclearsLetsTheClearedSoundFadeOut()
     {
@@ -1442,6 +1442,55 @@ private slots:
         QCOMPARE(m_player->opacity(), 1.0);
         QCOMPARE(front().opacity, 1.0);
         QTRY_COMPARE(running(), QStringList{"/media/c"});
+    }
+
+    // #537, #414: a clear partway through a change away from a heard video, then a pick. The hold
+    // lets the change run on unseen. Once the sound is silent, the hold ends the change, so the old
+    // video stops, and only then loads the newest pick. If that pick fails, the layer goes back to
+    // the cleared background the change was bringing in.
+    void aHoldEndsAChangeStillUnderWay_data()
+    {
+        QTest::addColumn<bool>("secondPick");   // another pick while the first one waits
+        QTest::newRow("one pick") << false;
+        QTest::newRow("a second pick while held") << true;
+    }
+    void aHoldEndsAChangeStillUnderWay()
+    {
+        QFETCH(bool, secondPick);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c"),
+                    d = add(true, "/media/d");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *old = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Fade, 4000}));
+        sourceFor("/media/b")->becomeReady();
+        QTRY_VERIFY(front().opacity > 0);
+        m_live->clearBackground();
+        old->volumes.clear();
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));   // held
+        if (secondPick)
+            QVERIFY(m_live->setBackground(BackgroundRef::media(d), kCut));
+        const QString picked = secondPick ? "/media/d" : "/media/c";
+        QVERIFY(m_player->changing());   // runs on under the hold
+        QElapsedTimer waited;
+        waited.start();
+        while (!sourceFor(picked)) {
+            QVERIFY(waited.elapsed() < 5000);
+            QTest::qWait(10);
+        }
+        QVERIFY(!m_player->changing());
+        QVERIFY(!sourceFor("/media/a"));   // its slot's source now loads the pick
+        QCOMPARE(old->volumes.last(), 0.0);
+        for (qsizetype i = 1; i < old->volumes.size(); ++i)
+            QVERIFY2(old->volumes[i] <= old->volumes[i - 1],
+                     qPrintable(QStringLiteral("%1 after %2").arg(old->volumes[i]).arg(old->volumes[i - 1])));
+        QCOMPARE(old->loads, 2);   // a, then only the newest pick in its slot
+
+        sourceFor(picked)->fail("no frames");
+        QCOMPARE(m_live->storedBackground().background.mediaAsset(), b);
+        QVERIFY(m_live->storedBackground().cleared);
+        QCOMPARE(m_player->showing().mediaAsset(), b);
     }
 
     // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
