@@ -495,6 +495,27 @@ private slots:
         QCOMPARE(writer.result().imported.songs, 1);
         QCOMPARE(SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
     }
+
+    void aMediaFileMissingFromTheExportThatTheLibraryHasIsntAProblem()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const Presentation deck = from.addPresentation(QStringLiteral("Advent 3"), {"slide one"});
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(QFile::remove(exported + "/media/" + snow.file));
+        QVERIFY(QFile::remove(exported + "/media/" + deck.slides[0].file));
+        TestLibrary to;
+        const MediaAsset mine = to.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow (mine).mp4"));
+        QVERIFY(writeFile(to.library->mediaPath() + u'/' + deck.slides[0].file, "slide one"));
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.problems.isEmpty(), qPrintable(result.problems.join(u'\n')));
+        QCOMPARE(result.mediaReused, 1);
+        QCOMPARE(result.imported.presentations, 1);
+        QCOMPARE(readAll(to.library->mediaPath() + u'/' + mine.file), QByteArray("snow video"));
+    }
 };
 
 QTEST_GUILESS_MAIN(LibraryImportTest)

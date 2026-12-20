@@ -157,10 +157,12 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         if (owner.contains(file))
             return;
         owner.insert(file, whose);
+        // Names are hashes, so a file the library has is the one the export lacks.
         const QFileInfo source(QDir(from).filePath(file));
-        files << MediaFile{file, source.size()};
-        if (!inPool(mediaFolder, files.last()))
-            needed += source.size();
+        const MediaFile m{file, source.isFile() ? source.size() : QFileInfo(QDir(mediaFolder).filePath(file)).size()};
+        files << m;
+        if (!inPool(mediaFolder, m))
+            needed += m.size;
     };
     for (const MediaAsset &a : std::as_const(assets))
         needFile(a.file, QStringLiteral("Media \"%1\"").arg(a.originalName));
@@ -192,6 +194,10 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         if (failed.contains(a.file))
             continue;
         out.media << a;
+        if (stopped()) {
+            out.cancelled = true;
+            return out;
+        }
         if (thumbnail && !QFileInfo::exists(QDir(mediaFolder).filePath(thumbnailFile(a.contentHash)))) {
             if (const QString warning = thumbnail(a, mediaFolder); !warning.isEmpty())
                 out.warnings << QStringLiteral("Media \"%1\": %2").arg(a.originalName, warning);
