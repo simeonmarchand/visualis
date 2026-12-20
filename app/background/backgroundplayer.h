@@ -244,6 +244,8 @@ private:
     double share(int n) const;
     // Returns whether slot n's video can be heard now.
     bool heard(int n) const;
+    // Returns whether slot n's video would be heard if its share were above 0.
+    bool audible(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }

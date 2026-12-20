@@ -505,7 +505,9 @@ void BackgroundPlayer::endChangeForPick()
         dropUnseenChange();
         return;
     }
-    if (!heard(m_front) && !heard(1 - m_front)) {
+    // The new slot counts while its share is still 0: a push draws its picture in full from the
+    // first frame, before its sound has risen.
+    if (!audible(m_front) && !heard(1 - m_front)) {
         finishChange();
         return;
     }
@@ -713,10 +715,15 @@ double BackgroundPlayer::share(int n) const
     return n == m_front ? in : m_outFrom * (1 - in);
 }
 
-bool BackgroundPlayer::heard(int n) const
+bool BackgroundPlayer::audible(int n) const
 {
     const Slot &s = *m_slots[n];
-    return s.source() == s.video.get() && !s.muted() && !s.video->paused() && share(n) > 0 && m_sound > 0;
+    return s.source() == s.video.get() && !s.muted() && !s.video->paused() && m_sound > 0;
+}
+
+bool BackgroundPlayer::heard(int n) const
+{
+    return audible(n) && share(n) > 0;
 }
 
 bool BackgroundPlayer::isShowing(int n, const BackgroundSource *source) const

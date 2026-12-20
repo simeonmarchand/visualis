@@ -1073,22 +1073,27 @@ private slots:
     {
         QTest::addColumn<bool>("fromVideo");   // the old one is a muted, looping video, not a still
         QTest::addColumn<TransitionKind>("kind");
-        QTest::newRow("mid-fade from a still") << false << TransitionKind::Fade;
-        QTest::newRow("mid-push from a still") << false << TransitionKind::Push;
-        QTest::newRow("in a dip's second half from a still") << false << TransitionKind::Dip;
-        QTest::newRow("mid-fade from a muted video") << true << TransitionKind::Fade;
+        QTest::addColumn<bool>("atOnce");   // picked before the change's first frame
+        QTest::newRow("mid-fade from a still") << false << TransitionKind::Fade << false;
+        QTest::newRow("mid-push from a still") << false << TransitionKind::Push << false;
+        QTest::newRow("in a dip's second half from a still") << false << TransitionKind::Dip << false;
+        QTest::newRow("mid-fade from a muted video") << true << TransitionKind::Fade << false;
+        // A push draws the new picture in full from the start, while its sound is still 0.
+        QTest::newRow("a push's first frame from a still") << false << TransitionKind::Push << true;
     }
     void aPickMidChangeRampsTheHeardNewVideoOn()
     {
         QFETCH(bool, fromVideo);
         QFETCH(TransitionKind, kind);
+        QFETCH(bool, atOnce);
         const QUuid a = add(fromVideo, "/media/a"), b = add(true, "/media/b"), c = add(false, "/media/c");
         m_playOnce << b;
         show(a, kCut);
         QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, 4000}));
         FakeSource *in = sourceFor("/media/b");
         in->becomeReady();
-        QTRY_VERIFY(in->volume > 0);   // partway; in a dip, in its second half
+        if (!atOnce)
+            QTRY_VERIFY(in->volume > 0);   // partway; in a dip, in its second half
         const double before = in->volume;
         QVERIFY(before < 1);
         in->volumes.clear();
