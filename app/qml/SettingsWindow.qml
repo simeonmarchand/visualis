@@ -36,6 +36,7 @@ Window {
     onVisibleChanged: {
         if (!visible)
             return
+        searchField.clear()
         planningCenterPane.shown()
         biblesPane.shown()
     }
@@ -73,8 +74,10 @@ Window {
     }
 
     Shortcut {
+        objectName: "settingsSearchShortcut"
         sequences: [StandardKey.Find]
         context: Qt.WindowShortcut
+        enabled: OpenDialogs.count === 0
         onActivated: {
             searchField.forceActiveFocus()
             searchField.selectAll()
@@ -92,14 +95,15 @@ Window {
             Layout.fillWidth: true
             placeholderText: "Search settings…"
             onAccepted: {
-                const matches = SettingsSearch.search(text)
-                if (matches.length > 0)
-                    settingsWindow.openSearchResult(matches[0].tab)
+                if (searchResultsContainer.matches.length > 0)
+                    settingsWindow.openSearchResult(searchResultsContainer.matches[0].tab)
             }
             Keys.onEscapePressed: event => {
                 if (text !== "") {
                     clear()
                     event.accepted = true
+                } else {
+                    event.accepted = false
                 }
             }
         }
@@ -142,8 +146,12 @@ Window {
                     required property int index
                     objectName: "settingsSearchResult" + index
                     width: ListView.view.width
-                    implicitHeight: rowContent.implicitHeight + Theme.sm * 2
+                    leftPadding: Theme.md
+                    rightPadding: Theme.md
+                    topPadding: Theme.sm
+                    bottomPadding: Theme.sm
                     hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
                     onClicked: settingsWindow.openSearchResult(resultRow.modelData.tab)
 
                     background: VListRowBackground {
@@ -152,12 +160,6 @@ Window {
                     }
 
                     contentItem: RowLayout {
-                        id: rowContent
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.md
-                        anchors.rightMargin: Theme.md
-                        anchors.topMargin: Theme.sm
-                        anchors.bottomMargin: Theme.sm
                         spacing: Theme.md
 
                         ColumnLayout {

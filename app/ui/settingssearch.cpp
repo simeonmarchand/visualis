@@ -120,7 +120,8 @@ QVariantList SettingsSearch::search(const QString &query) const
     if (trimmed.isEmpty())
         return {};
 
-    const QStringList words = trimmed.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    static const QRegularExpression kWhitespace(QStringLiteral("\\s+"));
+    const QStringList words = trimmed.split(kWhitespace, Qt::SkipEmptyParts);
     if (words.isEmpty())
         return {};
 

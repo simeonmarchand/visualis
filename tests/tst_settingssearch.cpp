@@ -91,14 +91,25 @@ private slots:
         }
     }
 
+    void headingMatchesRankAheadOfDescriptionAndKeywordMatches()
+    {
+        SettingsSearch index;
+        // "library" appears in the title of "Library folder" and only in the description of
+        // "Restore from backup", so "Library folder" must rank first.
+        const QVariantList results = index.search(QStringLiteral("library"));
+        QVERIFY(results.size() >= 2);
+        QCOMPARE(results.first().toMap().value(QStringLiteral("title")).toString(), QStringLiteral("Library folder"));
+        QCOMPARE(results.first().toMap().value(QStringLiteral("tab")).toString(), QStringLiteral("General"));
+    }
+
     void unknownQueryReturnsEmpty()
     {
         SettingsSearch index;
         QVERIFY(index.search(QStringLiteral("xyzzynothinghere")).isEmpty());
     }
 
-    // UI smoke test: typing in SettingsWindow's search field lists matching settings and activating
-    // one jumps to its tab and clears the search; bringToFront(tab) also clears an active search.
+    // UI smoke test: covers every search entry point in SettingsWindow (typing + click, Return,
+    // Escape, Cmd+F shortcut, clicking a tab while searching, and bringToFront clearing search).
     void settingsSearchFieldFiltersAndJumpsToMatchingTab()
     {
         QVERIFY(initHarness());
@@ -109,9 +120,12 @@ private slots:
 
         QQuickItem *tabs = findItem(settings->contentItem(), QStringLiteral("settingsTabs"));
         QQuickItem *searchField = findItem(settings->contentItem(), QStringLiteral("settingsSearch"));
-        QVERIFY(tabs && searchField);
+        QObject *findShortcut = settings->findChild<QObject *>(QStringLiteral("settingsSearchShortcut"));
+        QVERIFY(tabs && searchField && findShortcut);
         QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+        QVERIFY(findShortcut->property("enabled").toBool());
 
+        // 1. Typing + clicking a result jumps to its tab and clears the search.
         searchField->setProperty("text", QStringLiteral("restore"));
         QQuickItem *results = findItem(settings->contentItem(), QStringLiteral("settingsSearchResults"));
         QVERIFY(results);
@@ -127,13 +141,39 @@ private slots:
                  tabs->property("model").toStringList().indexOf(QStringLiteral("Backup")));
         QVERIFY(!results->isVisible());
 
-        // Opening Settings directly to another tab clears any search left in the field.
-        searchField->setProperty("text", QStringLiteral("midi"));
+        // 2. Cmd+F shortcut focuses searchField; Return opens the top result.
+        QVERIFY(QMetaObject::invokeMethod(findShortcut, "activated"));
+        QTRY_VERIFY(searchField->hasActiveFocus());
+        searchField->setProperty("text", QStringLiteral("ccli"));
         QTRY_VERIFY(results->isVisible());
-        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, QStringLiteral("General"))));
+        QTest::keyClick(settings, Qt::Key_Return);
         QCOMPARE(searchField->property("text").toString(), QString());
         QCOMPARE(tabs->property("currentIndex").toInt(),
                  tabs->property("model").toStringList().indexOf(QStringLiteral("General")));
+
+        // 3. Escape clears an active search.
+        searchField->forceActiveFocus();
+        searchField->setProperty("text", QStringLiteral("livestream"));
+        QTRY_VERIFY(results->isVisible());
+        QTest::keyClick(settings, Qt::Key_Escape);
+        QCOMPARE(searchField->property("text").toString(), QString());
+        QVERIFY(!results->isVisible());
+
+        // 4. Activating a tab while searching clears the search and shows that tab.
+        searchField->setProperty("text", QStringLiteral("midi"));
+        QTRY_VERIFY(results->isVisible());
+        const int groupsIndex = tabs->property("model").toStringList().indexOf(QStringLiteral("Groups"));
+        QVERIFY(QMetaObject::invokeMethod(tabs, "activated", Q_ARG(int, groupsIndex)));
+        QCOMPARE(searchField->property("text").toString(), QString());
+        QCOMPARE(tabs->property("currentIndex").toInt(), groupsIndex);
+
+        // 5. Opening Settings directly to another tab clears any search left in the field.
+        searchField->setProperty("text", QStringLiteral("midi"));
+        QTRY_VERIFY(results->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, QStringLiteral("Displays"))));
+        QCOMPARE(searchField->property("text").toString(), QString());
+        QCOMPARE(tabs->property("currentIndex").toInt(),
+                 tabs->property("model").toStringList().indexOf(QStringLiteral("Displays")));
     }
 };
 

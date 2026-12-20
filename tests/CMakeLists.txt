@@ -31,7 +31,7 @@ visualis_add_test(tst_uistartup Qt6::Quick visualis_ui visualis_uiplugin visuali
 visualis_add_test(tst_uicomponents Qt6::Quick Qt6::QuickControls2 visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_secondclickfilter Qt6::Quick visualis_ui)
 visualis_add_test(tst_servicegridsettings visualis_ui)
-visualis_add_test(tst_settingssearch Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+visualis_add_test(tst_settingssearch Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 visualis_add_test(tst_outputs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_uistartup PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_include_directories(tst_uicomponents PRIVATE ${CMAKE_SOURCE_DIR}/app)
