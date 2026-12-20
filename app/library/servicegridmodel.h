@@ -46,7 +46,7 @@ public:
     Q_INVOKABLE int rowOf(int itemIndex, int liveIndex) const;
     // The row showing item `itemIndex`'s tile `tile`, as rowOf, but counting every tile, disabled
     // or not.
-    Q_INVOKABLE int rowOfTile(int itemIndex, int tile) const;
+    int rowOfTile(int itemIndex, int tile) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.
     Q_INVOKABLE int firstRowOf(int itemIndex) const;

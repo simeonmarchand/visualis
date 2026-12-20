@@ -852,17 +852,10 @@ private slots:
         QVERIFY(menu);
         const qsizetype slides = m_services->slidesFor(0).size();
         const QString key = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
-        QQuickItem *tile = serviceTile(window, 0, 1);
-        QVERIFY(clickCentre(window, tile, Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
-
+        QVERIFY(disableThroughMenu(window, 0, 1));
         auto *session = window->findChild<SongEditor *>();
         QCOMPARE(session->songId(), itemField(0, "songId"));
         QCOMPARE(session->selectedKeys(), QStringList{key});
-        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
-        QTRY_VERIFY(!session->slideEnabled());
-        QVERIFY(session->flush());
-        QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), -1);
         QCOMPARE(m_services->slidesFor(0).size(), slides);
 
         // A slide that isn't a song slide gets the menu with its items disabled.
@@ -880,7 +873,7 @@ private slots:
     void aDisabledTilesMenuEnablesIt()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        disableThroughMenu(window, 0, 1);
+        QVERIFY(disableThroughMenu(window, 0, 1));
         auto *menu = window->findChild<QObject *>("showSlideMenu");
         QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
@@ -904,7 +897,7 @@ private slots:
         QFETCH(QString, row);
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickWindow *window = serviceOperatorWindow();
-        disableThroughMenu(window, 0, 1, row);
+        QVERIFY(disableThroughMenu(window, 0, 1, row));
         QQuickItem *disabled = serviceTile(window, 0, 1, row);
         QTRY_VERIFY(disabled->property("dimmed").toBool());
         QCOMPARE(disabled->property("slideNumber").toInt(), 0);
@@ -1542,27 +1535,26 @@ private:
 
     static void allViews()
     {
-        QTest::addColumn<int>("view");
-        QTest::addColumn<QString>("row");
-        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
-        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+        tileViews();
         QTest::newRow("text") << int(ServiceGridSettings::Text) << QStringLiteral("serviceTextRow");
     }
 
-    // Disables item `itemIndex`'s slide on tile `tile` through the slide menu, as the operator does.
-    void disableThroughMenu(QQuickWindow *window, int itemIndex, int tile,
+    // Disables item `itemIndex`'s slide on tile `tile` through the slide menu, as the operator does,
+    // and returns whether that worked. Call it in QVERIFY.
+    bool disableThroughMenu(QQuickWindow *window, int itemIndex, int tile,
                             const QString &row = QStringLiteral("serviceTile"))
     {
         auto *menu = window->findChild<QObject *>("showSlideMenu");
-        QVERIFY(menu);
-        QVERIFY(clickCentre(window, serviceTile(window, itemIndex, tile, row), Qt::RightButton));
-        QTRY_VERIFY(menu->property("opened").toBool());
-        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
         auto *session = window->findChild<SongEditor *>();
-        QTRY_VERIFY(!session->slideEnabled());
-        QVERIFY(session->flush());
-        QTRY_VERIFY(!menu->property("opened").toBool());
-        QTRY_COMPARE(m_services->slidesFor(itemIndex).value(tile).toMap().value("liveIndex").toInt(), -1);
+        if (!menu || !session || !clickCentre(window, serviceTile(window, itemIndex, tile, row), Qt::RightButton)
+            || !QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
+            || !clickCentre(window, popupItem(menu, "showSlideMenuDisable"))
+            || !QTest::qWaitFor([&] { return !session->slideEnabled(); }) || !session->flush())
+            return false;
+        return QTest::qWaitFor([&] {
+            return !menu->property("opened").toBool()
+                   && m_services->slidesFor(itemIndex).value(tile).toMap().value("liveIndex").toInt() == -1;
+        });
     }
 
     static void rowViews()

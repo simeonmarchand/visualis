@@ -188,15 +188,21 @@ ListView {
         snapping = false
     }
 
-    // `slide` is the slide's live index, or -1 for a disabled slide, which can't go live (#533).
-    function tileClicked(itemIndex: int, slide: int) {
+    // `liveIndex` is -1 for a disabled slide, which can't go live (#533).
+    function tileClicked(itemIndex: int, liveIndex: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
-        if (slide < 0)
+        if (liveIndex < 0)
             return
         if (itemIndex === liveItem)
-            Commands.run("goto_slide", slide)
+            Commands.run("goto_slide", liveIndex)
         else
-            ServiceList.goLive(itemIndex, slide)
+            ServiceList.goLive(itemIndex, liveIndex)
+    }
+
+    // Whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item `markedItem`, as
+    // the live and NEXT marks say. A disabled slide never is, though a mark's slide is -1 too.
+    function marks(itemIndex: int, liveIndex: int, markedItem: int, markedSlide: int): bool {
+        return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
 
     // The header settings menu (#412) holds the colors from Theme.headerColors, Rename and Remove.
@@ -389,8 +395,8 @@ ListView {
                             slideNumber: liveIndex + 1
                             groupStart: slideData ? slideData.groupStart : false
                             dimmed: liveIndex < 0
-                            isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && liveIndex >= 0 && liveIndex === list.liveSlide
-                            isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && liveIndex >= 0 && liveIndex === list.nextSlide
+                            isCurrent: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.liveItem, list.liveSlide)
+                            isNext: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.nextItem, list.nextSlide)
                             isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex)
                             rightClickable: true
@@ -462,8 +468,8 @@ ListView {
                     groupStart: slideItem.slideData.groupStart
                     slideNumber: slideItem.liveIndex + 1
                     dimmed: slideItem.liveIndex < 0
-                    isCurrent: slideItem.itemIndex === list.liveItem && slideItem.liveIndex >= 0 && slideItem.liveIndex === list.liveSlide
-                    isNext: slideItem.itemIndex === list.nextItem && slideItem.liveIndex >= 0 && slideItem.liveIndex === list.nextSlide
+                    isCurrent: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.liveItem, list.liveSlide)
+                    isNext: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.nextItem, list.nextSlide)
                     isSelected: slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex)
                     onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
