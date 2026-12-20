@@ -6,6 +6,7 @@
 #include "template/template.h"
 
 #include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -128,9 +129,9 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
-    // The slides' own templates (#531), each once, kept for the journal. A slide whose
-    // `tmplId` names one renders with it in place of `tmpl`.
-    QList<Template> slideTmpls;
+    // The slides' own templates (#531), by id. A slide whose `tmplId` names one renders with it in
+    // place of `tmpl`.
+    QMap<QUuid, Template> slideTmpls;
     // The reading's reference template (#417), if one draws its reference. The journal stores it
     // unless it's a built-in.
     std::optional<Template> referenceTmpl;
@@ -148,13 +149,15 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
-    // The template slide `s` renders with: its own (#531), else `tmpl`.
-    const Template &templateOf(const LiveSlide &s) const;
+    // The template a slide renders with: the one `slideTmpls` holds for its `tmplId` (#531), else `tmpl`.
+    const Template &templateOf(const QUuid &tmplId) const;
+    const Template &templateOf(const LiveSlide &s) const { return templateOf(s.tmplId); }
+    // Every template its slides render with: `tmpl`, `referenceTmpl` and `slideTmpls`. The journal
+    // keeps them for recovery.
+    QList<Template> templatesUsed() const;
     // The template the item's slides draw with. It is `tmpl`, except that a reading takes its
     // reference region from `referenceTmpl` when it has one.
     Template drawnTemplate() const;
-    // The template slide `s` draws with: templateOf(s), with the reading's reference region as above.
-    Template drawnTemplate(const LiveSlide &s) const;
 };
 
 // Whether `s` is one of the stored song's slides in `live`, which the song editor can change. A

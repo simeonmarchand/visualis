@@ -15,7 +15,7 @@ VMenu {
     property var templates: []
     // Where the chosen template is found when `templates` doesn't list it. It's then listed last,
     // checked, so the operator sees what the item uses: as "Missing template" if it isn't there.
-    property var allTemplates: []
+    property var allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries, TemplateLibrary.titleEntries)
     property bool canChoose: true
 
     // Kept apart from `templates`, so choosing one doesn't rebuild the list under the click: the

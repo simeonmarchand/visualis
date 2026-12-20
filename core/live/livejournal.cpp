@@ -147,42 +147,46 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     }
     return content;
 }
-// Returns the template the journal stores under `key`. Returns none if the journal has none,
-// or none with a warning if the template can't be read.
-std::optional<Template> templateFromJournal(const QJsonObject &o, const QString &key, QStringList *warnings)
+// Reads a template the journal stores as `value`, named `label` in warnings. Returns none with
+// a warning if it can't be read.
+std::optional<Template> templateFromJournal(const QJsonValue &value, const QString &label, QStringList *warnings)
 {
-    if (!o.contains(key))
-        return std::nullopt;
-    if (!o.value(key).isObject()) {
-        *warnings << QStringLiteral("%1 isn't an object; skipped").arg(key);
+    if (!value.isObject()) {
+        *warnings << QStringLiteral("%1 isn't an object; skipped").arg(label);
         return std::nullopt;
     }
-    const TemplateJsonResult tmpl = templateFromJson(QJsonDocument(o.value(key).toObject()).toJson());
+    const TemplateJsonResult tmpl = templateFromJson(QJsonDocument(value.toObject()).toJson());
     if (!tmpl.tmpl) {
-        *warnings << QStringLiteral("%1 couldn't be read (%2); skipped").arg(key, tmpl.error);
+        *warnings << QStringLiteral("%1 couldn't be read (%2); skipped").arg(label, tmpl.error);
         return std::nullopt;
     }
     for (const QString &w : tmpl.warnings)
-        *warnings << QStringLiteral("%1: %2").arg(key, w);
+        *warnings << QStringLiteral("%1: %2").arg(label, w);
     return tmpl.tmpl;
 }
 
-// The slides' own templates (#531). One that can't be read is skipped with a warning; its slides
-// fall back to the item's template.
-QList<Template> slideTemplatesFromJournal(const QJsonObject &o, QStringList *warnings)
+// The templates the live item rendered with. One that can't be read is skipped with a warning,
+// and what used it falls back as a missing template does. Older journals kept the item's under
+// "template" and a reading's reference template under "referenceTemplate".
+QList<Template> templatesFromJournal(const QJsonObject &o, QStringList *warnings)
 {
-    const QString key = QStringLiteral("slideTemplates");
+    QList<Template> out;
+    for (const QString key : {QStringLiteral("template"), QStringLiteral("referenceTemplate")}) {
+        if (!o.contains(key))
+            continue;
+        if (std::optional<Template> t = templateFromJournal(o.value(key), key, warnings))
+            out << *t;
+    }
+    const QString key = QStringLiteral("templates");
     if (!o.contains(key))
-        return {};
+        return out;
     if (!o.value(key).isArray()) {
         *warnings << QStringLiteral("%1 isn't a list; skipped").arg(key);
-        return {};
+        return out;
     }
-    QList<Template> out;
     const QJsonArray list = o.value(key).toArray();
     for (qsizetype i = 0; i < list.size(); ++i) {
-        const QString entry = QStringLiteral("%1[%2]").arg(key).arg(i);
-        if (std::optional<Template> t = templateFromJournal(QJsonObject{{entry, list[i]}}, entry, warnings))
+        if (std::optional<Template> t = templateFromJournal(list[i], QStringLiteral("%1[%2]").arg(key).arg(i), warnings))
             out << *t;
     }
     return out;
@@ -220,15 +224,11 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["fromNoService"] = true;
     if (s.serviceItem)
         o["serviceItem"] = serviceItemToJson(*s.serviceItem);
-    if (s.tmpl)
-        o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
-    if (s.referenceTmpl)
-        o["referenceTemplate"] = QJsonDocument::fromJson(templateToJson(*s.referenceTmpl)).object();
-    if (!s.slideTmpls.isEmpty()) {
-        QJsonArray slideTemplates;
-        for (const Template &t : s.slideTmpls)
-            slideTemplates << QJsonDocument::fromJson(templateToJson(t)).object();
-        o["slideTemplates"] = slideTemplates;
+    if (!s.templates.isEmpty()) {
+        QJsonArray templates;
+        for (const Template &t : s.templates)
+            templates << QJsonDocument::fromJson(templateToJson(t)).object();
+        o["templates"] = templates;
     }
     if (!s.ccliLicense.isEmpty())
         o["ccliLicense"] = s.ccliLicense;
@@ -279,9 +279,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     if (o.contains("serviceItem"))
         s.serviceItem = serviceItemFromJson(o.value("serviceItem").toObject(), &s.warnings);
     // A template that can't be read leaves the item on the built-in, as a missing one does.
-    s.tmpl = templateFromJournal(o, QStringLiteral("template"), &s.warnings);
-    s.referenceTmpl = templateFromJournal(o, QStringLiteral("referenceTemplate"), &s.warnings);
-    s.slideTmpls = slideTemplatesFromJournal(o, &s.warnings);
+    s.templates = templatesFromJournal(o, &s.warnings);
     s.ccliLicense = o.value("ccliLicense").toString();
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);

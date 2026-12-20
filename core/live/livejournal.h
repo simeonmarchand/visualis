@@ -36,11 +36,10 @@ struct LiveSnapshot
     // lack the flag, so it reads as false.
     bool fromNoService = false;
     // What recovery renders the song with again (#93): the service item, overrides and all,
-    // and the template, unless it's a built-in. Older journals have neither.
+    // and the templates it rendered with (LiveItem::templatesUsed), except built-ins. Older
+    // journals have no item and kept at most the item's template and a reading's reference template.
     std::optional<ServiceItem> serviceItem;
-    std::optional<Template> tmpl;
-    std::optional<Template> referenceTmpl;   // a reading's reference template (#417), unless it's a built-in
-    QList<Template> slideTmpls;   // the slides' own templates (#531), except built-ins; older journals: none
+    QList<Template> templates;
     QString ccliLicense;        // what its credit line showed (#362); older journals: none
     // The text layer held on screen under a slide that carries none (a media item, #128).
     // Older journals don't have it.

@@ -48,13 +48,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             const auto onRefused = connect(live, &LiveState::refused, this, [&refusal](const QString &r) { refusal = r; });
             if (s.song || s.serviceItem) {
                 // Renders it again as it was, with the same expansion and the journal's templates.
-                QList<Template> journaled;
-                if (s.tmpl)
-                    journaled << *s.tmpl;
-                if (s.referenceTmpl)
-                    journaled << *s.referenceTmpl;
-                journaled << s.slideTmpls;
-                const TemplateSet templates = templateSet(journaled);
+                const TemplateSet templates = templateSet(s.templates);
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
                                               : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
                 if (!s.serviceItem && !s.item.isNull()) {   // a journal from before #93
@@ -129,14 +123,10 @@ void Recovery::write()
     s.serviceItem = m_live->item().source;
     // The journal doesn't store built-ins because recovery's templateSet already has them.
     const LiveItem &shown = m_live->item();
-    if ((s.song || s.serviceItem) && !isBuiltInTemplate(shown.templateId()))
-        s.tmpl = shown.tmpl;
-    if ((s.song || s.serviceItem) && shown.referenceTmpl && !isBuiltInTemplate(shown.referenceTmpl->id))
-        s.referenceTmpl = shown.referenceTmpl;
     if (s.song || s.serviceItem) {
-        for (const Template &t : shown.slideTmpls) {
+        for (const Template &t : shown.templatesUsed()) {
             if (!isBuiltInTemplate(t.id))
-                s.slideTmpls << t;
+                s.templates << t;
         }
     }
     s.ccliLicense = m_live->item().ccliLicense;

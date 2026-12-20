@@ -152,7 +152,7 @@ private slots:
         song.groups[1].defaultBackground = BackgroundRef::media(forChorus.id);
 
         const LiveItem item = liveItem(songItem(song), song, templateSet({t}), {});
-        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forTemplate.id, MediaUse::Owner::Template, {}, "Christmas"},
+        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forTemplate.id, MediaUse::Owner::Template, "Christmas"},
                                                    {forChorus.id, MediaUse::Owner::Group, "Chorus"}}));
         QCOMPARE(preflightAssets({item}, {}), (QList<QUuid>{forTemplate.id, forChorus.id}));
         const ItemPreflight p = itemPreflight(item, verifyAll({forTemplate.id, forChorus.id}));
@@ -181,7 +181,7 @@ private slots:
         overrides::setTemplate(song.groups[1].slideOverrides[0], easter.id);
 
         const LiveItem item = liveItem(songItem(song), song, templateSet({plain, easter}), {});
-        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forSlide.id, MediaUse::Owner::Template, {}, "Easter"}}));
+        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forSlide.id, MediaUse::Owner::Template, "Easter"}}));
         const ItemPreflight p = itemPreflight(item, verifyAll({forSlide.id}));
         QCOMPARE(p.problems.size(), 1);
         QVERIFY2(p.problems[0].contains("\"Easter\"") && p.problems[0].contains("Theme mode"), qPrintable(p.problems[0]));

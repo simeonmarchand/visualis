@@ -30,8 +30,7 @@ struct MediaUse {
     };
     QUuid asset;
     Owner owner = Owner::Item;
-    QString group;          // Slide, Group: the group's label
-    QString templateName;   // Template: the template's name
+    QString name;   // Slide, Group: the group's label. Template: the template's name.
 
     bool operator==(const MediaUse &) const = default;
 };

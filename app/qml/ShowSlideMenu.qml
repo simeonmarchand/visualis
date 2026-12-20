@@ -109,7 +109,6 @@ Item {
             ownObjectName: "showSlideMenuThemeOwn"
             entryObjectNamePrefix: "showSlideMenuTheme_"
             templates: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
-            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries, TemplateLibrary.titleEntries)
             onChose: templateId => root.session.setSlideTemplate(templateId)
         }
         VMenuItem {

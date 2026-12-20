@@ -380,7 +380,6 @@ private slots:
         const LiveItem perSlide = liveItem(reading, song, templateSet({look, own}), {});
         QCOMPARE(perSlide.slides[0].content->regions["main"].style.fontFamily, QStringLiteral("Futura"));
         QCOMPARE(perSlide.slides[0].content->regions["reference"].style, lookRefStyle);
-        QCOMPARE(perSlide.drawnTemplate(perSlide.slides[0]).region("reference")->style, lookRefStyle);
         QCOMPARE(perSlide.slides[1].content->regions["main"].style, verse.region("main")->style);
     }
 
