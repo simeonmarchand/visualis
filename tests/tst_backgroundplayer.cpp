@@ -1107,7 +1107,7 @@ private slots:
         sourceFor("/media/c")->becomeReady();
         QCOMPARE(m_player->showing().mediaAsset(), c);
         QTRY_VERIFY(!in->running);   // after its own ramp out
-        // Every volume set since the pick: up to full, then down to silence.
+        // The volumes set since the pick rise to full, then fall to silence.
         const qsizetype top = in->volumes.indexOf(1.0);
         QVERIFY(top >= 0);
         for (qsizetype i = 1; i < in->volumes.size(); ++i) {
@@ -1321,8 +1321,8 @@ private slots:
     }
 
     // #537: a pick that un-clears the layer while the cleared layer's sound still fades out lets
-    // that sound fade on to silence. It never stops at once, and nothing of the cleared layer shows
-    // meanwhile. Then the pick loads and is heard in full.
+    // that sound fade on to silence. The sound never stops at once, and nothing of the cleared
+    // layer shows meanwhile. Then the pick loads and is heard in full.
     void aPickThatUnclearsLetsTheClearedSoundFadeOut_data()
     {
         QTest::addColumn<bool>("rampingOut");   // a was cut away from just before the clear (#525)
@@ -1376,8 +1376,8 @@ private slots:
         QTRY_COMPARE(sourceFor("/media/c")->volume, 1.0);
     }
 
-    // #537, #529: a pick with no file that would un-clear the layer is refused at once, even while
-    // the cleared layer's sound fades out. The layer stays as the operator left it.
+    // #537, #529: the player at once refuses a pick with no file that would un-clear the layer,
+    // even while the cleared layer's sound fades out. The layer stays as the operator left it.
     void aPickWithNoFileThatUnclearsIsRefusedAtOnce()
     {
         const QUuid a = add(true, "/media/a"), c = QUuid::createUuid();
@@ -1397,10 +1397,10 @@ private slots:
         QVERIFY(video->running);
     }
 
-    // #537: picking the cleared background again while an un-clearing pick waits for the cleared
-    // sound ends the wait. The background shows at once, and its sound turns back up from where it
-    // was without reaching silence. Clearing again instead loads the waiting pick cleared once the
-    // sound is silent, and Show then shows it.
+    // #537: an un-clearing pick waits for the cleared layer's sound to fade. Picking the cleared
+    // background again ends the wait. The background shows at once, and its sound turns back up
+    // from where it was without reaching silence. If the operator clears again instead, the player
+    // loads the waiting pick, still cleared, once the sound is silent. Show then shows it.
     void theHoldEndsWithTheLayerAsTheOperatorLeftIt_data()
     {
         QTest::addColumn<bool>("backToCleared");

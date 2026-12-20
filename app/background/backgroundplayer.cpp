@@ -211,7 +211,7 @@ void BackgroundPlayer::layerChanged()
     const bool newBackground = layer.background != m_wanted;
     const bool replacesFront = newBackground && layer.background != m_slots[m_front]->background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
-    // A new pick decides afresh. Anything else leaves a hold as it is.
+    // A new pick gets a fresh decision. Any other call leaves a hold as it is.
     const bool hold = newBackground ? startsHold : holdingClear();
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
@@ -310,8 +310,8 @@ void BackgroundPlayer::holdClear()
 void BackgroundPlayer::releaseClear()
 {
     m_pending->afterClear = false;
-    // The layer is silent now, so a change still under way can end at once. Not finishChange(),
-    // which drops the waiting pick.
+    // The layer is silent now, so a change still under way can end at once. This doesn't call
+    // finishChange(), because finishChange() drops the waiting pick.
     if (changing()) {
         m_change.stop();
         endChange();
@@ -361,7 +361,7 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
 void BackgroundPlayer::loadWaitingPick()
 {
     // The old background's sound may be ramping out in the back slot, or the cleared layer's sound
-    // fading out.
+    // may be fading out.
     if (m_pending && m_pending->stage == Pending::Stage::Waiting && !changing() && !holdingClear())
         loadPending();
 }
