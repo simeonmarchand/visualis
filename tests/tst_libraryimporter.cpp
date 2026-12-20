@@ -1,10 +1,23 @@
 #include "library/library.h"
 #include "library/libraryexport.h"
 #include "library/libraryimporter.h"
+#include "library/medialibrary.h"
+#include "library/presentationlibrary.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "library/templatelibrary.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
+#include "presentation/presentationstore.h"
+#include "service/servicestore.h"
 #include "song/songstore.h"
+#include "template/templatestore.h"
 
+#include <QBuffer>
+#include <QCryptographicHash>
 #include <QDir>
+#include <QImage>
+#include <QSignalSpy>
 #include <QQmlApplicationEngine>
 #include <QTemporaryDir>
 #include <QThread>
@@ -24,12 +37,42 @@ void waitUntilStopped(const std::atomic_bool &stop)
         QThread::msleep(5);
 }
 
-QStringList titles(const QVariantList &songs)
+// The values of `key` in a list's entries.
+QStringList values(const QVariantList &list, const char *key = "title")
 {
     QStringList out;
-    for (const QVariant &s : songs)
-        out << s.toMap().value("title").toString();
+    for (const QVariant &entry : list)
+        out << entry.toMap().value(QString::fromLatin1(key)).toString();
     return out;
+}
+
+QStringList titles(const QVariantList &songs)
+{
+    return values(songs);
+}
+
+// Writes `bytes` into the library's media folder under its hash and returns the file's name there.
+QString addMediaFile(const Library &library, const QByteArray &bytes, const QString &extension, QString *hash)
+{
+    *hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+    const QString file = mediaFileFor(*hash, extension);
+    const QString path = library.mediaPath() + u'/' + file;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
+        return {};
+    return file;
+}
+
+QByteArray png(Qt::GlobalColor color)
+{
+    QImage image(16, 9, QImage::Format_RGB32);
+    image.fill(color);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return bytes;
 }
 
 } // namespace
@@ -56,6 +99,39 @@ private slots:
                                                            m_dir.filePath("exports"), QDateTime::currentDateTimeUtc());
         QVERIFY2(exported.ok(), qPrintable(exported.error));
         m_export = QUrl::fromLocalFile(exported.folder);
+
+        // An export of a library with one of every other kind.
+        std::unique_ptr<Library> full = Library::open(m_dir.filePath("full")).library;
+        QVERIFY(full);
+        MediaAsset snow;
+        snow.file = addMediaFile(*full, png(Qt::white), QStringLiteral("png"), &snow.contentHash);
+        snow.originalName = QStringLiteral("Snow.png");
+        snow.width = 16;
+        snow.height = 9;
+        QVERIFY(MediaStore(*full).save(snow).ok);
+        Template tmpl = builtInLyricsTemplate();
+        tmpl.id = QUuid();
+        tmpl.name = QStringLiteral("Christmas Lyrics");
+        QVERIFY(TemplateStore(*full).save(tmpl, TemplateStore::Lock::Wait).ok);
+        Presentation deck;
+        deck.title = QStringLiteral("Advent 3");
+        PresentationSlide slide;
+        slide.file = addMediaFile(*full, png(Qt::blue), QStringLiteral("png"), &slide.contentHash);
+        slide.size = QSize(16, 9);
+        deck.slides = {slide};
+        {
+            Library::Transaction tx(*full);
+            QVERIFY(PresentationStore(*full).write(deck).isEmpty());
+            QVERIFY(tx.commit().isEmpty());
+        }
+        Service service;
+        service.title = QStringLiteral("Christmas Eve");
+        service.date = QDate(2026, 12, 24);
+        QVERIFY(ServiceStore(*full).save(service, Library::Transaction::Lock::Wait).ok);
+        const LibraryExportResult fullExport = exportLibrary(full->databasePath(), full->mediaPath(),
+                                                             m_dir.filePath("exports"), QDateTime::currentDateTimeUtc());
+        QVERIFY2(fullExport.ok(), qPrintable(fullExport.error));
+        m_fullExport = QUrl::fromLocalFile(fullExport.folder);
     }
 
     void init()
@@ -83,6 +159,36 @@ private slots:
         QCOMPARE(m_importer->report(), QStringLiteral("Added 1 song, 0 services, 0 templates, 0 presentations and "
                                                       "0 media files to this library."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
+    }
+
+    // Each list read before the import shows the imported item after it, and says so.
+    void anImportRefreshesEveryList()
+    {
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        auto *presentations = m_engine->singletonInstance<PresentationLibrary *>("Visualis.Ui", "PresentationLibrary");
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(services && media && presentations && templates);
+        QVERIFY(media->assets().isEmpty());
+        QVERIFY(presentations->presentations().isEmpty());
+        QVERIFY(!values(templates->entries(), "name").contains("Christmas Lyrics"));
+        QSignalSpy servicesChanged(services, &ServiceList::servicesChanged);
+        QSignalSpy assetsChanged(media, &MediaLibrary::assetsChanged);
+        QSignalSpy presentationsChanged(presentations, &PresentationLibrary::presentationsChanged);
+        QSignalSpy templatesChanged(templates, &TemplateLibrary::entriesChanged);
+
+        QVERIFY(m_importer->importFrom(m_fullExport));
+        QTRY_VERIFY(!m_importer->running());
+
+        QCOMPARE(m_importer->status(), LibraryImporter::Status::Done);
+        QVERIFY(servicesChanged.count() > 0);
+        QCOMPARE(values(services->services()), QStringList{"Christmas Eve"});
+        QVERIFY(assetsChanged.count() > 0);
+        QCOMPARE(values(media->assets(), "name"), QStringList{"Snow.png"});
+        QVERIFY(presentationsChanged.count() > 0);
+        QCOMPARE(values(presentations->presentations()), QStringList{"Advent 3"});
+        QVERIFY(templatesChanged.count() > 0);
+        QVERIFY(values(templates->entries(), "name").contains("Christmas Lyrics"));
     }
 
     void importingAgainReportsWhatWasAlreadyThere()
@@ -142,7 +248,8 @@ private slots:
 private:
     QTemporaryDir m_dir;
     int m_n = 0;
-    QUrl m_export;
+    QUrl m_export;       // one song
+    QUrl m_fullExport;   // a service, a template, a presentation and a media file
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     SongLibrary *m_songs = nullptr;
     std::unique_ptr<LibraryImporter> m_importer;
