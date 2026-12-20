@@ -44,6 +44,7 @@ Window {
     // display banner, or at the one last shown.
     function bringToFront(tab: string) {
         if (tab !== "") {
+            searchField.clear()
             const index = tabs.model.indexOf(tab)
             console.assert(index >= 0, "no Settings tab " + tab)
             if (index >= 0)
@@ -64,52 +65,172 @@ Window {
         requestActivate()
     }
 
+    function openSearchResult(tab: string) {
+        searchField.clear()
+        const index = tabs.model.indexOf(tab)
+        if (index >= 0)
+            tabs.currentIndex = index
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Find]
+        context: Qt.WindowShortcut
+        onActivated: {
+            searchField.forceActiveFocus()
+            searchField.selectAll()
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.lg
-        spacing: Theme.lg
+        spacing: Theme.md
+
+        VSearchField {
+            id: searchField
+            objectName: "settingsSearch"
+            Layout.fillWidth: true
+            placeholderText: "Search settings…"
+            onAccepted: {
+                const matches = SettingsSearch.search(text)
+                if (matches.length > 0)
+                    settingsWindow.openSearchResult(matches[0].tab)
+            }
+            Keys.onEscapePressed: event => {
+                if (text !== "") {
+                    clear()
+                    event.accepted = true
+                }
+            }
+        }
 
         VSegmentedControl {
             id: tabs
             objectName: "settingsTabs"
             Layout.alignment: Qt.AlignHCenter
-            model: ["Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General", "Backup"]
+            model: SettingsSearch.tabs
             segmentFocusPolicy: Qt.NoFocus
-            onActivated: index => currentIndex = index
+            onActivated: index => {
+                searchField.clear()
+                currentIndex = index
+            }
+        }
+
+        // Search results replace the tab stack while a query is typed (#433).
+        Item {
+            id: searchResultsContainer
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            readonly property bool searching: searchField.text.trim() !== ""
+            readonly property var matches: searching ? SettingsSearch.search(searchField.text) : []
+            visible: searching
+
+            ListView {
+                id: searchResultsList
+                objectName: "settingsSearchResults"
+                anchors.fill: parent
+                visible: searchResultsContainer.searching && count > 0
+                clip: true
+                spacing: Theme.xs
+                model: searchResultsContainer.matches
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: VScrollBar {}
+
+                delegate: AbstractButton {
+                    id: resultRow
+                    required property var modelData
+                    required property int index
+                    objectName: "settingsSearchResult" + index
+                    width: ListView.view.width
+                    implicitHeight: rowContent.implicitHeight + Theme.sm * 2
+                    hoverEnabled: true
+                    onClicked: settingsWindow.openSearchResult(resultRow.modelData.tab)
+
+                    background: VListRowBackground {
+                        hovered: resultRow.hovered
+                        down: resultRow.down
+                    }
+
+                    contentItem: RowLayout {
+                        id: rowContent
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.md
+                        anchors.rightMargin: Theme.md
+                        anchors.topMargin: Theme.sm
+                        anchors.bottomMargin: Theme.sm
+                        spacing: Theme.md
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: resultRow.modelData.title
+                                font: Theme.fontSection
+                                color: Theme.textPrimary
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: resultRow.modelData.description
+                                font: Theme.fontCaption
+                                color: Theme.textSecondary
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        VBadge {
+                            text: resultRow.modelData.tab
+                            tone: "neutral"
+                        }
+                    }
+                }
+            }
+
+            Label {
+                objectName: "settingsSearchEmpty"
+                anchors.centerIn: parent
+                visible: searchResultsContainer.searching && searchResultsList.count === 0
+                text: "No matching settings."
+                font: Theme.fontBody
+                color: Theme.textTertiary
+            }
         }
 
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: !searchResultsContainer.searching
             currentIndex: tabs.currentIndex
 
             // Only the tab in front is enabled, so a field on the other can't keep the keys: typing
             // or Return there would act where no one can see it.
             PlanningCenterPane {
                 id: planningCenterPane
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             BiblesPane {
                 id: biblesPane
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             DisplaysPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             MidiPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             MappingsPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             GroupsPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             GeneralPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             BackupPane {
-                enabled: StackLayout.isCurrentItem
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
         }
     }

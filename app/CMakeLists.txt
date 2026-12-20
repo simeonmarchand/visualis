@@ -211,6 +211,7 @@ qt_add_qml_module(visualis_ui
         input/inputmappings.h input/inputmappings.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
+        ui/settingssearch.h ui/settingssearch.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
 # deterministically run with the Basic style across macOS, Linux, and Windows.
