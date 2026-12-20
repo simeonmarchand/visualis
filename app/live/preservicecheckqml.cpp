@@ -82,7 +82,7 @@ visualis::MidiCheck PreserviceCheck::midiCheck() const
 
 void PreserviceCheck::update()
 {
-    // The engine's singletons may go in any order at exit.
+    // The engine may destroy its singletons in any order at exit.
     if (!m_services || !m_outputs || !m_midi || !m_mappings)
         return;
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),

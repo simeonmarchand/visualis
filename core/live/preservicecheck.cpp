@@ -29,7 +29,7 @@ CheckLine outputLine(const OutputCheck &out)
     switch (out.placement.status) {
     case OutputPlacement::Status::Placed:
     case OutputPlacement::Status::PlacedInstead:
-        // Off is the operator's choice (#422), so it's worth a look, not a problem.
+        // Off is the operator's choice (#422), so it's a warning, not a problem.
         if (out.turnedOff) {
             return line(Status::Warning,
                         QStringLiteral("turned off, so %1 shows %2").arg(out.placement.display.name, out.offShows));

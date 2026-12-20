@@ -3,8 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Before going live (#354): the pre-service check found something wrong with the open service,
-// the displays or MIDI. The service list shows it, so it's there in Show mode too.
+// Shown before going live (#354) when the pre-service check finds a problem with the open
+// service, the displays or MIDI. The service list contains it, so it also appears in Show mode.
 VCallout {
     id: callout
     objectName: "preserviceProblems"

@@ -57,13 +57,13 @@ private slots:
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
     }
 
-    // #354: the pre-service check lists the open service's media and readings with the displays
-    // and MIDI, and follows the service as it changes.
+    // #354. The pre-service check lists the open service's media and readings with the displays
+    // and MIDI, and updates when the service changes.
     void thePreserviceCheckFollowsTheOpenService()
     {
         auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
         QVERIFY(check);
-        // The area's first line, which carries its heading.
+        // The area's first line, which has its heading.
         const auto line = [check](const QString &heading) {
             for (const QVariant &l : check->property("lines").toList()) {
                 if (l.toMap().value("heading") == heading)

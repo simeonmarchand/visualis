@@ -597,8 +597,9 @@ ColumnLayout {
             enabled: serviceMenu.forService
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
         }
-        // Displays, MIDI and the rest with the media (#354). They're this computer's, so the
-        // check is for the open service, the one about to go live.
+        // The pre-service check (#354) covers displays and MIDI as well as the media. Displays
+        // and MIDI belong to this computer, so only the open service, the one about to go live,
+        // shows the check.
         VMenuItem {
             objectName: "preserviceCheck"
             text: "Pre-service check…"

@@ -1641,9 +1641,9 @@ private slots:
     }
 
     // #354 entry points. The service menu's Pre-service check… opens the check's list and checks
-    // the media again; the service list's Review… opens the list; Check Again checks again; and
-    // Displays… opens the Displays tab. Offscreen, no display is free for the audience or stage,
-    // so the check always finds problems here.
+    // the media again. The service list's Review… opens the list. Check Again checks again.
+    // Displays… opens the Displays tab. Offscreen, no display is free for the audience or stage
+    // outputs, so the check always finds problems here.
     void thePreserviceCheckEntryPointsReachTheCheck()
     {
         QVERIFY(m_services->createService("Easter Sunday"));
@@ -1683,8 +1683,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(item(window, "preserviceReview"), "clicked"));
         QTRY_VERIFY(dialog->property("visible").toBool());
 
-        // A service row that isn't open has no pre-service check: displays and MIDI are this
-        // computer's, so the check is for the service about to go live.
+        // A service row that isn't open has no pre-service check. Displays and MIDI belong to
+        // this computer, so the check is only for the service about to go live.
         QVERIFY(m_services->createService("Christmas"));
         QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
     }

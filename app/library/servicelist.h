@@ -381,7 +381,7 @@ public:
     QString reportDetails() const { return m_reportDetails; }
     bool preflightChecking() const;
     QString preflightSummary() const;
-    // What the pre-service check (#354) needs from the open service; none when none is open.
+    // What the pre-service check (#354) needs from the open service. None when no service is open.
     std::optional<visualis::ServiceCheck> serviceCheck() const;
     QStringList collapsed() const;
 

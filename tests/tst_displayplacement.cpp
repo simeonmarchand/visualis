@@ -35,7 +35,7 @@ class DisplayPlacementTest : public QObject
     Q_OBJECT
 
 private slots:
-    // The Displays page and the pre-service check (#354) say the same thing for each status. Only
+    // The Displays page and the pre-service check (#354) show the same text for each status. Only
     // an output that takes a free display looks for another one.
     void placementTextForEachStatus()
     {

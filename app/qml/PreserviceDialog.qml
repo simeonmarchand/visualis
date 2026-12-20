@@ -5,8 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The pre-service check (#354): every line PreserviceCheck has, under its area's heading. The
-// lines stay current while it's open, so plugging in a display or a MIDI interface clears its line.
+// The pre-service check (#354). It lists every line PreserviceCheck has, under its area's
+// heading. The lines update while the dialog is open, so plugging in a display or a MIDI
+// interface clears its line.
 VDialog {
     id: dialog
     objectName: "preserviceDialog"

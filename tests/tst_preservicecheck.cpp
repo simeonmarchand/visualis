@@ -26,7 +26,7 @@ OutputCheck output(const QString &title, OutputPlacement::Status status, const Q
     return out;
 }
 
-// MIDI that can be used, with a profile that has MIDI cues, listening on one input.
+// Usable MIDI: a profile with MIDI cues, listening on one input.
 MidiCheck midiReady()
 {
     MidiCheck midi;
@@ -89,7 +89,7 @@ void TestPreserviceCheck::mediaFoundNothingWrong()
 
 void TestPreserviceCheck::mediaStillChecking()
 {
-    // A summary from the last run is old news while a new one runs.
+    // A summary from the last run is out of date while a new run is in progress.
     QCOMPARE(mediaCheck(true, "1 item has missing media."),
              (CheckLine{Area::Media, Status::Checking, "Checking media…"}));
 }
@@ -108,8 +108,8 @@ void TestPreserviceCheck::outputOnItsDisplay()
 
 void TestPreserviceCheck::outputOnAStandIn()
 {
-    // #456: its chosen display is the operator screen, so it shows on a free one. It shows,
-    // so it's no problem, but the operator should know where.
+    // #456. Its chosen display is the operator screen, so the output shows on a free display.
+    // That is not a problem, but the line tells the operator which display it uses.
     QCOMPARE(displayChecks({output("Stage", OutputPlacement::Status::PlacedInstead, "DELL U2720Q")}, false),
              (QList<CheckLine>{{Area::Displays, Status::Ok,
                                 "Stage — On DELL U2720Q for now: the chosen display is the operator screen."}}));
@@ -127,7 +127,7 @@ void TestPreserviceCheck::outputWhoseDisplayIsTheOperatorScreen()
              (QList<CheckLine>{{Area::Displays, Status::Problem,
                                 "Audience — Waiting: chosen display is the operator screen, and no other is free."}}));
 
-    // The livestream never looks for another display (#386), so it doesn't say none is free.
+    // The livestream never looks for another display (#386), so its line doesn't say none is free.
     OutputCheck livestream = output("Livestream", OutputPlacement::Status::OperatorScreen);
     livestream.takesFreeDisplay = false;
     QCOMPARE(displayChecks({livestream}, false),
@@ -144,8 +144,8 @@ void TestPreserviceCheck::outputWithNoDisplayFree()
 
 void TestPreserviceCheck::outputTurnedOff()
 {
-    // #422: off keeps it on its display, showing black. The operator chose that, so it's worth a
-    // look, not a problem.
+    // #422. Off keeps the output on its display, showing black. The operator chose that, so it's a
+    // warning, not a problem.
     OutputCheck audience = output("Audience", OutputPlacement::Status::Placed, "W156F1");
     audience.turnedOff = true;
     QCOMPARE(displayChecks({audience}, false),
@@ -180,7 +180,7 @@ void TestPreserviceCheck::livestreamChosenButMissingIsAProblem()
 
 void TestPreserviceCheck::displaysReconnecting()
 {
-    // Placements move once the displays settle, so one line says so instead of each output's.
+    // Placements change once the displays settle, so one line reports that instead of a line per output.
     QCOMPARE(displayChecks({output("Audience", OutputPlacement::Status::DisplayMissing),
                             output("Stage", OutputPlacement::Status::Placed, "B")},
                            true),
@@ -205,7 +205,7 @@ void TestPreserviceCheck::midiUnsupportedIsSkipped()
 
 void TestPreserviceCheck::midiNotMappedIsSkipped()
 {
-    // A church that runs no cues needs no input; nothing is wrong.
+    // A church that runs no cues needs no input, so nothing is wrong.
     MidiCheck midi = midiReady();
     midi.profileHasMidi = false;
     midi.inputs.clear();
@@ -222,8 +222,8 @@ void TestPreserviceCheck::midiUnavailable()
 
 void TestPreserviceCheck::midiTurnedOff()
 {
-    // #384: the MIDI light turns cues off. The operator chose that, so it's a warning; the inputs
-    // are still worth checking.
+    // #384. The MIDI light turns cues off. The operator chose that, so it's a warning. The check
+    // still checks the inputs.
     MidiCheck midi = midiReady();
     midi.enabled = false;
     QCOMPARE(midiChecks(midi),
@@ -260,7 +260,7 @@ void TestPreserviceCheck::readingsWithTheirText()
 
 void TestPreserviceCheck::readingInItsFallback()
 {
-    // It shows, in another translation than planned: worth a look, not a stop.
+    // The reading shows, but in a different translation than planned, so it's a warning, not a problem.
     QCOMPARE(scriptureChecks({{"John 3:16", true, {"NIV shows in KJV: NIV isn't installed."}},
                               {"Psalm 23", true, {}}}),
              (QList<CheckLine>{{Area::Scripture, Status::Warning, "John 3:16: NIV shows in KJV: NIV isn't installed."},
@@ -300,7 +300,7 @@ void TestPreserviceCheck::deckChangedOrMissing()
 
 void TestPreserviceCheck::deckNotScannedYet()
 {
-    // DeckWatch says Unknown for a deck it hasn't scanned, as during a scan that hangs (#347).
+    // DeckWatch reports Unknown for a deck it hasn't scanned, as during a scan that hangs (#347).
     QCOMPARE(deckChecks({{"Sermon", DeckState::Unknown}}),
              (QList<CheckLine>{{Area::Decks, Status::Checking, "Sermon: its deck file hasn't been looked at yet."}}));
 }
@@ -326,7 +326,8 @@ void TestPreserviceCheck::planNotImported()
 
 void TestPreserviceCheck::planImportedIsNotComparedYet()
 {
-    // Comparing with the plan is #546; until then the line says what it can, and that it didn't.
+    // Comparing with the plan is left for #546. Until then the line says what it can, and that it
+    // didn't compare.
     const QDateTime at(QDate(2026, 12, 18), QTime(14, 5), QTimeZone::UTC);
     const CheckLine line = planCheck(true, at);
     QCOMPARE(line.area, Area::PlanningCenter);
@@ -371,7 +372,7 @@ void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
 
 void TestPreserviceCheck::noServiceOpen()
 {
-    // The displays and MIDI are this computer's, so they're checked with no service open.
+    // The displays and MIDI belong to this computer, so the check covers them with no service open.
     const QList<CheckLine> lines = preserviceChecks({output("Audience", OutputPlacement::Status::Placed, "A")}, false,
                                                     midiReady(), std::nullopt);
     QCOMPARE(lines.mid(2), (QList<CheckLine>{{Area::Media, Status::Skipped, "Not checked: no service is open."},

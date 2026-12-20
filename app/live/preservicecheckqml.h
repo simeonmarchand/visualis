@@ -16,9 +16,9 @@ class QJSEngine;
 class QQmlEngine;
 class ServiceList;
 
-// The pre-service check (#354) for QML: the lines of core/live/preservicecheck.h for the displays,
-// MIDI and the open service, kept up to date as those change. The service menu's Pre-service
-// check… lists them, and the service list says when one is a problem.
+// The pre-service check (#354) for QML. It exposes the lines of core/live/preservicecheck.h for
+// the displays, MIDI and the open service, and updates them when those change. The service menu's
+// Pre-service check… lists the lines, and the service list shows when one is a problem.
 class PreserviceCheck : public QObject
 {
     Q_OBJECT
@@ -41,7 +41,7 @@ public:
     int problems() const { return visualis::problemCount(m_lines); }
     QString summary() const { return visualis::problemSummary(m_lines); }
 
-    // Checks the open service's media again; the rest is always current.
+    // Checks the open service's media again. The other lines are always current.
     Q_INVOKABLE void run();
 
 signals:
