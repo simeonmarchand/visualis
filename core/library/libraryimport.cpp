@@ -11,6 +11,7 @@
 #include "service/servicestore.h"
 #include "song/songjson.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 #include "template/templatestore.h"
 
@@ -73,6 +74,12 @@ QList<Item> readItems(const QString &folder, const QString &suffix, const QStrin
         items << std::move(*item);
     }
     return items;
+}
+
+// Why a transaction didn't open, for the report.
+QString notOpened(const Library::Transaction &tx)
+{
+    return tx.busy() ? QStringLiteral("The library is in use by another program.") : tx.error();
 }
 
 // Why `folder` isn't an export this version can import, or empty when it is.
@@ -209,7 +216,22 @@ struct LibraryImportWriter::State {
     LibraryImportResult result;
     Step step = Step::Media;
     qsizetype next = 0;   // in the current step's list
+    bool cancelled = false;
     QHash<QUuid, QUuid> remap;   // an export's asset id -> the library's asset with the same file
+
+    // References to an export's asset, made to name the library's asset with the same file.
+    QUuid remapped(const QUuid &asset) const { return remap.value(asset, asset); }
+    BackgroundRef remapped(const BackgroundRef &background) const
+    {
+        const QUuid asset = remap.value(background.mediaAsset());
+        return asset.isNull() ? background : BackgroundRef::media(asset);
+    }
+    void remapOverrides(QJsonObject &overrides) const
+    {
+        const BackgroundRef background = overrideBackground(overrides);
+        if (const BackgroundRef mapped = remapped(background); mapped != background)
+            overrides::setBackground(overrides, mapped);
+    }
 
     void writeMedia(const MediaAsset &asset);
     void writeTemplate(Template tmpl);
@@ -232,6 +254,12 @@ void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
         ++result.mediaReused;
         return;
     }
+    // Deleting an item that used the same file may have removed it since it was copied.
+    if (!QFileInfo(QDir(library.mediaPath()).filePath(asset.file)).isFile()) {
+        result.problems << QStringLiteral("Media \"%1\": its file is no longer in the library's media folder")
+                               .arg(asset.originalName);
+        return;
+    }
     if (const MediaStore::Result saved = MediaStore(library).insert(asset); !saved.ok) {
         result.problems << QStringLiteral("Media \"%1\": %2").arg(asset.originalName, saved.error);
         return;
@@ -245,6 +273,7 @@ void LibraryImportWriter::State::writeTemplate(Template tmpl)
         ++result.alreadyThere.templates;
         return;
     }
+    tmpl.background = remapped(tmpl.background);
     if (const TemplateStore::Result saved = TemplateStore(library).save(tmpl, TemplateStore::Lock::NowOrBusy); !saved.ok) {
         result.problems << QStringLiteral("Template \"%1\": %2").arg(tmpl.name, saved.error);
         return;
@@ -258,9 +287,24 @@ void LibraryImportWriter::State::writeSong(ImportFile file)
         ++result.alreadyThere.songs;
         return;
     }
+    if (Song *song = file.song ? &*file.song : nullptr) {
+        song->defaultBackground = remapped(song->defaultBackground);
+        song->artwork = remapped(song->artwork);
+        for (Group &group : song->groups) {
+            group.defaultBackground = remapped(group.defaultBackground);
+            for (QJsonObject &slide : group.slideOverrides)
+                remapOverrides(slide);
+        }
+    }
     Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
     songWriter.startBatch();
+    if (!tx.ok() && file.song) {
+        file.song.reset();
+        file.error = notOpened(tx);
+    }
     songWriter.add(std::move(file));
+    if (!tx.ok())
+        return;
     if (const QString error = tx.commit(); !error.isEmpty())
         songWriter.batchFailed(error);
 }
@@ -283,7 +327,7 @@ void LibraryImportWriter::State::writePresentation(Presentation presentation)
         return;
     }
     Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
-    QString error = PresentationStore(library).write(presentation);
+    QString error = tx.ok() ? PresentationStore(library).write(presentation) : notOpened(tx);
     if (error.isEmpty())
         error = tx.commit();
     if (!error.isEmpty()) {
@@ -298,6 +342,12 @@ void LibraryImportWriter::State::writeService(Service service)
     if (ServiceStore(library).load(service.id)) {
         ++result.alreadyThere.services;
         return;
+    }
+    service.defaultBackground = remapped(service.defaultBackground);
+    for (ServiceItem &item : service.items) {
+        if (item.kind == ServiceItem::Kind::Media)
+            item.ref = remapped(item.ref);
+        remapOverrides(item.overrides);
     }
     if (const ServiceStore::Result saved = ServiceStore(library).save(service, Library::Transaction::Lock::NowOrBusy);
         !saved.ok) {
@@ -336,6 +386,12 @@ bool LibraryImportWriter::writeNext()
         s.next = 0;
         return false;
     };
+    if (s.cancelled && s.step != Step::Done) {
+        if (s.step == Step::Songs)
+            s.finishSongs();
+        s.step = Step::Done;
+        s.result.cancelled = true;
+    }
     while (s.step != Step::Done) {
         switch (s.step) {
         case Step::Media:
@@ -365,7 +421,10 @@ bool LibraryImportWriter::writeNext()
     return false;
 }
 
-void LibraryImportWriter::cancel() {}
+void LibraryImportWriter::cancel()
+{
+    m_state->cancelled = true;
+}
 
 LibraryImportResult LibraryImportWriter::result() const
 {

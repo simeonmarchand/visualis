@@ -1,6 +1,7 @@
 #include "library/libraryimport.h"
 #include "library/libraryexport.h"
 #include "library/library.h"
+#include "otherprogram.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -11,6 +12,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -275,6 +277,223 @@ private slots:
         QCOMPARE(SongStore(*to.library).load(song.id)->groups[0].slides[0], QStringLiteral("edited"));
         QCOMPARE(ServiceStore(*to.library).load(service.id)->title, QStringLiteral("Christmas Eve, edited"));
         QCOMPARE(SongStore(*to.library).titles().size(), 1);
+    }
+
+    void aMediaFileTheLibraryHasUnderAnotherIdIsReusedAndEveryReferenceFollows()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const BackgroundRef snowBg = BackgroundRef::media(snow.id);
+        const Template tmpl = from.addTemplate(QStringLiteral("Christmas Lyrics"), snowBg);
+        const Song song = from.addSong(QStringLiteral("Silent Night"), snowBg, snow.id);
+        const Service service = from.addService(QStringLiteral("Christmas Eve"), song, snow, snowBg);
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        // The same file, imported into this library on its own.
+        const MediaAsset mine = to.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow (mine).mp4"));
+        const BackgroundRef mineBg = BackgroundRef::media(mine.id);
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.problems.isEmpty(), qPrintable(result.problems.join(u'\n')));
+        QCOMPARE(result.mediaReused, 1);
+        QCOMPARE(result.imported.media, 1);
+        QVERIFY(!MediaStore(*to.library).load(snow.id));
+        QCOMPARE(MediaStore(*to.library).load(art.id)->contentHash, art.contentHash);
+        QCOMPARE(TemplateStore(*to.library).load(tmpl.id)->background, mineBg);
+        const Song s = *SongStore(*to.library).load(song.id);
+        QCOMPARE(s.defaultBackground, mineBg);
+        QCOMPARE(s.artwork, mine.id);
+        QCOMPARE(s.groups[0].defaultBackground, mineBg);
+        QCOMPARE(overrideBackground(s.groups[0].slideOverride(0)), mineBg);
+        const Service sv = *ServiceStore(*to.library).load(service.id);
+        QCOMPARE(sv.defaultBackground, mineBg);
+        QCOMPARE(overrideBackground(sv.items[0].overrides), mineBg);
+        QCOMPARE(sv.items[1].ref, mine.id);
+    }
+
+    void aSongWithATitleTheLibraryHasUnderAnotherIdIsImportedWithAWarning()
+    {
+        TestLibrary from;
+        const Song theirs = from.addSong(QStringLiteral("Amazing Grace"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        const Song mine = to.addSong(QStringLiteral("Amazing Grace"));
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QCOMPARE(result.imported.songs, 1);
+        QVERIFY(SongStore(*to.library).load(theirs.id));
+        QVERIFY(SongStore(*to.library).load(mine.id));
+        QCOMPARE(result.warnings.size(), 1);
+        QVERIFY2(result.warnings[0].contains("a different song titled \"Amazing Grace\" is already in the library"),
+                 qPrintable(result.warnings[0]));
+    }
+
+    void aDamagedMediaFileIsReportedAndSkippedAndTheRestIsImported()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const Song song = from.addSong(QStringLiteral("Silent Night"), BackgroundRef::media(snow.id));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(writeFile(exported + "/media/" + snow.file, "not the snow video"));
+        TestLibrary to;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.problems, QStringList{"Media \"Snow.mp4\": its content doesn't match its name"});
+        QCOMPARE(result.imported.media, 1);
+        QVERIFY(!MediaStore(*to.library).load(snow.id));
+        QVERIFY(!to.hasMediaFile(snow.file));
+        QVERIFY(MediaStore(*to.library).load(art.id));
+        // The song still imports and shows its background as missing, as on the Mac it came from
+        // when a file goes missing.
+        QCOMPARE(SongStore(*to.library).load(song.id)->defaultBackground, BackgroundRef::media(snow.id));
+    }
+
+    void aMediaFileMissingFromTheExportIsReported()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(QFile::remove(exported + "/media/" + snow.file));
+        TestLibrary to;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.problems.size(), 1);
+        QVERIFY2(result.problems[0].startsWith("Media \"Snow.mp4\": "), qPrintable(result.problems[0]));
+        QVERIFY(MediaStore(*to.library).list().isEmpty());
+    }
+
+    void aFileThatIsntAnItemIsReportedAndTheRestIsImported()
+    {
+        TestLibrary from;
+        from.addSong(QStringLiteral("Silent Night"));
+        const Template tmpl = from.addTemplate(QStringLiteral("Christmas Lyrics"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(writeFile(exported + "/songs/Broken.visualis-song.json", "{ not json"));
+        QVERIFY(writeFile(exported + "/services/Broken.visualis-service.json", "{}"));
+        TestLibrary to;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.imported.songs, 1);
+        QCOMPARE(result.imported.templates, 1);
+        QCOMPARE(result.problems.size(), 2);
+        QVERIFY2(result.problems.filter("Song file Broken.visualis-song.json: ").size() == 1, qPrintable(result.problems.join(u'\n')));
+        QVERIFY2(result.problems.filter("Service file Broken.visualis-service.json: ").size() == 1, qPrintable(result.problems.join(u'\n')));
+        QVERIFY(TemplateStore(*to.library).load(tmpl.id));
+    }
+
+    void aPresentationWithAMissingSlideImageIsImportedWithAWarning()
+    {
+        TestLibrary from;
+        const Presentation deck = from.addPresentation(QStringLiteral("Advent 3"), {"slide one", "slide two"});
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(QFile::remove(exported + "/media/" + deck.slides[1].file));
+        TestLibrary to;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QCOMPARE(result.imported.presentations, 1);
+        QCOMPARE(PresentationStore(*to.library).load(deck.id)->slides.size(), 2);
+        QVERIFY(to.hasMediaFile(deck.slides[0].file));
+        QCOMPARE(result.problems.size(), 1);
+        QVERIFY2(result.problems[0].startsWith("Presentation \"Advent 3\", slide 2: "), qPrintable(result.problems[0]));
+    }
+
+    void aMediaFileRemovedBeforeItsRowIsWrittenIsReported()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        LibraryExportContents read = readLibraryExport(exported, to.library->mediaPath());
+        QCOMPARE(read.media.size(), 1);
+        // Deleting another item with the same file removes it while the import is between steps.
+        QVERIFY(QFile::remove(to.library->mediaPath() + u'/' + snow.file));
+        LibraryImportWriter writer(*to.library, std::move(read));
+
+        while (writer.writeNext()) {
+        }
+
+        QVERIFY(MediaStore(*to.library).list().isEmpty());
+        QCOMPARE(writer.result().problems, QStringList{"Media \"Snow.mp4\": its file is no longer in the library's media folder"});
+    }
+
+    void writesDontWaitForAnotherProgramsLockAndReportWhatWasntImported()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const Song song = from.addSong(QStringLiteral("Silent Night"));
+        from.addTemplate(QStringLiteral("Christmas Lyrics"));
+        from.addPresentation(QStringLiteral("Advent 3"), {"slide one"});
+        from.addService(QStringLiteral("Christmas Eve"), song, snow, {});
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        OtherProgram other(to.library->folder());
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer took;
+        took.start();
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY(took.elapsed() < Library::kBusyTimeoutMs);
+        QCOMPARE(result.imported, LibraryImportCounts{});
+        QCOMPARE(result.problems.size(), 5);
+        for (const QString &line : result.problems)
+            QVERIFY2(line.contains("in use by another program"), qPrintable(line));
+        other.releaseLock();
+        // Nothing was overwritten, so importing again adds the rest.
+        QCOMPARE(importLibrary(exported, *to.library).imported, (LibraryImportCounts{1, 1, 1, 1, 1}));
+    }
+
+    void cancellingBeforeTheWritesImportsNothing()
+    {
+        TestLibrary from;
+        from.addSong(QStringLiteral("Silent Night"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        const std::atomic_bool stop = true;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library, &stop);
+
+        QVERIFY(result.cancelled);
+        QVERIFY(SongStore(*to.library).titles().isEmpty());
+    }
+
+    void cancellingTheWritesStopsBeforeTheNextItemAndKeepsWhatWasImported()
+    {
+        TestLibrary from;
+        from.addSong(QStringLiteral("Amazing Grace"));
+        from.addSong(QStringLiteral("Silent Night"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        LibraryImportWriter writer(*to.library, readLibraryExport(exported, to.library->mediaPath()));
+        QVERIFY(writer.writeNext());
+
+        writer.cancel();
+
+        QVERIFY(!writer.writeNext());
+        QVERIFY(writer.result().cancelled);
+        QCOMPARE(writer.result().imported.songs, 1);
+        QCOMPARE(SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
     }
 };
 
