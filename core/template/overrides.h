@@ -57,7 +57,8 @@ QJsonValue propertyValue(const QJsonObject &region, const QString &path);
 // The region properties `overrides` sets for `regionId`, as sorted paths.
 QStringList overriddenProperties(const QJsonObject &overrides, const QString &regionId);
 
-// How many properties `overrides` sets: region properties in every region, and the transition.
+// How many properties `overrides` sets: region properties in every region, the transition, and
+// the template choice (#531).
 int propertyCount(const QJsonObject &overrides);
 
 // Sets one region property. Empty when set; otherwise why not, and `overrides` is unchanged:
