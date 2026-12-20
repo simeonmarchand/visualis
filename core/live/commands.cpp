@@ -34,6 +34,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
     }
     if (name == "goto_group")
         return live.goToGroupWithHotKey(arg.toString().left(1));
+    if (name == "goto_song_slide") {
+        const std::optional<SongSlideRef> slide = songSlideRef(arg);
+        return slide && live.goToSongSlide(*slide);
+    }
     if (name == "clear_text") {
         live.clearText();
         return true;
@@ -79,6 +83,7 @@ constexpr CommandInfo kCommands[] = {
     {"goto_slide", "Go to Slide", CommandArgument::SlideIndex},
     {"goto_group", "Go to Group", CommandArgument::GroupKey},
     {"goto_item", "Go to Item", CommandArgument::ItemIndex},
+    {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide},
     {"clear_text", "Clear Text", CommandArgument::None},
     {"clear_background", "Clear Background", CommandArgument::None},
     {"show_background", "Show Background", CommandArgument::None},
@@ -100,6 +105,25 @@ const CommandInfo *findCommand(const QString &name)
 }
 
 } // namespace
+
+QVariant songSlideArgument(const SongSlideRef &slide)
+{
+    return QVariantList{slide.song.toString(QUuid::WithoutBraces), slideKey(slide.group, slide.index)};
+}
+
+std::optional<SongSlideRef> songSlideRef(const QVariant &arg)
+{
+    if (arg.typeId() != QMetaType::QVariantList)
+        return std::nullopt;
+    const QVariantList parts = arg.toList();
+    if (parts.size() != 2)
+        return std::nullopt;
+    const QUuid song = QUuid::fromString(parts[0].toString());
+    const auto slide = parseSlideKey(parts[1].toString());
+    if (song.isNull() || !slide)
+        return std::nullopt;
+    return SongSlideRef{song, slide->first, slide->second};
+}
 
 QStringList commandNames()
 {
@@ -128,6 +152,7 @@ QString commandText(const QString &name, const QVariant &arg)
         return commandCode(name, arg);
     switch (commandArgument(name)) {
     case CommandArgument::None:
+    case CommandArgument::SongSlide:   // only the app can name the song and slide
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

@@ -156,19 +156,19 @@ QString readWouldBlock(const QString &path)
 PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qint64 maxBytes, const std::atomic_bool *stop)
 {
     PartialCopy out;
-    if (const QString blocks = readWouldBlock(source); !blocks.isEmpty()) {
-        out.error = blocks;
+    auto sourceFailed = [&](const QString &error) {
+        out.error = error;
+        out.sourceFailed = true;
         return out;
-    }
+    };
+    if (const QString blocks = readWouldBlock(source); !blocks.isEmpty())
+        return sourceFailed(blocks);
     QFile in(source);
-    if (!in.open(QIODevice::ReadOnly)) {
-        out.error = in.errorString();
-        return out;
-    }
+    if (!in.open(QIODevice::ReadOnly))
+        return sourceFailed(in.errorString());
     if (in.size() > maxBytes) {
-        out.error = QStringLiteral("too large (%1 MB; the limit is %2 MB)")
-                        .arg(in.size() / (1024 * 1024)).arg(maxBytes / (1024 * 1024));
-        return out;
+        return sourceFailed(QStringLiteral("too large (%1 MB; the limit is %2 MB)")
+                                .arg(in.size() / (1024 * 1024)).arg(maxBytes / (1024 * 1024)));
     }
     if (partialFolder(mediaFolder, true).isEmpty()) {
         out.error = QStringLiteral("the media folder's .partial folder is missing, or a link elsewhere");
@@ -190,18 +190,24 @@ PartialCopy copyToPartial(const QString &source, const QString &mediaFolder, qin
     };
 
     qint64 copied = 0;
+    bool writeFailed = false;
     const FileHash read = readChunks(in, stop, [&](QByteArrayView chunk) {
         copied += chunk.size();
         if (copied > maxBytes)   // it grew since it was opened
             return QStringLiteral("too large (the limit is %1 MB)").arg(maxBytes / (1024 * 1024));
-        if (partial.write(chunk.constData(), chunk.size()) != chunk.size())
+        if (partial.write(chunk.constData(), chunk.size()) != chunk.size()) {
+            writeFailed = true;
             return partial.errorString();
+        }
         return QString();
     });
     if (read.cancelled)
         return abandon({}, true);
-    if (!read.ok())
-        return abandon(read.error);
+    if (!read.ok()) {
+        abandon(read.error);
+        out.sourceFailed = !writeFailed;   // a read error, or the file grew past the limit
+        return out;
+    }
     if (!partial.flush())
         return abandon(partial.errorString());
     if (!syncToDisk(partial))

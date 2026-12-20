@@ -5,6 +5,7 @@
 #include "library/backup.h"
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
+#include "library/libraryexporter.h"
 #include "library/libraryrestore.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
@@ -687,6 +688,27 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
         QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(),
                  findItem(settings->contentItem(), "settingsTabs")->property("model").toStringList().indexOf("Backup"));
+    }
+
+    // #352. File > Export Library… asks for a folder, exports the library into it, and shows the
+    // outcome.
+    void exportLibraryMenuExports()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("exportLibraryAction"), "trigger"));
+        QObject *dialog = window->findChild<QObject *>("exportLibraryFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!exporter->running());
+        QCOMPARE(exporter->status(), LibraryExporter::Status::Done);
+        QCOMPARE(QFileInfo(exporter->folder()).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
+        QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
+        QVERIFY(outcome->property("visible").toBool());
+        QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
     }
 
     // #362: the General pane in Settings sets the CCLI license number.
@@ -4501,6 +4523,38 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(control("mappingRemove", midi), "clicked"));
         QCOMPARE(mappings->rowCount(), midi);
+        settings->close();
+    }
+
+    // A slide's hot key row (#532) names its slide and has no number to edit, since the slide's
+    // menu in Show sets it.
+    void aSlideHotKeyRowNamesItsSlide()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(mappings->setSlideHotKey(m_live->songId(), m_live->slideKey(), "1"));
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        const QString r = QString::number(mappings->rowCount() - 1);
+        QQuickItem *slide = nullptr;
+        QTRY_VERIFY((slide = findItem(pane, "mappingSlide" + r)));
+        QTRY_VERIFY(slide->isVisible());
+        QVERIFY(slide->property("text").toString().startsWith("Amazing Grace: "));
+        QVERIFY(!findItem(pane, "mappingArgument" + r)->isVisible());
+        QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
+        QQuickItem *command = findItem(pane, "mappingCommand" + r);
+        QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
+        QCOMPARE(command->property("count").toInt(), commandNames().size());
+
+        // Other rows don't offer Go to Song Slide, since Settings can't pick a slide.
+        click(settings, findItem(pane, "addKeyMapping"));
+        const QString added = QString::number(mappings->rowCount() - 1);
+        QQuickItem *other = nullptr;
+        QTRY_VERIFY((other = findItem(pane, "mappingCommand" + added)));
+        QCOMPARE(other->property("count").toInt(), commandNames().size() - 1);
+        QCOMPARE(other->property("currentText").toString(), "Next Slide");
         settings->close();
     }
 

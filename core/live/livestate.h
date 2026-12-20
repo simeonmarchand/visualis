@@ -178,6 +178,12 @@ public:
     // entry's key, so "Spanish - Chorus" is C. Before #429 it was S. Returns false when no
     // group in the arrangement has that key.
     Q_INVOKABLE bool goToGroupWithHotKey(const QString &letter);
+    // Takes the song slide live, for a slide's hot key (#532). If the live item is that song, the
+    // search starts after its current slide and wraps round the item, so a second press steps to
+    // the next repeat of the group. Next it searches the service's items after the live one,
+    // wrapping to the start. Returns false and changes nothing when neither has the slide, so a
+    // song that isn't in the service being run never goes live.
+    bool goToSongSlide(const SongSlideRef &slide);
     // The church's group list (#429), which gives each group its hot key. It is the built-in
     // list until set.
     void setGroupList(const GroupList &groups) { m_groups = GroupMatcher(groups); }

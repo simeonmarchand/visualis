@@ -80,6 +80,23 @@ private slots:
         QVERIFY(!second.isBlank());
     }
 
+    // A slide key reads back as the group and index it was written from (#532).
+    void aSlideKeyReadsBack()
+    {
+        const QUuid group = QUuid::createUuid();
+        const auto read = parseSlideKey(slideKey(group, 3));
+        QVERIFY(read);
+        QCOMPARE(read->first, group);
+        QCOMPARE(read->second, 3);
+        QVERIFY(!parseSlideKey(u"chorus/1"));
+        QVERIFY(!parseSlideKey(group.toString(QUuid::WithoutBraces)));
+        QVERIFY(!parseSlideKey(group.toString(QUuid::WithoutBraces) + "/-1"));
+        QVERIFY(!parseSlideKey(group.toString(QUuid::WithoutBraces) + "/x"));
+        QVERIFY(!parseSlideKey(group.toString(QUuid::WithoutBraces) + "/1/2"));
+        QVERIFY(!parseSlideKey(u"/1"));
+        QVERIFY(!parseSlideKey(u""));
+    }
+
     // #205: each slide carries its group's text for the template's other regions.
     void eachSlideCarriesItsGroupsRegionText()
     {

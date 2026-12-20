@@ -18,6 +18,7 @@ MenuBar {
     signal aboutRequested()
     signal importFromPlanningCenterRequested()
     signal importPowerPointRequested()
+    signal exportLibraryRequested()
 
     // The window with focus that has menus to act on: the operator window or Settings, not an output.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
@@ -65,6 +66,13 @@ MenuBar {
                 LibraryBackup.backUpNow()
                 bar.settingsWindow.bringToFront("Backup")
             }
+        }
+        // A readable copy of everything, media included, for another library or Mac (#352).
+        Action {
+            objectName: "exportLibraryAction"
+            text: "Export Library…"
+            enabled: bar.importEnabled && !LibraryExporter.running
+            onTriggered: bar.exportLibraryRequested()
         }
         MenuSeparator {}
         Action {

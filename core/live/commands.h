@@ -1,8 +1,12 @@
 #pragma once
 
+#include "song/slidelist.h"
+
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+
+#include <optional>
 
 namespace visualis {
 
@@ -15,6 +19,8 @@ class LiveState;
 //   goto_group (arg: a hot key letter; see LiveState::goToGroupWithHotKey),
 //   goto_item (arg: the 0-based item index in the live service, or [item, slide] to land
 //              on a slide other than the first, as a slide tile click does),
+//   goto_song_slide (arg: [song id, slide key], a slide's hot key (#532); see
+//              LiveState::goToSongSlide),
 //   clear_text, clear_background, show_background, clear_all,
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
 //              LiveState::toggleBackgroundPaused; on a still, play_pause_background returns
@@ -28,8 +34,13 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
 
+// goto_song_slide's argument, [song id, slide key], as the mapping profile stores it.
+QVariant songSlideArgument(const SongSlideRef &slide);
+// The song slide an argument names, or nothing if it names none.
+std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
+
 // What a command's argument is, so Settings (#381) can offer the right field.
-enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey };
+enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide };
 CommandArgument commandArgument(const QString &name);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
