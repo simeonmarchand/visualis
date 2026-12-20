@@ -71,6 +71,8 @@ private slots:
     void deckNotScannedYet();
     void deckWithNoFileOnRecordIsSkipped();
     void noPresentationsIsSkipped();
+    void deckImportedBeforeItsChangesWereTrackedIsSkipped();
+    void deckFilesOutOfReachDontVouchForUnchanged();
     void planNotImported();
     void planImportedIsNotComparedYet();
     void problemCountCountsProblemsOnly();
@@ -108,10 +110,10 @@ void TestPreserviceCheck::outputOnItsDisplay()
 
 void TestPreserviceCheck::outputOnAStandIn()
 {
-    // #456. Its chosen display is the operator screen, so the output shows on a free display.
-    // That is not a problem, but the line tells the operator which display it uses.
+    // #456. Its chosen display is the operator screen, so the output shows on a free display
+    // the operator didn't choose, such as a lobby TV. It shows, but not as planned: a warning.
     QCOMPARE(displayChecks({output("Stage", OutputPlacement::Status::PlacedInstead, "DELL U2720Q")}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Ok,
+             (QList<CheckLine>{{Area::Displays, Status::Warning,
                                 "Stage — On DELL U2720Q for now: the chosen display is the operator screen."}}));
 }
 
@@ -222,13 +224,25 @@ void TestPreserviceCheck::midiUnavailable()
 
 void TestPreserviceCheck::midiTurnedOff()
 {
-    // #384. The MIDI light turns cues off. The operator chose that, so it's a warning. The check
-    // still checks the inputs.
+    // #384. The MIDI light turns cues off, and off is the default, so it's one warning. An input
+    // that isn't there can't matter while cues are off, so it's no problem either.
     MidiCheck midi = midiReady();
     midi.enabled = false;
     QCOMPARE(midiChecks(midi),
-             (QList<CheckLine>{{Area::Midi, Status::Warning, "MIDI cues are off. The MIDI light turns them on."},
-                               {Area::Midi, Status::Ok, "Listening on IAC Driver Bus 1."}}));
+             (QList<CheckLine>{{Area::Midi, Status::Warning, "MIDI cues are off. The MIDI light turns them on."}}));
+
+    midi.inputs << MidiCheck::Input{"MIDI Interface", true, false} << MidiCheck::Input{"Launchpad", true, false};
+    QCOMPARE(midiChecks(midi),
+             (QList<CheckLine>{{Area::Midi, Status::Warning,
+                                "MIDI cues are off. The MIDI light turns them on. MIDI Interface and Launchpad "
+                                "aren't connected either."}}));
+
+    midi.inputs = {{"MIDI Interface", true, false}};
+    midi.unavailableReason = "CoreMIDI didn't start.";
+    QCOMPARE(midiChecks(midi),
+             (QList<CheckLine>{{Area::Midi, Status::Warning,
+                                "MIDI cues are off. The MIDI light turns them on. MIDI Interface isn't connected "
+                                "either."}}));
 }
 
 void TestPreserviceCheck::midiChosenInputDisconnected()
@@ -318,6 +332,36 @@ void TestPreserviceCheck::noPresentationsIsSkipped()
              (QList<CheckLine>{{Area::Decks, Status::Skipped, "Not checked: the service has no presentations."}}));
 }
 
+void TestPreserviceCheck::deckImportedBeforeItsChangesWereTrackedIsSkipped()
+{
+    // Imported between schema v13 and #347: the deck's path is known but not how it was when
+    // imported, so DeckWatch can only ever say Unknown.
+    DeckCheck deck{"Sermon", DeckState::Unknown};
+    deck.stamped = false;
+    QCOMPARE(deckChecks({deck}),
+             (QList<CheckLine>{{Area::Decks, Status::Skipped,
+                                "Not checked: Sermon was imported before Visualis tracked deck changes. Re-import "
+                                "it to track them."}}));
+}
+
+void TestPreserviceCheck::deckFilesOutOfReachDontVouchForUnchanged()
+{
+    // #347: a look that hangs on a network volume leaves DeckWatch's last answer, which may be
+    // old. The pastor may have edited the deck since, so "unchanged" can't be vouched for.
+    const QDateTime lastLooked(QDate(2026, 12, 20), QTime(9, 15));
+    const QList<CheckLine> lines = deckChecks({{"Sermon", DeckState::Unchanged}, {"Offering", DeckState::Changed}},
+                                              true, lastLooked);
+    QCOMPARE(lines.size(), 2);
+    QCOMPARE(lines[0].status, Status::Problem);   // a change it saw still stands
+    QCOMPARE(lines[1], (CheckLine{Area::Decks, Status::Warning,
+                                  QStringLiteral("Can't reach the deck files, so a change since %1 wouldn't show.")
+                                      .arg(QLocale().toString(lastLooked.time(), QLocale::ShortFormat))}));
+
+    QCOMPARE(deckChecks({{"Sermon", DeckState::Unknown}}, true, {}),
+             (QList<CheckLine>{{Area::Decks, Status::Checking, "Sermon: its deck file hasn't been looked at yet."},
+                               {Area::Decks, Status::Warning, "Can't reach the deck files yet."}}));
+}
+
 void TestPreserviceCheck::planNotImported()
 {
     QCOMPARE(planCheck(false, {}), (CheckLine{Area::PlanningCenter, Status::Skipped,
@@ -335,6 +379,10 @@ void TestPreserviceCheck::planImportedIsNotComparedYet()
     QVERIFY2(line.text.startsWith("Not compared with the plan. Last imported "), qPrintable(line.text));
     QVERIFY2(line.text.contains(QLocale().toString(at.toLocalTime(), QLocale::ShortFormat)), qPrintable(line.text));
     QVERIFY2(line.text.endsWith("Update from Planning Center shows what changed."), qPrintable(line.text));
+
+    // A service file with a plan but no import time leaves the time out.
+    QCOMPARE(planCheck(true, {}).text,
+             QStringLiteral("Not compared with the plan. Update from Planning Center shows what changed."));
 }
 
 void TestPreserviceCheck::problemCountCountsProblemsOnly()
@@ -350,6 +398,11 @@ void TestPreserviceCheck::problemSummary()
     QCOMPARE(visualis::problemSummary({{Area::Media, Status::Ok, "a"}, {Area::Midi, Status::Warning, "b"}}),
              QStringLiteral("No problems found."));
     QCOMPARE(visualis::problemSummary({{Area::Media, Status::Problem, "a"}}), QStringLiteral("1 problem found."));
+    // A check still running may yet find one.
+    QCOMPARE(visualis::problemSummary({{Area::Media, Status::Checking, "a"}, {Area::Midi, Status::Ok, "b"}}),
+             QStringLiteral("Still checking…"));
+    QCOMPARE(visualis::problemSummary({{Area::Media, Status::Checking, "a"}, {Area::Decks, Status::Problem, "b"}}),
+             QStringLiteral("1 problem found."));
     QCOMPARE(visualis::problemSummary({{Area::Media, Status::Problem, "a"}, {Area::Decks, Status::Problem, "b"}}),
              QStringLiteral("2 problems found."));
 }

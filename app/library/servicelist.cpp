@@ -1989,6 +1989,8 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
         return std::nullopt;
     ServiceCheck check{.mediaChecking = preflightChecking(),
                        .mediaSummary = preflightSummary(),
+                       .decksStalled = m_decks->stalled(),
+                       .decksLastLooked = m_decks->lastLooked(),
                        .imported = openImported(),
                        .lastImportedAt = m_open->lastImportedAt};
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
@@ -1997,8 +1999,10 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
             const LiveItem live = m_liveItems.value(i);
             check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});
         } else if (item.kind == ServiceItem::Kind::Presentation) {
-            check.decks.append(
-                {item.title, m_decks->source(item.id) ? std::optional(m_decks->state(item.id)) : std::nullopt});
+            const std::optional<DeckSource> source = m_decks->source(item.id);
+            check.decks.append({.title = item.title,
+                                .state = source ? std::optional(m_decks->state(item.id)) : std::nullopt,
+                                .stamped = !source || !source->imported.isNull()});
         }
     }
     return check;

@@ -2,12 +2,14 @@
 
 #include "presentation/decksource.h"
 
+#include <QDateTime>
 #include <QHash>
 #include <QList>
 #include <QObject>
 #include <QTimer>
 #include <QUuid>
 
+#include <functional>
 #include <optional>
 
 template <typename T> class QFutureWatcher;
@@ -34,11 +36,19 @@ public:
     // Unknown until the watch has scanned the item's deck.
     visualis::DeckState state(const QUuid &item) const { return m_states.value(item, visualis::DeckState::Unknown); }
 
+    // Whether the look in hand has run for over two intervals, as on a network volume that
+    // stopped answering. state() is then from the last look that finished, and may be old.
+    bool stalled() const { return m_stalled; }
+    // When the last look finished; invalid until one has.
+    QDateTime lastLooked() const { return m_lastLooked; }
+
     // How often to scan again. For tests.
-    void setInterval(int ms) { m_timer.setInterval(ms); }
+    void setInterval(int ms);
+    // For tests: how a deck's state is read, deckState otherwise. It runs on the look's thread.
+    void setLook(std::function<visualis::DeckState(const visualis::DeckSource &)> look) { m_look = std::move(look); }
 
 signals:
-    // An item's state changed.
+    // An item's state changed, or the watch stalled or recovered.
     void changed();
 
 private:
@@ -50,5 +60,9 @@ private:
     QHash<QUuid, visualis::DeckSource> m_sources;   // by item
     States m_states;
     QTimer m_timer;
+    QTimer m_stallTimer;   // runs while a look does, for two intervals
     QFutureWatcher<States> *m_watcher = nullptr;
+    bool m_stalled = false;
+    QDateTime m_lastLooked;
+    std::function<visualis::DeckState(const visualis::DeckSource &)> m_look = visualis::deckState;
 };

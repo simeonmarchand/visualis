@@ -11,8 +11,19 @@ using namespace visualis;
 DeckWatch::DeckWatch(QObject *parent)
     : QObject(parent)
 {
-    m_timer.setInterval(5000);
+    setInterval(5000);
     connect(&m_timer, &QTimer::timeout, this, &DeckWatch::look);
+    m_stallTimer.setSingleShot(true);
+    connect(&m_stallTimer, &QTimer::timeout, this, [this] {
+        m_stalled = true;
+        emit changed();
+    });
+}
+
+void DeckWatch::setInterval(int ms)
+{
+    m_timer.setInterval(ms);
+    m_stallTimer.setInterval(2 * ms);
 }
 
 void DeckWatch::watch(const QList<DeckSource> &sources)
@@ -49,16 +60,22 @@ void DeckWatch::look()
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
         watcher->deleteLater();
         m_watcher = nullptr;
+        m_stallTimer.stop();
+        m_lastLooked = QDateTime::currentDateTime();
+        const bool recovered = std::exchange(m_stalled, false);
         if (watcher->future().resultCount() > 0)
             take(watcher->result());
+        if (recovered)
+            emit changed();
     });
     watcher->setFuture(promise->future());
-    QThread *thread = QThread::create([promise, sources = m_sources.values()] {
+    m_stallTimer.start();
+    QThread *thread = QThread::create([promise, sources = m_sources.values(), look = m_look] {
         throttleThreadDiskIo();
         promise->start();
         States states;
         for (const DeckSource &s : sources)
-            states.insert(s.item, deckState(s));
+            states.insert(s.item, look(s));
         promise->addResult(states);
         promise->finish();
     });
@@ -68,6 +85,9 @@ void DeckWatch::look()
 
 void DeckWatch::stop()
 {
+    m_stallTimer.stop();
+    if (std::exchange(m_stalled, false))
+        emit changed();   // a new look, of other decks, decides
     if (!m_watcher)
         return;
     // Nothing reads this scan's result. The thread exits when the scan finishes.

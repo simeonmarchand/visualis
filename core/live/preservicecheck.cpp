@@ -34,7 +34,8 @@ CheckLine outputLine(const OutputCheck &out)
             return line(Status::Warning,
                         QStringLiteral("turned off, so %1 shows %2").arg(out.placement.display.name, out.offShows));
         }
-        return line(Status::Ok, placed);
+        // A stand-in (#456) shows on a display the operator didn't choose, such as a lobby TV.
+        return line(out.placement.status == OutputPlacement::Status::Placed ? Status::Ok : Status::Warning, placed);
     case OutputPlacement::Status::NoDisplayChosen:
         return line(out.takesFreeDisplay ? Status::Problem : Status::Skipped, placed);
     case OutputPlacement::Status::DisplayMissing:
@@ -65,12 +66,25 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
         return {line(Status::Skipped,
                      QStringLiteral("Not checked: the mapping profile \"%1\" has no MIDI cues.").arg(midi.profileName))};
     }
+    if (!midi.enabled) {
+        // Off is the default (#384) and the operator's choice, so nothing else about MIDI can
+        // matter to this service. Inputs that are gone are named, for when it's turned on.
+        QStringList gone;
+        for (const MidiCheck::Input &input : midi.inputs) {
+            if (input.chosen && !input.present)
+                gone << input.name;
+        }
+        QString text = QStringLiteral("MIDI cues are off. The MIDI light turns them on.");
+        if (gone.size() == 1)
+            text += QStringLiteral(" %1 isn't connected either.").arg(gone.first());
+        else if (gone.size() > 1)
+            text += QStringLiteral(" %1 and %2 aren't connected either.").arg(gone.mid(0, gone.size() - 1).join(", "), gone.last());
+        return {line(Status::Warning, text)};
+    }
     if (!midi.unavailableReason.isEmpty())
         return {line(Status::Problem, midi.unavailableReason)};
 
     QList<CheckLine> lines;
-    if (!midi.enabled)
-        lines << line(Status::Warning, QStringLiteral("MIDI cues are off. The MIDI light turns them on."));
     QStringList listening;
     bool anyChosen = false;
     for (const MidiCheck::Input &input : midi.inputs) {
@@ -114,7 +128,7 @@ QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings)
     return lines;
 }
 
-QList<CheckLine> deckChecks(const QList<DeckCheck> &decks)
+QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const QDateTime &lastLooked)
 {
     const auto line = [](Status status, const QString &text) { return CheckLine{Area::Decks, status, text}; };
     if (decks.isEmpty())
@@ -125,6 +139,12 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks)
         if (!deck.state) {
             lines << line(Status::Skipped,
                           QStringLiteral("Not checked: %1 has no deck file on record to compare.").arg(deck.title));
+            continue;
+        }
+        if (!deck.stamped) {
+            lines << line(Status::Skipped, QStringLiteral("Not checked: %1 was imported before Visualis tracked deck "
+                                                          "changes. Re-import it to track them.")
+                                               .arg(deck.title));
             continue;
         }
         switch (*deck.state) {
@@ -144,7 +164,15 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks)
             break;
         }
     }
-    if (unchanged > 0) {
+    if (stalled) {
+        // DeckWatch's states may be from before the files went out of reach (#347), so they
+        // can't vouch that a deck is unchanged now.
+        lines << line(Status::Warning,
+                      lastLooked.isValid()
+                          ? QStringLiteral("Can't reach the deck files, so a change since %1 wouldn't show.")
+                                .arg(QLocale().toString(lastLooked.toLocalTime().time(), QLocale::ShortFormat))
+                          : QStringLiteral("Can't reach the deck files yet."));
+    } else if (unchanged > 0) {
         lines << line(Status::Ok, unchanged == 1 ? QStringLiteral("1 deck unchanged since import.")
                                                  : QStringLiteral("%1 decks unchanged since import.").arg(unchanged));
     }
@@ -157,9 +185,13 @@ CheckLine planCheck(bool imported, const QDateTime &lastImportedAt)
         return {Area::PlanningCenter, Status::Skipped,
                 QStringLiteral("Not checked: the service wasn't imported from Planning Center.")};
     }
+    // A service file can name a plan with no import time.
+    const QString when = lastImportedAt.isValid()
+                             ? QStringLiteral(" Last imported %1.")
+                                   .arg(QLocale().toString(lastImportedAt.toLocalTime(), QLocale::ShortFormat))
+                             : QString();
     return {Area::PlanningCenter, Status::Skipped,
-            QStringLiteral("Not compared with the plan. Last imported %1. Update from Planning Center shows what changed.")
-                .arg(QLocale().toString(lastImportedAt.toLocalTime(), QLocale::ShortFormat))};
+            QStringLiteral("Not compared with the plan.%1 Update from Planning Center shows what changed.").arg(when)};
 }
 
 QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
@@ -172,7 +204,8 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
         return lines;
     }
     lines << mediaCheck(service->mediaChecking, service->mediaSummary);
-    lines << scriptureChecks(service->readings) << deckChecks(service->decks);
+    lines << scriptureChecks(service->readings)
+          << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->imported, service->lastImportedAt);
     return lines;
 }
@@ -186,8 +219,11 @@ int problemCount(const QList<CheckLine> &lines)
 QString problemSummary(const QList<CheckLine> &lines)
 {
     const int problems = problemCount(lines);
-    if (problems == 0)
-        return QStringLiteral("No problems found.");
+    if (problems == 0) {
+        const bool checking = std::any_of(lines.cbegin(), lines.cend(),
+                                          [](const CheckLine &line) { return line.status == Status::Checking; });
+        return checking ? QStringLiteral("Still checking…") : QStringLiteral("No problems found.");
+    }
     return problems == 1 ? QStringLiteral("1 problem found.") : QStringLiteral("%1 problems found.").arg(problems);
 }
 
