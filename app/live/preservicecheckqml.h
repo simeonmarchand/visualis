@@ -27,7 +27,7 @@ class PreserviceCheck : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // [{heading, status, text}] in preserviceChecks' order. `heading` names the area, such as
+    // [{heading, status, text, action}] in preserviceChecks' order. `heading` names the area, such as
     // "Displays", on its first line only, and is "" on the others. `status` is "ok", "warning",
     // "problem", "skipped" or "checking". `action` is "updateFromPlan" on a Planning Center line
     // that offers Update from Planning Center, else "".

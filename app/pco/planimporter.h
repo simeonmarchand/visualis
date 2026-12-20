@@ -129,10 +129,13 @@ private:
     void begin();
     void end();
     void setStatus(const QString &status);
+    struct PlanRead {
+        visualis::PcoPlan plan;
+        visualis::PcoPlanItems items;
+    };
     // Reads a plan, then its items, and hands both to `read`, or the error of the read that failed.
-    using PlanRead =
-        std::function<void(const visualis::PcoError &, const visualis::PcoPlan &, const visualis::PcoPlanItems &)>;
-    void readPlan(PcoClient *pco, const QString &typeId, const QString &planId, const PlanRead &read);
+    void readPlan(PcoClient *pco, const QString &typeId, const QString &planId,
+                  const std::function<void(visualis::PcoResult<PlanRead>)> &read);
     void save(const visualis::PcoServiceType &type, const visualis::PcoPlan &plan,
               const visualis::PcoPlanItems &items, int library);
     // One attempt at saving; false if another program had the library locked. `library` is
@@ -145,6 +148,13 @@ private:
     // What to add to the status about songs: groups a song lacks, links that couldn't be saved.
     static QString linkNotes(const visualis::SongLinkReport &links, const QStringList &missing);
     void whileBusy(QDeadlineTimer deadline, const std::function<bool()> &attempt, const std::function<void()> &gaveUp);
+    // The service `id`, if a re-import can read its plan: signed in, the library open, and the
+    // service imported from Planning Center. Otherwise why not.
+    visualis::PcoResult<visualis::Service> importedService(const QUuid &id);
+    // Reads `service`'s plan as a re-import takes it. A read with no items in it, or one that ends
+    // after another library was opened, is an error.
+    void readFreshPlan(const visualis::Service &service,
+                       const std::function<void(visualis::PcoResult<visualis::PlanImport>)> &done);
     // Like reimport(), plus the `reimported` flag that says whether to open the service once
     // the re-import is applied.
     void startReimport(const QUuid &serviceId, bool openAfter);
@@ -177,8 +187,10 @@ private:
         bool openAfter = false;   // whether the service opens once applied, as `reimported` says
     };
     std::optional<PendingReimport> m_reimport;
-    // What applying `pending` would do now, from the service as saved; nothing if it's gone.
-    std::optional<visualis::ReimportProposal> propose(const PendingReimport &pending);
+    // What re-importing `fresh` into service `serviceId` would do now, from the service as saved,
+    // or why not (it's gone).
+    visualis::PcoResult<visualis::ReimportProposal> propose(const QUuid &serviceId, const visualis::PlanImport &fresh,
+                                                            const QSet<QString> &addBack) const;
     // Works out what `pending` would do and offers it for Apply or Cancel.
     void show(PendingReimport pending);
     int m_reimportRequest = 0;   // only the latest reimport() answer is offered

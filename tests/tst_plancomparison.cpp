@@ -8,6 +8,8 @@
 #include "fakeplanningcenter.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -17,7 +19,7 @@
 
 using namespace visualis;
 using namespace visualis::testing;
-using Compared = PlanCheck::Compared;
+using Compared = PlanCheck::Comparison::State;
 
 // #546: the pre-service check compares the open service with its Planning Center plan, against
 // a fake Planning Center and a real library. The read runs in the background and never offers or
@@ -159,7 +161,7 @@ private slots:
         QVERIFY(answer);
         QVERIFY(!answer->ok());
         QCOMPARE(answer->error.message,
-                 QStringLiteral("Planning Center sent no items for this plan that could be read."));
+                 QStringLiteral("Planning Center sent no items for this plan that could be read, so nothing was changed."));
     }
 
     void aServiceNotImportedIsNotCompared()
@@ -184,14 +186,14 @@ private slots:
         ServiceList services(&s.songs, nullptr);
         QVERIFY(services.openService(s.id));
         PlanComparison comparison(&services, &s.importer);
-        QCOMPARE(comparison.compared(), Compared::NotYet);   // it reads Planning Center only when the check runs
+        QCOMPARE(comparison.comparison().state, Compared::NotYet);   // it reads Planning Center only when the check runs
 
         changeThePlan(s.server);
         QSignalSpy changed(&comparison, &PlanComparison::changed);
         comparison.run();
-        QCOMPARE(comparison.compared(), Compared::Comparing);
-        QTRY_COMPARE_WITH_TIMEOUT(comparison.compared(), Compared::Done, 5000);
-        QCOMPARE(kinds(comparison.changes()), (QStringList{"changed:title", "removed"}));
+        QCOMPARE(comparison.comparison().state, Compared::Comparing);
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(kinds(comparison.comparison().changes), (QStringList{"changed:title", "removed"}));
         QCOMPARE(changed.size(), 2);
     }
 
@@ -204,8 +206,8 @@ private slots:
         QVERIFY(services.openService(s.id));
         PlanComparison comparison(&services, &s.importer);
         comparison.run();
-        QTRY_COMPARE_WITH_TIMEOUT(comparison.compared(), Compared::Failed, 5000);
-        QCOMPARE(comparison.why(), QStringLiteral("Not signed in to Planning Center."));
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Failed, 5000);
+        QCOMPARE(comparison.comparison().why, QStringLiteral("Not signed in to Planning Center."));
     }
 
     void runSkipsAServiceNotImported()
@@ -217,7 +219,7 @@ private slots:
         PlanComparison comparison(&services, &s.importer);
         const int requests = s.server.requests;
         comparison.run();
-        QCOMPARE(comparison.compared(), Compared::NotYet);
+        QCOMPARE(comparison.comparison().state, Compared::NotYet);
         QCOMPARE(s.server.requests, requests);
     }
 
@@ -237,12 +239,82 @@ private slots:
         QVERIFY(QTest::qWaitFor([&] { return s.server.requests >= requests + 2; }, 5000));   // the plan, then its items
 
         QVERIFY(services.createService("Local only"));
-        QCOMPARE(comparison.compared(), Compared::NotYet);
+        QCOMPARE(comparison.comparison().state, Compared::NotYet);
         QVERIFY(services.openService(s.id));
-        QCOMPARE(comparison.compared(), Compared::NotYet);
+        QCOMPARE(comparison.comparison().state, Compared::NotYet);
         s.server.release();
-        QTest::qWait(300);   // the dropped answer arrives, and is dropped
-        QCOMPARE(comparison.compared(), Compared::NotYet);
+        QTRY_VERIFY(s.server.requests >= requests + 3);   // page 1 answered, so page 2 was asked for
+        QTest::qWait(200);   // for page 2's answer, which is dropped
+        QCOMPARE(comparison.comparison().state, Compared::NotYet);
+    }
+
+    // Only what Planning Center changed counts: not a library song the update would link, nor a
+    // record that can't be read, which is unreadable on every read.
+    void onlyPlanningCentersChangesCount()
+    {
+        Imported s;
+        QVERIFY(importSample(s));
+        QVERIFY(s.songs.createFromPaste("Example Song One", "[Verse 1]\nSynthetic words"));
+        ServiceList services(&s.songs, nullptr);
+        QVERIFY(services.openService(s.id));
+        PlanComparison comparison(&services, &s.importer);
+        comparison.setFreshMs(0);
+        const auto line = [&] {
+            PlanCheck plan = services.serviceCheck()->plan;
+            plan.comparison = comparison.comparison();
+            return planCheck(plan).text;
+        };
+
+        serveThePlanAgain(s.server);
+        comparison.run();
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(line(), QStringLiteral("Unchanged in Planning Center since import."));
+
+        // The songs' records don't come with the items.
+        QFile f(QStringLiteral(FIXTURES_DIR "/pco/items_page1.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonObject page = QJsonDocument::fromJson(f.readAll()).object();
+        page["included"] = QJsonArray{};
+        s.server.clear(kItems);
+        s.server.onBody(kItems, QJsonDocument(page).toJson());
+        s.server.on(kItems, {"items_page2.json"});
+        comparison.run();
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(line(), QStringLiteral("Unchanged in Planning Center since import. Part of the plan couldn't be "
+                                        "read, so it wasn't all compared."));
+    }
+
+    // Each comparison reads the whole plan against the operator's rate limit: Check Again doesn't
+    // start another while one is running, nor just after one answered.
+    void checkAgainDoesntReadThePlanTwice()
+    {
+        Imported s;
+        QVERIFY(importSample(s));
+        ServiceList services(&s.songs, nullptr);
+        QVERIFY(services.openService(s.id));
+        PlanComparison comparison(&services, &s.importer);
+        s.server.clear(kItems);
+        s.server.onHeld(kItems, "items_page1.json");
+        s.server.on(kItems, {"items_page2.json"});
+        const int requests = s.server.requests;
+        comparison.run();
+        QVERIFY(QTest::qWaitFor([&] { return s.server.requests >= requests + 2; }, 5000));
+        comparison.run();
+        s.server.release();
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(s.server.requests, requests + 3);   // the plan and its two pages, once
+
+        serveThePlanAgain(s.server);
+        QSignalSpy changed(&comparison, &PlanComparison::changed);
+        comparison.run();
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(s.server.requests, requests + 3);
+
+        comparison.setFreshMs(0);   // the answer is old now
+        comparison.run();
+        QCOMPARE(comparison.comparison().state, Compared::Comparing);
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(s.server.requests, requests + 6);
     }
 
     // Once the update is applied, the line says how the service stands now.
@@ -256,18 +328,18 @@ private slots:
         PlanComparison comparison(&services, &s.importer);
         changeThePlan(s.server);
         comparison.run();
-        QTRY_COMPARE_WITH_TIMEOUT(comparison.compared(), Compared::Done, 5000);
-        QCOMPARE(comparison.changes().size(), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        QCOMPARE(comparison.comparison().changes.size(), 2);
 
         changeThePlan(s.server);
         s.importer.reimport(s.id);
         QVERIFY(idle(s.importer));
         changeThePlan(s.server);
         QList<Compared> states;
-        connect(&comparison, &PlanComparison::changed, this, [&] { states << comparison.compared(); });
+        connect(&comparison, &PlanComparison::changed, this, [&] { states << comparison.comparison().state; });
         QVERIFY(s.importer.applyReimport());
         QTRY_COMPARE_WITH_TIMEOUT(states, (QList<Compared>{Compared::Comparing, Compared::Done}), 5000);
-        QCOMPARE(comparison.changes(), QList<ReimportChange>());
+        QCOMPARE(comparison.comparison().changes, QList<ReimportChange>());
     }
 };
 

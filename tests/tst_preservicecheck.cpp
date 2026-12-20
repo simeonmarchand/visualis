@@ -78,6 +78,7 @@ private slots:
     void planBeingCompared();
     void planUnchangedSinceImport();
     void planChangedSinceImportCountsItems();
+    void planPartlyUnreadableIsNotAChange();
     void planThatCouldNotBeReadIsAWarning();
     void problemCountCountsProblemsOnly();
     void problemSummary();
@@ -382,13 +383,16 @@ void TestPreserviceCheck::planNotImported()
 namespace {
 
 const QDateTime kImportedAt(QDate(2026, 12, 18), QTime(14, 5), QTimeZone::UTC);
+using Compared = PlanCheck::Comparison::State;
+using Kind = ReimportChange::Kind;
 
-PlanCheck imported(PlanCheck::Compared compared, const QDateTime &at = kImportedAt)
+PlanCheck imported(Compared state, const QList<ReimportChange> &changes = {}, const QDateTime &at = kImportedAt)
 {
     PlanCheck plan;
     plan.imported = true;
     plan.lastImportedAt = at;
-    plan.compared = compared;
+    plan.comparison.state = state;
+    plan.comparison.changes = changes;
     return plan;
 }
 
@@ -402,41 +406,33 @@ QString shortTime(const QDateTime &at)
 void TestPreserviceCheck::planNotComparedYet()
 {
     // The comparison reads Planning Center, so it waits for the check to run.
-    QCOMPARE(planCheck(imported(PlanCheck::Compared::NotYet)),
+    QCOMPARE(planCheck(imported(Compared::NotYet)),
              (CheckLine{Area::PlanningCenter, Status::Skipped,
                         "Not compared with the plan yet. Last imported " + shortTime(kImportedAt) + "."}));
     // A service file can name a plan with no import time.
-    QCOMPARE(planCheck(imported(PlanCheck::Compared::NotYet, {})).text,
-             QStringLiteral("Not compared with the plan yet."));
+    QCOMPARE(planCheck(imported(Compared::NotYet, {}, {})).text, QStringLiteral("Not compared with the plan yet."));
 }
 
 void TestPreserviceCheck::planBeingCompared()
 {
-    QCOMPARE(planCheck(imported(PlanCheck::Compared::Comparing)),
+    QCOMPARE(planCheck(imported(Compared::Comparing)),
              (CheckLine{Area::PlanningCenter, Status::Checking, "Comparing with the plan in Planning Center…"}));
 }
 
 void TestPreserviceCheck::planUnchangedSinceImport()
 {
-    const CheckLine unchanged{Area::PlanningCenter, Status::Ok, "Unchanged in Planning Center since import."};
-    QCOMPARE(planCheck(imported(PlanCheck::Compared::Done)), unchanged);
-
-    // Linking a song placeholder to the library is the library's doing, not a change to the plan.
-    PlanCheck linkedOnly = imported(PlanCheck::Compared::Done);
-    linkedOnly.changes = {{ReimportChange::Kind::Linked, QUuid::createUuid(), "Song", {}, "linked to “Song”", {}}};
-    QCOMPARE(planCheck(linkedOnly), unchanged);
+    QCOMPARE(planCheck(imported(Compared::Done)),
+             (CheckLine{Area::PlanningCenter, Status::Ok, "Unchanged in Planning Center since import."}));
 }
 
 void TestPreserviceCheck::planChangedSinceImportCountsItems()
 {
-    using Kind = ReimportChange::Kind;
-    const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), c = QUuid::createUuid();
-    PlanCheck plan = imported(PlanCheck::Compared::Done);
-    plan.changes = {{Kind::Added, a, "Offering", {}, {}, {}},
-                    {Kind::Moved, b, "Welcome", {}, {}, {}},
-                    {Kind::Changed, b, "Welcome", "title", "Hello → Welcome", {}},   // the same item again
-                    {Kind::Linked, c, "Song", {}, "linked to “Song”", {}},
-                    {Kind::ChangedButDeleted, {}, "Countdown", {}, {}, "9001"}};   // deleted here, so no item id
+    const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+    const PlanCheck plan = imported(
+        Compared::Done, {{Kind::Added, a, "Offering", {}, {}, {}},
+                         {Kind::Moved, b, "Welcome", {}, {}, {}},
+                         {Kind::Changed, b, "Welcome", "title", "Hello → Welcome", {}},   // the same item again
+                         {Kind::ChangedButDeleted, {}, "Countdown", {}, {}, "9001"}});    // deleted here: no item id
     QCOMPARE(planCheck(plan),
              (CheckLine{Area::PlanningCenter, Status::Warning,
                         "3 items changed in Planning Center since import. 1 added, 1 moved, 1 changed, "
@@ -444,16 +440,33 @@ void TestPreserviceCheck::planChangedSinceImportCountsItems()
                         CheckLine::Action::UpdateFromPlan}));
 
     // The operator's own edit wins over Planning Center's, but the plan still changed.
-    plan.changes = {{Kind::KeptEdit, a, "Offering", "title", "Offering → Tithes", {}}};
-    QCOMPARE(planCheck(plan).text,
+    QCOMPARE(planCheck(imported(Compared::Done, {{Kind::KeptEdit, a, "Offering", "title", "Offering → Tithes", {}}})).text,
              QStringLiteral("1 item changed in Planning Center since import. Kept 1 of your edits."));
+}
+
+void TestPreserviceCheck::planPartlyUnreadableIsNotAChange()
+{
+    // A record that never parses is unreadable on every read: it isn't a change, but the line
+    // says it wasn't compared.
+    const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
+    const ReimportChange item{Kind::Unreadable, a, "Song", {}, "couldn't be read from Planning Center; left as it was", {}};
+    const ReimportChange wholePlan{Kind::Unreadable, {}, {}, {}, "part of the plan couldn't be read", {}};
+    QCOMPARE(planCheck(imported(Compared::Done, {item, wholePlan})),
+             (CheckLine{Area::PlanningCenter, Status::Ok,
+                        "Unchanged in Planning Center since import. Part of the plan couldn't be read, so it wasn't "
+                        "all compared."}));
+    QCOMPARE(planCheck(imported(Compared::Done, {item, {Kind::Added, b, "Offering", {}, {}, {}}})),
+             (CheckLine{Area::PlanningCenter, Status::Warning,
+                        "1 item changed in Planning Center since import. 1 added. Part of the plan couldn't be read, "
+                        "so it wasn't all compared.",
+                        CheckLine::Action::UpdateFromPlan}));
 }
 
 void TestPreserviceCheck::planThatCouldNotBeReadIsAWarning()
 {
     // Not signed in, offline, rate-limited: never a silent pass.
-    PlanCheck plan = imported(PlanCheck::Compared::Failed);
-    plan.why = "Not signed in to Planning Center.";
+    PlanCheck plan = imported(Compared::Failed);
+    plan.comparison.why = "Not signed in to Planning Center.";
     QCOMPARE(planCheck(plan),
              (CheckLine{Area::PlanningCenter, Status::Warning,
                         "Not compared with the plan. Not signed in to Planning Center. Last imported "

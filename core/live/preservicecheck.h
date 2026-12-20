@@ -102,23 +102,30 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled = false,
 
 // The service's Planning Center plan (#546).
 struct PlanCheck {
-    enum class Compared {
-        NotYet,      // the check hasn't compared it
-        Comparing,   // reading the plan
-        Done,
-        Failed,      // `why` says what went wrong
+    // What comparing the service with the plan found.
+    struct Comparison {
+        enum class State {
+            NotYet,      // the check hasn't compared it
+            Comparing,   // reading the plan
+            Done,
+            Failed,      // `why` says what went wrong
+        };
+        State state = State::NotYet;
+        QList<ReimportChange> changes;   // Done: the re-import's merge (ReimportResult::changes)
+        QString why;
+
+        bool operator==(const Comparison &) const = default;
     };
     bool imported = false;
     QDateTime lastImportedAt;   // invalid if the service file has no import time
-    Compared compared = Compared::NotYet;
-    QList<ReimportChange> changes;   // Done: what Update from Planning Center would show
-    QString why;
+    Comparison comparison;
 
     bool operator==(const PlanCheck &) const = default;
 };
 
-// Whether the plan changed since import, and how many items. Library links (Linked lines) are not
-// changes to the plan. A plan that changed offers Update from Planning Center.
+// Whether the plan changed since import, and how many items. A record that couldn't be read isn't
+// a change; the line says it wasn't compared. A plan that changed offers Update from Planning
+// Center.
 CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.

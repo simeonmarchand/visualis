@@ -38,6 +38,15 @@ QString statusName(CheckLine::Status status)
     return {};
 }
 
+QString actionName(CheckLine::Action action)
+{
+    switch (action) {
+    case CheckLine::Action::None: return {};
+    case CheckLine::Action::UpdateFromPlan: return QStringLiteral("updateFromPlan");
+    }
+    return {};
+}
+
 } // namespace
 
 PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi,
@@ -92,11 +101,8 @@ void PreserviceCheck::update()
     if (!m_services || !m_outputs || !m_midi || !m_mappings)
         return;
     std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
-    if (service) {
-        service->plan.compared = m_plan->compared();
-        service->plan.changes = m_plan->changes();
-        service->plan.why = m_plan->why();
-    }
+    if (service)
+        service->plan.comparison = m_plan->comparison();
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),
                                                               midiCheck(), service);
     if (lines == m_lines)
@@ -108,8 +114,7 @@ void PreserviceCheck::update()
         m_forQml.append(QVariantMap{{"heading", firstOfArea ? areaName(lines[i].area) : QString()},
                                     {"status", statusName(lines[i].status)},
                                     {"text", lines[i].text},
-                                    {"action", lines[i].action == CheckLine::Action::UpdateFromPlan
-                                                   ? QStringLiteral("updateFromPlan") : QString()}});
+                                    {"action", actionName(lines[i].action)}});
     }
     emit changed();
 }

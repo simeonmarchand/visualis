@@ -109,6 +109,7 @@ VDialog {
                         VButton {
                             objectName: "preserviceUpdateFromPlan"
                             visible: row.modelData.action === "updateFromPlan"
+                            enabled: !PlanImporter.busy   // as the service menu's Update from Planning Center…
                             Layout.alignment: Qt.AlignVCenter
                             text: "Update from Planning Center…"
                             variant: "secondary"

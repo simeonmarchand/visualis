@@ -3,7 +3,7 @@
 #include "library/servicelist.h"
 #include "pco/planimporter.h"
 
-using visualis::PlanCheck;
+using State = visualis::PlanCheck::Comparison::State;
 
 PlanComparison::PlanComparison(ServiceList *services, PlanImporter *importer, QObject *parent)
     : QObject(parent), m_services(services), m_importer(importer), m_serviceId(services->openId())
@@ -13,44 +13,45 @@ PlanComparison::PlanComparison(ServiceList *services, PlanImporter *importer, QO
             return;
         m_serviceId = m_services->openId();
         ++m_request;
-        set(PlanCheck::Compared::NotYet);
+        set({});
     });
     connect(importer, &PlanImporter::reimported, this, [this](const QString &serviceId) {
-        if (serviceId == m_serviceId && m_compared != PlanCheck::Compared::NotYet)
-            compare(serviceId);
+        if (serviceId == m_serviceId && m_comparison.state != State::NotYet)
+            compare();
     });
 }
 
 void PlanComparison::run()
 {
-    if (m_services && m_services->openImported())
-        compare(m_services->openId());
+    if (!m_services || !m_services->openImported() || m_comparison.state == State::Comparing)
+        return;
+    if (m_comparison.state == State::Done && m_answered.isValid() && m_answered.elapsed() < m_freshMs)
+        return;
+    compare();
 }
 
-void PlanComparison::compare(const QString &serviceId)
+void PlanComparison::compare()
 {
     if (!m_importer)
         return;
-    m_serviceId = serviceId;
     const int request = ++m_request;
-    set(PlanCheck::Compared::Comparing);
+    set({State::Comparing, {}, {}});
     QPointer<PlanComparison> self(this);
-    m_importer->comparePlan(QUuid::fromString(serviceId),
-                            [self, request](visualis::PcoResult<visualis::ReimportProposal> answer) {
+    m_importer->comparePlan(QUuid::fromString(m_serviceId),
+                            [self, request](const visualis::PcoResult<visualis::ReimportProposal> &answer) {
                                 if (!self || request != self->m_request)
                                     return;
-                                if (answer.ok())
-                                    self->set(PlanCheck::Compared::Done, answer.value.changes);
-                                else
-                                    self->set(PlanCheck::Compared::Failed, {}, answer.error.message);
+                                if (!answer.ok()) {
+                                    self->set({State::Failed, {}, answer.error.message});
+                                    return;
+                                }
+                                self->m_answered.start();
+                                self->set({State::Done, answer.value.merge.changes, {}});
                             });
 }
 
-void PlanComparison::set(PlanCheck::Compared compared, const QList<visualis::ReimportChange> &changes,
-                         const QString &why)
+void PlanComparison::set(visualis::PlanCheck::Comparison comparison)
 {
-    m_compared = compared;
-    m_changes = changes;
-    m_why = why;
+    m_comparison = std::move(comparison);
     emit changed();
 }

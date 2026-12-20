@@ -186,6 +186,7 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const Q
 
 CheckLine planCheck(const PlanCheck &plan)
 {
+    using State = PlanCheck::Comparison::State;
     const auto line = [](Status status, const QString &text) { return CheckLine{Area::PlanningCenter, status, text}; };
     if (!plan.imported)
         return line(Status::Skipped, QStringLiteral("Not checked: the service wasn't imported from Planning Center."));
@@ -193,30 +194,36 @@ CheckLine planCheck(const PlanCheck &plan)
                              ? QStringLiteral(" Last imported %1.")
                                    .arg(QLocale().toString(plan.lastImportedAt.toLocalTime(), QLocale::ShortFormat))
                              : QString();
-    switch (plan.compared) {
-    case PlanCheck::Compared::NotYet:
+    switch (plan.comparison.state) {
+    case State::NotYet:
         return line(Status::Skipped, QStringLiteral("Not compared with the plan yet.") + when);
-    case PlanCheck::Compared::Comparing:
+    case State::Comparing:
         return line(Status::Checking, QStringLiteral("Comparing with the plan in Planning Center…"));
-    case PlanCheck::Compared::Failed:
-        return line(Status::Warning, QStringLiteral("Not compared with the plan. %1").arg(plan.why) + when);
-    case PlanCheck::Compared::Done:
+    case State::Failed:
+        return line(Status::Warning, QStringLiteral("Not compared with the plan. %1").arg(plan.comparison.why) + when);
+    case State::Done:
         break;
     }
     QList<ReimportChange> changes;
     QSet<QString> items;   // a deleted item has no item id, only its Planning Center id
-    for (const ReimportChange &change : plan.changes) {
-        if (change.kind == ReimportChange::Kind::Linked)
+    bool unreadable = false;
+    for (const ReimportChange &change : plan.comparison.changes) {
+        if (change.kind == ReimportChange::Kind::Unreadable) {
+            unreadable = true;
             continue;
+        }
         changes << change;
         items.insert(change.itemId.isNull() ? change.pcoItemId : change.itemId.toString());
     }
+    const QString partly = unreadable ? QStringLiteral(" Part of the plan couldn't be read, so it wasn't all compared.")
+                                      : QString();
     if (changes.isEmpty())
-        return line(Status::Ok, QStringLiteral("Unchanged in Planning Center since import."));
+        return line(Status::Ok, QStringLiteral("Unchanged in Planning Center since import.") + partly);
+    // `needsSave` only words an empty list, and this one isn't.
     CheckLine changed = line(Status::Warning, (items.size() == 1 ? QStringLiteral("1 item changed")
                                                                  : QStringLiteral("%1 items changed").arg(items.size()))
                                                   + QStringLiteral(" in Planning Center since import. ")
-                                                  + reimportSummary(changes, true));
+                                                  + reimportSummary(changes, false) + partly);
     changed.action = CheckLine::Action::UpdateFromPlan;
     return changed;
 }
