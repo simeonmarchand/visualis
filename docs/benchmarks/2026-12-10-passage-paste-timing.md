@@ -53,7 +53,7 @@ Date: 2026-12-20. On loaded Macs, `aLongLineIsQuick` kept failing with medians o
 
 The samples now use the thread's CPU time (`CLOCK_THREAD_CPUTIME_ID`), which doesn't count time spent waiting for a CPU. The bound stays at 3 and the check still takes the median of rounds. A round can still read high when one sample runs on an efficiency core, but the median drops that round. Windows only compiles the tests, so it keeps wall time.
 
-Measured on an 8-core Mac (4 performance, 4 efficiency) in a debug build, with busy loops added to the other worktrees' load. Each row is one run of the test per sample.
+Measured on an 8-core Mac (4 performance, 4 efficiency) in a debug build, with busy loops added to the other worktrees' load. A "CPU, same rounds" row comes from the same runs as the wall row above it, with each sample timed on both clocks.
 
 | Load | Measure | Runs | Failures | Medians of `aLongLineIsQuick` |
 |---|---|---|---|---|
