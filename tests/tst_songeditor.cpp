@@ -1155,7 +1155,8 @@ private slots:
 
     // A slide's stale values for a region its template no longer has don't count as overrides
     // there: a reset skips that slide, so its buttons would show and do nothing. A reset that
-    // changes nothing else still says it skipped it.
+    // changes nothing else still says it skipped it, and the slide keeps its values. Reset all
+    // still changes that slide, so it stays on.
     void aSkippedSlidesStaleValuesDontShowAsOverrides()
     {
         useTemplateWithBox();
@@ -1166,15 +1167,30 @@ private slots:
         const Template plain = saveTemplate("Plain");
         m_editor->setSlideTemplate(idText(plain.id));
         QCOMPARE(m_editor->slideTemplateId(), idText(plain.id));
+        QVERIFY(m_editor->flush());
+        const auto storedText = [this] { return storedOverride(2).value("regions").toObject().value("text").toObject(); };
+        QCOMPARE(storedText().value("color").toString(), QStringLiteral("#ffcc00"));
+        QCOMPARE(storedText().value("text").toString(), QStringLiteral("Stale"));
 
         m_editor->selectSlide(slideKey(1), false);
+        QVERIFY(!m_editor->slidesResettable());
         m_editor->selectRegion("text");
         m_editor->selectSlide(slideKey(2), true);
         QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
         QVERIFY(!m_editor->slideRegionTextOverridden());
         QVERIFY(m_editor->overriddenProperties().isEmpty());
+        QVERIFY(m_editor->slidesResettable());
         m_editor->resetSlideRegionText();
-        QVERIFY(m_editor->warnings().value(0).contains("1 selected slide"));
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QVERIFY(m_editor->warnings().first().contains("1 selected slide"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedText().value("text").toString(), QStringLiteral("Stale"));
+
+        m_editor->resetSlides();
+        QVERIFY(!m_editor->slidesResettable());
+        QVERIFY(m_editor->flush());
+        QVERIFY(!storedOverride(2).contains("template"));
+        QVERIFY(!storedText().contains("color"));
     }
 
     // #544. inspectedTemplateChanged fires once when the inspected template is edited or the pick

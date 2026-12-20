@@ -45,6 +45,8 @@ class SlideSession : public QObject
     // The paths any selected slide overrides, and those whose value differs between them.
     Q_PROPERTY(QStringList overriddenProperties READ overriddenProperties NOTIFY selectionChanged)
     Q_PROPERTY(QStringList mixedProperties READ mixedProperties NOTIFY selectionChanged)
+    // Whether resetSlides would change any selected slide, in any region (#544).
+    Q_PROPERTY(bool slidesResettable READ slidesResettable NOTIFY selectionChanged)
     // The first selected slide's text transition {kind, ms}; overridden by any, mixed between them.
     Q_PROPERTY(QVariantMap slideTransition READ slideTransition NOTIFY selectionChanged)
     Q_PROPERTY(bool slideTransitionOverridden READ slideTransitionOverridden NOTIFY selectionChanged)
@@ -85,6 +87,7 @@ public:
     virtual QVariantMap slideStyle() const = 0;
     virtual QStringList overriddenProperties() const = 0;
     virtual QStringList mixedProperties() const = 0;
+    virtual bool slidesResettable() const = 0;
     virtual QVariantMap slideTransition() const = 0;
     virtual bool slideTransitionOverridden() const = 0;
     virtual bool slideTransitionMixed() const = 0;
@@ -184,6 +187,7 @@ public:
     QVariantMap slideStyle() const override { return {}; }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
+    bool slidesResettable() const override { return false; }
     QVariantMap slideTransition() const override { return {}; }
     bool slideTransitionOverridden() const override { return false; }
     bool slideTransitionMixed() const override { return false; }

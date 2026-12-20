@@ -62,6 +62,8 @@ public:
     int regionTextResets = 0;       // resetSlideRegionText calls
     bool ownRegionText = false;     // what slideRegionTextOverridden says
     QString ownTemplate;            // what slideTemplateId says
+    bool resettable = false;        // what slidesResettable says
+    int slideResets = 0;            // resetSlides calls
 
     // Opens another document the way SongEditor::setSongId does: leavingDocument while the
     // old one is still open, then changed.
@@ -134,6 +136,7 @@ public:
     }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
+    bool slidesResettable() const override { return resettable; }
     QVariantMap slideTransition() const override { return transitionToJson(Transition{}).toVariantMap(); }
     bool slideTransitionOverridden() const override { return false; }
     bool slideTransitionMixed() const override { return false; }
@@ -216,7 +219,7 @@ public:
         lastRegionEdited = m_regionId;
     }
     void resetSlideProperty(const QString &) override {}
-    void resetSlides() override {}
+    void resetSlides() override { ++slideResets; }
     void setSlideTransition(const QVariantMap &) override {}
     void resetSlideTransition() override {}
     void setSlideEnabled(bool) override {}
@@ -677,15 +680,24 @@ private slots:
         QCOMPARE(m_session->regionTextResets, 1);
     }
 
-    // #531: a slide whose only override is its own template can be reset in the Slide tab.
-    void resetAllIsOnForASlidesOwnTemplate()
+    // Both Reset all buttons are on when resetSlides would change a selected slide (#531, #544),
+    // and the Slide tab's resets them.
+    void resetAllFollowsWhetherTheSlidesCanBeReset()
     {
         QQuickItem *reset = findItem(m_shell, "resetSlides");
+        QQuickItem *resetText = findItem(m_shell, "resetTextSlides");
         QVERIFY(reset);
+        QVERIFY(resetText);
         QVERIFY(!reset->isEnabled());
-        m_session->ownTemplate = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(!resetText->isEnabled());
+        m_session->resettable = true;
         emit m_session->selectionChanged();
         QTRY_VERIFY(reset->isEnabled());
+        QVERIFY(resetText->isEnabled());
+        QMetaObject::invokeMethod(findItem(m_shell, "inspectorTabs"), "activated", Q_ARG(int, 1));   // Slide
+        QTRY_VERIFY(reset->isVisible());
+        click(m_window.get(), reset);
+        QCOMPARE(m_session->slideResets, 1);
     }
 
     // Folded sections belong to one document: another one opens with none folded.

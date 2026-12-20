@@ -1203,6 +1203,16 @@ QStringList SongEditor::mixedProperties() const
     return out;
 }
 
+bool SongEditor::slidesResettable() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return std::any_of(selected.cbegin(), selected.cend(), [](const QJsonObject &o) {
+        QJsonObject reset = o;
+        overrides::resetAll(reset);
+        return reset != o;
+    });
+}
+
 QVariantMap SongEditor::slideTransition() const
 {
     const QList<QJsonObject> selected = selectedOverrides();

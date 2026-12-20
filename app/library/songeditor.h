@@ -104,6 +104,7 @@ public:
     QVariantMap slideStyle() const override;
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
+    bool slidesResettable() const override;
     QVariantMap slideTransition() const override;
     bool slideTransitionOverridden() const override;
     bool slideTransitionMixed() const override;
