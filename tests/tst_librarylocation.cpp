@@ -226,6 +226,14 @@ private slots:
         QVERIFY(!QFileInfo::exists(backups + "/Visualis"));
         QVERIFY2(m_location->report().contains("holds backups"), qPrintable(m_location->report()));
 
+        // The part a crashed backup left: a database with no manifest yet. The next backup deletes
+        // it, so it must never become the open library.
+        const QString leftover = backups + "/2026-12-14 090000.partial";
+        QVERIFY(visualis::Library::open(leftover).library);
+        QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(leftover)));
+        QVERIFY(!m_songs->library());
+        QVERIFY2(m_location->report().contains("is a backup, not a library"), qPrintable(m_location->report()));
+
         // A backups folder with no finished backup yet, as after a first backup that was cancelled.
         const QString unfinished = path("Other Drive/Visualis Backups");
         QVERIFY(QDir().mkpath(unfinished + "/media"));

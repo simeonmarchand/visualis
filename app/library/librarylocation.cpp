@@ -24,6 +24,12 @@ bool holdsLibrary(const QString &folder)
     return QFileInfo::exists(visualis::Library::databasePath(folder));
 }
 
+QString isBackupReport(const QString &folder)
+{
+    return LibraryLocation::tr("%1 is a backup, not a library. Use a library, then restore the backup into it "
+                               "in Settings > Backup.").arg(folder);
+}
+
 } // namespace
 
 LibraryLocation::LibraryLocation(SongLibrary *songs, QObject *parent)
@@ -95,8 +101,7 @@ QString LibraryLocation::open(const QString &target)
     if (m_isRestoring())
         return tr("A restore is running. Change the library once it's done.");
     if (visualis::isBackup(target))
-        return tr("%1 is a backup, not a library. Use a library, then restore the backup into it in "
-                  "Settings > Backup.").arg(target);
+        return isBackupReport(target);
     if (const QString held = m_songs->saveHeldEditsReport(); !held.isEmpty())
         return tr("%1 The library wasn't changed.").arg(held);
 
@@ -116,6 +121,12 @@ QString LibraryLocation::open(const QString &target)
 bool LibraryLocation::useChosen(const QUrl &folder)
 {
     const QString chosen = folder.toLocalFile();
+    // A backup that's still being made, or that a crash left, has a database but no manifest, and
+    // the next backup deletes it.
+    if (visualis::inBackupsFolder(chosen)) {
+        setReport(isBackupReport(chosen));
+        return false;
+    }
     // folderFor would put a library inside the backups' folder, which every later backup would
     // read as a backup it can't read.
     if (visualis::holdsBackups(chosen)) {

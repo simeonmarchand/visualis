@@ -71,6 +71,9 @@ bool isBackup(const QString &folder);
 // Whether `folder` is the folder that holds a backup folder's backups ("Visualis Backups"), even
 // before its first backup finishes. A library is never created in it.
 bool holdsBackups(const QString &folder);
+// Whether `folder` is inside the folder that holds the backups ("Visualis Backups"), as a backup
+// is, finished or not. A backup still being made has a database but no manifest yet.
+bool inBackupsFolder(const QString &folder);
 
 // What a library holds, as the restore's confirmation shows it (#351).
 struct LibraryCounts {

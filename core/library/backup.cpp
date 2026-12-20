@@ -642,6 +642,11 @@ bool holdsBackups(const QString &folder)
                        [](const QFileInfo &child) { return isBackup(child.absoluteFilePath()); });
 }
 
+bool inBackupsFolder(const QString &folder)
+{
+    return QFileInfo(folder).dir().dirName() == kBackupsFolder;
+}
+
 bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &now)
 {
     using namespace std::chrono_literals;
