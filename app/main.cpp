@@ -1,5 +1,6 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "live/applog.h"
 #include "live/commandsqml.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
@@ -69,12 +70,21 @@ int main(int argc, char *argv[])
         "Use the song library in this folder instead of ~/Documents/Visualis.", "dir");
     const QCommandLineOption journalOpt("journal",
         "Keep the crash-recovery journal in this file instead of Application Support.", "file");
+    const QCommandLineOption logOpt("log",
+        "Write the rotating app log to this file instead of the default log folder.", "file");
     const QCommandLineOption commandOpt("command",
         "Run an operator command after startup, e.g. next_slide or goto_slide=2. Repeatable.", "name[=arg]");
     const QCommandLineOption importOpt("import",
         "Import the Visualis song and service exports in this folder, and open the last service.", "dir");
-    parser.addOptions({settingsDirOpt, assignOpt, libraryOpt, journalOpt, commandOpt, importOpt});
+    parser.addOptions({settingsDirOpt, assignOpt, libraryOpt, journalOpt, logOpt, commandOpt, importOpt});
     parser.process(app);
+
+    AppLog::SessionGuard appLogGuard;
+    const QString logPath = parser.isSet(logOpt) ? parser.value(logOpt) : AppLog::defaultLogPath();
+    if (AppLog::startSession(logPath))
+        qInfo().noquote() << "Visualis" << VISUALIS_VERSION << "started; log:" << logPath;
+    else
+        qWarning().noquote() << "couldn't open rotating log file:" << logPath;
 
     if (parser.isSet(settingsDirOpt)) {
         // Before anything creates a QSettings.

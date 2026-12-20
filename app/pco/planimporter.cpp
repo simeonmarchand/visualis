@@ -10,9 +10,14 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QLoggingCategory>
 #include <QTimer>
 
 using namespace visualis;
+
+namespace {
+Q_LOGGING_CATEGORY(lcPlanImport, "visualis.pco.import")
+} // namespace
 
 PlanImporter::PlanImporter(QObject *parent)
     : QObject(parent)
@@ -203,6 +208,7 @@ void PlanImporter::save(const PcoServiceType &type, const PcoPlan &plan, const P
         QString why = tr("Nothing was imported: Planning Center sent no items for this plan that could be read.");
         if (!r.notes.isEmpty())
             why += QLatin1Char(' ') + r.notes.join(QLatin1Char(' '));
+        qCWarning(lcPlanImport).noquote() << "plan import failed:" << r.service.title << "-" << why;
         setStatus(why);
         return;
     }
@@ -220,8 +226,10 @@ void PlanImporter::save(const PcoServiceType &type, const PcoPlan &plan, const P
     whileBusy(QDeadlineTimer(m_lockWaitLimitMs), [this, r, links, library] { return trySave(r, links, library); },
               [this, title] {
                   end();
-                  setStatus(tr("Couldn't save \"%1\": another program kept the library busy. Nothing was imported; "
-                               "try again.").arg(title));
+                  const QString why = tr("Couldn't save \"%1\": another program kept the library busy. Nothing was imported; "
+                                         "try again.").arg(title);
+                  qCWarning(lcPlanImport).noquote() << why;
+                  setStatus(why);
               });
 }
 
@@ -267,6 +275,7 @@ bool PlanImporter::trySave(const PlanImport &r, const SongLinkReport &links, int
         return false;
     end();
     if (!saved.ok) {
+        qCWarning(lcPlanImport).noquote() << "plan import failed:" << service.title << "-" << saved.error;
         setStatus(saved.error);
         return true;
     }
@@ -278,6 +287,7 @@ bool PlanImporter::trySave(const PlanImport &r, const SongLinkReport &links, int
     status += linkNotes(links, unlinkedSongs);
     if (const QStringList notes = r.notes + unreadReferenceNotes(service); !notes.isEmpty())
         status += QLatin1Char(' ') + notes.join(QLatin1Char(' '));
+    qCInfo(lcPlanImport).noquote() << status;
     setStatus(status);
     emit imported(service.id.toString(QUuid::WithoutBraces), service.title);
     return true;
@@ -426,8 +436,10 @@ bool PlanImporter::applyReimport()
                       return;   // cancelled meanwhile
                   m_reimport.reset();
                   emit reimportChanged();
-                  setStatus(tr("Couldn't update the service: another program kept the library busy. Nothing was "
-                               "changed; try again."));
+                  const QString why = tr("Couldn't update the service: another program kept the library busy. Nothing was "
+                                         "changed; try again.");
+                  qCWarning(lcPlanImport).noquote() << why;
+                  setStatus(why);
               });
     return true;
 }
@@ -482,10 +494,14 @@ bool PlanImporter::tryApply(int request)
         emit reimportChanged();
         return true;
     }
-    if (!result.ok)
+    if (!result.ok) {
+        qCWarning(lcPlanImport).noquote() << "plan update failed:" << result.error;
         return stop(result.error);
-    stop(tr("Updated \"%1\" from Planning Center. %2").arg(saved.title, applied.summary())
-         + linkNotes(applied.links, missing));
+    }
+    const QString summary = tr("Updated \"%1\" from Planning Center. %2").arg(saved.title, applied.summary())
+                            + linkNotes(applied.links, missing);
+    qCInfo(lcPlanImport).noquote() << summary;
+    stop(summary);
     emit reimported(saved.id.toString(QUuid::WithoutBraces), pending.openAfter);
     return true;
 }
