@@ -107,22 +107,22 @@ int ServiceGridModel::rowOf(int itemIndex, int liveIndex) const
     if (itemIndex < 0 || itemIndex >= m_shown.items.size() || liveIndex < -1)
         return -1;
     if (liveIndex == -1)
-        return tileRow(itemIndex, -1);
+        return rowOfTile(itemIndex, -1);
     const QVariantList &slides = m_shown.slides[itemIndex];
     for (int tile = 0; tile < slides.size(); ++tile) {
         if (slides[tile].toMap().value("liveIndex").toInt() == liveIndex)
-            return tileRow(itemIndex, tile);
+            return rowOfTile(itemIndex, tile);
     }
     return -1;
 }
 
 int ServiceGridModel::firstRowOf(int itemIndex) const
 {
-    const int first = tileRow(itemIndex, 0);
-    return first >= 0 ? first : tileRow(itemIndex, -1);
+    const int first = rowOfTile(itemIndex, 0);
+    return first >= 0 ? first : rowOfTile(itemIndex, -1);
 }
 
-int ServiceGridModel::tileRow(int itemIndex, int tile) const
+int ServiceGridModel::rowOfTile(int itemIndex, int tile) const
 {
     if (itemIndex < 0 || itemIndex >= m_shown.items.size() || tile >= m_shown.slides[itemIndex].size())
         return -1;

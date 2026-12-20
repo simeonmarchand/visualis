@@ -843,7 +843,8 @@ private slots:
     }
 
     // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable item
-    // calls the song editor, which stores the slide disabled, so the slide leaves the service's slides.
+    // calls the song editor, which stores the slide disabled. The grid still lists it, with no live
+    // index (#533).
     void aTilesMenuDisablesItsSlide()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -861,7 +862,8 @@ private slots:
         QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
         QTRY_VERIFY(!session->slideEnabled());
         QVERIFY(session->flush());
-        QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
+        QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), -1);
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
 
         // A slide that isn't a song slide gets the menu with its items disabled.
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
@@ -871,6 +873,52 @@ private slots:
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());
         QCOMPARE(session->selectedKeys(), QStringList{key});
+    }
+
+    // On a disabled slide's tile the menu's Disable item says Enable, and it enables the slide, which
+    // goes back among the slides that go live (#533).
+    void aDisabledTilesMenuEnablesIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        disableThroughMenu(window, 0, 1);
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *enable = popupItem(menu, "showSlideMenuDisable");
+        QCOMPARE(enable->property("text").toString(), QStringLiteral("Enable"));
+
+        QVERIFY(clickCentre(window, enable));
+        auto *session = window->findChild<SongEditor *>();
+        QTRY_VERIFY(session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), 1);
+    }
+
+    // A disabled slide's tile or row is dimmed and has no slide number, and a click on it takes
+    // nothing live (#533). The tiles after it are numbered and marked live as LiveState counts
+    // slides, and the arrow keys step past it.
+    void aDisabledSlideIsDimmedAndCantGoLive_data() { allViews(); }
+    void aDisabledSlideIsDimmedAndCantGoLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        disableThroughMenu(window, 0, 1, row);
+        QQuickItem *disabled = serviceTile(window, 0, 1, row);
+        QTRY_VERIFY(disabled->property("dimmed").toBool());
+        QCOMPARE(disabled->property("slideNumber").toInt(), 0);
+        QCOMPARE(serviceTile(window, 0, 2, row)->property("slideNumber").toInt(), 2);
+
+        click(window, disabled);
+        QCOMPARE(m_live->slideIndex(), -1);
+        click(window, serviceTile(window, 0, 0, row));
+        QTRY_VERIFY(serviceTile(window, 0, 0, row)->property("isCurrent").toBool());
+        QVERIFY(serviceTile(window, 0, 2, row)->property("isNext").toBool());
+        QTest::keyClick(window, Qt::Key_Down);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTRY_VERIFY(serviceTile(window, 0, 2, row)->property("isCurrent").toBool());
+        QVERIFY(!disabled->property("isCurrent").toBool());
     }
 
     // When the session refuses to select the right-clicked slide, every item is disabled, even with
@@ -1490,6 +1538,31 @@ private:
         QTest::addColumn<QString>("row");
         QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
         QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+    }
+
+    static void allViews()
+    {
+        QTest::addColumn<int>("view");
+        QTest::addColumn<QString>("row");
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
+        QTest::newRow("list") << int(ServiceGridSettings::List) << QStringLiteral("serviceListRow");
+        QTest::newRow("text") << int(ServiceGridSettings::Text) << QStringLiteral("serviceTextRow");
+    }
+
+    // Disables item `itemIndex`'s slide on tile `tile` through the slide menu, as the operator does.
+    void disableThroughMenu(QQuickWindow *window, int itemIndex, int tile,
+                            const QString &row = QStringLiteral("serviceTile"))
+    {
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        QVERIFY(menu);
+        QVERIFY(clickCentre(window, serviceTile(window, itemIndex, tile, row), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        auto *session = window->findChild<SongEditor *>();
+        QTRY_VERIFY(!session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        QTRY_COMPARE(m_services->slidesFor(itemIndex).value(tile).toMap().value("liveIndex").toInt(), -1);
     }
 
     static void rowViews()

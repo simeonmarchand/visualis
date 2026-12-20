@@ -24,8 +24,8 @@ Item {
     // Whether the view's selection of this slide worked. A refused one can leave the same key
     // selected in an open song that differs from the stored one the tile shows.
     property bool selected: false
-    // The groups the service item shows, which Group may move the slide to. A group whose slides are
-    // all disabled, or that has none, isn't among them, so Group offers it only in Edit.
+    // The groups the service item shows, which Group may move the slide to. A group with no slides
+    // isn't among them, so Group offers it only in Edit.
     property var shownGroups: []
     // Whether the service item has its own background, which shows over the slide's.
     property bool itemBackground: false
@@ -88,13 +88,14 @@ Item {
             onTriggered: root.editRequested(root.songId)
         }
         VMenuSeparator {}
-        // Show mode lists only enabled slides, so there's nothing here to enable. Edit can enable slides.
+        // Show mode lists disabled slides dimmed (#533), so this enables one of them and disables
+        // any other.
         VMenuItem {
             objectName: "showSlideMenuDisable"
-            text: "Disable"
+            text: root.session.slideEnabled || !root.ready ? "Disable" : "Enable"
             enabled: root.ready && !root.live
             toolTip: root.live ? root.removeTip : ""
-            onTriggered: root.session.setSlideEnabled(false)
+            onTriggered: root.session.setSlideEnabled(!root.session.slideEnabled)
         }
         VMenuSeparator {}
         // Sets the slide's own template (#531) for the song in every service. It takes precedence

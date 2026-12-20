@@ -44,6 +44,9 @@ public:
     // past the disabled ones the grid lists (#533): its header's when the item is collapsed or
     // `liveIndex` is -1; -1 when there's no such slide. For following what's live.
     Q_INVOKABLE int rowOf(int itemIndex, int liveIndex) const;
+    // The row showing item `itemIndex`'s tile `tile`, as rowOf, but counting every tile, disabled
+    // or not.
+    Q_INVOKABLE int rowOfTile(int itemIndex, int tile) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.
     Q_INVOKABLE int firstRowOf(int itemIndex) const;
@@ -76,8 +79,6 @@ private:
     // The open service as ServiceList has it now.
     Snapshot read() const;
     static QList<Row> pack(const Snapshot &snapshot);
-    // The row showing item `itemIndex`'s tile `tile`, as rowOf, but counting every tile.
-    int tileRow(int itemIndex, int tile) const;
     // Shows `next`, replacing only the rows that changed so a view keeps its place: the rows
     // the same at the start and the end stay, and those in between are taken out and the new
     // ones put in. A reorder usually replaces most rows.

@@ -7,7 +7,8 @@ import Visualis.Ui
 // Show mode's whole service (#156). Each item's header comes first, then the item's slides in rows
 // of tiles. The list and text views show one slide per row instead (#410). The ListView recycles
 // rows through reuseItems, so a long service creates only a screenful of tiles. Clicking a tile or
-// row takes its slide live.
+// row takes its slide live. A disabled slide's tile is dimmed and can't go live (#533); the slide
+// numbers and the live and NEXT marks count only enabled slides, as LiveState does.
 ListView {
     id: list
     objectName: "serviceGrid"
@@ -187,8 +188,11 @@ ListView {
         snapping = false
     }
 
+    // `slide` is the slide's live index, or -1 for a disabled slide, which can't go live (#533).
     function tileClicked(itemIndex: int, slide: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
+        if (slide < 0)
+            return
         if (itemIndex === liveItem)
             Commands.run("goto_slide", slide)
         else
@@ -368,6 +372,8 @@ ListView {
                             required property int index
                             readonly property int slide: slideRow.firstSlide + index
                             readonly property var slideData: slideRow.slides[index]
+                            // The slide as LiveState counts it, past the disabled ones (#533).
+                            readonly property int liveIndex: slideData ? slideData.liveIndex : -1
                             objectName: slideData ? "serviceTile" + slideRow.itemIndex + "_" + slide : ""
                             visible: slideData !== undefined
                             width: list.tileWidth
@@ -380,12 +386,13 @@ ListView {
                             groupColor: slideData ? slideData.groupColor : ""
                             media: slideData ? slideData.media : false
                             background: slideData ? slideData.background : ({})
-                            slideNumber: slide + 1
+                            slideNumber: liveIndex + 1
                             groupStart: slideData ? slideData.groupStart : false
-                            isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && slide === list.liveSlide
-                            isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && slide === list.nextSlide
-                            isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && slide === 0
-                            onClicked: list.tileClicked(slideRow.itemIndex, tile.slide)
+                            dimmed: liveIndex < 0
+                            isCurrent: slideRow !== null && slideRow.itemIndex === list.liveItem && liveIndex >= 0 && liveIndex === list.liveSlide
+                            isNext: slideRow !== null && slideRow.itemIndex === list.nextItem && liveIndex >= 0 && liveIndex === list.nextSlide
+                            isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0
+                            onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex)
                             rightClickable: true
                             onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
@@ -435,6 +442,7 @@ ListView {
                 required property var slides
                 // One slide per row. The model makes a row only for a slide.
                 readonly property var slideData: slides[0]
+                readonly property int liveIndex: slideData.liveIndex   // as the grid's tile has it
                 width: list.width - list.leftMargin - list.rightMargin
                 height: slideCard.height + Theme.sm
 
@@ -452,11 +460,12 @@ ListView {
                     groupLabel: slideItem.slideData.groupLabel
                     groupColor: slideItem.slideData.groupColor
                     groupStart: slideItem.slideData.groupStart
-                    slideNumber: slideItem.firstSlide + 1
-                    isCurrent: slideItem.itemIndex === list.liveItem && slideItem.firstSlide === list.liveSlide
-                    isNext: slideItem.itemIndex === list.nextItem && slideItem.firstSlide === list.nextSlide
-                    isSelected: slideItem.itemIndex === list.pickedItem && slideItem.firstSlide === 0
-                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.firstSlide)
+                    slideNumber: slideItem.liveIndex + 1
+                    dimmed: slideItem.liveIndex < 0
+                    isCurrent: slideItem.itemIndex === list.liveItem && slideItem.liveIndex >= 0 && slideItem.liveIndex === list.liveSlide
+                    isNext: slideItem.itemIndex === list.nextItem && slideItem.liveIndex >= 0 && slideItem.liveIndex === list.nextSlide
+                    isSelected: slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0
+                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex)
                     onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
                 }
             }

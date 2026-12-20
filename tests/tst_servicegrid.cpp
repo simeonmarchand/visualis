@@ -386,6 +386,7 @@ private slots:
         QCOMPARE(grid.rowOf(0, 0), 2);   // g3
         QCOMPARE(grid.rowOf(0, 2), 3);   // g5
         QCOMPARE(grid.rowOf(0, 3), -1);
+        QCOMPARE(grid.rowOfTile(0, 1), 1);   // g2, disabled
         QCOMPARE(grid.firstRowOf(0), 1);
     }
 

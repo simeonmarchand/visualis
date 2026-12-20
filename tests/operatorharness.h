@@ -200,10 +200,10 @@ protected:
                                         const QString &name = QStringLiteral("serviceTile"))
     {
         QQuickItem *grid = item(window, "serviceGrid");
-        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+        int row = -1;   // `slide` counts every tile, disabled ones too (#533)
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOfTile", Q_RETURN_ARG(int, row),
                                   Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        QMetaObject::invokeMethod(grid, "showRow", Q_ARG(int, row), Q_ARG(int, 4));   // ListView.Contain
         QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
         return rowItem ? findItem(rowItem, QStringLiteral("%1%2_%3").arg(name).arg(itemIndex).arg(slide)) : nullptr;
     }
