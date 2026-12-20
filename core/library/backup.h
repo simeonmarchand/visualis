@@ -111,18 +111,22 @@ struct RestoreResult {
 
 // The first step of restoring `backup` into the library in `libraryFolder`. The library stays
 // open during this step. Copies the backup's database into the library's restore.partial
-// folder, migrates it to this schema and checks it. Copies the library's own new media into the
-// backup folder, so finishRestore's backup has little to copy. Then copies the media that the
-// backup's manifest lists into the library's media folder by hash, so the media works at
-// whatever path the library has on this Mac. Holds the backup folder's lock, so a backup's
-// cleanup can't remove media while this step reads it. Media that a failed restore copied stays
-// until the library next opens and removes the files that no row uses. Safe to call from any
-// thread.
+// folder, migrates it to this schema and checks it. When `saveCurrentMedia` is true, copies the
+// library's own new media into the backup folder, so finishRestore's backup has little to copy;
+// pass false when restoring over an unopenable library (#536), which skips the pre-restore
+// backup. Then copies the media that the backup's manifest lists into the library's media folder
+// by hash, so the media works at whatever path the library has on this Mac. Holds the backup
+// folder's lock, so a backup's cleanup can't remove media while this step reads it. Media that a
+// failed restore copied stays until the library next opens and removes the files that no row
+// uses. Safe to call from any thread.
 RestoreResult stageRestore(const QString &backup, const QString &libraryFolder,
-                           const std::atomic_bool *stop = nullptr);
+                           const std::atomic_bool *stop = nullptr, bool saveCurrentMedia = true);
 
 struct FinishResult {
     BackupResult before;   // the library as it was, backed up first: restoring it undoes this
+    // When restoring over an unopenable library (#536), the path where the old library.sqlite
+    // was moved aside instead of backed up; empty on normal restores.
+    QString movedAside;
     QString error;         // for the operator; empty when the backup was restored
     bool ok() const { return error.isEmpty(); }
 };
@@ -134,6 +138,10 @@ struct FinishResult {
 // succeeds or fails. Safe to call from any thread.
 FinishResult finishRestore(const QString &libraryFolder, const QString &libraryId, const QString &backupFolder,
                            int keep, const QDateTime &now);
+// Same as finishRestore for a library that couldn't be opened (#536). Because the existing
+// database can't be backed up, it renames library.sqlite (and any -wal/-shm/-journal sidecars)
+// aside to library.sqlite.before-restore-<timestamp> before moving the staged database into place.
+FinishResult finishRestoreUnopenable(const QString &libraryFolder, const QDateTime &now);
 // Removes what stageRestore staged when the restore won't finish.
 void discardRestore(const QString &libraryFolder);
 
