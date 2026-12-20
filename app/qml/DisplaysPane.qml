@@ -70,9 +70,6 @@ ScrollView {
                 required property int index
                 readonly property bool isOnDisplay: OutputController.onDisplay.includes(roleBlock.modelData.role)
                 readonly property bool isOff: OutputController.turnedOff.includes(roleBlock.modelData.role)
-                // The livestream takes no free display, so it is used only once the operator
-                // gives it a display. Its menu offers None for that reason.
-                readonly property bool optional: !roleBlock.modelData.takesFreeDisplay
                 Layout.fillWidth: true
                 spacing: Theme.xs
 
@@ -135,37 +132,9 @@ ScrollView {
                     wrapMode: Text.WordWrap
                 }
 
-                VComboBox {
-                    id: choice
-                    objectName: roleBlock.modelData.role + "DisplayChoice"
+                OutputDisplayChoice {
                     Layout.fillWidth: true
-                    focusPolicy: Qt.NoFocus
-                    model: roleBlock.optional ? [{ ref: "", label: "None" }].concat(OutputController.displays)
-                                              : OutputController.displays
-                    textRole: "label"
-                    valueRole: "ref"
-                    currentIndex: assignedIndex()
-                    displayText: currentIndex < 0 ? "Choose a display" : currentText
-                    function assignedIndex(): int {
-                        if (count === 0)
-                            return -1
-                        const role = roleBlock.modelData.role
-                        if (roleBlock.optional && !OutputController.chosen.includes(role))
-                            return 0
-                        // "" means the chosen display is missing or the output is on a stand-in.
-                        // It doesn't mean None.
-                        const ref = OutputController.assignments[role] ?? ""
-                        return ref === "" ? -1 : indexOfValue(ref)
-                    }
-                    onActivated: {
-                        if (currentValue === "")
-                            OutputController.unassign(roleBlock.modelData.role)
-                        else
-                            OutputController.assign(roleBlock.modelData.role, currentValue)
-                        // Picking breaks the binding; restore it so the other role's picker
-                        // and replugs keep this one showing the real assignment.
-                        currentIndex = Qt.binding(choice.assignedIndex)
-                    }
+                    output: roleBlock.modelData
                 }
 
                 // The stage's template (#140): it shows what's drawn, and why when that isn't the choice.
