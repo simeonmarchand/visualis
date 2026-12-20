@@ -124,6 +124,10 @@ QString argumentProblem(const Mapping &m)
         return key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z' ? QString()
                                                                  : QStringLiteral("Go to Group needs a hot key, A to Z.");
     }
+    case CommandArgument::SongSlide:
+        return songSlideRef(m.argument) ? QString()
+                                       : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
+                                                        "then choose Hot Key….");
     }
     return {};
 }
@@ -250,7 +254,8 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        if (!m.argument.isValid())
+        // A song's slide has no default, since only the slide's own menu sets it.
+        if (!m.argument.isValid() && takes != CommandArgument::SongSlide)
             m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
     }
     return m;

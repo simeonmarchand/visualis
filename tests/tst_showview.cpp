@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "input/inputmappings.h"
 #include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "ui/servicegridsettings.h"
@@ -1049,6 +1050,47 @@ private slots:
         QCOMPARE(m_services->slidesFor(0).size(), slides + 1);
         QMetaObject::invokeMethod(confirm, "accept");
         QTRY_COMPARE(m_services->slidesFor(0).size(), slides);
+    }
+
+    // Hot Key… sets the slide's hot key (#532), and the key then takes the slide live. Remove Key
+    // takes it away. The C++ cases are in tst_inputmappings and tst_livestate.
+    void theHotKeyItemSetsAKeyThatTakesTheSlideLive()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *dialog = window->findChild<QObject *>("showSlideHotKeyDialog");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(menu && dialog && mappings);
+        const QVariantMap slide = m_services->slidesFor(0).value(1).toMap();
+        const QString songId = slide.value("songId").toString();
+        const QString key = slide.value("slideKey").toString();
+        QVERIFY(!key.isEmpty());
+
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuHotKey")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(dialog, "slideHotKeyCapture")));
+        QTest::keyClick(window, Qt::Key_1);
+        QTRY_COMPARE(mappings->slideHotKey(songId, key), QStringLiteral("1"));
+        QMetaObject::invokeMethod(dialog, "close");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        // From another item of the service.
+        QVERIFY(clickCentre(window, serviceTile(window, 1, 0)));
+        QTRY_COMPARE(m_live->itemIndex(), 1);
+        QTest::keyClick(window, Qt::Key_1);
+        QTRY_COMPARE(m_live->slideKey(), key);
+        QCOMPARE(m_live->itemIndex(), 0);
+
+        QVERIFY(clickCentre(window, serviceTile(window, 0, 1), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuHotKey")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *dialogFooter = dialog->property("footer").value<QQuickItem *>();
+        QVERIFY(dialogFooter);
+        QVERIFY(clickCentre(window, findItem(dialogFooter, "slideHotKeyRemove")));
+        QTRY_COMPARE(mappings->slideHotKey(songId, key), QString());
     }
 
     // A Paste the library refuses says why in a dialog (#530).

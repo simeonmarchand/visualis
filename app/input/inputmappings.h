@@ -37,7 +37,8 @@ class InputMappings : public QAbstractListModel
     // [{key, command, argument}] for each key row of the active profile that has a key. The
     // operator window makes a shortcut of each.
     Q_PROPERTY(QVariantList keyRows READ keyRows NOTIFY mappingsChanged)
-    // [{name, title, argument}] for every command, argument being "", "slide", "item" or "group".
+    // [{name, title, argument}] for every command. argument is "", "slide", "item", "group" or
+    // "song_slide".
     Q_PROPERTY(QVariantList commands READ commands CONSTANT)
     // Why the last edit failed, for Settings to show. Empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -60,6 +61,9 @@ public:
         ArgumentRole,
         AnyNumberRole,                  // answersAnyNumber
         PassesRole,                     // the pass names allowedPasses gives the row
+        // For a goto_song_slide row, the slide it takes live, such as "Song: Chorus, slide 2";
+        // otherwise "".
+        SlideTextRole,
     };
 
     explicit InputMappings(SongLibrary *songs, QObject *parent = nullptr);
@@ -99,6 +103,14 @@ public:
     // Changes the row's fields named in `fields`, whose keys are the role names. Changing the
     // command resets an argument the new command doesn't take and supplies one it needs.
     Q_INVOKABLE bool setRow(int row, const QVariantMap &fields);
+
+    // A slide's hot key (#532) is a key row of the active profile that runs goto_song_slide for
+    // the slide. slideHotKey returns the row's key, or "" for none. setSlideHotKey sets the row's
+    // key to `key` and adds the row if there's none. When `key` is "", it removes the row. It
+    // refuses any key that setRow would refuse, and the report names the command the key already
+    // runs. It leaves a MIDI row for the slide alone.
+    Q_INVOKABLE QString slideHotKey(const QString &songId, const QString &slideKey) const;
+    Q_INVOKABLE bool setSlideHotKey(const QString &songId, const QString &slideKey, const QString &key);
 
     // Why the operator window can't use `key` for a mapping, because the key already means
     // something there, such as Return, a Cmd combination, Option+Up/Down, or Shift and
@@ -165,6 +177,16 @@ private:
     void setLearningRow(int row);
     // Adds `mapping` at the end of the active profile and returns its row, or -1.
     int appendRow(const visualis::Mapping &mapping);
+    // The active profile's key row for the slide's hot key, or -1. A row with a key comes before
+    // one with none.
+    int slideHotKeyRow(const visualis::SongSlideRef &slide) const;
+    // What SlideTextRole shows for a goto_song_slide row, such as "Song: Chorus, slide 2".
+    QString songSlideText(const visualis::SongSlideRef &slide) const;
+    // The command and argument as the operator reads them, for refusals and the cue log. It
+    // matches commandText, except that it names a song slide.
+    QString describe(const QString &command, const QVariant &argument) const;
+    // A row other than `except` with the same key or message as `mapping`, or -1.
+    int conflictingRow(const visualis::Mapping &mapping, int except) const;
 
     QPointer<SongLibrary> m_songs;
     visualis::MappingProfiles m_profiles;
