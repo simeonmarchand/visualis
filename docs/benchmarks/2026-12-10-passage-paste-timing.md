@@ -4,7 +4,7 @@ Date: 2026-12-10. Three checks in `tests/tst_passagepaste.cpp` had fixed wall-cl
 
 ## Setup
 
-The function `timeParsing` in the test file does the timing. Each round parses the tenth ten times and then the full paste once, and divides the second time by the first. The check uses the median of the rounds' ratios, or the mean of the middle two when the count is even. Comparing within a round means a change in load between rounds cancels out, and the median drops a round where one sample was preempted. It runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Since #334 the times are the thread's CPU time, not wall time (see the last section). Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build. When a check fails, its message gives the median, the lowest and highest round, and the median full-paste time, and lists every round's times when there are five rounds or fewer.
+The function `timeParsing` in the test file does the timing. Each round parses the tenth ten times and then the full paste once, and divides the second time by the first. The check uses the median of the rounds' ratios, or the mean of the middle two when the count is even. Because each ratio compares samples from the same round, a change in load between rounds cancels out. The median also leaves out a round where one sample was preempted. `timeParsing` runs at least three rounds, and keeps going until the full paste has run for 300 ms in total. Since #334 the times are the thread's CPU time, not wall time, as the last section explains. Times are in nanoseconds, because `aLongLineIsQuick` parses in 3 to 4 ms in a debug build. When a check fails, its message gives the median, the lowest and highest round, and the median full-paste time. It also lists every round's times when there are five rounds or fewer.
 
 An earlier version kept the best time of each sample across rounds and divided those. That throws away which samples ran together: the best baseline can come from a quiet moment and every full paste from a loaded one. It also read high. The prefix-copying regression below measured 4.6 that way, and 2.9 as a median of per-round ratios, where every round read 2.6 to 3.1.
 
@@ -49,11 +49,11 @@ The ratio catches a quadratic step only once that step takes about three times a
 
 ## Thread CPU time, not wall time (#334)
 
-Date: 2026-12-20. On loaded Macs, `aLongLineIsQuick` kept failing with medians of 3.5 to 17, and the other two checks never failed. The cause was where the full paste fell within the thread's time slices. The check's samples last about 4 ms, under one slice of the macOS scheduler. When the ten tenths fit in what was left of a slice, the full paste ran past its end and waited behind every other runnable program, so it took the wait in round after round. One loaded round read 58.1 ms of wall time for the full paste against 6.0 ms for the tenths, while their CPU times were 6.4 ms and 6.0 ms. The other two checks parse for 250 to 380 ms per sample, across many slices, so both samples take an even share of the waits.
+Date: 2026-12-20. On loaded Macs, `aLongLineIsQuick` kept failing with medians of 3.5 to 17, and the other two checks never failed. The cause was where the full paste fell within the thread's time slices. The samples in `aLongLineIsQuick` last about 4 ms, less than one slice of the macOS scheduler. When the ten tenths fit in what was left of a slice, the full paste ran past the end of that slice. It then waited behind every other runnable program, and this happened in round after round. In one loaded round, the full paste took 58.1 ms of wall time and the tenths took 6.0 ms. Their CPU times were 6.4 ms and 6.0 ms. The other two checks parse for 250 to 380 ms per sample, across many slices, so both samples take an even share of the waits.
 
-The samples now use the thread's CPU time (`CLOCK_THREAD_CPUTIME_ID`), which doesn't count time spent waiting for a CPU. The bound stays at 3 and the check still takes the median of rounds. A round can still read high when one sample runs on an efficiency core, but the median drops that round. Windows only compiles the tests, so it keeps wall time.
+The samples now use the thread's CPU time, read from `CLOCK_THREAD_CPUTIME_ID`. That clock doesn't count time spent waiting for a CPU. The bound stays at 3 and the check still takes the median of rounds. A round can still read high when one sample runs on an efficiency core, but the median leaves that round out. Windows only compiles the tests, so it keeps wall time.
 
-Measured on an 8-core Mac (4 performance, 4 efficiency) in a debug build, with busy loops added to the other worktrees' load. A "CPU, same rounds" row comes from the same runs as the wall row above it, with each sample timed on both clocks.
+These runs used an 8-core Mac with 4 performance and 4 efficiency cores, in a debug build, with busy loops added to the other worktrees' load. A "CPU, same rounds" row comes from the same runs as the wall row above it, with each sample timed on both clocks.
 
 | Load | Measure | Runs | Failures | Medians of `aLongLineIsQuick` |
 |---|---|---|---|---|
@@ -64,6 +64,6 @@ Measured on an 8-core Mac (4 performance, 4 efficiency) in a debug build, with b
 | About 79, 64 busy loops | CPU, same rounds | 15 | 0 | 0.71 to 1.25 |
 | 74 to 190, 64 busy loops | CPU | 20 | 0 | 0.86 to 1.00 |
 
-In the four loaded rows that compare wall and CPU time, no single round's CPU ratio passed 3: the highest of 376 rounds was 2.22.
+In the four loaded rows that compare wall and CPU time, no single round's CPU ratio passed 3. The highest of 376 rounds was 2.22.
 
-With the "every 5th prefix" regression from the table above put back, the CPU-time check reads 3.98 at a load of about 5, close to the 4.00 to 4.07 that wall time read, and fails. Under 64 busy loops (load about 74) it failed all 5 runs, with medians of 3.36 to 4.36. Without load, CPU time and wall time give the same numbers, so the check catches the same regressions as before.
+With the "every 5th prefix" regression from the table above put back, the CPU-time check reads 3.98 at a load of about 5 and fails. Wall time read 4.00 to 4.07 for the same regression. Under 64 busy loops, at a load of about 74, the check failed all 5 runs, with medians of 3.36 to 4.36. Without load, CPU time and wall time give the same numbers, so the check catches the same regressions as before.

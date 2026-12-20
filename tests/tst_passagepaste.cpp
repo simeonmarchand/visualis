@@ -113,10 +113,11 @@ struct ParseTimes {
     }
 };
 
-// The CPU time this thread has used, except on Windows, which only compiles the tests and keeps
-// wall time. Wall time counts the wait for a CPU on a loaded machine, and a sample of a few
-// milliseconds takes that wait unevenly: the one that runs past the end of the thread's time
-// slice waits for every other runnable program, and the other one doesn't (#334).
+// Returns the CPU time this thread has used. On Windows, which only compiles the tests, it returns
+// wall time instead. Wall time includes the time spent waiting for a CPU on a loaded machine. A
+// sample of a few milliseconds doesn't take that wait evenly. A sample that runs past the end of
+// the thread's time slice waits for every other runnable program, and the other sample doesn't
+// (#334).
 qint64 sampleNs()
 {
 #ifdef Q_OS_WIN
@@ -130,13 +131,13 @@ qint64 sampleNs()
 }
 
 // Measures how long a long paste takes to parse, and how long its first tenth takes to parse
-// ten times over. It counts nanoseconds so a fast parse doesn't round to zero. The test compares
-// the two times with each other instead of a fixed limit, so a loaded or asan run stretches both
-// (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md). It parses the tenth ten times so
-// both samples last about as long.
+// ten times over. It counts nanoseconds so that a fast parse doesn't round to zero. The test
+// compares the two times with each other instead of with a fixed limit, so a loaded or ASan run
+// stretches both (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md). It parses the tenth
+// ten times so that both samples take about the same time.
 // Compares the two samples within each round, and the check takes the median of the rounds. A
 // round where the thread ran one sample on a slower core then doesn't count. It runs at least
-// three rounds, and keeps going until the full paste has run for 300 ms in total.
+// three rounds and keeps going until the full paste has run for 300 ms in total.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
 {
