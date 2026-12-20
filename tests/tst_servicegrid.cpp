@@ -78,6 +78,37 @@ private slots:
         QCOMPARE(m_live->slideCount(), 2);
     }
 
+    // Enabling or disabling a slide before the live one keeps that slide on air, at its new live
+    // index, and the grid's live mark follows it to the same tile (#533).
+    void enablingASlideBeforeTheLiveOneKeepsItsTile()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString songId = makeSong("Grace", {"g1", "g2", "g3"}, {1});
+        QVERIFY(m_services->addSong(songId));
+        ServiceGridModel grid;
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        QVERIFY(m_services->goLive(0, 1));   // g3
+        const QString onAir = m_live->slideKey();
+        const auto setG2Enabled = [&](bool enabled) {
+            Song song = *m_songs->loadSong(QUuid::fromString(songId));
+            overrides::setSlideEnabled(song.groups[0].slideOverrides[1], enabled);
+            return m_songs->saveSong(song).ok;
+        };
+
+        QVERIFY(setG2Enabled(true));
+        QTRY_COMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->slideKey(), onAir);
+        QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), 2);
+        QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
+
+        QVERIFY(setG2Enabled(false));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->slideKey(), onAir);
+        QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), 1);
+        QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
+    }
+
     void collapsingAnItemListsIt()
     {
         QVERIFY(m_services->createService("Sunday"));
