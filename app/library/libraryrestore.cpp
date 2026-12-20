@@ -3,7 +3,6 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
-#include <QLocale>
 #include <QQmlEngine>
 #include <QThread>
 
@@ -24,14 +23,6 @@ QString describe(const visualis::LibraryCounts &c)
              count(c.services, QStringLiteral("service"), QStringLiteral("services")),
              count(c.media, QStringLiteral("media file"), QStringLiteral("media files")),
              count(c.presentations, QStringLiteral("presentation"), QStringLiteral("presentations")));
-}
-
-QStringList quoted(const QStringList &titles)
-{
-    QStringList out;
-    for (const QString &t : titles)
-        out << u'"' + t + u'"';
-    return out;
 }
 
 // `text` ending with a full stop, unless it ends a sentence already.
@@ -211,10 +202,8 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
     // Last, since it saves: edits closing the library would drop, and the backup made before
     // the restore would miss.
     if (stopped.isEmpty()) {
-        if (const QStringList held = m_songs->saveHeldEdits(); !held.isEmpty())
-            stopped = tr("The restore stopped: another program is using the library, so edits to %1 aren't saved yet. "
-                         "The library wasn't changed.")
-                          .arg(QLocale().createSeparatedList(quoted(held)));
+        if (const QString held = m_songs->saveHeldEditsReport(); !held.isEmpty())
+            stopped = tr("The restore stopped. %1 The library wasn't changed.").arg(held);
     }
     if (!stopped.isEmpty()) {
         visualis::discardRestore(restoring.libraryFolder);

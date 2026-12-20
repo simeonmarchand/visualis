@@ -19,6 +19,7 @@
 #include <QWaitCondition>
 #include <QLoggingCategory>
 #include <QQmlEngine>
+#include <QLocale>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -138,6 +139,18 @@ QStringList SongLibrary::saveHeldEdits()
     QStringList held;
     emit heldEditsWanted(&held);
     return held;
+}
+
+QString SongLibrary::saveHeldEditsReport()
+{
+    const QStringList held = saveHeldEdits();
+    if (held.isEmpty())
+        return {};
+    QStringList titles;
+    for (const QString &t : held)
+        titles << u'"' + t + u'"';
+    return tr("Another program is using the library, so edits to %1 aren't saved yet.")
+        .arg(QLocale().createSeparatedList(titles));
 }
 
 void SongLibrary::closeLibrary()

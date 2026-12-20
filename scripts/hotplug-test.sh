@@ -84,7 +84,7 @@ plug "Fake Audience" 1
 plug "Fake Stage" 2
 
 since=0
-QT_MESSAGE_PATTERN="%{time process} %{category}: %{message}" "$app" --settings-dir "$work/settings" --assign "audience=Fake Audience" --assign "stage=Fake Stage" > "$log" 2>&1 &
+QT_MESSAGE_PATTERN="%{time process} %{category}: %{message}" "$app" --settings-dir "$work/settings" --library "$work/library" --assign "audience=Fake Audience" --assign "stage=Fake Stage" > "$log" 2>&1 &
 app_pid=$!
 caffeinate -dimsu -w "$app_pid" &
 

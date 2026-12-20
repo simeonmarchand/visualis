@@ -71,6 +71,7 @@ qt_add_qml_module(visualis_ui
         qml/PlanningCenterPane.qml
         qml/BiblesPane.qml
         qml/DisplaysPane.qml
+        qml/OutputDisplayChoice.qml
         qml/MidiPane.qml
         qml/MappingsPane.qml
         qml/KeyCaptureButton.qml
@@ -94,6 +95,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
         qml/LibraryDrag.qml
@@ -151,6 +153,8 @@ qt_add_qml_module(visualis_ui
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
         live/recovery.h live/recovery.cpp
+        live/applog.h live/applog.cpp
+        live/reveallog.h
         pco/credentialstore.h pco/credentialstore.cpp
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
@@ -178,6 +182,7 @@ qt_add_qml_module(visualis_ui
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
+        library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
@@ -227,6 +232,7 @@ if(APPLE)
         deck/installedfonts_mac.mm
         deck/pdfpages_mac.mm
         library/diskio_mac.cpp
+        live/reveallog_mac.mm
         media/mediaprobe_mac.mm
         midi/midibackend_mac.mm
         output/platformdisplay_mac.mm
@@ -250,6 +256,7 @@ else()
         deck/installedfonts_other.cpp
         deck/pdfpages_other.cpp
         library/diskio_other.cpp
+        live/reveallog_other.cpp
         media/mediaprobe_other.cpp
         midi/midibackend_other.cpp
         output/platformdisplay_other.cpp
