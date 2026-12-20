@@ -26,9 +26,10 @@ PresentationLibrary::PresentationLibrary(SongLibrary *songs, ServiceList *servic
     , m_services(services)
     , m_live(live)
 {
-    if (m_songs)
+    if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &PresentationLibrary::reload);
-        connect(m_songs, &SongLibrary::itemsAdded, this, &PresentationLibrary::reload);
+        connect(m_songs, &SongLibrary::itemsImported, this, &PresentationLibrary::reload);
+    }
     // Adding or removing an item changes which services show a presentation. Adding a deck,
     // in the open service or another, adds a presentation.
     if (m_services) {
