@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 
 namespace visualis {
 
@@ -26,8 +27,14 @@ public:
         std::chrono::milliseconds checkEvery{100};
     };
 
+    // Monotonic nanoseconds. It may be called on the decoder's thread. Tests pass their own, so
+    // only they decide when frames stalled (#459).
+    using Clock = std::function<qint64()>;
+    static qint64 steadyClock();
+
     explicit FrameWatchdog(QObject *parent = nullptr) : FrameWatchdog(Timing{}, parent) {}
-    explicit FrameWatchdog(Timing timing, QObject *parent = nullptr);
+    explicit FrameWatchdog(Timing timing, QObject *parent = nullptr) : FrameWatchdog(timing, steadyClock, parent) {}
+    FrameWatchdog(Timing timing, Clock clock, QObject *parent = nullptr);
 
     // A player (re)started: expect a first frame within firstFrameWithin.
     void start();
@@ -44,9 +51,9 @@ signals:
 
 private:
     void check();
-    static qint64 nowNs();
 
     Timing m_timing;
+    const Clock m_now;
     QTimer m_timer;
     qint64 m_startedNs = 0;
     bool m_sawFrame = false;

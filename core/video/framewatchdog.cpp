@@ -6,22 +6,23 @@ using namespace std::chrono;
 
 namespace visualis {
 
-FrameWatchdog::FrameWatchdog(Timing timing, QObject *parent)
+FrameWatchdog::FrameWatchdog(Timing timing, Clock clock, QObject *parent)
     : QObject(parent)
     , m_timing(timing)
+    , m_now(std::move(clock))
 {
     m_timer.setInterval(m_timing.checkEvery);
     connect(&m_timer, &QTimer::timeout, this, &FrameWatchdog::check);
 }
 
-qint64 FrameWatchdog::nowNs()
+qint64 FrameWatchdog::steadyClock()
 {
     return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 void FrameWatchdog::start()
 {
-    m_startedNs = nowNs();
+    m_startedNs = m_now();
     m_sawFrame = false;
     m_lastFrameNs = 0;
     m_frameDurationUs = 0;
@@ -35,14 +36,14 @@ void FrameWatchdog::stop()
 
 void FrameWatchdog::frameArrived(microseconds frameDuration)
 {
-    m_lastFrameNs = nowNs();
+    m_lastFrameNs = m_now();
     if (frameDuration.count() > 0)
         m_frameDurationUs = frameDuration.count();
 }
 
 void FrameWatchdog::check()
 {
-    const qint64 now = nowNs();
+    const qint64 now = m_now();
     const qint64 last = m_lastFrameNs;
     // A frame from before start() belongs to the old player.
     const bool hasFrame = last >= m_startedNs;
