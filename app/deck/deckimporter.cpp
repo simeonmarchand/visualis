@@ -202,6 +202,9 @@ void DeckImporter::save()
         },
         m_job->target);
     if (r.ok) {
+        qCInfo(lcDeckImporter).noquote()
+            << (saveKind() == ServiceList::PresentationSave::Reimport ? "deck reimported:" : "deck imported:")
+            << m_job->title << QStringLiteral("(%1 slides)").arg(presentation.slides.size());
         const QString warnings = m_job->kind == DeckKind::SlideImages
                                      ? imageFolderWarnings(m_deck.skipped())
                                      : deckWarnings(m_job->deck, m_deck.fonts(), m_deck.notesProblem());
@@ -281,6 +284,8 @@ ServiceList::PresentationSave DeckImporter::saveKind() const
 
 void DeckImporter::giveUp(DeckFailure failure, const QString &why)
 {
+    if (failure != DeckFailure::Cancelled)
+        qCWarning(lcDeckImporter).noquote() << "deck import failed:" << m_job->title << "-" << why;
     if (m_services)
         m_services->reportPresentationNotSaved(saveKind(), m_job->title, why, deckAdvice(failure));
     drop();

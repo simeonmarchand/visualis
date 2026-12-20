@@ -142,6 +142,13 @@ MenuBar {
     }
     Menu {
         title: "&Help"
+        // No separator: on macOS About Visualis moves to the app menu.
+        Action {
+            objectName: "revealLogAction"
+            text: "Reveal Log…"
+            enabled: AppLog.filePath !== ""
+            onTriggered: AppLog.reveal()
+        }
         Action {
             text: "About Visualis"
             onTriggered: bar.aboutRequested()
