@@ -95,7 +95,7 @@ struct ParseTimes {
         for (const Round &r : rounds)
             fullNs << r.fullNs;
         QString out = QStringLiteral("the full paste took %1 times as long as its tenth ten times, the median of %2 "
-                                     "rounds (%3 to %4); the full paste took %5 ms of CPU time, the median")
+                                     "rounds (%3 to %4); the full paste took %5 ms, the median")
                           .arg(median(all), 0, 'f', 2)
                           .arg(rounds.size())
                           .arg(*std::min_element(all.begin(), all.end()), 0, 'f', 2)
@@ -124,7 +124,7 @@ qint64 sampleNs()
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
 #else
-    timespec t;
+    timespec t{};
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
     return qint64(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
 #endif
