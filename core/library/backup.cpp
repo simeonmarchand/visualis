@@ -357,7 +357,8 @@ BackupSummary inspectBackup(const QString &backup)
     return summary;
 }
 
-RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, const std::atomic_bool *stop)
+RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, const std::atomic_bool *stop,
+                           bool saveCurrentMedia)
 {
     RestoreResult result;
     const QDir folder(backup);
@@ -405,14 +406,16 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
 
     const QString pool = root.filePath(kPoolFolder);
     const QString mediaFolder = Library::mediaPath(libraryFolder);
-    // This library's media is copied into the backup folder now, while the library is open, so
-    // the backup that finishRestore makes with the library closed has little left to copy.
-    const PoolCopy saved = copyToPool(mediaFiles(mediaFolder), mediaFolder, pool,
-                                      QFileInfo(root.absolutePath()).absolutePath(), stop);
-    if (saved.cancelled)
-        return stopped();
-    if (!saved.error.isEmpty())
-        return fail(saved.error);
+    if (saveCurrentMedia) {
+        // This library's media is copied into the backup folder now, while the library is open, so
+        // the backup that finishRestore makes with the library closed has little left to copy.
+        const PoolCopy saved = copyToPool(mediaFiles(mediaFolder), mediaFolder, pool,
+                                          QFileInfo(root.absolutePath()).absolutePath(), stop);
+        if (saved.cancelled)
+            return stopped();
+        if (!saved.error.isEmpty())
+            return fail(saved.error);
+    }
 
     qint64 needed = 0;
     for (const MediaFile &m : manifest->media)
@@ -492,6 +495,84 @@ FinishResult finishRestore(const QString &libraryFolder, const QString &libraryI
         result.error = QStringLiteral("couldn't replace the library: %1").arg(QString::fromStdString(error.message()));
         return result;
     }
+    syncFolder(QDir(libraryFolder).absolutePath());
+    return result;
+}
+
+FinishResult finishRestoreUnopenable(const QString &libraryFolder, const QDateTime &now)
+{
+    FinishResult result;
+    auto cleanUp = qScopeGuard([&] { discardRestore(libraryFolder); });
+    QString inUse;
+    const std::unique_ptr<QLockFile> lock = Library::lock(libraryFolder, &inUse);
+    if (!lock) {
+        result.error = inUse;
+        return result;
+    }
+    const QString staged = Library::databasePath(QDir(libraryFolder).filePath(kRestoreFolder));
+    const QString database = Library::databasePath(libraryFolder);
+    if (!QFileInfo(staged).isFile()) {
+        result.error = QStringLiteral("the backup's copy of the library is gone from %1").arg(QDir::toNativeSeparators(libraryFolder));
+        return result;
+    }
+    for (const QString &log : {staged + QStringLiteral("-wal"), staged + QStringLiteral("-journal")}) {
+        if (QFileInfo(log).size() > 0) {
+            result.error = QStringLiteral("another program has the library open. Quit it, then restore again.");
+            return result;
+        }
+    }
+    if (QFile f(staged); !f.open(QIODevice::ReadWrite) || !syncToDisk(f)) {
+        result.error = QStringLiteral("couldn't write the restored library to the disk");
+        return result;
+    }
+
+    const QStringList suffixes{QString(), QStringLiteral("-wal"), QStringLiteral("-shm"), QStringLiteral("-journal")};
+    const QDateTime stamp = (now.isValid() ? now : QDateTime::currentDateTimeUtc()).toUTC();
+    const QString base = database + QStringLiteral(".before-restore-") + stamp.toString(QStringLiteral("yyyy-MM-dd-HHmmss"));
+    QString aside = base;
+    auto anyExists = [&](const QString &prefix) {
+        return std::any_of(suffixes.cbegin(), suffixes.cend(),
+                           [&](const QString &s) { return QFileInfo::exists(prefix + s); });
+    };
+    for (int n = 2; anyExists(aside); ++n)
+        aside = base + QLatin1Char('-') + QString::number(n);
+
+    QList<std::pair<QString, QString>> moved;
+    bool movedDatabase = false;
+    auto rollBackMoved = [&] {
+        for (qsizetype i = moved.size() - 1; i >= 0; --i) {
+            std::error_code ignored;
+            std::filesystem::rename(QFileInfo(moved[i].second).filesystemFilePath(),
+                                    QFileInfo(moved[i].first).filesystemFilePath(), ignored);
+        }
+    };
+    for (const QString &suffix : suffixes) {
+        const QString src = database + suffix;
+        if (!QFileInfo::exists(src))
+            continue;
+        const QString dst = aside + suffix;
+        std::error_code error;
+        std::filesystem::rename(QFileInfo(src).filesystemFilePath(), QFileInfo(dst).filesystemFilePath(), error);
+        if (error) {
+            rollBackMoved();
+            result.error = QStringLiteral("couldn't move the unopenable library aside: %1")
+                               .arg(QString::fromStdString(error.message()));
+            return result;
+        }
+        if (suffix.isEmpty())
+            movedDatabase = true;
+        moved.append({src, dst});
+    }
+
+    std::error_code error;
+    std::filesystem::rename(QFileInfo(staged).filesystemFilePath(), QFileInfo(database).filesystemFilePath(), error);
+    if (error) {
+        rollBackMoved();
+        result.error = QStringLiteral("couldn't replace the library: %1").arg(QString::fromStdString(error.message()));
+        return result;
+    }
+    if (movedDatabase)
+        result.movedAside = aside;
     syncFolder(QDir(libraryFolder).absolutePath());
     return result;
 }
