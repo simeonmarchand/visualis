@@ -341,6 +341,10 @@ ApplicationWindow {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
     }
+    PreserviceDialog {
+        id: preserviceDialog
+        onDisplaySettingsRequested: settings.bringToFront("Displays")
+    }
     // The first-run setup (#353). Its folder dialog is out here, as the export's is.
     FirstRunDialog {
         onChooseFolderRequested: firstRunFolderDialog.open()
@@ -441,6 +445,7 @@ ApplicationWindow {
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
+                onPreserviceCheckRequested: preserviceDialog.check()
             }
 
             StackLayout {

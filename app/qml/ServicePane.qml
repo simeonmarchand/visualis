@@ -16,6 +16,7 @@ ColumnLayout {
 
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
+    signal preserviceCheckRequested()   // the open service's Pre-service check… (#354)
 
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
@@ -114,6 +115,13 @@ ColumnLayout {
         text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
               .filter(t => t !== "").join(" ")
         font: Theme.fontCaption
+    }
+
+    PreserviceCallout {
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        onReviewRequested: pane.preserviceCheckRequested()
     }
 
     ListView {
@@ -588,6 +596,15 @@ ColumnLayout {
             text: "Check media"
             enabled: serviceMenu.forService
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
+        }
+        // The pre-service check (#354) covers displays and MIDI as well as the media. Displays
+        // and MIDI belong to this computer, so only the open service, the one about to go live,
+        // shows the check.
+        VMenuItem {
+            objectName: "preserviceCheck"
+            text: "Pre-service check…"
+            enabled: serviceMenu.serviceIsOpen
+            onTriggered: pane.preserviceCheckRequested()
         }
         VMenuItem {
             objectName: "serviceBackground"

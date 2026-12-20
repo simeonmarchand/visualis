@@ -1983,6 +1983,31 @@ QString ServiceList::preflightSummary() const
                   : QString();
 }
 
+std::optional<ServiceCheck> ServiceList::serviceCheck() const
+{
+    if (!m_open)
+        return std::nullopt;
+    ServiceCheck check{.mediaChecking = preflightChecking(),
+                       .mediaSummary = preflightSummary(),
+                       .decksStalled = m_decks->stalled(),
+                       .decksLastLooked = m_decks->lastLooked(),
+                       .imported = openImported(),
+                       .lastImportedAt = m_open->lastImportedAt};
+    for (qsizetype i = 0; i < m_open->items.size(); ++i) {
+        const ServiceItem &item = m_open->items[i];
+        if (item.kind == ServiceItem::Kind::Scripture) {
+            const LiveItem live = m_liveItems.value(i);
+            check.readings.append({item.title, !live.slides.isEmpty(), live.warnings});
+        } else if (item.kind == ServiceItem::Kind::Presentation) {
+            const std::optional<DeckSource> source = m_decks->source(item.id);
+            check.decks.append({.title = item.title,
+                                .state = source ? std::optional(m_decks->state(item.id)) : std::nullopt,
+                                .stamped = !source || !source->imported.isNull()});
+        }
+    }
+    return check;
+}
+
 void ServiceList::setReport(const QString &report, const QString &details)
 {
     m_report = report;
