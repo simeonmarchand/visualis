@@ -35,6 +35,24 @@ class DisplayPlacementTest : public QObject
     Q_OBJECT
 
 private slots:
+    // The Displays page and the pre-service check (#354) show the same text for each status. Only
+    // an output that takes a free display looks for another one.
+    void placementTextForEachStatus()
+    {
+        const auto text = [](Status status, bool takesFreeDisplay) {
+            return placementText({status, display("A", 0)}, takesFreeDisplay);
+        };
+        QCOMPARE(text(Status::Placed, true), QStringLiteral("On Display A"));
+        QCOMPARE(text(Status::PlacedInstead, true),
+                 QStringLiteral("On Display A for now: the chosen display is the operator screen"));
+        QCOMPARE(text(Status::NoDisplayChosen, true), QStringLiteral("Waiting: no free display"));
+        QCOMPARE(text(Status::NoDisplayChosen, false), QStringLiteral("Not in use: no display chosen"));
+        QCOMPARE(text(Status::DisplayMissing, false), QStringLiteral("Waiting: display not connected"));
+        QCOMPARE(text(Status::OperatorScreen, true),
+                 QStringLiteral("Waiting: chosen display is the operator screen, and no other is free"));
+        QCOMPARE(text(Status::OperatorScreen, false), QStringLiteral("Waiting: chosen display is the operator screen"));
+    }
+
     void placesOnTheChosenDisplay()
     {
         const auto p = placeOutputs(kRoles, {{"audience", at("B", 1920)}}, {display("A", 0, true), display("B", 1920)});
