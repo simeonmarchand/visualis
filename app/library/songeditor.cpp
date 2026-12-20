@@ -1238,6 +1238,13 @@ QString SongEditor::slideBackgroundId() const
     return selected.isEmpty() ? QString() : overrideBackground(selected.first()).toString();
 }
 
+QString SongEditor::slideTemplateId() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    const QUuid id = selected.isEmpty() ? QUuid() : overrideTemplateId(selected.first());
+    return id.isNull() ? QString() : idText(id);
+}
+
 bool SongEditor::slideBackgroundMixed() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
@@ -1385,6 +1392,20 @@ void SongEditor::setSlideBackground(const QString &backgroundId)
 {
     if (const std::optional<BackgroundRef> background = chosenBackground(backgroundId))
         setSelectedBackground(*background);
+}
+
+void SongEditor::setSlideTemplate(const QString &templateId)
+{
+    const QUuid id = QUuid::fromString(templateId);
+    SongLibrary *songs = library();
+    if (!templateId.isEmpty() && (id.isNull() || !songs || !songs->templates().contains(id))) {
+        qCWarning(lcSongEditor).noquote() << QStringLiteral("slide template %1 isn't in the library; not set").arg(templateId);
+        return;
+    }
+    editSelected([id](QJsonObject &o) {
+        overrides::setTemplate(o, id);
+        return QString();
+    });
 }
 
 bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)

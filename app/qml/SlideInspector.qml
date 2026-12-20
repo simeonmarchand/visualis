@@ -213,6 +213,7 @@ Rectangle {
                         text: "Reset all"
                         compact: true
                         enabled: inspector.session.overriddenProperties.length > 0 || inspector.session.slideTransitionOverridden
+                            || inspector.session.slideTemplateId !== ""
                         onClicked: inspector.session.resetSlides()
                     }
                     VButton {
@@ -398,6 +399,7 @@ Rectangle {
                         text: "Reset all"
                         compact: true
                         enabled: inspector.session.overriddenProperties.length > 0 || inspector.session.slideTransitionOverridden
+                            || inspector.session.slideTemplateId !== ""
                         onClicked: inspector.session.resetSlides()
                     }
                     VButton {

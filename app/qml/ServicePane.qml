@@ -766,7 +766,6 @@ ColumnLayout {
                                  title: TemplateLibrary.titleEntries.filter(t => !t.builtIn) }
                 return ofKind[kind] ?? TemplateLibrary.entries.filter(t => t.kind === kind)
             }
-            allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries, TemplateLibrary.titleEntries)
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
         }
         // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.

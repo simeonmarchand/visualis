@@ -86,12 +86,25 @@ private slots:
         LiveSnapshot s;
         s.song = sample();
         s.serviceItem = item;
-        s.tmpl = t;
+        s.templates = {t};
         s.savedAt = QDateTime::currentDateTimeUtc();
         const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QCOMPARE(r.snapshot->serviceItem, item);
-        QCOMPARE(r.snapshot->tmpl, t);
+        QCOMPARE(r.snapshot->templates, QList<Template>{t});
+
+        // Every template the item used, in order: its own, a reading's reference one (#417), and
+        // the slides' own (#531).
+        Template other = t;
+        other.id = QUuid::createUuid();
+        other.name = "Theirs";
+        other = *templateFromJson(templateToJson(other)).tmpl;
+        LiveSnapshot several = s;
+        several.templates = {other, t};
+        const SnapshotResult withSeveral = snapshotFromJson(snapshotToJson(several));
+        QVERIFY2(withSeveral.snapshot, qPrintable(withSeveral.error));
+        QCOMPARE(withSeveral.snapshot->templates, several.templates);
+        QVERIFY(withSeveral.snapshot->warnings.isEmpty());
 
         // #205: a scripture item's song keeps each group's region text.
         LiveSnapshot scripture = s;
@@ -107,7 +120,52 @@ private slots:
         LiveSnapshot plain;   // a library song in the built-in: neither is written
         plain.song = sample();
         const SnapshotResult p = snapshotFromJson(snapshotToJson(plain));
-        QVERIFY(!p.snapshot->serviceItem && !p.snapshot->tmpl);
+        QVERIFY(!p.snapshot->serviceItem && p.snapshot->templates.isEmpty());
+    }
+
+    // A journal from before #531 kept the item's template and a reading's reference template
+    // under keys of their own. Both still come back.
+    void anOlderJournalsTemplatesStillComeBack()
+    {
+        Template item = builtInLyricsTemplate(), reference = builtInScriptureTemplate();
+        item.id = QUuid::createUuid();
+        reference.id = QUuid::createUuid();
+        item = *templateFromJson(templateToJson(item)).tmpl;
+        reference = *templateFromJson(templateToJson(reference)).tmpl;
+        LiveSnapshot s;
+        s.song = sample();
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        QJsonObject o = QJsonDocument::fromJson(snapshotToJson(s)).object();
+        o["template"] = QJsonDocument::fromJson(templateToJson(item)).object();
+        o["referenceTemplate"] = QJsonDocument::fromJson(templateToJson(reference)).object();
+        const SnapshotResult r = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->templates, (QList<Template>{item, reference}));
+        QVERIFY(r.snapshot->warnings.isEmpty());
+    }
+
+    // A template that can't be read is skipped with a warning. The others come back.
+    void anUnreadableTemplateInTheListIsSkipped()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t = *templateFromJson(templateToJson(t)).tmpl;
+        LiveSnapshot s;
+        s.song = sample();
+        s.templates = {t};
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        QJsonObject o = QJsonDocument::fromJson(snapshotToJson(s)).object();
+        o["templates"] = QJsonArray{"not a template", o.value("templates").toArray().first()};
+        const SnapshotResult r = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->templates, QList<Template>{t});
+        QCOMPARE(r.snapshot->warnings.size(), 1);
+        QVERIFY2(r.snapshot->warnings[0].startsWith("templates[0]"), qPrintable(r.snapshot->warnings[0]));
+
+        o["templates"] = "not a list";
+        const SnapshotResult notList = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY(notList.snapshot && notList.snapshot->templates.isEmpty());
+        QCOMPARE(notList.snapshot->warnings.size(), 1);
     }
 
     // #128: the content layer held under a media item round-trips with its regions, style,
@@ -271,7 +329,7 @@ private slots:
             + QByteArrayLiteral("\",\"template\":{\"format\":\"wrong\"}}");
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
-        QVERIFY(!r.snapshot->tmpl);
+        QVERIFY(r.snapshot->templates.isEmpty());
         QCOMPARE(r.snapshot->background.background.mediaAsset(), asset);
         QVERIFY(!r.snapshot->warnings.isEmpty());
     }
@@ -286,7 +344,7 @@ private slots:
 
         LiveSnapshot s;
         s.song = sample();
-        s.tmpl = t;
+        s.templates = {t};
         s.slideIndex = 0;
         s.savedAt = QDateTime::currentDateTimeUtc();
 
@@ -296,11 +354,11 @@ private slots:
 
         const SnapshotResult r = snapshotFromJson(json);
         QVERIFY2(r.snapshot, qPrintable(r.error));
-        QVERIFY(r.snapshot->tmpl.has_value());
-        QCOMPARE(r.snapshot->tmpl->regions[0].style.fontFamily, QStringLiteral("Georgia"));
-        QCOMPARE(r.snapshot->tmpl->regions[0].style.color, QStringLiteral("#ffffff"));
+        QCOMPARE(r.snapshot->templates.size(), 1);
+        QCOMPARE(r.snapshot->templates[0].regions[0].style.fontFamily, QStringLiteral("Georgia"));
+        QCOMPARE(r.snapshot->templates[0].regions[0].style.color, QStringLiteral("#ffffff"));
         QCOMPARE(r.snapshot->warnings.size(), 1);
-        QVERIFY2(r.snapshot->warnings[0].startsWith(QStringLiteral("template: ")),
+        QVERIFY2(r.snapshot->warnings[0].startsWith(QStringLiteral("templates[0]: ")),
                  qPrintable(r.snapshot->warnings[0]));
         QVERIFY2(r.snapshot->warnings[0].contains(QStringLiteral("color")),
                  qPrintable(r.snapshot->warnings[0]));

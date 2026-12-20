@@ -8,8 +8,8 @@ import Visualis.Ui
 // edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
 // opens it selects the slide first. Every item is disabled when the session doesn't hold that slide
 // alone, which happens for a slide that isn't a song slide or a selection the session refused. The
-// items that come with later issues aren't listed: Themes (#531), Go to Next Timer (#377), Add Action
-// (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
+// items that come with later issues aren't listed: Go to Next Timer (#377), Add Action (#428) and
+// Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
 Item {
     id: root
 
@@ -97,6 +97,21 @@ Item {
             onTriggered: root.session.setSlideEnabled(false)
         }
         VMenuSeparator {}
+        // Sets the slide's own template (#531) for the song in every service. It takes precedence
+        // over the item's template.
+        // Like Transitions, it works on the slide that's on air. That slide stays on screen and
+        // re-renders, as it does after a style change in Edit.
+        TemplateChoiceMenu {
+            objectName: "showSlideMenuThemes"
+            title: "Themes"
+            enabled: root.ready
+            chosen: root.ready ? root.session.slideTemplateId : ""
+            ownText: "The item's template"
+            ownObjectName: "showSlideMenuThemeOwn"
+            entryObjectNamePrefix: "showSlideMenuTheme_"
+            templates: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
+            onChose: templateId => root.session.setSlideTemplate(templateId)
+        }
         VMenuItem {
             objectName: "showSlideMenuTransitions"
             text: "Transitions…"

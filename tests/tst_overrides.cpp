@@ -102,6 +102,10 @@ private slots:
         QCOMPARE(overrides::propertyCount(o), 4);   // in every region
         overrides::setTransition(o, parse("{'kind': 'cut'}"));
         QCOMPARE(overrides::propertyCount(o), 5);   // and the transition
+        overrides::setTemplate(o, QUuid::createUuid());
+        QCOMPARE(overrides::propertyCount(o), 6);   // and a template of its own (#531)
+        overrides::setTemplate(o, QUuid());
+        QCOMPARE(overrides::propertyCount(o), 5);
         // Unknown keys stored alongside aren't properties.
         o = parse("{'regions': {'main': {'glow': true, 'shadow': {'spread': 2, 'blur': 0.1}}}}");
         QCOMPARE(overrides::overriddenProperties(o, "main"), QStringList{"shadow.blur"});

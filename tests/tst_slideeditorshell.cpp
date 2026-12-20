@@ -61,6 +61,7 @@ public:
     QStringList regionTextWrites;   // "<region>: <text>" per setSlideRegionText (#504)
     int regionTextResets = 0;       // resetSlideRegionText calls
     bool ownRegionText = false;     // what slideRegionTextOverridden says
+    QString ownTemplate;            // what slideTemplateId says
 
     // Opens another document the way SongEditor::setSongId does: leavingDocument while the
     // old one is still open, then changed.
@@ -136,6 +137,7 @@ public:
     QVariantMap slideTransition() const override { return transitionToJson(Transition{}).toVariantMap(); }
     bool slideTransitionOverridden() const override { return false; }
     bool slideTransitionMixed() const override { return false; }
+    QString slideTemplateId() const override { return ownTemplate; }
     int maxTransitionMs() const override { return 10000; }
     bool slideEnabled() const override { return true; }
     bool slideEnabledMixed() const override { return false; }
@@ -673,6 +675,17 @@ private slots:
         QTRY_VERIFY(button->isVisible());
         click(m_window.get(), button);
         QCOMPARE(m_session->regionTextResets, 1);
+    }
+
+    // #531: a slide whose only override is its own template can be reset in the Slide tab.
+    void resetAllIsOnForASlidesOwnTemplate()
+    {
+        QQuickItem *reset = findItem(m_shell, "resetSlides");
+        QVERIFY(reset);
+        QVERIFY(!reset->isEnabled());
+        m_session->ownTemplate = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        emit m_session->selectionChanged();
+        QTRY_VERIFY(reset->isEnabled());
     }
 
     // Folded sections belong to one document: another one opens with none folded.
