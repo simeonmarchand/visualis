@@ -356,7 +356,7 @@ private slots:
         QCOMPARE(live.content().regions["reference"].style.fontFamily, QStringLiteral("Menlo"));
     }
 
-    // #531: a slide's own template comes back from the journal, though the library is gone.
+    // #531: a slide's own template comes back from the journal even though the library is gone.
     void aSlidesOwnTemplateComesBack()
     {
         const Template own = stored(QStringLiteral("Futura"));

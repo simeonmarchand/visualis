@@ -977,14 +977,14 @@ private slots:
         QVERIFY(opens("showSlideMenuTransitions", "showSlideTransitionDialog"));
         QVERIFY(opens("showSlideMenuMedia", "showSlideMenuBackgroundPicker"));
 
-        // Themes (#531): an entry sets the slide's own template, and the first one clears it.
+        // Themes (#531): an entry sets the slide's own template, and the first entry clears it.
         auto *themes = menu->findChild<QObject *>("showSlideMenuThemes");
         const QString lyrics = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
         const auto pickTheme = [&](const QString &entry) {
             if (!openOn(0) || !clickCentre(window, submenuItem(menu, themes))
                 || !QTest::qWaitFor([themes] { return themes->property("opened").toBool(); }))
                 return false;
-            // Offscreen, a click on a submenu's item doesn't reach it, as for Group below.
+            // Offscreen, clicking a submenu's item doesn't trigger it, as with Group below.
             return QMetaObject::invokeMethod(popupItem(themes, entry), "triggered");
         };
         QVERIFY(pickTheme("showSlideMenuTheme_" + lyrics));

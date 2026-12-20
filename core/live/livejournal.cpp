@@ -147,8 +147,8 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
     }
     return content;
 }
-// Reads a template the journal stores as `value`, named `label` in warnings. Returns none with
-// a warning if it can't be read.
+// Reads a template the journal stores as `value`, named `label` in warnings. Returns none and
+// adds a warning if it can't read it.
 std::optional<Template> templateFromJournal(const QJsonValue &value, const QString &label, QStringList *warnings)
 {
     if (!value.isObject()) {
@@ -165,9 +165,10 @@ std::optional<Template> templateFromJournal(const QJsonValue &value, const QStri
     return tmpl.tmpl;
 }
 
-// The templates the live item rendered with. One that can't be read is skipped with a warning,
-// and what used it falls back as a missing template does. Older journals kept the item's under
-// "template" and a reading's reference template under "referenceTemplate".
+// The templates the live item rendered with. This skips a template it can't read and adds a
+// warning. Whatever used that template falls back as it would for a missing template. Older
+// journals kept the item's template under "template" and a reading's reference template under
+// "referenceTemplate".
 QList<Template> templatesFromJournal(const QJsonObject &o, QStringList *warnings)
 {
     QList<Template> out;

@@ -1032,7 +1032,8 @@ private slots:
         QCOMPARE(m_editor->templateTransitionText(), QStringLiteral("Dip · 450 ms"));
     }
 
-    // #531: a slide picks its own template, which the preview shows; "" goes back to the song's.
+    // #531: a slide picks its own template, and the preview shows it. "" goes back to the song's
+    // template.
     void aSlidePicksItsOwnTemplate()
     {
         Template t = saveTemplate("Ours");

@@ -147,7 +147,8 @@ private slots:
         QVERIFY(!live.templateFellBack);
     }
 
-    // #531: a slide's own template wins over the item's choice and the song's, for that slide only.
+    // #531: a slide's own template takes precedence over the item's choice and the song's, for that
+    // slide only.
     void aSlidesOwnTemplateWinsForThatSlide()
     {
         const Template avenir = named("Avenir"), georgia = named("Georgia"), futura = named("Futura");
@@ -183,8 +184,8 @@ private slots:
         QCOMPARE(live.slides[1].content->regions.value("main").style.color, QStringLiteral("#ffcc00"));
     }
 
-    // A slide's template that's gone, or can't hold the text, falls back to the item's, not the
-    // built-in, with one warning however many slides pick it.
+    // A slide's template that's gone or can't hold the text falls back to the item's template, not
+    // the built-in. There's one warning however many slides pick it.
     void aSlidesMissingTemplateFallsBackToTheItems()
     {
         const Template avenir = named("Avenir");
@@ -208,8 +209,8 @@ private slots:
         }
     }
 
-    // A slide's own template brings its transitions and its background, which comes after the
-    // slide's, group's and song's (#535).
+    // A slide's own template supplies its transitions and its background. That background ranks
+    // below the slide's, group's and song's backgrounds (#535).
     void aSlidesOwnTemplateBringsItsTransitionsAndBackground()
     {
         const Template avenir = named("Avenir");
@@ -234,7 +235,8 @@ private slots:
         QCOMPARE(live.slides[1].background->transition, (Transition{TransitionKind::Fade, 900}));
     }
 
-    // The credit goes on the first and last slides by the template each renders with.
+    // Whether the credit goes on the first and last slides depends on the template each one renders
+    // with.
     void theCreditGoesByEachSlidesTemplate()
     {
         const Template plain = named("Avenir"), first = credited(CreditSlides::First), last = credited(CreditSlides::Last);

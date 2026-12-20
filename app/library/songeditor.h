@@ -65,7 +65,8 @@ class SongEditor : public SlideSession
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
-    // The first selected slide's own template (#531), or "" when it shows with the song's or item's.
+    // The first selected slide's own template (#531), or "" when the slide uses the song's or the
+    // item's template.
     Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
 
 public:
@@ -257,9 +258,9 @@ public:
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
     void setSlideBackground(const QString &backgroundId) override;
-    // Gives the selected slides their own template (#531), which wins over the song's and the
-    // service item's in every service; "" removes it. A template the library doesn't have changes
-    // nothing.
+    // Gives the selected slides their own template (#531). It takes precedence over the song's and
+    // the service item's template in every service. "" removes it. A template the library doesn't
+    // have changes nothing.
     Q_INVOKABLE void setSlideTemplate(const QString &templateId);
     // Opens song `songId` and selects only its slide `slideKey`, for a slide that Show mode acts on:
     // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The

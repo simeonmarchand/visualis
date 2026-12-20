@@ -2088,8 +2088,8 @@ private slots:
         QCOMPARE(live.background().background.mediaAsset(), QUuid());
     }
 
-    // #531: the default goes up with the background transition of the template the slide renders
-    // with, and so does a background picked while that slide is live.
+    // #531: the default background goes up with the background transition of the template the
+    // slide renders with. So does a background picked while that slide is live.
     void theServiceDefaultTakesTheSlidesOwnTemplatesTransition()
     {
         const QUuid fallback = QUuid::createUuid(), picked = QUuid::createUuid();

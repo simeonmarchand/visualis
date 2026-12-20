@@ -97,9 +97,10 @@ Item {
             onTriggered: root.session.setSlideEnabled(false)
         }
         VMenuSeparator {}
-        // The slide's own template (#531), for the song in every service. It wins over the item's.
-        // Like Transitions, it's allowed on the slide on air: that slide stays up and re-renders, as
-        // it does for a style change made in Edit.
+        // Sets the slide's own template (#531) for the song in every service. It takes precedence
+        // over the item's template.
+        // Like Transitions, it works on the slide that's on air. That slide stays on screen and
+        // re-renders, as it does after a style change in Edit.
         TemplateChoiceMenu {
             objectName: "showSlideMenuThemes"
             title: "Themes"

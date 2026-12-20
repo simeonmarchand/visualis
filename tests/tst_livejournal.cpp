@@ -144,7 +144,7 @@ private slots:
         QVERIFY(r.snapshot->warnings.isEmpty());
     }
 
-    // A template that can't be read is skipped with a warning; the others come back.
+    // A template that can't be read is skipped with a warning. The others come back.
     void anUnreadableTemplateInTheListIsSkipped()
     {
         Template t = builtInLyricsTemplate();

@@ -491,7 +491,7 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
 bool LiveState::pickBackground(const QString &id)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);
-    // With the background transition of the template the live slide renders with (#531).
+    // Uses the background transition of the template the live slide renders with (#531).
     const LiveSlide *s = currentLiveSlide();
     const Template &t = s ? m_live.templateOf(*s) : m_live.tmpl;
     return background && setBackground(*background, t.transitions.background);
