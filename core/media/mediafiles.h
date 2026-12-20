@@ -33,6 +33,8 @@ struct PartialCopy {
     QString path;        // absolute: media/.partial/<uuid>[.ext]
     bool cancelled = false;
     QString error;       // for the operator; empty on success
+    // The error came from the source (missing, unreadable, too large), not from writing the copy.
+    bool sourceFailed = false;
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
 

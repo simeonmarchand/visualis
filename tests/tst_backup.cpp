@@ -123,6 +123,23 @@ class BackupTest : public QObject
     Q_OBJECT
 
 private slots:
+    // An export (#352) into the backup folder stages its own .partial folder there.
+    void aBackupLeavesOtherProgramsPartialFoldersAlone()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const QString exporting = backupDir.filePath("Visualis Backups/Visualis Library 2026-12-14 090000.partial");
+        const QString leftover = backupDir.filePath("Visualis Backups/2026-12-13 090000 2.partial");
+        QVERIFY(QDir().mkpath(exporting));
+        QVERIFY(QDir().mkpath(leftover));
+
+        const visualis::BackupResult result = lib.backUp(backupDir.path(), 10, kMonday);
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY(QFileInfo(exporting).isDir());
+        QVERIFY(!QFileInfo::exists(leftover));
+    }
+
     void aBackupRestoresToTheSameLibrary()
     {
         TestLibrary lib;
