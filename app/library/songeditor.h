@@ -104,6 +104,7 @@ public:
     QVariantMap slideStyle() const override;
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
+    bool slidesResettable() const override;
     QVariantMap slideTransition() const override;
     bool slideTransitionOverridden() const override;
     bool slideTransitionMixed() const override;
@@ -290,7 +291,14 @@ private:
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
+    visualis::TemplateSet templates() const;   // the library's, else only the built-ins
     visualis::Template songTemplate() const;
+    // The template that a slide renders with, given its overrides `shown` in the form that
+    // slideOverrideAsShown returns. That is the slide's own template (#531), else the song's.
+    visualis::Template slideTemplate(const QJsonObject &shown) const;
+    // The template the inspector shows (#544). It is the first selected slide's template, else the
+    // song's.
+    visualis::Template inspectedTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
     QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
     // A slide by its group and place in it, so a group's repeats in the play order are one.
@@ -324,17 +332,31 @@ private:
     // or "" if the insert fails.
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> selectedOverrides() const;
+    // Those of the selected slides whose template has the selected region: the ones a region edit
+    // or reset changes (#544).
+    QList<QJsonObject> selectedOverridesWithRegion() const;
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
-    // Does the same for `slides`, which need not be the selection.
+    // Does the same for `slides`, which need not be the selection. When the edit goes through,
+    // `notes` become the warnings.
     bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
-                    const QString &mergeKey = {});
-    void fitRegion();        // m_regionId to one the song's template has
+                    const QString &mergeKey = {}, const QStringList &notes = {});
+    // Applies an edit of the selected region, like editSelected, to each selected slide whose
+    // template has that region (#544). `edit` receives the slide's template. Slides whose template
+    // lacks the region keep their values, and the warnings give their count. Returns false when no
+    // selected slide has the region.
+    bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
+                            const QString &mergeKey = {});
+    // The only place where the inspector follows its template (#544). It runs on every
+    // selectionChanged, which also fires after every `changed`. It moves m_regionId to a region
+    // that template has, and emits inspectedTemplateChanged when the template differs from the last
+    // one announced.
+    void followInspectedTemplate();
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
-    void styleEdited(const QString &mergeKey);
+    void styleEdited(const QString &mergeKey, const QStringList &notes = {});
     // Drags, nudges and size field changes that move the same box make one undo step while they
     // come in quick succession.
     QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
@@ -372,6 +394,7 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
+    visualis::Template m_inspectedTemplate;   // what inspectedTemplateChanged last announced
     bool m_hasCopiedStyle = false;
     QJsonObject m_copiedRegionStyle;
     std::optional<CopiedSlide> m_copiedSlide;

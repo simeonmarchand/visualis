@@ -70,33 +70,13 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
     return live.tmpl;
 }
 
-// The template that a slide whose overrides pick `wanted` (#531) renders with in `live`. That's
-// `wanted` when `templates` has it and it can hold the text, else the item's template. When the
-// slide's pick can't be used, `problem` says why.
-const Template &slideTemplate(const LiveItem &live, const TemplateSet &templates, const QUuid &wanted,
-                              QString *problem = nullptr)
-{
-    if (wanted.isNull() || wanted == live.tmpl.id)
-        return live.tmpl;
-    const auto found = templates.constFind(wanted);
-    if (found != templates.cend() && holdsText(*found))
-        return *found;
-    if (problem) {
-        *problem = found == templates.cend()
-            ? QStringLiteral("A slide's template isn't in the library, so it shows with the item's template.")
-            : QStringLiteral("A slide's template \"%1\" has no main text region, so it shows with the item's "
-                             "template.").arg(found->name);
-    }
-    return live.tmpl;
-}
-
 // Takes the slide's own template `wanted` (#531) for `live` and returns the id its LiveSlide
 // keeps. The id is null for the item's template. A slide whose template can't be used falls back
 // to the item's template, and `warnings` notes why.
 QUuid takeSlideTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
     QString problem;
-    const Template &t = slideTemplate(live, templates, wanted, &problem);
+    const Template &t = chooseSlideTemplate(live.tmpl, templates, wanted, &problem);
     if (!problem.isEmpty()) {
         live.templateFellBack = true;
         warnings << problem;
@@ -183,7 +163,7 @@ QStringList lostRegionTextWarnings(const LiveItem &live, const TemplateSet &temp
     for (const Group &g : live.song.groups) {
         for (qsizetype i = 0; i < g.slides.size(); ++i) {
             const QJsonObject slideOverride = slideOverrideAsShown(g.slideOverride(i));
-            const Template &t = slideTemplate(live, templates, overrideTemplateId(slideOverride));
+            const Template &t = chooseSlideTemplate(live.tmpl, templates, overrideTemplateId(slideOverride));
             for (const QString &id : overrides::regionTexts(slideOverride).keys()) {
                 if (!t.region(id))
                     ++slidesByRegion[{t.name, id}];
@@ -277,8 +257,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         Template asideTemplate;
         if (setAside) {
             QString problem;
-            asideTemplate = withReference(slideTemplate(live, templates, overrideTemplateId(slideOverride), &problem),
-                                          live.referenceTmpl);
+            asideTemplate = withReference(
+                chooseSlideTemplate(live.tmpl, templates, overrideTemplateId(slideOverride), &problem),
+                live.referenceTmpl);
         } else {
             tmplId = takeSlideTemplate(live, templates, overrideTemplateId(slideOverride), warnings);
             if (!drawn.contains(tmplId))
@@ -345,6 +326,23 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
                          : QStringLiteral("Its template \"%1\" has no main text region, so it shows with the built-in \"%2\" template.")
                                .arg(found->name, builtIn.name)};
+}
+
+const Template &chooseSlideTemplate(const Template &itemTmpl, const TemplateSet &templates, const QUuid &wanted,
+                                    QString *problem)
+{
+    if (wanted.isNull() || wanted == itemTmpl.id)
+        return itemTmpl;
+    const auto found = templates.constFind(wanted);
+    if (found != templates.cend() && holdsText(*found))
+        return *found;
+    if (problem) {
+        *problem = found == templates.cend()
+            ? QStringLiteral("A slide's template isn't in the library, so it shows with the item's template.")
+            : QStringLiteral("A slide's template \"%1\" has no main text region, so it shows with the item's "
+                             "template.").arg(found->name);
+    }
+    return itemTmpl;
 }
 
 const Template &LiveItem::templateOf(const QUuid &tmplId) const
