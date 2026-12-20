@@ -54,6 +54,9 @@ class SlideSession : public QObject
     Q_PROPERTY(bool slideEnabledMixed READ slideEnabledMixed NOTIFY selectionChanged)
     Q_PROPERTY(QString slideBackgroundId READ slideBackgroundId NOTIFY selectionChanged)
     Q_PROPERTY(bool slideBackgroundMixed READ slideBackgroundMixed NOTIFY selectionChanged)
+    // The first selected slide's own template (#531), or "" when the slide uses the song's or the
+    // item's template. Only song slides can have one.
+    Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
@@ -89,6 +92,7 @@ public:
     virtual bool slideEnabledMixed() const = 0;
     virtual QString slideBackgroundId() const = 0;
     virtual bool slideBackgroundMixed() const = 0;
+    virtual QString slideTemplateId() const { return {}; }
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
     virtual int maxSlideNotesLength() const = 0;

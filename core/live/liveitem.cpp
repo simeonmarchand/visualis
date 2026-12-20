@@ -353,7 +353,6 @@ Template LiveItem::drawnTemplate() const
     return withReference(tmpl, referenceTmpl);
 }
 
-
 QVariantMap Content::regionMap() const
 {
     QVariantMap out;

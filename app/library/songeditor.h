@@ -65,9 +65,6 @@ class SongEditor : public SlideSession
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
-    // The first selected slide's own template (#531), or "" when the slide uses the song's or the
-    // item's template.
-    Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
 
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
@@ -115,7 +112,7 @@ public:
     bool slideEnabledMixed() const override;
     QString slideBackgroundId() const override;
     bool slideBackgroundMixed() const override;
-    QString slideTemplateId() const;
+    QString slideTemplateId() const override;
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;

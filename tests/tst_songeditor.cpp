@@ -1056,6 +1056,7 @@ private slots:
         QCOMPARE(overrideTemplateId(g->slideOverride(previewSlide(1)["indexInGroup"].toInt())), t.id);
 
         // A template the library doesn't have changes nothing.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't in the library; not set"));
         m_editor->setSlideTemplate(idText(QUuid::createUuid()));
         QCOMPARE(m_editor->slideTemplateId(), id);
 
