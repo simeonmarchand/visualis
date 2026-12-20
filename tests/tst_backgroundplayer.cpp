@@ -1066,6 +1066,58 @@ private slots:
         QTRY_COMPARE(sourceFor("/media/c")->volume, 1.0);   // heard in full
     }
 
+    // #537: a pick made partway through a change to a heard video, from a background that isn't
+    // heard, ramps the new video's sound on from where it was instead of jumping to full. The pick
+    // waits for the old slot. Then the new video's sound ramps out under the pick.
+    void aPickMidChangeRampsTheHeardNewVideoOn_data()
+    {
+        QTest::addColumn<bool>("fromVideo");   // the old one is a muted, looping video, not a still
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("mid-fade from a still") << false << TransitionKind::Fade;
+        QTest::newRow("mid-push from a still") << false << TransitionKind::Push;
+        QTest::newRow("in a dip's second half from a still") << false << TransitionKind::Dip;
+        QTest::newRow("mid-fade from a muted video") << true << TransitionKind::Fade;
+    }
+    void aPickMidChangeRampsTheHeardNewVideoOn()
+    {
+        QFETCH(bool, fromVideo);
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(fromVideo, "/media/a"), b = add(true, "/media/b"), c = add(false, "/media/c");
+        m_playOnce << b;
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{kind, 4000}));
+        FakeSource *in = sourceFor("/media/b");
+        in->becomeReady();
+        QTRY_VERIFY(in->volume > 0);   // partway; in a dip, in its second half
+        const double before = in->volume;
+        QVERIFY(before < 1);
+        in->volumes.clear();
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);   // the picture is at the end of the change
+        QCOMPARE(in->volume, before);     // the sound isn't
+        QElapsedTimer waited;
+        waited.start();
+        while (!sourceFor("/media/c")) {   // waits for the old one's slot
+            QVERIFY(waited.elapsed() < 5000);
+            QTest::qWait(10);
+        }
+        QCOMPARE(in->volume, 1.0);
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), c);
+        QTRY_VERIFY(!in->running);   // after its own ramp out
+        // Every volume set since the pick: up to full, then down to silence.
+        const qsizetype top = in->volumes.indexOf(1.0);
+        QVERIFY(top >= 0);
+        for (qsizetype i = 1; i < in->volumes.size(); ++i) {
+            const double step = in->volumes[i] - in->volumes[i - 1];
+            QVERIFY2(i <= top ? step >= 0 : step <= 0,
+                     qPrintable(QStringLiteral("%1 after %2").arg(in->volumes[i]).arg(in->volumes[i - 1])));
+        }
+        QCOMPARE(in->volume, 0.0);
+    }
+
     // #529: picks made while an earlier pick waits for a ramping video's slot. Only the newest pick
     // loads. Picking the background that's showing drops the waiting pick. In both cases the ramp
     // continues.

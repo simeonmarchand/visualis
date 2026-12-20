@@ -445,22 +445,25 @@ void BackgroundPlayer::endChangeForPick()
         dropUnseenChange();
         return;
     }
-    if (!heard(1 - m_front)) {
+    if (!heard(m_front) && !heard(1 - m_front)) {
         finishChange();
         return;
     }
     if (m_changeKind == TransitionKind::Cut)
         return;   // already ramping
     // Each slot's sound continues from its current level. The old slot's sound falls from its
-    // share, and the new slot's sound rises from its share.
-    const double progress = m_change.currentValue().toDouble();
+    // share, and the new slot's sound rises from its share (#537). In a cut's ramp the new slot's
+    // share is the ramp's progress, and the old slot's is m_outFrom * (1 - progress). A cut draws
+    // no old picture, so m_outFrom only scales the old sound.
+    const double in = share(m_front);
+    m_outFrom = in < 1 ? share(1 - m_front) / (1 - in) : 0;
     // The ramp takes the minimum fade, or less if the change had less time left, so the pick never
     // waits longer than the change would have run.
     const int ms = std::clamp(m_change.duration() - m_change.currentTime(), 1, kMinFadeMs);
     m_change.stop();
     m_changeKind = TransitionKind::Cut;
-    drawChange(progress);
-    m_change.setStartValue(progress);
+    drawChange(in);
+    m_change.setStartValue(in);
     m_change.setDuration(ms);
     m_change.start();
     applyAudio();
