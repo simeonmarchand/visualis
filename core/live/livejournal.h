@@ -40,6 +40,7 @@ struct LiveSnapshot
     std::optional<ServiceItem> serviceItem;
     std::optional<Template> tmpl;
     std::optional<Template> referenceTmpl;   // a reading's reference template (#417), unless it's a built-in
+    QList<Template> slideTmpls;   // the slides' own templates (#531), except built-ins; older journals: none
     QString ccliLicense;        // what its credit line showed (#362); older journals: none
     // The text layer held on screen under a slide that carries none (a media item, #128).
     // Older journals don't have it.

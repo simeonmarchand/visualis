@@ -7,6 +7,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -166,6 +167,27 @@ std::optional<Template> templateFromJournal(const QJsonObject &o, const QString 
     return tmpl.tmpl;
 }
 
+// The slides' own templates (#531). One that can't be read is skipped with a warning; its slides
+// fall back to the item's template.
+QList<Template> slideTemplatesFromJournal(const QJsonObject &o, QStringList *warnings)
+{
+    const QString key = QStringLiteral("slideTemplates");
+    if (!o.contains(key))
+        return {};
+    if (!o.value(key).isArray()) {
+        *warnings << QStringLiteral("%1 isn't a list; skipped").arg(key);
+        return {};
+    }
+    QList<Template> out;
+    const QJsonArray list = o.value(key).toArray();
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        const QString entry = QStringLiteral("%1[%2]").arg(key).arg(i);
+        if (std::optional<Template> t = templateFromJournal(QJsonObject{{entry, list[i]}}, entry, warnings))
+            out << *t;
+    }
+    return out;
+}
+
 } // namespace
 
 QByteArray snapshotToJson(const LiveSnapshot &s)
@@ -202,6 +224,12 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["template"] = QJsonDocument::fromJson(templateToJson(*s.tmpl)).object();
     if (s.referenceTmpl)
         o["referenceTemplate"] = QJsonDocument::fromJson(templateToJson(*s.referenceTmpl)).object();
+    if (!s.slideTmpls.isEmpty()) {
+        QJsonArray slideTemplates;
+        for (const Template &t : s.slideTmpls)
+            slideTemplates << QJsonDocument::fromJson(templateToJson(t)).object();
+        o["slideTemplates"] = slideTemplates;
+    }
     if (!s.ccliLicense.isEmpty())
         o["ccliLicense"] = s.ccliLicense;
     if (s.heldContent && !s.heldContent->regions.isEmpty())
@@ -253,6 +281,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     // A template that can't be read leaves the item on the built-in, as a missing one does.
     s.tmpl = templateFromJournal(o, QStringLiteral("template"), &s.warnings);
     s.referenceTmpl = templateFromJournal(o, QStringLiteral("referenceTemplate"), &s.warnings);
+    s.slideTmpls = slideTemplatesFromJournal(o, &s.warnings);
     s.ccliLicense = o.value("ccliLicense").toString();
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);

@@ -53,6 +53,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     journaled << *s.tmpl;
                 if (s.referenceTmpl)
                     journaled << *s.referenceTmpl;
+                journaled << s.slideTmpls;
                 const TemplateSet templates = templateSet(journaled);
                 LiveItem item = s.serviceItem ? liveItem(*s.serviceItem, s.song, templates, s.ccliLicense)
                                               : liveSong(*s.song, s.arrangement, templates, s.ccliLicense);
@@ -132,6 +133,12 @@ void Recovery::write()
         s.tmpl = shown.tmpl;
     if ((s.song || s.serviceItem) && shown.referenceTmpl && !isBuiltInTemplate(shown.referenceTmpl->id))
         s.referenceTmpl = shown.referenceTmpl;
+    if (s.song || s.serviceItem) {
+        for (const Template &t : shown.slideTmpls) {
+            if (!isBuiltInTemplate(t.id))
+                s.slideTmpls << t;
+        }
+    }
     s.ccliLicense = m_live->item().ccliLicense;
     s.heldContent = m_live->heldContent();
     s.cover = m_live->cover();

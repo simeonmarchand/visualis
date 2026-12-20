@@ -93,6 +93,18 @@ private slots:
         QCOMPARE(r.snapshot->serviceItem, item);
         QCOMPARE(r.snapshot->tmpl, t);
 
+        // #531: the slides' own templates, in order.
+        Template other = t;
+        other.id = QUuid::createUuid();
+        other.name = "Theirs";
+        other = *templateFromJson(templateToJson(other)).tmpl;
+        LiveSnapshot slides = s;
+        slides.slideTmpls = {other, t};
+        const SnapshotResult withSlides = snapshotFromJson(snapshotToJson(slides));
+        QVERIFY2(withSlides.snapshot, qPrintable(withSlides.error));
+        QCOMPARE(withSlides.snapshot->slideTmpls, slides.slideTmpls);
+        QVERIFY(withSlides.snapshot->warnings.isEmpty());
+
         // #205: a scripture item's song keeps each group's region text.
         LiveSnapshot scripture = s;
         scripture.serviceItem->kind = ServiceItem::Kind::Scripture;
@@ -107,7 +119,31 @@ private slots:
         LiveSnapshot plain;   // a library song in the built-in: neither is written
         plain.song = sample();
         const SnapshotResult p = snapshotFromJson(snapshotToJson(plain));
-        QVERIFY(!p.snapshot->serviceItem && !p.snapshot->tmpl);
+        QVERIFY(!p.snapshot->serviceItem && !p.snapshot->tmpl && p.snapshot->slideTmpls.isEmpty());
+    }
+
+    // A slide template that can't be read is skipped with a warning; the others come back.
+    void anUnreadableSlideTemplateIsSkipped()
+    {
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t = *templateFromJson(templateToJson(t)).tmpl;
+        LiveSnapshot s;
+        s.song = sample();
+        s.slideTmpls = {t};
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        QJsonObject o = QJsonDocument::fromJson(snapshotToJson(s)).object();
+        o["slideTemplates"] = QJsonArray{"not a template", o.value("slideTemplates").toArray().first()};
+        const SnapshotResult r = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->slideTmpls, QList<Template>{t});
+        QCOMPARE(r.snapshot->warnings.size(), 1);
+        QVERIFY2(r.snapshot->warnings[0].contains("slideTemplates"), qPrintable(r.snapshot->warnings[0]));
+
+        o["slideTemplates"] = "not a list";
+        const SnapshotResult notList = snapshotFromJson(QJsonDocument(o).toJson());
+        QVERIFY(notList.snapshot && notList.snapshot->slideTmpls.isEmpty());
+        QCOMPARE(notList.snapshot->warnings.size(), 1);
     }
 
     // #128: the content layer held under a media item round-trips with its regions, style,
