@@ -777,10 +777,11 @@ ColumnLayout {
             // so the operator sees it. A text item made before title templates existed can use one (#363).
             templates: {
                 const kind = templateMenu.kind
-                // The "The built-in Title" entry above is already that template. Lyrics templates and
-                // lower thirds share TemplateLibrary.entries.
+                // The "The built-in Title" entry above is already that template. Text items can
+                // also use a lower-third template to show on the lower-third layer (#385).
                 const ofKind = { scripture: TemplateLibrary.scriptureEntries,
-                                 title: TemplateLibrary.titleEntries.filter(t => !t.builtIn) }
+                                 title: TemplateLibrary.titleEntries.filter(t => !t.builtIn)
+                                     .concat(TemplateLibrary.lowerThirdEntries) }
                 return ofKind[kind] ?? TemplateLibrary.entries.filter(t => t.kind === kind)
             }
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)

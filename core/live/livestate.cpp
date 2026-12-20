@@ -72,7 +72,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
                         const QUuid &service, const std::optional<Content> &heldContent, const QUuid &liveService,
-                        Cover cover, bool fromNoService)
+                        Cover cover, bool fromNoService, const std::optional<Content> &heldLowerThird,
+                        bool lowerThirdCleared)
 {
     if (!acceptable(item))
         return false;
@@ -90,10 +91,13 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     refreshLogo();   // a missing file leaves the Logo cover showing black
     m_index = index >= 0 && index < m_live.slides.size() ? index : -1;
     m_textCleared = textCleared;
-    // A media slide carries no text, so held content from the journal stays up; a slide with
-    // its own content replaces it, and no slide clears it (takeContent).
+    // A media or lower-third slide carries no text, so held content from the journal stays up;
+    // a slide with its own content replaces it, and no slide clears it (takeContent).
     m_content = heldContent.value_or(Content{});
     takeContent();
+    m_lowerThirdCleared = lowerThirdCleared;
+    m_lowerThird = heldLowerThird.value_or(Content{});
+    takeLowerThird();
     applyBackground(background);
     emit changed();
     return true;
@@ -148,7 +152,10 @@ void LiveState::replaceLive(const LiveItem &item)
     }
     // When an arrangement is edited or switched while this song is live (#189), follow the
     // currently showing slide by (groupId, indexInGroup) so the audience screen doesn't jump.
-    const SongSlide *cur = currentSlide();
+    const LiveSlide *prevLiveSlide = currentLiveSlide();
+    const bool prevHadContent = prevLiveSlide && prevLiveSlide->content.has_value();
+    const bool prevHadLowerThird = prevLiveSlide && prevLiveSlide->lowerThird.has_value();
+    const SongSlide *cur = prevLiveSlide ? &prevLiveSlide->slide : nullptr;
     const std::optional<SongSlide> prevSlide = cur ? std::optional<SongSlide>(*cur) : std::nullopt;
     const int prevIndex = m_index;
     m_live = item;
@@ -177,7 +184,15 @@ void LiveState::replaceLive(const LiveItem &item)
     }
     if (m_index >= m_live.slides.size())
         m_index = int(m_live.slides.size()) - 1;
+    // If switching the live item's template moved this slide between content and lower third,
+    // vacate the old layer so the same text doesn't stay up on both.
+    const LiveSlide *nowLiveSlide = currentLiveSlide();
+    if (prevHadContent && nowLiveSlide && !nowLiveSlide->content && nowLiveSlide->lowerThird)
+        m_content = Content{};
+    if (prevHadLowerThird && nowLiveSlide && !nowLiveSlide->lowerThird && nowLiveSlide->content)
+        m_lowerThird = Content{};
     takeContent();   // the background changes only on moves
+    takeLowerThird();
 }
 
 int LiveState::itemIndex() const
@@ -315,6 +330,13 @@ void LiveState::takeContent()
     m_content = s ? contentAfter(*s) : Content{};
 }
 
+void LiveState::takeLowerThird()
+{
+    const LiveSlide *s = currentLiveSlide();
+    if (s && s->lowerThird)
+        m_lowerThird = *s->lowerThird;
+}
+
 Content LiveState::contentAfter(const LiveSlide &s) const
 {
     return s.content ? *s.content : m_content;
@@ -328,6 +350,9 @@ bool LiveState::keepsTextCleared(const LiveSlide &s) const
 std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                         const BackgroundRef &failedDefault) const
 {
+    // Lower-third slides are overlays, so they don't pull in the service's default background.
+    if (s.lowerThird)
+        return s.background;
     // The service's default goes up only on an empty background layer. If it fails to go up in an
     // item, this code doesn't try it again in that item.
     if (!m_background.background.isNull() || m_serviceDefault == failedDefault)
@@ -343,12 +368,23 @@ std::optional<Content> LiveState::heldContent() const
     return m_content;
 }
 
+std::optional<Content> LiveState::heldLowerThird() const
+{
+    const LiveSlide *s = currentLiveSlide();
+    if ((s && s->lowerThird) || m_lowerThird.regions.isEmpty())
+        return std::nullopt;
+    return m_lowerThird;
+}
+
 void LiveState::enterSlide()
 {
     m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
     takeContent();
-    m_textCleared = s && keepsTextCleared(*s);   // the text shown changed, unless a media slide left it
+    m_textCleared = s && keepsTextCleared(*s);   // the text shown changed, unless a media or lower-third slide left it
+    takeLowerThird();
+    if (s && s->lowerThird)
+        m_lowerThirdCleared = false;
     if (!s)
         return;
     if (const std::optional<SlideBackground> b = backgroundFor(*s, m_live, m_failedDefault))
@@ -627,12 +663,21 @@ void LiveState::clearBackground()
     emit changed();
 }
 
+void LiveState::clearLowerThird()
+{
+    if (m_lowerThirdCleared)
+        return;
+    m_lowerThirdCleared = true;
+    emit changed();
+}
+
 void LiveState::clearAll()
 {
-    if (m_textCleared && m_background.cleared && m_cover == Cover::None)
+    if (m_textCleared && m_background.cleared && m_lowerThirdCleared && m_cover == Cover::None)
         return;
     m_cover = Cover::None;
     m_textCleared = true;
+    m_lowerThirdCleared = true;
     if (!m_background.cleared)
         m_background.forceFade = false;
     m_background.cleared = true;

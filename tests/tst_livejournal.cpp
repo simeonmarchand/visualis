@@ -626,6 +626,27 @@ private slots:
         s.heldContent = held;
         QVERIFY(!snapshotToJson(s).contains("\"image\""));
     }
+
+    // #385: a lower third held across another slide (or cleared) survives the crash journal.
+    void heldLowerThirdRoundTrips()
+    {
+        Content lt;
+        lt.regions.insert(QStringLiteral("main"), {QStringLiteral("Pastor Jane Doe"), RegionStyle{}});
+        lt.transition = {TransitionKind::Fade, 250};
+
+        LiveSnapshot s;
+        s.heldLowerThird = lt;
+        s.lowerThirdCleared = true;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        QVERIFY(!s.isEmpty());
+
+        const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->warnings.isEmpty());
+        QCOMPARE(r.snapshot->heldLowerThird, std::optional<Content>(lt));
+        QVERIFY(r.snapshot->lowerThirdCleared);
+        QVERIFY(!r.snapshot->isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveJournalTest)

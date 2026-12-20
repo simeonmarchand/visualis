@@ -92,7 +92,7 @@ std::function<bool()> serviceLiveCheck(QQmlEngine *qml)
             return false;
         const bool slide = live->hasSlide() && !live->textCleared();
         const bool background = !live->backgroundId().isEmpty() && !live->backgroundCleared();
-        return slide || background;
+        return slide || background || live->hasLowerThird();
     };
 }
 

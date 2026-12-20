@@ -195,9 +195,9 @@ void placeCredit(LiveItem &live)
     if (first == live.slides.end())
         return;
     const auto last = std::find_if(live.slides.rbegin(), live.slides.rend(), isShown);
-    if (const Template &t = live.templateOf(*first); showsCredit(t) && t.creditSlides != CreditSlides::Last)
+    if (const Template &t = live.templateOf(*first); first->content && showsCredit(t) && t.creditSlides != CreditSlides::Last)
         first->content->regions[kCreditRegionId].text = credit;
-    if (const Template &t = live.templateOf(*last); showsCredit(t) && t.creditSlides != CreditSlides::First)
+    if (const Template &t = live.templateOf(*last); last->content && showsCredit(t) && t.creditSlides != CreditSlides::First)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
@@ -287,8 +287,12 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             r.order = i;
             content.regions.insert(region.id, r);
         }
-        LiveSlide slide{s, content,
-                        slideBackground(t, itemOverrides, slideOverride, group, live.song, usesTemplateBackground),
+        const bool isLowerThird = t.kind == TemplateKind::LowerThird;
+        LiveSlide slide{s,
+                        isLowerThird ? std::nullopt : std::optional<Content>(content),
+                        isLowerThird ? std::optional<Content>(content) : std::nullopt,
+                        slideBackground(t, itemOverrides, slideOverride, group, live.song,
+                                        usesTemplateBackground && !isLowerThird),
                         overrides::slideNotes(slideOverride), enabled, tmplId};
         if (setAside)
             live.disabledSlides << std::pair{live.slides.size(), std::move(slide)};
@@ -420,7 +424,7 @@ QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
         const bool groupStart = songGroups && l.enabled && (!lastLive || startsGroupAfter(*lastLive, s));
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
                                 {"groupStart", groupStart},
-                                {"content", QVariant::fromValue(l.content.value_or(Content()))},
+                                {"content", QVariant::fromValue(l.previewContent())},
                                 {"liveIndex", l.enabled ? liveIndex++ : -1}});
         if (l.enabled)
             lastLive = &s;
@@ -498,7 +502,7 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
         const Template &t = takeTemplate(live, templates, overrideTemplateId(item.overrides), warnings);
         const SongSlide slide{.groupId = item.id, .groupLabel = item.title};
         const SlideBackground background{BackgroundRef::media(item.ref), t.transitions.background};
-        live.slides << LiveSlide{slide, std::nullopt, background};
+        live.slides << LiveSlide{slide, std::nullopt, std::nullopt, background};
         live.warnings << warnings;
         return live;
     }

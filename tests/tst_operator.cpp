@@ -4024,6 +4024,32 @@ private slots:
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
+    // #385: clicking Clear Lower Third in the right rail runs clear_lower_third and leaves lyrics up.
+    void clearLowerThirdButtonRunsClearLowerThird()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *clearLt = item(window, "clearLowerThirdButton");
+        QQuickItem *clearText = item(window, "clearTextButton");
+        QVERIFY(clearLt && clearText);
+        QVERIFY(!clearLt->property("layerActive").toBool());
+
+        ServiceItem ltItem;
+        ltItem.id = QUuid::createUuid();
+        ltItem.kind = ServiceItem::Kind::Text;
+        ltItem.title = QStringLiteral("Speaker");
+        ltItem.body = QStringLiteral("Pastor Jane Doe");
+        ltItem.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+        QVERIFY(m_live->show(liveItem(ltItem, std::nullopt, templateSet({}), {}), 0));
+        QTRY_VERIFY(clearLt->property("layerActive").toBool());
+        QVERIFY(clearText->property("layerActive").toBool());
+
+        click(window, clearLt);
+        QTRY_VERIFY(m_live->lowerThirdCleared());
+        QTRY_VERIFY(!clearLt->property("layerActive").toBool());
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(clearText->property("layerActive").toBool());
+    }
+
     // #361: the rail's play/pause button runs play_pause_background. The row appears only while a
     // video is showing. Videos don't decode offscreen, so the test shows the row over a still.
     void thePlayPauseButtonPausesTheBackground()

@@ -164,10 +164,11 @@ ApplicationWindow {
         enterMode(m)
     }
 
-    readonly property bool textLive: LiveState.hasSlide && !LiveState.textCleared
+    readonly property bool textLive: LiveState.hasContent
     readonly property bool backgroundLive: LiveState.backgroundId !== "" && !LiveState.backgroundCleared
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
-    readonly property bool anyLive: textLive || backgroundLive
+    readonly property bool lowerThirdLive: LiveState.hasLowerThird
+    readonly property bool anyLive: textLive || backgroundLive || lowerThirdLive
 
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
@@ -494,6 +495,7 @@ ApplicationWindow {
                 textLive: root.textLive
                 backgroundLive: root.backgroundLive
                 backgroundRestorable: root.backgroundRestorable
+                lowerThirdLive: root.lowerThirdLive
                 anyLive: root.anyLive
                 onTemplatesRequested: root.setMode("theme")
             }
