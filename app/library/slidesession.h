@@ -32,11 +32,12 @@ class SlideSession : public QObject
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
     // The slide on the stage: the first selected, else the first in play order ("" for none).
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
-    // {id, name, takesSlideText} for each region of the document's template. takesSlideText is
-    // true when a slide can set its own text for the region (#504).
-    Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
-    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
-    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
+    // {id, name, takesSlideText} for each region of the template the first selected slide renders
+    // with (#544), else the document's. takesSlideText is true when a slide can set its own text
+    // for the region (#504).
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY inspectedTemplateChanged)
+    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY inspectedTemplateChanged)
+    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
     // The first selected slide's style in that region, as it shows, with the template JSON's keys.
@@ -66,7 +67,10 @@ class SlideSession : public QObject
     Q_PROPERTY(bool slideRegionTextOverridden READ slideRegionTextOverridden NOTIFY selectionChanged)
 
 public:
-    using QObject::QObject;
+    explicit SlideSession(QObject *parent = nullptr) : QObject(parent)
+    {
+        connect(this, &SlideSession::changed, this, &SlideSession::inspectedTemplateChanged);
+    }
 
     virtual bool slidesEditable() const { return true; }
     virtual QString documentId() const = 0;
@@ -155,6 +159,9 @@ signals:
     void fieldsReset();
     void titleChanged();
     void selectionChanged();
+    // regions and safeArea* may differ: with every `changed`, and when the selection moves to a
+    // slide that renders with another template (#544).
+    void inspectedTemplateChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
 };

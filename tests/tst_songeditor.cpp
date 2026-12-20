@@ -1069,6 +1069,80 @@ private slots:
         QCOMPARE(font(1), songFont);
     }
 
+    // #544: the inspector reads the template the first selected slide renders with: its own
+    // (#531), else the song's. regions and safeArea* notify only when that template changes.
+    void theInspectorFollowsTheFirstSelectedSlidesTemplate()
+    {
+        const Template own = useOwnTemplateOnSlide1();
+        QSignalSpy spy(m_editor.get(), &SlideSession::inspectedTemplateChanged);
+
+        m_editor->selectSlide(slideKey(2), false);   // the song's template, as with none selected
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(regionOf(m_editor->regions(), "text").isEmpty());
+        QCOMPARE(m_editor->safeAreaX(), builtInLyricsTemplate().safeAreaX);
+        QCOMPARE(m_editor->slideStyle()["fontFamily"].toString(), builtInLyricsTemplate().regions[0].style.fontFamily);
+
+        m_editor->selectSlide(slideKey(1), false);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(regionOf(m_editor->regions(), "text").value("takesSlideText").toBool(), true);
+        QCOMPARE(m_editor->safeAreaX(), own.safeAreaX);
+        QCOMPARE(m_editor->safeAreaY(), own.safeAreaY);
+        QCOMPARE(m_editor->slideStyle()["fontFamily"].toString(), QStringLiteral("Futura"));
+        QCOMPARE(m_editor->slideTransition()["kind"].toString(), QStringLiteral("dip"));
+
+        m_editor->selectSlide(slideKey(2), true);   // slide 1 is still the first selected
+        m_editor->selectSlide(slideKey(3), false);   // slide 1 played again: the same template
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(m_editor->slideStyle()["fontFamily"].toString(), QStringLiteral("Futura"));
+        m_editor->selectSlide(slideKey(2), true);
+        QVERIFY(m_editor->mixedProperties().contains("fontFamily"));
+        QVERIFY(m_editor->slideTransitionMixed());
+        m_editor->selectSlide(slideKey(2), false);
+        QCOMPARE(spy.count(), 2);
+    }
+
+    // #504 with #531: a box only the slide's own template has takes that slide's text. Selecting
+    // a slide whose template has no such box goes back to its first region.
+    void aBoxOnlyTheSlidesTemplateHasTakesItsText()
+    {
+        useOwnTemplateOnSlide1();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectRegion("text");
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
+        QVERIFY(m_editor->regionTakesSlideText());
+        QVERIFY(m_editor->setSlideRegionText(slideKey(1), "text", "Communion"));
+        QCOMPARE(boxText(1), QStringLiteral("Communion"));
+
+        m_editor->selectSlide(slideKey(2), false);
+        QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
+        QVERIFY(!m_editor->setSlideRegionText(slideKey(2), "text", "Not here"));
+    }
+
+    // #544: edits check and apply each slide's values against its own template.
+    void editsUseEachSlidesOwnTemplate()
+    {
+        const Template own = useOwnTemplateOnSlide1();
+        // minSize 0.07 is under the song's maxSize but over the slide's own.
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("minSize", 0.07);
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("minSize", 0.07);
+        QVERIFY(!m_editor->warnings().isEmpty());
+
+        // Each slide aligns to its own template's safe area.
+        m_editor->selectSlide(slideKey(2), true);
+        m_editor->alignSelectedFrame("right");
+        QVERIFY(qAbs(previewStyle(1).frame.right() - (1.0 - own.safeAreaX)) < 1e-4);
+        QVERIFY(qAbs(previewStyle(2).frame.right() - (1.0 - builtInLyricsTemplate().safeAreaX)) < 1e-4);
+
+        // Slide 2's minSize is over the slide template's maxSize, but the pick adds no problem the
+        // slide's style didn't already have there, so it isn't refused.
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideTemplate(idText(own.id));
+        QCOMPARE(m_editor->slideTemplateId(), idText(own.id));
+    }
+
     // #96: a slide overrides its text transition; the rest follow the template's.
     void aSlideOverridesItsTransition()
     {
@@ -3205,6 +3279,27 @@ private:
         QVERIFY(m_templates->save(t).ok);
         m_editor->setTemplateId(idText(t.id));
         QCOMPARE(m_editor->templateId(), idText(t.id));
+    }
+    // Slide 1 gets its own template (#531): font Futura, a wider safe area with a narrower main
+    // box inside it, a smaller maxSize, and a fixed-text box "text". The song keeps the built-in.
+    Template useOwnTemplateOnSlide1()
+    {
+        Template t = saveTemplate("Own");
+        t.safeAreaX = 0.1;
+        t.safeAreaY = 0.09;
+        t.regions[0].style.frame = QRectF(0.2, 0.2, 0.6, 0.6);
+        t.transitions.content = {TransitionKind::Dip, 450};
+        t.regions[0].style.fontFamily = "Futura";
+        t.regions[0].style.maxSize = 0.05;
+        t.regions[0].style.minSize = 0.03;
+        TextRegion box = newRegion(t, RegionSource::FixedText);
+        box.text = QStringLiteral("Sing along");
+        t.regions << box;
+        [&] { QVERIFY(m_templates->save(t).ok); }();
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideTemplate(idText(t.id));
+        m_editor->clearSelection();
+        return t;
     }
     static QVariantMap regionOf(const QVariantList &regions, const QString &id)
     {

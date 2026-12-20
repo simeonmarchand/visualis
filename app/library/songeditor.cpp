@@ -102,7 +102,17 @@ SongEditor::SongEditor(QObject *parent)
     m_songRetry.setSingleShot(true);
     m_songRetry.setInterval(kSaveDelayMs);
     connect(&m_songRetry, &QTimer::timeout, this, [this] { save(); });
+    // The inspector follows the first selected slide's template (#544). `changed` announces it
+    // already (SlideSession), so a selection change announces only a change of template.
+    connect(this, &SongEditor::changed, this, [this] { m_inspectedTemplateId = inspectedTemplate().id; });
     connect(this, &SongEditor::changed, this, &SongEditor::selectionChanged);
+    connect(this, &SongEditor::selectionChanged, this, [this] {
+        fitRegion();
+        if (const QUuid id = inspectedTemplate().id; id != m_inspectedTemplateId) {
+            m_inspectedTemplateId = id;
+            emit inspectedTemplateChanged();
+        }
+    });
 }
 
 // At quit the outputs are closing too, so the last style edit waits out another program's
@@ -559,22 +569,37 @@ Template SongEditor::songTemplate() const
     return chooseTemplate(songs ? songs->templates() : templateSet({}), m_song.defaultTemplate).tmpl;
 }
 
+Template SongEditor::templateOf(const QJsonObject &shown) const
+{
+    SongLibrary *songs = library();
+    const TemplateSet templates = songs ? songs->templates() : templateSet({});
+    // As liveSong picks it for the preview and the outputs.
+    return chooseSlideTemplate(chooseTemplate(templates, m_song.defaultTemplate).tmpl, templates,
+                               overrideTemplateId(shown));
+}
+
+Template SongEditor::inspectedTemplate() const
+{
+    const QList<QJsonObject> selected = selectedOverrides();
+    return selected.isEmpty() ? songTemplate() : templateOf(selected.first());
+}
+
 QVariantList SongEditor::regions() const
 {
     QVariantList list;
-    for (const TextRegion &r : songTemplate().regions)
+    for (const TextRegion &r : inspectedTemplate().regions)
         list.append(QVariantMap{{"id", r.id}, {"name", r.name}, {"takesSlideText", overrides::takesSlideText(r)}});
     return list;
 }
 
 double SongEditor::safeAreaX() const
 {
-    return songTemplate().safeAreaX;
+    return inspectedTemplate().safeAreaX;
 }
 
 double SongEditor::safeAreaY() const
 {
-    return songTemplate().safeAreaY;
+    return inspectedTemplate().safeAreaY;
 }
 
 QString SongEditor::templateTransitionText() const
@@ -584,7 +609,7 @@ QString SongEditor::templateTransitionText() const
 
 void SongEditor::selectRegion(const QString &id)
 {
-    if (id == m_regionId || !songTemplate().region(id))
+    if (id == m_regionId || !inspectedTemplate().region(id))
         return;
     m_regionId = id;
     emit selectionChanged();
@@ -592,7 +617,7 @@ void SongEditor::selectRegion(const QString &id)
 
 void SongEditor::fitRegion()
 {
-    const Template t = songTemplate();
+    const Template t = inspectedTemplate();
     if (!t.region(m_regionId))
         m_regionId = t.regions.value(0).id;
 }
@@ -881,11 +906,11 @@ bool SongEditor::setSlideRegionText(const QString &key, const QString &regionId,
     const std::optional<SlideRef> ref = parseSlideKey(key);
     if (!loaded() || !ref)
         return false;
-    const Template t = songTemplate();
-    const TextRegion *region = t.region(regionId);
     const QString normalized = normalizedNewlines(text);
     // There's no merge key, so commits on two slides make two undo steps.
     return editSlides({*ref}, [&](QJsonObject &o) -> QString {
+        const Template t = templateOf(o);
+        const TextRegion *region = t.region(regionId);
         if (!region || !overrides::takesSlideText(*region))
             return QStringLiteral("Only a box added to the template takes a slide's own text.");
         if (overrides::regionText(o, regionId).value_or(region->text) == normalized)
@@ -936,7 +961,7 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
                                          bool snap, double snapThresholdX, double snapThresholdY,
                                          bool keepAspect) const
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return {};
     const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
                                                                snapThresholdX, snapThresholdY, keepAspect);
@@ -978,7 +1003,7 @@ QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)
     const QList<QJsonObject> selected = selectedOverrides();
     if (selected.isEmpty())
         return {};
-    const std::optional<RegionStyle> style = effectiveStyle(songTemplate(), m_regionId, selected.first());
+    const std::optional<RegionStyle> style = effectiveStyle(templateOf(selected.first()), m_regionId, selected.first());
     if (!style)
         return {};
     constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
@@ -987,14 +1012,14 @@ QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)
 
 void SongEditor::alignSelectedFrame(const QString &edge)
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return;
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!align)
         return;
-    const Template t = songTemplate();
     const QString path = isHorizontal(*align) ? QStringLiteral("frame.x") : QStringLiteral("frame.y");
     editSelected([&](QJsonObject &o) -> QString {
+        const Template t = templateOf(o);
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
@@ -1005,11 +1030,10 @@ void SongEditor::alignSelectedFrame(const QString &edge)
 
 void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect)
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return;
-    const Template t = songTemplate();
     editSelected([&](QJsonObject &o) -> QString {
-        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        const std::optional<RegionStyle> style = effectiveStyle(templateOf(o), m_regionId, o);
         if (!style)
             return {};
         const std::optional<QRectF> f = resizedFrame(style->frame, orientation, size, keepAspect);
@@ -1029,7 +1053,7 @@ void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, b
 
 void SongEditor::resetSlideFrame()
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return;
     editSelected([&](QJsonObject &o) -> QString {
         for (const char *path : {"frame.x", "frame.y", "frame.w", "frame.h"})
@@ -1040,7 +1064,7 @@ void SongEditor::resetSlideFrame()
 
 bool SongEditor::copySlideStyle(const QString &key)
 {
-    if (!loaded() || !songTemplate().region(m_regionId))
+    if (!loaded() || !inspectedTemplate().region(m_regionId))
         return false;
     std::optional<SlideRef> source;
     if (!key.isEmpty())
@@ -1070,7 +1094,7 @@ bool SongEditor::copySlideStyle(const QString &key)
 
 bool SongEditor::pasteSlideStyle()
 {
-    if (!loaded() || !m_hasCopiedStyle || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || !m_hasCopiedStyle || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return false;
     const QJsonObject sourceWrapper{{QStringLiteral("regions"), QJsonObject{{QStringLiteral("_"), m_copiedRegionStyle}}}};
     const QStringList toSet = overrides::overriddenProperties(sourceWrapper, QStringLiteral("_"));
@@ -1088,11 +1112,10 @@ bool SongEditor::pasteSlideStyle()
 
 void SongEditor::setSlideTextSize(double maxSize, bool fixed)
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId) || !std::isfinite(maxSize))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId) || !std::isfinite(maxSize))
         return;
-    const Template t = songTemplate();
     editSelected([&](QJsonObject &o) -> QString {
-        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        const std::optional<RegionStyle> style = effectiveStyle(templateOf(o), m_regionId, o);
         if (!style)
             return {};
         if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("maxSize"), maxSize); !err.isEmpty())
@@ -1107,14 +1130,14 @@ void SongEditor::setSlideTextSize(double maxSize, bool fixed)
 
 void SongEditor::setSlideFixedScaling(bool fixed)
 {
-    if (!loaded() || m_selected.isEmpty() || !songTemplate().region(m_regionId))
+    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
         return;
-    const Template t = songTemplate();
-    const RegionStyle baseStyle = t.region(m_regionId)->style;
     editSelected([&](QJsonObject &o) -> QString {
+        const Template t = templateOf(o);
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
+        const RegionStyle &baseStyle = t.region(m_regionId)->style;
         if (fixed)
             return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), style->maxSize);
         if (baseStyle.minSize < style->maxSize - kFixedSizeTolerance) {
@@ -1154,7 +1177,7 @@ QVariantMap SongEditor::slideStyle() const
     const QList<QJsonObject> selected = selectedOverrides();
     if (selected.isEmpty())
         return {};
-    const std::optional<RegionStyle> style = effectiveStyle(songTemplate(), m_regionId, selected.first());
+    const std::optional<RegionStyle> style = effectiveStyle(templateOf(selected.first()), m_regionId, selected.first());
     return style ? regionStyleToJson(*style).toVariantMap() : QVariantMap();
 }
 
@@ -1170,10 +1193,9 @@ QStringList SongEditor::overriddenProperties() const
 
 QStringList SongEditor::mixedProperties() const
 {
-    const Template t = songTemplate();
     QList<QJsonObject> styles;
     for (const QJsonObject &o : selectedOverrides()) {
-        if (const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o))
+        if (const std::optional<RegionStyle> style = effectiveStyle(templateOf(o), m_regionId, o))
             styles << regionStyleToJson(*style);
     }
     QStringList out;
@@ -1193,7 +1215,7 @@ QVariantMap SongEditor::slideTransition() const
     const QList<QJsonObject> selected = selectedOverrides();
     if (selected.isEmpty())
         return {};
-    return transitionToJson(effectiveTransition(songTemplate().transitions.content, {selected.first()})).toVariantMap();
+    return transitionToJson(effectiveTransition(templateOf(selected.first()).transitions.content, {selected.first()})).toVariantMap();
 }
 
 bool SongEditor::slideTransitionOverridden() const
@@ -1205,9 +1227,11 @@ bool SongEditor::slideTransitionOverridden() const
 bool SongEditor::slideTransitionMixed() const
 {
     const QList<QJsonObject> selected = selectedOverrides();
-    const Transition content = songTemplate().transitions.content;
-    return std::any_of(selected.cbegin(), selected.cend(), [&](const QJsonObject &o) {
-        return effectiveTransition(content, {o}) != effectiveTransition(content, {selected.first()});
+    if (selected.isEmpty())
+        return false;
+    const Transition first = effectiveTransition(templateOf(selected.first()).transitions.content, {selected.first()});
+    return std::any_of(selected.cbegin() + 1, selected.cend(), [&](const QJsonObject &o) {
+        return effectiveTransition(templateOf(o).transitions.content, {o}) != first;
     });
 }
 
@@ -1273,7 +1297,7 @@ bool SongEditor::slideNotesMixed() const
 
 bool SongEditor::regionTakesSlideText() const
 {
-    const Template t = songTemplate();
+    const Template t = inspectedTemplate();
     const TextRegion *region = t.region(m_regionId);
     return region && overrides::takesSlideText(*region);
 }
@@ -1300,7 +1324,6 @@ bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<Q
 {
     if (!loaded())
         return false;
-    const Template t = songTemplate();
     QList<std::pair<SlideRef, QJsonObject>> edited;
     QStringList problems;
     for (const SlideRef &s : slides) {
@@ -1314,7 +1337,9 @@ bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<Q
             continue;
         }
         // Rules between properties, on the style it would show with. A problem it already had
-        // (an imported override) isn't this edit's.
+        // (an imported override) isn't this edit's. Both against the template it shows with after
+        // the edit (#544), so picking a template only adds no problem.
+        const Template t = templateOf(next);
         QStringList before, after;
         effectiveStyle(t, m_regionId, was, &before);
         effectiveStyle(t, m_regionId, next, &after);

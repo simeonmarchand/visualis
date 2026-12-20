@@ -291,6 +291,11 @@ private:
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
     visualis::Template songTemplate() const;
+    // The template a slide with overrides `shown` (as slideOverrideAsShown gives them) renders
+    // with: its own (#531), else the song's.
+    visualis::Template templateOf(const QJsonObject &shown) const;
+    // The template the inspector shows (#544): the first selected slide's, else the song's.
+    visualis::Template inspectedTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
     QVariantList slidesOf(const visualis::Song &song, const QUuid &arrangement) const;
     // A slide by its group and place in it, so a group's repeats in the play order are one.
@@ -332,7 +337,7 @@ private:
     // Does the same for `slides`, which need not be the selection.
     bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
                     const QString &mergeKey = {});
-    void fitRegion();        // m_regionId to one the song's template has
+    void fitRegion();        // m_regionId to one inspectedTemplate() has
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
     void styleEdited(const QString &mergeKey);
     // Drags, nudges and size field changes that move the same box make one undo step while they
@@ -372,6 +377,7 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
+    QUuid m_inspectedTemplateId;   // what inspectedTemplateChanged last announced
     bool m_hasCopiedStyle = false;
     QJsonObject m_copiedRegionStyle;
     std::optional<CopiedSlide> m_copiedSlide;
