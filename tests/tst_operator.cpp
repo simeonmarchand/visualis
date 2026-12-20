@@ -778,18 +778,30 @@ private slots:
         QObject *dialog = window->findChild<QObject *>("importLibraryDialog");
         QTRY_VERIFY(dialog->property("visible").toBool());
 
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("hideImportButton"), "clicked"));
+        QObject *hide = window->findChild<QObject *>("hideImportButton");
+        QVERIFY(QMetaObject::invokeMethod(hide, "clicked"));
 
+        // The keys are back, and a banner shows the import running, with Show to see it again.
         QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!window->property("dialogOpen").toBool());
         QVERIFY(importer->running());
         QVERIFY(!action->property("enabled").toBool());
-        *release = true;
-        QTRY_VERIFY(!importer->running());
         QObject *banner = window->findChild<QObject *>("libraryImportBanner");
         QVERIFY(banner);
         QTRY_VERIFY(banner->property("visible").toBool());
+        QCOMPARE(banner->property("text").toString(), QStringLiteral("Importing a library…"));
+        QObject *details = window->findChild<QObject *>("libraryImportDetails");
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hide, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        *release = true;
+        QTRY_VERIFY(!importer->running());
+        QTRY_COMPARE(banner->property("text").toString(), QStringLiteral("The library import finished."));
+        QVERIFY(banner->property("visible").toBool());
         QVERIFY(action->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("libraryImportDetails"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
         QTRY_VERIFY(dialog->property("visible").toBool());
         QVERIFY(!banner->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());

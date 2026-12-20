@@ -36,6 +36,10 @@ class LibraryImporter : public QObject
     Q_PROPERTY(bool writing READ writing NOTIFY writingChanged)
     // A summary of the last import for the operator. Empty before the first import.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // Whether the last import left something out, or imported something with a warning, so a
+    // banner points to its report.
+    Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
+    Q_PROPERTY(bool hasWarnings READ hasWarnings NOTIFY reportChanged)
 
 public:
     // Idle before the first import, then the outcome of the last one.
@@ -55,6 +59,8 @@ public:
     bool running() const { return m_status == Status::Running; }
     bool writing() const { return m_writer != nullptr; }
     QString report() const { return m_report; }
+    bool hasProblems() const { return m_hasProblems; }
+    bool hasWarnings() const { return m_hasWarnings; }
 
     // Tests set this. It runs on the worker thread before the export is read.
     void setBeforeRead(LibraryWorker::Job before) { m_beforeRead = std::move(before); }
@@ -78,5 +84,8 @@ private:
     QTimer m_writeTimer;
     Status m_status = Status::Idle;
     QString m_report;
+    bool m_hasProblems = false;
+    bool m_hasWarnings = false;
+    bool m_libraryChanged = false;   // opening another library, or a restore, ended the import
     LibraryWorker::Job m_beforeRead;
 };

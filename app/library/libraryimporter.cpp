@@ -23,12 +23,20 @@ QString countsText(const visualis::LibraryImportCounts &c)
              countText(c.media, LibraryImporter::tr("%1 media file"), LibraryImporter::tr("%1 media files")));
 }
 
-QString importReport(const visualis::LibraryImportResult &r)
+// `libraryChanged` says that opening another library, or restoring this one, ended the import.
+QString importReport(const visualis::LibraryImportResult &r, bool libraryChanged)
 {
     if (!r.error.isEmpty())
         return LibraryImporter::tr("The import failed: %1").arg(r.error);
     QStringList lines;
-    if (r.cancelled) {
+    if (libraryChanged) {
+        // The import's rows are in the library that was open, or, after a restore, only in the
+        // backup the restore made first. Importing again would add to whatever library is open.
+        lines << LibraryImporter::tr("The import stopped because another library was opened, or this one was "
+                                     "restored from a backup. It had added %1 to the library that was open. To "
+                                     "finish, open the library you want the export in, then import the folder again.")
+                     .arg(countsText(r.imported));
+    } else if (r.cancelled) {
         lines << LibraryImporter::tr("The import was cancelled. What it added stays in the library: %1. Import the "
                                      "same folder again to add the rest.")
                      .arg(countsText(r.imported));
@@ -76,6 +84,8 @@ LibraryImporter::LibraryImporter(SongLibrary *songs, QObject *parent) : QObject(
         // The import writes into the library it started in. Opening another library, or restoring
         // this one, ends the import, and the lists of the new library have nothing to reload.
         connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
+            if (m_worker || m_writer)
+                m_libraryChanged = true;
             if (m_worker) {
                 m_worker->stop();
             } else if (m_writer) {
@@ -99,6 +109,7 @@ bool LibraryImporter::importFrom(const QUrl &folder)
 {
     if (m_worker || m_writer || !folder.isLocalFile() || !m_songs || !m_songs->library())
         return false;
+    m_libraryChanged = false;
     m_read = std::make_shared<visualis::LibraryExportContents>();
     m_worker = std::make_unique<LibraryWorker>(
         [read = m_read, media = m_songs->library()->mediaPath(),
@@ -155,7 +166,9 @@ void LibraryImporter::finish(const visualis::LibraryImportResult &result, bool w
 {
     m_writeTimer.stop();
     const bool wasWriting = std::exchange(m_writer, nullptr) != nullptr;
-    m_report = importReport(result);
+    m_report = importReport(result, m_libraryChanged);
+    m_hasProblems = !result.error.isEmpty() || !result.problems.isEmpty();
+    m_hasWarnings = !result.warnings.isEmpty();
     m_status = result.cancelled ? Status::Cancelled : result.ok() ? Status::Done : Status::Failed;
     if (wrote && m_songs)
         m_songs->notifyItemsImported();

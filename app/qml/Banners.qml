@@ -8,9 +8,12 @@ import Visualis.Ui
 Rectangle {
     id: bannersStrip
     signal displaySettingsRequested()   // a display banner's Displays…
-    signal libraryImportDetailsRequested()   // the import banner's Details
-    // How a library import whose dialog was hidden ended (#540). Main sets it; empty for no banner.
-    property string libraryImportOutcome: ""
+    signal libraryImportDetailsRequested()   // the import banner's Show or Details
+    // A library import whose dialog was hidden (#540): running, or how it ended. Main sets them.
+    property bool libraryImportRunning: false
+    property string libraryImportOutcome: ""   // empty for no banner
+    // The import failed or left things out, so its report has to be seen: only Details clears it.
+    property bool libraryImportNeedsLook: false
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -20,7 +23,7 @@ Rectangle {
                                       || OutputController.identicalDisplays.length > 0
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
-                                      || libraryImportOutcome !== ""
+                                      || libraryImportRunning || libraryImportOutcome !== ""
     Layout.fillWidth: true
     visible: anyBanner
     implicitHeight: bannersCol.implicitHeight + Theme.sm * 2
@@ -105,15 +108,16 @@ Rectangle {
         VCallout {
             objectName: "libraryImportBanner"
             Layout.fillWidth: true
-            visible: bannersStrip.libraryImportOutcome !== ""
+            readonly property bool warns: !bannersStrip.libraryImportRunning && bannersStrip.libraryImportNeedsLook
+            visible: bannersStrip.libraryImportRunning || bannersStrip.libraryImportOutcome !== ""
             compact: true
-            tone: "neutral"
-            icon: "folder"
-            text: bannersStrip.libraryImportOutcome
+            tone: warns ? "warning" : "neutral"
+            icon: warns ? "alert-triangle" : "folder"
+            text: bannersStrip.libraryImportRunning ? "Importing a library…" : bannersStrip.libraryImportOutcome
 
             VButton {
                 objectName: "libraryImportDetails"
-                text: "Details"
+                text: bannersStrip.libraryImportRunning ? "Show" : "Details"
                 variant: "ghost"
                 compact: true
                 focusPolicy: Qt.NoFocus
@@ -123,9 +127,11 @@ Rectangle {
                 }
             }
             VButton {
+                objectName: "libraryImportOk"
                 text: "OK"
                 variant: "secondary"
                 compact: true
+                visible: !bannersStrip.libraryImportRunning && !bannersStrip.libraryImportNeedsLook
                 focusPolicy: Qt.NoFocus
                 onClicked: bannersStrip.libraryImportOutcome = ""
             }

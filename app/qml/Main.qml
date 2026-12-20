@@ -363,12 +363,20 @@ ApplicationWindow {
     Connections {
         target: LibraryImporter
         function onStatusChanged() {
-            if (LibraryImporter.running)
+            if (LibraryImporter.running) {
                 banners.libraryImportOutcome = ""
-            else if (!importLibraryDialog.visible)
-                banners.libraryImportOutcome = LibraryImporter.status === LibraryImporter.Done ? "The library import finished."
-                    : LibraryImporter.status === LibraryImporter.Failed ? "The library import failed."
-                    : "The library import was cancelled."
+                return
+            }
+            if (importLibraryDialog.visible)
+                return
+            const status = LibraryImporter.status
+            banners.libraryImportNeedsLook = status !== LibraryImporter.Done || LibraryImporter.hasProblems
+            banners.libraryImportOutcome =
+                status === LibraryImporter.Failed ? "The library import failed. See Details."
+                : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
+                : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
+                : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
+                : "The library import finished."
         }
     }
     PreserviceDialog {
@@ -453,6 +461,7 @@ ApplicationWindow {
         Banners {
             id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
+            libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 

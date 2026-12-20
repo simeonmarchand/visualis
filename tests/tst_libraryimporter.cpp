@@ -16,6 +16,7 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QImage>
 #include <QSignalSpy>
 #include <QQmlApplicationEngine>
@@ -29,6 +30,9 @@
 using namespace visualis;
 
 namespace {
+
+// How the report starts when opening another library, or restoring this one, ended the import.
+const QString kStoppedByLibraryChange = QStringLiteral("The import stopped because another library was opened");
 
 void waitUntilStopped(const std::atomic_bool &stop)
 {
@@ -159,6 +163,32 @@ private slots:
         QCOMPARE(m_importer->report(), QStringLiteral("Added 1 song, 0 services, 0 templates, 0 presentations and "
                                                       "0 media files to this library."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
+        QVERIFY(!m_importer->hasProblems());
+        QVERIFY(!m_importer->hasWarnings());
+    }
+
+    // An export that a Finder copy cut short still imports what it has, and says what's missing,
+    // so a hidden import's banner can say so too.
+    void aPartlyCopiedExportEndsWithProblems()
+    {
+        const QString copy = m_dir.filePath("partial");
+        QVERIFY(QDir().mkpath(copy));
+        {
+            std::unique_ptr<Library> other = Library::open(m_dir.filePath("other")).library;
+            QVERIFY(other);
+            const LibraryExportResult exported = exportLibrary(other->databasePath(), other->mediaPath(), copy,
+                                                               QDateTime::currentDateTimeUtc());
+            QVERIFY2(exported.ok(), qPrintable(exported.error));
+            QVERIFY(QFile::remove(exported.folder + "/songs/Imported Hymn.visualis-song.json"));
+            m_partial = QUrl::fromLocalFile(exported.folder);
+        }
+
+        QVERIFY(m_importer->importFrom(m_partial));
+        QTRY_VERIFY(!m_importer->running());
+
+        QCOMPARE(m_importer->status(), LibraryImporter::Status::Done);
+        QVERIFY(m_importer->hasProblems());
+        QVERIFY2(m_importer->report().contains("may not have been copied whole"), qPrintable(m_importer->report()));
     }
 
     // Each list read before the import shows the imported item after it, and says that it changed.
@@ -225,6 +255,7 @@ private slots:
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
         QVERIFY(m_songs->songs().isEmpty());
+        QCOMPARE(m_importer->report().left(26), QStringLiteral("The import was cancelled. "));
     }
 
     void openingAnotherLibraryEndsTheImportWithoutWritingToIt()
@@ -237,6 +268,7 @@ private slots:
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
         QVERIFY(m_songs->songs().isEmpty());
+        QVERIFY2(m_importer->report().startsWith(kStoppedByLibraryChange), qPrintable(m_importer->report()));
     }
 
     void openingAnotherLibraryWhileWritingEndsTheImportWithoutWritingToIt()
@@ -254,6 +286,7 @@ private slots:
         QVERIFY(!m_importer->writing());
         QVERIFY(m_songs->songs().isEmpty());
         QCOMPARE(reloads.count(), 0);
+        QVERIFY2(m_importer->report().startsWith(kStoppedByLibraryChange), qPrintable(m_importer->report()));
     }
 
     void nothingStartsWithoutALibraryOrALocalFolder()
@@ -268,7 +301,8 @@ private:
     QTemporaryDir m_dir;
     int m_n = 0;
     QUrl m_export;       // one song
-    QUrl m_fullExport;   // a service, a template, a presentation and a media file
+    QUrl m_fullExport;
+    QUrl m_partial;   // a service, a template, a presentation and a media file
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     SongLibrary *m_songs = nullptr;
     std::unique_ptr<LibraryImporter> m_importer;
