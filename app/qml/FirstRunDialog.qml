@@ -15,20 +15,19 @@ VDialog {
 
     signal chooseFolderRequested()
 
-    readonly property bool needed: LibraryLocation.firstRun || LibraryLocation.missingFolder !== ""
-    // The displays come once a library is open.
-    readonly property bool choosingLibrary: SongLibrary.folder === "" || LibraryLocation.missingFolder !== ""
+    readonly property int step: LibraryLocation.step
+    readonly property bool choosingLibrary: step === LibraryLocation.ChooseLibrary || step === LibraryLocation.LibraryMissing
 
-    title: !choosingLibrary ? "Choose the displays"
-           : LibraryLocation.missingFolder !== "" ? "Library not found" : "Welcome to Visualis"
-    iconName: LibraryLocation.missingFolder !== "" && choosingLibrary ? "alert-circle" : "folder"
-    iconColor: LibraryLocation.missingFolder !== "" && choosingLibrary ? Theme.warning : Theme.accent
+    title: step === LibraryLocation.ChooseDisplays ? "Choose the displays"
+           : step === LibraryLocation.LibraryMissing ? "Library not found" : "Welcome to Visualis"
+    iconName: step === LibraryLocation.LibraryMissing ? "alert-circle" : "folder"
+    iconColor: step === LibraryLocation.LibraryMissing ? Theme.warning : Theme.accent
     preferredWidth: 520
     closable: false
     closePolicy: Popup.NoAutoClose
 
-    onNeededChanged: needed ? open() : close()
-    Component.onCompleted: if (needed) open()
+    onStepChanged: step === LibraryLocation.None ? close() : open()
+    Component.onCompleted: if (step !== LibraryLocation.None) open()
 
     contentItem: ColumnLayout {
         spacing: Theme.md
@@ -40,7 +39,7 @@ VDialog {
 
             Label {
                 Layout.fillWidth: true
-                text: LibraryLocation.missingFolder !== ""
+                text: dialog.step === LibraryLocation.LibraryMissing
                       ? "There's no library at " + LibraryLocation.missingFolder + ". If it moved, or it's on a drive"
                         + " that isn't connected, choose its folder. Otherwise use a library in the folder below."
                       : "Choose where this Mac keeps its library of songs, services, media and templates."

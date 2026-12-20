@@ -1,5 +1,7 @@
 #include "library/library.h"
+#include "library/librarybackup.h"
 #include "library/librarylocation.h"
+#include "library/libraryrestore.h"
 #include "library/songeditor.h"
 #include "library/songlibrary.h"
 
@@ -48,7 +50,7 @@ private slots:
     {
         const QString fallback = path("Documents/Visualis");
         m_location->openAtLaunch(fallback);
-        QVERIFY(m_location->firstRun());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
         QCOMPARE(m_location->defaultFolder(), fallback);
         QCOMPARE(m_location->missingFolder(), QString());
         QVERIFY(!m_songs->library());
@@ -63,8 +65,7 @@ private slots:
         QSettings().setValue("library/folder", chosen);
 
         m_location->openAtLaunch(path("Documents/Visualis"));
-        QVERIFY(!m_location->firstRun());
-        QCOMPARE(m_location->folder(), chosen);
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
         QVERIFY(m_songs->library());
         QCOMPARE(m_songs->folder(), chosen);
     }
@@ -76,7 +77,7 @@ private slots:
         QVERIFY(visualis::Library::open(fallback).library);
 
         m_location->openAtLaunch(fallback);
-        QVERIFY(!m_location->firstRun());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
         QCOMPARE(m_songs->folder(), fallback);
         QCOMPARE(QSettings().value("library/folder").toString(), fallback);
     }
@@ -87,7 +88,7 @@ private slots:
         QSettings().setValue("library/folder", gone);
 
         m_location->openAtLaunch(path("Documents/Visualis"));
-        QVERIFY(!m_location->firstRun());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
         QCOMPARE(m_location->missingFolder(), gone);
         QVERIFY(!m_songs->library());
         QVERIFY(!QFileInfo::exists(gone));
@@ -99,12 +100,9 @@ private slots:
     {
         m_location->openAtLaunch(path("Documents/Visualis"));
         const QString chosen = path("Church Library");
-        QSignalSpy remembered(m_location.get(), &LibraryLocation::folderChanged);
 
         QVERIFY(m_location->use(chosen));
         QCOMPARE(m_songs->folder(), chosen);
-        QCOMPARE(m_location->folder(), chosen);
-        QCOMPARE(remembered.count(), 1);
         QCOMPARE(QSettings().value("library/folder").toString(), chosen);
         QCOMPARE(m_location->report(), QString());
     }
@@ -123,7 +121,6 @@ private slots:
         QCOMPARE(m_songs->folder(), first);
         QCOMPARE(m_songs->error(), QString());
         QCOMPARE(m_songs->songs().size(), 1);
-        QCOMPARE(m_location->folder(), first);
         QCOMPARE(QSettings().value("library/folder").toString(), first);
         QVERIFY2(m_location->report().contains(file), qPrintable(m_location->report()));
     }
@@ -132,12 +129,42 @@ private slots:
     {
         const QString first = path("First");
         QVERIFY(m_location->use(first));
-        m_location->setLiveCheck([] { return true; });
+        const QString live = QStringLiteral("A service is live. Change the library after the service.");
+        m_location->setBusyCheck([live] { return live; });
 
         QVERIFY(!m_location->use(path("Second")));
         QCOMPARE(m_songs->folder(), first);
         QVERIFY(!QFileInfo::exists(path("Second")));
-        QVERIFY2(m_location->report().contains("live"), qPrintable(m_location->report()));
+        QCOMPARE(QSettings().value("library/folder").toString(), first);
+        QCOMPARE(m_location->report(), live);
+    }
+
+    // A restore closes the library for its last step, then opens it again. A folder chosen in
+    // between would be remembered while the restore reopened the old library.
+    void noChangeWhileARestoreRuns()
+    {
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        auto *backup = m_engine->singletonInstance<LibraryBackup *>("Visualis.Ui", "LibraryBackup");
+        auto *restore = m_engine->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+        const QString first = path("First");
+        QVERIFY(location->use(first));
+        QVERIFY(m_songs->createFromPaste("Amazing Grace", "Verse 1\nSome lyrics\n"));
+        QVERIFY(QDir().mkpath(path("Backups")));
+        QVERIFY(backup->setFolder(QUrl::fromLocalFile(path("Backups"))));
+        QTRY_VERIFY(!backup->checking());
+        QVERIFY(backup->backUpNow());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running() && !backup->backups().isEmpty(), 20000);
+        QVERIFY(restore->inspect(backup->backups().first().toMap().value("path").toString()));
+        QTRY_VERIFY(!restore->confirmation().isEmpty());
+
+        QVERIFY(restore->restore());
+        QVERIFY(restore->running());
+        QVERIFY(!location->use(path("Second")));
+        QVERIFY2(location->report().contains("restore"), qPrintable(location->report()));
+        QTRY_VERIFY_WITH_TIMEOUT(!restore->running(), 20000);
+        QCOMPARE(m_songs->folder(), first);
+        QCOMPARE(QSettings().value("library/folder").toString(), first);
+        QVERIFY(!QFileInfo::exists(path("Second")));
     }
 
     void anEditTheBusyLibraryHoldsKeepsTheLibraryOpen()
@@ -172,7 +199,7 @@ private slots:
 
         QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backup)));
         QVERIFY(!m_songs->library());
-        QVERIFY(m_location->firstRun());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
         QVERIFY2(m_location->report().contains("Settings > Backup"), qPrintable(m_location->report()));
     }
 
@@ -199,17 +226,47 @@ private slots:
         const QString documents = path("Documents");
         QVERIFY(QDir().mkpath(documents + "/Taxes"));
         QCOMPARE(LibraryLocation::folderFor(documents), documents + "/Visualis");
+
+        // Finder leaves a hidden .DS_Store in a folder it showed; the folder still counts as empty.
+        const QString shown = path("Shown in Finder");
+        QVERIFY(QDir().mkpath(shown));
+        QFile dsStore(QDir(shown).filePath(".DS_Store"));
+        QVERIFY(dsStore.open(QIODevice::WriteOnly));
+        dsStore.close();
+        QCOMPARE(LibraryLocation::folderFor(shown), shown);
     }
 
     void finishingTheSetupEndsIt()
     {
         m_location->openAtLaunch(path("Documents/Visualis"));
         QVERIFY(m_location->use(m_location->defaultFolder()));
-        QVERIFY(m_location->firstRun());   // the displays come next
-        QSignalSpy changed(m_location.get(), &LibraryLocation::setupChanged);
+        QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseDisplays);
+        QSignalSpy changed(m_location.get(), &LibraryLocation::stepChanged);
         m_location->finishSetup();
-        QVERIFY(!m_location->firstRun());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
         QCOMPARE(changed.count(), 1);
+    }
+
+    // Start shows only on the displays step; before a library is open the setup can't end.
+    void theSetupDoesntEndBeforeALibraryIsOpen()
+    {
+        m_location->openAtLaunch(path("Documents/Visualis"));
+        m_location->finishSetup();
+        QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
+    }
+
+    void aFailedFirstChoiceAsksAgain()
+    {
+        m_location->openAtLaunch(path("Documents/Visualis"));
+        const QString file = path("not a folder");
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+        QVERIFY(!m_location->use(file));
+        QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
+        QCOMPARE(m_songs->error(), QString());   // the setup's report says why, not a banner too
+        QVERIFY(!m_location->report().isEmpty());
+        QVERIFY(QSettings().value("library/folder").toString().isEmpty());
     }
 
     void choosingTheMissingLibrarysFolderEndsTheQuestion()
@@ -218,9 +275,10 @@ private slots:
         QVERIFY(visualis::Library::open(moved).library);
         QSettings().setValue("library/folder", path("Gone"));
         m_location->openAtLaunch(path("Documents/Visualis"));
-        QVERIFY(!m_location->missingFolder().isEmpty());
+        QCOMPARE(m_location->step(), LibraryLocation::Step::LibraryMissing);
 
         QVERIFY(m_location->useChosen(QUrl::fromLocalFile(moved)));
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
         QCOMPARE(m_location->missingFolder(), QString());
         QCOMPARE(m_songs->folder(), moved);
     }

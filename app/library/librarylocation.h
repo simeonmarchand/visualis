@@ -22,24 +22,30 @@ class LibraryLocation : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The folder this computer uses, or "" before one is chosen.
-    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
-    // Where the first-run setup offers to create the library.
-    Q_PROPERTY(QString defaultFolder READ defaultFolder NOTIFY setupChanged)
-    // The first-run setup is showing: no folder was ever chosen on this computer.
-    Q_PROPERTY(bool firstRun READ firstRun NOTIFY setupChanged)
-    // The remembered folder, when it holds no library at launch; else "".
-    Q_PROPERTY(QString missingFolder READ missingFolder NOTIFY setupChanged)
+    // What the setup asks for now. It's None once the setup is done, and when it never ran.
+    Q_PROPERTY(Step step READ step NOTIFY stepChanged)
+    // Where the setup offers to create the library.
+    Q_PROPERTY(QString defaultFolder READ defaultFolder NOTIFY stepChanged)
+    // The remembered folder that holds no library, while `step` is LibraryMissing.
+    Q_PROPERTY(QString missingFolder READ missingFolder NOTIFY stepChanged)
     // Why the last choice of folder wasn't used, or "".
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
 public:
+    enum class Step {
+        None,
+        ChooseLibrary,    // first run: no folder was ever chosen on this computer
+        LibraryMissing,   // the remembered folder holds no library
+        ChooseDisplays,   // first run, with the library open
+    };
+    Q_ENUM(Step)
+
     explicit LibraryLocation(SongLibrary *songs, QObject *parent = nullptr);
-    // QML's instance waits while a service is live, as a restore does.
+    // QML's instance refuses a change while a service is live or a restore runs.
     static LibraryLocation *create(QQmlEngine *qml, QJSEngine *);
 
-    // Nothing changes while this returns true. The default returns false.
-    void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
+    // Returns why the library can't be changed now, or "". The default always allows it.
+    void setBusyCheck(std::function<QString()> busy) { m_busy = std::move(busy); }
 
     // At launch, without --library: opens the remembered folder. With none remembered, opens
     // `defaultFolder` if it holds a library (a computer from before #353) and remembers it.
@@ -51,7 +57,8 @@ public:
     Q_INVOKABLE bool use(const QString &folder);
     // As use(), for a folder the operator picked: see folderFor().
     Q_INVOKABLE bool useChosen(const QUrl &folder);
-    // The setup is done; Settings changes the rest.
+    // The displays are chosen: the setup is done, and Settings changes the rest. Only from
+    // ChooseDisplays, so the setup never ends with no library open.
     Q_INVOKABLE void finishSetup();
 
     // Where the library goes when the operator picks `chosen`: `chosen` itself when it holds a
@@ -59,26 +66,26 @@ public:
     // files among others.
     static QString folderFor(const QString &chosen);
 
-    QString folder() const { return m_folder; }
+    Step step() const { return m_step; }
     QString defaultFolder() const { return m_defaultFolder; }
-    bool firstRun() const { return m_firstRun; }
     QString missingFolder() const { return m_missingFolder; }
     QString report() const { return m_report; }
 
 signals:
-    void folderChanged();
-    void setupChanged();
+    void stepChanged();
     void reportChanged();
 
 private:
-    void remember(const QString &folder);
+    // Opens `target`, or goes back to the library that was open. Returns why it failed, or "".
+    QString open(const QString &target);
+    void updateStep();
     void setReport(const QString &report);
 
     SongLibrary *m_songs;
-    std::function<bool()> m_isLive = [] { return false; };
-    QString m_folder;
+    std::function<QString()> m_busy = [] { return QString(); };
     QString m_defaultFolder;
-    bool m_firstRun = false;
+    bool m_firstRun = false;   // from a first-run launch until finishSetup
     QString m_missingFolder;
+    Step m_step = Step::None;
     QString m_report;
 };

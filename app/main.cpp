@@ -99,10 +99,12 @@ int main(int argc, char *argv[])
         QObject::connect(outputs, &OutputController::placementChanged, services,
                          [services, outputs] { services->setAudienceAspect(outputs->audienceAspect()); });
     }
-    if (songs && parser.isSet(libraryOpt))
-        songs->openLibrary(parser.value(libraryOpt));
-    else if (auto *location = engine.singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation"))
+    if (parser.isSet(libraryOpt)) {
+        if (songs)
+            songs->openLibrary(parser.value(libraryOpt));
+    } else if (auto *location = engine.singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation")) {
         location->openAtLaunch(SongLibrary::defaultFolder());   // or the first-run setup asks (#353)
+    }
     if (parser.isSet(importOpt) && songs && services) {
         const QUrl folder = QUrl::fromLocalFile(QFileInfo(parser.value(importOpt)).absoluteFilePath());
         // Songs first, so the services' songs are there. The import runs on a worker; wait

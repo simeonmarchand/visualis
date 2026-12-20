@@ -71,6 +71,9 @@ public:
     // (#351) closes the library. Returns the titles of the songs and templates whose edits stay
     // held because another program has the library busy; empty when everything is saved.
     QStringList saveHeldEdits();
+    // saveHeldEdits(), with what stays held said in a sentence for the operator: "Another program
+    // is using the library, so edits to "Amazing Grace" aren't saved yet." Empty when all is saved.
+    QString saveHeldEditsReport();
     // Closes the library, leaving no library open and no error, so a restore (#351) can replace
     // its database. openLibrary opens it again.
     void closeLibrary();

@@ -734,7 +734,7 @@ private slots:
         QTRY_VERIFY(start->isVisible());
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
-        QVERIFY(!location->firstRun());
+        QCOMPARE(location->step(), LibraryLocation::Step::None);
     }
 
     // #353. Choose Another Folder… in the first-run setup opens the folder dialog, and the library
@@ -756,7 +756,7 @@ private slots:
         QVERIFY(folderDialog->setProperty("selectedFolder", QUrl::fromLocalFile(chosen.path())));
         QVERIFY(QMetaObject::invokeMethod(folderDialog, "accept"));
         QCOMPARE(m_songs->folder(), QFileInfo(chosen.path()).absoluteFilePath());
-        QCOMPARE(location->folder(), m_songs->folder());
+        QCOMPARE(QSettings().value("library/folder").toString(), m_songs->folder());
     }
 
     // #353. The General pane in Settings shows the library's folder, and Change… opens another.

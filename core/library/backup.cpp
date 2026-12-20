@@ -618,18 +618,18 @@ QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libra
     return entries;
 }
 
-bool isBackup(const QString &folder)
-{
-    const QDir dir(folder);
-    return QFileInfo::exists(dir.filePath(kDatabaseFile)) && QFileInfo::exists(dir.filePath(kManifestFile));
-}
-
 QList<BackupEntry> listBackups(const QString &backupFolder)
 {
     QList<BackupEntry> entries;
     for (const Snapshot &s : scan(QDir(QDir(backupFolder).filePath(kBackupsFolder))).backups)
         entries << BackupEntry{s.path, s.manifest.created, s.manifest.libraryId, s.manifest.beforeRestore};
     return entries;
+}
+
+bool isBackup(const QString &folder)
+{
+    const QDir dir(folder);
+    return QFileInfo::exists(dir.filePath(kDatabaseFile)) && QFileInfo::exists(dir.filePath(kManifestFile));
 }
 
 bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &now)
