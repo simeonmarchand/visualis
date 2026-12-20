@@ -165,7 +165,7 @@ private slots:
         QVERIFY(answer);
         QVERIFY(!answer->ok());
         QCOMPARE(answer->error.message,
-                 QStringLiteral("Planning Center sent no items for this plan that could be read, so nothing was changed."));
+                 QStringLiteral("Planning Center sent no items for this plan that could be read."));
     }
 
     void aServiceNotImportedIsNotCompared()
@@ -262,12 +262,23 @@ private slots:
         ServiceList services(&s.songs, nullptr);
         QVERIFY(services.openService(s.id));
         PlanComparison comparison(&services, &s.importer);
-        comparison.setFreshMs(0);
         const auto line = [&] {
             PlanCheck plan = services.serviceCheck()->plan;
             plan.comparison = comparison.comparison();
-            return planCheck(plan).text;
+            const QString text = planCheck(plan).text;
+            const QString at = QStringLiteral(" Compared at %1.")
+                                   .arg(QLocale().toString(plan.comparison.comparedAt.toLocalTime().time(),
+                                                           QLocale::ShortFormat));
+            return text.endsWith(at) ? text.chopped(at.size()) : text;
         };
+
+        // The update would link the library's song, but the merge has nothing from Planning Center.
+        serveThePlanAgain(s.server);
+        const auto answer = compare(s.importer, s.id);
+        QVERIFY(answer && answer->ok());
+        QVERIFY(std::any_of(answer->value.changes.cbegin(), answer->value.changes.cend(),
+                            [](const ReimportChange &c) { return c.kind == ReimportChange::Kind::Linked; }));
+        QCOMPARE(answer->value.merge.changes, QList<ReimportChange>());
 
         serveThePlanAgain(s.server);
         comparison.run();
@@ -288,9 +299,9 @@ private slots:
                                         "read, so it wasn't all compared."));
     }
 
-    // Each comparison reads the whole plan and counts against the operator's rate limit. Check Again
-    // doesn't start a comparison while one is running or right after one answered.
-    void checkAgainDoesntReadThePlanTwice()
+    // Check Again reads the plan again, so a fix just made in Planning Center shows, but never
+    // while a read is running: each read counts against the operator's rate limit.
+    void checkAgainReadsThePlanAgain()
     {
         Imported s;
         QVERIFY(importSample(s));
@@ -308,17 +319,42 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
         QCOMPARE(s.server.requests, requests + 3);   // the plan and its two pages, once
 
-        serveThePlanAgain(s.server);
-        QSignalSpy changed(&comparison, &PlanComparison::changed);
-        comparison.run();
-        QCOMPARE(changed.size(), 0);
-        QCOMPARE(s.server.requests, requests + 3);
-
-        comparison.setFreshMs(0);   // the answer is old now
+        changeThePlan(s.server);   // the planner's fix
         comparison.run();
         QCOMPARE(comparison.comparison().state, Compared::Comparing);
         QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
-        QCOMPARE(s.server.requests, requests + 6);
+        QCOMPARE(comparison.comparison().changes.size(), 2);
+    }
+
+    // Opening the check again reuses an answer that's still fresh, unless the service changed.
+    void openingTheCheckReusesAFreshAnswer()
+    {
+        Imported s;
+        QVERIFY(importSample(s));
+        ServiceList services(&s.songs, nullptr);
+        QVERIFY(services.openService(s.id));
+        PlanComparison comparison(&services, &s.importer);
+        serveThePlanAgain(s.server);
+        comparison.runUnlessFresh();
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+        const int requests = s.server.requests;
+
+        QSignalSpy changed(&comparison, &PlanComparison::changed);
+        comparison.runUnlessFresh();
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(s.server.requests, requests);
+
+        QVERIFY(services.renameService(s.id, "Sunday, renamed"));   // the same service, changed
+        serveThePlanAgain(s.server);
+        comparison.runUnlessFresh();
+        QCOMPARE(comparison.comparison().state, Compared::Comparing);
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
+
+        comparison.setFreshMs(0);   // and an answer goes stale on its own
+        serveThePlanAgain(s.server);
+        comparison.runUnlessFresh();
+        QCOMPARE(comparison.comparison().state, Compared::Comparing);
+        QTRY_COMPARE_WITH_TIMEOUT(comparison.comparison().state, Compared::Done, 5000);
     }
 
     // After the operator applies the update, the line shows the comparison for the updated service.

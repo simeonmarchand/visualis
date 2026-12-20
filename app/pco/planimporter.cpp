@@ -377,15 +377,15 @@ void PlanImporter::readFreshPlan(const Service &service, const std::function<voi
         if (!read.ok())
             return done(failure<PlanImport>(read.error));
         if (library != m_libraryChanges) {
-            return done(failure<PlanImport>(PcoError::Other, tr("Another library was opened while the plan was being "
-                                                                "read. Update the service again from that library.")));
+            return done(failure<PlanImport>(PcoError::Other,
+                                            tr("Another library was opened while the plan was being read.")));
         }
         PcoResult<PlanImport> fresh;
         fresh.value = serviceFromPlan({typeId, {}}, read.value.plan, read.value.items, QDateTime::currentDateTimeUtc());
         if (fresh.value.service.items.isEmpty()) {
             // This is most likely a read that went wrong. Merging it would mark every item as removed.
-            return done(failure<PlanImport>(PcoError::Other, tr("Planning Center sent no items for this plan that could "
-                                                                "be read, so nothing was changed.")));
+            return done(failure<PlanImport>(PcoError::Other,
+                                            tr("Planning Center sent no items for this plan that could be read.")));
         }
         done(fresh);
     });
@@ -408,7 +408,7 @@ void PlanImporter::startReimport(const QUuid &id, bool openAfter)
         if (request != m_reimportRequest)
             return;   // cancelled, or asked again since
         if (!fresh.ok())
-            setStatus(fresh.error.message);
+            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Nothing was changed."));
         else
             offerReimport(id, fresh.value, library, openAfter);
     });

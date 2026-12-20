@@ -217,13 +217,21 @@ CheckLine planCheck(const PlanCheck &plan)
     }
     const QString partly = unreadable ? QStringLiteral(" Part of the plan couldn't be read, so it wasn't all compared.")
                                       : QString();
-    if (changes.isEmpty())
-        return line(Status::Ok, QStringLiteral("Unchanged in Planning Center since import.") + partly);
+    const QString at = plan.comparison.comparedAt.isValid()
+                           ? QStringLiteral(" Compared at %1.")
+                                 .arg(QLocale().toString(plan.comparison.comparedAt.toLocalTime().time(),
+                                                         QLocale::ShortFormat))
+                           : QString();
+    if (changes.isEmpty()) {
+        // What couldn't be read could have changed: a song swapped in its slot wouldn't show.
+        return line(unreadable ? Status::Warning : Status::Ok,
+                    QStringLiteral("Unchanged in Planning Center since import.") + partly + at);
+    }
     // `needsSave` only supplies wording for an empty list, and this list isn't empty.
     CheckLine changed = line(Status::Warning, (items.size() == 1 ? QStringLiteral("1 item changed")
                                                                  : QStringLiteral("%1 items changed").arg(items.size()))
                                                   + QStringLiteral(" in Planning Center since import. ")
-                                                  + reimportSummary(changes, false) + partly);
+                                                  + reimportSummary(changes, false) + partly + at);
     changed.action = CheckLine::Action::UpdateFromPlan;
     return changed;
 }

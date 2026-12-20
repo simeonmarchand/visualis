@@ -586,7 +586,8 @@ private slots:
         importer.reimport(id);
         QVERIFY(idle(importer));
         QVERIFY(importer.reimportServiceId().isEmpty());
-        QVERIFY(importer.status().contains("nothing was changed"));
+        QCOMPARE(importer.status(),
+                 QStringLiteral("Planning Center sent no items for this plan that could be read. Nothing was changed."));
     }
 
 };

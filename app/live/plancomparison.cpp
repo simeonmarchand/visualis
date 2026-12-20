@@ -9,7 +9,10 @@ PlanComparison::PlanComparison(ServiceList *services, PlanImporter *importer, QO
     : QObject(parent), m_services(services), m_importer(importer), m_serviceId(services->openId())
 {
     connect(services, &ServiceList::serviceChanged, this, [this] {
-        if (!m_services || m_services->openId() == m_serviceId)
+        if (!m_services)
+            return;
+        m_answered.invalidate();   // an edit here can change what the plan's update would do
+        if (m_services->openId() == m_serviceId)
             return;
         m_serviceId = m_services->openId();
         ++m_request;
@@ -23,11 +26,15 @@ PlanComparison::PlanComparison(ServiceList *services, PlanImporter *importer, QO
 
 void PlanComparison::run()
 {
-    if (!m_services || !m_services->openImported() || m_comparison.state == State::Comparing)
-        return;
+    if (m_services && m_services->openImported() && m_comparison.state != State::Comparing)
+        compare();
+}
+
+void PlanComparison::runUnlessFresh()
+{
     if (m_comparison.state == State::Done && m_answered.isValid() && m_answered.elapsed() < m_freshMs)
         return;
-    compare();
+    run();
 }
 
 void PlanComparison::compare()
@@ -46,7 +53,8 @@ void PlanComparison::compare()
                                     return;
                                 }
                                 self->m_answered.start();
-                                self->set({State::Done, answer.value.merge.changes, {}});
+                                self->set({State::Done, answer.value.merge.changes, {},
+                                           QDateTime::currentDateTime()});
                             });
 }
 

@@ -21,7 +21,7 @@ VDialog {
 
     // Opens the dialog and checks the open service's media again.
     function check() {
-        PreserviceCheck.run()
+        PreserviceCheck.runOnOpen()
         open()
     }
 

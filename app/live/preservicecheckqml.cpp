@@ -83,6 +83,13 @@ void PreserviceCheck::run()
     m_plan->run();
 }
 
+void PreserviceCheck::runOnOpen()
+{
+    if (m_services && !m_services->openId().isEmpty())
+        m_services->runPreflight(m_services->openId());
+    m_plan->runUnlessFresh();
+}
+
 visualis::MidiCheck PreserviceCheck::midiCheck() const
 {
     visualis::MidiCheck check{.supported = m_midi->supported(),

@@ -48,6 +48,8 @@ public:
     // Checks the open service's media again and compares the service with its plan. The other
     // lines are always current.
     Q_INVOKABLE void run();
+    // Like run(), for opening the check: keeps a plan comparison that's still fresh.
+    Q_INVOKABLE void runOnOpen();
 
 signals:
     void changed();

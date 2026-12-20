@@ -113,6 +113,7 @@ struct PlanCheck {
         State state = State::NotYet;
         QList<ReimportChange> changes;   // Done: the re-import's merge (ReimportResult::changes)
         QString why;
+        QDateTime comparedAt;   // Done: when the plan was read
 
         bool operator==(const Comparison &) const = default;
     };
@@ -123,9 +124,9 @@ struct PlanCheck {
     bool operator==(const PlanCheck &) const = default;
 };
 
-// Says whether the plan changed since import, and how many items changed. A record that couldn't
-// be read doesn't count as a change, and the line says that record wasn't compared. When the plan
-// changed, the line offers Update from Planning Center.
+// Says whether the plan changed since import, how many items changed, and when it was compared. A
+// record that couldn't be read doesn't count as a change, but the line is a warning that says that
+// record wasn't compared. When the plan changed, the line offers Update from Planning Center.
 CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.

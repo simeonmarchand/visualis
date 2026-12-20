@@ -79,6 +79,7 @@ private slots:
     void planUnchangedSinceImport();
     void planChangedSinceImportCountsItems();
     void planPartlyUnreadableIsNotAChange();
+    void planSaysWhenItWasCompared();
     void planThatCouldNotBeReadIsAWarning();
     void problemCountCountsProblemsOnly();
     void problemSummary();
@@ -448,12 +449,12 @@ void TestPreserviceCheck::planChangedSinceImportCountsItems()
 void TestPreserviceCheck::planPartlyUnreadableIsNotAChange()
 {
     // A record that never parses fails on every read. It isn't a change, but the line says that
-    // record wasn't compared.
+    // record wasn't compared, and it's a warning: a song swapped in its slot wouldn't show.
     const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
     const ReimportChange item{Kind::Unreadable, a, "Song", {}, "couldn't be read from Planning Center; left as it was", {}};
     const ReimportChange wholePlan{Kind::Unreadable, {}, {}, {}, "part of the plan couldn't be read", {}};
     QCOMPARE(planCheck(imported(Compared::Done, {item, wholePlan})),
-             (CheckLine{Area::PlanningCenter, Status::Ok,
+             (CheckLine{Area::PlanningCenter, Status::Warning,
                         "Unchanged in Planning Center since import. Part of the plan couldn't be read, so it wasn't "
                         "all compared."}));
     QCOMPARE(planCheck(imported(Compared::Done, {item, {Kind::Added, b, "Offering", {}, {}, {}}})),
@@ -461,6 +462,16 @@ void TestPreserviceCheck::planPartlyUnreadableIsNotAChange()
                         "1 item changed in Planning Center since import. 1 added. Part of the plan couldn't be read, "
                         "so it wasn't all compared.",
                         CheckLine::Action::UpdateFromPlan}));
+}
+
+void TestPreserviceCheck::planSaysWhenItWasCompared()
+{
+    // Opening the check again can show an answer from a minute ago, so the line says when it's from.
+    PlanCheck plan = imported(Compared::Done);
+    plan.comparison.comparedAt = QDateTime(QDate(2026, 12, 20), QTime(9, 41), QTimeZone::UTC);
+    QCOMPARE(planCheck(plan).text,
+             "Unchanged in Planning Center since import. Compared at "
+                 + QLocale().toString(plan.comparison.comparedAt.toLocalTime().time(), QLocale::ShortFormat) + ".");
 }
 
 void TestPreserviceCheck::planThatCouldNotBeReadIsAWarning()
