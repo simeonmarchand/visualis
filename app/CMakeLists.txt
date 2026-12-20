@@ -95,6 +95,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
         qml/LibraryDrag.qml

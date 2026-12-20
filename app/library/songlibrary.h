@@ -61,7 +61,7 @@ public:
     explicit SongLibrary(QObject *parent = nullptr);
     ~SongLibrary() override;
 
-    // Where the library lives unless --library says otherwise: ~/Documents/Visualis.
+    // Where the first-run setup offers to put the library: ~/Documents/Visualis.
     static QString defaultFolder();
 
     // Opens (or creates) the library. On failure the list is empty and `error` says why;
