@@ -1320,6 +1320,83 @@ private slots:
         }
     }
 
+    // #537: a pick that un-clears the layer while the cleared layer's sound still fades out lets
+    // that sound fade on to silence. It never stops at once, and nothing of the cleared layer shows
+    // meanwhile. Then the pick loads and is heard in full.
+    void aPickThatUnclearsLetsTheClearedSoundFadeOut_data()
+    {
+        QTest::addColumn<bool>("rampingOut");   // a was cut away from just before the clear (#525)
+        QTest::addColumn<int>("clearMs");       // 0: a cut clear
+        QTest::newRow("a cut-away video ramping out, cut clear") << true << 0;
+        QTest::newRow("the cleared video, cut clear") << false << 0;
+        QTest::newRow("the cleared video, partway through a faded clear") << false << 1000;
+    }
+    void aPickThatUnclearsLetsTheClearedSoundFadeOut()
+    {
+        QFETCH(bool, rampingOut);
+        QFETCH(int, clearMs);
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a << c;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        if (rampingOut) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+            sourceFor("/media/b")->becomeReady();
+            QVERIFY(m_player->changing());
+        }
+        if (clearMs > 0)
+            m_live->setOperatorTransition(LiveState::Layer::Background, Transition{TransitionKind::Fade, clearMs});
+        m_live->clearBackground();
+        if (clearMs > 0) {
+            QTRY_VERIFY(heard->volume < 0.8);
+            m_live->setOperatorTransition(LiveState::Layer::Background, std::nullopt);
+        }
+        const double before = heard->volume;
+        QVERIFY(before > 0);
+        heard->volumes.clear();
+
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));   // un-clears the layer
+        QVERIFY(heard->running);
+        QCOMPARE(heard->volume, before);
+        QElapsedTimer waited;
+        waited.start();
+        while (!sourceFor("/media/c")) {   // waits for the sound
+            QVERIFY(waited.elapsed() < 5000);
+            QVERIFY(front().opacity == 0 || m_player->opacity() == 0);   // nothing of it shows
+            QTest::qWait(10);
+        }
+        QCOMPARE(heard->volume, 0.0);
+        for (qsizetype i = 1; i < heard->volumes.size(); ++i)
+            QVERIFY2(heard->volumes[i] <= heard->volumes[i - 1],
+                     qPrintable(QStringLiteral("%1 after %2").arg(heard->volumes[i]).arg(heard->volumes[i - 1])));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), c);
+        QCOMPARE(m_player->opacity(), 1.0);
+        QTRY_COMPARE(running(), QStringList{"/media/c"});
+        QTRY_COMPARE(sourceFor("/media/c")->volume, 1.0);
+    }
+
+    // #537, #529: a pick with no file that would un-clear the layer is refused at once, even while
+    // the cleared layer's sound fades out. The layer stays as the operator left it.
+    void aPickWithNoFileThatUnclearsIsRefusedAtOnce()
+    {
+        const QUuid a = add(true, "/media/a"), c = QUuid::createUuid();
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *video = sourceFor("/media/a");
+        m_live->clearBackground();
+        QVERIFY(video->volume > 0);   // fading out
+        m_media[c] = {MediaAsset::Kind::Video, QString()};
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(!m_live->backgroundAlert().isEmpty());
+        QVERIFY(m_player->status() != QStringLiteral("Loading"));
+        QTRY_COMPARE(video->volume, 0.0);
+        QCOMPARE(m_player->opacity(), 0.0);
+        QVERIFY(video->running);
+    }
+
     // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
     // click off. The sound comes back when the cover goes.
     void blackAndTheLogoSilenceTheSound()

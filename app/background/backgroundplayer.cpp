@@ -116,8 +116,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     });
     connect(&m_change, &QVariantAnimation::finished, this, [this] {
         endChange();
-        if (m_pending && m_pending->stage == Pending::Stage::Waiting)
-            loadPending();
+        loadWaitingPick();
     });
     connect(&m_clearFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_opacity = value.toDouble();
@@ -129,6 +128,10 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             return;
         m_sound = value.toDouble();
         applyAudio();
+    });
+    connect(&m_soundFade, &QVariantAnimation::finished, this, [this] {
+        if (m_holdCleared)
+            releaseCleared();
     });
 
     // A video that never plays (or a still that never decodes) would leave the layer saying
@@ -206,9 +209,30 @@ void BackgroundPlayer::layerChanged()
     const BackgroundLayer &layer = m_live->storedBackground();
     const Transition drawn = m_live->background().transition;
     const bool newBackground = layer.background != m_wanted;
-    int soundMs = kMinFadeMs;
     if (newBackground && !m_pending)
         m_frontCleared = m_cleared;   // what comes back if this pick fails
+    if (m_cleared && !layer.cleared && newBackground && !m_holdCleared && (heard(0) || heard(1)))
+        holdCleared();
+    if (!m_holdCleared)
+        applyClear(layer, drawn, newBackground);
+    // Every slide change calls this. Only a different background changes anything.
+    if (newBackground) {
+        m_wanted = layer.background;
+        play(layer.background, layer.transition, drawn);
+    }
+    if (!m_pending)
+        m_frontCleared = m_cleared;
+    applyPaused();
+    applyAudio();
+    if (layer.paused != m_paused) {
+        m_paused = layer.paused;
+        emit transportChanged();
+    }
+}
+
+void BackgroundPlayer::applyClear(const BackgroundLayer &layer, const Transition &drawn, bool newBackground)
+{
+    int soundMs = kMinFadeMs;
     // A new background un-clears the layer; the cleared one mustn't show while it loads. A change
     // under way ends first, unseen since the layer is cleared, so the cleared background stays the
     // one in front and the one it was replacing can't come back.
@@ -257,24 +281,52 @@ void BackgroundPlayer::layerChanged()
         m_soundFade.setDuration(soundMs);
         m_soundFade.start();
     }
-    // Every slide change calls this. Only a different background changes anything.
-    if (newBackground) {
-        m_wanted = layer.background;
-        play(layer.background, layer.transition, drawn);
+}
+
+void BackgroundPlayer::holdCleared()
+{
+    m_holdCleared = true;
+    m_clearFade.stop();
+    m_opacity = 0;
+    emit opacityChanged();
+    // The layer is cleared, so its sound is fading to 0. It finishes over the minimum fade, or
+    // sooner if the clear's fade had less time left, so the pick never waits longer than that.
+    const int left = m_soundFade.state() == QAbstractAnimation::Running
+                         ? m_soundFade.duration() - m_soundFade.currentTime()
+                         : 0;
+    m_soundFade.stop();
+    m_soundFade.setStartValue(m_sound);
+    m_soundFade.setEndValue(0.0);
+    m_soundFade.setDuration(std::clamp(left, 1, kMinFadeMs));
+    m_soundFade.start();
+}
+
+void BackgroundPlayer::releaseCleared()
+{
+    m_holdCleared = false;
+    // The layer is silent now, so a change still under way can end at once.
+    if (changing()) {
+        m_change.stop();
+        endChange();
     }
+    // The pick that started the hold un-cleared the layer, so the cleared background mustn't show
+    // while the pick loads, even if the operator cleared again since.
+    if (m_pending && m_slots[m_front]->opacity > 0) {
+        m_slots[m_front]->opacity = 0;
+        emit slotsChanged();
+    }
+    applyClear(m_live->storedBackground(), m_live->background().transition, m_pending.has_value());
     if (!m_pending)
         m_frontCleared = m_cleared;
     applyPaused();
     applyAudio();
-    if (layer.paused != m_paused) {
-        m_paused = layer.paused;
-        emit transportChanged();
-    }
+    loadWaitingPick();
 }
 
 void BackgroundPlayer::play(const BackgroundRef &background, const Transition &own, const Transition &drawn)
 {
-    endChangeForPick();
+    if (!m_holdCleared)   // held, the change goes on unseen and the cleared background stays in front
+        endChangeForPick();
     cancelPending();
     if (background == m_slots[m_front]->background) {   // back to what's showing
         // Hidden for a pick that failed, or partway out when a dip was dropped; it stays hidden if
@@ -299,11 +351,19 @@ void BackgroundPlayer::play(const BackgroundRef &background, const Transition &o
         }
     }
     m_pending = Pending{background, own, drawn, check, Pending::Stage::Waiting};
-    if (changing()) {   // the old background's sound is ramping out in the back slot
+    // The old background's sound is ramping out in the back slot, or the cleared layer's sound
+    // is fading out.
+    if (changing() || m_holdCleared) {
         emit statusChanged();
         return;
     }
     loadPending();
+}
+
+void BackgroundPlayer::loadWaitingPick()
+{
+    if (m_pending && m_pending->stage == Pending::Stage::Waiting && !changing() && !m_holdCleared)
+        loadPending();
 }
 
 void BackgroundPlayer::loadPending()
