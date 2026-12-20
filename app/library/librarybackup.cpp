@@ -1,5 +1,6 @@
 #include "library/librarybackup.h"
 #include "library/library.h"
+#include "library/libraryfiles.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "output/outputcontroller.h"
@@ -15,10 +16,6 @@
 #include <algorithm>
 #include <chrono>
 #include <iterator>
-
-#ifdef Q_OS_MACOS
-#include <sys/resource.h>
-#endif
 
 using namespace std::chrono_literals;
 using visualis::BackupSchedule;
@@ -63,15 +60,6 @@ QString backupReport(const visualis::BackupResult &result)
                                           "If it's no longer needed, move it out of the Visualis Backups folder.")
                              .arg(result.cleanupBlockedBy);
     return report;
-}
-
-// Lowers the worker's disk priority so the outputs' video reads go first on a shared disk.
-// Time Machine does the same (#350).
-void yieldDiskToOthers()
-{
-#ifdef Q_OS_MACOS
-    setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_THROTTLE);
-#endif
 }
 
 } // namespace
@@ -270,7 +258,7 @@ bool LibraryBackup::start(bool backUp)
     m_run->libraryFolder = QFileInfo(library.databasePath()).absolutePath();
     m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
                                      source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
-        yieldDiskToOthers();
+        visualis::yieldDiskToOthers();
         if (backUp)
             state->result = visualis::backUpLibrary(source, folder, keep, QDateTime::currentDateTimeUtc(), &state->stop);
         // One dated in the future (the Mac's clock was ahead) isn't the last: it would make every

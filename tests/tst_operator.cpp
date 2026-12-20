@@ -5,6 +5,7 @@
 #include "library/backup.h"
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
+#include "library/libraryexporter.h"
 #include "library/libraryrestore.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
@@ -687,6 +688,27 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
         QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(),
                  findItem(settings->contentItem(), "settingsTabs")->property("model").toStringList().indexOf("Backup"));
+    }
+
+    // #352. File > Export Library… asks for a folder, exports the library into it, and shows the
+    // outcome.
+    void exportLibraryMenuExports()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("exportLibraryAction"), "trigger"));
+        QObject *dialog = window->findChild<QObject *>("exportLibraryFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!exporter->running());
+        QCOMPARE(exporter->status(), LibraryExporter::Status::Done);
+        QCOMPARE(QFileInfo(exporter->folder()).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
+        QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
+        QVERIFY(outcome->property("visible").toBool());
+        QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
     }
 
     // #362: the General pane in Settings sets the CCLI license number.

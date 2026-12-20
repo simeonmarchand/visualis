@@ -4,6 +4,7 @@
 #include "otherprogram.h"
 #include "live/liveitem.h"
 #include "presentation/decksource.h"
+#include "presentation/presentationjson.h"
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
 #include "song/songjson.h"
@@ -521,6 +522,57 @@ private slots:
         QCOMPARE(stored->groups[0].slideImages, QStringList());
         const LiveItem live = liveSong(*stored, {}, templateSet({}), {});
         QCOMPARE(live.slides[0].content->image, QString());
+    }
+
+    // #352. An export writes presentations as JSON, and its import (#540) reads them back whole
+    // with the deck's stamp, so a changed deck still shows after the round trip (#347).
+    void aPresentationRoundTripsThroughJson()
+    {
+        Presentation p;
+        p.id = QUuid::createUuid();
+        p.title = QStringLiteral("Advent 3");
+        p.sourcePath = QStringLiteral("/Users/pastor/Sermon.pptx");
+        p.sourceStamp = DeckStamp{48213, QDateTime(QDate(2026, 12, 18), QTime(22, 15, 3, 250), QTimeZone::UTC)};
+        p.slides = {slide("one"), slide("two")};
+        p.slides[1].notes = QStringLiteral("Read Isaiah 9");
+        p.created = QDateTime(QDate(2026, 12, 18), QTime(22, 16), QTimeZone::UTC);
+        p.updated = p.created.addSecs(60);
+
+        const PresentationJsonResult read = presentationFromJson(presentationToJson(p));
+
+        QVERIFY2(read.presentation, qPrintable(read.error));
+        QCOMPARE(*read.presentation, p);
+    }
+
+    void aDeckStampThatIsntKnownStaysUnknown()
+    {
+        Presentation p;
+        p.id = QUuid::createUuid();
+        p.title = QStringLiteral("Old deck");
+        const PresentationJsonResult read = presentationFromJson(presentationToJson(p));
+        QVERIFY2(read.presentation, qPrintable(read.error));
+        QVERIFY(read.presentation->sourceStamp.isNull());
+    }
+
+    void presentationJsonThatNamesAFileOutsideTheMediaFolderIsRefused()
+    {
+        Presentation p;
+        p.title = QStringLiteral("Bad");
+        p.slides = {slide("one")};
+        p.slides[0].file = QStringLiteral("../../etc/passwd");
+        const PresentationJsonResult read = presentationFromJson(presentationToJson(p));
+        QVERIFY(!read.presentation);
+        QVERIFY2(read.error.contains("slide 1"), qPrintable(read.error));
+    }
+
+    void presentationJsonFromANewerVisualisIsRefused()
+    {
+        const PresentationJsonResult read =
+            presentationFromJson(R"({"format": "visualis-presentation", "version": 2, "title": "x", "slides": []})");
+        QVERIFY(!read.presentation);
+        QCOMPARE(read.error, QStringLiteral("made by a newer Visualis"));
+        QVERIFY(!presentationFromJson(R"({"format": "visualis-song", "version": 1, "title": "x"})").presentation);
+        QVERIFY(!presentationFromJson("not json").presentation);
     }
 };
 
