@@ -13,6 +13,8 @@
 #include <QQmlEngine>
 #include <QSettings>
 
+#include <algorithm>
+
 Q_STATIC_LOGGING_CATEGORY(lcLocation, "visualis.library")
 
 namespace {
@@ -22,6 +24,12 @@ const QString kFolderKey = QStringLiteral("library/folder");
 bool holdsLibrary(const QString &folder)
 {
     return QFileInfo::exists(visualis::Library::databasePath(folder));
+}
+
+QString backupReport(const QString &folder)
+{
+    return LibraryLocation::tr("%1 holds backups, not a library. Use a library, then restore a backup into it "
+                               "in Settings > Backup.").arg(folder);
 }
 
 } // namespace
@@ -37,17 +45,11 @@ LibraryLocation::LibraryLocation(SongLibrary *songs, QObject *parent)
 LibraryLocation *LibraryLocation::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *location = new LibraryLocation(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
-    const std::function<bool()> live = serviceLiveCheck(qml);
+    location->setLiveCheck(serviceLiveCheck(qml));
     // A restore closes the library for its last step and then opens it again, so a folder chosen
     // meanwhile would be remembered while the old library stayed open.
     QPointer<LibraryRestore> restore = qml->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
-    location->setBusyCheck([live, restore] {
-        if (live())
-            return tr("A service is live. Change the library after the service.");
-        if (restore && restore->running())
-            return tr("A restore is running. Change the library once it's done.");
-        return QString();
-    });
+    location->setRestoreCheck([restore] { return restore && restore->running(); });
     return location;
 }
 
@@ -79,6 +81,7 @@ bool LibraryLocation::use(const QString &folder)
 {
     if (!m_songs || folder.isEmpty())
         return false;
+    setReport({});   // a refusal from an earlier attempt no longer holds
     const QString target = QFileInfo(folder).absoluteFilePath();
     if (!m_songs->library() || m_songs->folder() != target) {
         if (const QString why = open(target); !why.isEmpty()) {
@@ -89,18 +92,18 @@ bool LibraryLocation::use(const QString &folder)
     QSettings().setValue(kFolderKey, target);
     qCInfo(lcLocation).noquote() << "library folder:" << target;
     m_missingFolder.clear();
-    setReport({});
     updateStep();
     return true;
 }
 
 QString LibraryLocation::open(const QString &target)
 {
-    if (const QString busy = m_busy(); !busy.isEmpty())
-        return busy;
+    if (m_songs->library() && m_isLive())
+        return tr("A service is live. Change the library after the service.");
+    if (m_isRestoring())
+        return tr("A restore is running. Change the library once it's done.");
     if (visualis::isBackup(target))
-        return tr("%1 is a backup, not a library. Use a library, then restore the backup into it in "
-                  "Settings > Backup.").arg(target);
+        return backupReport(target);
     if (const QString held = m_songs->saveHeldEditsReport(); !held.isEmpty())
         return tr("%1 The library wasn't changed.").arg(held);
 
@@ -119,7 +122,16 @@ QString LibraryLocation::open(const QString &target)
 
 bool LibraryLocation::useChosen(const QUrl &folder)
 {
-    return use(folderFor(folder.toLocalFile()));
+    const QString chosen = folder.toLocalFile();
+    // The folder that holds the backups: folderFor would put a library inside it, which every
+    // later backup would read as a backup it can't read.
+    const QFileInfoList children = QDir(chosen).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    if (std::any_of(children.cbegin(), children.cend(),
+                    [](const QFileInfo &child) { return visualis::isBackup(child.absoluteFilePath()); })) {
+        setReport(backupReport(chosen));
+        return false;
+    }
+    return use(folderFor(chosen));
 }
 
 void LibraryLocation::finishSetup()

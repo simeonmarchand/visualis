@@ -59,7 +59,7 @@ ScrollView {
 
         Label {
             Layout.fillWidth: true
-            text: "This Mac's songs, services, media and templates. Choosing a folder with a library in it opens that library; choosing another folder starts a new, empty library there. The library you leave stays where it is."
+            text: "This Mac's songs, services, media and templates. Choosing a folder with a library in it opens that library; choosing another folder starts a new, empty library there, or in a Visualis folder inside it. The library you leave stays where it is."
             font: Theme.fontCaption
             color: Theme.textTertiary
             wrapMode: Text.WordWrap

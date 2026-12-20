@@ -17,6 +17,10 @@ VDialog {
 
     readonly property int step: LibraryLocation.step
     readonly property bool choosingLibrary: step === LibraryLocation.ChooseLibrary || step === LibraryLocation.LibraryMissing
+    // The missing library was in the offered folder, as on every computer from before #353: using
+    // that folder starts an empty library, so the dialog says so.
+    readonly property bool missingIsOffered: step === LibraryLocation.LibraryMissing
+                                             && LibraryLocation.missingFolder === LibraryLocation.defaultFolder
 
     title: step === LibraryLocation.ChooseDisplays ? "Choose the displays"
            : step === LibraryLocation.LibraryMissing ? "Library not found" : "Welcome to Visualis"
@@ -39,7 +43,10 @@ VDialog {
 
             Label {
                 Layout.fillWidth: true
-                text: dialog.step === LibraryLocation.LibraryMissing
+                text: dialog.missingIsOffered
+                      ? "There's no library at " + LibraryLocation.missingFolder + ". If it moved, or it's on a drive"
+                        + " that isn't connected, choose its folder. Otherwise start an empty library there."
+                      : dialog.step === LibraryLocation.LibraryMissing
                       ? "There's no library at " + LibraryLocation.missingFolder + ". If it moved, or it's on a drive"
                         + " that isn't connected, choose its folder. Otherwise use a library in the folder below."
                       : "Choose where this Mac keeps its library of songs, services, media and templates."
@@ -50,6 +57,7 @@ VDialog {
 
             Label {
                 objectName: "firstRunDefaultFolder"
+                visible: !dialog.missingIsOffered
                 Layout.fillWidth: true
                 text: LibraryLocation.defaultFolder
                 font: Theme.fontBodyMedium
@@ -133,7 +141,7 @@ VDialog {
         VButton {
             objectName: "firstRunUseDefault"
             visible: dialog.choosingLibrary
-            text: "Use This Folder"
+            text: dialog.missingIsOffered ? "Start an Empty Library Here" : "Use This Folder"
             onClicked: LibraryLocation.use(LibraryLocation.defaultFolder)
         }
         VButton {

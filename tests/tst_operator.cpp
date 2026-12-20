@@ -759,6 +759,24 @@ private slots:
         QCOMPARE(QSettings().value("library/folder").toString(), m_songs->folder());
     }
 
+    // #353. When the missing library was in the offered folder, as on computers from before #353,
+    // the button says it starts an empty library rather than "Use This Folder".
+    void aMissingLibraryInTheOfferedFolderSaysItStartsAnEmptyOne()
+    {
+        QTemporaryDir documents;
+        const QString offered = QDir(documents.path()).filePath("Visualis");
+        QSettings().setValue("library/folder", offered);
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(offered);
+        QCOMPARE(location->step(), LibraryLocation::Step::LibraryMissing);
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
+        QCOMPARE(item(window, "firstRunUseDefault")->property("text").toString(),
+                 QStringLiteral("Start an Empty Library Here"));
+        QVERIFY(!item(window, "firstRunDefaultFolder")->isVisible());
+    }
+
     // #353. The General pane in Settings shows the library's folder, and Change… opens another.
     void settingsChangesTheLibraryFolder()
     {

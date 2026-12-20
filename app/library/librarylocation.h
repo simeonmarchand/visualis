@@ -44,8 +44,11 @@ public:
     // QML's instance refuses a change while a service is live or a restore runs.
     static LibraryLocation *create(QQmlEngine *qml, QJSEngine *);
 
-    // Returns why the library can't be changed now, or "". The default always allows it.
-    void setBusyCheck(std::function<QString()> busy) { m_busy = std::move(busy); }
+    // While these return true, a change is refused. The defaults return false. A live service
+    // refuses a change only while a library is open: with none open there's no service to lose,
+    // as after a crash whose recovered slide shows while the library's folder is missing.
+    void setLiveCheck(std::function<bool()> isLive) { m_isLive = std::move(isLive); }
+    void setRestoreCheck(std::function<bool()> isRestoring) { m_isRestoring = std::move(isRestoring); }
 
     // At launch without --library, opens the remembered folder. With none remembered, opens
     // `defaultFolder` if it holds a library and remembers it. That's a computer from before #353.
@@ -82,7 +85,8 @@ private:
     void setReport(const QString &report);
 
     SongLibrary *m_songs;
-    std::function<QString()> m_busy = [] { return QString(); };
+    std::function<bool()> m_isLive = [] { return false; };
+    std::function<bool()> m_isRestoring = [] { return false; };
     QString m_defaultFolder;
     bool m_firstRun = false;   // from a first-run launch until finishSetup
     QString m_missingFolder;

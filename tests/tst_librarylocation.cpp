@@ -129,14 +129,29 @@ private slots:
     {
         const QString first = path("First");
         QVERIFY(m_location->use(first));
-        const QString live = QStringLiteral("A service is live. Change the library after the service.");
-        m_location->setBusyCheck([live] { return live; });
+        m_location->setLiveCheck([] { return true; });
 
         QVERIFY(!m_location->use(path("Second")));
         QCOMPARE(m_songs->folder(), first);
         QVERIFY(!QFileInfo::exists(path("Second")));
         QCOMPARE(QSettings().value("library/folder").toString(), first);
-        QCOMPARE(m_location->report(), live);
+        QVERIFY2(m_location->report().contains("live"), qPrintable(m_location->report()));
+    }
+
+    // After a crash, recovery puts the last slide back on the outputs. When the library's folder
+    // is missing at that launch, there's no library whose service could be lost, so the operator
+    // can still choose its folder.
+    void aMissingLibraryCanBeChosenWhileTheRecoveredSlideShows()
+    {
+        const QString moved = path("Moved");
+        QVERIFY(visualis::Library::open(moved).library);
+        QSettings().setValue("library/folder", path("Unplugged Drive/Visualis"));
+        m_location->openAtLaunch(path("Documents/Visualis"));
+        m_location->setLiveCheck([] { return true; });
+
+        QVERIFY2(m_location->useChosen(QUrl::fromLocalFile(moved)), qPrintable(m_location->report()));
+        QCOMPARE(m_songs->folder(), moved);
+        QCOMPARE(m_location->step(), LibraryLocation::Step::None);
     }
 
     // A restore closes the library for its last step, then opens it again. A folder chosen in
@@ -200,6 +215,14 @@ private slots:
         QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backup)));
         QVERIFY(!m_songs->library());
         QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
+        QVERIFY2(m_location->report().contains("Settings > Backup"), qPrintable(m_location->report()));
+
+        // The folder that holds the backups: a library created in it would read as a backup that
+        // can't be read, and stop old backups' media from being cleaned up.
+        const QString backups = path("Visualis Backups");
+        QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backups)));
+        QVERIFY(!m_songs->library());
+        QVERIFY(!QFileInfo::exists(backups + "/Visualis"));
         QVERIFY2(m_location->report().contains("Settings > Backup"), qPrintable(m_location->report()));
     }
 
