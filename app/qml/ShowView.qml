@@ -13,7 +13,9 @@ Rectangle {
 
     // The view contract every mode's view keeps (#154).
     property bool available: true
-    function commitPending() {}
+    function commitPending() {
+        slideMenu.commitPending()   // Quick Edit's typing (#530)
+    }
 
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
@@ -99,7 +101,7 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (itemIndex, slide) => {
+        onSlideMenuRequested: (itemIndex, slide, source) => {
             const item = ServiceList.items[itemIndex]
             slideMenu.openFor({
                 songId: slide.songId,
@@ -107,7 +109,8 @@ Rectangle {
                 groupId: slide.groupId,
                 selected: slide.slideKey !== "" && view.selectSlide(slide.songId, slide.slideKey),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
-                itemBackground: item !== undefined && item.backgroundId !== ""
+                itemBackground: item !== undefined && item.backgroundId !== "",
+                source: source
             })
         }
     }

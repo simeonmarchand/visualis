@@ -307,7 +307,8 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->addRegion("next_arrangement_group");
         m_editor->flush();
-        const TextRegion *added = stored().region("next_arrangement_group");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("next_arrangement_group");
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Next group in arrangement"));
         QCOMPARE(added->style.weight, builtInStageTemplate().region("group")->style.weight);
@@ -328,7 +329,8 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->addRegion("audience_output");
         m_editor->flush();
-        const TextRegion *added = stored().region("audience_output");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("audience_output");
         QVERIFY(added);
         QCOMPARE(added->source, RegionSource::AudienceOutput);
         QCOMPARE(added->name, QStringLiteral("Audience output"));
@@ -446,7 +448,8 @@ private slots:
         const QVariantMap label = m_editor->regions().last().toMap();
         QCOMPARE(label.value("text").toString(), QStringLiteral("NEXT"));
         m_editor->flush();
-        const TextRegion *added = stored().region("fixed_text");
+        const Template saved = stored();   // region() points into it
+        const TextRegion *added = saved.region("fixed_text");
         QVERIFY(added);
         QCOMPARE(added->name, QStringLiteral("Fixed text"));
         QCOMPARE(added->text, QStringLiteral("NEXT"));
@@ -609,6 +612,59 @@ private slots:
         m_editor->setBackgroundColor("#336699");
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(m_editor->backgroundColor(), QStringLiteral("#000000"));
+    }
+
+    // A lyrics, scripture or title template's background (#535) is a media asset or a color. The
+    // editor sets it through the shared picker's ids and saves it like any edit.
+    void theTemplateBackgroundChangesAndPersists()
+    {
+        m_editor->create("Christmas");
+        QCOMPARE(m_editor->backgroundId(), QString());
+        const QUuid asset = QUuid::createUuid();
+        m_editor->setBackgroundId(asset.toString(QUuid::WithoutBraces));
+        QVERIFY(m_editor->error().isEmpty() && m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->backgroundId(), asset.toString(QUuid::WithoutBraces));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::media(asset));
+
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::solid("#336699"));
+
+        m_editor->undo();
+        QCOMPARE(m_editor->backgroundId(), asset.toString(QUuid::WithoutBraces));
+
+        m_editor->setBackgroundId("");   // the picker's None
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().background.isNull());
+    }
+
+    void aTemplateBackgroundThatIsntOneIsRefused()
+    {
+        m_editor->create("Christmas");
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
+        m_editor->setBackgroundId("sunrise.mp4");
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QCOMPARE(changed.count(), 1);   // the control goes back
+        QVERIFY(m_editor->flush());
+        QCOMPARE(stored().background, BackgroundRef::solid("#336699"));
+    }
+
+    // A stage template draws its own background color, and a built-in can't change.
+    void onlyAnEditableNonStageTemplateTakesATemplateBackground()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(m_editor->flush());
+        QVERIFY(stored().background.isNull());
+
+        m_editor->select(builtInLyricsTemplateId().toString(QUuid::WithoutBraces));
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->backgroundId(), QString());
     }
 
     // A source from a later version is kept through edits to the box and the rest of the
@@ -1632,6 +1688,34 @@ private slots:
 
         editor->select(builtInScriptureTemplateId().toString(QUuid::WithoutBraces));   // not offered
         QTRY_VERIFY(!themeItem(window, "creditLine")->isVisible());
+    }
+
+    // #535: the Background button opens the shared picker, and its choice reaches the editor.
+    void theBackgroundButtonSetsTheTemplatesBackground()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = themeItem(window, "templateBackground")));
+        QTRY_VERIFY(button->isVisible());
+        auto *picker = window->findChild<QObject *>("templateBackgroundPicker");
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QStringLiteral("#336699"))));
+        QCOMPARE(editor->backgroundId(), QStringLiteral("#336699"));
+        // The preview shows the slides over it.
+        auto *preview = themeItem(window, "templatePreview");
+        QVERIFY(preview);
+        QQuickItem *color = nullptr;
+        QTRY_VERIFY((color = findItem(preview, "slideColor")) && color->isVisible());
+        QCOMPARE(color->property("color").value<QColor>(), QColor("#336699"));
+
+        editor->create("Band", "stage");   // the stage has its color swatch instead
+        QTRY_VERIFY(!button->isVisible());
     }
 
     // In Theme mode, Edit > Undo and Redo act on the template editor (#404).

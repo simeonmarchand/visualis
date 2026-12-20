@@ -9,6 +9,7 @@
 #include "song/songstore.h"
 #include "template/overrides.h"
 #include "template/template.h"
+#include "template/templatestore.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -688,6 +689,28 @@ private slots:
         QVERIFY(songs.save(own).ok && songs.save(group).ok && songs.save(plain).ok);
 
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
+    }
+
+    // #535: a template's background counts as a use, so deleting it asks first.
+    void usedByCountsATemplatesBackground()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Snow.mp4", MediaAsset::Kind::Video);
+        QVERIFY(media.save(a).ok);
+        TemplateStore templates(*library);
+        Template christmas = builtInLyricsTemplate();
+        christmas.id = QUuid();
+        christmas.name = "Christmas";
+        christmas.background = BackgroundRef::media(a.id);
+        Template colored = builtInLyricsTemplate();
+        colored.id = QUuid();
+        colored.name = "Navy";
+        colored.background = BackgroundRef::solid("#000080");
+        QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
+
+        QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
     }
 
     // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.

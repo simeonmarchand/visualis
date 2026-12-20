@@ -64,22 +64,25 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
 }
 
 // The background a slide of group `group` carries (#99, #180). Precedence: the item's override,
-// else the slide's override, else the group's default, else the song's, else none (the slide
-// leaves the live one alone).
+// else the slide's override, else the group's default, else the song's, else the template's
+// (#535) when `usesTemplateBackground`, else none, and then the slide leaves the live one alone.
 std::optional<SlideBackground> slideBackground(const Template &t, const QJsonObject &itemOverrides,
-                                               const QJsonObject &slideOverride, const Group *group, const Song &song)
+                                               const QJsonObject &slideOverride, const Group *group, const Song &song,
+                                               bool usesTemplateBackground)
 {
-    BackgroundRef asset = overrideBackground(itemOverrides);
-    if (asset.isNull())
-        asset = overrideBackground(slideOverride);
-    const bool own = !asset.isNull();   // the item's or the slide's, not inherited
-    if (asset.isNull() && group)
-        asset = group->defaultBackground;
-    if (asset.isNull())
-        asset = song.defaultBackground;
-    if (asset.isNull())
-        return std::nullopt;
-    return SlideBackground{asset, t.transitions.background, own};
+    using Source = SlideBackground::Source;
+    const std::pair<BackgroundRef, Source> layers[] = {
+        {overrideBackground(itemOverrides), Source::Item},
+        {overrideBackground(slideOverride), Source::Slide},
+        {group ? group->defaultBackground : BackgroundRef(), Source::Group},
+        {song.defaultBackground, Source::Song},
+        {usesTemplateBackground ? t.background : BackgroundRef(), Source::Template},
+    };
+    for (const auto &[background, source] : layers) {
+        if (!background.isNull())
+            return SlideBackground{background, t.transitions.background, source};
+    }
+    return std::nullopt;
 }
 
 // A passage region and the attribution that goes with it: scripture's "main", and side by
@@ -192,6 +195,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
     takeTemplate(live, templates, wanted, warnings);
     takeReferenceTemplate(live, templates, warnings);
     const Template t = live.drawnTemplate();
+    // A deck's slides leave the background layer alone (#345): a template's background would play
+    // behind an opaque slide and show around a 4:3 one.
+    const bool usesTemplateBackground = !live.source || live.source->kind != ServiceItem::Kind::Presentation;
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
@@ -224,7 +230,8 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             r.order = i;
             content.regions.insert(region.id, r);
         }
-        live.slides << LiveSlide{s, content, slideBackground(t, itemOverrides, slideOverride, group, live.song),
+        live.slides << LiveSlide{s, content,
+                                 slideBackground(t, itemOverrides, slideOverride, group, live.song, usesTemplateBackground),
                                  overrides::slideNotes(slideOverride), enabled};
     }
     placeCredit(live, t);
@@ -308,7 +315,7 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
         return s.background;
     if (serviceDefault.isNull())
         return std::nullopt;
-    return SlideBackground{serviceDefault, defaultTransition};
+    return SlideBackground{serviceDefault, defaultTransition, SlideBackground::Source::Service};
 }
 
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)

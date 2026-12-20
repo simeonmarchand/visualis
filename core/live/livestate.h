@@ -8,6 +8,7 @@
 #include <QUrl>
 
 #include <optional>
+#include <utility>
 
 namespace visualis {
 
@@ -177,6 +178,12 @@ public:
     // entry's key, so "Spanish - Chorus" is C. Before #429 it was S. Returns false when no
     // group in the arrangement has that key.
     Q_INVOKABLE bool goToGroupWithHotKey(const QString &letter);
+    // Takes the song slide live, for a slide's hot key (#532). If the live item is that song, the
+    // search starts after its current slide and wraps round the item, so a second press steps to
+    // the next repeat of the group. Next it searches the service's items after the live one,
+    // wrapping to the start. Returns false and changes nothing when neither has the slide, so a
+    // song that isn't in the service being run never goes live.
+    bool goToSongSlide(const SongSlideRef &slide);
     // The church's group list (#429), which gives each group its hot key. It is the built-in
     // list until set.
     void setGroupList(const GroupList &groups) { m_groups = GroupMatcher(groups); }
@@ -298,6 +305,10 @@ public:
     // or an earlier one in the live slide's group, whose removal renumbers the live slide so its
     // key then names the next slide (#514).
     Q_INVOKABLE bool removingChangesAir(const QString &songId, const QString &slideKey) const;
+    // Whether inserting a slide right after this one would change what's on air (#530). It does when
+    // this slide is an earlier slide of the live slide's group, because the insert renumbers the live
+    // slide.
+    Q_INVOKABLE bool insertingAfterChangesAir(const QString &songId, const QString &slideKey) const;
     int slideCount() const { return int(m_live.slides.size()); }
     // The text layer's main text even while cleared: each output decides what clearing hides
     // (the audience shows nothing; a stage display may keep it). After a media slide it's
@@ -362,6 +373,9 @@ signals:
     void refused(const QString &reason);
 
 private:
+    // The slide's index and the live slide's index, when the slide is in the live slide's group of the
+    // live song; nullopt otherwise.
+    std::optional<std::pair<int, int>> placeInLiveGroup(const QString &songId, const QString &slideKey) const;
     // A step next() takes: within the live item, or to item `item` of the service.
     struct Step {
         bool inLiveItem;

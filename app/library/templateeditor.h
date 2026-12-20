@@ -66,6 +66,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(QString fixedText READ fixedText NOTIFY templateChanged)
     // What a stage template draws behind its boxes (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY templateChanged)
+    // What a lyrics, scripture or title template's slides show when nothing else sets a background
+    // (#535): an asset id, "#RRGGBB", or "" for none.
+    Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY templateChanged)
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
@@ -125,6 +128,7 @@ public:
     QVariantMap clockFormat() const;
     QString fixedText() const;
     QString backgroundColor() const { return m_tmpl.backgroundColor; }
+    QString backgroundId() const { return m_tmpl.background.toString(); }
     QVariantMap style() const;
     static QVariantList sources();
     double safeAreaX() const { return m_tmpl.safeAreaX; }
@@ -206,6 +210,9 @@ public:
     Q_INVOKABLE void setFixedText(const QString &text);
     // Sets a stage template's background. Refuses anything but "#rrggbb", with a warning.
     Q_INVOKABLE void setBackgroundColor(const QString &color);
+    // Sets `backgroundId` from BackgroundPicker's choice. It refuses anything that isn't a
+    // background, and it refuses a stage template or a built-in.
+    Q_INVOKABLE void setBackgroundId(const QString &id);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began. `snap`, the thresholds and
     // `keepAspect` work as they do in canvasDraggedFrame.
@@ -251,6 +258,8 @@ private:
     // requireEditable, and false for a template that isn't a stage template, with `why` as the error.
     bool requireStage(const QString &why = QStringLiteral(
                           "Only a stage template's boxes show a source."));
+    // requireEditable, and false for a stage template, with `why` as the error.
+    bool requireNotStage(const QString &why);
     // The editor saves the change after a short delay. It records the change for undo with
     // `regionBefore` as the selected box, or else the box selected now. Edits with the same
     // non-empty `mergeKey` in quick succession make one step, as EditHistory describes.

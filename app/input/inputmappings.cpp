@@ -32,6 +32,7 @@ QString argumentKind(const QString &command)
     case CommandArgument::SlideIndex: return QStringLiteral("slide");
     case CommandArgument::ItemIndex: return QStringLiteral("item");
     case CommandArgument::GroupKey: return QStringLiteral("group");
+    case CommandArgument::SongSlide: return QStringLiteral("song_slide");
     case CommandArgument::None: break;
     }
     return {};
@@ -83,8 +84,16 @@ InputMappings::InputMappings(SongLibrary *songs, QObject *parent)
     : QAbstractListModel(parent)
     , m_songs(songs)
 {
-    if (songs)
+    if (songs) {
         connect(songs, &SongLibrary::libraryChanged, this, &InputMappings::reload);
+        // A slide's hot key row names its song and slide, which a rename or an edit can change.
+        connect(songs, &SongLibrary::storedSongsChanged, this, [this] {
+            for (int row = 0; row < rowCount(); ++row) {
+                if (commandArgument(activeProfile().mappings[row].command) == CommandArgument::SongSlide)
+                    emit dataChanged(index(row), index(row), {SlideTextRole});
+            }
+        });
+    }
     // Learn mode points at a row, so it ends whenever rows can move: another profile, a reload
     // or a removed row.
     connect(this, &QAbstractItemModel::modelAboutToBeReset, this, &InputMappings::cancelLearn);
@@ -241,8 +250,35 @@ QVariant InputMappings::data(const QModelIndex &index, int role) const
             names << passName(pass);
         return names;
     }
+    case SlideTextRole:
+        if (const auto slide = songSlideRef(m.argument); slide && commandArgument(m.command) == CommandArgument::SongSlide)
+            return songSlideText(*slide);
+        return QString();
     default: return {};
     }
+}
+
+QString InputMappings::songSlideText(const SongSlideRef &slide) const
+{
+    const std::optional<Song> song = m_songs ? m_songs->loadSong(slide.song) : std::nullopt;
+    if (!song)
+        return QStringLiteral("A song that's no longer in the library");
+    const Group *g = song->group(slide.group);
+    if (!g || slide.index >= g->slides.size())
+        return QStringLiteral("A slide that's no longer in \"%1\"").arg(song->title);
+    const QString number = QStringLiteral("slide %1").arg(slide.index + 1);
+    if (g->label.isEmpty())
+        return QStringLiteral("%1: %2").arg(song->title, number);
+    return g->slides.size() > 1 ? QStringLiteral("%1: %2, %3").arg(song->title, g->label, number)
+                                : QStringLiteral("%1: %2").arg(song->title, g->label);
+}
+
+QString InputMappings::describe(const QString &command, const QVariant &argument) const
+{
+    const std::optional<SongSlideRef> slide = songSlideRef(argument);
+    if (slide && commandArgument(command) == CommandArgument::SongSlide)
+        return QStringLiteral("%1 (%2)").arg(commandTitle(command), songSlideText(*slide));
+    return commandText(command, argument);
 }
 
 QHash<int, QByteArray> InputMappings::roleNames() const
@@ -250,7 +286,7 @@ QHash<int, QByteArray> InputMappings::roleNames() const
     return {{SourceRole, "source"}, {KeyRole, "key"},         {ChannelRole, "channel"},
             {NumberRole, "number"}, {PassRole, "pass"},       {CountFromRole, "countFrom"},
             {CommandRole, "command"}, {ArgumentRole, "argument"}, {AnyNumberRole, "anyNumber"},
-            {PassesRole, "passes"}};
+            {PassesRole, "passes"}, {SlideTextRole, "slideText"}};
 }
 
 void InputMappings::setReport(const QString &why)
@@ -362,12 +398,19 @@ QString InputMappings::rowProblem(const Mapping &mapping, int row) const
         if (QString problem = reservedKeyProblem(mapping.key); !problem.isEmpty())
             return problem;
     }
+    if (const int other = conflictingRow(mapping, row); other >= 0)
+        return QStringLiteral("Row %1 already answers that %2.").arg(other + 1).arg(mapping.isMidi() ? "message" : "key");
+    return {};
+}
+
+int InputMappings::conflictingRow(const Mapping &mapping, int except) const
+{
     const QList<Mapping> &rows = activeProfile().mappings;
     for (int i = 0; i < rows.size(); ++i) {
-        if (i != row && sameTrigger(rows[i], mapping))
-            return QStringLiteral("Row %1 already answers that %2.").arg(i + 1).arg(mapping.isMidi() ? "message" : "key");
+        if (i != except && sameTrigger(rows[i], mapping))
+            return i;
     }
-    return {};
+    return -1;
 }
 
 bool InputMappings::editRows(const QList<Mapping> &next, const std::function<void()> &announce)
@@ -469,6 +512,61 @@ bool InputMappings::storeRow(int row, const Mapping &mapping)
     });
 }
 
+int InputMappings::slideHotKeyRow(const SongSlideRef &slide) const
+{
+    // A row moved to MIDI and back in Settings has no key. It mustn't hide a row whose key works.
+    const QList<Mapping> &rows = activeProfile().mappings;
+    int keyless = -1;
+    for (int i = 0; i < rows.size(); ++i) {
+        if (rows[i].isMidi() || commandArgument(rows[i].command) != CommandArgument::SongSlide
+            || songSlideRef(rows[i].argument) != slide)
+            continue;
+        if (!rows[i].key.isEmpty())
+            return i;
+        if (keyless < 0)
+            keyless = i;
+    }
+    return keyless;
+}
+
+QString InputMappings::slideHotKey(const QString &songId, const QString &slideKey) const
+{
+    const std::optional<SongSlideRef> slide = songSlideRef(QVariantList{songId, slideKey});
+    const int row = slide ? slideHotKeyRow(*slide) : -1;
+    return row < 0 ? QString() : activeProfile().mappings[row].key;
+}
+
+bool InputMappings::setSlideHotKey(const QString &songId, const QString &slideKey, const QString &key)
+{
+    const std::optional<SongSlideRef> slide = songSlideRef(QVariantList{songId, slideKey});
+    if (!slide)
+        return refuse(QStringLiteral("That isn't a song's slide, so it can't have a hot key."));
+    const int row = slideHotKeyRow(*slide);
+    if (key.isEmpty())
+        return row < 0 || removeRow(row);
+    Mapping m;
+    if (row >= 0) {
+        m = activeProfile().mappings[row];
+    } else {
+        m.command = QStringLiteral("goto_song_slide");
+        m.argument = songSlideArgument(*slide);
+    }
+    m.key = normalizedKey(key);
+    if (m.key.isEmpty())
+        return refuse(QStringLiteral("\"%1\" isn't a key.").arg(key));
+    // The slide menu shows no row numbers, so the refusal names the command the key already runs.
+    if (const int other = conflictingRow(m, row); other >= 0) {
+        const Mapping &o = activeProfile().mappings[other];
+        return refuse(QStringLiteral("%1 already runs %2. Choose another key, or change that one in Settings > Mappings.")
+                          .arg(m.key, describe(o.command, o.argument)));
+    }
+    if (row >= 0)
+        return storeRow(row, m);
+    if (const QString problem = rowProblem(m, -1); !problem.isEmpty())
+        return refuse(problem);
+    return appendRow(m) >= 0;
+}
+
 QString InputMappings::keyText(int key, int modifiers)
 {
     switch (key) {
@@ -505,11 +603,11 @@ InputMappings::CueResult InputMappings::respondTo(const MidiMessage &message)
     const std::optional<CommandCall> call = commandFor(activeProfile(), message);
     if (!call)
         return {Outcome::NoMapping, canBeMapped(message.kind) ? QStringLiteral("Unmapped") : QStringLiteral("Not a cue")};
-    const QString command = commandText(call->command, call->argument);
     if (!m_midiEnabled)
-        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(command)};
+        return {Outcome::MidiOff, QStringLiteral("MIDI off, so %1 didn't run").arg(describe(call->command, call->argument))};
+    // Described after it runs: naming a song slide reads the song from the library.
     const bool ran = m_commands && m_commands->runCue(midiText(message), call->command, call->argument);
-    return {ran ? Outcome::Ran : Outcome::NothingToDo, command};
+    return {ran ? Outcome::Ran : Outcome::NothingToDo, describe(call->command, call->argument)};
 }
 
 InputMappings::CueResult InputMappings::learnFrom(const MidiMessage &message)

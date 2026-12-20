@@ -25,6 +25,8 @@ Item {
     // False leaves out the black under the picture, for a view that draws its own (a tile's
     // rounded preview).
     property bool backdrop: true
+    // AudienceLyrics.frameOverride, for an editor's preview while it drags the main region.
+    property rect frameOverride: Qt.rect(0, 0, 0, 0)
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
@@ -65,6 +67,7 @@ Item {
         anchors.fill: parent
         content: root.content
         showsLive: root.mirrorsAudience
+        frameOverride: root.frameOverride
     }
 
     // The cover is live state, so the next slide uncovers it.
