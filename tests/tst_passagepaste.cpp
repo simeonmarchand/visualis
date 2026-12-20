@@ -1,10 +1,15 @@
 #include "scripture/passagepaste.h"
 
-#include <QElapsedTimer>
 #include <QFile>
 #include <QtTest>
 
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+#include <chrono>
+#else
+#include <time.h>
+#endif
 
 using namespace visualis;
 
@@ -55,12 +60,6 @@ bool warned(const PastedPassage &p, const QStringList &parts)
     return false;
 }
 
-// Measures how long a long paste takes to parse, and how long its first tenth takes to parse
-// ten times over. It counts nanoseconds so a fast parse doesn't round to zero. The test compares
-// the two times with each other instead of a fixed limit, so a loaded or asan run stretches both
-// (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
-// The test parses the tenth ten times so both samples last about as long. A short sample can run
-// entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
 // The middle value, or the mean of the middle two for an even count.
 template <typename T>
 double median(QList<T> values)
@@ -114,21 +113,40 @@ struct ParseTimes {
     }
 };
 
+// Returns the CPU time this thread has used. On Windows, which only compiles the tests, it returns
+// wall time instead. Wall time includes the time spent waiting for a CPU on a loaded machine. A
+// sample of a few milliseconds doesn't take that wait evenly. A sample that runs past the end of
+// the thread's time slice waits for every other runnable program, and the other sample doesn't
+// (#334).
+qint64 sampleNs()
+{
+#ifdef Q_OS_WIN
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+#else
+    timespec t{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return qint64(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
+#endif
+}
+
+// Measures how long a long paste takes to parse, and how long its first tenth takes to parse
+// ten times over. It counts nanoseconds so that a fast parse doesn't round to zero. The test
+// compares the two times with each other instead of with a fixed limit, so a loaded or ASan run
+// stretches both (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md). It parses the tenth
+// ten times so that both samples take about the same time.
 // Compares the two samples within each round, and the check takes the median of the rounds. A
-// change in load between rounds then doesn't count, and neither does one preempted sample. It
-// runs at least three rounds, and keeps going until the full paste has run for 300 ms in total.
-// One turn of another program on the CPU can stretch every sample of a parse that takes a few
-// milliseconds.
+// round where the thread ran one sample on a slower core then doesn't count. It runs at least
+// three rounds and keeps going until the full paste has run for 300 ms in total.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
 {
     const QString tenth = full.left(full.size() / 10);
     auto nsToParse = [&](const QString &text, int times) {
-        QElapsedTimer timer;
-        timer.start();
+        const qint64 start = sampleNs();
         for (int i = 0; i < times; ++i)
             parse(text);
-        return timer.nsecsElapsed();
+        return sampleNs() - start;
     };
     ParseTimes times;
     qint64 fullTotalNs = 0;

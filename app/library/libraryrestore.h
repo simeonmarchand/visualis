@@ -85,13 +85,18 @@ private:
         visualis::BackupSummary summary;
         bool thisLibrary = false;
         visualis::LibraryCounts now;   // the open library's, when the backup was read
+        bool unopenable = false;       // replacing a library that couldn't be opened (#536)
+        QString targetFolder;
     };
     // What restore() passes from one step to the next.
     struct Restoring {
         QString libraryFolder;
         QDateTime created;   // the backup's
+        bool unopenable = false;
     };
 
+    bool isUnopenableRecoverable() const;
+    QString targetFolder() const;
     // Moves to `step` and runs `work` on a new thread, then hands its result to `done` on this
     // thread. `done` starts the next step or calls end(). `work` must use only its captures,
     // because the thread may outlive this object at quit.
@@ -109,6 +114,7 @@ private:
     LibraryBackup *m_backup;
     std::function<bool()> m_isLive;
     Step m_step = Step::Idle;
+    bool m_restoringUnopenable = false;
     std::optional<Pending> m_pending;
     QString m_report;
     bool m_failed = false;

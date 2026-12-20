@@ -533,6 +533,108 @@ private slots:
         // The restored library continues the church's backups.
         QCOMPARE(visualis::backupLibraryId(*restored.library), id);
     }
+
+    void finishingOverCorruptLibraryMovesDatabaseAndSidecarsAside()
+    {
+        TestLibrary good, broken;
+        QTemporaryDir backups;
+        QVERIFY(good.addSong("Amazing Grace"));
+        const QString media = good.addMedia("background bytes");
+        const auto made = good.backUp(backups.path(), kSunday, "church-mac");
+        QVERIFY(made.ok());
+
+        broken.library.reset();
+        const QString db = Library::databasePath(broken.folder);
+        {
+            QFile f(db);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("not a sqlite database");
+        }
+        {
+            QFile wal(db + "-wal");
+            QVERIFY(wal.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            wal.write("orphan wal bytes");
+        }
+        {
+            QFile shm(db + "-shm");
+            QVERIFY(shm.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            shm.write("orphan shm bytes");
+        }
+        {
+            QFile journal(db + "-journal");
+            QVERIFY(journal.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            journal.write("orphan journal bytes");
+        }
+
+        const auto staged = visualis::stageRestore(made.snapshot, broken.folder, nullptr, false);
+        QVERIFY2(staged.ok(), qPrintable(staged.error));
+        const auto finished = visualis::finishRestoreUnopenable(broken.folder, kSunday.addDays(7));
+        QVERIFY2(finished.ok(), qPrintable(finished.error));
+        QVERIFY(!finished.movedAside.isEmpty());
+        QVERIFY(QFileInfo(finished.movedAside).fileName().startsWith("library.sqlite.before-restore-"));
+        QCOMPARE(readAll(finished.movedAside), QByteArray("not a sqlite database"));
+        QCOMPARE(readAll(finished.movedAside + "-wal"), QByteArray("orphan wal bytes"));
+        QCOMPARE(readAll(finished.movedAside + "-shm"), QByteArray("orphan shm bytes"));
+        QCOMPARE(readAll(finished.movedAside + "-journal"), QByteArray("orphan journal bytes"));
+        QVERIFY(!QFileInfo::exists(db + "-wal"));
+        QVERIFY(!QFileInfo::exists(db + "-shm"));
+        QVERIFY(!QFileInfo::exists(db + "-journal"));
+        QVERIFY(!QFileInfo::exists(broken.folder + "/restore.partial"));
+
+        auto restored = Library::open(broken.folder);
+        QVERIFY2(restored.library, qPrintable(restored.message));
+        QCOMPARE(songTitles(*restored.library), QStringList{"Amazing Grace"});
+        QCOMPARE(readAll(restored.library->mediaPath() + u'/' + media), QByteArray("background bytes"));
+    }
+
+    void movingCorruptDatabaseAsideAvoidsOverwritingAnEarlierCopy()
+    {
+        TestLibrary good, broken;
+        QTemporaryDir backups;
+        QVERIFY(good.addSong("Amazing Grace"));
+        const auto made = good.backUp(backups.path(), kSunday, "church-mac");
+        QVERIFY(made.ok());
+
+        broken.library.reset();
+        const QString db = Library::databasePath(broken.folder);
+        {
+            QFile f(db);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("first corrupt");
+        }
+        QVERIFY(visualis::stageRestore(made.snapshot, broken.folder, nullptr, false).ok());
+        const auto first = visualis::finishRestoreUnopenable(broken.folder, kSunday.addDays(7));
+        QVERIFY2(first.ok(), qPrintable(first.error));
+
+        {
+            QFile f(db);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("second corrupt");
+        }
+        QVERIFY(visualis::stageRestore(made.snapshot, broken.folder, nullptr, false).ok());
+        const auto second = visualis::finishRestoreUnopenable(broken.folder, kSunday.addDays(7));
+        QVERIFY2(second.ok(), qPrintable(second.error));
+
+        QVERIFY(second.movedAside != first.movedAside);
+        QCOMPARE(readAll(first.movedAside), QByteArray("first corrupt"));
+        QCOMPARE(readAll(second.movedAside), QByteArray("second corrupt"));
+    }
+
+    void finishingUnopenableRefusesWhileAnotherProcessHoldsTheLock()
+    {
+        TestLibrary good, openLib;
+        QTemporaryDir backups;
+        const auto made = good.backUp(backups.path(), kSunday, "church-mac");
+        QVERIFY(made.ok());
+        QVERIFY(openLib.addSong("Keep Me"));
+        QVERIFY(visualis::stageRestore(made.snapshot, openLib.folder, nullptr, false).ok());
+
+        const auto finished = visualis::finishRestoreUnopenable(openLib.folder, kSunday.addDays(7));
+        QVERIFY(!finished.ok());
+        QVERIFY2(finished.error.contains("open in"), qPrintable(finished.error));
+        QVERIFY(finished.movedAside.isEmpty());
+        QCOMPARE(songTitles(*openLib.library), QStringList{"Keep Me"});
+    }
 };
 
 QTEST_GUILESS_MAIN(RestoreTest)

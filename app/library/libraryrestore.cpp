@@ -3,6 +3,8 @@
 #include "library/librarybackup.h"
 #include "library/songlibrary.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QQmlEngine>
 #include <QThread>
 
@@ -70,9 +72,34 @@ LibraryRestore *LibraryRestore::create(QQmlEngine *qml, QJSEngine *)
     return restore;
 }
 
+bool LibraryRestore::isUnopenableRecoverable() const
+{
+    if (!m_songs || m_songs->library() || m_songs->attemptedFolder().isEmpty())
+        return false;
+    switch (m_songs->openError()) {
+    case visualis::Library::OpenError::Corrupt:
+    case visualis::Library::OpenError::TooNew:
+    case visualis::Library::OpenError::MigrationFailed:
+        return true;
+    default:
+        return false;
+    }
+}
+
+QString LibraryRestore::targetFolder() const
+{
+    if (!m_songs)
+        return {};
+    if (m_songs->library())
+        return m_songs->library()->folder();
+    if (isUnopenableRecoverable())
+        return m_songs->attemptedFolder();
+    return {};
+}
+
 bool LibraryRestore::canRestore() const
 {
-    return !running() && m_songs && m_songs->library() && m_backup && !m_backup->folder().isEmpty()
+    return !running() && !targetFolder().isEmpty() && m_backup && !m_backup->folder().isEmpty()
            && !m_backup->running();
 }
 
@@ -86,7 +113,9 @@ QString LibraryRestore::status() const
     case Step::Staging:
         return tr("Copying the backup…");
     case Step::Finishing:
-        return tr("Backing up the library as it is, then replacing it…");
+        return m_restoringUnopenable
+            ? tr("Moving the unopenable database aside, then replacing it…")
+            : tr("Backing up the library as it is, then replacing it…");
     }
     return {};
 }
@@ -97,6 +126,17 @@ QString LibraryRestore::confirmation() const
         return {};
     const visualis::BackupSummary &backup = m_pending->summary;
     QStringList lines{tr("Restore the backup from %1?").arg(backupTime(backup.created))};
+    if (m_pending->unopenable) {
+        if (backup.beforeRestore)
+            lines << tr("It's a library as it was just before a restore.");
+        lines << tr("The backup has %1. It will replace the library in %2, which couldn't be opened.")
+                     .arg(describe(backup.counts), QDir::toNativeSeparators(m_pending->targetFolder));
+        if (backup.missingMedia > 0)
+            lines << tr("Missing from the backup folder: %1 the backup lists. Their items will show as missing media.")
+                         .arg(count(backup.missingMedia, QStringLiteral("media file"), QStringLiteral("media files")));
+        lines << tr("Visualis moves the unopenable database aside in the library folder before replacing it, so nothing is deleted.");
+        return lines.join(u"\n\n");
+    }
     lines << (backup.beforeRestore      ? tr("It's a library as it was just before a restore.")
               : m_pending->thisLibrary ? tr("It's a backup of this library.")
                                        : tr("It's a backup of another library, such as one from another Mac."));
@@ -137,12 +177,15 @@ bool LibraryRestore::inspect(const QString &backup)
             visualis::Library *library = m_songs->library();
             if (!summary.ok()) {
                 end(tr("This backup can't be restored: %1").arg(sentence(summary.error)), true);
-            } else if (!library) {
-                end(tr("The library closed while the backup was read. Choose the backup again."), true);
-            } else {
+            } else if (library) {
                 setPending(Pending{backup, summary, summary.libraryId == visualis::backupLibraryId(*library),
-                                   visualis::countLibrary(*library)});
+                                   visualis::countLibrary(*library), false, library->folder()});
                 end({}, false);
+            } else if (isUnopenableRecoverable()) {
+                setPending(Pending{backup, summary, false, {}, true, m_songs->attemptedFolder()});
+                end({}, false);
+            } else {
+                end(tr("The library closed while the backup was read. Choose the backup again."), true);
             }
         });
     return true;
@@ -165,12 +208,14 @@ bool LibraryRestore::restore()
         return false;
     }
     m_backup->setHeld(true);
-    const Restoring restoring{m_songs->library()->folder(), pending.summary.created};
+    const bool unopenable = isUnopenableRecoverable();
+    m_restoringUnopenable = unopenable;
+    const Restoring restoring{targetFolder(), pending.summary.created, unopenable};
     *m_stop = false;
     onWorker<visualis::RestoreResult>(
         Step::Staging,
-        [backup = pending.path, folder = restoring.libraryFolder, stop = m_stop] {
-            return visualis::stageRestore(backup, folder, stop.get());
+        [backup = pending.path, folder = restoring.libraryFolder, stop = m_stop, saveCurrentMedia = !unopenable] {
+            return visualis::stageRestore(backup, folder, stop.get(), saveCurrentMedia);
         },
         [this, restoring](const visualis::RestoreResult &result) { staged(restoring, result); });
     return true;
@@ -187,6 +232,26 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
         end(result.cancelled ? tr("The restore was stopped. The library wasn't changed.")
                              : tr("The restore failed: %1 The library wasn't changed.").arg(sentence(result.error)),
             true);
+        return;
+    }
+    if (restoring.unopenable) {
+        QString stopped;
+        if (serviceLive())
+            stopped = tr("The restore stopped because a service went live. The library wasn't changed.");
+        else if (!isUnopenableRecoverable() || m_songs->attemptedFolder() != restoring.libraryFolder)
+            stopped = tr("The restore stopped because another library was opened.");
+        if (!stopped.isEmpty()) {
+            visualis::discardRestore(restoring.libraryFolder);
+            end(stopped, true);
+            return;
+        }
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        onWorker<visualis::FinishResult>(
+            Step::Finishing,
+            [folder = restoring.libraryFolder, now] {
+                return visualis::finishRestoreUnopenable(folder, now);
+            },
+            [this, restoring, result, now](const visualis::FinishResult &finish) { finished(restoring, result, finish, now); });
         return;
     }
     visualis::Library *library = m_songs->library();
@@ -225,22 +290,34 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
 void LibraryRestore::finished(const Restoring &restoring, const visualis::RestoreResult &staged,
                               const visualis::FinishResult &result, const QDateTime &replaced)
 {
-    m_songs->openLibrary(restoring.libraryFolder);
-    const bool reopened = m_songs->library() != nullptr;
     if (!result.ok()) {
         QString report = tr("The restore failed: %1 The library wasn't changed.").arg(sentence(result.error));
-        if (!reopened)
-            report += u' ' + tr("It couldn't be opened again: %1").arg(sentence(m_songs->error()));
+        if (!restoring.unopenable) {
+            m_songs->openLibrary(restoring.libraryFolder);
+            if (!m_songs->library())
+                report += u' ' + tr("It couldn't be opened again: %1").arg(sentence(m_songs->error()));
+        }
         end(report, true);
         return;
     }
-    if (!reopened) {
+    m_songs->openLibrary(restoring.libraryFolder);
+    if (!m_songs->library()) {
         end(tr("The backup was restored, but the library couldn't be opened: %1").arg(sentence(m_songs->error())), true);
         return;
     }
-    QString report = tr("Restored the backup from %1: %2. To undo this, restore the backup from %3 marked "
-                        "\"Before a restore\".")
-                         .arg(backupTime(restoring.created), describe(staged.counts), backupTime(replaced));
+    QString report;
+    if (!result.movedAside.isEmpty()) {
+        report = tr("Restored the backup from %1: %2. The unopenable database was kept as %3.")
+                     .arg(backupTime(restoring.created), describe(staged.counts),
+                          QFileInfo(result.movedAside).fileName());
+    } else if (restoring.unopenable) {
+        report = tr("Restored the backup from %1: %2.")
+                     .arg(backupTime(restoring.created), describe(staged.counts));
+    } else {
+        report = tr("Restored the backup from %1: %2. To undo this, restore the backup from %3 marked "
+                    "\"Before a restore\".")
+                     .arg(backupTime(restoring.created), describe(staged.counts), backupTime(replaced));
+    }
     if (staged.mediaMissing > 0)
         report += u' ' + tr("Missing or damaged in the backup folder, so not restored: %1. Their items show as missing media.")
                              .arg(count(staged.mediaMissing, QStringLiteral("media file"), QStringLiteral("media files")));
@@ -251,6 +328,7 @@ void LibraryRestore::end(const QString &report, bool failed)
 {
     const bool wasRunning = running();
     m_step = Step::Idle;
+    m_restoringUnopenable = false;
     m_report = report;
     m_failed = failed;
     if (m_backup)
