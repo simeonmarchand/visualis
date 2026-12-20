@@ -257,8 +257,9 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         Template asideTemplate;
         if (setAside) {
             QString problem;
-            asideTemplate = withReference(slideTemplate(live, templates, overrideTemplateId(slideOverride), &problem),
-                                          live.referenceTmpl);
+            asideTemplate = withReference(
+                chooseSlideTemplate(live.tmpl, templates, overrideTemplateId(slideOverride), &problem),
+                live.referenceTmpl);
         } else {
             tmplId = takeSlideTemplate(live, templates, overrideTemplateId(slideOverride), warnings);
             if (!drawn.contains(tmplId))
