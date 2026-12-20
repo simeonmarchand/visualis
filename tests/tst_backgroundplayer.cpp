@@ -1397,6 +1397,44 @@ private slots:
         QVERIFY(video->running);
     }
 
+    // #537: what the operator does while an un-clearing pick waits for the cleared sound applies
+    // once the sound is silent. Picking the cleared background again shows it and lets it be
+    // heard. Clearing again loads the pick cleared, and Show then shows it.
+    void theHoldEndsWithTheLayerAsTheOperatorLeftIt_data()
+    {
+        QTest::addColumn<bool>("backToCleared");
+        QTest::newRow("back to the cleared background") << true;
+        QTest::newRow("cleared again") << false;
+    }
+    void theHoldEndsWithTheLayerAsTheOperatorLeftIt()
+    {
+        QFETCH(bool, backToCleared);
+        const QUuid a = add(true, "/media/a"), c = add(false, "/media/c");
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *video = sourceFor("/media/a");
+        m_live->clearBackground();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));   // held
+        QVERIFY(video->volume > 0);
+        if (backToCleared) {
+            QVERIFY(m_live->setBackground(BackgroundRef::media(a), kCut));
+            QTRY_COMPARE(m_player->opacity(), 1.0);
+            QCOMPARE(front().opacity, 1.0);
+            QTRY_COMPARE(video->volume, 1.0);
+            QCOMPARE(running(), QStringList{"/media/a"});
+            return;
+        }
+        m_live->clearBackground();
+        QTRY_VERIFY(sourceFor("/media/c"));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), c);
+        QCOMPARE(m_player->opacity(), 0.0);
+        m_live->showBackground();
+        QCOMPARE(m_player->opacity(), 1.0);
+        QCOMPARE(front().opacity, 1.0);
+        QTRY_COMPARE(running(), QStringList{"/media/c"});
+    }
+
     // #506: black and the logo cut the picture, but the sound fades out quickly so it doesn't
     // click off. The sound comes back when the cover goes.
     void blackAndTheLogoSilenceTheSound()
