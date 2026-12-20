@@ -743,6 +743,79 @@ private slots:
         QCOMPARE(r.tmpl->backgroundColor, QStringLiteral("#abcdef"));
     }
 
+    // A template's background (#535) is a media asset or a solid color, in the "background" key.
+    void theTemplateBackgroundRoundTrips_data()
+    {
+        QTest::addColumn<BackgroundRef>("background");
+        QTest::addColumn<QString>("stored");
+        const QUuid asset("{5b0e2a4c-1d3f-4e6a-9b8c-7d6e5f4a3b2c}");
+        QTest::newRow("media") << BackgroundRef::media(asset) << QStringLiteral("5b0e2a4c-1d3f-4e6a-9b8c-7d6e5f4a3b2c");
+        QTest::newRow("color") << BackgroundRef::solid("#336699") << QStringLiteral("#336699");
+    }
+    void theTemplateBackgroundRoundTrips()
+    {
+        QFETCH(BackgroundRef, background);
+        QFETCH(QString, stored);
+        Template t;
+        t.name = "Lyrics";
+        t.background = background;
+        QCOMPARE(object(templateToJson(t))["background"].toString(), stored);
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+    }
+
+    // Templates from before #535 have no "background" key. They read with none and save without
+    // the key, so their JSON doesn't change.
+    void aTemplateWithoutABackgroundKeyHasNone()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QVERIFY(r.tmpl->background.isNull());
+        QVERIFY(!object(templateToJson(*r.tmpl)).contains("background"));
+        QVERIFY(builtInLyricsTemplate().background.isNull());
+    }
+
+    // Saving writes a background that was read from a file and then cleared as "", not as it was read.
+    void aClearedTemplateBackgroundReplacesTheOneRead()
+    {
+        TemplateJsonResult r = templateFromJson(minimal({{"background", "#336699"}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        r.tmpl->background = {};
+        QCOMPARE(object(templateToJson(*r.tmpl))["background"], QJsonValue(""));
+        QVERIFY(templateFromJson(templateToJson(*r.tmpl)).tmpl->background.isNull());
+    }
+
+    // A stage template draws its own background color, so reading one reports and drops a
+    // "background" in its JSON, and the template saves without it.
+    void aStageTemplateDropsATemplateBackground()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"kind", "stage"}, {"background", "#336699"}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.background"), qPrintable(r.warnings[0]));
+        QVERIFY(r.tmpl->background.isNull());
+        QCOMPARE(object(templateToJson(*r.tmpl))["background"], QJsonValue(""));
+    }
+
+    void aBadTemplateBackgroundIsReported_data()
+    {
+        QTest::addColumn<QJsonValue>("value");
+        QTest::newRow("a name") << QJsonValue("red");
+        QTest::newRow("a number") << QJsonValue(7);
+        QTest::newRow("short hex") << QJsonValue("#fff");
+        QTest::newRow("with alpha") << QJsonValue("#80ff0000");
+    }
+    void aBadTemplateBackgroundIsReported()
+    {
+        QFETCH(QJsonValue, value);
+        const TemplateJsonResult r = templateFromJson(minimal({{"background", value}}));
+        QVERIFY2(r.tmpl, qPrintable(r.error));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.background"), qPrintable(r.warnings[0]));
+        QVERIFY(r.tmpl->background.isNull());
+    }
+
     // A box's stroke and shadow (#400). Templates saved before #400 have neither key. They load
     // without a warning and draw no stroke or box shadow.
     void aTemplateWithoutBoxStrokeOrShadowDrawsNone()

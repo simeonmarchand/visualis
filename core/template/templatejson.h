@@ -21,6 +21,9 @@ namespace visualis {
 //   "transitions": {"content": {"kind": "cut", "ms": 300}, "background": {"kind": "cut", "ms": 600}},
 //   "backgroundColor": "#000000",   // what a stage template draws behind its boxes (#395), opaque.
 //                                // Absent means black. Saving writes it for stage templates.
+//   "background": "#336699",     // what the slides show when nothing else sets a background (#535):
+//                                // a media asset's id or "#rrggbb". Absent or "" means none.
+//                                // A stage template has none. Reading one reports and drops it.
 //   "creditSlides": "none",      // which of a song's slides show the "credit" region (#362):
 //                                // none, first, last or first_and_last. Absent means none.
 //   "regions": [{

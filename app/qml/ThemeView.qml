@@ -374,23 +374,23 @@ Item {
                             border.width: 1
                         }
 
-                        // A lyrics template: the sample text over the audience's background now,
-                        // if any. It loads only while visible, so dragging a stage box doesn't render
-                        // the lyrics preview on every move.
+                        // A lyrics template shows the sample text over the template's background, else
+                        // over the audience's current background, if any. It loads only while visible, so
+                        // dragging a stage box doesn't render the lyrics preview on every move.
                         Loader {
                             anchors.fill: parent
                             active: !view.stageKind
                             clip: true
-                            sourceComponent: Item {
-                                BackgroundView { anchors.fill: parent }
-                                AudienceLyrics {
-                                    anchors.fill: parent
-                                    content: editor.preview
-                                    showsLive: false
-                                    // It draws only the main region.
-                                    frameOverride: regionFrame.dragging && editor.regionId === "main"
-                                                   ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
-                                }
+                            sourceComponent: SlideImage {
+                                content: editor.preview
+                                backdrop: false   // the canvas is the screen
+                                liveBackground: editor.backgroundId === ""
+                                backgroundColor: editor.backgroundId.startsWith("#") ? editor.backgroundId : ""
+                                backgroundStill: MediaLibrary.revision >= 0 && editor.backgroundId !== "" && backgroundColor === ""
+                                                 ? MediaLibrary.asset(editor.backgroundId).thumbnail ?? "" : ""
+                                // It draws only the main region.
+                                frameOverride: regionFrame.dragging && editor.regionId === "main"
+                                               ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)
                             }
                         }
 
@@ -878,12 +878,38 @@ Item {
                         }
                     }
 
-                    // Transitions, for a lyrics template only. The stage draws its boxes without transitions.
+                    // Draws the background and transitions for any template except a stage template. A stage
+                    // template draws its boxes on its own color, set above, without transitions.
                     ColumnLayout {
                         visible: !view.stageKind
                         enabled: !editor.builtIn
                         Layout.fillWidth: true
                         spacing: Theme.sm
+
+                        // #535
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: Theme.sm
+                            spacing: Theme.sm
+                            Label { text: "Background"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                            VButton {
+                                objectName: "templateBackground"
+                                text: editor.backgroundId !== "" ? "Background set ✓" : "Choose background…"
+                                iconName: "image"
+                                compact: true
+                                onClicked: templateBackgroundPicker.pick(editor.backgroundId, id => editor.setBackgroundId(id))
+                            }
+                            BackgroundPicker {
+                                id: templateBackgroundPicker
+                                objectName: "templateBackgroundPicker"
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Slides show it when the service item, the slide, the section, and the song have no background."
+                            wrapMode: Text.WordWrap
+                            color: Theme.textSecondary
+                        }
 
                         Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                         TransitionControls {
