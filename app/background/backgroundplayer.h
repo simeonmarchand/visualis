@@ -174,21 +174,26 @@ private:
         // Waiting for the back slot, where the old video's sound is ramping out (#529), or for the
         // cleared layer's sound to fade out (#537). Then loading the pick into the back slot.
         enum class Stage { Waiting, Loading } stage;
+        bool afterClear = false;   // holdClear()
     };
 
     void layerChanged();
-    // Applies the layer's clear: its opacity and its sound. A new background that un-clears the
-    // layer hides the cleared one first.
-    void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool newBackground);
+    // Applies the layer's clear: its opacity and its sound. `replacesFront` says the layer now has
+    // a background other than the one in front. If that one un-clears the layer, the cleared one
+    // is hidden first.
+    void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool replacesFront);
+    void hideFront();
     // A pick that un-clears the layer while the cleared layer's sound still fades out holds the
     // layer cleared until that sound reaches silence, so it never stops at once (#537). The layer's
-    // picture goes at once, the sound finishes its fade within the minimum fade, and the pick waits.
-    void holdCleared();
+    // picture goes at once, the sound finishes its fade within the minimum fade, and the pick waits
+    // (Pending::afterClear). A pick that replaces it decides afresh; one that drops it ends the hold.
+    void holdClear();
+    bool holdingClear() const { return m_pending && m_pending->afterClear; }
     // The held sound is silent: ends any change, applies the layer's clear as it is now, and loads
     // the waiting pick.
-    void releaseCleared();
+    void releaseClear();
     void play(const visualis::BackgroundRef &background, const visualis::Transition &own,
-              const visualis::Transition &drawn);
+              const visualis::Transition &drawn, bool afterClear);
     // Slot n's source became ready or failed; ignored unless it's the one loading.
     void sourceReady(int n, BackgroundSource *source);
     void sourceFailed(int n, BackgroundSource *source, const QString &why);
@@ -249,12 +254,13 @@ private:
     bool m_cleared = false;
     bool m_paused = false;   // the layer's, last seen
     bool m_frontCleared = false;   // the cleared state that goes with what's showing
-    bool m_holdCleared = false;    // holdCleared()
     std::optional<Pending> m_pending;   // waiting for the back slot, or loading in it
     QTimer m_loadTimer;
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
-    double m_outFrom = 1;               // the old slot's opacity when the change began: 0 if cleared
+    // The old slot's opacity when the change began: 0 if cleared. In a pick's sound ramp, the scale
+    // on the old slot's sound share (endChangeForPick).
+    double m_outFrom = 1;
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
     // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is
