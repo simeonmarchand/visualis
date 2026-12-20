@@ -291,6 +291,35 @@ private slots:
         QCOMPARE(*ServiceStore(*first).load(QUuid::fromString(id)), before);   // untouched
     }
 
+    // Another library opened while the plan was read: the status says what to do next.
+    void openingAnotherLibraryWhileReadingSaysWhatToDo()
+    {
+        SongLibrary songs;
+        QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
+        FakePlanningCenter server;
+        serve(server);
+        PlanImporter importer;
+        importer.setSongLibrary(&songs);
+        importer.setClient(client(server.url()));
+        QSignalSpy imported(&importer, &PlanImporter::imported);
+        importer.importPlan("1001", "5001");
+        QVERIFY(idle(importer));
+        const QString id = imported[0][0].toString();
+
+        server.clear(kItems);
+        server.onHeld(kItems, "items_page1.json");
+        server.on(kItems, {"items_page2.json"});
+        const int requests = server.requests;
+        importer.reimport(id);
+        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, 5000));
+        QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
+        server.release();
+        QVERIFY(idle(importer));
+        QVERIFY(importer.reimportServiceId().isEmpty());
+        QCOMPARE(importer.status(), QStringLiteral("Another library was opened while the plan was being read. Update "
+                                                   "the service again from that library."));
+    }
+
     // Review of #103 (H1): an item whose song record didn't come is left exactly as it was,
     // and the dialog says what couldn't be read.
     void anItemThatCouldntBeReadIsLeftAlone()

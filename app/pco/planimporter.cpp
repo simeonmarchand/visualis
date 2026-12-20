@@ -407,10 +407,12 @@ void PlanImporter::startReimport(const QUuid &id, bool openAfter)
         end();
         if (request != m_reimportRequest)
             return;   // cancelled, or asked again since
-        if (!fresh.ok())
-            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Nothing was changed."));
-        else
+        if (fresh.ok())
             offerReimport(id, fresh.value, library, openAfter);
+        else if (library != m_libraryChanges)
+            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Update the service again from that library."));
+        else
+            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Nothing was changed."));
     });
 }
 
