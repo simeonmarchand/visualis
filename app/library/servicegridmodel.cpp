@@ -102,25 +102,38 @@ void ServiceGridModel::show(Snapshot next)
         emit dataChanged(index(int(m_rows.size() - suffix)), index(int(m_rows.size()) - 1));
 }
 
-int ServiceGridModel::rowOf(int itemIndex, int slideIndex) const
+int ServiceGridModel::rowOf(int itemIndex, int liveIndex) const
 {
-    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || slideIndex < -1
-        || slideIndex >= m_shown.slides[itemIndex].size())
+    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || liveIndex < -1)
         return -1;
-    for (int row = 0; row < m_rows.size(); ++row) {
-        if (m_rows[row].item != itemIndex)
-            continue;
-        if (slideIndex == -1 || m_shown.collapsed.contains(m_rows[row].itemId))
-            return row;
-        return row + 1 + slideIndex / m_shown.columns;
+    if (liveIndex == -1)
+        return tileRow(itemIndex, -1);
+    const QVariantList &slides = m_shown.slides[itemIndex];
+    for (int tile = 0; tile < slides.size(); ++tile) {
+        if (slides[tile].toMap().value("liveIndex").toInt() == liveIndex)
+            return tileRow(itemIndex, tile);
     }
     return -1;
 }
 
 int ServiceGridModel::firstRowOf(int itemIndex) const
 {
-    const int first = rowOf(itemIndex, 0);
-    return first >= 0 ? first : rowOf(itemIndex, -1);
+    const int first = tileRow(itemIndex, 0);
+    return first >= 0 ? first : tileRow(itemIndex, -1);
+}
+
+int ServiceGridModel::tileRow(int itemIndex, int tile) const
+{
+    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || tile >= m_shown.slides[itemIndex].size())
+        return -1;
+    for (int row = 0; row < m_rows.size(); ++row) {
+        if (m_rows[row].item != itemIndex)
+            continue;
+        if (tile == -1 || m_shown.collapsed.contains(m_rows[row].itemId))
+            return row;
+        return row + 1 + tile / m_shown.columns;
+    }
+    return -1;
 }
 
 int ServiceGridModel::itemIndexAt(int row) const

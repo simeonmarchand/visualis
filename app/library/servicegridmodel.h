@@ -21,7 +21,7 @@ class ServiceGridModel : public QAbstractListModel
 
 public:
     // Every row has all of them. `rowType`: "header" or "slides"; `item`: the item's
-    // ServiceList::items() entry; `firstSlide`: the item's slide in the row's first tile (-1
+    // ServiceList::items() entry; `firstSlide`: the item's tile index of the row's first tile (-1
     // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header).
     enum Role {
         RowTypeRole = Qt::UserRole + 1,
@@ -40,9 +40,10 @@ public:
     int columns() const { return m_shown.columns; }
     void setColumns(int columns);
 
-    // The row showing item `itemIndex`'s slide `slideIndex`: its header's when the item is
-    // collapsed or `slideIndex` is -1; -1 when there's no such slide. For following what's live.
-    Q_INVOKABLE int rowOf(int itemIndex, int slideIndex) const;
+    // The row showing item `itemIndex`'s slide `liveIndex`, counted as LiveState counts slides, so
+    // past the disabled ones the grid lists (#533): its header's when the item is collapsed or
+    // `liveIndex` is -1; -1 when there's no such slide. For following what's live.
+    Q_INVOKABLE int rowOf(int itemIndex, int liveIndex) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.
     Q_INVOKABLE int firstRowOf(int itemIndex) const;
@@ -75,6 +76,8 @@ private:
     // The open service as ServiceList has it now.
     Snapshot read() const;
     static QList<Row> pack(const Snapshot &snapshot);
+    // The row showing item `itemIndex`'s tile `tile`, as rowOf, but counting every tile.
+    int tileRow(int itemIndex, int tile) const;
     // Shows `next`, replacing only the rows that changed so a view keeps its place: the rows
     // the same at the start and the end stay, and those in between are taken out and the new
     // ones put in. A reorder usually replaces most rows.
