@@ -7,7 +7,7 @@ class QAudioOutput;
 class QMediaPlayer;
 class QVideoSink;
 
-// The player VideoEngine drives. The engine creates one per start and disposes of it on stop. The
+// The player VideoEngine drives. The engine creates one per start and deletes it on stop. The
 // app's player is QtVideoPlayer. The tests drive the engine with FakePlayer, so they don't depend
 // on this Mac's displays being awake or on how fast this Mac decodes (#459).
 class VideoPlayer : public QObject
@@ -32,9 +32,6 @@ public:
     virtual void setPosition(qint64 ms) = 0;
     virtual qint64 position() const = 0;
     virtual qint64 duration() const = 0;
-    // Stops the player and lets go of its source, sink and audio output at once, then destroys it.
-    // The caller must not use it again.
-    virtual void dispose() { delete this; }
 
 signals:
     void errorOccurred(const QString &message);
@@ -51,6 +48,8 @@ class QtVideoPlayer : public VideoPlayer
 
 public:
     explicit QtVideoPlayer(QObject *parent = nullptr);
+    // Detaches and unloads the Qt player at once, and deletes it only later (#548).
+    ~QtVideoPlayer() override;
 
     void setSource(const QUrl &source) override;
     void setVideoSink(QVideoSink *sink) override;
@@ -63,9 +62,6 @@ public:
     void setPosition(qint64 ms) override;
     qint64 position() const override;
     qint64 duration() const override;
-    // Destroys the player only after its decoder has finished. Destroying it at once could deadlock
-    // AVFoundation with the GUI thread (#548).
-    void dispose() override;
 
 private:
     QMediaPlayer *m_player;   // a child

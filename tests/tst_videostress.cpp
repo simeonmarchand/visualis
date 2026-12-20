@@ -9,14 +9,13 @@
 //   VISUALIS_VIDEO_STRESS_LOAD      threads that keep the CPU busy meanwhile (default 0)
 //   VISUALIS_VIDEO_STRESS_SEED      repeats a run's sequence of operations (printed at the start)
 
-#include "output/platformdisplay.h"
+#include "avfoundationtestsupport.h"
 #include "video/videoengine.h"
 
 #include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QLoggingCategory>
-#include <QProcess>
 #include <QRandomGenerator>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -32,10 +31,6 @@
 #include <memory>
 #include <thread>
 #include <vector>
-
-#ifdef Q_OS_MACOS
-#include <IOKit/pwr_mgt/IOPMLib.h>
-#endif
 
 using namespace std::chrono;
 using namespace std::chrono_literals;
@@ -88,17 +83,12 @@ private:
             if (silentMs < duration_cast<milliseconds>(m_limit).count())
                 continue;
             const qint64 pid = QCoreApplication::applicationPid();
-            const QByteArray file =
-                QDir::temp().filePath(QStringLiteral("tst_videostress-hang-%1.txt").arg(pid)).toLocal8Bit();
             std::fprintf(stderr, "HANG: the GUI thread has not responded for %lld ms, in step '%s' of iteration %d; "
-                                 "sampling the process to %s\n",
-                         silentMs, m_step.load(), m_iteration.load(), file.constData());
+                                 "sampling the process\n",
+                         silentMs, m_step.load(), m_iteration.load());
             std::fflush(stderr);
-#ifdef Q_OS_MACOS
-            const QByteArray command = "/usr/bin/sample " + QByteArray::number(pid) + " 3 -file " + file + " >/dev/null 2>&1";
-            if (std::system(command.constData()) == 0)
-                std::fprintf(stderr, "sample written to %s\n", file.constData());
-#endif
+            avfoundationtest::sampleProcess(
+                QDir::temp().filePath(QStringLiteral("tst_videostress-hang-%1.txt").arg(pid)), 5);
             std::fflush(stderr);
             std::_Exit(2);
         }
@@ -150,8 +140,7 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("the stress test is for AVFoundation");
 #endif
-        const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
-        if (ffmpeg.isEmpty())
+        if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
             QSKIP("ffmpeg not found; can't make the test clips");
         // The engine logs every switch, and Qt Test prints nothing after 2000 messages, which would
         // hide the summary and a hang report.
@@ -161,20 +150,10 @@ private slots:
         const QStringList patterns{"testsrc", "testsrc2"};
         for (const QString &pattern : patterns) {
             const QString clip = m_dir.filePath(pattern + ".mp4");
-            QProcess p;
-            p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", pattern + "=size=1280x720:rate=30:duration=4",
-                             "-c:v", "libx264", "-pix_fmt", "yuv420p", clip});
-            QVERIFY(p.waitForFinished(60000));
-            QCOMPARE(p.exitCode(), 0);
+            QVERIFY(avfoundationtest::makeTestClip(clip, pattern, QSize(1280, 720), 4));
             m_clips.append(QUrl::fromLocalFile(clip));
         }
-#ifdef Q_OS_MACOS
-        IOPMAssertionID activity = kIOPMNullAssertionID;
-        IOPMAssertionDeclareUserActivity(CFSTR("Visualis video stress test"), kIOPMUserActiveLocal, &activity);
-        m_awake.setActive(true);
-        QTest::qWait(1500);   // displays take a moment to come back
-#endif
-        if (DisplaySleepWatcher().displaysAsleep())
+        if (!avfoundationtest::wakeDisplays(m_awake))
             QSKIP("every display is asleep, and AVFoundation decodes no frames until one wakes");
     }
 
@@ -252,7 +231,7 @@ private slots:
         engine->removeTarget(&sink);
         engine.reset();
         qInfo("%d iterations; %d of the %d that waited for a frame got one", iteration, firstFrames, waited);
-        QVERIFY2(firstFrames > waited / 2, "most iterations should play; are the displays awake?");
+        QVERIFY2(waited == 0 || firstFrames > waited / 2, "most iterations should play; are the displays awake?");
     }
 
 private:

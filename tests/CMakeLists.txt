@@ -153,7 +153,6 @@ endif()
 # Opt-in, minutes long: VISUALIS_VIDEO_STRESS=1 ctest --preset debug-tests -R tst_videostress (#548).
 visualis_add_test(tst_videostress Qt6::Multimedia visualis_ui visualis_core)
 target_include_directories(tst_videostress PRIVATE ${CMAKE_SOURCE_DIR}/app)
-set_tests_properties(tst_videostress PROPERTIES LABELS stress)
 if(APPLE)
     set_tests_properties(tst_videostress PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=cocoa")
     target_link_libraries(tst_videostress PRIVATE "-framework IOKit")
