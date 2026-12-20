@@ -12,8 +12,10 @@
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QProcess>
 #include <QRandomGenerator>
 #include <QStandardPaths>
@@ -57,7 +59,7 @@ public:
         : m_limit(limit)
     {
         beat();
-        QObject::connect(&m_timer, &QTimer::timeout, [this] { beat(); });
+        QObject::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { beat(); });
         m_timer.start(50);
         m_watcher = std::thread([this] { watch(); });
     }
@@ -151,6 +153,9 @@ private slots:
         const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (ffmpeg.isEmpty())
             QSKIP("ffmpeg not found; can't make the test clips");
+        // The engine logs every switch, and Qt Test prints nothing after 2000 messages, which would
+        // hide the summary and a hang report.
+        QLoggingCategory::setFilterRules(QStringLiteral("visualis.video.info=false"));
         QVERIFY(m_dir.isValid());
         // Two synthetic clips, so a switch always loads a different file. 720p, so the decoder is busy.
         const QStringList patterns{"testsrc", "testsrc2"};
