@@ -6,6 +6,10 @@
 
 #include <algorithm>
 
+#ifndef Q_OS_WIN
+#include <time.h>
+#endif
+
 using namespace visualis;
 
 // Fixtures are KJV and WEB text (public domain) laid out as each site lays it out
@@ -59,8 +63,7 @@ bool warned(const PastedPassage &p, const QStringList &parts)
 // ten times over. It counts nanoseconds so a fast parse doesn't round to zero. The test compares
 // the two times with each other instead of a fixed limit, so a loaded or asan run stretches both
 // (#298, docs/benchmarks/2026-12-10-passage-paste-timing.md).
-// The test parses the tenth ten times so both samples last about as long. A short sample can run
-// entirely between other programs' turns on the CPU and miss load that a long sample can't avoid.
+// The test parses the tenth ten times so both samples last about as long.
 // The middle value, or the mean of the middle two for an even count.
 template <typename T>
 double median(QList<T> values)
@@ -96,7 +99,7 @@ struct ParseTimes {
         for (const Round &r : rounds)
             fullNs << r.fullNs;
         QString out = QStringLiteral("the full paste took %1 times as long as its tenth ten times, the median of %2 "
-                                     "rounds (%3 to %4); the full paste took %5 ms, the median")
+                                     "rounds (%3 to %4); the full paste took %5 ms of CPU time, the median")
                           .arg(median(all), 0, 'f', 2)
                           .arg(rounds.size())
                           .arg(*std::min_element(all.begin(), all.end()), 0, 'f', 2)
@@ -114,21 +117,36 @@ struct ParseTimes {
     }
 };
 
+// The CPU time this thread has used. Wall time counts the wait for a CPU on a loaded machine, and
+// a sample of a few milliseconds takes that wait unevenly: the one that runs past the end of the
+// thread's time slice waits for every other runnable program, and the other one doesn't (#334).
+// Windows only compiles the tests, so it keeps wall time.
+qint64 threadCpuNs()
+{
+#ifdef Q_OS_WIN
+    static QElapsedTimer wall;
+    if (!wall.isValid())
+        wall.start();
+    return wall.nsecsElapsed();
+#else
+    timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return qint64(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
+#endif
+}
+
 // Compares the two samples within each round, and the check takes the median of the rounds. A
-// change in load between rounds then doesn't count, and neither does one preempted sample. It
-// runs at least three rounds, and keeps going until the full paste has run for 300 ms in total.
-// One turn of another program on the CPU can stretch every sample of a parse that takes a few
-// milliseconds.
+// round where the thread ran one sample on a slower core then doesn't count. It runs at least
+// three rounds, and keeps going until the full paste has run for 300 ms in total.
 template <typename Parse>
 ParseTimes timeParsing(const QString &full, Parse parse)
 {
     const QString tenth = full.left(full.size() / 10);
     auto nsToParse = [&](const QString &text, int times) {
-        QElapsedTimer timer;
-        timer.start();
+        const qint64 start = threadCpuNs();
         for (int i = 0; i < times; ++i)
             parse(text);
-        return timer.nsecsElapsed();
+        return threadCpuNs() - start;
     };
     ParseTimes times;
     qint64 fullTotalNs = 0;
