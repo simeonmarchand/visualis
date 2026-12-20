@@ -977,6 +977,23 @@ private slots:
         QVERIFY(opens("showSlideMenuTransitions", "showSlideTransitionDialog"));
         QVERIFY(opens("showSlideMenuMedia", "showSlideMenuBackgroundPicker"));
 
+        // Themes (#531): an entry sets the slide's own template, and the first entry clears it.
+        auto *themes = menu->findChild<QObject *>("showSlideMenuThemes");
+        const QString lyrics = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
+        const auto pickTheme = [&](const QString &entry) {
+            if (!openOn(0) || !clickCentre(window, submenuItem(menu, themes))
+                || !QTest::qWaitFor([themes] { return themes->property("opened").toBool(); }))
+                return false;
+            // Offscreen, clicking a submenu's item doesn't trigger it, as with Group below.
+            return QMetaObject::invokeMethod(popupItem(themes, entry), "triggered");
+        };
+        QVERIFY(pickTheme("showSlideMenuTheme_" + lyrics));
+        QTRY_COMPARE(session->slideTemplateId(), lyrics);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QVERIFY(pickTheme("showSlideMenuThemeOwn"));
+        QTRY_VERIFY(session->slideTemplateId().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+
         QVERIFY(openOn(0));
         QVERIFY(!popupItem(menu, "showSlideMenuPasteStyle")->isEnabled());
         QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuCopyStyle")));

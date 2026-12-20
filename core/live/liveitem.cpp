@@ -49,6 +49,13 @@ QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &lab
     return steps;
 }
 
+// The text goes in the "main" region, which isRequiredRegion stops a template from losing. A
+// template without "main" can't hold the text.
+bool holdsText(const Template &t)
+{
+    return t.region(kMainRegionId);
+}
+
 // Takes template `wanted` (null: the built-in) for `live`, noting a fallback in `warnings`.
 const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
 {
@@ -61,6 +68,55 @@ const Template &takeTemplate(LiveItem &live, const TemplateSet &templates, const
     }
     live.tmpl = choice.tmpl;
     return live.tmpl;
+}
+
+// The template that a slide whose overrides pick `wanted` (#531) renders with in `live`. That's
+// `wanted` when `templates` has it and it can hold the text, else the item's template. When the
+// slide's pick can't be used, `problem` says why.
+const Template &slideTemplate(const LiveItem &live, const TemplateSet &templates, const QUuid &wanted,
+                              QString *problem = nullptr)
+{
+    if (wanted.isNull() || wanted == live.tmpl.id)
+        return live.tmpl;
+    const auto found = templates.constFind(wanted);
+    if (found != templates.cend() && holdsText(*found))
+        return *found;
+    if (problem) {
+        *problem = found == templates.cend()
+            ? QStringLiteral("A slide's template isn't in the library, so it shows with the item's template.")
+            : QStringLiteral("A slide's template \"%1\" has no main text region, so it shows with the item's "
+                             "template.").arg(found->name);
+    }
+    return live.tmpl;
+}
+
+// Takes the slide's own template `wanted` (#531) for `live` and returns the id its LiveSlide
+// keeps. The id is null for the item's template. A slide whose template can't be used falls back
+// to the item's template, and `warnings` notes why.
+QUuid takeSlideTemplate(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, QStringList &warnings)
+{
+    QString problem;
+    const Template &t = slideTemplate(live, templates, wanted, &problem);
+    if (!problem.isEmpty()) {
+        live.templateFellBack = true;
+        warnings << problem;
+    }
+    if (t.id == live.tmpl.id)
+        return {};
+    live.slideTmpls.insert(t.id, t);
+    return t.id;
+}
+
+// `t` with the reference region of a reading's reference template (#417), when it has one.
+Template withReference(const Template &t, const std::optional<Template> &referenceTmpl)
+{
+    const TextRegion *reference = referenceTmpl ? referenceTmpl->region(kReferenceRegionId) : nullptr;
+    if (!reference)
+        return t;
+    Template drawn = t;
+    drawn.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
+    drawn.regions << *reference;   // last, so it draws on top
+    return drawn;
 }
 
 // The background a slide of group `group` carries (#99, #180). Precedence: the item's override,
@@ -118,34 +174,38 @@ ContentRegion contentRegion(const Template &t, const SongSlide &s, const TextReg
     return out;
 }
 
-// One warning for each region of `t` that's gone while slides of `song` still have their own
-// text for it (#504). The text stays stored, so it shows again if the region comes back.
-QStringList lostRegionTextWarnings(const Template &t, const Song &song)
+// One warning for each region that a slide of the item's song still has its own text for, but
+// that the slide's template no longer has (#504). The text stays stored, so it shows again if
+// the region comes back. Every slide of the song counts, not only the ones that show.
+QStringList lostRegionTextWarnings(const LiveItem &live, const TemplateSet &templates)
 {
-    QMap<QString, int> slidesByRegion;   // sorted, so the warnings come in the same order each time
-    for (const Group &g : song.groups) {
+    QMap<std::pair<QString, QString>, int> slidesByRegion;   // by template name and region id, sorted
+    for (const Group &g : live.song.groups) {
         for (qsizetype i = 0; i < g.slides.size(); ++i) {
-            for (const QString &id : overrides::regionTexts(slideOverrideAsShown(g.slideOverride(i))).keys()) {
+            const QJsonObject slideOverride = slideOverrideAsShown(g.slideOverride(i));
+            const Template &t = slideTemplate(live, templates, overrideTemplateId(slideOverride));
+            for (const QString &id : overrides::regionTexts(slideOverride).keys()) {
                 if (!t.region(id))
-                    ++slidesByRegion[id];
+                    ++slidesByRegion[{t.name, id}];
             }
         }
     }
     QStringList out;
     for (auto it = slidesByRegion.cbegin(); it != slidesByRegion.cend(); ++it)
         out << QStringLiteral("Its template \"%1\" has no region \"%2\", so %3 text for it doesn't show.")
-                   .arg(t.name, it.key(),
+                   .arg(it.key().first, it.key().second,
                         it.value() == 1 ? QStringLiteral("1 slide's") : QStringLiteral("%1 slides'").arg(it.value()));
     return out;
 }
 
 // The song's credit line goes in the template's credit region (#362). The template sets
-// whether it goes on the first slide that shows, the last, or both. Skipped slides don't
-// count, so an editor preview that shows them puts the credit on the same slides as live.
-void placeCredit(LiveItem &live, const Template &t)
+// whether it goes on the first slide that shows, the last, or both. Each of those slides uses the
+// setting from the template it renders with (#531). Skipped slides don't count, so an editor
+// preview that shows skipped slides puts the credit on the same slides as live does.
+void placeCredit(LiveItem &live)
 {
     // Only songs have a credit line. A reading or deck item gets none, whatever its song carries.
-    if (!showsCredit(t) || (live.source && live.source->kind != ServiceItem::Kind::Song))
+    if (live.source && live.source->kind != ServiceItem::Kind::Song)
         return;
     const QString credit = creditLine(live.song.title, live.song.credits, live.ccliLicense);
     if (credit.isEmpty())
@@ -155,9 +215,9 @@ void placeCredit(LiveItem &live, const Template &t)
     if (first == live.slides.end())
         return;
     const auto last = std::find_if(live.slides.rbegin(), live.slides.rend(), isShown);
-    if (t.creditSlides != CreditSlides::Last)
+    if (const Template &t = live.templateOf(*first); showsCredit(t) && t.creditSlides != CreditSlides::Last)
         first->content->regions[kCreditRegionId].text = credit;
-    if (t.creditSlides != CreditSlides::First)
+    if (const Template &t = live.templateOf(*last); showsCredit(t) && t.creditSlides != CreditSlides::First)
         last->content->regions[kCreditRegionId].text = credit;
 }
 
@@ -184,9 +244,11 @@ void takeReferenceTemplate(LiveItem &live, const TemplateSet &templates, QString
                                       "with its template's.").arg(found->name));
 }
 
-// The slides with their layers, in template `wanted` (null: the built-in): the content with
-// the item's overrides and then each slide's applied, to the style and the transition alike,
-// the background, and the credit. A reading's reference template supplies its reference region.
+// The slides with their layers, in template `wanted` or in a slide's own template (#531). A null
+// `wanted` means the built-in template. Each slide gets the content with the item's overrides
+// applied, then the slide's own overrides, to both the style and the transition. Each slide also
+// gets the background and the credit. A reading's reference template supplies its reference
+// region.
 void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, const QJsonObject &itemOverrides,
             const QString &ccliLicense, bool includeDisabled = false)
 {
@@ -194,11 +256,25 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
     QStringList warnings;
     takeTemplate(live, templates, wanted, warnings);
     takeReferenceTemplate(live, templates, warnings);
-    const Template t = live.drawnTemplate();
+    QHash<QUuid, Template> drawn{{QUuid(), live.drawnTemplate()}};   // by LiveSlide::tmplId
     // A deck's slides leave the background layer alone (#345): a template's background would play
     // behind an opaque slide and show around a 4:3 one.
     const bool usesTemplateBackground = !live.source || live.source->kind != ServiceItem::Kind::Presentation;
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
+        const Group *group = live.song.group(s.groupId);
+        QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();
+        // This is a journal or file from before the limits (#95), so the slide uses the template's.
+        if (slideOverrideTooLarge(slideOverride)) {
+            warnings << QStringLiteral("A slide of \"%1\" has too much style, so it shows with the template's.").arg(s.groupLabel);
+            slideOverride = {};
+        }
+        const bool enabled = overrides::slideEnabled(slideOverride);
+        if (!includeDisabled && !enabled)
+            continue;
+        const QUuid tmplId = takeSlideTemplate(live, templates, overrideTemplateId(slideOverride), warnings);
+        if (!drawn.contains(tmplId))
+            drawn.insert(tmplId, withReference(live.templateOf(tmplId), live.referenceTmpl));
+        const Template &t = drawn[tmplId];
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
                 warnings << QStringLiteral("Its template \"%1\" has no %2 region, so the attribution shows at the "
@@ -210,16 +286,6 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             warnings << QStringLiteral("Its template \"%1\" has no main_2 region, so the second translation doesn't "
                                        "show.").arg(t.name);
         Content content;
-        const Group *group = live.song.group(s.groupId);
-        QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();
-        // A journal or file from before the limits (#95): the slide shows with the template's.
-        if (slideOverrideTooLarge(slideOverride)) {
-            warnings << QStringLiteral("A slide of \"%1\" has too much style, so it shows with the template's.").arg(s.groupLabel);
-            slideOverride = {};
-        }
-        const bool enabled = overrides::slideEnabled(slideOverride);
-        if (!includeDisabled && !enabled)
-            continue;
         content.image = s.image;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
         content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
@@ -232,10 +298,10 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
         }
         live.slides << LiveSlide{s, content,
                                  slideBackground(t, itemOverrides, slideOverride, group, live.song, usesTemplateBackground),
-                                 overrides::slideNotes(slideOverride), enabled};
+                                 overrides::slideNotes(slideOverride), enabled, tmplId};
     }
-    placeCredit(live, t);
-    warnings << lostRegionTextWarnings(t, live.song);
+    placeCredit(live);
+    warnings << lostRegionTextWarnings(live, templates);
     warnings.removeDuplicates();   // an item's bad override reads the same on every slide
     live.warnings << warnings;
 }
@@ -259,9 +325,7 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
     const Template builtIn = builtInTemplateFor(kind);
     const QUuid id = wanted.isNull() ? builtIn.id : wanted;
     const auto found = templates.constFind(id);
-    // The text goes in "main", which isRequiredRegion keeps a template from losing. A template
-    // without "main" can't hold the text.
-    if (found != templates.cend() && found->region(kMainRegionId))
+    if (found != templates.cend() && holdsText(*found))
         return {*found, {}};
     return {builtIn, found == templates.cend()
                          ? QStringLiteral("Its template isn't in the library, so it shows with the built-in \"%1\" template.").arg(builtIn.name)
@@ -269,15 +333,24 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                                .arg(found->name, builtIn.name)};
 }
 
+const Template &LiveItem::templateOf(const QUuid &tmplId) const
+{
+    const auto own = slideTmpls.constFind(tmplId);
+    return own != slideTmpls.cend() ? *own : tmpl;
+}
+
+QList<Template> LiveItem::templatesUsed() const
+{
+    QList<Template> out{tmpl};
+    if (referenceTmpl)
+        out << *referenceTmpl;
+    out << slideTmpls.values();
+    return out;
+}
+
 Template LiveItem::drawnTemplate() const
 {
-    const TextRegion *reference = referenceTmpl ? referenceTmpl->region(kReferenceRegionId) : nullptr;
-    if (!reference)
-        return tmpl;
-    Template drawn = tmpl;
-    drawn.regions.removeIf([](const TextRegion &r) { return r.id == kReferenceRegionId; });
-    drawn.regions << *reference;   // last, so it draws on top
-    return drawn;
+    return withReference(tmpl, referenceTmpl);
 }
 
 QVariantMap Content::regionMap() const

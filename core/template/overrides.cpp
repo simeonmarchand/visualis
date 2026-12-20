@@ -102,7 +102,7 @@ int propertyCount(const QJsonObject &overrides)
     const QJsonObject regions = overrides.value("regions").toObject();
     for (auto it = regions.begin(); it != regions.end(); ++it)
         n += overriddenProperties(overrides, it.key()).size();
-    return n + (overridesTransition(overrides) ? 1 : 0);
+    return n + (overridesTransition(overrides) ? 1 : 0) + (overrideTemplateId(overrides).isNull() ? 0 : 1);
 }
 
 QString setProperty(QJsonObject &overrides, const QString &regionId, const QString &path, const QJsonValue &value)

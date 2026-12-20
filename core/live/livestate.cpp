@@ -301,7 +301,7 @@ std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, cons
     // item, this code doesn't try it again in that item.
     if (!m_background.background.isNull() || m_serviceDefault == failedDefault)
         return s.background;
-    return backgroundOrDefault(s, m_serviceDefault, item.tmpl.transitions.background);
+    return backgroundOrDefault(s, m_serviceDefault, item.templateOf(s).transitions.background);
 }
 
 std::optional<Content> LiveState::heldContent() const
@@ -491,7 +491,10 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
 bool LiveState::pickBackground(const QString &id)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);
-    return background && setBackground(*background, m_live.tmpl.transitions.background);
+    // Uses the background transition of the template the live slide renders with (#531).
+    const LiveSlide *s = currentLiveSlide();
+    const Template &t = s ? m_live.templateOf(*s) : m_live.tmpl;
+    return background && setBackground(*background, t.transitions.background);
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)
