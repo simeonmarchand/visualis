@@ -5,6 +5,7 @@
 #include "live/recovery.h"
 #include "scripture/expansion.h"
 #include "scripture/itempassage.h"
+#include "template/overrides.h"
 
 #include <QDir>
 #include <QProcess>
@@ -353,6 +354,31 @@ private slots:
         QVERIFY(recovery.start(m_path, &live));
         QCOMPARE(live.item(), shown);
         QCOMPARE(live.content().regions["reference"].style.fontFamily, QStringLiteral("Menlo"));
+    }
+
+    // #531: a slide's own template comes back from the journal even though the library is gone.
+    void aSlidesOwnTemplateComesBack()
+    {
+        const Template own = stored(QStringLiteral("Futura"));
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        overrides::setTemplate(song.groups[0].slideOverrides[1], own.id);
+        ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = song.title, .ref = song.id};
+        const LiveItem shown = liveItem(item, song, templateSet({own}), {});
+        QCOMPARE(shown.slides[1].content->regions["main"].style.fontFamily, QStringLiteral("Futura"));
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(QUuid::createUuid(), {shown});
+            QVERIFY(live.goToItem(0, 1));
+        }   // no finish(): the process died
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.item(), shown);
+        QCOMPARE(live.content().regions["main"].style.fontFamily, QStringLiteral("Futura"));
     }
 
     void aLibrarySongComesBackInItsTemplate()
@@ -721,13 +747,13 @@ private slots:
 
         const SnapshotResult parsed = readJournal(m_path);
         QVERIFY2(parsed.snapshot, qPrintable(parsed.error));
-        QVERIFY(parsed.snapshot->tmpl.has_value());
+        QCOMPARE(parsed.snapshot->templates.size(), 1);
         QVERIFY2(!parsed.snapshot->warnings.isEmpty()
-                     && parsed.snapshot->warnings[0].startsWith(QStringLiteral("template: "))
+                     && parsed.snapshot->warnings[0].startsWith(QStringLiteral("templates[0]: "))
                      && parsed.snapshot->warnings[0].contains(QStringLiteral("color")),
                  qPrintable(parsed.snapshot->warnings.join('\n')));
 
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^journal: template:.*color"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("^journal: templates\\[0\\]:.*color"));
         LiveState live;
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));

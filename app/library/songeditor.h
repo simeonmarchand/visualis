@@ -112,6 +112,7 @@ public:
     bool slideEnabledMixed() const override;
     QString slideBackgroundId() const override;
     bool slideBackgroundMixed() const override;
+    QString slideTemplateId() const override;
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
     int maxSlideNotesLength() const override;
@@ -254,6 +255,10 @@ public:
     // Per-slide metadata (#180): enabled flag, per-slide background override, and stage notes.
     void setSlideEnabled(bool enabled) override;
     void setSlideBackground(const QString &backgroundId) override;
+    // Gives the selected slides their own template (#531). It takes precedence over the song's and
+    // the service item's template in every service. "" removes it. A template the library doesn't
+    // have changes nothing.
+    Q_INVOKABLE void setSlideTemplate(const QString &templateId);
     // Opens song `songId` and selects only its slide `slideKey`, for a slide that Show mode acts on:
     // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
     // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs

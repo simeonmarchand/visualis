@@ -26,7 +26,8 @@
 //    nested objects key by key, so overriding shadow.opacity leaves the shadow's color
 //    following the template. A property is named by its path: "color", "shadow.opacity",
 //    "frame.y".
-//  - "template": another template for a service item. On a slide it's ignored.
+//  - "template": another template, for a service item or a slide (#531). A slide's choice takes
+//    precedence over its item's and its song's, for that slide only.
 //  - "transition": the text's transition (#96), on a slide or an item, keys as in the
 //    template's transitions.content. Either key alone applies; the editor sets both.
 //  - "background": a media asset id (#99, #180) or a solid color "#RRGGBB" (#399). On a
@@ -56,7 +57,8 @@ QJsonValue propertyValue(const QJsonObject &region, const QString &path);
 // The region properties `overrides` sets for `regionId`, as sorted paths.
 QStringList overriddenProperties(const QJsonObject &overrides, const QString &regionId);
 
-// How many properties `overrides` sets: region properties in every region, and the transition.
+// How many properties `overrides` sets: region properties in every region, the transition, and
+// the template choice (#531).
 int propertyCount(const QJsonObject &overrides);
 
 // Sets one region property. Empty when set; otherwise why not, and `overrides` is unchanged:
@@ -71,7 +73,7 @@ void resetProperty(QJsonObject &overrides, const QString &regionId, const QStrin
 // doesn't know.
 void resetAll(QJsonObject &overrides);
 
-// A service item's template; a null id removes the choice.
+// Sets a service item's or slide's template. A null id removes the choice.
 void setTemplate(QJsonObject &overrides, const QUuid &templateId);
 // A service item's or slide's background, a media asset or a solid color. A null background
 // removes the override, so the defaults show.
