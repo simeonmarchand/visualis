@@ -162,6 +162,17 @@ private slots:
         QCOMPARE(readAll(restoreDir.filePath("media/" + thumb)), QByteArray("thumb of video bytes"));
     }
 
+    void aBackupIsToldApartFromALibrary()
+    {
+        TestLibrary lib;
+        QTemporaryDir backupDir;
+        const visualis::BackupResult result = lib.backUp(backupDir.path(), 10, kMonday);
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY(visualis::isBackup(result.snapshot));
+        QVERIFY(!visualis::isBackup(lib.library->folder()));
+        QVERIFY(!visualis::isBackup(backupDir.path()));
+    }
+
     void aSecondBackupCopiesOnlyNewMedia()
     {
         TestLibrary lib;

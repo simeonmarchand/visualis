@@ -618,6 +618,12 @@ QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libra
     return entries;
 }
 
+bool isBackup(const QString &folder)
+{
+    const QDir dir(folder);
+    return QFileInfo::exists(dir.filePath(kDatabaseFile)) && QFileInfo::exists(dir.filePath(kManifestFile));
+}
+
 QList<BackupEntry> listBackups(const QString &backupFolder)
 {
     QList<BackupEntry> entries;

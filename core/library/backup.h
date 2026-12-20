@@ -65,6 +65,9 @@ struct BackupEntry {
 QList<BackupEntry> listBackups(const QString &backupFolder);
 // Only the backups of library `libraryId`. The tests use it.
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
+// Whether `folder` is one backup (its database and manifest) rather than a library. A backup's
+// database is never opened as the library, because that would change the backup.
+bool isBackup(const QString &folder);
 
 // What a library holds, as the restore's confirmation shows it (#351).
 struct LibraryCounts {
