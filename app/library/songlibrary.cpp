@@ -90,6 +90,15 @@ void SongLibrary::renderAgain()
     live->update(liveSong(live->song(), live->arrangementId(), templates(), ccliLicense()));   // the song as it went live
 }
 
+void SongLibrary::updateLiveLibrarySong(const Song &song)
+{
+    QQmlEngine *engine = qmlEngine(this);
+    auto *live = engine ? engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState") : nullptr;
+    if (!live || live->item().source || live->song().id != song.id)
+        return;
+    live->update(liveSong(song, live->arrangementId(), templates(), ccliLicense()));
+}
+
 SongLibrary::~SongLibrary()
 {
     if (!m_import)
@@ -250,8 +259,22 @@ QVariantList SongLibrary::selectedSlides() const
 {
     if (!m_selected)
         return {};
-    // What goLive() shows, so grid index n is live slide n and the tile matches the output.
-    return slideMaps(liveSong(*m_selected, {}, templates(), ccliLicense()).slides, /*songGroups=*/true);
+    // Includes disabled slides dimmed with each slide's liveIndex and keys, matching Show mode's
+    // service grid so the right-click slide menu can edit, disable and re-enable tiles (#534).
+    const LiveItem item = liveSong(*m_selected, {}, templates(), ccliLicense());
+    const QList<LiveSlide> shown = shownSlides(item);
+    QVariantList slides = slideMaps(shown, /*songGroups=*/true);
+    const QString songId = m_selected->id.toString(QUuid::WithoutBraces);
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const LiveSlide &slide = shown[i];
+        const bool editable = isStoredSongSlide(item, slide);
+        QVariantMap map = slides[i].toMap();
+        map.insert("songId", editable ? songId : QString());
+        map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
+        map.insert("groupId", editable ? slide.slide.groupId.toString(QUuid::WithoutBraces) : QString());
+        slides[i] = map;
+    }
+    return slides;
 }
 
 bool SongLibrary::goLive(int index)
@@ -262,6 +285,15 @@ bool SongLibrary::goLive(int index)
         return false;
     auto *live = engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
     return live && live->show(liveSong(*m_selected, {}, templates(), ccliLicense()), index);
+}
+
+bool SongLibrary::selectedMatchesLive() const
+{
+    QQmlEngine *engine = qmlEngine(this);
+    if (!m_selected || !engine)
+        return false;
+    auto *live = engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+    return live && !live->item().source && live->song() == *m_selected;
 }
 
 bool SongLibrary::importProPresenter(const QUrl &folder)
@@ -546,6 +578,8 @@ SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transacti
     if (!m_store)
         return {false, QStringLiteral("The song library isn't open.")};
     const SongStore::Result r = m_store->saveSlideOverrides(song, lock);
+    if (r.ok)
+        updateLiveLibrarySong(song);
     if (r.ok && m_selected && m_selected->id == song.id) {
         m_selected = song;
         emit selectionChanged();
