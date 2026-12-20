@@ -519,6 +519,14 @@ ColumnLayout {
         checkingSignInDialog.open()
     }
 
+    // Reads the service's plan again and shows what changed, for Apply or Cancel (#56).
+    function updateFromPlanningCenter(serviceId: string) {
+        afterSignInCheck(() => {
+            reimportDialog.open()
+            PlanImporter.reimport(serviceId)
+        })
+    }
+
     // Every Planning Center import starts here (#262). Signed out, it says why instead of
     // doing nothing.
     function importFromPlanningCenter() {
@@ -582,13 +590,7 @@ ColumnLayout {
             objectName: "reimportService"
             text: "Update from Planning Center…"
             enabled: serviceMenu.serviceImported && !PlanImporter.busy
-            onTriggered: {
-                const serviceId = serviceMenu.serviceId
-                pane.afterSignInCheck(() => {
-                    reimportDialog.open()
-                    PlanImporter.reimport(serviceId)
-                })
-            }
+            onTriggered: pane.updateFromPlanningCenter(serviceMenu.serviceId)
         }
         VMenuSeparator {}
         VMenuItem {

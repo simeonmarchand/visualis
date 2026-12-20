@@ -2,8 +2,10 @@
 
 #include "input/inputmappings.h"
 #include "library/servicelist.h"
+#include "live/plancomparison.h"
 #include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
+#include "pco/planimporter.h"
 
 #include <QQmlEngine>
 
@@ -39,8 +41,9 @@ QString statusName(CheckLine::Status status)
 } // namespace
 
 PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi,
-                                 InputMappings *mappings, QObject *parent)
-    : QObject(parent), m_services(services), m_outputs(outputs), m_midi(midi), m_mappings(mappings)
+                                 InputMappings *mappings, PlanImporter *importer, QObject *parent)
+    : QObject(parent), m_services(services), m_outputs(outputs), m_midi(midi), m_mappings(mappings),
+      m_plan(new PlanComparison(services, importer, this))
 {
     connect(services, &ServiceList::serviceChanged, this, &PreserviceCheck::update);
     connect(services, &ServiceList::preflightChanged, this, &PreserviceCheck::update);
@@ -51,6 +54,7 @@ PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *output
     connect(mappings, &InputMappings::profilesChanged, this, &PreserviceCheck::update);
     connect(mappings, &InputMappings::mappingsChanged, this, &PreserviceCheck::update);
     connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
+    connect(m_plan, &PlanComparison::changed, this, &PreserviceCheck::update);
     update();
 }
 
@@ -59,13 +63,15 @@ PreserviceCheck *PreserviceCheck::create(QQmlEngine *qml, QJSEngine *)
     return new PreserviceCheck(qml->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList"),
                                qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController"),
                                qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"),
-                               qml->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings"));
+                               qml->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings"),
+                               qml->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter"));
 }
 
 void PreserviceCheck::run()
 {
     if (m_services && !m_services->openId().isEmpty())
         m_services->runPreflight(m_services->openId());
+    m_plan->run();
 }
 
 visualis::MidiCheck PreserviceCheck::midiCheck() const
@@ -85,8 +91,14 @@ void PreserviceCheck::update()
     // The engine may destroy its singletons in any order at exit.
     if (!m_services || !m_outputs || !m_midi || !m_mappings)
         return;
+    std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
+    if (service) {
+        service->plan.compared = m_plan->compared();
+        service->plan.changes = m_plan->changes();
+        service->plan.why = m_plan->why();
+    }
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),
-                                                              midiCheck(), m_services->serviceCheck());
+                                                              midiCheck(), service);
     if (lines == m_lines)
         return;
     m_lines = lines;
@@ -95,7 +107,9 @@ void PreserviceCheck::update()
         const bool firstOfArea = i == 0 || lines[i - 1].area != lines[i].area;
         m_forQml.append(QVariantMap{{"heading", firstOfArea ? areaName(lines[i].area) : QString()},
                                     {"status", statusName(lines[i].status)},
-                                    {"text", lines[i].text}});
+                                    {"text", lines[i].text},
+                                    {"action", lines[i].action == CheckLine::Action::UpdateFromPlan
+                                                   ? QStringLiteral("updateFromPlan") : QString()}});
     }
     emit changed();
 }

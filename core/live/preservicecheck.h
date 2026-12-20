@@ -1,6 +1,7 @@
 #pragma once
 
 #include "output/displayplacement.h"
+#include "pco/reimport.h"
 #include "presentation/decksource.h"
 
 #include <QDateTime>
@@ -14,10 +15,10 @@ namespace visualis {
 
 // The pre-service check (#354, plan 4 Phase 7) is one list of what could go wrong on Sunday.
 // It runs on demand and before going live. It covers the open service's media, the displays,
-// MIDI, the service's scripture and decks, and when the service was last imported from Planning
-// Center (#546 compares the plan). Each function turns state the app already holds into lines
-// for the operator. No function reads a file or the network, so the check never blocks or waits
-// on a volume that stopped responding.
+// MIDI, the service's scripture and decks, and whether its Planning Center plan changed since
+// import (#546). Each function turns state the app already holds into lines for the operator. No
+// function reads a file or the network, so the check never blocks or waits on a volume that
+// stopped responding: the app compares the plan in the background and hands in the answer.
 
 struct CheckLine {
     enum class Area { Media, Displays, Midi, Scripture, Decks, PlanningCenter };
@@ -28,9 +29,12 @@ struct CheckLine {
         Skipped,    // not checked; the text says why
         Checking,   // the answer isn't in yet
     };
+    // What the line offers to do about it.
+    enum class Action { None, UpdateFromPlan };
     Area area = Area::Media;
     Status status = Status::Ok;
     QString text;
+    Action action = Action::None;
 
     bool operator==(const CheckLine &) const = default;
 };
@@ -96,9 +100,26 @@ struct DeckCheck {
 // states may be old. `lastLooked` is when its last look finished; invalid if none has.
 QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled = false, const QDateTime &lastLooked = {});
 
-// Whether the service came from Planning Center, and when it was last imported. Comparing it
-// with the plan is left for #546.
-CheckLine planCheck(bool imported, const QDateTime &lastImportedAt);
+// The service's Planning Center plan (#546).
+struct PlanCheck {
+    enum class Compared {
+        NotYet,      // the check hasn't compared it
+        Comparing,   // reading the plan
+        Done,
+        Failed,      // `why` says what went wrong
+    };
+    bool imported = false;
+    QDateTime lastImportedAt;   // invalid if the service file has no import time
+    Compared compared = Compared::NotYet;
+    QList<ReimportChange> changes;   // Done: what Update from Planning Center would show
+    QString why;
+
+    bool operator==(const PlanCheck &) const = default;
+};
+
+// Whether the plan changed since import, and how many items. Library links (Linked lines) are not
+// changes to the plan. A plan that changed offers Update from Planning Center.
+CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.
 struct ServiceCheck {
@@ -108,8 +129,7 @@ struct ServiceCheck {
     QList<DeckCheck> decks;
     bool decksStalled = false;    // as deckChecks takes them
     QDateTime decksLastLooked;
-    bool imported = false;
-    QDateTime lastImportedAt;
+    PlanCheck plan;
 };
 
 // The whole list: displays, MIDI, then the service's media, scripture, decks and Planning Center

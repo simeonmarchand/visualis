@@ -1,6 +1,7 @@
 #include "live/preservicecheck.h"
 
 #include <QLocale>
+#include <QSet>
 
 #include <algorithm>
 
@@ -183,19 +184,41 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const Q
     return lines;
 }
 
-CheckLine planCheck(bool imported, const QDateTime &lastImportedAt)
+CheckLine planCheck(const PlanCheck &plan)
 {
-    if (!imported) {
-        return {Area::PlanningCenter, Status::Skipped,
-                QStringLiteral("Not checked: the service wasn't imported from Planning Center.")};
-    }
-    // A service file can name a plan with no import time.
-    const QString when = lastImportedAt.isValid()
+    const auto line = [](Status status, const QString &text) { return CheckLine{Area::PlanningCenter, status, text}; };
+    if (!plan.imported)
+        return line(Status::Skipped, QStringLiteral("Not checked: the service wasn't imported from Planning Center."));
+    const QString when = plan.lastImportedAt.isValid()
                              ? QStringLiteral(" Last imported %1.")
-                                   .arg(QLocale().toString(lastImportedAt.toLocalTime(), QLocale::ShortFormat))
+                                   .arg(QLocale().toString(plan.lastImportedAt.toLocalTime(), QLocale::ShortFormat))
                              : QString();
-    return {Area::PlanningCenter, Status::Skipped,
-            QStringLiteral("Not compared with the plan.%1 Update from Planning Center shows what changed.").arg(when)};
+    switch (plan.compared) {
+    case PlanCheck::Compared::NotYet:
+        return line(Status::Skipped, QStringLiteral("Not compared with the plan yet.") + when);
+    case PlanCheck::Compared::Comparing:
+        return line(Status::Checking, QStringLiteral("Comparing with the plan in Planning Center…"));
+    case PlanCheck::Compared::Failed:
+        return line(Status::Warning, QStringLiteral("Not compared with the plan. %1").arg(plan.why) + when);
+    case PlanCheck::Compared::Done:
+        break;
+    }
+    QList<ReimportChange> changes;
+    QSet<QString> items;   // a deleted item has no item id, only its Planning Center id
+    for (const ReimportChange &change : plan.changes) {
+        if (change.kind == ReimportChange::Kind::Linked)
+            continue;
+        changes << change;
+        items.insert(change.itemId.isNull() ? change.pcoItemId : change.itemId.toString());
+    }
+    if (changes.isEmpty())
+        return line(Status::Ok, QStringLiteral("Unchanged in Planning Center since import."));
+    CheckLine changed = line(Status::Warning, (items.size() == 1 ? QStringLiteral("1 item changed")
+                                                                 : QStringLiteral("%1 items changed").arg(items.size()))
+                                                  + QStringLiteral(" in Planning Center since import. ")
+                                                  + reimportSummary(changes, true));
+    changed.action = CheckLine::Action::UpdateFromPlan;
+    return changed;
 }
 
 QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
@@ -210,7 +233,7 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
     lines << mediaCheck(service->mediaChecking, service->mediaSummary);
     lines << scriptureChecks(service->readings)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
-    lines << planCheck(service->imported, service->lastImportedAt);
+    lines << planCheck(service->plan);
     return lines;
 }
 

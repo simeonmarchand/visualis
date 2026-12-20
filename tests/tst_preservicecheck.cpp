@@ -74,7 +74,11 @@ private slots:
     void deckImportedBeforeItsChangesWereTrackedIsSkipped();
     void deckFilesOutOfReachDontVouchForUnchanged();
     void planNotImported();
-    void planImportedIsNotComparedYet();
+    void planNotComparedYet();
+    void planBeingCompared();
+    void planUnchangedSinceImport();
+    void planChangedSinceImportCountsItems();
+    void planThatCouldNotBeReadIsAWarning();
     void problemCountCountsProblemsOnly();
     void problemSummary();
     void theListGoesDisplaysMidiThenTheService();
@@ -371,25 +375,89 @@ void TestPreserviceCheck::deckFilesOutOfReachDontVouchForUnchanged()
 
 void TestPreserviceCheck::planNotImported()
 {
-    QCOMPARE(planCheck(false, {}), (CheckLine{Area::PlanningCenter, Status::Skipped,
-                                              "Not checked: the service wasn't imported from Planning Center."}));
+    QCOMPARE(planCheck({}), (CheckLine{Area::PlanningCenter, Status::Skipped,
+                                       "Not checked: the service wasn't imported from Planning Center."}));
 }
 
-void TestPreserviceCheck::planImportedIsNotComparedYet()
-{
-    // Comparing with the plan is left for #546. Until then the line says what it can, and that it
-    // didn't compare.
-    const QDateTime at(QDate(2026, 12, 18), QTime(14, 5), QTimeZone::UTC);
-    const CheckLine line = planCheck(true, at);
-    QCOMPARE(line.area, Area::PlanningCenter);
-    QCOMPARE(line.status, Status::Skipped);
-    QVERIFY2(line.text.startsWith("Not compared with the plan. Last imported "), qPrintable(line.text));
-    QVERIFY2(line.text.contains(QLocale().toString(at.toLocalTime(), QLocale::ShortFormat)), qPrintable(line.text));
-    QVERIFY2(line.text.endsWith("Update from Planning Center shows what changed."), qPrintable(line.text));
+namespace {
 
-    // A service file with a plan but no import time leaves the time out.
-    QCOMPARE(planCheck(true, {}).text,
-             QStringLiteral("Not compared with the plan. Update from Planning Center shows what changed."));
+const QDateTime kImportedAt(QDate(2026, 12, 18), QTime(14, 5), QTimeZone::UTC);
+
+PlanCheck imported(PlanCheck::Compared compared, const QDateTime &at = kImportedAt)
+{
+    PlanCheck plan;
+    plan.imported = true;
+    plan.lastImportedAt = at;
+    plan.compared = compared;
+    return plan;
+}
+
+QString shortTime(const QDateTime &at)
+{
+    return QLocale().toString(at.toLocalTime(), QLocale::ShortFormat);
+}
+
+} // namespace
+
+void TestPreserviceCheck::planNotComparedYet()
+{
+    // The comparison reads Planning Center, so it waits for the check to run.
+    QCOMPARE(planCheck(imported(PlanCheck::Compared::NotYet)),
+             (CheckLine{Area::PlanningCenter, Status::Skipped,
+                        "Not compared with the plan yet. Last imported " + shortTime(kImportedAt) + "."}));
+    // A service file can name a plan with no import time.
+    QCOMPARE(planCheck(imported(PlanCheck::Compared::NotYet, {})).text,
+             QStringLiteral("Not compared with the plan yet."));
+}
+
+void TestPreserviceCheck::planBeingCompared()
+{
+    QCOMPARE(planCheck(imported(PlanCheck::Compared::Comparing)),
+             (CheckLine{Area::PlanningCenter, Status::Checking, "Comparing with the plan in Planning Center…"}));
+}
+
+void TestPreserviceCheck::planUnchangedSinceImport()
+{
+    const CheckLine unchanged{Area::PlanningCenter, Status::Ok, "Unchanged in Planning Center since import."};
+    QCOMPARE(planCheck(imported(PlanCheck::Compared::Done)), unchanged);
+
+    // Linking a song placeholder to the library is the library's doing, not a change to the plan.
+    PlanCheck linkedOnly = imported(PlanCheck::Compared::Done);
+    linkedOnly.changes = {{ReimportChange::Kind::Linked, QUuid::createUuid(), "Song", {}, "linked to “Song”", {}}};
+    QCOMPARE(planCheck(linkedOnly), unchanged);
+}
+
+void TestPreserviceCheck::planChangedSinceImportCountsItems()
+{
+    using Kind = ReimportChange::Kind;
+    const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), c = QUuid::createUuid();
+    PlanCheck plan = imported(PlanCheck::Compared::Done);
+    plan.changes = {{Kind::Added, a, "Offering", {}, {}, {}},
+                    {Kind::Moved, b, "Welcome", {}, {}, {}},
+                    {Kind::Changed, b, "Welcome", "title", "Hello → Welcome", {}},   // the same item again
+                    {Kind::Linked, c, "Song", {}, "linked to “Song”", {}},
+                    {Kind::ChangedButDeleted, {}, "Countdown", {}, {}, "9001"}};   // deleted here, so no item id
+    QCOMPARE(planCheck(plan),
+             (CheckLine{Area::PlanningCenter, Status::Warning,
+                        "3 items changed in Planning Center since import. 1 added, 1 moved, 1 changed, "
+                        "1 you removed changed in Planning Center.",
+                        CheckLine::Action::UpdateFromPlan}));
+
+    // The operator's own edit wins over Planning Center's, but the plan still changed.
+    plan.changes = {{Kind::KeptEdit, a, "Offering", "title", "Offering → Tithes", {}}};
+    QCOMPARE(planCheck(plan).text,
+             QStringLiteral("1 item changed in Planning Center since import. Kept 1 of your edits."));
+}
+
+void TestPreserviceCheck::planThatCouldNotBeReadIsAWarning()
+{
+    // Not signed in, offline, rate-limited: never a silent pass.
+    PlanCheck plan = imported(PlanCheck::Compared::Failed);
+    plan.why = "Not signed in to Planning Center.";
+    QCOMPARE(planCheck(plan),
+             (CheckLine{Area::PlanningCenter, Status::Warning,
+                        "Not compared with the plan. Not signed in to Planning Center. Last imported "
+                            + shortTime(kImportedAt) + "."}));
 }
 
 void TestPreserviceCheck::problemCountCountsProblemsOnly()
@@ -427,7 +495,7 @@ void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
     QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Media, Area::Scripture, Area::Decks,
                                  Area::PlanningCenter}));
     QCOMPARE(lines[2], mediaCheck(false, ""));
-    QCOMPARE(lines[5], planCheck(false, {}));
+    QCOMPARE(lines[5], planCheck({}));
 }
 
 void TestPreserviceCheck::noServiceOpen()

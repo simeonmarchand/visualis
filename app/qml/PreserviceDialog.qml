@@ -17,6 +17,7 @@ VDialog {
     squeezedHeight: 280
 
     signal displaySettingsRequested()
+    signal planUpdateRequested()   // the open service's Update from Planning Center… (#546)
 
     // Opens the dialog and checks the open service's media again.
     function check() {
@@ -103,6 +104,16 @@ VDialog {
                             text: row.modelData.text
                             color: row.modelData.status === "skipped" || row.modelData.status === "checking"
                                    ? Theme.textSecondary : Theme.textPrimary
+                        }
+
+                        VButton {
+                            objectName: "preserviceUpdateFromPlan"
+                            visible: row.modelData.action === "updateFromPlan"
+                            Layout.alignment: Qt.AlignVCenter
+                            text: "Update from Planning Center…"
+                            variant: "secondary"
+                            compact: true
+                            onClicked: dialog.planUpdateRequested()
                         }
                     }
                 }
