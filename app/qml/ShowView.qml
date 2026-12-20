@@ -36,9 +36,8 @@ Rectangle {
         const parts = []
         if (slideGrid.title !== "")
             parts.push(slideGrid.passage ? "Looked up" : "Library")
-        const count = slideGrid.slides ? slideGrid.slides.length : 0
-        if (count > 0)
-            parts.push(count === 1 ? "1 slide" : count + " slides")
+        if (slideGrid.slideCountText !== "")
+            parts.push(slideGrid.slideCountText)
         return parts.join("  \u00b7  ")
     }
 
@@ -255,9 +254,11 @@ Rectangle {
         songId: passage ? "" : SongLibrary.selectedId
         addable: passage
         // A song live from a service item may use another arrangement than the library's,
-        // so it's only the live one here when it went live from the library.
+        // and a library song edited via saveSong stays on its old live snapshot until the next
+        // go-live (#44, #534).
         showingLive: passage ? LiveState.itemId === PassageLookup.itemId
-            : LiveState.songId !== "" && LiveState.itemId === "" && LiveState.songId === SongLibrary.selectedId
+            : LiveState.songId !== "" && LiveState.itemId === ""
+              && LiveState.songId === SongLibrary.selectedId && SongLibrary.selectedMatchesLive()
         onTileClicked: index => {
             if (showingLive)
                 Commands.run("goto_slide", index)
@@ -265,6 +266,21 @@ Rectangle {
                 PassageLookup.goLive(index)   // in no service: no command names it
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
+        }
+        onSlideMenuRequested: (slide, source) => {
+            if (slideGrid.passage)
+                return
+            const key = slide.slideKey ?? ""
+            const id = slide.songId ?? ""
+            slideMenu.openFor({
+                songId: id,
+                slideKey: key,
+                groupId: slide.groupId ?? "",
+                selected: key !== "" && view.selectSlide(id, key),
+                shownGroups: slideGrid.slides.map(s => s.groupId ?? ""),
+                itemBackground: false,
+                source: source
+            })
         }
         onEditRequested: songId => view.editRequested(songId)
         onAddRequested: PassageLookup.addToService()
