@@ -185,12 +185,12 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
                                                    const Transition &defaultTransition);
 
 // Slide data for QML's slide grids and previews. Each slide has its text, group label and
-// color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
-// where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
-// media groups are named for the reading or file, and the editors show every slide, including
-// skipped ones, so their group starts differ from the live ones. `enabled` is the slide's, and
-// `liveIndex` is its index among the enabled slides, as goto_slide counts them, or -1 when it's
-// disabled (#533).
+// color, content, `groupStart` and `liveIndex`. `liveIndex` is the slide's index among the enabled
+// slides, as goto_slide counts them, or -1 when it's disabled (#533). `groupStart` marks the tile
+// where the grid shows the group's hot key: startsGroup's rule, counting only enabled slides, since
+// the hot key takes the group's first enabled slide live. It is set only for `songGroups`.
+// Scripture and media groups are named for the reading or file, and the editors show every slide,
+// including skipped ones, so their group starts differ from the live ones.
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
 // The kind of template an item of `kind` draws with and its Template menu lists. Scripture

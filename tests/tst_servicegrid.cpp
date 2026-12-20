@@ -71,7 +71,6 @@ private slots:
         for (const QVariant &slide : slides)
             liveIndexes << slide.toMap().value("liveIndex").toInt();
         QCOMPARE(liveIndexes, (QList<int>{0, -1, 1}));
-        QVERIFY(!slides[1].toMap().value("enabled").toBool());
         QVERIFY(!slides[1].toMap().value("slideKey").toString().isEmpty());   // the slide menu edits it
         // The live item still has the enabled slides alone.
         QVERIFY(m_services->goLive(0, 1));

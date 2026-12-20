@@ -1184,20 +1184,26 @@ private slots:
     }
 
     // Show mode's tiles count live slides as goto_slide and the NEXT mark do (#533): a disabled
-    // slide has no live index, and the slides after it count on without it.
-    void slideMapsGiveEachEnabledSlideItsLiveIndex()
+    // slide has no live index, and the slides after it count on without it. A group's hot key
+    // takes its first enabled slide live, so that slide's tile shows the key.
+    void slideMapsCountOnlyEnabledSlidesLive()
     {
-        QList<LiveSlide> slides(4);
-        slides[0].enabled = false;
-        slides[2].enabled = false;
+        const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();
+        auto slide = [](QUuid group, int step, int indexInGroup, bool enabled) {
+            LiveSlide l{SongSlide{QStringLiteral("x"), group, {}, {}, step, indexInGroup, 2, {}}, {}};
+            l.enabled = enabled;
+            return l;
+        };
+        const QList<LiveSlide> slides{slide(verse, 0, 0, false), slide(verse, 0, 1, true),
+                                      slide(chorus, 1, 0, false), slide(chorus, 1, 1, true)};
         QList<int> liveIndexes;
-        QList<bool> enabled;
+        QList<bool> starts;
         for (const QVariant &map : slideMaps(slides, true)) {
             liveIndexes << map.toMap().value("liveIndex").toInt();
-            enabled << map.toMap().value("enabled").toBool();
+            starts << map.toMap().value("groupStart").toBool();
         }
         QCOMPARE(liveIndexes, (QList<int>{-1, 0, -1, 1}));
-        QCOMPARE(enabled, (QList<bool>{false, true, false, true}));
+        QCOMPARE(starts, (QList<bool>{false, true, false, true}));
     }
 
     // The background a slide shows on an output with no background up (#407) is the slide's own

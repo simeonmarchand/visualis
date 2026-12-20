@@ -386,13 +386,19 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
            || group->id != stepGroupId(live.source->id, group->label);
 }
 
+namespace {
+
+// Whether `s` starts a group when it comes right after `before`. See startsGroup.
+bool startsGroupAfter(const SongSlide &before, const SongSlide &s)
+{
+    return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
+}
+
+} // namespace
+
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
 {
-    if (i == 0)
-        return true;
-    const SongSlide &s = slides[i].slide;
-    const SongSlide &before = slides[i - 1].slide;
-    return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
+    return i == 0 || startsGroupAfter(slides[i - 1].slide, slides[i].slide);
 }
 
 std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const BackgroundRef &serviceDefault,
@@ -409,14 +415,17 @@ QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
     int liveIndex = 0;
-    for (qsizetype i = 0; i < slides.size(); ++i) {
-        const LiveSlide &l = slides[i];
+    const SongSlide *lastLive = nullptr;   // the last enabled slide so far
+    for (const LiveSlide &l : slides) {
         const SongSlide &s = l.slide;
+        // Counted among the enabled slides, as the group's hot key goes to its first one (#533).
+        const bool groupStart = songGroups && l.enabled && (!lastLive || startsGroupAfter(*lastLive, s));
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
-                                {"groupStart", songGroups && startsGroup(slides, i)},
+                                {"groupStart", groupStart},
                                 {"content", QVariant::fromValue(l.content.value_or(Content()))},
-                                {"enabled", l.enabled},
                                 {"liveIndex", l.enabled ? liveIndex++ : -1}});
+        if (l.enabled)
+            lastLive = &s;
     }
     return list;
 }
