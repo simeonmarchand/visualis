@@ -1,0 +1,106 @@
+#pragma once
+
+#include "media/mediaasset.h"
+#include "presentation/presentation.h"
+#include "service/service.h"
+#include "song/songimport.h"
+#include "template/template.h"
+
+#include <QHash>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QUuid>
+
+#include <atomic>
+#include <functional>
+#include <memory>
+
+namespace visualis {
+
+class Library;
+
+// Imports a library export (libraryexport.h, #352) into an open library (#540, plan 5.9). An
+// import adds the export's items to the library and never changes what's there: an item whose id
+// the library already has is skipped. A restore (backup.h) is different: it replaces the library.
+//
+// It runs in two steps. readLibraryExport reads the export's files and copies its media into the
+// library's media folder. It needs no library connection, so it runs on a worker thread. Then a
+// LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
+// templates, songs, presentations, services.
+
+struct LibraryImportCounts {
+    int songs = 0;
+    int services = 0;
+    int templates = 0;
+    int presentations = 0;
+    int media = 0;
+    bool operator==(const LibraryImportCounts &) const = default;
+};
+
+struct LibraryImportResult {
+    QString error;        // for the operator; empty unless the export couldn't be read at all
+    bool cancelled = false;
+    LibraryImportCounts imported;
+    LibraryImportCounts alreadyThere;   // skipped because the library has their ids
+    // Media files the library already had under another asset id. The imported items use the
+    // library's asset.
+    int mediaReused = 0;
+    // What wasn't imported, one line each, for the operator.
+    QStringList problems;
+    // What was imported with something to know, such as a second song with a title the library
+    // has, one line each.
+    QStringList warnings;
+    bool ok() const { return error.isEmpty() && !cancelled; }
+};
+
+// What readLibraryExport read, for a LibraryImportWriter.
+struct LibraryExportContents {
+    QString error;
+    bool cancelled = false;
+    QList<MediaAsset> media;   // only those whose files are in the library's media folder now
+    QList<Template> templates;
+    QList<ImportFile> songs;
+    QList<Presentation> presentations;
+    QList<Service> services;
+    QStringList problems;   // as in LibraryImportResult
+    QStringList warnings;
+};
+
+// Called on the worker for each media asset whose file the import put in the library's media
+// folder, so the app can make its thumbnail. Returns a warning for the report, or empty.
+using MakeThumbnail = std::function<QString(const MediaAsset &asset, const QString &mediaFolder)>;
+
+// Reads the export in `folder` and copies its media files into `mediaFolder`, the library's, by
+// hash and checked against it. Refuses a folder without the export's manifest (an export that
+// didn't finish) and one a newer Visualis wrote. A file that can't be read is reported and the
+// rest goes on. Safe to call from any thread.
+LibraryExportContents readLibraryExport(const QString &folder, const QString &mediaFolder,
+                                        const std::atomic_bool *stop = nullptr, const MakeThumbnail &thumbnail = {});
+
+// Writes what readLibraryExport read into `library`, one item per writeNext(), so the caller can
+// spread the writes over the event loop. Each write takes the library's write lock without
+// waiting: when another program holds it, that item is reported as not imported.
+class LibraryImportWriter
+{
+public:
+    LibraryImportWriter(Library &library, LibraryExportContents contents);
+    ~LibraryImportWriter();
+    LibraryImportWriter(const LibraryImportWriter &) = delete;
+    LibraryImportWriter &operator=(const LibraryImportWriter &) = delete;
+
+    // Writes the next item. Returns false when nothing is left.
+    bool writeNext();
+    // Stops before the next item. The result says the import was cancelled.
+    void cancel();
+    LibraryImportResult result() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> m_state;
+};
+
+// Both steps on the calling thread. The tests use it.
+LibraryImportResult importLibrary(const QString &folder, Library &library, const std::atomic_bool *stop = nullptr);
+
+} // namespace visualis

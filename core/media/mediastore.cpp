@@ -82,6 +82,32 @@ MediaStore::MediaStore(Library &library)
 {
 }
 
+namespace {
+// Inserts `asset` as it is, or updates the row with its id.
+MediaStore::Result writeRow(QSqlDatabase db, const MediaAsset &asset, bool insert)
+{
+    QSqlQuery q(db);
+    q.prepare(insert ? QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                           .arg(QLatin1String(kColumns))
+                     : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
+                                      "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
+                                      "created_at = ?, end_action = ? WHERE id = ?"));
+    for (const QVariant &v : QVariantList{key(asset.id), asset.contentHash, asset.file, text(asset.originalName),
+                                          kindName(asset.kind), asset.width, asset.height, asset.durationMs,
+                                          asset.frameRate, text(asset.codec), timestamp(asset.created),
+                                          atEndName(asset.atEnd)})
+        q.addBindValue(v);
+    if (!insert)
+        q.addBindValue(key(asset.id));
+    int rows = 0;
+    if (MediaStore::Result r = write(db, q, &rows); !r.ok)
+        return r;
+    if (!insert && rows == 0)
+        return {false, QStringLiteral("This media is no longer in the library.")};
+    return {};
+}
+} // namespace
+
 MediaStore::Result MediaStore::save(MediaAsset &asset)
 {
     if (!isValidMediaFile(asset.file, asset.contentHash))
@@ -92,26 +118,20 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
         saved.id = QUuid::createUuid();
         saved.created = QDateTime::currentDateTimeUtc();
     }
-    QSqlQuery q(m_library.database());
-    q.prepare(isNew ? QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                          .arg(QLatin1String(kColumns))
-                    : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
-                                     "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
-                                     "created_at = ?, end_action = ? WHERE id = ?"));
-    for (const QVariant &v : QVariantList{key(saved.id), saved.contentHash, saved.file, text(saved.originalName),
-                                          kindName(saved.kind), saved.width, saved.height, saved.durationMs,
-                                          saved.frameRate, text(saved.codec), timestamp(saved.created),
-                                          atEndName(saved.atEnd)})
-        q.addBindValue(v);
-    if (!isNew)
-        q.addBindValue(key(saved.id));
-    int rows = 0;
-    if (Result r = write(m_library.database(), q, &rows); !r.ok)
+    if (Result r = writeRow(m_library.database(), saved, isNew); !r.ok)
         return r;
-    if (!isNew && rows == 0)
-        return {false, QStringLiteral("This media is no longer in the library.")};
     asset = saved;
     return {};
+}
+
+MediaStore::Result MediaStore::insert(const MediaAsset &asset)
+{
+    if (asset.id.isNull() || !isValidMediaFile(asset.file, asset.contentHash))
+        return {false, QStringLiteral("A media asset needs its id and file.")};
+    MediaAsset saved = asset;
+    if (!saved.created.isValid())
+        saved.created = QDateTime::currentDateTimeUtc();
+    return writeRow(m_library.database(), saved, true);
 }
 
 MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd)

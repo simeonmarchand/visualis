@@ -23,6 +23,22 @@ namespace visualis {
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
 
+// The names an export's files and folders have, which the import (libraryimport.h) reads.
+namespace exportfiles {
+inline constexpr char kManifest[] = "library.visualis-export.json";
+inline constexpr char kFormat[] = "visualis-library-export";
+inline constexpr int kVersion = 1;
+inline constexpr char kMediaList[] = "media.json";
+inline constexpr char kMediaFolder[] = "media";
+inline constexpr char kSongs[] = "songs";
+inline constexpr char kServices[] = "services";
+inline constexpr char kServiceSuffix[] = ".visualis-service.json";
+inline constexpr char kTemplates[] = "templates";
+inline constexpr char kTemplateSuffix[] = ".visualis-template.json";
+inline constexpr char kPresentations[] = "presentations";
+inline constexpr char kPresentationSuffix[] = ".visualis-presentation.json";
+} // namespace exportfiles
+
 struct LibraryExportResult {
     QString error;        // for the operator; empty on success
     bool cancelled = false;
