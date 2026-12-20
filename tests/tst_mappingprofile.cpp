@@ -78,6 +78,15 @@ class MappingProfileTest : public QObject
     Q_OBJECT
 
 private slots:
+    // The pre-service check (#354) checks the MIDI inputs only for a profile with MIDI rows.
+    void hasMidiIsTrueForAProfileWithAMidiRow()
+    {
+        MappingProfile profile = defaultProfile();
+        QVERIFY(!profile.hasMidi());
+        profile.mappings.append(Mapping{.source = Mapping::Source::NoteOn, .number = 60, .command = "next_slide"});
+        QVERIFY(profile.hasMidi());
+    }
+
     void aNoteOnRunsTheRowForItsNoteAndChannel()
     {
         const MappingProfile p = profileOf({midiRow(Source::NoteOn, 2, 60, "clear_all")});

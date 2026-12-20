@@ -30,6 +30,7 @@ ColumnLayout {
 
     signal songPicked()   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
+    signal preserviceCheckRequested()          // as ServicePane's
 
     component SidebarTab: AbstractButton {
         id: sidebarTab
@@ -322,6 +323,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
+                    onPreserviceCheckRequested: leftRail.preserviceCheckRequested()
                     itemFilter: filterField.text
                 }
             }

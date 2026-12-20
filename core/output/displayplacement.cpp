@@ -147,4 +147,22 @@ QStringList sharedKeys(const QList<DisplayInfo> &displays)
     return shared;
 }
 
+QString placementText(const OutputPlacement &placement, bool takesFreeDisplay)
+{
+    switch (placement.status) {
+    case OutputPlacement::Status::Placed:
+        return QStringLiteral("On %1").arg(placement.display.name);
+    case OutputPlacement::Status::PlacedInstead:
+        return QStringLiteral("On %1 for now: the chosen display is the operator screen").arg(placement.display.name);
+    case OutputPlacement::Status::NoDisplayChosen:
+        return takesFreeDisplay ? QStringLiteral("Waiting: no free display") : QStringLiteral("Not in use: no display chosen");
+    case OutputPlacement::Status::DisplayMissing:
+        return QStringLiteral("Waiting: display not connected");
+    case OutputPlacement::Status::OperatorScreen:
+        return takesFreeDisplay ? QStringLiteral("Waiting: chosen display is the operator screen, and no other is free")
+                                : QStringLiteral("Waiting: chosen display is the operator screen");
+    }
+    return {};
+}
+
 } // namespace visualis

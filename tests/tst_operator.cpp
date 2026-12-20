@@ -1676,6 +1676,55 @@ private slots:
         QCOMPARE(store.load(QUuid::fromString(christmas))->defaultBackground.mediaAsset(), QUuid::fromString(second));
     }
 
+    // #354 entry points. The service menu's Pre-service check… opens the check's list and checks
+    // the media again. The service list's Review… opens the list. Check Again checks again.
+    // Displays… opens the Displays tab. Offscreen, no display is free for the audience or stage
+    // outputs, so the check always finds problems here.
+    void thePreserviceCheckEntryPointsReachTheCheck()
+    {
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
+        QObject *action = window->findChild<QObject *>("preserviceCheck");
+        QObject *dialog = window->findChild<QObject *>("preserviceDialog");
+        QVERIFY(serviceMenu && action && dialog);
+
+        serviceMenu->setProperty("serviceId", easter);
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY2(m_services->report().contains("Checked the media in \"Easter Sunday\""),
+                     qPrintable(m_services->report()));
+        QQuickItem *lines = item(window, "preserviceLines");
+        QTRY_VERIFY(lines->property("count").toInt() >= 6);   // a line or more for each area
+
+        QSignalSpy reports(m_services, &ServiceList::reportChanged);
+        QVERIFY(QMetaObject::invokeMethod(item(window, "preserviceCheckAgain"), "clicked"));
+        QTRY_VERIFY(reports.count() >= 2);   // Checking…, then what it found
+        QTRY_VERIFY2(m_services->report().contains("Checked the media in \"Easter Sunday\""),
+                     qPrintable(m_services->report()));
+
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(item(window, "preserviceDisplays"), "clicked"));
+        QTRY_VERIFY(settings->isVisible());
+        QCOMPARE(findItem(settings->contentItem(), "settingsTabs")->property("currentIndex").toInt(), 2);
+        settings->close();
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QQuickItem *problems = item(window, "preserviceProblems");
+        QTRY_VERIFY(problems->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(item(window, "preserviceReview"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        // A service row that isn't open has no pre-service check. Displays and MIDI belong to
+        // this computer, so the check is only for the service about to go live.
+        QVERIFY(m_services->createService("Christmas"));
+        QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
+    }
+
     // #130: service, add, and media tile menus close when another service opens, and neither
     // stale menu triggers nor already-open dialogs can change the newly opened service. The
     // service menu's own actions still act on the service the menu was opened for (#466).

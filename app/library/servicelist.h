@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "live/preflight.h"
+#include "live/preservicecheck.h"
 #include "media/mediaresolve.h"
 #include "presentation/decksource.h"
 #include "presentation/presentation.h"
@@ -380,6 +381,8 @@ public:
     QString reportDetails() const { return m_reportDetails; }
     bool preflightChecking() const;
     QString preflightSummary() const;
+    // What the pre-service check (#354) needs from the open service. None when no service is open.
+    std::optional<visualis::ServiceCheck> serviceCheck() const;
     QStringList collapsed() const;
 
 signals:
