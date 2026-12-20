@@ -61,7 +61,7 @@ public:
     explicit SongLibrary(QObject *parent = nullptr);
     ~SongLibrary() override;
 
-    // Where the library lives unless --library says otherwise: ~/Documents/Visualis.
+    // Where the first-run setup offers to put the library: ~/Documents/Visualis.
     static QString defaultFolder();
 
     // Opens (or creates) the library. On failure the list is empty and `error` says why;
@@ -71,6 +71,10 @@ public:
     // (#351) closes the library. Returns the titles of the songs and templates whose edits stay
     // held because another program has the library busy; empty when everything is saved.
     QStringList saveHeldEdits();
+    // As saveHeldEdits(), but returns a sentence for the operator that says which edits are still
+    // held, such as "Another program is using the library, so edits to "Amazing Grace" aren't
+    // saved yet." Returns "" when all edits are saved.
+    QString saveHeldEditsReport();
     // Closes the library, leaving no library open and no error, so a restore (#351) can replace
     // its database. openLibrary opens it again.
     void closeLibrary();

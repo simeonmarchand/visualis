@@ -1,3 +1,4 @@
+#include "library/librarylocation.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/applog.h"
@@ -67,7 +68,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption assignOpt("assign",
         "Put an output on the display with this name, e.g. stage=\"Fake Stage\". Repeatable.", "role=name");
     const QCommandLineOption libraryOpt("library",
-        "Use the song library in this folder instead of ~/Documents/Visualis.", "dir");
+        "Use the library in this folder instead of the one this computer chose, and skip the first-run setup.", "dir");
     const QCommandLineOption journalOpt("journal",
         "Keep the crash-recovery journal in this file instead of Application Support.", "file");
     const QCommandLineOption logOpt("log",
@@ -108,8 +109,12 @@ int main(int argc, char *argv[])
         QObject::connect(outputs, &OutputController::placementChanged, services,
                          [services, outputs] { services->setAudienceAspect(outputs->audienceAspect()); });
     }
-    if (songs)
-        songs->openLibrary(parser.isSet(libraryOpt) ? parser.value(libraryOpt) : SongLibrary::defaultFolder());
+    if (parser.isSet(libraryOpt)) {
+        if (songs)
+            songs->openLibrary(parser.value(libraryOpt));
+    } else if (auto *location = engine.singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation")) {
+        location->openAtLaunch(SongLibrary::defaultFolder());   // or the first-run setup asks (#353)
+    }
     if (parser.isSet(importOpt) && songs && services) {
         const QUrl folder = QUrl::fromLocalFile(QFileInfo(parser.value(importOpt)).absoluteFilePath());
         // Songs first, so the services' songs are there. The import runs on a worker; wait

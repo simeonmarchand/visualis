@@ -65,6 +65,15 @@ struct BackupEntry {
 QList<BackupEntry> listBackups(const QString &backupFolder);
 // Only the backups of library `libraryId`. The tests use it.
 QList<BackupEntry> listBackups(const QString &backupFolder, const QString &libraryId);
+// Whether `folder` holds one backup, a database and its manifest, rather than a library. A
+// backup's database is never opened as the library, because that would change the backup.
+bool isBackup(const QString &folder);
+// Whether `folder` is the folder that holds a backup folder's backups ("Visualis Backups"), even
+// before its first backup finishes. A library is never created in it.
+bool holdsBackups(const QString &folder);
+// Whether `folder` is inside the folder that holds the backups ("Visualis Backups"), as a backup
+// is, finished or not. A backup still being made has a database but no manifest yet.
+bool inBackupsFolder(const QString &folder);
 
 // What a library holds, as the restore's confirmation shows it (#351).
 struct LibraryCounts {

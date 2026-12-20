@@ -707,6 +707,27 @@ QList<BackupEntry> listBackups(const QString &backupFolder)
     return entries;
 }
 
+bool isBackup(const QString &folder)
+{
+    const QDir dir(folder);
+    return QFileInfo::exists(dir.filePath(kDatabaseFile)) && QFileInfo::exists(dir.filePath(kManifestFile));
+}
+
+bool holdsBackups(const QString &folder)
+{
+    const QDir dir(folder);
+    if (dir.dirName() == kBackupsFolder || QFileInfo::exists(dir.filePath(kLockFile)))
+        return true;
+    const QFileInfoList children = dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    return std::any_of(children.cbegin(), children.cend(),
+                       [](const QFileInfo &child) { return isBackup(child.absoluteFilePath()); });
+}
+
+bool inBackupsFolder(const QString &folder)
+{
+    return QFileInfo(folder).dir().dirName() == kBackupsFolder;
+}
+
 bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &now)
 {
     using namespace std::chrono_literals;

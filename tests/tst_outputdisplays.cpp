@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "library/librarylocation.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 
@@ -369,6 +370,24 @@ private slots:
         QTRY_VERIFY(!livestream->isVisible());
         QVERIFY(!outputs->chosen().contains("livestream"));
         QTRY_VERIFY(!pill->isVisible());
+    }
+
+    // The first-run setup (#353) offers each output's display, as the Displays page does.
+    void theFirstRunSetupChoosesADisplay()
+    {
+        QSettings().remove("library/folder");
+        QQuickWindow *window = loadOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        // No folder is chosen yet and the harness's library is already open, so the setup is at its displays step.
+        QVERIFY(m_songs->library());
+        location->openAtLaunch(m_dir.filePath("no library here"));
+        QCOMPARE(location->step(), LibraryLocation::Step::ChooseDisplays);
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
+
+        choose(item(window, "stageDisplayChoice"), "Fake C");
+        QTRY_COMPARE(window->findChild<QQuickWindow *>("stageOutput")->screen()->name(), QStringLiteral("Fake C"));
+        QVERIFY(outputs->chosen().contains("stage"));
     }
 
     // Cmd+Shift+L turns the livestream output off and on (#386), as Cmd+Shift+1 and Cmd+Shift+2 do

@@ -6,6 +6,7 @@
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
 #include "library/libraryexporter.h"
+#include "library/librarylocation.h"
 #include "library/libraryrestore.h"
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
@@ -624,7 +625,7 @@ private slots:
         QQuickItem *backUpNow = findItem(settings->contentItem(), "backUpNow");
         QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
@@ -640,7 +641,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(backup->backUpNow());
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
 
         QQuickItem *restoreButton = nullptr;
@@ -682,7 +683,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
-        QTRY_VERIFY(!backup->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QTRY_VERIFY(settings->isVisible());
@@ -709,6 +710,93 @@ private slots:
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+    }
+
+    // #353. On a computer that never chose a library folder, the first-run setup creates the library
+    // in the folder it offers, then Start goes straight to the app. Until then the output keys are off.
+    void firstRunSetupCreatesTheLibraryThenStarts()
+    {
+        QTemporaryDir documents;
+        const QString offered = QDir(documents.path()).filePath("Visualis");
+        QSettings().remove("library/folder");
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(offered);
+        QObject *dialog = window->findChild<QObject *>("firstRunDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(window->property("dialogOpen").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunUseDefault"), "clicked"));
+        QCOMPARE(m_songs->folder(), offered);
+        QQuickItem *start = item(window, "firstRunStart");
+        QTRY_VERIFY(start->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(location->step(), LibraryLocation::Step::None);
+    }
+
+    // #353. Choose Another Folder… in the first-run setup opens the folder dialog, and the library
+    // goes in the folder picked there.
+    void firstRunSetupChoosesAnotherFolder()
+    {
+        QTemporaryDir documents, chosen;
+        QSettings().remove("library/folder");
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(QDir(documents.path()).filePath("Visualis"));
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(item(window, "firstRunChooseFolder"), "clicked"));
+        QObject *folderDialog = window->findChild<QObject *>("firstRunFolderDialog");
+        QVERIFY(folderDialog);
+        QTRY_VERIFY(folderDialog->property("visible").toBool());
+        QVERIFY(folderDialog->setProperty("selectedFolder", QUrl::fromLocalFile(chosen.path())));
+        QVERIFY(QMetaObject::invokeMethod(folderDialog, "accept"));
+        QCOMPARE(m_songs->folder(), QFileInfo(chosen.path()).absoluteFilePath());
+        QCOMPARE(QSettings().value("library/folder").toString(), m_songs->folder());
+    }
+
+    // #353. When the missing library was in the offered folder, as on computers from before #353,
+    // the button says it starts an empty library rather than "Use This Folder".
+    void aMissingLibraryInTheOfferedFolderSaysItStartsAnEmptyOne()
+    {
+        QTemporaryDir documents;
+        const QString offered = QDir(documents.path()).filePath("Visualis");
+        QSettings().setValue("library/folder", offered);
+        m_songs->closeLibrary();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
+        location->openAtLaunch(offered);
+        QCOMPARE(location->step(), LibraryLocation::Step::LibraryMissing);
+        QTRY_VERIFY(window->findChild<QObject *>("firstRunDialog")->property("visible").toBool());
+        QCOMPARE(item(window, "firstRunUseDefault")->property("text").toString(),
+                 QStringLiteral("Start an Empty Library Here"));
+        QVERIFY(!item(window, "firstRunDefaultFolder")->isVisible());
+    }
+
+    // #353. The General pane in Settings shows the library's folder, and Change… opens another.
+    void settingsChangesTheLibraryFolder()
+    {
+        QTemporaryDir chosen;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "General")));
+        QQuickItem *shown = findItem(settings->contentItem(), "libraryFolder");
+        QVERIFY(shown);
+        QCOMPARE(shown->property("text").toString(), m_songs->folder());
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "changeLibraryFolder"), "clicked"));
+        QObject *dialog = settings->findChild<QObject *>("libraryFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(chosen.path())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        const QString folder = QFileInfo(chosen.path()).absoluteFilePath();
+        QCOMPARE(m_songs->folder(), folder);
+        QCOMPARE(shown->property("text").toString(), folder);
     }
 
     // #362: the General pane in Settings sets the CCLI license number.

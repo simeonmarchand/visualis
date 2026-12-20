@@ -341,6 +341,16 @@ ApplicationWindow {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
     }
+    // The first-run setup (#353). Its folder dialog is out here, as the export's is.
+    FirstRunDialog {
+        onChooseFolderRequested: firstRunFolderDialog.open()
+    }
+    FolderDialog {
+        id: firstRunFolderDialog
+        objectName: "firstRunFolderDialog"
+        title: "Choose the library's folder"
+        onAccepted: LibraryLocation.useChosen(selectedFolder)
+    }
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
