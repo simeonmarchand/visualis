@@ -16,7 +16,13 @@
 using namespace visualis;
 
 VideoSource::VideoSource(QObject *parent)
+    : VideoSource(VideoEngine::Backend{}, parent)
+{
+}
+
+VideoSource::VideoSource(VideoEngine::Backend backend, QObject *parent)
     : BackgroundSource(parent)
+    , m_engine(std::move(backend))
 {
     connect(&m_engine, &VideoEngine::playing, this, [this] {
         if (std::exchange(m_loading, false))
