@@ -185,12 +185,16 @@ void LiveState::replaceLive(const LiveItem &item)
     if (m_index >= m_live.slides.size())
         m_index = int(m_live.slides.size()) - 1;
     // If switching the live item's template moved this slide between content and lower third,
-    // vacate the old layer so the same text doesn't stay up on both.
+    // vacate the old layer and carry its visibility over so the slide stays on screen.
     const LiveSlide *nowLiveSlide = currentLiveSlide();
-    if (prevHadContent && nowLiveSlide && !nowLiveSlide->content && nowLiveSlide->lowerThird)
+    if (prevHadContent && nowLiveSlide && !nowLiveSlide->content && nowLiveSlide->lowerThird) {
         m_content = Content{};
-    if (prevHadLowerThird && nowLiveSlide && !nowLiveSlide->lowerThird && nowLiveSlide->content)
+        m_lowerThirdCleared = m_textCleared;
+    }
+    if (prevHadLowerThird && nowLiveSlide && !nowLiveSlide->lowerThird && nowLiveSlide->content) {
         m_lowerThird = Content{};
+        m_textCleared = m_lowerThirdCleared;
+    }
     takeContent();   // the background changes only on moves
     takeLowerThird();
 }

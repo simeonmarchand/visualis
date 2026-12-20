@@ -85,8 +85,8 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 const QString where = live->hasSlide()
                     ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
                     : !live->background().background.isNull() ? QStringLiteral("the background")
-                    : live->hasLowerThird() ? QStringLiteral("the lower third")
-                                            : QStringLiteral("no background (its file is missing)");
+                    : !live->lowerThird().regions.isEmpty() ? QStringLiteral("the lower third")
+                                                            : QStringLiteral("no background (its file is missing)");
                 const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
                                       : live->cover() != LiveState::Cover::Logo ? QString()
                                       : live->logoSource().isEmpty()

@@ -6,7 +6,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Content layer**: a slide's text layer: the template's regions with the item's and the slide's overrides applied, a presentation slide's image under them, and the transition it changes with. `Content` in `core/live/liveitem.h`.
 
-**Lower-third layer**: an overlay layer above the content layer for names or announcement bars (#385). A slide whose template has kind `lower_third` renders into `LiveSlide::lowerThird` and changes only the lower-third layer, leaving the content and background layers alone. It clears on its own with `clear_lower_third`, and `clear_all` clears it with the other layers. Both the audience and livestream outputs draw it, and covers (black or logo) hide it.
+**Lower-third layer**: an overlay layer above the content layer for names or announcement bars (#385). A slide whose template has kind `lower_third` renders into `LiveSlide::lowerThird` and changes only the lower-third layer, leaving the content layer alone and the background layer alone unless the item sets its own background. It clears on its own with `clear_lower_third`, and `clear_all` clears it with the other layers. Both the audience and livestream outputs draw it, and covers (black or logo) hide it.
 
 **Region text**: a group's text for the template's regions other than its slides' own, as Qt StyledText: a scripture slide's reference and attribution, and its passage with markup. `Group::regionText` in `core/song/song.h`.
 

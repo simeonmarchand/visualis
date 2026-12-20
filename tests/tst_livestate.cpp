@@ -2325,19 +2325,26 @@ private slots:
         QVERIFY(!live.hasContent());
         QVERIFY(!live.hasLowerThird());
 
-        // Switching a live text item's template between Title and LowerThird via update() vacates the old layer.
+        // Switching a live text item's template between Title and LowerThird via update() vacates
+        // the old layer and carries visibility over even when the target layer was cleared earlier.
         ServiceItem switching = textItem("Notice", "Coffee in the lobby");
         LiveState switched;
+        switched.clearLowerThird();
         QVERIFY(switched.show(liveItem(switching, std::nullopt, templateSet({}), {}), 0));
         QVERIFY(switched.hasContent());
         QVERIFY(!switched.hasLowerThird());
+        QVERIFY(switched.lowerThirdCleared());
         switching.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
         QVERIFY(switched.update(liveItem(switching, std::nullopt, templateSet({}), {})));
         QVERIFY(!switched.hasContent());
         QVERIFY(switched.hasLowerThird());
+        QVERIFY(!switched.lowerThirdCleared());
+        switched.clearText();
+        QVERIFY(switched.textCleared());
         switching.overrides = {};
         QVERIFY(switched.update(liveItem(switching, std::nullopt, templateSet({}), {})));
         QVERIFY(switched.hasContent());
+        QVERIFY(!switched.textCleared());
         QVERIFY(!switched.hasLowerThird());
 
         // restore() restores heldLowerThird and lowerThirdCleared.
