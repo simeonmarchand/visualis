@@ -658,7 +658,8 @@ private slots:
         QVERIFY(live.error.isEmpty());
         QCOMPARE(live.slides.size(), 1);
         QVERIFY(!live.slides[0].content);
-        QCOMPARE(live.slides[0].background, (SlideBackground{BackgroundRef::media(media.ref), builtInLyricsTemplate().transitions.background}));
+        QCOMPARE(live.slides[0].background, (SlideBackground{BackgroundRef::media(media.ref), builtInLyricsTemplate().transitions.background,
+                                                             SlideBackground::Source::Item}));
         QCOMPARE(live.slides[0].slide.groupLabel, QStringLiteral("Countdown"));
         QCOMPARE(live.song.title, QStringLiteral("Countdown"));   // the journal keeps it
         QCOMPARE(liveItem(media, live.song, templateSet({}), {}), live);   // recovery renders it the same
@@ -925,7 +926,7 @@ private slots:
         QCOMPARE(itemOv.value("background").toString(), QStringLiteral("#CC0000"));
         QCOMPARE(backgrounds(liveItem(songItem(song, itemOv), song, templateSet({}), {})),
                  (QList<BackgroundRef>{red, red, red}));
-        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own);
+        QVERIFY(liveItem(songItem(song, itemOv), song, templateSet({}), {}).slides[0].background->own());
     }
 
     // A slide's background records whether it is set on the slide itself or on its service item,
@@ -941,7 +942,7 @@ private slots:
         auto own = [](const LiveItem &live) {
             QList<bool> out;
             for (const LiveSlide &s : live.slides)
-                out << (s.background && s.background->own);
+                out << (s.background && s.background->own());
             return out;
         };
         QCOMPARE(own(liveItem(songItem(song), song, templateSet({}), {})), (QList<bool>{false, true, false}));
@@ -998,15 +999,130 @@ private slots:
         const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
         const Transition cut{TransitionKind::Cut, 0};
 
-        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(serviceBg), cut), (SlideBackground{BackgroundRef::media(serviceBg), cut}));
+        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(serviceBg), cut),
+                 (SlideBackground{BackgroundRef::media(serviceBg), cut, SlideBackground::Source::Service}));
         QCOMPARE(backgroundOrDefault(live.slides[2], BackgroundRef::media(serviceBg), cut),
-                 (SlideBackground{BackgroundRef::media(groupBg), Transition{TransitionKind::Fade, 700}}));
+                 (SlideBackground{BackgroundRef::media(groupBg), Transition{TransitionKind::Fade, 700}, SlideBackground::Source::Group}));
         QCOMPARE(backgroundOrDefault(live.slides[0], {}, cut), std::nullopt);
         QCOMPARE(backgroundOrDefault(live.slides[2], {}, cut)->background.mediaAsset(), groupBg);
     }
 
+    // #535: the template's background shows when the item, slide, group and song set none. It
+    // comes with the template's background transition, and isn't the slide's own (#513).
+    void theTemplatesBackgroundComesAfterTheSongs()
+    {
+        const BackgroundRef tmplBg = BackgroundRef::solid("#112233"), songBg = BackgroundRef::media(QUuid::createUuid()),
+                            groupBg = BackgroundRef::media(QUuid::createUuid()), slideBg = BackgroundRef::solid("#445566"),
+                            itemBg = BackgroundRef::media(QUuid::createUuid());
+        Template t = named("Avenir");
+        t.transitions.background = {TransitionKind::Fade, 700};
+        t.background = tmplBg;
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        auto backgrounds = [&](const Song &s, const QJsonObject &itemOverrides = {}) {
+            QList<BackgroundRef> out;
+            for (const LiveSlide &slide : liveItem(songItem(s, itemOverrides), s, templateSet({t}), {}).slides)
+                out << (slide.background ? slide.background->background : BackgroundRef());
+            return out;
+        };
+
+        const LiveItem live = liveItem(songItem(song), song, templateSet({t}), {});
+        QCOMPARE(live.slides[0].background, (SlideBackground{tmplBg, Transition{TransitionKind::Fade, 700}, SlideBackground::Source::Template}));
+        QVERIFY(!live.slides[0].background->own());
+        QCOMPARE(backgrounds(song), (QList<BackgroundRef>{tmplBg, tmplBg, tmplBg}));
+
+        song.groups[1].defaultBackground = groupBg;
+        QCOMPARE(backgrounds(song), (QList<BackgroundRef>{tmplBg, tmplBg, groupBg}));
+        song.defaultBackground = songBg;
+        QCOMPARE(backgrounds(song), (QList<BackgroundRef>{songBg, songBg, groupBg}));
+        song.groups[0].fitSlideOverrides();
+        overrides::setBackground(song.groups[0].slideOverrides[1], slideBg);
+        QCOMPARE(backgrounds(song), (QList<BackgroundRef>{songBg, slideBg, groupBg}));
+        QJsonObject itemOverrides;
+        overrides::setBackground(itemOverrides, itemBg);
+        QCOMPARE(backgrounds(song, itemOverrides), (QList<BackgroundRef>{itemBg, itemBg, itemBg}));
+
+        // The service's default only fills a slide with no background, so the template's wins.
+        const Transition cut{TransitionKind::Cut, 0};
+        QCOMPARE(backgroundOrDefault(live.slides[0], BackgroundRef::media(QUuid::createUuid()), cut)->background, tmplBg);
+    }
+
+    // A text item and a reading take their own template's background too.
+    void aTextItemAndAReadingShowTheirTemplatesBackground()
+    {
+        Template title = named("Title card");
+        title.kind = TemplateKind::Title;
+        title.background = BackgroundRef::solid("#101010");
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.body = "Welcome!";
+        overrides::setTemplate(text.overrides, title.id);
+        QCOMPARE(liveItem(text, std::nullopt, templateSet({title}), {}).slides[0].background->background, title.background);
+
+        Template scripture = builtInScriptureTemplate();
+        scripture.id = QUuid::createUuid();
+        scripture.background = BackgroundRef::solid("#202020");
+        ServiceItem reading = scriptureItem();
+        overrides::setTemplate(reading.overrides, scripture.id);
+        const LiveItem live = liveItem(reading, scriptureSong(), templateSet({scripture}), {});
+        QVERIFY(!live.slides.isEmpty());
+        for (const LiveSlide &s : live.slides)
+            QCOMPARE(s.background->background, scripture.background);
+    }
+
+    // A media item is its own background, whatever its template sets.
+    void aMediaItemIgnoresItsTemplatesBackground()
+    {
+        Template t = named("Avenir");
+        t.background = BackgroundRef::solid("#112233");
+        ServiceItem media;
+        media.id = QUuid::createUuid();
+        media.kind = ServiceItem::Kind::Media;
+        media.ref = QUuid::createUuid();
+        overrides::setTemplate(media.overrides, t.id);
+        QCOMPARE(liveItem(media, std::nullopt, templateSet({t}), {}).slides[0].background->background,
+                 BackgroundRef::media(media.ref));
+    }
+
+    // A template that isn't in the library falls back to the built-in, which has no background.
+    void aMissingTemplateShowsNoTemplateBackground()
+    {
+        Template t = named("Avenir");
+        t.background = BackgroundRef::solid("#112233");
+        Song song = sample();
+        song.defaultTemplate = t.id;
+        const LiveItem live = liveItem(songItem(song), song, templateSet({}), {});
+        QVERIFY(live.templateFellBack);
+        QVERIFY(!live.slides[0].background);
+    }
+
     // A presentation item (#345) shows its deck's slides. Each slide is an image on the content
     // layer with no text and no background, so the background layer doesn't change.
+    // A deck's slides leave the background layer alone (#345), even in a template with a
+    // background (#535): it would play behind an opaque slide and show around a 4:3 one.
+    void aPresentationItemIgnoresItsTemplatesBackground()
+    {
+        QTemporaryDir media;
+        const QString one = QString(64, 'a');
+        Presentation deck;
+        deck.id = QUuid::createUuid();
+        deck.slides = {{one, mediaFileFor(one, "png"), {1920, 1080}}};
+        Template t = named("Avenir");
+        t.background = BackgroundRef::media(QUuid::createUuid());
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Presentation;
+        item.title = "Sermon";
+        item.ref = deck.id;
+        overrides::setTemplate(item.overrides, t.id);
+
+        const LiveItem live = liveItem(item, presentationSong(item, deck, media.path()), templateSet({t}), {});
+        QCOMPARE(live.tmpl.id, t.id);
+        QCOMPARE(live.slides.size(), 1);
+        QVERIFY(!live.slides[0].background);
+    }
+
     void aPresentationItemShowsOneImagePerSlide()
     {
         QTemporaryDir media;

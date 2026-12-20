@@ -1848,7 +1848,7 @@ QVariantList ServiceList::slidesFor(int index) const
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &slide = item.slides[i];
         const bool media = !slide.content;
-        const bool drawn = slide.background && (media || slide.background->own);
+        const bool drawn = slide.background && (media || slide.background->own());
         const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();
         const QUuid asset = background.mediaAsset();
         auto still = m_stills.constFind(asset);
