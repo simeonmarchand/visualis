@@ -270,6 +270,33 @@ private slots:
         QVERIFY2(warning.contains("no longer in the library"), qPrintable(warning));
     }
 
+    // A disabled slide doesn't go live, so its own background being missing isn't a problem for its
+    // item (#533). Show mode lists the slide, but the preflight reports it only once it's enabled.
+    void aDisabledSlidesMissingBackgroundIsReportedOnceItsEnabled()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        Song song;
+        song.title = QStringLiteral("Grace");
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"g1", "g2"}}};
+        song.groups[0].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setBackground(song.groups[0].slideOverrides[0], BackgroundRef::media(QUuid::fromString(ids[0])));
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addSong(song.id.toString(QUuid::WithoutBraces)));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->openService(m_services->openId()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], true);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+        const QString warning = item(0).value("mediaWarnings").toString();
+        QVERIFY2(warning.contains("Sunrise.png") && warning.contains("missing"), qPrintable(warning));
+    }
+
     // The issue's third test: at show time a missing file never blanks the screen. The
     // background that was up stays, and the operator is told why.
     void takingAMissingMediaItemLiveKeepsTheOldBackgroundAndAlerts()

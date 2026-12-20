@@ -1014,6 +1014,59 @@ private slots:
         QVERIFY(forEdit.slides[2].enabled);
     }
 
+    // Show mode lists a disabled slide in its place, marked disabled (#533). The other slides are the
+    // live item's slides unchanged, so a tile shows what goes on air.
+    void shownSlidesPutDisabledSlidesBackInPlace()
+    {
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        song.groups[1].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[1], false);
+        overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
+        const TemplateSet templates = templateSet({});
+
+        LiveItem live = liveItem(songItem(song), song, templates, {});
+        QCOMPARE(live.slides.size(), 1);
+        live.slides[0].notes = QStringLiteral("as on air");
+        const QList<LiveSlide> shown = shownSlides(live);
+        QCOMPARE(shown.size(), 3);
+        QCOMPARE(shown[0], live.slides[0]);
+        QCOMPARE(shown[1].slide.text, QStringLiteral("Let earth receive"));
+        QVERIFY(!shown[1].enabled);
+        QVERIFY(shown[1].content);
+        QCOMPARE(shown[2].slide.text, QStringLiteral("And heaven and nature sing"));   // last, after every live slide
+        QVERIFY(!shown[2].enabled);
+
+        // A library song works the same way.
+        QCOMPARE(shownSlides(liveSong(song, {}, templates, {})).size(), 3);
+        // Edit's preview already has its disabled slides among its slides.
+        QCOMPARE(shownSlides(liveSong(song, {}, templates, {}, /*includeDisabled=*/true)).size(), 3);
+        // With nothing disabled, Show mode lists the live slides alone.
+        const LiveItem plain = liveItem(songItem(sample()), sample(), templates, {});
+        QCOMPARE(shownSlides(plain), plain.slides);
+    }
+
+    // Show mode shows a disabled slide with its own template (#533). The slide doesn't go live, so
+    // that template stays out of the item's templates and the journal's. The slide's problems aren't
+    // the item's either.
+    void aDisabledSlidesTemplateStaysOutOfTheItem()
+    {
+        const Template georgia = named("Georgia");
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[1], false);
+        overrides::setTemplate(song.groups[0].slideOverrides[1], georgia.id);
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setTemplate(song.groups[0].slideOverrides[0], QUuid::createUuid());   // not in the library
+
+        const LiveItem live = liveItem(songItem(song), song, templateSet({georgia}), {});
+        QVERIFY(live.slideTmpls.isEmpty());
+        QVERIFY(live.warnings.isEmpty());
+        QVERIFY(!live.templateFellBack);
+        const QList<LiveSlide> shown = shownSlides(live);
+        QCOMPARE(shown[1].content->regions.value("main").style.fontFamily, QStringLiteral("Georgia"));
+    }
+
     // #180: Per-slide background wins over group & song defaults while service item override stays top.
     void perSlideBackgroundOverridesGroupAndSongDefaults()
     {
@@ -1129,6 +1182,29 @@ private slots:
         QCOMPARE(starts(true), (QList<bool>{true, true, false, true, true}));
         // Scripture and media groups are named for the reading or the file, so they get no badges.
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
+    }
+
+    // Show mode's tiles count live slides as goto_slide and the NEXT mark do (#533). A disabled slide
+    // has no live index, and the slides after it are numbered as if it weren't there. A group's hot
+    // key takes the group's first enabled slide live, so that slide's tile shows the key.
+    void slideMapsCountOnlyEnabledSlidesLive()
+    {
+        const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();
+        auto slide = [](QUuid group, int step, int indexInGroup, bool enabled) {
+            LiveSlide l{SongSlide{QStringLiteral("x"), group, {}, {}, step, indexInGroup, 2, {}}, {}};
+            l.enabled = enabled;
+            return l;
+        };
+        const QList<LiveSlide> slides{slide(verse, 0, 0, false), slide(verse, 0, 1, true),
+                                      slide(chorus, 1, 0, false), slide(chorus, 1, 1, true)};
+        QList<int> liveIndexes;
+        QList<bool> starts;
+        for (const QVariant &map : slideMaps(slides, true)) {
+            liveIndexes << map.toMap().value("liveIndex").toInt();
+            starts << map.toMap().value("groupStart").toBool();
+        }
+        QCOMPARE(liveIndexes, (QList<int>{-1, 0, -1, 1}));
+        QCOMPARE(starts, (QList<bool>{false, true, false, true}));
     }
 
     // The background a slide shows on an output with no background up (#407) is the slide's own
