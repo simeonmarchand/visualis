@@ -13,8 +13,6 @@
 #include <QQmlEngine>
 #include <QSettings>
 
-#include <algorithm>
-
 Q_STATIC_LOGGING_CATEGORY(lcLocation, "visualis.library")
 
 namespace {
@@ -24,12 +22,6 @@ const QString kFolderKey = QStringLiteral("library/folder");
 bool holdsLibrary(const QString &folder)
 {
     return QFileInfo::exists(visualis::Library::databasePath(folder));
-}
-
-QString backupReport(const QString &folder)
-{
-    return LibraryLocation::tr("%1 holds backups, not a library. Use a library, then restore a backup into it "
-                               "in Settings > Backup.").arg(folder);
 }
 
 } // namespace
@@ -103,7 +95,8 @@ QString LibraryLocation::open(const QString &target)
     if (m_isRestoring())
         return tr("A restore is running. Change the library once it's done.");
     if (visualis::isBackup(target))
-        return backupReport(target);
+        return tr("%1 is a backup, not a library. Use a library, then restore the backup into it in "
+                  "Settings > Backup.").arg(target);
     if (const QString held = m_songs->saveHeldEditsReport(); !held.isEmpty())
         return tr("%1 The library wasn't changed.").arg(held);
 
@@ -123,12 +116,11 @@ QString LibraryLocation::open(const QString &target)
 bool LibraryLocation::useChosen(const QUrl &folder)
 {
     const QString chosen = folder.toLocalFile();
-    // The folder that holds the backups: folderFor would put a library inside it, which every
-    // later backup would read as a backup it can't read.
-    const QFileInfoList children = QDir(chosen).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
-    if (std::any_of(children.cbegin(), children.cend(),
-                    [](const QFileInfo &child) { return visualis::isBackup(child.absoluteFilePath()); })) {
-        setReport(backupReport(chosen));
+    // folderFor would put a library inside the backups' folder, which every later backup would
+    // read as a backup it can't read.
+    if (visualis::holdsBackups(chosen)) {
+        setReport(tr("%1 holds backups, not a library. Use a library, then restore a backup into it in "
+                     "Settings > Backup.").arg(chosen));
         return false;
     }
     return use(folderFor(chosen));

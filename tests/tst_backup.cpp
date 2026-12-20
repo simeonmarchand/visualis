@@ -171,6 +171,10 @@ private slots:
         QVERIFY(visualis::isBackup(result.snapshot));
         QVERIFY(!visualis::isBackup(lib.library->folder()));
         QVERIFY(!visualis::isBackup(backupDir.path()));
+
+        QVERIFY(visualis::holdsBackups(QDir(backupDir.path()).filePath("Visualis Backups")));
+        QVERIFY(!visualis::holdsBackups(backupDir.path()));   // it holds the backups folder, not backups
+        QVERIFY(!visualis::holdsBackups(lib.library->folder()));
     }
 
     void aSecondBackupCopiesOnlyNewMedia()

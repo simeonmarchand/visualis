@@ -215,6 +215,7 @@ private slots:
         QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backup)));
         QVERIFY(!m_songs->library());
         QCOMPARE(m_location->step(), LibraryLocation::Step::ChooseLibrary);
+        QVERIFY2(m_location->report().contains("is a backup, not a library"), qPrintable(m_location->report()));
         QVERIFY2(m_location->report().contains("Settings > Backup"), qPrintable(m_location->report()));
 
         // The folder that holds the backups: a library created in it would read as a backup that
@@ -223,7 +224,13 @@ private slots:
         QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(backups)));
         QVERIFY(!m_songs->library());
         QVERIFY(!QFileInfo::exists(backups + "/Visualis"));
-        QVERIFY2(m_location->report().contains("Settings > Backup"), qPrintable(m_location->report()));
+        QVERIFY2(m_location->report().contains("holds backups"), qPrintable(m_location->report()));
+
+        // A backups folder with no finished backup yet, as after a first backup that was cancelled.
+        const QString unfinished = path("Other Drive/Visualis Backups");
+        QVERIFY(QDir().mkpath(unfinished + "/media"));
+        QVERIFY(!m_location->useChosen(QUrl::fromLocalFile(unfinished)));
+        QVERIFY(!QFileInfo::exists(unfinished + "/Visualis"));
     }
 
     void choosingTheOpenLibraryAgainChangesNothing()
