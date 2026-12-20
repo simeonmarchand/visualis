@@ -114,6 +114,8 @@ struct LiveSlide {
     std::optional<SlideBackground> background;   // none: it leaves the background alone
     QString notes;                               // per-slide stage display notes (#180)
     bool enabled = true;                         // false only when includeDisabled is true (#180)
+    // The slide's own template (#531), from its overrides. Null when it renders with the item's.
+    QUuid tmplId;
 
     bool operator==(const LiveSlide &) const = default;
 };
@@ -126,6 +128,9 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
+    // The slides' own templates (#531), each once, kept for the journal. A slide whose
+    // `tmplId` names one renders with it in place of `tmpl`.
+    QList<Template> slideTmpls;
     // The reading's reference template (#417), if one draws its reference. The journal stores it
     // unless it's a built-in.
     std::optional<Template> referenceTmpl;
@@ -143,9 +148,13 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
+    // The template slide `s` renders with: its own (#531), else `tmpl`.
+    const Template &templateOf(const LiveSlide &s) const;
     // The template the item's slides draw with. It is `tmpl`, except that a reading takes its
     // reference region from `referenceTmpl` when it has one.
     Template drawnTemplate() const;
+    // The template slide `s` draws with: templateOf(s), with the reading's reference region as above.
+    Template drawnTemplate(const LiveSlide &s) const;
 };
 
 // Whether `s` is one of the stored song's slides in `live`, which the song editor can change. A
@@ -184,6 +193,9 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 
 // `song` is the item's song from the library, for song items; without it a song item has
 // no slides. `templates` must include the built-ins (templateSet()).
+// A slide whose overrides pick a template (#531) renders with it in place of the item's; one
+// that's missing or has no "main" region falls back to the item's, with a warning. Everything
+// that comes from the template (style, transitions, background, credit) is that slide's.
 // Each slide's background (#99, #180), resolved here so LiveState only applies it: the item's
 // override, else the slide's override, else its group's default, else the song's, else the
 // template's (#535; not for a presentation item), else none, with the template's background
