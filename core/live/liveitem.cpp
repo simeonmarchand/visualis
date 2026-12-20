@@ -394,12 +394,15 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
+    int liveIndex = 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &l = slides[i];
         const SongSlide &s = l.slide;
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
                                 {"groupStart", songGroups && startsGroup(slides, i)},
-                                {"content", QVariant::fromValue(l.content.value_or(Content()))}});
+                                {"content", QVariant::fromValue(l.content.value_or(Content()))},
+                                {"enabled", l.enabled},
+                                {"liveIndex", l.enabled ? liveIndex++ : -1}});
     }
     return list;
 }
@@ -420,7 +423,7 @@ LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet 
 }
 
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
-                  const QString &ccliLicense)
+                  const QString &ccliLicense, bool includeDisabled)
 {
     LiveItem live;
     live.source = item;
@@ -490,8 +493,34 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
     QUuid wanted = overrideTemplateId(item.overrides);
     if (wanted.isNull() && item.kind != ServiceItem::Kind::Text)
         wanted = live.song.defaultTemplate;
-    render(live, templates, wanted, item.overrides, ccliLicense);
+    render(live, templates, wanted, item.overrides, ccliLicense, includeDisabled);
     return live;
+}
+
+QList<LiveSlide> shownSlides(const LiveItem &live, const TemplateSet &templates)
+{
+    const auto disabled = [](const Group &g) {
+        for (qsizetype i = 0; i < g.slides.size(); ++i) {
+            if (!overrides::slideEnabled(g.slideOverride(i)))
+                return true;
+        }
+        return false;
+    };
+    if (!live.error.isEmpty() || std::ranges::none_of(live.song.groups, disabled))
+        return live.slides;
+    const LiveItem all = live.source ? liveItem(*live.source, live.song, templates, live.ccliLicense, true)
+                                     : liveSong(live.song, live.arrangement, templates, live.ccliLicense, true);
+    QList<LiveSlide> shown;
+    qsizetype next = 0;   // in live.slides
+    for (const LiveSlide &s : all.slides) {
+        if (!s.enabled)
+            shown << s;
+        else if (next < live.slides.size() && live.slides[next].slide == s.slide)
+            shown << live.slides[next++];
+        else
+            return live.slides;
+    }
+    return next == live.slides.size() ? shown : live.slides;
 }
 
 } // namespace visualis

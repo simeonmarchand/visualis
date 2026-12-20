@@ -183,7 +183,9 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
 // color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
 // where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
 // media groups are named for the reading or file, and the editors show every slide, including
-// skipped ones, so their group starts differ from the live ones.
+// skipped ones, so their group starts differ from the live ones. `enabled` is the slide's, and
+// `liveIndex` is its index among the enabled slides, as goto_slide counts them, or -1 when it's
+// disabled (#533).
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
 // The kind of template an item of `kind` draws with and its Template menu lists. Scripture
@@ -209,11 +211,19 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // skips disabled slides.
 // `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
 // line (#362).
+// Pass `includeDisabled = true` to keep disabled slides, as liveSong does.
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
-                  const QString &ccliLicense);
+                  const QString &ccliLicense, bool includeDisabled = false);
 // A song taken live from the library, not from a service. Pass `includeDisabled = true` for
 // Edit mode previews so disabled slides remain visible to re-enable.
 LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
                   const QString &ccliLicense, bool includeDisabled = false);
+
+// The slides Show mode lists for `live` (#533): its own slides, with its song's disabled slides
+// back in their places and marked not enabled. A disabled slide can't go live, so it has no live
+// index. The enabled ones are `live.slides` as they are, so a tile shows what goes on air. The
+// disabled ones come from rendering `live` again with `templates`. When that render's enabled
+// slides aren't `live`'s, as for a live item kept through a song change, it lists `live.slides`.
+QList<LiveSlide> shownSlides(const LiveItem &live, const TemplateSet &templates);
 
 } // namespace visualis
