@@ -114,7 +114,7 @@ struct LiveSlide {
     std::optional<Content> content;              // none: it leaves the text alone (a media item)
     std::optional<SlideBackground> background;   // none: it leaves the background alone
     QString notes;                               // per-slide stage display notes (#180)
-    bool enabled = true;                         // false only when includeDisabled is true (#180)
+    bool enabled = true;                         // false on a disabled slide (#180)
     // The slide's own template (#531), from its overrides. Null when the slide renders with the
     // item's template.
     QUuid tmplId;
@@ -128,6 +128,11 @@ struct LiveItem {
     Song song;
     QUuid arrangement;
     QList<LiveSlide> slides;
+    // The song's disabled slides, which don't go live, for Show mode to list dimmed (#533). Each one
+    // goes before `slides[first]`, or after the last slide. Their own templates aren't in
+    // `slideTmpls` and their `tmplId` is null, and their problems aren't in `warnings`. The journal
+    // doesn't keep them. Empty when liveSong's includeDisabled puts them in `slides`.
+    QList<std::pair<qsizetype, LiveSlide>> disabledSlides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
     // The slides' own templates (#531), by id. A slide whose `tmplId` names one renders with it
@@ -211,19 +216,14 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 // skips disabled slides.
 // `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
 // line (#362).
-// Pass `includeDisabled = true` to keep disabled slides, as liveSong does.
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,
-                  const QString &ccliLicense, bool includeDisabled = false);
+                  const QString &ccliLicense);
 // A song taken live from the library, not from a service. Pass `includeDisabled = true` for
 // Edit mode previews so disabled slides remain visible to re-enable.
 LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
                   const QString &ccliLicense, bool includeDisabled = false);
 
-// The slides Show mode lists for `live` (#533): its own slides, with its song's disabled slides
-// back in their places and marked not enabled. A disabled slide can't go live, so it has no live
-// index. The enabled ones are `live.slides` as they are, so a tile shows what goes on air. The
-// disabled ones come from rendering `live` again with `templates`. When that render's enabled
-// slides aren't `live`'s, as for a live item kept through a song change, it lists `live.slides`.
-QList<LiveSlide> shownSlides(const LiveItem &live, const TemplateSet &templates);
+// The slides Show mode lists for `live` (#533): its slides with its disabledSlides in their places.
+QList<LiveSlide> shownSlides(const LiveItem &live);
 
 } // namespace visualis

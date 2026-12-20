@@ -1020,38 +1020,50 @@ private slots:
     {
         Song song = sample();
         song.groups[0].fitSlideOverrides();
+        song.groups[1].fitSlideOverrides();
         overrides::setSlideEnabled(song.groups[0].slideOverrides[1], false);
+        overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
         const TemplateSet templates = templateSet({});
 
         LiveItem live = liveItem(songItem(song), song, templates, {});
-        live.slides[0].notes = QStringLiteral("as on air");   // not what a second render would give
-        const QList<LiveSlide> shown = shownSlides(live, templates);
+        QCOMPARE(live.slides.size(), 1);
+        live.slides[0].notes = QStringLiteral("as on air");
+        const QList<LiveSlide> shown = shownSlides(live);
         QCOMPARE(shown.size(), 3);
         QCOMPARE(shown[0], live.slides[0]);
         QCOMPARE(shown[1].slide.text, QStringLiteral("Let earth receive"));
         QVERIFY(!shown[1].enabled);
         QVERIFY(shown[1].content);
-        QCOMPARE(shown[2], live.slides[1]);
+        QCOMPARE(shown[2].slide.text, QStringLiteral("And heaven and nature sing"));   // last, after every live slide
+        QVERIFY(!shown[2].enabled);
 
         // A library song too.
-        const LiveItem fromLib = liveSong(song, {}, templates, {});
-        QCOMPARE(shownSlides(fromLib, templates).size(), 3);
+        QCOMPARE(shownSlides(liveSong(song, {}, templates, {})).size(), 3);
+        // Edit's preview has its disabled slides among its slides already.
+        QCOMPARE(shownSlides(liveSong(song, {}, templates, {}, /*includeDisabled=*/true)).size(), 3);
+        // With nothing disabled, the live slides alone.
+        const LiveItem plain = liveItem(songItem(sample()), sample(), templates, {});
+        QCOMPARE(shownSlides(plain), plain.slides);
     }
 
-    // #533: With nothing disabled, or when the item's slides no longer match its song (a kept live
-    // item), Show mode lists the live slides alone.
-    void shownSlidesAreTheLiveOnesWhenNothingIsDisabledOrTheyDisagree()
+    // #533: A disabled slide shows in Show mode with its own template, but it doesn't go live, so
+    // that template stays out of the item's (and the journal's), and its problems aren't the item's.
+    void aDisabledSlidesTemplateStaysOutOfTheItem()
     {
+        const Template georgia = named("Georgia");
         Song song = sample();
-        const TemplateSet templates = templateSet({});
-        const LiveItem live = liveItem(songItem(song), song, templates, {});
-        QCOMPARE(shownSlides(live, templates), live.slides);
-
         song.groups[0].fitSlideOverrides();
         overrides::setSlideEnabled(song.groups[0].slideOverrides[1], false);
-        LiveItem kept = live;
-        kept.song = song;   // two slides enabled now, but the kept item still has three
-        QCOMPARE(shownSlides(kept, templates), live.slides);
+        overrides::setTemplate(song.groups[0].slideOverrides[1], georgia.id);
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setTemplate(song.groups[0].slideOverrides[0], QUuid::createUuid());   // not in the library
+
+        const LiveItem live = liveItem(songItem(song), song, templateSet({georgia}), {});
+        QVERIFY(live.slideTmpls.isEmpty());
+        QVERIFY(live.warnings.isEmpty());
+        QVERIFY(!live.templateFellBack);
+        const QList<LiveSlide> shown = shownSlides(live);
+        QCOMPARE(shown[1].content->regions.value("main").style.fontFamily, QStringLiteral("Georgia"));
     }
 
     // #180: Per-slide background wins over group & song defaults while service item override stays top.

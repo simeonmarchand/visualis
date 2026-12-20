@@ -1843,7 +1843,7 @@ QVariantList ServiceList::slidesFor(int index) const
         return {};
     const LiveItem &item = m_liveItems[index];
     const bool song = item.source && item.source->kind == ServiceItem::Kind::Song;
-    const QList<LiveSlide> shown = shownSlides(item, m_songs ? m_songs->templates() : templateSet({}));
+    const QList<LiveSlide> shown = shownSlides(item);
     QVariantList slides = slideMaps(shown, /*songGroups=*/song);
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
