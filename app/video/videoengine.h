@@ -2,6 +2,7 @@
 
 #include "output/platformdisplay.h"
 #include "video/framewatchdog.h"
+#include "video/videoplayer.h"
 
 #include <QAudioDevice>
 #include <QElapsedTimer>
@@ -13,11 +14,11 @@
 #include <QVideoFrame>
 #include <QVideoSink>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
 class QAudioOutput;
-class QMediaPlayer;
 class QRhi;
 
 Q_DECLARE_LOGGING_CATEGORY(lcVideo)
@@ -48,7 +49,21 @@ class VideoEngine : public QObject
     Q_PROPERTY(int restartCount READ restartCount NOTIFY statusChanged)
 
 public:
+    // The player the engine plays through, the clock it keeps time with, and the source of the
+    // displays' state. The defaults are the app's. Tests swap in a fake player and clock and set the
+    // display state themselves, so they don't depend on this Mac's displays or load (#459).
+    struct Backend
+    {
+        std::function<VideoPlayer *(QObject *parent)> makePlayer = [](QObject *parent) {
+            return new QtVideoPlayer(parent);
+        };
+        visualis::FrameWatchdog::Clock clock = visualis::FrameWatchdog::steadyClock;
+        // When false, the displays count as awake until setDisplaysAsleep says otherwise.
+        bool followsDisplaySleep = true;
+    };
+
     explicit VideoEngine(QObject *parent = nullptr);
+    explicit VideoEngine(Backend backend, QObject *parent = nullptr);
     ~VideoEngine() override;
 
     // An output's VideoOutput.videoSink. It gets the last frame at once, so a view added while the
@@ -87,7 +102,8 @@ public:
     // With no device, the video plays silently. A change never restarts the player.
     void setAudioDevice(const QAudioDevice &device);
 
-    // Follows DisplaySleepWatcher; public so tests can simulate sleep and wake.
+    // Follows DisplaySleepWatcher unless the backend says not to. It is public so tests can simulate
+    // sleep and wake.
     void setDisplaysAsleep(bool asleep);
 
 signals:
@@ -108,7 +124,6 @@ private:
     // Plays or pauses the player to match m_paused, then updates the watchdog and status. Playing
     // an ended video starts it from the beginning.
     void applyPlayState();
-    int loops() const;
     // The only place that decides the player's audio output. It makes the output the first time the
     // volume is above 0, then keeps it at m_volume on m_audioDevice. It detaches the output while
     // there is no device.
@@ -127,14 +142,15 @@ private:
     std::unique_ptr<QRhi> m_hubRhi;
     bool m_hubRhiFailed = false;
     std::unique_ptr<QVideoSink> m_hub;
-    QMediaPlayer *m_player = nullptr;   // a child, so tests can find it
+    const std::function<VideoPlayer *(QObject *parent)> m_makePlayer;
+    VideoPlayer *m_player = nullptr;   // a child
     // The engine makes it the first time the video is to be heard, and keeps it for the next players.
     QAudioOutput *m_audio = nullptr;
     QAudioDevice m_audioDevice;
     QMediaDevices m_devices;
     float m_volume = 0;
     visualis::FrameWatchdog m_watchdog;
-    DisplaySleepWatcher m_sleepWatcher;
+    std::unique_ptr<DisplaySleepWatcher> m_sleepWatcher;   // none when the backend doesn't follow it
     bool m_displaysAsleep = false;
     QUrl m_source;
     QString m_status;
@@ -147,7 +163,7 @@ private:
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 
     // Frame logging (decoder thread only).
-    QElapsedTimer m_clock;
+    QElapsedTimer m_clock;   // wall time for the frame log only; the watchdog uses the backend's
     qint64 m_lastStartUs = -1;
     qint64 m_lastFrameNs = 0;
     qint64 m_secondStartNs = 0;

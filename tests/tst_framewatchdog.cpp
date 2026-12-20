@@ -111,6 +111,26 @@ private slots:
         QCOMPARE(stalled.count(), 0);
     }
 
+    // The watchdog decides a stall from the injected clock, not the wall clock (#459). A loaded
+    // Mac can't cause a stall, and a test can cause one without waiting.
+    void anInjectedClockDecidesWhenFramesStalled()
+    {
+        auto now = std::make_shared<std::atomic<qint64>>(1'000'000'000);   // not 0, or start() would take its reset stamp for a frame
+        FrameWatchdog w(kFast, [now] { return now->load(); });
+        QSignalSpy stalled(&w, &FrameWatchdog::stalled);
+        QSignalSpy playing(&w, &FrameWatchdog::playing);
+        w.start();
+        w.frameArrived();
+        QTRY_COMPARE(playing.count(), 1);
+
+        QTest::qWait(400);   // twice stallAfter on the wall clock, no time on the injected one
+        QCOMPARE(stalled.count(), 0);
+
+        *now += std::chrono::nanoseconds(250ms).count();   // past stallAfter
+        QTRY_COMPARE(stalled.count(), 1);
+        QCOMPARE(stalled.at(0).at(0).value<std::chrono::milliseconds>(), 250ms);
+    }
+
     void restartsBackOff()
     {
         QCOMPARE(restartDelay(1), 0ms);
