@@ -15,8 +15,8 @@ class SongLibrary;
 // app's settings, and SongLibrary opens it.
 //
 // At launch, a computer that never chose a folder gets the first-run setup. A remembered folder
-// that no longer holds a library (renamed, or on a drive that isn't plugged in) isn't opened,
-// because opening would create an empty library there. The setup asks for the folder instead.
+// stops holding a library when it's renamed or its drive isn't plugged in. Such a folder isn't
+// opened, because opening would create an empty library there. The setup asks for the folder instead.
 class LibraryLocation : public QObject
 {
     Q_OBJECT
@@ -47,23 +47,23 @@ public:
     // Returns why the library can't be changed now, or "". The default always allows it.
     void setBusyCheck(std::function<QString()> busy) { m_busy = std::move(busy); }
 
-    // At launch, without --library: opens the remembered folder. With none remembered, opens
-    // `defaultFolder` if it holds a library (a computer from before #353) and remembers it.
+    // At launch without --library, opens the remembered folder. With none remembered, opens
+    // `defaultFolder` if it holds a library and remembers it. That's a computer from before #353.
     // Otherwise opens nothing, and the setup asks.
     void openAtLaunch(const QString &defaultFolder);
 
     // Opens the library in `folder`, creating it if there's none, and remembers it. On failure
     // the library that was open stays open, nothing is remembered, and `report` says why.
     Q_INVOKABLE bool use(const QString &folder);
-    // As use(), for a folder the operator picked: see folderFor().
+    // As use(), for a folder the operator picked. folderFor() says where the library goes.
     Q_INVOKABLE bool useChosen(const QUrl &folder);
-    // The displays are chosen: the setup is done, and Settings changes the rest. Only from
-    // ChooseDisplays, so the setup never ends with no library open.
+    // Ends the setup once the displays are chosen. Settings changes the rest after that. It acts
+    // only from ChooseDisplays, so the setup never ends with no library open.
     Q_INVOKABLE void finishSetup();
 
-    // Where the library goes when the operator picks `chosen`: `chosen` itself when it holds a
-    // library or is empty, else a "Visualis" folder inside it, so a library doesn't scatter its
-    // files among others.
+    // Returns where the library goes when the operator picks `chosen`. That's `chosen` itself when
+    // it holds a library or is empty. Otherwise it's a "Visualis" folder inside it, so the
+    // library's files don't mix with other files.
     static QString folderFor(const QString &chosen);
 
     Step step() const { return m_step; }

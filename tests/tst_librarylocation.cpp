@@ -21,7 +21,7 @@
 
 #include "otherprogram.h"
 
-// Tests which folder the library opens from (#353): at launch, and when the operator chooses
+// Tests which folder the library opens from (#353) at launch, and when the operator chooses
 // one in the first-run setup or in Settings.
 class LibraryLocationTest : public QObject
 {
@@ -92,7 +92,7 @@ private slots:
         QCOMPARE(m_location->missingFolder(), gone);
         QVERIFY(!m_songs->library());
         QVERIFY(!QFileInfo::exists(gone));
-        // Still the one this computer uses until another is chosen.
+        // It's still the folder this computer uses until another is chosen.
         QCOMPARE(QSettings().value("library/folder").toString(), gone);
     }
 
@@ -227,7 +227,7 @@ private slots:
         QVERIFY(QDir().mkpath(documents + "/Taxes"));
         QCOMPARE(LibraryLocation::folderFor(documents), documents + "/Visualis");
 
-        // Finder leaves a hidden .DS_Store in a folder it showed; the folder still counts as empty.
+        // Finder leaves a hidden .DS_Store in a folder it showed. The folder still counts as empty.
         const QString shown = path("Shown in Finder");
         QVERIFY(QDir().mkpath(shown));
         QFile dsStore(QDir(shown).filePath(".DS_Store"));
@@ -247,7 +247,7 @@ private slots:
         QCOMPARE(changed.count(), 1);
     }
 
-    // Start shows only on the displays step; before a library is open the setup can't end.
+    // Start shows only on the displays step. Before a library is open, the setup can't end.
     void theSetupDoesntEndBeforeALibraryIsOpen()
     {
         m_location->openAtLaunch(path("Documents/Visualis"));

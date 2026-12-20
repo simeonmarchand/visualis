@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The first-run setup (#353): where the library goes, then which display each output uses. It
-// asks nothing church-specific: Planning Center, Bible keys and MIDI are set up when first used.
+// asks nothing church-specific. Planning Center, Bible keys and MIDI are set up when first used.
 // It also asks for the library's folder when the remembered one holds no library at launch.
 // Main opens the folder dialog, which needs a window this popup doesn't have.
 VDialog {

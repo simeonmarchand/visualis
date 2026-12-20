@@ -3,9 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Picks the display for one output: Settings > Displays and the first-run setup (#353) use it.
-// `output` is the output's entry in OutputController.roles. The livestream takes no free display,
-// so it is used only once the operator gives it a display, and its menu offers None for that reason.
+// Picks the display for one output. The Displays page of Settings and the first-run setup (#353)
+// use it. `output` is the output's entry in OutputController.roles. The livestream doesn't take a
+// free display on its own. It's used only once the operator gives it one, so its menu offers None.
 VComboBox {
     id: choice
 
@@ -37,7 +37,7 @@ VComboBox {
             OutputController.unassign(output.role)
         else
             OutputController.assign(output.role, currentValue)
-        // Picking breaks the binding; restore it so the other role's picker
+        // Picking breaks the binding. Restore it so that the other role's picker
         // and replugs keep this one showing the real assignment.
         currentIndex = Qt.binding(choice.assignedIndex)
     }

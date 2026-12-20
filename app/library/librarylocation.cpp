@@ -108,7 +108,8 @@ QString LibraryLocation::open(const QString &target)
     if (m_songs->openLibrary(target))
         return {};
     const QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
-    // Back to the library that was open. With none, the report says why, without a banner too.
+    // Goes back to the library that was open. If none was open, the report says why and no banner
+    // repeats it.
     if (previous.isEmpty())
         m_songs->closeLibrary();
     else
@@ -131,7 +132,7 @@ void LibraryLocation::finishSetup()
 
 QString LibraryLocation::folderFor(const QString &chosen)
 {
-    // QDir::isEmpty leaves out hidden files, such as the .DS_Store Finder leaves in a folder it showed.
+    // QDir::isEmpty ignores hidden files, such as the .DS_Store that Finder leaves in a folder it showed.
     if (holdsLibrary(chosen) || QDir(chosen).isEmpty())
         return chosen;
     return QDir(chosen).filePath(QStringLiteral("Visualis"));

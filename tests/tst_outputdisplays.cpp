@@ -379,7 +379,7 @@ private slots:
         QQuickWindow *window = loadOperatorWindow();
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
         auto *location = m_engine->singletonInstance<LibraryLocation *>("Visualis.Ui", "LibraryLocation");
-        // No folder chosen yet, with the harness's library already open: the setup is at its displays step.
+        // No folder is chosen yet and the harness's library is already open, so the setup is at its displays step.
         QVERIFY(m_songs->library());
         location->openAtLaunch(m_dir.filePath("no library here"));
         QCOMPARE(location->step(), LibraryLocation::Step::ChooseDisplays);
