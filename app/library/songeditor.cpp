@@ -1167,10 +1167,17 @@ QVariantMap SongEditor::slideStyle() const
     return style ? regionStyleToJson(*style).toVariantMap() : QVariantMap();
 }
 
+QList<QJsonObject> SongEditor::selectedOverridesWithRegion() const
+{
+    QList<QJsonObject> out = selectedOverrides();
+    out.removeIf([this](const QJsonObject &o) { return !slideTemplate(o).region(m_regionId); });
+    return out;
+}
+
 QStringList SongEditor::overriddenProperties() const
 {
     QStringList out;
-    for (const QJsonObject &o : selectedOverrides())
+    for (const QJsonObject &o : selectedOverridesWithRegion())
         out << overrides::overriddenProperties(o, m_regionId);
     out.removeDuplicates();
     out.sort();
@@ -1290,7 +1297,7 @@ bool SongEditor::regionTakesSlideText() const
 
 bool SongEditor::slideRegionTextOverridden() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
+    const QList<QJsonObject> selected = selectedOverridesWithRegion();
     return std::any_of(selected.cbegin(), selected.cend(),
                        [this](const QJsonObject &o) { return overrides::regionText(o, m_regionId).has_value(); });
 }
@@ -1331,7 +1338,7 @@ bool SongEditor::editSelectedRegion(const std::function<QString(QJsonObject &, c
     if (lacking == 1)
         notes << QStringLiteral("1 selected slide wasn't changed: its template has no box \"%1\".").arg(regionName);
     else if (lacking > 1)
-        notes << QStringLiteral("%1 selected slides weren't changed: their template has no box \"%2\".")
+        notes << QStringLiteral("%1 selected slides weren't changed: their templates have no box \"%2\".")
                      .arg(lacking).arg(regionName);
     return editSlides(slides, [&](QJsonObject &o) { return edit(o, slideTemplate(o)); }, mergeKey, notes);
 }
@@ -1374,8 +1381,13 @@ bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<Q
         emit changed();   // a control showing the refused value goes back
         return false;
     }
-    if (edited.isEmpty())
+    if (edited.isEmpty()) {
+        if (!notes.isEmpty() && notes != m_warnings) {   // nothing to save, but a slide was skipped
+            m_warnings = notes;
+            emit changed();
+        }
         return true;
+    }
     for (const auto &[slide, next] : std::as_const(edited)) {
         Group *g = m_song.group(slide.group);
         g->fitSlideOverrides();

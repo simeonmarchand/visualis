@@ -1147,6 +1147,59 @@ private slots:
         QCOMPARE(text.value("color").toString(), QStringLiteral("#ffcc00"));
         QVERIFY(text.contains("frame"));
         QCOMPARE(storedOverride(2), QJsonObject());
+
+        m_editor->selectSlide(slideKey(0), true);
+        m_editor->setSlideProperty("color", "#00ff00");
+        QVERIFY(m_editor->warnings().value(0).contains("2 selected slides"));
+    }
+
+    // A slide's stale values for a region its template no longer has don't count as overrides
+    // there: a reset skips that slide, so its buttons would show and do nothing. A reset that
+    // changes nothing else still says it skipped it.
+    void aSkippedSlidesStaleValuesDontShowAsOverrides()
+    {
+        useTemplateWithBox();
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->selectRegion("text");
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->setSlideRegionText(slideKey(2), "text", "Stale"));
+        const Template plain = saveTemplate("Plain");
+        m_editor->setSlideTemplate(idText(plain.id));
+        QCOMPARE(m_editor->slideTemplateId(), idText(plain.id));
+
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectRegion("text");
+        m_editor->selectSlide(slideKey(2), true);
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
+        QVERIFY(!m_editor->slideRegionTextOverridden());
+        QVERIFY(m_editor->overriddenProperties().isEmpty());
+        m_editor->resetSlideRegionText();
+        QVERIFY(m_editor->warnings().value(0).contains("1 selected slide"));
+    }
+
+    // #544. inspectedTemplateChanged fires once when the inspected template is edited or the pick
+    // is undone, and not for another template's edit.
+    void anEditOrUndoOfTheInspectedTemplateIsAnnounced()
+    {
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
+        m_editor->selectSlide(slideKey(1), false);
+        QSignalSpy spy(m_editor.get(), &SlideSession::inspectedTemplateChanged);
+
+        own.safeAreaX = 0.12;
+        QVERIFY(m_templates->save(own).ok);
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(m_editor->safeAreaX(), 0.12);
+
+        QVERIFY(!saveTemplate("Other").id.isNull());
+        QCOMPARE(spy.count(), 1);
+
+        m_editor->undo();   // the pick
+        QVERIFY(m_editor->slideTemplateId().isEmpty());
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(m_editor->safeAreaX(), builtInLyricsTemplate().safeAreaX);
     }
 
     // #544. Edits check and apply each slide's values against that slide's own template.

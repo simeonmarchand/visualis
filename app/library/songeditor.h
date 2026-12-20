@@ -331,6 +331,9 @@ private:
     // or "" if the insert fails.
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> selectedOverrides() const;
+    // Those of the selected slides whose template has the selected region: the ones a region edit
+    // or reset changes (#544).
+    QList<QJsonObject> selectedOverridesWithRegion() const;
     void pruneSelection();   // slides that are gone
     // Applies `edit` to every selected slide's override, or to none: refused when `edit`
     // returns a reason, or when a slide's style would break a rule between properties it

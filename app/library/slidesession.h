@@ -157,7 +157,7 @@ signals:
     void titleChanged();
     void selectionChanged();
     // Emitted when regions and safeArea* change. Either their template is a different one, or it
-    // was edited. SongEditor's follows the first selected slide (#544).
+    // was edited. In SongEditor, it follows the first selected slide (#544).
     void inspectedTemplateChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
