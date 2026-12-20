@@ -242,22 +242,30 @@ bool LibraryBackup::checkSchedule()
 
 bool LibraryBackup::start(bool backUp)
 {
-    if (m_run || m_held || m_folder.isEmpty() || !m_songs || !m_songs->library())
+    if (m_run || m_held || m_folder.isEmpty() || !m_songs)
         return false;
-    visualis::Library &library = *m_songs->library();
-    const QString id = visualis::backupLibraryId(library);
-    if (id.isEmpty()) {
-        if (backUp)
-            setReport(tr("The backup couldn't start: another program is using the library. Try again in a moment."), true);
+    visualis::Library *library = m_songs->library();
+    if (backUp && !library)
         return false;
+    QString id;
+    visualis::BackupSource source;
+    QString libraryFolder;
+    if (library) {
+        id = visualis::backupLibraryId(*library);
+        if (id.isEmpty()) {
+            if (backUp)
+                setReport(tr("The backup couldn't start: another program is using the library. Try again in a moment."), true);
+            return false;
+        }
+        source = {library->databasePath(), library->mediaPath(), id};
+        libraryFolder = QFileInfo(library->databasePath()).absolutePath();
     }
     m_run = std::make_unique<Run>();
     m_run->backUp = backUp;
     m_run->folder = m_folder;
     m_run->libraryId = id;
-    m_run->libraryFolder = QFileInfo(library.databasePath()).absolutePath();
-    m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep,
-                                     source = visualis::BackupSource{library.databasePath(), library.mediaPath(), id}] {
+    m_run->libraryFolder = libraryFolder;
+    m_run->thread = QThread::create([state = m_run->state, backUp, folder = m_folder, keep = m_keep, source] {
         visualis::yieldDiskToOthers();
         if (backUp)
             state->result = visualis::backUpLibrary(source, folder, keep, QDateTime::currentDateTimeUtc(), &state->stop);
@@ -265,10 +273,12 @@ bool LibraryBackup::start(bool backUp)
         // check due.
         const QDateTime now = QDateTime::currentDateTimeUtc();
         state->all = visualis::listBackups(folder);
-        for (const visualis::BackupEntry &b : state->all) {
-            if (b.libraryId == source.libraryId && b.created <= now) {
-                state->last = b.created;
-                break;
+        if (!source.libraryId.isEmpty()) {
+            for (const visualis::BackupEntry &b : state->all) {
+                if (b.libraryId == source.libraryId && b.created <= now) {
+                    state->last = b.created;
+                    break;
+                }
             }
         }
     });
@@ -287,7 +297,8 @@ void LibraryBackup::finish()
     // The folder or the library changed while the worker ran. Its results describe the old one,
     // so read again.
     visualis::Library *library = m_songs ? m_songs->library() : nullptr;
-    bool startNext = run->folder != m_folder || !library || run->libraryId != visualis::backupLibraryId(*library);
+    const QString currentId = library ? visualis::backupLibraryId(*library) : QString();
+    bool startNext = run->folder != m_folder || run->libraryId != currentId;
     if (startNext) {
         m_lastBackup.clear();
         m_backups.clear();
@@ -306,12 +317,14 @@ void LibraryBackup::finish()
         for (const visualis::BackupEntry &b : s.all)
             m_backups << QVariantMap{{"path", b.path},
                                      {"created", backupTime(b.created)},
-                                     {"thisLibrary", b.libraryId == run->libraryId},
+                                     {"thisLibrary", !run->libraryId.isEmpty() && b.libraryId == run->libraryId},
                                      {"beforeRestore", b.beforeRestore}};
         if (!run->backUp) {
-            const bool live = m_isLive && m_isLive();
-            backUpNext = backUpNext || (!live && visualis::backupDue(m_schedule, s.last, QDateTime::currentDateTimeUtc()));
-            startNext = backUpNext;
+            if (library) {
+                const bool live = m_isLive && m_isLive();
+                backUpNext = backUpNext || (!live && visualis::backupDue(m_schedule, s.last, QDateTime::currentDateTimeUtc()));
+                startNext = backUpNext;
+            }
             emit reportChanged();
         } else {
             setReport(backupReport(s.result), !s.result.ok());

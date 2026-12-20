@@ -124,6 +124,9 @@ public:
     QString ccliLicense() const;
 
     QString folder() const;
+    // The folder openLibrary() last tried to open, even when opening failed (#536); empty after closeLibrary().
+    QString attemptedFolder() const { return m_attemptedFolder; }
+    visualis::Library::OpenError openError() const { return m_openError; }
     QString error() const { return m_error; }
     QString search() const { return m_search; }
     void setSearch(const QString &search);
@@ -205,6 +208,8 @@ private:
 
     std::unique_ptr<visualis::Library> m_library;
     std::unique_ptr<visualis::SongStore> m_store;
+    QString m_attemptedFolder;
+    visualis::Library::OpenError m_openError = visualis::Library::OpenError::None;
     QString m_error;
     QString m_search;
     std::optional<visualis::Song> m_selected;

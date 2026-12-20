@@ -178,7 +178,9 @@ ScrollView {
                     elide: Text.ElideRight
                 }
                 Label {
+                    visible: text !== ""
                     text: backupRow.modelData.beforeRestore ? "Before a restore"
+                          : SongLibrary.folder === "" ? ""
                           : backupRow.modelData.thisLibrary ? "This library" : "Another library"
                     font: Theme.fontCaption
                     color: Theme.textTertiary

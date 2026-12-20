@@ -111,10 +111,12 @@ QString SongLibrary::defaultFolder()
 bool SongLibrary::openLibrary(const QString &folder)
 {
     dropLibrary();
+    m_attemptedFolder = folder;
     Library::OpenResult result = Library::open(folder);
     if (result.library) {
         m_library = std::move(result.library);
         m_store = std::make_unique<SongStore>(*m_library);
+        m_openError = Library::OpenError::None;
         m_error.clear();
         qCInfo(lcLibrary).noquote() << "library:" << folder;
         // The #266 color remap runs at startup rather than as a schema step, so a failure here
@@ -126,6 +128,7 @@ bool SongLibrary::openLibrary(const QString &folder)
         else if (remap.ran)
             qCInfo(lcLibrary) << "group palette: recolored" << remap.changed << "groups still in an old default color";
     } else {
+        m_openError = result.error;
         m_error = result.message;
         qCWarning(lcLibrary).noquote() << "library not opened:" << folder << "-" << result.message;
     }
@@ -143,6 +146,8 @@ QStringList SongLibrary::saveHeldEdits()
 void SongLibrary::closeLibrary()
 {
     dropLibrary();
+    m_attemptedFolder.clear();
+    m_openError = Library::OpenError::None;
     m_error.clear();
     notifyLibraryChanged();
 }
