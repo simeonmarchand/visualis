@@ -632,9 +632,11 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
-    // The one playback test through AVFoundation: a real clip reaches every output. It has no
-    // timing checks beyond a generous bound, so a loaded Mac can't fail it; a decode gap over 1 s
-    // there is a real restart, which the fake tests cover.
+    // The one playback test through AVFoundation: a real clip reaches every output and plays on
+    // past its end, with the sound up although the clip has no audio track (#506). It has no
+    // timing checks beyond a generous bound, so a loaded Mac can't fail it. It doesn't check
+    // restartCount: there a decode gap over 1 s is a real restart, and the fake tests cover how
+    // the engine handles one.
     void aRealClipPlaysThroughAVFoundation()
     {
         if (m_clip.isEmpty())
@@ -655,9 +657,11 @@ private slots:
         auto framesA = countFrames(&a), framesB = countFrames(&b);
         engine.addTarget(&a);
         engine.addTarget(&b);
+        engine.setVolume(1);
         engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_VERIFY_WITH_TIMEOUT(*framesA > 10 && *framesB > 10, 60000);
+        QTRY_VERIFY_WITH_TIMEOUT(*framesA > 90 && *framesB > 90, 60000);   // the clip has 60
         QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 20000);
+        qInfo() << "restarts:" << engine.restartCount();
     }
 
     // AVFoundation reports a file it can't open; it needs no frames, so it doesn't depend on the

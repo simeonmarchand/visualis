@@ -163,7 +163,7 @@ private:
     int m_generation = 0;   // a newer start cancels a pending delayed restart
 
     // Frame logging (decoder thread only).
-    QElapsedTimer m_clock;
+    QElapsedTimer m_clock;   // wall time for the frame log only; the watchdog uses the backend's
     qint64 m_lastStartUs = -1;
     qint64 m_lastFrameNs = 0;
     qint64 m_secondStartNs = 0;
