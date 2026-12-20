@@ -1,33 +1,35 @@
 #include "background/backgroundsource.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
+#include "video/videoplayer.h"
 
 #include <QAudioOutput>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QMediaDevices>
-#include <QMediaPlayer>
 #include <QPointer>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVideoFrame>
+#include <QVideoFrameFormat>
 #include <QtTest>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 
 #ifdef Q_OS_MACOS
 #include <IOKit/pwr_mgt/IOPMLib.h>
 #endif
 
-// #459 is the issue for this. Under load, the wake test once hit Qt Test's function timeout.
-// Every wait in that test is bounded, so something blocked the GUI thread. On macOS, Qt Test
-// prints no stack, and nobody found the cause. On any fatal error, including that timeout,
-// this handler samples the process. It writes the sample to the log and to a file that the
-// next run doesn't overwrite.
+using namespace std::chrono_literals;
+
+// #459: under load, tests that played through AVFoundation hit Qt Test's function timeout, with
+// the GUI thread stuck inside AVFoundation. On macOS, Qt Test prints no stack. On any fatal error,
+// including that timeout, this handler samples the process. It writes the sample to the log and
+// to a file that the next run doesn't overwrite.
 static std::atomic<QtMessageHandler> qtTestMessageHandler = nullptr;
 
 static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, const QString &message)
@@ -60,8 +62,85 @@ static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, con
         forward(type, context, message);
 }
 
-// Plays a real clip through the engine. The clip is synthetic (ffmpeg's test pattern),
-// generated here so no media lives in the repo; without ffmpeg these tests skip.
+namespace {
+
+// Stands in for AVFoundation (#459). It decodes nothing on its own: the test delivers its frames,
+// ends it and fails it, and moves the engine's clock. So these tests don't depend on this Mac's
+// displays being awake, or on how fast a loaded Mac decodes.
+class FakePlayer : public VideoPlayer
+{
+    Q_OBJECT
+
+public:
+    using VideoPlayer::VideoPlayer;
+
+    void setSource(const QUrl &source) override { m_source = source; }
+    void setVideoSink(QVideoSink *sink) override { m_sink = sink; }
+    void setAudioOutput(QAudioOutput *output) override { m_audio = output; }
+    QAudioOutput *audioOutput() const override { return m_audio; }
+    void setLooping(bool looping) override { m_looping = looping; }
+    void play() override { m_playing = true; }
+    void pause() override
+    {
+        m_playing = false;
+        ++m_pauses;
+    }
+    void stop() override { m_playing = false; }
+    void setPosition(qint64 ms) override
+    {
+        m_position = ms;
+        emit positionChanged(ms);
+    }
+    qint64 position() const override { return m_position; }
+    qint64 duration() const override { return m_duration; }
+
+    QUrl source() const { return m_source; }
+    bool isPlaying() const { return m_playing; }
+    bool isLooping() const { return m_looping; }
+    int pauses() const { return m_pauses; }
+
+    // The frame at the current position, as the decoder would deliver it.
+    void deliverFrame()
+    {
+        QTEST_ASSERT(m_sink);
+        QVideoFrame frame(QVideoFrameFormat(QSize(16, 9), QVideoFrameFormat::Format_BGRA8888));
+        frame.setStartTime(m_position * 1000);
+        frame.setEndTime((m_position + 33) * 1000);
+        m_sink->setVideoFrame(frame);
+    }
+    void setDuration(qint64 ms)
+    {
+        m_duration = ms;
+        emit durationChanged(ms);
+    }
+    // A pass that doesn't loop reached its end.
+    void finish()
+    {
+        QTEST_ASSERT(!m_looping);
+        m_position = m_duration;
+        emit ended();
+    }
+    void fail(const QString &message) { emit errorOccurred(message); }
+
+private:
+    QVideoSink *m_sink = nullptr;
+    QAudioOutput *m_audio = nullptr;
+    QUrl m_source;
+    bool m_playing = false;
+    bool m_looping = true;
+    int m_pauses = 0;
+    qint64 m_position = 0;
+    qint64 m_duration = 2000;
+};
+
+// Never read: the fake player opens nothing.
+const QUrl kClip = QUrl::fromLocalFile(QStringLiteral("/synthetic/pattern.mp4"));
+
+} // namespace
+
+// Most tests drive the engine through FakePlayer and a clock they move themselves, with the
+// displays' state set by the test rather than read from this Mac. The last two play through
+// AVFoundation itself.
 class VideoEngineTest : public QObject
 {
     Q_OBJECT
@@ -72,38 +151,24 @@ private slots:
         // Install this handler here, not in main. qExec installs Qt Test's handler, and this
         // handler forwards to it.
         qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
-        // AVFoundation delivers no frames while every display is asleep, which made these
-        // tests fail on an unattended Mac. Wake the displays as a key press would, and keep
-        // them awake until the tests finish.
-#ifdef Q_OS_MACOS
-        IOPMAssertionID activity = kIOPMNullAssertionID;
-        IOPMAssertionDeclareUserActivity(CFSTR("Visualis video engine tests"), kIOPMUserActiveLocal, &activity);
-        m_awake.setActive(true);
-        QTest::qWait(1500);   // displays take a moment to come back
-#endif
+
+        // A synthetic clip for the AVFoundation test (ffmpeg's test pattern), made here so no media
+        // lives in the repo: 2 s at 30 fps. Without ffmpeg that test skips.
         const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (ffmpeg.isEmpty())
-            QSKIP("ffmpeg not found; can't make a test clip");
+            return;
         QVERIFY(m_dir.isValid());
         m_clip = m_dir.filePath("pattern.mp4");
-        // 2 s at 30 fps, so the playback tests cross loop points.
         QProcess p;
         p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
                          "-c:v", "libx264", "-pix_fmt", "yuv420p", m_clip});
-        QVERIFY(p.waitForFinished(30000));
-        QCOMPARE(p.exitCode(), 0);
-        // The same with an audio track of silence (#506), so the tests make no sound.
-        m_audioClip = m_dir.filePath("pattern-audio.mp4");
-        p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
-                         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-shortest",
-                         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", m_audioClip});
         QVERIFY(p.waitForFinished(30000));
         QCOMPARE(p.exitCode(), 0);
     }
 
     void playsIntoEveryTarget()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink a, b;
         auto framesA = countFrames(&a), framesB = countFrames(&b);
         engine.addTarget(&a);
@@ -111,46 +176,55 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("No background"));
         QSignalSpy playing(&engine, &VideoEngine::playing);
 
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        FakePlayer *player = fakePlayer();
+        QVERIFY(player);
+        QCOMPARE(player->source(), kClip);
+        QVERIFY(player->isPlaying());
+        QVERIFY(player->isLooping());
+        QCOMPARE(engine.status(), QStringLiteral("Loading"));
+
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
         QCOMPARE(playing.count(), 1);   // the background player swaps a video in on this (#98)
-        QTRY_VERIFY(*framesA > 10 && *framesB > 10);
+        QCOMPARE(*framesA, 1);
+        QCOMPARE(*framesB, 1);
     }
 
     // A stage picture box's background view takes its sinks out before they're destroyed (#392),
     // so the decoder thread never delivers to a sink that's being torn down.
     void aRemovedTargetGetsNoMoreFrames()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink kept, removed;
         auto framesKept = countFrames(&kept), framesRemoved = countFrames(&removed);
         engine.addTarget(&kept);
         engine.addTarget(&removed);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_VERIFY_WITH_TIMEOUT(*framesRemoved > 2, 10000);
+        engine.setSource(kClip);
+        fakePlayer()->deliverFrame();
 
         engine.removeTarget(&removed);
-        const int atRemoval = *framesRemoved, keptAtRemoval = *framesKept;
-        QTRY_VERIFY(*framesKept > keptAtRemoval + 5);
-        QCOMPARE(*framesRemoved, atRemoval);
+        fakePlayer()->deliverFrame();
+        QCOMPARE(*framesKept, 2);
+        QCOMPARE(*framesRemoved, 1);
     }
 
     // A view added after a frame, such as a stage picture box while the video is paused (#361),
     // shows that frame at once rather than black until the next one (#392).
     void aTargetAddedLateGetsTheLastFrame()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink first;
         engine.addTarget(&first);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        fakePlayer()->setPosition(700);
+        fakePlayer()->deliverFrame();
         engine.setPaused(true);
-        QTest::qWait(200);   // a frame already decoded may still land
 
         QVideoSink late;
         engine.addTarget(&late);
         QVERIFY(late.videoFrame().isValid());
-        QCOMPARE(late.videoFrame().startTime(), first.videoFrame().startTime());
+        QCOMPARE(late.videoFrame().startTime(), 700'000);
 
         engine.setSource({});   // and a new source doesn't hand out the old picture
         QVideoSink afterClear;
@@ -158,99 +232,86 @@ private slots:
         QVERIFY(!afterClear.videoFrame().isValid());
     }
 
-    void loopingDoesNotTripTheWatchdog()
-    {
-        VideoEngine engine;
-        QVideoSink sink;
-        engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QTest::qWait(4500);   // at least two loop points
-        QCOMPARE(engine.restartCount(), 0);
-        QCOMPARE(engine.status(), QStringLiteral("Playing"));
-        QVERIFY(engine.alert().isEmpty());
-    }
-
-    // Soak finding 9: the decoder stopped delivering for seconds. Pausing it does the same.
+    // Soak finding 9: the decoder stopped delivering for seconds.
     void aStalledPlayerIsRestartedAndTheOperatorTold()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
-        auto frames = countFrames(&sink);
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-
+        engine.setSource(kClip);
         // A QPointer, not a raw pointer: the replacement is often allocated at the address the
         // stalled player was freed from, so comparing addresses could see "the same player"
         // (#87). The guard clears when that player is destroyed.
-        QPointer<QMediaPlayer> stalled = engine.findChild<QMediaPlayer *>();
-        QVERIFY(stalled);
-        stalled->pause();
-        QTRY_COMPARE_WITH_TIMEOUT(engine.restartCount(), 1, 3000);
-        QVERIFY(!engine.alert().isEmpty());
+        QPointer<FakePlayer> stalled = fakePlayer();
+        stalled->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        const int before = *frames;
-        QTRY_VERIFY(*frames > before + 10);
-        QVERIFY(stalled.isNull());                     // the stalled player was destroyed...
-        QVERIFY(engine.findChild<QMediaPlayer *>());   // ...and a new one is playing
+        advance(1500ms);   // no frame for longer than the watchdog's 1 s
+        QTRY_COMPARE(engine.restartCount(), 1);
+        QVERIFY(!engine.alert().isEmpty());
+        QVERIFY(sink.videoFrame().isValid());   // outputs keep the last frame meanwhile
+
+        QTRY_VERIFY(stalled.isNull());   // the stalled player was destroyed...
+        FakePlayer *restarted = nullptr;
+        QTRY_VERIFY((restarted = fakePlayer()));   // ...and a new one plays at once
+        QVERIFY(restarted->isPlaying());
+        restarted->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+        QVERIFY(!engine.alert().isEmpty());   // the operator still sees that it happened
     }
 
-    // #61: AVFoundation delivers nothing while every display sleeps (pausing stands in for
-    // that). That is not a failure. Waking must restart the player at once, not at the
-    // next backed-off restart. The test checks "at once" without a clock. The player must
-    // be loading again when setDisplaysAsleep(false) returns. The decoder's first frame
-    // isn't held to 1 s, because on a loaded Mac it took over 1.5 s (#332). Its only bound
-    // is the watchdog's 5 s first-frame limit: a slower frame counts as a restart, and the
-    // restartCount check fails.
+    // #61: AVFoundation delivers nothing while every display sleeps. That is not a failure. Waking
+    // must restart the player at once, not at the next backed-off restart: the new player is
+    // playing when setDisplaysAsleep(false) returns, with no clock involved.
     void sleepingDisplaysAreNotAFailureAndWakeResumesAtOnce()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
-        auto frames = countFrames(&sink);
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        QPointer<FakePlayer> asleep = fakePlayer();
+        asleep->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
         engine.setDisplaysAsleep(true);
-        auto *player = engine.findChild<QMediaPlayer *>();
-        QVERIFY(player);
-        player->pause();
-        QTRY_VERIFY_WITH_TIMEOUT(!engine.findChild<QMediaPlayer *>(), 3000);   // the watchdog gave up on it
-        QTest::qWait(1500);   // no restarts while asleep, so the backoff never grows
+        advance(1500ms);   // no frames while the displays sleep
+        QTRY_VERIFY(asleep.isNull());   // the watchdog gave up on it
+        QCOMPARE(engine.status(), QStringLiteral("Paused while the displays sleep"));
         QCOMPARE(engine.restartCount(), 0);
         QVERIFY(engine.alert().isEmpty());
-        QCOMPARE(engine.status(), QStringLiteral("Paused while the displays sleep"));
-        QVERIFY(!engine.findChild<QMediaPlayer *>());
         QVERIFY(sink.videoFrame().isValid());   // outputs keep the last frame
 
-        const int before = *frames;
-        QElapsedTimer sinceWake;
-        sinceWake.start();
+        advance(8h);   // however long they sleep, nothing restarts, so the backoff never grows
+        QTest::qWait(300);
+        QVERIFY(!fakePlayer());
+        QCOMPARE(engine.restartCount(), 0);
+
         engine.setDisplaysAsleep(false);
         QCOMPARE(engine.status(), QStringLiteral("Loading"));   // restarted, not waiting on a timer
-        QVERIFY(engine.findChild<QMediaPlayer *>());
-        QTRY_VERIFY2_WITH_TIMEOUT(*frames > before, "no frame after wake", 10000);
-        qInfo() << "first frame" << sinceWake.elapsed() << "ms after wake";
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        FakePlayer *woken = fakePlayer();
+        QVERIFY(woken);
+        QVERIFY(woken->isPlaying());
+        woken->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
         QCOMPARE(engine.restartCount(), 0);
         QVERIFY(engine.alert().isEmpty());
     }
 
     void clearingTheSourceStopsAndBlanksTheOutputs()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        fakePlayer()->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
         engine.setSource({});
         QCOMPARE(engine.status(), QStringLiteral("No background"));
-        QVERIFY(!engine.findChild<QMediaPlayer *>());
+        QVERIFY(!fakePlayer());
         QVERIFY(!sink.videoFrame().isValid());
-        QTest::qWait(1500);
+        advance(5s);
+        QTest::qWait(300);
         QCOMPARE(engine.restartCount(), 0);   // stopping on purpose isn't a stall
     }
 
@@ -258,97 +319,105 @@ private slots:
     // resumes from that frame.
     void pausingHoldsTheFrameWithoutTrippingTheWatchdog()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
-        auto frames = countFrames(&sink);
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        QPointer<FakePlayer> player = fakePlayer();
+        player->setPosition(400);
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
         engine.setPaused(true);
         QVERIFY(engine.paused());
         QCOMPARE(engine.status(), QStringLiteral("Paused"));
-        QTest::qWait(200);   // a frame already decoded may still land
-        const qint64 heldUs = sink.videoFrame().startTime();
-        QTest::qWait(1500);   // past the watchdog's 1 s
+        QVERIFY(!player->isPlaying());
+        advance(5s);   // past the watchdog's 1 s
+        QTest::qWait(300);
         QCOMPARE(engine.restartCount(), 0);
         QCOMPARE(engine.status(), QStringLiteral("Paused"));
-        // The outputs keep the paused frame. A late or repeated frame may arrive, but no later
-        // than the next one.
-        QVERIFY(sink.videoFrame().isValid());
-        QVERIFY2(qAbs(sink.videoFrame().startTime() - heldUs) <= 40'000,
-                 qPrintable(QStringLiteral("%1 then %2").arg(heldUs).arg(sink.videoFrame().startTime())));
+        QCOMPARE(sink.videoFrame().startTime(), 400'000);
 
-        const int before = *frames;
         engine.setPaused(false);
-        QTRY_VERIFY_WITH_TIMEOUT(*frames > before + 5, 5000);
+        QVERIFY(player);   // the same player, so it goes on from that frame
+        QVERIFY(player->isPlaying());
+        QCOMPARE(player->position(), 400);
+        player->deliverFrame();
         QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
         QCOMPARE(engine.restartCount(), 0);
     }
 
     void seekingMovesThePosition()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.duration(), 2000, 5000);
+        engine.setSource(kClip);
+        QPointer<FakePlayer> player = fakePlayer();
+        QSignalSpy transport(&engine, &VideoEngine::transportChanged);
+        player->setDuration(3000);
+        QCOMPARE(transport.count(), 1);
+        QCOMPARE(engine.duration(), 3000);
 
         engine.setPaused(true);
         engine.seek(1500);
-        QTRY_VERIFY_WITH_TIMEOUT(qAbs(engine.position() - 1500) < 100, 5000);
-        // Scrubbing while paused shows the frame at the new position.
-        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 1500) < 100, 5000);
+        QCOMPARE(engine.position(), 1500);
 
         // Waking the displays leaves a paused player alone: a restart would start over at 0.
         engine.setDisplaysAsleep(true);
         engine.setDisplaysAsleep(false);
+        QVERIFY(player);
         QVERIFY(engine.paused());
         QCOMPARE(engine.status(), QStringLiteral("Paused"));
-        QVERIFY2(qAbs(engine.position() - 1500) < 100, qPrintable(QString::number(engine.position())));
+        QCOMPARE(engine.position(), 1500);
     }
 
     // #495: a video set to play once stops on its last frame, and the watchdog doesn't report the
     // end as a stall. Play starts the video over from the beginning.
     void aVideoSetToPlayOnceHoldsItsLastFrameUntilPlayedAgain()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
         engine.setPlayOnce(true);
         QSignalSpy ended(&engine, &VideoEngine::ended);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        QPointer<FakePlayer> player = fakePlayer();
+        QVERIFY(!player->isLooping());
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        player->setPosition(1967);
+        player->deliverFrame();
+        player->finish();
+        QCOMPARE(ended.count(), 1);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
-        QTest::qWait(200);   // a frame already decoded may still land
-        QVERIFY(sink.videoFrame().isValid());
-        const qint64 lastUs = sink.videoFrame().startTime();
-        QVERIFY2(lastUs > 1'800'000, qPrintable(QString::number(lastUs)));
-        QTest::qWait(1500);   // past the watchdog's 1 s
+        advance(5s);   // past the watchdog's 1 s
+        QTest::qWait(300);
         QCOMPARE(engine.restartCount(), 0);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
         QVERIFY(engine.alert().isEmpty());
-        QVERIFY(sink.videoFrame().isValid());
-        QCOMPARE(sink.videoFrame().startTime(), lastUs);
-        QCOMPARE(ended.count(), 1);
+        QCOMPARE(sink.videoFrame().startTime(), 1'967'000);
 
         // LiveState::backgroundEnded pauses the layer at the end, which changes nothing on screen.
+        // The player isn't paused either: AVFoundation may show the first frame then.
         engine.setPaused(true);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
+        QCOMPARE(player->pauses(), 0);
         // Waking the displays leaves the video on its last frame. A restart would play it again.
         engine.setDisplaysAsleep(true);
         engine.setDisplaysAsleep(false);
+        QVERIFY(player);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
-        QTest::qWait(300);
-        QCOMPARE(sink.videoFrame().startTime(), lastUs);
+        QCOMPARE(player->position(), 2000);
 
         engine.setPaused(false);
-        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() < 1'000'000, 5000);
+        QCOMPARE(player->position(), 0);
+        QVERIFY(player->isPlaying());
+        player->deliverFrame();
         QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);   // and plays once again
+        player->finish();   // and plays once again
+        QCOMPARE(ended.count(), 2);
         QCOMPARE(engine.restartCount(), 0);
     }
 
@@ -357,20 +426,25 @@ private slots:
     // offers Play, and Play starts the video over.
     void anEndedVideoSourceCountsAsPaused()
     {
-        VideoSource source;
+        VideoSource source(fakeBackend());
         QVideoSink sink;
         source.addTarget(&sink);
         source.setPlayOnce(true);
         QSignalSpy ended(&source, &BackgroundSource::ended);
-        source.load(m_clip);
-        QTRY_COMPARE_WITH_TIMEOUT(source.status(), QStringLiteral("Playing"), 10000);
+        source.load(kClip.toLocalFile());
+        FakePlayer *player = fakePlayer();
+        player->deliverFrame();
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
 
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        player->finish();
+        QCOMPARE(ended.count(), 1);
         QVERIFY(source.paused());
 
         source.setPaused(true);    // the layer, put back paused
         source.setPaused(false);   // Play
+        QCOMPARE(player->position(), 0);
+        player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
     }
@@ -379,83 +453,109 @@ private slots:
     // asks it to play, and that starts it over rather than leaving Pause over its last frame.
     void playingAnEndedVideoThatWasNeverPausedStartsItOver()
     {
-        VideoSource source;
+        VideoSource source(fakeBackend());
         QVideoSink sink;
         source.addTarget(&sink);
         source.setPlayOnce(true);
-        QSignalSpy ended(&source, &BackgroundSource::ended);
-        source.load(m_clip);
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 10000);
+        source.load(kClip.toLocalFile());
+        FakePlayer *player = fakePlayer();
+        player->deliverFrame();
+        player->finish();
         QCOMPARE(source.status(), QStringLiteral("Ended"));
 
         source.setPaused(false);
+        QCOMPARE(player->position(), 0);
+        QVERIFY(player->isPlaying());
+        player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
-        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().isValid() && sink.videoFrame().startTime() < 1'000'000, 5000);
         QVERIFY(!source.paused());
     }
 
     // #495: a changed end action applies to the playing video at once, without a restart.
     void switchingToPlayOnceEndsThePassInProgress()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
         QSignalSpy ended(&engine, &VideoEngine::ended);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QTest::qWait(2500);   // past a loop point
+        engine.setSource(kClip);
+        QPointer<FakePlayer> player = fakePlayer();
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
         engine.setPlayOnce(true);
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 5000);
+        QVERIFY(!player->isLooping());
+        player->finish();
+        QCOMPARE(ended.count(), 1);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
-        QCOMPARE(engine.restartCount(), 0);
 
         // After a switch back to looping, Play starts the video over, and it keeps playing past the
         // end.
         engine.setPlayOnce(false);
+        QVERIFY(player->isLooping());
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
         engine.setPaused(true);
         engine.setPaused(false);
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 5000);
-        QTest::qWait(3000);   // past the end of the clip
-        QCOMPARE(ended.count(), 1);
-        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+        QCOMPARE(player->position(), 0);
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+        QVERIFY(player);   // the same player throughout
+        QCOMPARE(engine.restartCount(), 0);
     }
 
     // #495: scrubbing an ended video shows the frame at the new position, paused, and Play
     // continues from that frame.
     void scrubbingAnEndedVideoPausesItThere()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
         engine.setPlayOnce(true);
-        QSignalSpy ended(&engine, &VideoEngine::ended);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 15000);
+        engine.setSource(kClip);
+        FakePlayer *player = fakePlayer();
+        player->deliverFrame();
+        player->finish();
         engine.setPaused(true);
 
         engine.seek(500);
         QCOMPARE(engine.status(), QStringLiteral("Paused"));
-        QTRY_VERIFY_WITH_TIMEOUT(qAbs(sink.videoFrame().startTime() / 1000 - 500) < 100, 5000);
+        QCOMPARE(player->position(), 500);
+        QCOMPARE(player->pauses(), 1);
         engine.setPaused(false);
-        QTRY_VERIFY_WITH_TIMEOUT(sink.videoFrame().startTime() / 1000 > 700, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 2, 10000);
+        QVERIFY(player->isPlaying());
+        QCOMPARE(player->position(), 500);
     }
 
     void aNewSourceStartsPlaying()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        fakePlayer()->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
         engine.setPaused(true);
 
         engine.setSource({});
         QVERIFY(!engine.paused());
-        engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
+        engine.setSource(kClip);
+        QVERIFY(fakePlayer()->isPlaying());
+        fakePlayer()->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
+    }
+
+    void anErrorIsReportedAndTheWatchdogRetries()
+    {
+        VideoEngine engine(fakeBackend());
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(kClip);
+        fakePlayer()->fail(QStringLiteral("unsupported format"));
+        QCOMPARE(engine.status(), QStringLiteral("Can't play: unsupported format"));
+        QVERIFY(engine.alert().contains(QStringLiteral("unsupported format")));
+
+        advance(6s);   // no first frame within the watchdog's 5 s
+        QTRY_COMPARE(engine.restartCount(), 1);
     }
 
     // #506: a video plays its sound once the volume is above 0. The player gets an audio output on
@@ -465,14 +565,13 @@ private slots:
         const QAudioDevice device = QMediaDevices::defaultAudioOutput();
         if (device.isNull())
             QSKIP("no audio output device");
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
         engine.setVolume(0.5f);
-        engine.setSource(QUrl::fromLocalFile(m_audioClip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        auto *player = engine.findChild<QMediaPlayer *>();
-        QVERIFY(player && player->audioOutput());
+        engine.setSource(kClip);
+        FakePlayer *player = fakePlayer();
+        QVERIFY(player->audioOutput());
         QCOMPARE(player->audioOutput()->device(), device);
         QCOMPARE(player->audioOutput()->volume(), 0.5f);
 
@@ -484,29 +583,26 @@ private slots:
     // audio output at all.
     void atZeroVolumeThePlayerHasNoAudioOutput()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
         engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_audioClip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        auto *player = engine.findChild<QMediaPlayer *>();
-        QVERIFY(player);
-        QVERIFY(!player->audioOutput());
+        engine.setSource(kClip);
+        QVERIFY(!fakePlayer()->audioOutput());
     }
 
     // With no audio device, as on a Mac whose only output was unplugged, the video plays silently.
     void withNoAudioDeviceTheVideoPlaysSilently()
     {
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
-        auto frames = countFrames(&sink);
         engine.addTarget(&sink);
         engine.setAudioDevice(QAudioDevice());
         engine.setVolume(1);
-        engine.setSource(QUrl::fromLocalFile(m_audioClip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QVERIFY(!engine.findChild<QMediaPlayer *>()->audioOutput());
-        QTRY_VERIFY(*frames > 10);
+        engine.setSource(kClip);
+        FakePlayer *player = fakePlayer();
+        QVERIFY(!player->audioOutput());
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
     // Unplugging the audio device mid-video, or plugging one in, changes only the sound. The video
@@ -516,54 +612,85 @@ private slots:
         const QAudioDevice device = QMediaDevices::defaultAudioOutput();
         if (device.isNull())
             QSKIP("no audio output device");
-        VideoEngine engine;
+        VideoEngine engine(fakeBackend());
         QVideoSink sink;
-        auto frames = countFrames(&sink);
         engine.addTarget(&sink);
         engine.setVolume(1);
-        engine.setSource(QUrl::fromLocalFile(m_audioClip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QPointer<QMediaPlayer> player = engine.findChild<QMediaPlayer *>();
+        engine.setSource(kClip);
+        QPointer<FakePlayer> player = fakePlayer();
+        player->deliverFrame();
+        QTRY_COMPARE(engine.status(), QStringLiteral("Playing"));
 
         engine.setAudioDevice(QAudioDevice());
         QVERIFY(!player->audioOutput());
-        int before = *frames;
-        QTRY_VERIFY(*frames > before + 10);
-
         engine.setAudioDevice(device);
         QVERIFY(player->audioOutput());
         QCOMPARE(player->audioOutput()->device(), device);
-        before = *frames;
-        QTRY_VERIFY(*frames > before + 10);
         QVERIFY(player);   // the same player throughout
+        QVERIFY(player->isPlaying());
         QCOMPARE(engine.restartCount(), 0);
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
-    // A video with no audio track plays with the sound up, and loops as before.
-    void aVideoWithNoAudioTrackPlaysWithTheSoundUp()
+    // The one playback test through AVFoundation: a real clip reaches every output. It has no
+    // timing checks beyond a generous bound, so a loaded Mac can't fail it; a decode gap over 1 s
+    // there is a real restart, which the fake tests cover.
+    void aRealClipPlaysThroughAVFoundation()
     {
-        VideoEngine engine;
-        QVideoSink sink;
-        engine.addTarget(&sink);
-        engine.setVolume(1);
+        if (m_clip.isEmpty())
+            QSKIP("ffmpeg not found; can't make a test clip");
+#ifdef Q_OS_MACOS
+        // Wake the displays as a key press would, and keep them awake until the tests finish.
+        IOPMAssertionID activity = kIOPMNullAssertionID;
+        IOPMAssertionDeclareUserActivity(CFSTR("Visualis video engine tests"), kIOPMUserActiveLocal, &activity);
+        m_awake.setActive(true);
+        QTest::qWait(1500);   // displays take a moment to come back
+#endif
+        // The declaration doesn't wake a locked Mac's displays (#459).
+        if (DisplaySleepWatcher().displaysAsleep())
+            QSKIP("every display is asleep, and AVFoundation decodes no frames until one wakes (#459)");
+
+        VideoEngine engine;   // the app's backend
+        QVideoSink a, b;
+        auto framesA = countFrames(&a), framesB = countFrames(&b);
+        engine.addTarget(&a);
+        engine.addTarget(&b);
         engine.setSource(QUrl::fromLocalFile(m_clip));
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
-        QTest::qWait(2500);   // past a loop point
-        QCOMPARE(engine.restartCount(), 0);
-        QCOMPARE(engine.status(), QStringLiteral("Playing"));
+        QTRY_VERIFY_WITH_TIMEOUT(*framesA > 10 && *framesB > 10, 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 20000);
     }
 
+    // AVFoundation reports a file it can't open; it needs no frames, so it doesn't depend on the
+    // displays.
     void aMissingFileIsReportedNotFatal()
     {
         VideoEngine engine;
         QVideoSink sink;
         engine.addTarget(&sink);
         engine.setSource(QUrl::fromLocalFile(m_dir.filePath("missing.mp4")));
-        QTRY_VERIFY_WITH_TIMEOUT(!engine.alert().isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!engine.alert().isEmpty(), 60000);
     }
 
 private:
+    VideoEngine::Backend fakeBackend()
+    {
+        VideoEngine::Backend backend;
+        backend.makePlayer = [this](QObject *parent) {
+            auto *player = new FakePlayer(parent);
+            m_player = player;
+            return player;
+        };
+        backend.clock = [this] { return m_nowNs.load(); };
+        backend.followsDisplaySleep = false;
+        return backend;
+    }
+
+    // Moves the engine's clock; the watchdog notices at its next check.
+    void advance(std::chrono::nanoseconds by) { m_nowNs += by.count(); }
+
+    // The engine's player; null while it has none.
+    FakePlayer *fakePlayer() const { return m_player.data(); }
+
     // Counted on whichever thread delivers the frame.
     std::shared_ptr<std::atomic<int>> countFrames(QVideoSink *sink)
     {
@@ -575,9 +702,11 @@ private:
         return count;
     }
 
+    // Not 0: the watchdog takes a frame stamped at or after its start as the new player's.
+    std::atomic<qint64> m_nowNs{1'000'000'000};
+    QPointer<FakePlayer> m_player;   // the last the fake backend made
     QTemporaryDir m_dir;
     QString m_clip;
-    QString m_audioClip;
     DisplaySleepBlocker m_awake;
 };
 
@@ -587,7 +716,7 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MACOS
     qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
-    // Every wait in this file is bounded at about 35 s per test function. A test function
+    // Every wait in this file is bounded at about 80 s per test function. A test function
     // still running after 120 s is blocked (#459), so this test fails at 120 s instead of at
     // Qt Test's default of 300 s. A run that takes 120 to 300 s used to pass and now fails.
     if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))

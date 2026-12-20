@@ -1,7 +1,6 @@
 #include "video/videoengine.h"
 
 #include <QAudioOutput>
-#include <QMediaPlayer>
 #include <QMutexLocker>
 #include <QTimer>
 #include <QVideoFrame>
@@ -16,7 +15,14 @@ Q_LOGGING_CATEGORY(lcVideo, "visualis.video")
 Q_LOGGING_CATEGORY(lcVideoFrames, "visualis.video.frames", QtInfoMsg)
 
 VideoEngine::VideoEngine(QObject *parent)
+    : VideoEngine(Backend{}, parent)
+{
+}
+
+VideoEngine::VideoEngine(Backend backend, QObject *parent)
     : QObject(parent)
+    , m_makePlayer(std::move(backend.makePlayer))
+    , m_watchdog(FrameWatchdog::Timing{}, std::move(backend.clock))
     , m_status(QStringLiteral("No background"))
 {
     m_clock.start();
@@ -26,8 +32,12 @@ VideoEngine::VideoEngine(QObject *parent)
         emit playing();
     });
     connect(&m_watchdog, &FrameWatchdog::stalled, this, &VideoEngine::onStalled);
-    m_displaysAsleep = m_sleepWatcher.displaysAsleep();
-    connect(&m_sleepWatcher, &DisplaySleepWatcher::displaysAsleepChanged, this, &VideoEngine::setDisplaysAsleep);
+    if (backend.followsDisplaySleep) {
+        m_sleepWatcher = std::make_unique<DisplaySleepWatcher>();
+        m_displaysAsleep = m_sleepWatcher->displaysAsleep();
+        connect(m_sleepWatcher.get(), &DisplaySleepWatcher::displaysAsleepChanged, this,
+                &VideoEngine::setDisplaysAsleep);
+    }
     m_audioDevice = QMediaDevices::defaultAudioOutput();
     connect(&m_devices, &QMediaDevices::audioOutputsChanged, this,
             [this] { setAudioDevice(QMediaDevices::defaultAudioOutput()); });
@@ -122,19 +132,16 @@ void VideoEngine::startPlayer()
     // Fan out on the decoder's thread: VideoOutput sinks take frames from any thread.
     connect(m_hub.get(), &QVideoSink::videoFrameChanged, this, &VideoEngine::onFrame, Qt::DirectConnection);
 
-    m_player = new QMediaPlayer(this);
-    connect(m_player, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString &message) {
+    m_player = m_makePlayer(this);
+    connect(m_player, &VideoPlayer::errorOccurred, this, [this](const QString &message) {
         // The watchdog notices the missing frames and retries, backing off.
         qCWarning(lcVideo).noquote() << "player error:" << message;
         setStatus(QStringLiteral("Can't play: %1").arg(message), QStringLiteral("Background video can't play: %1").arg(message));
     });
-    connect(m_player, &QMediaPlayer::positionChanged, this, &VideoEngine::positionChanged);
-    connect(m_player, &QMediaPlayer::durationChanged, this, &VideoEngine::transportChanged);
-    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status == QMediaPlayer::EndOfMedia)
-            onEnded();
-    });
-    m_player->setLoops(loops());
+    connect(m_player, &VideoPlayer::positionChanged, this, &VideoEngine::positionChanged);
+    connect(m_player, &VideoPlayer::durationChanged, this, &VideoEngine::transportChanged);
+    connect(m_player, &VideoPlayer::ended, this, &VideoEngine::onEnded);
+    m_player->setLooping(!m_playOnce);
     m_player->setVideoSink(m_hub.get());
     applyAudio();
     m_player->setSource(m_source);
@@ -270,12 +277,7 @@ void VideoEngine::setPlayOnce(bool playOnce)
     m_playOnce = playOnce;
     qCInfo(lcVideo) << (playOnce ? "plays once" : "loops");
     if (m_player)
-        m_player->setLoops(loops());
-}
-
-int VideoEngine::loops() const
-{
-    return m_playOnce ? QMediaPlayer::Once : QMediaPlayer::Infinite;
+        m_player->setLooping(!playOnce);
 }
 
 void VideoEngine::onEnded()

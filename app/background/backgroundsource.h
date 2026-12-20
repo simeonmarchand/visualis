@@ -70,6 +70,8 @@ class VideoSource : public BackgroundSource
 
 public:
     explicit VideoSource(QObject *parent = nullptr);
+    // Tests pass a fake backend (#459).
+    explicit VideoSource(VideoEngine::Backend backend, QObject *parent = nullptr);
 
     void load(const QString &path) override;
     void stop() override;
