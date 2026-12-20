@@ -174,7 +174,7 @@ private slots:
     {
         TestLibrary lib;
         Template t = builtInLyricsTemplate();
-        t.id = {};
+        t.id = QUuid();
         t.name = QStringLiteral("Christmas Lyrics");
         QVERIFY(TemplateStore(*lib.library).save(t, TemplateStore::Lock::Wait).ok);
         QTemporaryDir out;
