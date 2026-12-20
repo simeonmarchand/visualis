@@ -75,6 +75,7 @@ struct LibraryBackup::Run {
         QList<visualis::BackupEntry> all;   // every library's
     };
     bool backUp = false;
+    bool hasLibrary = false;
     QString folder;
     QString libraryId;
     QString libraryFolder;   // for a report about it after another library opens
@@ -262,6 +263,7 @@ bool LibraryBackup::start(bool backUp)
     }
     m_run = std::make_unique<Run>();
     m_run->backUp = backUp;
+    m_run->hasLibrary = (library != nullptr);
     m_run->folder = m_folder;
     m_run->libraryId = id;
     m_run->libraryFolder = libraryFolder;
@@ -297,8 +299,10 @@ void LibraryBackup::finish()
     // The folder or the library changed while the worker ran. Its results describe the old one,
     // so read again.
     visualis::Library *library = m_songs ? m_songs->library() : nullptr;
+    const bool hasLibrary = (library != nullptr);
     const QString currentId = library ? visualis::backupLibraryId(*library) : QString();
-    bool startNext = run->folder != m_folder || run->libraryId != currentId;
+    bool startNext = run->folder != m_folder || run->hasLibrary != hasLibrary
+        || (hasLibrary && run->libraryId != currentId);
     if (startNext) {
         m_lastBackup.clear();
         m_backups.clear();
@@ -331,8 +335,12 @@ void LibraryBackup::finish()
         }
     }
     // A held backup runs when the hold ends.
-    if (startNext && !start(backUpNext) && backUpNext && !m_held && !m_failed)
-        setReport(tr("The backup couldn't start: no library is open."), true);
+    if (startNext && !start(backUpNext) && backUpNext) {
+        if (!m_held && !m_failed)
+            setReport(tr("The backup couldn't start: no library is open."), true);
+        // Still refresh the backup list so Settings > Backup can restore an unopenable library (#536).
+        start(false);
+    }
     if (running() != wasRunning)
         emit runningChanged();
 }

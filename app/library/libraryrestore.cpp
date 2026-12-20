@@ -301,16 +301,18 @@ void LibraryRestore::staged(const Restoring &restoring, const visualis::RestoreR
 void LibraryRestore::finished(const Restoring &restoring, const visualis::RestoreResult &staged,
                               const visualis::FinishResult &result, const QDateTime &replaced)
 {
-    m_songs->openLibrary(restoring.libraryFolder);
-    const bool reopened = m_songs->library() != nullptr;
     if (!result.ok()) {
         QString report = tr("The restore failed: %1 The library wasn't changed.").arg(sentence(result.error));
-        if (!reopened && !restoring.unopenable)
-            report += u' ' + tr("It couldn't be opened again: %1").arg(sentence(m_songs->error()));
+        if (!restoring.unopenable) {
+            m_songs->openLibrary(restoring.libraryFolder);
+            if (!m_songs->library())
+                report += u' ' + tr("It couldn't be opened again: %1").arg(sentence(m_songs->error()));
+        }
         end(report, true);
         return;
     }
-    if (!reopened) {
+    m_songs->openLibrary(restoring.libraryFolder);
+    if (!m_songs->library()) {
         end(tr("The backup was restored, but the library couldn't be opened: %1").arg(sentence(m_songs->error())), true);
         return;
     }

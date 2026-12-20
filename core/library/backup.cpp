@@ -538,6 +538,7 @@ FinishResult finishRestoreUnopenable(const QString &libraryFolder, const QDateTi
         aside = base + QLatin1Char('-') + QString::number(n);
 
     QList<std::pair<QString, QString>> moved;
+    bool movedDatabase = false;
     auto rollBackMoved = [&] {
         for (qsizetype i = moved.size() - 1; i >= 0; --i) {
             std::error_code ignored;
@@ -558,6 +559,8 @@ FinishResult finishRestoreUnopenable(const QString &libraryFolder, const QDateTi
                                .arg(QString::fromStdString(error.message()));
             return result;
         }
+        if (suffix.isEmpty())
+            movedDatabase = true;
         moved.append({src, dst});
     }
 
@@ -568,7 +571,7 @@ FinishResult finishRestoreUnopenable(const QString &libraryFolder, const QDateTi
         result.error = QStringLiteral("couldn't replace the library: %1").arg(QString::fromStdString(error.message()));
         return result;
     }
-    if (!moved.isEmpty())
+    if (movedDatabase)
         result.movedAside = aside;
     syncFolder(QDir(libraryFolder).absolutePath());
     return result;

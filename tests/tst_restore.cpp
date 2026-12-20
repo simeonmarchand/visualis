@@ -560,6 +560,11 @@ private slots:
             QVERIFY(shm.open(QIODevice::WriteOnly | QIODevice::Truncate));
             shm.write("orphan shm bytes");
         }
+        {
+            QFile journal(db + "-journal");
+            QVERIFY(journal.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            journal.write("orphan journal bytes");
+        }
 
         const auto staged = visualis::stageRestore(made.snapshot, broken.folder, nullptr, false);
         QVERIFY2(staged.ok(), qPrintable(staged.error));
@@ -570,8 +575,10 @@ private slots:
         QCOMPARE(readAll(finished.movedAside), QByteArray("not a sqlite database"));
         QCOMPARE(readAll(finished.movedAside + "-wal"), QByteArray("orphan wal bytes"));
         QCOMPARE(readAll(finished.movedAside + "-shm"), QByteArray("orphan shm bytes"));
+        QCOMPARE(readAll(finished.movedAside + "-journal"), QByteArray("orphan journal bytes"));
         QVERIFY(!QFileInfo::exists(db + "-wal"));
         QVERIFY(!QFileInfo::exists(db + "-shm"));
+        QVERIFY(!QFileInfo::exists(db + "-journal"));
         QVERIFY(!QFileInfo::exists(broken.folder + "/restore.partial"));
 
         auto restored = Library::open(broken.folder);

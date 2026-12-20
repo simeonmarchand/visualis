@@ -9,17 +9,20 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QUuid>
 #include <QtTest>
 
+#include <algorithm>
 #include <memory>
 
 #include "otherprogram.h"
@@ -287,6 +290,100 @@ private slots:
         QCOMPARE(m_songs->openError(), visualis::Library::OpenError::InUse);
         QVERIFY(!m_restore->canRestore());
         QVERIFY(!m_restore->inspect(backup));
+    }
+
+    // Non-recoverable open failures (NotALibrary, NotADirectory, or closed) do not enable restore (#536).
+    void nonRecoverableFailuresAndClosedLibraryCannotBeRestored()
+    {
+        m_songs->closeLibrary();
+        QCOMPARE(m_songs->openError(), visualis::Library::OpenError::None);
+        QVERIFY(!m_restore->canRestore());
+
+        // NotADirectory: path is a regular file.
+        const QString filePath = m_dir.filePath(QString::number(m_n) + "-file");
+        {
+            QFile f(filePath);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("not a folder");
+        }
+        QVERIFY(!m_songs->openLibrary(filePath));
+        QCOMPARE(m_songs->openError(), visualis::Library::OpenError::NotADirectory);
+        QVERIFY(!m_restore->canRestore());
+
+        // NotALibrary: valid SQLite database not created by Visualis.
+        const QString foreignDir = m_dir.filePath(QString::number(m_n) + "-foreign");
+        QVERIFY(QDir().mkpath(foreignDir));
+        const QString connName = QStringLiteral("foreign-db-%1").arg(m_n);
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(visualis::Library::databasePath(foreignDir));
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("CREATE TABLE other_app (id INTEGER)"));
+        }
+        QSqlDatabase::removeDatabase(connName);
+        QVERIFY(!m_songs->openLibrary(foreignDir));
+        QCOMPARE(m_songs->openError(), visualis::Library::OpenError::NotALibrary);
+        QVERIFY(!m_restore->canRestore());
+    }
+
+    // If finishRestoreUnopenable fails (e.g. a transient lock), Restore stays enabled and
+    // SongLibrary keeps the original Corrupt error instead of re-probing on the GUI thread (#536).
+    void transientLockFailureDuringUnopenableRestoreKeepsRestoreAvailable()
+    {
+        const QString backup = backUpAnotherLibrary({"Amazing Grace"});
+        m_songs->closeLibrary();
+        {
+            QFile f(visualis::Library::databasePath(m_folder));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("corrupt bytes");
+        }
+        QVERIFY(!m_songs->openLibrary(m_folder));
+        QCOMPARE(m_songs->openError(), visualis::Library::OpenError::Corrupt);
+        QVERIFY(m_restore->canRestore());
+
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+
+        QString lockWhy;
+        std::unique_ptr<QLockFile> lock = visualis::Library::lock(m_folder, &lockWhy);
+        QVERIFY2(lock, qPrintable(lockWhy));
+
+        QVERIFY(m_restore->restore());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QVERIFY(m_restore->failed());
+        QVERIFY2(m_restore->report().contains("open in"), qPrintable(m_restore->report()));
+        QCOMPARE(m_songs->openError(), visualis::Library::OpenError::Corrupt);
+        QVERIFY(m_restore->canRestore());
+
+        // Once the other process releases the lock, retrying restore succeeds cleanly.
+        lock.reset();
+        QVERIFY(m_restore->inspect(backup));
+        QTRY_VERIFY(!m_restore->confirmation().isEmpty());
+        QVERIFY(m_restore->restore());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
+        QVERIFY(m_songs->library());
+        QCOMPARE(titles(), QStringList{"Amazing Grace"});
+    }
+
+    // With a scheduled backup enabled and no library open, listing backups still works without
+    // starting a backup (#536).
+    void scheduledBackupDoesNotStartWhenLibraryFailedToOpen()
+    {
+        QVERIFY(!backUpAnotherLibrary({"Amazing Grace"}).isEmpty());
+        m_backup->setSchedule("daily");
+        m_songs->closeLibrary();
+        {
+            QFile f(visualis::Library::databasePath(m_folder));
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("corrupt bytes");
+        }
+        QVERIFY(!m_songs->openLibrary(m_folder));
+        QTRY_VERIFY(!m_backup->checking());
+        QVERIFY(!m_backup->running());
+        QVERIFY(!m_backup->failed());
+        QCOMPARE(m_backup->backups().size(), 1);
     }
 
     // UI smoke test: BackupPane enables Restore… and starts inspect() when the library is corrupt (#536).

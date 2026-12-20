@@ -111,7 +111,7 @@ QString SongLibrary::defaultFolder()
 bool SongLibrary::openLibrary(const QString &folder)
 {
     dropLibrary();
-    m_attemptedFolder = folder;
+    m_attemptedFolder = folder.isEmpty() ? QString() : QFileInfo(folder).absoluteFilePath();
     Library::OpenResult result = Library::open(folder);
     if (result.library) {
         m_library = std::move(result.library);

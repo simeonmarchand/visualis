@@ -207,7 +207,9 @@ ScrollView {
 
         Label {
             Layout.fillWidth: true
-            text: "Restoring replaces the library on this Mac with the backup. Visualis backs up the library first, so restoring that backup undoes it. Another library's backups are there to move a library to this Mac."
+            text: SongLibrary.folder !== ""
+                  ? "Restoring replaces the library on this Mac with the backup. Visualis backs up the library first, so restoring that backup undoes it. Another library's backups are there to move a library to this Mac."
+                  : "Restoring replaces the unopenable library on this Mac with the backup. Visualis moves the unopenable database aside in the library folder first, so nothing is deleted."
             font: Theme.fontCaption
             color: Theme.textTertiary
             wrapMode: Text.WordWrap
