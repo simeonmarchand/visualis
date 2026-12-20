@@ -1014,8 +1014,8 @@ private slots:
         QVERIFY(forEdit.slides[2].enabled);
     }
 
-    // #533: Show mode lists a disabled slide in its place, marked disabled. The others are the live
-    // item's slides as they are, so a tile shows what goes on air.
+    // Show mode lists a disabled slide in its place, marked disabled (#533). The other slides are the
+    // live item's slides unchanged, so a tile shows what goes on air.
     void shownSlidesPutDisabledSlidesBackInPlace()
     {
         Song song = sample();
@@ -1037,17 +1037,18 @@ private slots:
         QCOMPARE(shown[2].slide.text, QStringLiteral("And heaven and nature sing"));   // last, after every live slide
         QVERIFY(!shown[2].enabled);
 
-        // A library song too.
+        // A library song works the same way.
         QCOMPARE(shownSlides(liveSong(song, {}, templates, {})).size(), 3);
-        // Edit's preview has its disabled slides among its slides already.
+        // Edit's preview already has its disabled slides among its slides.
         QCOMPARE(shownSlides(liveSong(song, {}, templates, {}, /*includeDisabled=*/true)).size(), 3);
-        // With nothing disabled, the live slides alone.
+        // With nothing disabled, Show mode lists the live slides alone.
         const LiveItem plain = liveItem(songItem(sample()), sample(), templates, {});
         QCOMPARE(shownSlides(plain), plain.slides);
     }
 
-    // #533: A disabled slide shows in Show mode with its own template, but it doesn't go live, so
-    // that template stays out of the item's (and the journal's), and its problems aren't the item's.
+    // Show mode shows a disabled slide with its own template (#533). The slide doesn't go live, so
+    // that template stays out of the item's templates and the journal's. The slide's problems aren't
+    // the item's either.
     void aDisabledSlidesTemplateStaysOutOfTheItem()
     {
         const Template georgia = named("Georgia");
@@ -1183,9 +1184,9 @@ private slots:
         QCOMPARE(starts(false), (QList<bool>{false, false, false, false, false}));
     }
 
-    // Show mode's tiles count live slides as goto_slide and the NEXT mark do (#533): a disabled
-    // slide has no live index, and the slides after it count on without it. A group's hot key
-    // takes its first enabled slide live, so that slide's tile shows the key.
+    // Show mode's tiles count live slides as goto_slide and the NEXT mark do (#533). A disabled slide
+    // has no live index, and the slides after it are numbered as if it weren't there. A group's hot
+    // key takes the group's first enabled slide live, so that slide's tile shows the key.
     void slideMapsCountOnlyEnabledSlidesLive()
     {
         const QUuid verse = QUuid::createUuid(), chorus = QUuid::createUuid();

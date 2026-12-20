@@ -843,8 +843,8 @@ private slots:
     }
 
     // Right-clicking a song slide's tile opens the slide menu on that slide (#514). Its Disable item
-    // calls the song editor, which stores the slide disabled. The grid still lists it, with no live
-    // index (#533).
+    // calls the song editor, which stores the slide as disabled. The grid still lists the slide, with
+    // no live index (#533).
     void aTilesMenuDisablesItsSlide()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -868,7 +868,7 @@ private slots:
         QCOMPARE(session->selectedKeys(), QStringList{key});
     }
 
-    // On a disabled slide's tile the menu's Disable item says Enable, and it enables the slide, which
+    // On a disabled slide's tile, the menu's Disable item reads Enable. It enables the slide, which
     // goes back among the slides that go live (#533).
     void aDisabledTilesMenuEnablesIt()
     {
@@ -887,9 +887,9 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), 1);
     }
 
-    // A disabled slide's tile or row is dimmed and has no slide number, and a click on it takes
-    // nothing live (#533). The tiles after it are numbered and marked live as LiveState counts
-    // slides, and the arrow keys step past it.
+    // A disabled slide's tile or row is dimmed and has no slide number. A click on it takes nothing
+    // live (#533). The tiles after it get numbers and live marks as LiveState counts slides. The
+    // arrow keys skip it.
     void aDisabledSlideIsDimmedAndCantGoLive_data() { allViews(); }
     void aDisabledSlideIsDimmedAndCantGoLive()
     {
@@ -1539,8 +1539,8 @@ private:
         QTest::newRow("text") << int(ServiceGridSettings::Text) << QStringLiteral("serviceTextRow");
     }
 
-    // Disables item `itemIndex`'s slide on tile `tile` through the slide menu, as the operator does,
-    // and returns whether that worked. Call it in QVERIFY.
+    // Disables item `itemIndex`'s slide on tile `tile` through the slide menu, as the operator does.
+    // Returns whether that worked. Call it in QVERIFY.
     bool disableThroughMenu(QQuickWindow *window, int itemIndex, int tile,
                             const QString &row = QStringLiteral("serviceTile"))
     {

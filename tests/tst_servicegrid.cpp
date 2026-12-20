@@ -58,8 +58,9 @@ private slots:
         QVERIFY(m_services->slidesFor(-1).isEmpty());
     }
 
-    // Show mode lists a song's disabled slides too (#533), each with no live index, so the operator
-    // can find one and enable it. The slides after it count on without it, as goto_slide does.
+    // Show mode lists a song's disabled slides too, each with no live index, so the operator can
+    // find one and enable it (#533). The slides after a disabled slide are numbered as if it weren't
+    // there, as goto_slide counts them.
     void slidesForListsDisabledSlidesWithoutALiveIndex()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -72,7 +73,7 @@ private slots:
             liveIndexes << slide.toMap().value("liveIndex").toInt();
         QCOMPARE(liveIndexes, (QList<int>{0, -1, 1}));
         QVERIFY(!slides[1].toMap().value("slideKey").toString().isEmpty());   // the slide menu edits it
-        // The live item still has the enabled slides alone.
+        // The live item still has only the enabled slides.
         QVERIFY(m_services->goLive(0, 1));
         QCOMPARE(m_live->slideCount(), 2);
     }
@@ -371,8 +372,8 @@ private slots:
         QCOMPARE(grid.rowOf(1, 0), 2);
     }
 
-    // rowOf takes a live index, as LiveState's slideIndex is, and finds its tile past the disabled
-    // ones the grid lists (#533). The first row is the first tile's, disabled or not.
+    // rowOf takes a live index, like LiveState's slideIndex, and finds that slide's tile, skipping the
+    // disabled slides the grid lists (#533). The first row belongs to the first tile, disabled or not.
     void rowOfCountsLiveSlidesPastDisabledOnes()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -689,7 +690,7 @@ private:
         return out;
     }
 
-    // `disabled`: the indexes of the slides it stores disabled.
+    // `disabled` holds the indexes of the slides it stores as disabled.
     QString makeSong(const QString &title, const QStringList &slides, const QList<int> &disabled = {})
     {
         Song song;

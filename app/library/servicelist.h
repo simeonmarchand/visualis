@@ -319,10 +319,10 @@ public:
     // stored, the live item stays the journal's copy on screen and in the grid (#176), and
     // the live service opens if nothing is open, with its live item selected.
     void resumeLive();
-    // The slideMaps() of item `index`'s shownSlides(): its slides in the order LiveState steps
-    // through them, with the disabled ones in their places (#533). Empty when no item has that
-    // index. Show mode's whole-service grid uses it (#155). For the grid's tiles (#407), each slide
-    // also has `media`, which is true when the slide belongs to a media item
+    // Returns the slideMaps() of item `index`'s shownSlides(). Those are its slides in the order
+    // LiveState steps through them, with the disabled slides in their places (#533). Returns an empty
+    // list when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
+    // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
     // and has no text. Each slide also has `background`, a map of {id, color, still, trouble, kind,
     // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
     // `id` is the background set on the slide itself or on its service item, which the outputs show

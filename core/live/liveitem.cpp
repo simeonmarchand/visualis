@@ -260,7 +260,7 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
     // A deck's slides leave the background layer alone (#345): a template's background would play
     // behind an opaque slide and show around a 4:3 one.
     const bool usesTemplateBackground = !live.source || live.source->kind != ServiceItem::Kind::Presentation;
-    // A disabled slide doesn't go live, so its problems and its own template aren't the item's (#533).
+    // A disabled slide doesn't go live, so its problems and its own template don't belong to the item (#533).
     QStringList disabledWarnings;
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         const Group *group = live.song.group(s.groupId);
@@ -388,7 +388,7 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
 
 namespace {
 
-// Whether `s` starts a group when it comes right after `before`. See startsGroup.
+// Returns whether `s` starts a group when it comes right after `before`. See startsGroup.
 bool startsGroupAfter(const SongSlide &before, const SongSlide &s)
 {
     return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
@@ -418,7 +418,7 @@ QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
     const SongSlide *lastLive = nullptr;   // the last enabled slide so far
     for (const LiveSlide &l : slides) {
         const SongSlide &s = l.slide;
-        // Counted among the enabled slides, as the group's hot key goes to its first one (#533).
+        // Counts only enabled slides, because the group's hot key takes the group's first enabled slide live (#533).
         const bool groupStart = songGroups && l.enabled && (!lastLive || startsGroupAfter(*lastLive, s));
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
                                 {"groupStart", groupStart},

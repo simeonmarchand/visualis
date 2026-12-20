@@ -7,8 +7,8 @@ import Visualis.Ui
 // Show mode's whole service (#156). Each item's header comes first, then the item's slides in rows
 // of tiles. The list and text views show one slide per row instead (#410). The ListView recycles
 // rows through reuseItems, so a long service creates only a screenful of tiles. Clicking a tile or
-// row takes its slide live. A disabled slide's tile is dimmed and can't go live (#533); the slide
-// numbers and the live and NEXT marks count only enabled slides, as LiveState does.
+// row takes its slide live. A disabled slide's tile is dimmed, and the slide can't go live (#533).
+// The slide numbers and the live and NEXT marks count only enabled slides, as LiveState does.
 ListView {
     id: list
     objectName: "serviceGrid"
@@ -188,7 +188,7 @@ ListView {
         snapping = false
     }
 
-    // `liveIndex` is -1 for a disabled slide, which can't go live (#533).
+    // `liveIndex` is -1 for a disabled slide, because a disabled slide can't go live (#533).
     function tileClicked(itemIndex: int, liveIndex: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
         if (liveIndex < 0)
@@ -199,8 +199,9 @@ ListView {
             ServiceList.goLive(itemIndex, liveIndex)
     }
 
-    // Whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item `markedItem`, as
-    // the live and NEXT marks say. A disabled slide never is, though a mark's slide is -1 too.
+    // Returns whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item
+    // `markedItem`, the slide the live or NEXT mark points to. It's false for a disabled slide, even
+    // when the mark's slide is -1 too.
     function marks(itemIndex: int, liveIndex: int, markedItem: int, markedSlide: int): bool {
         return liveIndex >= 0 && itemIndex === markedItem && liveIndex === markedSlide
     }
@@ -378,7 +379,7 @@ ListView {
                             required property int index
                             readonly property int slide: slideRow.firstSlide + index
                             readonly property var slideData: slideRow.slides[index]
-                            // The slide as LiveState counts it, past the disabled ones (#533).
+                            // The slide's index as LiveState counts slides, skipping the disabled ones (#533).
                             readonly property int liveIndex: slideData ? slideData.liveIndex : -1
                             objectName: slideData ? "serviceTile" + slideRow.itemIndex + "_" + slide : ""
                             visible: slideData !== undefined

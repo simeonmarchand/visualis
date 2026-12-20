@@ -40,12 +40,13 @@ public:
     int columns() const { return m_shown.columns; }
     void setColumns(int columns);
 
-    // The row showing item `itemIndex`'s slide `liveIndex`, counted as LiveState counts slides, so
-    // past the disabled ones the grid lists (#533): its header's when the item is collapsed or
-    // `liveIndex` is -1; -1 when there's no such slide. For following what's live.
+    // Returns the row that shows item `itemIndex`'s slide `liveIndex`. `liveIndex` counts slides as
+    // LiveState does, so it skips the disabled slides the grid lists (#533). Returns the item's header
+    // row when the item is collapsed or `liveIndex` is -1, and -1 when there's no such slide. Use it
+    // to follow the live slide.
     Q_INVOKABLE int rowOf(int itemIndex, int liveIndex) const;
-    // The row showing item `itemIndex`'s tile `tile`, as rowOf, but counting every tile, disabled
-    // or not.
+    // Returns the row that shows item `itemIndex`'s tile `tile`. It works like rowOf, but it counts
+    // every tile, disabled or not.
     int rowOfTile(int itemIndex, int tile) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.

@@ -32,7 +32,7 @@ Item {
     property int slideNumber: 0
     // Whether this tile shows its group's hot key. See SlideLabelRow.
     property bool groupStart: false
-    // A disabled slide in Show mode (#533): its preview is dimmed.
+    // In Show mode, a disabled slide's preview is dimmed (#533).
     property bool dimmed: false
     readonly property string hotKey: labelRow.hotKey
     // True when this media tile's video is the background on screen, playing or paused on a frame.
