@@ -131,8 +131,13 @@ void LibraryImporter::startWriting()
         finish(read.result, false);
         return;
     }
+    if (!read.result.ok()) {   // refused, or a copy into the library failed: nothing to write
+        finish(read.result, false);
+        return;
+    }
     m_writer = std::make_unique<visualis::LibraryImportWriter>(*m_songs->library(), std::move(read));
     m_writeTimer.start();
+    emit writingChanged();
 }
 
 void LibraryImporter::writeSome()
@@ -140,7 +145,7 @@ void LibraryImporter::writeSome()
     QElapsedTimer budget;
     budget.start();
     bool more = true;
-    while (more && budget.elapsed() < kWriteBudgetMs)
+    while (more && budget.elapsed() < SongLibrary::kSaveBudgetMs)
         more = m_writer->writeNext();
     if (!more)
         finish(m_writer->result(), true);
@@ -149,11 +154,13 @@ void LibraryImporter::writeSome()
 void LibraryImporter::finish(const visualis::LibraryImportResult &result, bool wrote)
 {
     m_writeTimer.stop();
-    m_writer.reset();
+    const bool wasWriting = std::exchange(m_writer, nullptr) != nullptr;
     m_report = importReport(result);
     m_status = result.cancelled ? Status::Cancelled : result.ok() ? Status::Done : Status::Failed;
     if (wrote && m_songs)
         m_songs->notifyItemsImported();
+    if (wasWriting)
+        emit writingChanged();
     emit reportChanged();
     emit statusChanged();
 }

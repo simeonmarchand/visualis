@@ -8,6 +8,9 @@ import Visualis.Ui
 Rectangle {
     id: bannersStrip
     signal displaySettingsRequested()   // a display banner's Displays…
+    signal libraryImportDetailsRequested()   // the import banner's Details
+    // How a library import whose dialog was hidden ended (#540). Main sets it; empty for no banner.
+    property string libraryImportOutcome: ""
     readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
@@ -17,6 +20,7 @@ Rectangle {
                                       || OutputController.identicalDisplays.length > 0
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
+                                      || libraryImportOutcome !== ""
     Layout.fillWidth: true
     visible: anyBanner
     implicitHeight: bannersCol.implicitHeight + Theme.sm * 2
@@ -96,6 +100,35 @@ Rectangle {
             tone: "danger"
             icon: "alert-circle"
             text: "The song library couldn't be opened: " + SongLibrary.error
+        }
+
+        VCallout {
+            objectName: "libraryImportBanner"
+            Layout.fillWidth: true
+            visible: bannersStrip.libraryImportOutcome !== ""
+            compact: true
+            tone: "neutral"
+            icon: "folder"
+            text: bannersStrip.libraryImportOutcome
+
+            VButton {
+                objectName: "libraryImportDetails"
+                text: "Details"
+                variant: "ghost"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: {
+                    bannersStrip.libraryImportOutcome = ""
+                    bannersStrip.libraryImportDetailsRequested()
+                }
+            }
+            VButton {
+                text: "OK"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: bannersStrip.libraryImportOutcome = ""
+            }
         }
 
         // Background failure or missing-file alert: always visible even when the right rail is collapsed.

@@ -358,6 +358,19 @@ ApplicationWindow {
         id: importLibraryDialog
         objectName: "importLibraryDialog"
     }
+    // An import whose dialog was hidden ends in a banner, not a dialog that would take the keys
+    // mid-service.
+    Connections {
+        target: LibraryImporter
+        function onStatusChanged() {
+            if (LibraryImporter.running)
+                banners.libraryImportOutcome = ""
+            else if (!importLibraryDialog.visible)
+                banners.libraryImportOutcome = LibraryImporter.status === LibraryImporter.Done ? "The library import finished."
+                    : LibraryImporter.status === LibraryImporter.Failed ? "The library import failed."
+                    : "The library import was cancelled."
+        }
+    }
     PreserviceDialog {
         id: preserviceDialog
         onDisplaySettingsRequested: settings.bringToFront("Displays")
@@ -438,7 +451,9 @@ ApplicationWindow {
         }
 
         Banners {
+            id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
+            onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
         // 3-Pane Studio SplitView

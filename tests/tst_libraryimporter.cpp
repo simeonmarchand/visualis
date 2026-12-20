@@ -207,8 +207,10 @@ private slots:
 
     void aFolderThatIsntAnExportFailsWithAReport()
     {
+        QSignalSpy reloads(m_songs, &SongLibrary::itemsImported);
         QVERIFY(m_importer->importFrom(QUrl::fromLocalFile(m_dir.filePath("exports"))));
         QTRY_VERIFY(!m_importer->running());
+        QCOMPARE(reloads.count(), 0);   // nothing was written
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Failed);
         QVERIFY2(m_importer->report().startsWith(QStringLiteral("The import failed: ")), qPrintable(m_importer->report()));
@@ -235,6 +237,23 @@ private slots:
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
         QVERIFY(m_songs->songs().isEmpty());
+    }
+
+    void openingAnotherLibraryWhileWritingEndsTheImportWithoutWritingToIt()
+    {
+        // As soon as the writes start, before the first one.
+        connect(m_importer.get(), &LibraryImporter::writingChanged, this, [this] {
+            if (m_importer->writing())
+                QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_n))));
+        });
+        QSignalSpy reloads(m_songs, &SongLibrary::itemsImported);
+        QVERIFY(m_importer->importFrom(m_export));
+        QTRY_VERIFY(!m_importer->running());
+
+        QCOMPARE(m_importer->status(), LibraryImporter::Status::Cancelled);
+        QVERIFY(!m_importer->writing());
+        QVERIFY(m_songs->songs().isEmpty());
+        QCOMPARE(reloads.count(), 0);
     }
 
     void nothingStartsWithoutALibraryOrALocalFolder()

@@ -32,6 +32,8 @@ class LibraryImporter : public QObject
     QML_SINGLETON
     Q_PROPERTY(Status status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool running READ running NOTIFY statusChanged)
+    // Whether the import has read the export and is adding its items to the library.
+    Q_PROPERTY(bool writing READ writing NOTIFY writingChanged)
     // A summary of the last import for the operator. Empty before the first import.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -39,9 +41,6 @@ public:
     // Idle before the first import, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
-    // How long one turn of the event loop may spend writing items.
-    static constexpr int kWriteBudgetMs = 20;
-
     explicit LibraryImporter(SongLibrary *songs, QObject *parent = nullptr);
     ~LibraryImporter() override;
     static LibraryImporter *create(QQmlEngine *qml, QJSEngine *);
@@ -54,6 +53,7 @@ public:
 
     Status status() const { return m_status; }
     bool running() const { return m_status == Status::Running; }
+    bool writing() const { return m_writer != nullptr; }
     QString report() const { return m_report; }
 
     // Tests set this. It runs on the worker thread before the export is read.
@@ -62,6 +62,7 @@ public:
 signals:
     void statusChanged();
     void reportChanged();
+    void writingChanged();
 
 private:
     void startWriting();

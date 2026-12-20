@@ -17,7 +17,8 @@ VDialog {
     iconName: status === LibraryImporter.Failed ? "alert-circle" : "folder"
     iconColor: status === LibraryImporter.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
-    // The dialog stays open while an import runs. Cancel stops the import.
+    // While an import runs, Cancel stops it and Hide closes the dialog so the operator can run the
+    // service. The import goes on, and Main shows a banner when it ends.
     closePolicy: LibraryImporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
 
     contentItem: ScrollView {
@@ -30,9 +31,11 @@ VDialog {
             id: reportText
             objectName: "importLibraryReport"
             width: dialog.availableWidth
-            text: LibraryImporter.running
-                  ? "Adding the export's songs, services, templates, presentations and media to this library. Nothing already in it is replaced. You can keep working meanwhile."
-                  : LibraryImporter.report
+            text: !LibraryImporter.running ? LibraryImporter.report
+                  : (LibraryImporter.writing
+                     ? "Adding the export's songs, services, templates, presentations and media to this library. Nothing already in it is replaced."
+                     : "Reading the export and copying its media into this library.")
+                    + " Hide this window to keep working. The import goes on, and a banner shows when it's done."
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
@@ -45,6 +48,13 @@ VDialog {
             variant: "secondary"
             visible: LibraryImporter.running
             onClicked: LibraryImporter.cancel()
+        }
+        VButton {
+            objectName: "hideImportButton"
+            text: "Hide"
+            variant: "secondary"
+            visible: LibraryImporter.running
+            onClicked: dialog.close()
         }
 
         Item { Layout.fillWidth: true }
