@@ -19,8 +19,8 @@ class QQmlEngine;
 class ServiceList;
 
 // The pre-service check (#354) for QML. It exposes the lines of core/live/preservicecheck.h for
-// the displays, MIDI and the open service, and updates them when those change. The service menu's
-// Pre-service check… lists the lines, and the service list shows when one is a problem. Running
+// the displays, MIDI and the open service, and updates them when those change. The Pre-service
+// check… dialog lists the lines, and the service list shows when one of them is a problem. Running
 // the check also compares an imported service with its Planning Center plan (#546).
 class PreserviceCheck : public QObject
 {
@@ -30,7 +30,7 @@ class PreserviceCheck : public QObject
     // [{heading, status, text, action}] in preserviceChecks' order. `heading` names the area, such as
     // "Displays", on its first line only, and is "" on the others. `status` is "ok", "warning",
     // "problem", "skipped" or "checking". `action` is "updateFromPlan" on a Planning Center line
-    // that offers Update from Planning Center, else "".
+    // that offers Update from Planning Center, and "" on every other line.
     Q_PROPERTY(QVariantList lines READ lines NOTIFY changed)
     Q_PROPERTY(int problems READ problems NOTIFY changed)
     // problemSummary, such as "2 problems found."
@@ -45,8 +45,8 @@ public:
     int problems() const { return visualis::problemCount(m_lines); }
     QString summary() const { return visualis::problemSummary(m_lines); }
 
-    // Checks the open service's media again and compares it with its plan. The other lines are
-    // always current.
+    // Checks the open service's media again and compares the service with its plan. The other
+    // lines are always current.
     Q_INVOKABLE void run();
 
 signals:

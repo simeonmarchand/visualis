@@ -519,7 +519,7 @@ ColumnLayout {
         checkingSignInDialog.open()
     }
 
-    // Reads the service's plan again and shows what changed, for Apply or Cancel (#56).
+    // Reads the service's plan again and shows what changed, so the operator can Apply or Cancel (#56).
     function updateFromPlanningCenter(serviceId: string) {
         afterSignInCheck(() => {
             reimportDialog.open()

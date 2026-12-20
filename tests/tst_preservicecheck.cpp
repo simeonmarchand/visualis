@@ -405,7 +405,7 @@ QString shortTime(const QDateTime &at)
 
 void TestPreserviceCheck::planNotComparedYet()
 {
-    // The comparison reads Planning Center, so it waits for the check to run.
+    // The comparison reads Planning Center, so it doesn't start until the check runs.
     QCOMPARE(planCheck(imported(Compared::NotYet)),
              (CheckLine{Area::PlanningCenter, Status::Skipped,
                         "Not compared with the plan yet. Last imported " + shortTime(kImportedAt) + "."}));
@@ -439,15 +439,16 @@ void TestPreserviceCheck::planChangedSinceImportCountsItems()
                         "1 you removed changed in Planning Center.",
                         CheckLine::Action::UpdateFromPlan}));
 
-    // The operator's own edit wins over Planning Center's, but the plan still changed.
+    // The operator's own edit takes precedence over Planning Center's edit, but the plan still counts
+    // as changed.
     QCOMPARE(planCheck(imported(Compared::Done, {{Kind::KeptEdit, a, "Offering", "title", "Offering → Tithes", {}}})).text,
              QStringLiteral("1 item changed in Planning Center since import. Kept 1 of your edits."));
 }
 
 void TestPreserviceCheck::planPartlyUnreadableIsNotAChange()
 {
-    // A record that never parses is unreadable on every read: it isn't a change, but the line
-    // says it wasn't compared.
+    // A record that never parses fails on every read. It isn't a change, but the line says that
+    // record wasn't compared.
     const QUuid a = QUuid::createUuid(), b = QUuid::createUuid();
     const ReimportChange item{Kind::Unreadable, a, "Song", {}, "couldn't be read from Planning Center; left as it was", {}};
     const ReimportChange wholePlan{Kind::Unreadable, {}, {}, {}, "part of the plan couldn't be read", {}};
@@ -464,7 +465,7 @@ void TestPreserviceCheck::planPartlyUnreadableIsNotAChange()
 
 void TestPreserviceCheck::planThatCouldNotBeReadIsAWarning()
 {
-    // Not signed in, offline, rate-limited: never a silent pass.
+    // When the operator isn't signed in, is offline, or is rate-limited, the line never passes silently.
     PlanCheck plan = imported(Compared::Failed);
     plan.comparison.why = "Not signed in to Planning Center.";
     QCOMPARE(planCheck(plan),

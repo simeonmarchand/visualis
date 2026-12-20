@@ -1690,8 +1690,9 @@ private slots:
         QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
     }
 
-    // #546 entry point. When the check finds the plan changed since import, its Planning Center
-    // line offers Update from Planning Center…, which reads the plan for the update's review.
+    // Tests the #546 entry point. When the check finds that the plan changed since import, its
+    // Planning Center line offers Update from Planning Center…, which reads the plan so the operator
+    // can review the update.
     void thePreserviceCheckOffersTheUpdateWhenThePlanChanged()
     {
         using namespace visualis::testing;
@@ -1719,7 +1720,7 @@ private slots:
         QObject *dialog = window->findChild<QObject *>("preserviceDialog");
         QVERIFY(QMetaObject::invokeMethod(dialog, "check"));
         QQuickItem *lines = item(window, "preserviceLines");
-        // Each line has the button; only the line that offers the update shows it.
+        // Every line has the button, but only the line that offers the update shows it.
         const auto shownUpdate = [lines]() -> QQuickItem * {
             for (QQuickItem *row : lines->property("contentItem").value<QQuickItem *>()->childItems()) {
                 if (QQuickItem *button = findItem(row, "preserviceUpdateFromPlan"); button && button->isVisible())

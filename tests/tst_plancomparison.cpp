@@ -21,9 +21,9 @@ using namespace visualis;
 using namespace visualis::testing;
 using Compared = PlanCheck::Comparison::State;
 
-// #546: the pre-service check compares the open service with its Planning Center plan, against
-// a fake Planning Center and a real library. The read runs in the background and never offers or
-// saves the re-import.
+// Tests #546, where the pre-service check compares the open service with its Planning Center plan.
+// The tests use a fake Planning Center and a real library. The read runs in the background and
+// never offers or saves the re-import.
 class PlanComparisonTest : public QObject
 {
     Q_OBJECT
@@ -54,14 +54,15 @@ class PlanComparisonTest : public QObject
         return true;
     }
 
-    // The plan as imported, for one more read: the fake server's queue of item pages is spent after each.
+    // Serves the plan as imported for one more read. Each read empties the fake server's queue of
+    // item pages.
     static void serveThePlanAgain(FakePlanningCenter &server)
     {
         server.clear(kItems);
         server.on(kItems, {"items_page1.json", "items_page2.json"});
     }
 
-    // The planner's week: Worship retitled, Song Two (9005) taken out.
+    // The planner's changes during the week: Worship retitled and Song Two (9005) removed.
     static void changeThePlan(FakePlanningCenter &server)
     {
         server.clear(kItems);
@@ -105,12 +106,14 @@ private slots:
         QVERIFY(answer);
         QVERIFY2(answer->ok(), qPrintable(answer->error.message));
         QCOMPARE(answer->value.changes, QList<ReimportChange>());
-        // In the background: the import's busy state and status are the operator's.
+        // The comparison runs in the background, so the import's busy state and status stay with
+        // the operator's imports.
         QCOMPARE(busy.size(), 0);
         QCOMPARE(s.importer.status(), status);
     }
 
-    // The diff Update from Planning Center would show, without offering or saving it.
+    // The comparison returns the diff that Update from Planning Center would show, and doesn't offer
+    // or save it.
     void aChangedPlanGivesTheReimportDiff()
     {
         Imported s;
@@ -150,7 +153,8 @@ private slots:
         QCOMPARE(s.importer.status(), status);
     }
 
-    // As a re-import, an empty read is far likelier a fault than a plan with nothing in it.
+    // A re-import treats an empty read as an error, because a failed read is far more likely than a
+    // plan with no items.
     void anEmptyReadIsNotCompared()
     {
         Imported s;
@@ -178,7 +182,7 @@ private slots:
         QCOMPARE(s.server.requests, requests);
     }
 
-    // PlanComparison: the open service's comparison, as the pre-service check shows it.
+    // Tests PlanComparison, which holds the open service's comparison as the pre-service check shows it.
     void runComparesTheOpenImportedService()
     {
         Imported s;
@@ -223,7 +227,7 @@ private slots:
         QCOMPARE(s.server.requests, requests);
     }
 
-    // The answer for a service that's no longer open isn't shown for the one that is.
+    // The check doesn't show a closed service's answer for the service that's open now.
     void openingAnotherServiceDropsTheAnswer()
     {
         Imported s;
@@ -248,8 +252,8 @@ private slots:
         QCOMPARE(comparison.comparison().state, Compared::NotYet);
     }
 
-    // Only what Planning Center changed counts: not a library song the update would link, nor a
-    // record that can't be read, which is unreadable on every read.
+    // Only changes made in Planning Center count. A library song that the update would link doesn't
+    // count, and neither does a record that can't be read, since it fails on every read.
     void onlyPlanningCentersChangesCount()
     {
         Imported s;
@@ -284,8 +288,8 @@ private slots:
                                         "read, so it wasn't all compared."));
     }
 
-    // Each comparison reads the whole plan against the operator's rate limit: Check Again doesn't
-    // start another while one is running, nor just after one answered.
+    // Each comparison reads the whole plan and counts against the operator's rate limit. Check Again
+    // doesn't start a comparison while one is running or right after one answered.
     void checkAgainDoesntReadThePlanTwice()
     {
         Imported s;
@@ -317,7 +321,7 @@ private slots:
         QCOMPARE(s.server.requests, requests + 6);
     }
 
-    // Once the update is applied, the line says how the service stands now.
+    // After the operator applies the update, the line shows the comparison for the updated service.
     void applyingTheUpdateComparesAgain()
     {
         Imported s;

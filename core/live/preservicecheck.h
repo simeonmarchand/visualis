@@ -17,8 +17,8 @@ namespace visualis {
 // It runs on demand and before going live. It covers the open service's media, the displays,
 // MIDI, the service's scripture and decks, and whether its Planning Center plan changed since
 // import (#546). Each function turns state the app already holds into lines for the operator. No
-// function reads a file or the network, so the check never blocks or waits on a volume that
-// stopped responding: the app compares the plan in the background and hands in the answer.
+// function reads a file or the network, so the check never blocks on a volume that stopped
+// responding. The app compares the plan in the background and passes in the answer.
 
 struct CheckLine {
     enum class Area { Media, Displays, Midi, Scripture, Decks, PlanningCenter };
@@ -102,7 +102,7 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled = false,
 
 // The service's Planning Center plan (#546).
 struct PlanCheck {
-    // What comparing the service with the plan found.
+    // What the comparison of the service with the plan found.
     struct Comparison {
         enum class State {
             NotYet,      // the check hasn't compared it
@@ -123,9 +123,9 @@ struct PlanCheck {
     bool operator==(const PlanCheck &) const = default;
 };
 
-// Whether the plan changed since import, and how many items. A record that couldn't be read isn't
-// a change; the line says it wasn't compared. A plan that changed offers Update from Planning
-// Center.
+// Says whether the plan changed since import, and how many items changed. A record that couldn't
+// be read doesn't count as a change, and the line says that record wasn't compared. When the plan
+// changed, the line offers Update from Planning Center.
 CheckLine planCheck(const PlanCheck &plan);
 
 // What the check needs from the open service.

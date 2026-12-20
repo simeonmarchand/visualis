@@ -11,9 +11,9 @@ class PlanImporter;
 class ServiceList;
 
 // The pre-service check's comparison of the open service with its Planning Center plan (#546).
-// run() reads the plan in the background through PlanImporter; the answer is kept for the service
-// that was open, and dropped if another service opens first. Applying an update from Planning
-// Center to the service compares it again.
+// run() reads the plan in the background through PlanImporter. It keeps the answer for the
+// service that was open, and drops it if another service opens first. Applying an update from
+// Planning Center to the service runs the comparison again.
 class PlanComparison : public QObject
 {
     Q_OBJECT
@@ -22,8 +22,8 @@ public:
     PlanComparison(ServiceList *services, PlanImporter *importer, QObject *parent = nullptr);
 
     // Compares the open service with its plan, if it was imported from Planning Center. Each
-    // comparison reads the whole plan against the operator's rate limit, so not while one is
-    // running, nor within kFreshMs of an answer.
+    // comparison reads the whole plan and counts against the operator's rate limit, so run() does
+    // nothing while a comparison is running or within kFreshMs of the last answer.
     void run();
     static constexpr int kFreshMs = 30'000;
     void setFreshMs(int ms) { m_freshMs = ms; }   // for tests

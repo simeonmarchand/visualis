@@ -219,7 +219,7 @@ CheckLine planCheck(const PlanCheck &plan)
                                       : QString();
     if (changes.isEmpty())
         return line(Status::Ok, QStringLiteral("Unchanged in Planning Center since import.") + partly);
-    // `needsSave` only words an empty list, and this one isn't.
+    // `needsSave` only supplies wording for an empty list, and this list isn't empty.
     CheckLine changed = line(Status::Warning, (items.size() == 1 ? QStringLiteral("1 item changed")
                                                                  : QStringLiteral("%1 items changed").arg(items.size()))
                                                   + QStringLiteral(" in Planning Center since import. ")

@@ -383,7 +383,7 @@ void PlanImporter::readFreshPlan(const Service &service, const std::function<voi
         PcoResult<PlanImport> fresh;
         fresh.value = serviceFromPlan({typeId, {}}, read.value.plan, read.value.items, QDateTime::currentDateTimeUtc());
         if (fresh.value.service.items.isEmpty()) {
-            // Most likely a read that went wrong: merging it would flag every item removed.
+            // This is most likely a read that went wrong. Merging it would mark every item as removed.
             return done(failure<PlanImport>(PcoError::Other, tr("Planning Center sent no items for this plan that could "
                                                                 "be read, so nothing was changed.")));
         }
