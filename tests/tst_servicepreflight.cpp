@@ -873,17 +873,19 @@ private slots:
 
     // An import saves a file about every 100 ms and the library says so each time. The
     // preflight waits for it to go quiet instead of starting over each time.
+    // The preflight runs on a low-priority thread. On a loaded Mac one run took 5.9 s, so each wait
+    // here gets 20 s, as the backup and restore waits do.
     void aBurstOfLibraryChangesIsOneRun()
     {
         const QStringList ids = importImages({"Sunrise.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
 
         QSignalSpy changes(m_services, &ServiceList::preflightChanged);
         QVERIFY(m_services->runPreflight(service));
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
         const qsizetype oneRun = changes.size();
         QVERIFY(oneRun > 0);
 
@@ -891,7 +893,7 @@ private slots:
         for (int i = 0; i < 5; ++i)
             emit m_media->snapshotChanged();
         QVERIFY(m_services->preflightChecking());   // one is on its way
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
         QCOMPARE(changes.size(), oneRun + 1);       // the notice that it's coming, then one run
     }
 
