@@ -16,6 +16,7 @@ ColumnLayout {
 
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
+    signal preserviceCheckRequested()   // the open service's Pre-service check… (#354)
 
     // The selected item, if it's an imported song not linked to the library yet (#55).
     readonly property var selectedPlaceholder: {
@@ -114,6 +115,30 @@ ColumnLayout {
         text: [ServiceList.preflightChecking ? "Checking media\u2026" : "", ServiceList.preflightSummary]
               .filter(t => t !== "").join(" ")
         font: Theme.fontCaption
+    }
+
+    // Before going live (#354): the pre-service check found something wrong with this service,
+    // the displays or MIDI. It shows wherever the service list does, Show mode included.
+    VCallout {
+        objectName: "preserviceProblems"
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        visible: ServiceList.openId !== "" && PreserviceCheck.problems > 0
+        compact: true
+        icon: "alert-triangle"
+        text: PreserviceCheck.problems === 1 ? "The pre-service check found 1 problem."
+                                             : "The pre-service check found " + PreserviceCheck.problems + " problems."
+        font: Theme.fontCaption
+
+        VButton {
+            objectName: "preserviceReview"
+            text: "Review…"
+            variant: "secondary"
+            compact: true
+            focusPolicy: Qt.NoFocus
+            onClicked: pane.preserviceCheckRequested()
+        }
     }
 
     ListView {
@@ -588,6 +613,14 @@ ColumnLayout {
             text: "Check media"
             enabled: serviceMenu.forService
             onTriggered: ServiceList.runPreflight(serviceMenu.serviceId)
+        }
+        // Displays, MIDI and the rest with the media (#354). They're this computer's, so the
+        // check is for the open service, the one about to go live.
+        VMenuItem {
+            objectName: "preserviceCheck"
+            text: "Pre-service check…"
+            enabled: serviceMenu.serviceIsOpen
+            onTriggered: pane.preserviceCheckRequested()
         }
         VMenuItem {
             objectName: "serviceBackground"

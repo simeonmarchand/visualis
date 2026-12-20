@@ -1,5 +1,6 @@
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
+#include "live/preservicecheckqml.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
 #include "template/overrides.h"
@@ -54,6 +55,47 @@ private slots:
         QVERIFY2(warning.contains("Cross.png") && warning.contains("missing"), qPrintable(warning));
         QVERIFY(item(1).value("canRelink").toBool());
         QCOMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+    }
+
+    // #354: the pre-service check lists the open service's media and readings with the displays
+    // and MIDI, and follows the service as it changes.
+    void thePreserviceCheckFollowsTheOpenService()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        QVERIFY(check);
+        const auto line = [check](const QString &area) {
+            for (const QVariant &l : check->property("lines").toList()) {
+                if (l.toMap().value("area") == area)
+                    return l.toMap();
+            }
+            return QVariantMap();
+        };
+        QCOMPARE(line("Media").value("text").toString(), QStringLiteral("Not checked: no service is open."));
+        QVERIFY(!line("Displays").isEmpty());
+        QVERIFY(!line("MIDI").isEmpty());
+
+        const QStringList ids = importImages({"Sunrise.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
+        QVERIFY(m_services->addMedia(easter, ids[0], "Sunrise", -1));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->addScripture(easter, "John 3:16"));
+        check->run();   // the same media check as the service menu's Check media
+        QTRY_VERIFY2(m_services->report().contains("Checked the media in \"Easter Sunday\""),
+                     qPrintable(m_services->report()));
+        QTRY_COMPARE(line("Media").value("status").toString(), QStringLiteral("problem"));
+        QCOMPARE(line("Media").value("text").toString(), QStringLiteral("1 item has missing or damaged media."));
+        QCOMPARE(line("Scripture").value("status").toString(), QStringLiteral("problem"));
+        QVERIFY2(line("Scripture").value("text").toString().startsWith("John 3:16: no text."),
+                 qPrintable(line("Scripture").value("text").toString()));
+        QCOMPARE(line("Decks").value("status").toString(), QStringLiteral("skipped"));
+        QCOMPARE(line("Planning Center").value("text").toString(),
+                 QStringLiteral("Not checked: the service wasn't imported from Planning Center."));
+        QVERIFY(check->property("problems").toInt() >= 2);
+
+        QVERIFY(m_services->createService("Christmas"));
+        QTRY_COMPARE(line("Media").value("status").toString(), QStringLiteral("ok"));
+        QCOMPARE(line("Scripture").value("status").toString(), QStringLiteral("skipped"));
     }
 
     // #528: when the operator deletes a song while its service is open, the preflight reports it

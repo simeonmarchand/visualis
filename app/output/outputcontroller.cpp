@@ -226,6 +226,19 @@ QVariantList OutputController::roles() const
     return list;
 }
 
+QList<visualis::OutputCheck> OutputController::outputChecks() const
+{
+    QList<visualis::OutputCheck> outputs;
+    for (const Role &r : kRoleTable) {
+        outputs.append({.title = r.title,
+                        .placement = m_placements.value(r.role),
+                        .needsDisplay = r.takesFreeDisplay,
+                        .turnedOff = m_turnedOff.contains(r.role),
+                        .offShows = r.offShows});
+    }
+    return outputs;
+}
+
 QVariantMap OutputController::role(const QString &name) const
 {
     for (const Role &r : kRoleTable) {

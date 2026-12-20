@@ -27,7 +27,7 @@ CheckLine outputLine(const OutputCheck &out)
     };
     const QString display = out.placement.display.name;
     if (out.placement.isPlaced() && out.turnedOff)
-        return line(Status::Problem, QStringLiteral("turned off, so %1 shows black.").arg(display));
+        return line(Status::Problem, QStringLiteral("turned off, so %1 shows %2.").arg(display, out.offShows));
     switch (out.placement.status) {
     case OutputPlacement::Status::Placed:
         return line(Status::Ok, QStringLiteral("on %1.").arg(display));
@@ -85,7 +85,7 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
             lines << line(Status::Problem, QStringLiteral("%1 isn't connected.").arg(input.name));
     }
     if (!anyChosen)
-        lines << line(Status::Problem, QStringLiteral("No MIDI input is chosen. Choose one in the MIDI pane of Settings."));
+        lines << line(Status::Problem, QStringLiteral("No MIDI input is chosen. Tick one in the MIDI tab of Settings."));
     if (!listening.isEmpty())
         lines << line(Status::Ok, QStringLiteral("Listening on %1.").arg(listening.join(QStringLiteral(", "))));
     return lines;
@@ -125,9 +125,8 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks)
     int unchanged = 0;
     for (const DeckCheck &deck : decks) {
         if (!deck.state) {
-            lines << line(Status::Skipped, QStringLiteral("Not checked: %1 has no deck file on record, as it was "
-                                                          "imported before Visualis kept one.")
-                                               .arg(deck.title));
+            lines << line(Status::Skipped,
+                          QStringLiteral("Not checked: %1 has no deck file on record to compare.").arg(deck.title));
             continue;
         }
         switch (*deck.state) {

@@ -79,6 +79,7 @@ qt_add_qml_module(visualis_ui
         qml/BackupPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
+        qml/PreserviceDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml
         qml/SongPicker.qml
@@ -152,6 +153,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
+        live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
         live/applog.h live/applog.cpp
         live/reveallog.h

@@ -43,8 +43,7 @@ struct OutputCheck {
     OutputPlacement placement;
     bool needsDisplay = true;   // false for the livestream (#386), used only once a display is chosen
     bool turnedOff = false;     // #422
-
-    bool operator==(const OutputCheck &) const = default;
+    QString offShows = QStringLiteral("black");   // what its display shows while it's off
 };
 
 // One line per output. `settling`: displays are reconnecting, so placements aren't final yet.
@@ -82,7 +81,8 @@ struct ReadingCheck {
 QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
 
 // A presentation item of the service. `state` is DeckWatch's (#347), which may be stale while a
-// scan hangs; none when the item has no deck file on record.
+// scan hangs; none when the item has no deck file on record, as for a presentation imported
+// before #347.
 struct DeckCheck {
     QString title;
     std::optional<DeckState> state;

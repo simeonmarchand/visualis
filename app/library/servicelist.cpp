@@ -1983,6 +1983,30 @@ QString ServiceList::preflightSummary() const
                   : QString();
 }
 
+QList<CheckLine> ServiceList::preserviceLines() const
+{
+    using Area = CheckLine::Area;
+    if (!m_open) {
+        QList<CheckLine> lines;
+        for (const Area area : {Area::Media, Area::Scripture, Area::Decks, Area::PlanningCenter})
+            lines.append({area, CheckLine::Status::Skipped, tr("Not checked: no service is open.")});
+        return lines;
+    }
+    QList<ReadingCheck> readings;
+    QList<DeckCheck> decks;
+    for (qsizetype i = 0; i < m_open->items.size(); ++i) {
+        const ServiceItem &item = m_open->items[i];
+        if (item.kind == ServiceItem::Kind::Scripture) {
+            const LiveItem live = m_liveItems.value(i);
+            readings.append({item.title, !live.slides.isEmpty(), live.warnings});
+        } else if (item.kind == ServiceItem::Kind::Presentation) {
+            decks.append({item.title, m_decks->source(item.id) ? std::optional(m_decks->state(item.id)) : std::nullopt});
+        }
+    }
+    return QList<CheckLine>{mediaCheck(preflightChecking(), preflightSummary())} + scriptureChecks(readings)
+           + deckChecks(decks) + QList<CheckLine>{planCheck(openImported(), m_open->lastImportedAt)};
+}
+
 void ServiceList::setReport(const QString &report, const QString &details)
 {
     m_report = report;

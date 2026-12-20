@@ -140,6 +140,15 @@ void TestPreserviceCheck::outputTurnedOff()
     audience.turnedOff = true;
     QCOMPARE(displayChecks({audience}, false),
              (QList<CheckLine>{{Area::Displays, Status::Problem, "Audience: turned off, so W156F1 shows black."}}));
+
+    // The livestream keeps its background when off, so a keyed stream still shows the camera.
+    OutputCheck livestream = output("Livestream", OutputPlacement::Status::Placed, "Encoder");
+    livestream.needsDisplay = false;
+    livestream.turnedOff = true;
+    livestream.offShows = "only its background";
+    QCOMPARE(displayChecks({livestream}, false),
+             (QList<CheckLine>{{Area::Displays, Status::Problem,
+                                "Livestream: turned off, so Encoder shows only its background."}}));
 }
 
 void TestPreserviceCheck::livestreamNotUsedIsSkipped()
@@ -227,7 +236,7 @@ void TestPreserviceCheck::midiNoInputChosen()
     MidiCheck midi = midiReady();
     midi.inputs = {{"Launchpad", false, true}};
     QCOMPARE(midiChecks(midi), (QList<CheckLine>{{Area::Midi, Status::Problem,
-                                                  "No MIDI input is chosen. Choose one in the MIDI pane of Settings."}}));
+                                                  "No MIDI input is chosen. Tick one in the MIDI tab of Settings."}}));
 }
 
 void TestPreserviceCheck::readingsWithTheirText()
@@ -289,8 +298,7 @@ void TestPreserviceCheck::deckWithNoFileOnRecordIsSkipped()
 {
     QCOMPARE(deckChecks({{"Old sermon", std::nullopt}}),
              (QList<CheckLine>{{Area::Decks, Status::Skipped,
-                                "Not checked: Old sermon has no deck file on record, as it was imported before "
-                                "Visualis kept one."}}));
+                                "Not checked: Old sermon has no deck file on record to compare."}}));
 }
 
 void TestPreserviceCheck::noPresentationsIsSkipped()
