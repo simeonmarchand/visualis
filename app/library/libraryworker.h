@@ -25,11 +25,11 @@ public:
     // Starts `job` at once. Tests pass `before`, which runs first on the thread.
     explicit LibraryWorker(Job job, const Job &before = {}, QObject *parent = nullptr);
     // Stops the job and waits up to kQuitWaitMs for it. A job that stops cleans up after itself,
-    // such as an export removing its folder. Past the wait the thread is left to finish and
-    // delete itself.
+    // such as an export removing its folder. After the wait, the thread finishes and deletes
+    // itself on its own.
     ~LibraryWorker() override;
 
-    // Asks the job to stop. It checks `stop` between files.
+    // Asks the job to stop. The job checks `stop` between files.
     void stop() { *m_stop = true; }
     bool stopping() const { return *m_stop; }
 

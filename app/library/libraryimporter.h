@@ -23,8 +23,8 @@ struct LibraryImportResult;
 // Imports a folder that Export Library wrote into the open library, from File > Import Library…
 // (#540, plan 5.9). core's libraryimport.h describes what an import adds. It adds items and never
 // replaces any, unlike a restore, which replaces the whole library. A LibraryWorker reads the
-// export and copies its media, then the items are written on the GUI thread a few at a time, so
-// the operator can keep working.
+// export and copies its media. Then the GUI thread writes the items a few at a time, so the
+// operator can keep working.
 class LibraryImporter : public QObject
 {
     Q_OBJECT

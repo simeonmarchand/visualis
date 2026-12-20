@@ -100,7 +100,7 @@ private slots:
         QVERIFY2(exported.ok(), qPrintable(exported.error));
         m_export = QUrl::fromLocalFile(exported.folder);
 
-        // An export of a library with one of every other kind.
+        // An export of a library with one item of every other kind.
         std::unique_ptr<Library> full = Library::open(m_dir.filePath("full")).library;
         QVERIFY(full);
         MediaAsset snow;
@@ -161,7 +161,7 @@ private slots:
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
     }
 
-    // Each list read before the import shows the imported item after it, and says so.
+    // Each list read before the import shows the imported item after it, and says that it changed.
     void anImportRefreshesEveryList()
     {
         auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");

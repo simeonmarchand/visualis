@@ -76,7 +76,7 @@ MenuBar {
             onTriggered: bar.exportLibraryRequested()
         }
         // Adds an export's items to this library and replaces nothing (#540). Restoring a backup
-        // is what replaces the library.
+        // replaces the library.
         Action {
             objectName: "importLibraryAction"
             text: "Import Library…"

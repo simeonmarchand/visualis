@@ -73,8 +73,8 @@ LibraryImporter::LibraryImporter(SongLibrary *songs, QObject *parent) : QObject(
     m_writeTimer.setInterval(0);
     connect(&m_writeTimer, &QTimer::timeout, this, &LibraryImporter::writeSome);
     if (m_songs) {
-        // The import writes into the library it started in. Another library, or the same one
-        // restored, ends it, and the lists of the new library have nothing to reload.
+        // The import writes into the library it started in. Opening another library, or restoring
+        // this one, ends the import, and the lists of the new library have nothing to reload.
         connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
             if (m_worker) {
                 m_worker->stop();
@@ -86,8 +86,8 @@ LibraryImporter::LibraryImporter(SongLibrary *songs, QObject *parent) : QObject(
     }
 }
 
-// Quitting mid-import stops the worker and waits for it (LibraryWorker). A file it copied
-// without a row is removed when the library next opens.
+// Quitting during an import stops the worker and waits for it, as LibraryWorker describes. A
+// file the import copied that has no row yet is removed the next time the library opens.
 LibraryImporter::~LibraryImporter() = default;
 
 LibraryImporter *LibraryImporter::create(QQmlEngine *qml, QJSEngine *)
@@ -122,7 +122,7 @@ void LibraryImporter::cancel()
 
 void LibraryImporter::startWriting()
 {
-    // Stopped by cancel(), or by another library opening: then the library it read for is gone.
+    // Stopped by cancel(), or by another library opening. In that case the library it read for is gone.
     const bool stopped = m_worker->stopping();
     m_worker.reset();   // the job has returned: no wait
     visualis::LibraryExportContents read = std::move(*std::exchange(m_read, {}));

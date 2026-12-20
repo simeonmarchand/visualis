@@ -27,8 +27,8 @@ namespace {
 
 using namespace exportfiles;
 
-// Each file is a few KB, or a few hundred KB for a long deck's notes or a big media list. Anything
-// far bigger isn't one, and isn't read into memory.
+// Each file is a few KB, or a few hundred KB for a long deck's notes or a big media list. A file
+// far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
 constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
 
@@ -53,7 +53,7 @@ QFileInfoList itemFiles(const QString &folder, const QString &suffix)
     return QDir(folder).entryInfoList({u'*' + suffix}, QDir::Files, QDir::Name | QDir::IgnoreCase);
 }
 
-// What reading one item's JSON gave.
+// The result of reading one item's JSON.
 template <typename Item>
 struct Parsed {
     std::optional<Item> item;
@@ -149,7 +149,7 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // The files to copy, each once, with the first item that uses it, for the report.
+    // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
     QList<MediaFile> files;
     QHash<QString, QString> owner;
@@ -158,7 +158,7 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         if (owner.contains(file))
             return;
         owner.insert(file, whose);
-        // Names are hashes, so a file the library has is the one the export lacks.
+        // Names are hashes. When the export lacks a file, a library file with the same name is that file.
         const QFileInfo source(QDir(from).filePath(file));
         const MediaFile m{file, source.isFile() ? source.size() : QFileInfo(QDir(mediaFolder).filePath(file)).size()};
         files << m;
@@ -224,7 +224,7 @@ struct LibraryImportWriter::State {
     bool titlesRead = false;   // the library's song titles, once the songs' turn came
     QHash<QUuid, QUuid> remap;   // an export's asset id -> the library's asset with the same file
 
-    // References to an export's asset, made to name the library's asset with the same file.
+    // References to an export's asset, rewritten to name the library's asset that has the same file.
     QUuid remapped(const QUuid &asset) const { return remap.value(asset, asset); }
     BackgroundRef remapped(const BackgroundRef &background) const
     {
@@ -252,7 +252,7 @@ void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
         ++result.alreadyThere.media;
         return;
     }
-    // The library has this file under another asset: the imported items use that one.
+    // The library has this file under another asset, so the imported items use that asset.
     if (const std::optional<MediaAsset> same = media.findByHash(asset.contentHash)) {
         remap.insert(asset.id, same->id);
         ++result.mediaReused;
@@ -307,8 +307,8 @@ void LibraryImportWriter::State::writeSong(ImportFile file)
         result.problems << QStringLiteral("Song file %1: %2").arg(file.name, notOpened(tx));
         return;
     }
-    // Templates and media were written since the writer started, and the operator may have
-    // added songs, so the titles are read once when the songs' turn comes, not once per song.
+    // The writer has written templates and media since it started, and the operator may have
+    // added songs. So the writer reads the titles once, when it reaches the songs, not once per song.
     songWriter.startBatch(titlesRead ? ImportWriter::Titles::Keep : ImportWriter::Titles::Reread);
     titlesRead = true;
     songWriter.add(std::move(file));

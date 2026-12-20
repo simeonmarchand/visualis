@@ -7,7 +7,7 @@ import Visualis.Ui
 
 // File > Import Library… (#540) shows the import running and what it did. Main asks for the
 // export's folder first. An import adds the export's songs, services, templates, presentations
-// and media to this library and replaces nothing. Restoring a backup is what replaces it.
+// and media to this library and replaces nothing. Restoring a backup replaces the library.
 VDialog {
     id: dialog
     readonly property int status: LibraryImporter.status

@@ -109,7 +109,7 @@ public:
     // Another store wrote these songs (a relink saved with its service): the list and the
     // selection show them as stored.
     void songsWritten(const QList<QUuid> &ids);
-    // An import of another library's export (#540) added items of every kind: each list reads
+    // An import of another library's export (#540) added items of every kind, so each list reads
     // the library again.
     void notifyItemsImported();
     // Only its slide overrides (SongStore::saveSlideOverrides); by default without waiting on

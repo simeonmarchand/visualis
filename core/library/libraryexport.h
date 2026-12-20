@@ -23,7 +23,7 @@ namespace visualis {
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
 
-// The names an export's files and folders have, which the import (libraryimport.h) reads.
+// The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {
 inline constexpr char kManifest[] = "library.visualis-export.json";
 inline constexpr char kFormat[] = "visualis-library-export";

@@ -21,8 +21,8 @@ namespace visualis {
 class Library;
 
 // Imports a library export (libraryexport.h, #352) into an open library (#540, plan 5.9). An
-// import adds the export's items to the library and never changes what's there: an item whose id
-// the library already has is skipped. A restore (backup.h) is different: it replaces the library.
+// import adds the export's items to the library and never changes what's there. It skips an item
+// whose id the library already has. A restore (backup.h) is different. It replaces the library.
 //
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
@@ -48,8 +48,8 @@ struct LibraryImportResult {
     int mediaReused = 0;
     // What wasn't imported, one line each, for the operator.
     QStringList problems;
-    // What was imported with something to know, such as a second song with a title the library
-    // has, one line each.
+    // Items imported with something the operator should know, such as a second song with a title
+    // the library already has, one line each.
     QStringList warnings;
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
@@ -70,16 +70,17 @@ struct LibraryExportContents {
 // folder, so the app can make its thumbnail. Returns a warning for the report, or empty.
 using MakeThumbnail = std::function<QString(const MediaAsset &asset, const QString &mediaFolder)>;
 
-// Reads the export in `folder` and copies its media files into `mediaFolder`, the library's, by
-// hash and checked against it. Refuses a folder without the export's manifest (an export that
-// didn't finish) and one a newer Visualis wrote. A file that can't be read is reported and the
-// rest goes on. Safe to call from any thread.
+// Reads the export in `folder` and copies its media files into the library's media folder,
+// `mediaFolder`. Each file is named by its hash and checked against it. Refuses a folder that
+// has no manifest, which means the export didn't finish, and a folder a newer Visualis wrote.
+// A file that can't be read is reported, and the rest of the import goes on. Safe to call from
+// any thread.
 LibraryExportContents readLibraryExport(const QString &folder, const QString &mediaFolder,
                                         const std::atomic_bool *stop = nullptr, const MakeThumbnail &thumbnail = {});
 
 // Writes what readLibraryExport read into `library`, one item per writeNext(), so the caller can
 // spread the writes over the event loop. Each write takes the library's write lock without
-// waiting: when another program holds it, that item is reported as not imported.
+// waiting. When another program holds the lock, that item is reported as not imported.
 class LibraryImportWriter
 {
 public:
@@ -100,7 +101,7 @@ private:
     std::unique_ptr<State> m_state;
 };
 
-// Both steps on the calling thread. The tests use it.
+// Runs both steps on the calling thread. The tests use it.
 LibraryImportResult importLibrary(const QString &folder, Library &library, const std::atomic_bool *stop = nullptr);
 
 } // namespace visualis

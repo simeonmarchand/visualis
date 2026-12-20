@@ -110,8 +110,8 @@ struct TestLibrary {
         tx.commit();
         return p;
     }
-    // A service showing `song`, then `media`, with `background` as its default and the media
-    // item's.
+    // A service showing `song`, then `media`, with `background` as its default background and
+    // as the media item's background.
     Service addService(const QString &title, const Song &song, const MediaAsset &media, const BackgroundRef &background)
     {
         Service s;
@@ -205,7 +205,7 @@ private slots:
         from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
         QTemporaryDir out;
         const QString exported = from.exportTo(out.path());
-        // An export that stopped before its last file, the manifest.
+        // An export that stopped before writing its last file, the manifest.
         QVERIFY(QFile::remove(exported + "/library.visualis-export.json"));
         TestLibrary to;
 
@@ -260,7 +260,7 @@ private slots:
         const QString exported = from.exportTo(out.path());
         TestLibrary to;
         QVERIFY(importLibrary(exported, *to.library).ok());
-        // Edited since the first import: a second import mustn't undo the edits.
+        // Edited since the first import. A second import mustn't undo the edits.
         song = *SongStore(*to.library).load(song.id);
         song.groups[0].slides[0] = QStringLiteral("edited");
         QVERIFY(SongStore(*to.library).saveAlone(song, Library::Transaction::Lock::Wait).ok);
@@ -352,8 +352,8 @@ private slots:
         QVERIFY(!MediaStore(*to.library).load(snow.id));
         QVERIFY(!to.hasMediaFile(snow.file));
         QVERIFY(MediaStore(*to.library).load(art.id));
-        // The song still imports and shows its background as missing, as on the Mac it came from
-        // when a file goes missing.
+        // The song still imports and shows its background as missing, as it would on the Mac it
+        // came from if the file went missing.
         QCOMPARE(SongStore(*to.library).load(song.id)->defaultBackground, BackgroundRef::media(snow.id));
     }
 

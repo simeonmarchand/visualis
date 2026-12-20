@@ -88,7 +88,7 @@ class MediaImportTest : public QObject
     }
 
 private slots:
-    // #540 thermo: without a song library there is nothing to follow, and nothing warns.
+    // #540 thermo. Without a song library there is nothing to follow, and nothing warns.
     void withoutASongLibraryItConnectsToNothing()
     {
         QTest::failOnWarning(QRegularExpression(QStringLiteral("connect")));
