@@ -1032,6 +1032,41 @@ private slots:
         QCOMPARE(m_editor->templateTransitionText(), QStringLiteral("Dip · 450 ms"));
     }
 
+    // #531: a slide picks its own template, which the preview shows; "" goes back to the song's.
+    void aSlidePicksItsOwnTemplate()
+    {
+        Template t = saveTemplate("Ours");
+        t.regions[0].style.fontFamily = "Futura";
+        QVERIFY(m_templates->save(t).ok);
+        const QString id = idText(t.id);
+        const auto font = [this](int i) {
+            return previewSlide(i)["content"].value<Content>().regions.value("main").style.fontFamily;
+        };
+        const QString songFont = font(1);
+        m_editor->selectSlide(slideKey(1), false);
+        QVERIFY(m_editor->slideTemplateId().isEmpty());
+        m_editor->setSlideTemplate(id);
+        QCOMPARE(m_editor->slideTemplateId(), id);
+        QCOMPARE(font(1), QStringLiteral("Futura"));
+        QCOMPARE(font(0), songFont);
+        QVERIFY(m_editor->flush());
+        const std::optional<Song> saved = m_songs->loadSong(QUuid::fromString(m_editor->songId()));
+        const Group *g = saved->group(QUuid::fromString(previewSlide(1)["groupId"].toString()));
+        QCOMPARE(overrideTemplateId(g->slideOverride(previewSlide(1)["indexInGroup"].toInt())), t.id);
+
+        // A template the library doesn't have changes nothing.
+        m_editor->setSlideTemplate(idText(QUuid::createUuid()));
+        QCOMPARE(m_editor->slideTemplateId(), id);
+
+        m_editor->undo();
+        QVERIFY(m_editor->slideTemplateId().isEmpty());
+        m_editor->redo();
+        QCOMPARE(m_editor->slideTemplateId(), id);
+        m_editor->setSlideTemplate("");
+        QVERIFY(m_editor->slideTemplateId().isEmpty());
+        QCOMPARE(font(1), songFont);
+    }
+
     // #96: a slide overrides its text transition; the rest follow the template's.
     void aSlideOverridesItsTransition()
     {
