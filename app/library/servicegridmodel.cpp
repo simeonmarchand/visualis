@@ -1,5 +1,7 @@
 #include "library/servicegridmodel.h"
 
+#include <algorithm>
+
 namespace {
 QString itemId(const QVariant &item)
 {
@@ -102,25 +104,38 @@ void ServiceGridModel::show(Snapshot next)
         emit dataChanged(index(int(m_rows.size() - suffix)), index(int(m_rows.size()) - 1));
 }
 
-int ServiceGridModel::rowOf(int itemIndex, int slideIndex) const
+int ServiceGridModel::rowOf(int itemIndex, int liveIndex) const
 {
-    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || slideIndex < -1
-        || slideIndex >= m_shown.slides[itemIndex].size())
+    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || liveIndex < -1)
         return -1;
-    for (int row = 0; row < m_rows.size(); ++row) {
-        if (m_rows[row].item != itemIndex)
-            continue;
-        if (slideIndex == -1 || m_shown.collapsed.contains(m_rows[row].itemId))
-            return row;
-        return row + 1 + slideIndex / m_shown.columns;
+    if (liveIndex == -1)
+        return rowOfTile(itemIndex, -1);
+    const QVariantList &slides = m_shown.slides[itemIndex];
+    for (int tile = 0; tile < slides.size(); ++tile) {
+        if (slides[tile].toMap().value("liveIndex").toInt() == liveIndex)
+            return rowOfTile(itemIndex, tile);
     }
     return -1;
 }
 
 int ServiceGridModel::firstRowOf(int itemIndex) const
 {
-    const int first = rowOf(itemIndex, 0);
-    return first >= 0 ? first : rowOf(itemIndex, -1);
+    const int first = rowOfTile(itemIndex, 0);
+    return first >= 0 ? first : rowOfTile(itemIndex, -1);
+}
+
+int ServiceGridModel::rowOfTile(int itemIndex, int tile) const
+{
+    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || tile < -1 || tile >= m_shown.slides[itemIndex].size())
+        return -1;
+    for (int row = 0; row < m_rows.size(); ++row) {
+        if (m_rows[row].item != itemIndex)
+            continue;
+        if (tile == -1 || m_shown.collapsed.contains(m_rows[row].itemId))
+            return row;
+        return row + 1 + tile / m_shown.columns;
+    }
+    return -1;
 }
 
 int ServiceGridModel::itemIndexAt(int row) const
@@ -150,6 +165,10 @@ QVariant ServiceGridModel::data(const QModelIndex &index, int role) const
         return m_shown.collapsed.contains(row.itemId);
     case SlideCountRole:
         return int(slides.size());
+    case LiveSlideCountRole:
+        return int(std::ranges::count_if(slides, [](const QVariant &s) {
+            return s.toMap().value("liveIndex").toInt() >= 0;
+        }));
     case FirstSlideRole:
         return row.firstSlide;
     case SlidesRole:
@@ -162,6 +181,6 @@ QVariant ServiceGridModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> ServiceGridModel::roleNames() const
 {
     return {{RowTypeRole, "rowType"},     {ItemIndexRole, "itemIndex"},   {ItemRole, "item"},
-            {CollapsedRole, "collapsed"}, {SlideCountRole, "slideCount"}, {FirstSlideRole, "firstSlide"},
-            {SlidesRole, "slides"}};
+            {CollapsedRole, "collapsed"}, {SlideCountRole, "slideCount"}, {LiveSlideCountRole, "liveSlideCount"},
+            {FirstSlideRole, "firstSlide"}, {SlidesRole, "slides"}};
 }

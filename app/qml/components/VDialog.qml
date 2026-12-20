@@ -21,6 +21,8 @@ Dialog {
     // This value isn't a minimum height. It sets how far a short window may shrink the dialog
     // before the content overflows.
     property real squeezedHeight: 200
+    // False hides the header's close button, for a dialog that ends only through its own buttons.
+    property bool closable: true
 
     modal: true
     parent: Overlay.overlay
@@ -93,6 +95,7 @@ Dialog {
 
             VIconButton {
                 objectName: "dialogClose"
+                visible: dialog.closable
                 iconName: "x"
                 iconSize: 15
                 tooltipText: "Close"

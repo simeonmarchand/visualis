@@ -21,14 +21,16 @@ class ServiceGridModel : public QAbstractListModel
 
 public:
     // Every row has all of them. `rowType`: "header" or "slides"; `item`: the item's
-    // ServiceList::items() entry; `firstSlide`: the item's slide in the row's first tile (-1
-    // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header).
+    // ServiceList::items() entry; `firstSlide`: the item's tile index of the row's first tile (-1
+    // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header);
+    // `slideCount`: the item's tiles; `liveSlideCount`: those that can go live, not disabled (#533).
     enum Role {
         RowTypeRole = Qt::UserRole + 1,
         ItemIndexRole,
         ItemRole,
         CollapsedRole,
         SlideCountRole,
+        LiveSlideCountRole,
         FirstSlideRole,
         SlidesRole,
     };
@@ -40,9 +42,14 @@ public:
     int columns() const { return m_shown.columns; }
     void setColumns(int columns);
 
-    // The row showing item `itemIndex`'s slide `slideIndex`: its header's when the item is
-    // collapsed or `slideIndex` is -1; -1 when there's no such slide. For following what's live.
-    Q_INVOKABLE int rowOf(int itemIndex, int slideIndex) const;
+    // Returns the row that shows item `itemIndex`'s slide `liveIndex`. `liveIndex` counts slides as
+    // LiveState does, so it skips the disabled slides the grid lists (#533). Returns the item's header
+    // row when the item is collapsed or `liveIndex` is -1, and -1 when there's no such slide. Use it
+    // to follow the live slide.
+    Q_INVOKABLE int rowOf(int itemIndex, int liveIndex) const;
+    // Returns the row that shows item `itemIndex`'s tile `tile`. It works like rowOf, but it counts
+    // every tile, disabled or not.
+    int rowOfTile(int itemIndex, int tile) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.
     Q_INVOKABLE int firstRowOf(int itemIndex) const;

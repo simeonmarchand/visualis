@@ -1843,10 +1843,11 @@ QVariantList ServiceList::slidesFor(int index) const
         return {};
     const LiveItem &item = m_liveItems[index];
     const bool song = item.source && item.source->kind == ServiceItem::Kind::Song;
-    QVariantList slides = slideMaps(item.slides, /*songGroups=*/song);
+    const QList<LiveSlide> shown = shownSlides(item);
+    QVariantList slides = slideMaps(shown, /*songGroups=*/song);
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
-        const LiveSlide &slide = item.slides[i];
+        const LiveSlide &slide = shown[i];
         const bool media = !slide.content;
         const bool drawn = slide.background && (media || slide.background->own());
         const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();

@@ -240,6 +240,8 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
     // A deck's slides leave the background layer alone (#345): a template's background would play
     // behind an opaque slide and show around a 4:3 one.
     const bool usesTemplateBackground = !live.source || live.source->kind != ServiceItem::Kind::Presentation;
+    // A disabled slide doesn't go live, so its problems and its own template don't belong to the item (#533).
+    QStringList disabledWarnings;
     for (const SongSlide &s : songSlides(live.song, live.arrangement, &live.error)) {
         const Group *group = live.song.group(s.groupId);
         QJsonObject slideOverride = group ? group->slideOverride(s.indexInGroup) : QJsonObject();
@@ -249,36 +251,48 @@ void render(LiveItem &live, const TemplateSet &templates, const QUuid &wanted, c
             slideOverride = {};
         }
         const bool enabled = overrides::slideEnabled(slideOverride);
-        if (!includeDisabled && !enabled)
-            continue;
-        const QUuid tmplId = takeSlideTemplate(live, templates, overrideTemplateId(slideOverride), warnings);
-        if (!drawn.contains(tmplId))
-            drawn.insert(tmplId, withReference(live.templateOf(tmplId), live.referenceTmpl));
-        const Template &t = drawn[tmplId];
+        const bool setAside = !includeDisabled && !enabled;   // for LiveItem::disabledSlides
+        QStringList &slideWarnings = setAside ? disabledWarnings : warnings;
+        QUuid tmplId;
+        Template asideTemplate;
+        if (setAside) {
+            QString problem;
+            asideTemplate = withReference(slideTemplate(live, templates, overrideTemplateId(slideOverride), &problem),
+                                          live.referenceTmpl);
+        } else {
+            tmplId = takeSlideTemplate(live, templates, overrideTemplateId(slideOverride), warnings);
+            if (!drawn.contains(tmplId))
+                drawn.insert(tmplId, withReference(live.templateOf(tmplId), live.referenceTmpl));
+        }
+        const Template &t = setAside ? asideTemplate : drawn[tmplId];
         for (const auto &[passageId, attributionId] : kPassageAttributions) {
             if (t.region(passageId) && !t.region(attributionId) && s.regionText.contains(attributionId))
-                warnings << QStringLiteral("Its template \"%1\" has no %2 region, so the attribution shows at the "
-                                           "end of the text.").arg(t.name, attributionId);
+                slideWarnings << QStringLiteral("Its template \"%1\" has no %2 region, so the attribution shows at "
+                                                "the end of the text.").arg(t.name, attributionId);
         }
         // A side-by-side reading in a template with one column would lose its second
         // translation: it can't silently disappear.
         if (!t.region(QStringLiteral("main_2")) && s.regionText.contains(QStringLiteral("main_2")))
-            warnings << QStringLiteral("Its template \"%1\" has no main_2 region, so the second translation doesn't "
-                                       "show.").arg(t.name);
+            slideWarnings << QStringLiteral("Its template \"%1\" has no main_2 region, so the second translation "
+                                            "doesn't show.").arg(t.name);
         Content content;
         content.image = s.image;
         const QList<QJsonObject> layers{itemOverrides, slideOverride};
-        content.transition = effectiveTransition(t.transitions.content, layers, &warnings);
+        content.transition = effectiveTransition(t.transitions.content, layers, &slideWarnings);
         for (int i = 0; i < t.regions.size(); ++i) {
             const TextRegion &region = t.regions[i];
             ContentRegion r = contentRegion(t, s, region, slideOverride);
-            r.style = effectiveStyle(t, region.id, layers, &warnings).value_or(region.style);
+            r.style = effectiveStyle(t, region.id, layers, &slideWarnings).value_or(region.style);
             r.order = i;
             content.regions.insert(region.id, r);
         }
-        live.slides << LiveSlide{s, content,
-                                 slideBackground(t, itemOverrides, slideOverride, group, live.song, usesTemplateBackground),
-                                 overrides::slideNotes(slideOverride), enabled, tmplId};
+        LiveSlide slide{s, content,
+                        slideBackground(t, itemOverrides, slideOverride, group, live.song, usesTemplateBackground),
+                        overrides::slideNotes(slideOverride), enabled, tmplId};
+        if (setAside)
+            live.disabledSlides << std::pair{live.slides.size(), std::move(slide)};
+        else
+            live.slides << std::move(slide);
     }
     placeCredit(live);
     warnings << lostRegionTextWarnings(live, templates);
@@ -369,13 +383,19 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
            || group->id != stepGroupId(live.source->id, group->label);
 }
 
+namespace {
+
+// Returns whether `s` starts a group when it comes right after `before`. See startsGroup.
+bool startsGroupAfter(const SongSlide &before, const SongSlide &s)
+{
+    return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
+}
+
+} // namespace
+
 bool startsGroup(const QList<LiveSlide> &slides, qsizetype i)
 {
-    if (i == 0)
-        return true;
-    const SongSlide &s = slides[i].slide;
-    const SongSlide &before = slides[i - 1].slide;
-    return s.groupId != before.groupId || s.indexInGroup <= before.indexInGroup;
+    return i == 0 || startsGroupAfter(slides[i - 1].slide, slides[i].slide);
 }
 
 std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const BackgroundRef &serviceDefault,
@@ -391,12 +411,18 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups)
 {
     QVariantList list;
-    for (qsizetype i = 0; i < slides.size(); ++i) {
-        const LiveSlide &l = slides[i];
+    int liveIndex = 0;
+    const SongSlide *lastLive = nullptr;   // the last enabled slide so far
+    for (const LiveSlide &l : slides) {
         const SongSlide &s = l.slide;
+        // Counts only enabled slides, because the group's hot key takes the group's first enabled slide live (#533).
+        const bool groupStart = songGroups && l.enabled && (!lastLive || startsGroupAfter(*lastLive, s));
         list.append(QVariantMap{{"text", s.text}, {"groupLabel", s.groupLabel}, {"groupColor", s.groupColor},
-                                {"groupStart", songGroups && startsGroup(slides, i)},
-                                {"content", QVariant::fromValue(l.content.value_or(Content()))}});
+                                {"groupStart", groupStart},
+                                {"content", QVariant::fromValue(l.content.value_or(Content()))},
+                                {"liveIndex", l.enabled ? liveIndex++ : -1}});
+        if (l.enabled)
+            lastLive = &s;
     }
     return list;
 }
@@ -489,6 +515,21 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
         wanted = live.song.defaultTemplate;
     render(live, templates, wanted, item.overrides, ccliLicense);
     return live;
+}
+
+QList<LiveSlide> shownSlides(const LiveItem &live)
+{
+    QList<LiveSlide> shown;
+    shown.reserve(live.slides.size() + live.disabledSlides.size());
+    qsizetype next = 0;   // in live.slides
+    for (const auto &[before, slide] : live.disabledSlides) {
+        while (next < before && next < live.slides.size())
+            shown << live.slides[next++];
+        shown << slide;
+    }
+    while (next < live.slides.size())
+        shown << live.slides[next++];
+    return shown;
 }
 
 } // namespace visualis

@@ -6,9 +6,9 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The General pane of Settings (#261) holds defaults that are set once and left alone: how
-// stills fill the outputs, the church logo that go to logo shows (#360), and the folders
-// searched for missing media files (#421).
+// The General pane of Settings (#261) holds defaults that are set once and left alone: the
+// library's folder (#353), how stills fill the outputs, the church logo that go to logo shows
+// (#360), and the folders searched for missing media files (#421).
 ScrollView {
     id: pane
     objectName: "generalPane"
@@ -20,6 +20,50 @@ ScrollView {
     ColumnLayout {
         width: pane.availableWidth
         spacing: Theme.md
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Library"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.sm
+
+            Label {
+                objectName: "libraryFolder"
+                Layout.fillWidth: true
+                text: SongLibrary.folder !== "" ? SongLibrary.folder : "No library open"
+                font: Theme.fontBody
+                color: Theme.textPrimary
+                elide: Text.ElideMiddle
+            }
+            VButton {
+                objectName: "changeLibraryFolder"
+                text: "Change…"
+                iconName: "folder"
+                compact: true
+                onClicked: libraryFolderDialog.open()
+            }
+        }
+
+        Label {
+            objectName: "libraryFolderReport"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: LibraryLocation.report
+            font: Theme.fontCaption
+            color: Theme.danger
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "This Mac's songs, services, media and templates. Choosing a folder with a library in it opens that library; choosing another folder starts a new, empty library there, or in a Visualis folder inside it. The library you leave stays where it is."
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            wrapMode: Text.WordWrap
+        }
 
         VSectionHeader {
             Layout.fillWidth: true
@@ -240,6 +284,13 @@ ScrollView {
         objectName: "logoPicker"
         title: "Choose Logo"
         imagesOnly: true
+    }
+
+    FolderDialog {
+        id: libraryFolderDialog
+        objectName: "libraryFolderDialog"
+        title: "Choose the library's folder"
+        onAccepted: LibraryLocation.useChosen(selectedFolder)
     }
 
     FolderDialog {

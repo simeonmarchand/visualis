@@ -22,6 +22,7 @@ Rectangle {
     property bool isNext: false
     // The first slide of the item the operator picked in the sidebar (#512).
     property bool isSelected: false
+    property bool dimmed: false
     property bool thumbnail: false
     property int thumbnailWidth: 176
 
@@ -90,6 +91,7 @@ Rectangle {
             isCurrent: row.isCurrent
             isNext: row.isNext
             isSelected: row.isSelected
+            dimmed: row.dimmed
             onClicked: row.clicked()
         }
     }
@@ -122,6 +124,7 @@ Rectangle {
         text: row.media ? row.mediaText
             : row.blank ? (row.content.image.toString() !== "" ? "Image" : "Blank") : row.text
         font: Theme.fontBody
+        opacity: row.dimmed ? Theme.disabledOpacity : 1
         color: row.media && (row.background.trouble ?? "") !== "" ? Theme.danger : row.blank ? Theme.textTertiary : Theme.textPrimary
         wrapMode: Text.Wrap
         elide: Text.ElideRight

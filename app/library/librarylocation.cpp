@@ -1,0 +1,174 @@
+#include "library/librarylocation.h"
+
+#include "library/backup.h"
+#include "library/library.h"
+#include "library/librarybackup.h"
+#include "library/libraryrestore.h"
+#include "library/songlibrary.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QLoggingCategory>
+#include <QPointer>
+#include <QQmlEngine>
+#include <QSettings>
+
+Q_STATIC_LOGGING_CATEGORY(lcLocation, "visualis.library")
+
+namespace {
+
+const QString kFolderKey = QStringLiteral("library/folder");
+
+bool holdsLibrary(const QString &folder)
+{
+    return QFileInfo::exists(visualis::Library::databasePath(folder));
+}
+
+QString isBackupReport(const QString &folder)
+{
+    return LibraryLocation::tr("%1 is a backup, not a library. Use a library, then restore the backup into it "
+                               "in Settings > Backup.").arg(folder);
+}
+
+} // namespace
+
+LibraryLocation::LibraryLocation(SongLibrary *songs, QObject *parent)
+    : QObject(parent)
+    , m_songs(songs)
+{
+    if (m_songs)
+        connect(m_songs, &SongLibrary::libraryChanged, this, &LibraryLocation::updateStep);
+}
+
+LibraryLocation *LibraryLocation::create(QQmlEngine *qml, QJSEngine *)
+{
+    auto *location = new LibraryLocation(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
+    location->setLiveCheck(serviceLiveCheck(qml));
+    // A restore closes the library for its last step and then opens it again, so a folder chosen
+    // meanwhile would be remembered while the old library stayed open.
+    QPointer<LibraryRestore> restore = qml->singletonInstance<LibraryRestore *>("Visualis.Ui", "LibraryRestore");
+    location->setRestoreCheck([restore] { return restore && restore->running(); });
+    return location;
+}
+
+void LibraryLocation::openAtLaunch(const QString &defaultFolder)
+{
+    if (!m_songs)
+        return;
+    m_defaultFolder = defaultFolder;
+    QString folder = QSettings().value(kFolderKey).toString();
+    if (folder.isEmpty() && holdsLibrary(defaultFolder)) {
+        folder = defaultFolder;   // a library from before #353
+        QSettings().setValue(kFolderKey, folder);
+        qCInfo(lcLocation).noquote() << "library folder:" << folder;
+    }
+    if (folder.isEmpty()) {
+        m_firstRun = true;
+        qCInfo(lcLocation) << "no library folder chosen yet: first-run setup";
+    } else if (!holdsLibrary(folder)) {
+        m_missingFolder = folder;
+        qCWarning(lcLocation).noquote() << "no library in" << folder << "- not opened, asking for its folder";
+    } else {
+        m_songs->openLibrary(folder);
+    }
+    updateStep();
+    emit stepChanged();   // the default folder, even when the step stays None
+}
+
+bool LibraryLocation::use(const QString &folder)
+{
+    if (!m_songs || folder.isEmpty())
+        return false;
+    setReport({});   // a refusal from an earlier attempt no longer holds
+    const QString target = QFileInfo(folder).absoluteFilePath();
+    if (!m_songs->library() || m_songs->folder() != target) {
+        if (const QString why = open(target); !why.isEmpty()) {
+            setReport(why);
+            return false;
+        }
+    }
+    QSettings().setValue(kFolderKey, target);
+    qCInfo(lcLocation).noquote() << "library folder:" << target;
+    m_missingFolder.clear();
+    updateStep();
+    return true;
+}
+
+QString LibraryLocation::open(const QString &target)
+{
+    if (m_songs->library() && m_isLive())
+        return tr("A service is live. Change the library after the service.");
+    if (m_isRestoring())
+        return tr("A restore is running. Change the library once it's done.");
+    if (visualis::isBackup(target))
+        return isBackupReport(target);
+    if (const QString held = m_songs->saveHeldEditsReport(); !held.isEmpty())
+        return tr("%1 The library wasn't changed.").arg(held);
+
+    const QString previous = m_songs->folder();
+    if (m_songs->openLibrary(target))
+        return {};
+    const QString why = tr("The library at %1 couldn't be opened: %2").arg(target, m_songs->error());
+    // Goes back to the library that was open. If none was open, the report says why and no banner
+    // repeats it.
+    if (previous.isEmpty())
+        m_songs->closeLibrary();
+    else
+        m_songs->openLibrary(previous);
+    return why;
+}
+
+bool LibraryLocation::useChosen(const QUrl &folder)
+{
+    const QString chosen = folder.toLocalFile();
+    // A backup that's still being made, or that a crash left, has a database but no manifest, and
+    // the next backup deletes it.
+    if (visualis::inBackupsFolder(chosen)) {
+        setReport(isBackupReport(chosen));
+        return false;
+    }
+    // folderFor would put a library inside the backups' folder, which every later backup would
+    // read as a backup it can't read.
+    if (visualis::holdsBackups(chosen)) {
+        setReport(tr("%1 holds backups, not a library. Use a library, then restore a backup into it in "
+                     "Settings > Backup.").arg(chosen));
+        return false;
+    }
+    return use(folderFor(chosen));
+}
+
+void LibraryLocation::finishSetup()
+{
+    if (m_step != Step::ChooseDisplays)
+        return;
+    m_firstRun = false;
+    updateStep();
+}
+
+QString LibraryLocation::folderFor(const QString &chosen)
+{
+    // QDir::isEmpty ignores hidden files, such as the .DS_Store that Finder leaves in a folder it showed.
+    if (holdsLibrary(chosen) || QDir(chosen).isEmpty())
+        return chosen;
+    return QDir(chosen).filePath(QStringLiteral("Visualis"));
+}
+
+void LibraryLocation::updateStep()
+{
+    const Step step = !m_missingFolder.isEmpty()           ? Step::LibraryMissing
+                      : !m_firstRun                        ? Step::None
+                      : m_songs && m_songs->library()      ? Step::ChooseDisplays
+                                                           : Step::ChooseLibrary;
+    if (step == m_step)
+        return;
+    m_step = step;
+    emit stepChanged();
+}
+
+void LibraryLocation::setReport(const QString &report)
+{
+    if (report == m_report)
+        return;
+    m_report = report;
+    emit reportChanged();
+}

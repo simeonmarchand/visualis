@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/medialibrary.h"
+#include "library/servicegridmodel.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
@@ -200,10 +201,11 @@ protected:
                                         const QString &name = QStringLiteral("serviceTile"))
     {
         QQuickItem *grid = item(window, "serviceGrid");
-        QMetaObject::invokeMethod(grid, "reveal", Q_ARG(int, itemIndex), Q_ARG(int, slide));
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        const auto *model = qobject_cast<ServiceGridModel *>(grid->property("model").value<QObject *>());
+        const int row = model ? model->rowOfTile(itemIndex, slide) : -1;   // every tile counts, disabled too (#533)
+        const QMetaObject *view = grid->metaObject();
+        const int contain = view->enumerator(view->indexOfEnumerator("PositionMode")).keyToValue("Contain");
+        QMetaObject::invokeMethod(grid, "showRow", Q_ARG(int, row), Q_ARG(int, contain));
         QQuickItem *rowItem = row >= 0 ? placedItem(grid, row) : nullptr;
         return rowItem ? findItem(rowItem, QStringLiteral("%1%2_%3").arg(name).arg(itemIndex).arg(slide)) : nullptr;
     }
