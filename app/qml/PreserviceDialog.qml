@@ -41,9 +41,7 @@ VDialog {
             wrapMode: Text.Wrap
             font: Theme.fontBody
             color: Theme.textPrimary
-            text: PreserviceCheck.problems === 0 ? "No problems found."
-                : PreserviceCheck.problems === 1 ? "1 problem found."
-                : PreserviceCheck.problems + " problems found."
+            text: PreserviceCheck.summary
         }
 
         Rectangle {
@@ -68,19 +66,17 @@ VDialog {
                     id: row
                     required property var modelData
                     required property int index
-                    readonly property bool firstOfArea: index === 0
-                                                        || PreserviceCheck.lines[index - 1].area !== modelData.area
                     width: ListView.view ? ListView.view.width : 0
                     spacing: 0
 
                     Label {
-                        visible: row.firstOfArea
+                        visible: row.modelData.heading !== ""
                         Layout.fillWidth: true
                         Layout.leftMargin: Theme.sm + 2
                         Layout.topMargin: row.index === 0 ? Theme.xs : Theme.md
                         font: Theme.fontBodyMedium
                         color: Theme.textSecondary
-                        text: row.modelData.area
+                        text: row.modelData.heading
                     }
 
                     RowLayout {

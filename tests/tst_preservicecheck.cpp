@@ -74,6 +74,9 @@ private slots:
     void planNotImported();
     void planImportedIsNotComparedYet();
     void problemCountCountsProblemsOnly();
+    void problemSummary();
+    void theListGoesDisplaysMidiThenTheService();
+    void noServiceOpen();
 };
 
 void TestPreserviceCheck::mediaFoundNothingWrong()
@@ -100,7 +103,7 @@ void TestPreserviceCheck::mediaProblemsAreThePreflightSummary()
 void TestPreserviceCheck::outputOnItsDisplay()
 {
     QCOMPARE(displayChecks({output("Audience", OutputPlacement::Status::Placed, "W156F1")}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Ok, "Audience: on W156F1."}}));
+             (QList<CheckLine>{{Area::Displays, Status::Ok, "Audience — On W156F1."}}));
 }
 
 void TestPreserviceCheck::outputOnAStandIn()
@@ -109,62 +112,69 @@ void TestPreserviceCheck::outputOnAStandIn()
     // so it's no problem, but the operator should know where.
     QCOMPARE(displayChecks({output("Stage", OutputPlacement::Status::PlacedInstead, "DELL U2720Q")}, false),
              (QList<CheckLine>{{Area::Displays, Status::Ok,
-                                "Stage: on DELL U2720Q, standing in for its chosen display, the operator screen."}}));
+                                "Stage — On DELL U2720Q for now: the chosen display is the operator screen."}}));
 }
 
 void TestPreserviceCheck::outputWaitingForItsDisplay()
 {
     QCOMPARE(displayChecks({output("Audience", OutputPlacement::Status::DisplayMissing)}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Problem, "Audience: its display isn't connected."}}));
+             (QList<CheckLine>{{Area::Displays, Status::Problem, "Audience — Waiting: display not connected."}}));
 }
 
 void TestPreserviceCheck::outputWhoseDisplayIsTheOperatorScreen()
 {
     QCOMPARE(displayChecks({output("Audience", OutputPlacement::Status::OperatorScreen)}, false),
              (QList<CheckLine>{{Area::Displays, Status::Problem,
-                                "Audience: its display is the operator screen, and no other display is free."}}));
+                                "Audience — Waiting: chosen display is the operator screen, and no other is free."}}));
+
+    // The livestream never looks for another display (#386), so it doesn't say none is free.
+    OutputCheck livestream = output("Livestream", OutputPlacement::Status::OperatorScreen);
+    livestream.takesFreeDisplay = false;
+    QCOMPARE(displayChecks({livestream}, false),
+             (QList<CheckLine>{{Area::Displays, Status::Problem,
+                                "Livestream — Waiting: chosen display is the operator screen."}}));
 }
 
 void TestPreserviceCheck::outputWithNoDisplayFree()
 {
     OutputCheck stage = output("Stage", OutputPlacement::Status::NoDisplayChosen);
     QCOMPARE(displayChecks({stage}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Problem,
-                                "Stage: no display is free for it. Connect one, or choose one in Displays."}}));
+             (QList<CheckLine>{{Area::Displays, Status::Problem, "Stage — Waiting: no free display."}}));
 }
 
 void TestPreserviceCheck::outputTurnedOff()
 {
-    // #422: off keeps it on its display, showing black, so nothing the service sends shows.
+    // #422: off keeps it on its display, showing black. The operator chose that, so it's worth a
+    // look, not a problem.
     OutputCheck audience = output("Audience", OutputPlacement::Status::Placed, "W156F1");
     audience.turnedOff = true;
     QCOMPARE(displayChecks({audience}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Problem, "Audience: turned off, so W156F1 shows black."}}));
+             (QList<CheckLine>{{Area::Displays, Status::Warning, "Audience — turned off, so W156F1 shows black."}}));
 
     // The livestream keeps its background when off, so a keyed stream still shows the camera.
     OutputCheck livestream = output("Livestream", OutputPlacement::Status::Placed, "Encoder");
-    livestream.needsDisplay = false;
+    livestream.takesFreeDisplay = false;
     livestream.turnedOff = true;
     livestream.offShows = "only its background";
     QCOMPARE(displayChecks({livestream}, false),
-             (QList<CheckLine>{{Area::Displays, Status::Problem,
-                                "Livestream: turned off, so Encoder shows only its background."}}));
+             (QList<CheckLine>{{Area::Displays, Status::Warning,
+                                "Livestream — turned off, so Encoder shows only its background."}}));
 }
 
 void TestPreserviceCheck::livestreamNotUsedIsSkipped()
 {
     OutputCheck livestream = output("Livestream", OutputPlacement::Status::NoDisplayChosen);
-    livestream.needsDisplay = false;
+    livestream.takesFreeDisplay = false;
     const QList<CheckLine> lines = displayChecks(
         {output("Audience", OutputPlacement::Status::Placed, "A"), livestream}, false);
     QCOMPARE(lines.size(), 2);
-    QCOMPARE(lines[1], (CheckLine{Area::Displays, Status::Skipped, "Livestream: not used, as no display is chosen for it."}));
+    QCOMPARE(lines[1], (CheckLine{Area::Displays, Status::Skipped, "Livestream — Not in use: no display chosen."}));
 }
 
 void TestPreserviceCheck::livestreamChosenButMissingIsAProblem()
 {
     OutputCheck livestream = output("Livestream", OutputPlacement::Status::DisplayMissing);
-    livestream.needsDisplay = false;
+    livestream.takesFreeDisplay = false;
     QCOMPARE(statuses(displayChecks({livestream}, false)), QList<Status>{Status::Problem});
 }
 
@@ -212,11 +222,12 @@ void TestPreserviceCheck::midiUnavailable()
 
 void TestPreserviceCheck::midiTurnedOff()
 {
-    // #384: the MIDI light turns cues off; the inputs are still worth checking.
+    // #384: the MIDI light turns cues off. The operator chose that, so it's a warning; the inputs
+    // are still worth checking.
     MidiCheck midi = midiReady();
     midi.enabled = false;
     QCOMPARE(midiChecks(midi),
-             (QList<CheckLine>{{Area::Midi, Status::Problem, "MIDI cues are off. The MIDI light turns them on."},
+             (QList<CheckLine>{{Area::Midi, Status::Warning, "MIDI cues are off. The MIDI light turns them on."},
                                {Area::Midi, Status::Ok, "Listening on IAC Driver Bus 1."}}));
 }
 
@@ -331,6 +342,44 @@ void TestPreserviceCheck::problemCountCountsProblemsOnly()
                            {Area::Decks, Status::Skipped, "c"}, {Area::Displays, Status::Problem, "d"},
                            {Area::Scripture, Status::Checking, "e"}, {Area::Media, Status::Ok, "f"}}),
              2);
+}
+
+void TestPreserviceCheck::problemSummary()
+{
+    QCOMPARE(visualis::problemSummary({{Area::Media, Status::Ok, "a"}, {Area::Midi, Status::Warning, "b"}}),
+             QStringLiteral("No problems found."));
+    QCOMPARE(visualis::problemSummary({{Area::Media, Status::Problem, "a"}}), QStringLiteral("1 problem found."));
+    QCOMPARE(visualis::problemSummary({{Area::Media, Status::Problem, "a"}, {Area::Decks, Status::Problem, "b"}}),
+             QStringLiteral("2 problems found."));
+}
+
+void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
+{
+    ServiceCheck service;
+    service.readings = {{"John 3:16", true, {}}};
+    service.decks = {{"Sermon", DeckState::Unchanged}};
+    const QList<CheckLine> lines = preserviceChecks({output("Audience", OutputPlacement::Status::Placed, "A")}, false,
+                                                    midiReady(), service);
+    QList<Area> areas;
+    for (const CheckLine &line : lines)
+        areas << line.area;
+    QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Media, Area::Scripture, Area::Decks,
+                                 Area::PlanningCenter}));
+    QCOMPARE(lines[2], mediaCheck(false, ""));
+    QCOMPARE(lines[5], planCheck(false, {}));
+}
+
+void TestPreserviceCheck::noServiceOpen()
+{
+    // The displays and MIDI are this computer's, so they're checked with no service open.
+    const QList<CheckLine> lines = preserviceChecks({output("Audience", OutputPlacement::Status::Placed, "A")}, false,
+                                                    midiReady(), std::nullopt);
+    QCOMPARE(lines.mid(2), (QList<CheckLine>{{Area::Media, Status::Skipped, "Not checked: no service is open."},
+                                             {Area::Scripture, Status::Skipped, "Not checked: no service is open."},
+                                             {Area::Decks, Status::Skipped, "Not checked: no service is open."},
+                                             {Area::PlanningCenter, Status::Skipped, "Not checked: no service is open."}}));
+    QCOMPARE(lines[0].area, Area::Displays);
+    QCOMPARE(lines[1].area, Area::Midi);
 }
 
 QTEST_GUILESS_MAIN(TestPreserviceCheck)

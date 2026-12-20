@@ -7,8 +7,6 @@
 
 #include <QQmlEngine>
 
-#include <algorithm>
-
 using visualis::CheckLine;
 
 namespace {
@@ -44,22 +42,15 @@ PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *output
                                  InputMappings *mappings, QObject *parent)
     : QObject(parent), m_services(services), m_outputs(outputs), m_midi(midi), m_mappings(mappings)
 {
-    if (services) {
-        connect(services, &ServiceList::serviceChanged, this, &PreserviceCheck::update);
-        connect(services, &ServiceList::preflightChanged, this, &PreserviceCheck::update);
-    }
-    if (outputs) {
-        connect(outputs, &OutputController::placementChanged, this, &PreserviceCheck::update);
-        connect(outputs, &OutputController::settlingChanged, this, &PreserviceCheck::update);
-        connect(outputs, &OutputController::turnedOffChanged, this, &PreserviceCheck::update);
-    }
-    if (midi)
-        connect(midi, &MidiInputs::inputsChanged, this, &PreserviceCheck::update);
-    if (mappings) {
-        connect(mappings, &InputMappings::profilesChanged, this, &PreserviceCheck::update);
-        connect(mappings, &InputMappings::mappingsChanged, this, &PreserviceCheck::update);
-        connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
-    }
+    connect(services, &ServiceList::serviceChanged, this, &PreserviceCheck::update);
+    connect(services, &ServiceList::preflightChanged, this, &PreserviceCheck::update);
+    connect(outputs, &OutputController::placementChanged, this, &PreserviceCheck::update);
+    connect(outputs, &OutputController::settlingChanged, this, &PreserviceCheck::update);
+    connect(outputs, &OutputController::turnedOffChanged, this, &PreserviceCheck::update);
+    connect(midi, &MidiInputs::inputsChanged, this, &PreserviceCheck::update);
+    connect(mappings, &InputMappings::profilesChanged, this, &PreserviceCheck::update);
+    connect(mappings, &InputMappings::mappingsChanged, this, &PreserviceCheck::update);
+    connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
     update();
 }
 
@@ -77,46 +68,34 @@ void PreserviceCheck::run()
         m_services->runPreflight(m_services->openId());
 }
 
-QVariantList PreserviceCheck::linesForQml() const
+visualis::MidiCheck PreserviceCheck::midiCheck() const
 {
-    QVariantList list;
-    for (const CheckLine &line : m_lines)
-        list.append(QVariantMap{{"area", areaName(line.area)}, {"status", statusName(line.status)}, {"text", line.text}});
-    return list;
-}
-
-QList<CheckLine> PreserviceCheck::midiLines() const
-{
-    if (!m_midi || !m_mappings)
-        return {{CheckLine::Area::Midi, CheckLine::Status::Skipped, tr("Not checked: MIDI isn't set up.")}};
-    const visualis::MappingProfile &profile = m_mappings->activeProfile();
     visualis::MidiCheck check{.supported = m_midi->supported(),
                               .unavailableReason = m_midi->unavailableReason(),
                               .enabled = m_mappings->midiEnabled(),
-                              .profileName = profile.name,
-                              .profileHasMidi = std::any_of(profile.mappings.cbegin(), profile.mappings.cend(),
-                                                            [](const visualis::Mapping &m) { return m.isMidi(); })};
+                              .profileName = m_mappings->activeProfile().name,
+                              .profileHasMidi = m_mappings->activeProfile().hasMidi()};
     for (const MidiInputs::Input &input : m_midi->inputs())
         check.inputs.append({input.name, input.chosen, input.present});
-    return visualis::midiChecks(check);
+    return check;
 }
 
 void PreserviceCheck::update()
 {
-    QList<CheckLine> lines;
-    if (m_outputs) {
-        lines << visualis::displayChecks(m_outputs->outputChecks(), m_outputs->settling());
-    } else {
-        lines << CheckLine{CheckLine::Area::Displays, CheckLine::Status::Skipped, tr("Not checked: no outputs.")};
-    }
-    lines << midiLines();
-    if (m_services) {
-        lines << m_services->preserviceLines();
-    } else {
-        lines << CheckLine{CheckLine::Area::Media, CheckLine::Status::Skipped, tr("Not checked: no service list.")};
-    }
+    // The engine's singletons may go in any order at exit.
+    if (!m_services || !m_outputs || !m_midi || !m_mappings)
+        return;
+    const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),
+                                                              midiCheck(), m_services->serviceCheck());
     if (lines == m_lines)
         return;
     m_lines = lines;
+    m_forQml.clear();
+    for (qsizetype i = 0; i < lines.size(); ++i) {
+        const bool firstOfArea = i == 0 || lines[i - 1].area != lines[i].area;
+        m_forQml.append(QVariantMap{{"heading", firstOfArea ? areaName(lines[i].area) : QString()},
+                                    {"status", statusName(lines[i].status)},
+                                    {"text", lines[i].text}});
+    }
     emit changed();
 }

@@ -79,6 +79,7 @@ qt_add_qml_module(visualis_ui
         qml/BackupPane.qml
         qml/GroupsPane.qml
         qml/PlanPickerDialog.qml
+        qml/PreserviceCallout.qml
         qml/PreserviceDialog.qml
         qml/ReimportDialog.qml
         qml/SongListPane.qml

@@ -39,10 +39,10 @@ CheckLine mediaCheck(bool checking, const QString &summary);
 
 // An output as the check sees it.
 struct OutputCheck {
-    QString title;              // "Audience"
+    QString title;                 // "Audience"
     OutputPlacement placement;
-    bool needsDisplay = true;   // false for the livestream (#386), used only once a display is chosen
-    bool turnedOff = false;     // #422
+    bool takesFreeDisplay = true;  // false for the livestream (#386), used only once a display is chosen
+    bool turnedOff = false;        // #422
     QString offShows = QStringLiteral("black");   // what its display shows while it's off
 };
 
@@ -92,9 +92,27 @@ struct DeckCheck {
 
 QList<CheckLine> deckChecks(const QList<DeckCheck> &decks);
 
-// Whether the service came from Planning Center, and when it was last imported.
+// Whether the service came from Planning Center, and when it was last imported. Comparing it with
+// the plan is #546.
 CheckLine planCheck(bool imported, const QDateTime &lastImportedAt);
 
+// What the open service gives the check.
+struct ServiceCheck {
+    bool mediaChecking = false;
+    QString mediaSummary;
+    QList<ReadingCheck> readings;
+    QList<DeckCheck> decks;
+    bool imported = false;
+    QDateTime lastImportedAt;
+};
+
+// The whole list: displays, MIDI, then the service's media, scripture, decks and Planning Center
+// plan. With no service open, each of the service's areas says it wasn't checked.
+QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
+                                  const std::optional<ServiceCheck> &service);
+
 int problemCount(const QList<CheckLine> &lines);
+// "No problems found.", "1 problem found." or "N problems found."
+QString problemSummary(const QList<CheckLine> &lines);
 
 } // namespace visualis

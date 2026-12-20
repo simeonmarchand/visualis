@@ -117,28 +117,11 @@ ColumnLayout {
         font: Theme.fontCaption
     }
 
-    // Before going live (#354): the pre-service check found something wrong with this service,
-    // the displays or MIDI. It shows wherever the service list does, Show mode included.
-    VCallout {
-        objectName: "preserviceProblems"
+    PreserviceCallout {
         Layout.fillWidth: true
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
-        visible: ServiceList.openId !== "" && PreserviceCheck.problems > 0
-        compact: true
-        icon: "alert-triangle"
-        text: PreserviceCheck.problems === 1 ? "The pre-service check found 1 problem."
-                                             : "The pre-service check found " + PreserviceCheck.problems + " problems."
-        font: Theme.fontCaption
-
-        VButton {
-            objectName: "preserviceReview"
-            text: "Review…"
-            variant: "secondary"
-            compact: true
-            focusPolicy: Qt.NoFocus
-            onClicked: pane.preserviceCheckRequested()
-        }
+        onReviewRequested: pane.preserviceCheckRequested()
     }
 
     ListView {

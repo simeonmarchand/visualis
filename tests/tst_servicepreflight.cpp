@@ -63,9 +63,10 @@ private slots:
     {
         auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
         QVERIFY(check);
-        const auto line = [check](const QString &area) {
+        // The area's first line, which carries its heading.
+        const auto line = [check](const QString &heading) {
             for (const QVariant &l : check->property("lines").toList()) {
-                if (l.toMap().value("area") == area)
+                if (l.toMap().value("heading") == heading)
                     return l.toMap();
             }
             return QVariantMap();

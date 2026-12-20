@@ -23,27 +23,25 @@ namespace {
 CheckLine outputLine(const OutputCheck &out)
 {
     const auto line = [&](Status status, const QString &text) {
-        return CheckLine{Area::Displays, status, QStringLiteral("%1: %2").arg(out.title, text)};
+        return CheckLine{Area::Displays, status, QStringLiteral("%1 — %2.").arg(out.title, text)};
     };
-    const QString display = out.placement.display.name;
-    if (out.placement.isPlaced() && out.turnedOff)
-        return line(Status::Problem, QStringLiteral("turned off, so %1 shows %2.").arg(display, out.offShows));
+    const QString placed = placementText(out.placement, out.takesFreeDisplay);
     switch (out.placement.status) {
     case OutputPlacement::Status::Placed:
-        return line(Status::Ok, QStringLiteral("on %1.").arg(display));
     case OutputPlacement::Status::PlacedInstead:
-        return line(Status::Ok,
-                    QStringLiteral("on %1, standing in for its chosen display, the operator screen.").arg(display));
-    case OutputPlacement::Status::DisplayMissing:
-        return line(Status::Problem, QStringLiteral("its display isn't connected."));
-    case OutputPlacement::Status::OperatorScreen:
-        return line(Status::Problem, QStringLiteral("its display is the operator screen, and no other display is free."));
+        // Off is the operator's choice (#422), so it's worth a look, not a problem.
+        if (out.turnedOff) {
+            return line(Status::Warning,
+                        QStringLiteral("turned off, so %1 shows %2").arg(out.placement.display.name, out.offShows));
+        }
+        return line(Status::Ok, placed);
     case OutputPlacement::Status::NoDisplayChosen:
-        break;
+        return line(out.takesFreeDisplay ? Status::Problem : Status::Skipped, placed);
+    case OutputPlacement::Status::DisplayMissing:
+    case OutputPlacement::Status::OperatorScreen:
+        return line(Status::Problem, placed);
     }
-    if (!out.needsDisplay)
-        return line(Status::Skipped, QStringLiteral("not used, as no display is chosen for it."));
-    return line(Status::Problem, QStringLiteral("no display is free for it. Connect one, or choose one in Displays."));
+    return line(Status::Problem, placed);
 }
 
 } // namespace
@@ -72,7 +70,7 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
 
     QList<CheckLine> lines;
     if (!midi.enabled)
-        lines << line(Status::Problem, QStringLiteral("MIDI cues are off. The MIDI light turns them on."));
+        lines << line(Status::Warning, QStringLiteral("MIDI cues are off. The MIDI light turns them on."));
     QStringList listening;
     bool anyChosen = false;
     for (const MidiCheck::Input &input : midi.inputs) {
@@ -164,10 +162,33 @@ CheckLine planCheck(bool imported, const QDateTime &lastImportedAt)
                 .arg(QLocale().toString(lastImportedAt.toLocalTime(), QLocale::ShortFormat))};
 }
 
+QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
+                                  const std::optional<ServiceCheck> &service)
+{
+    QList<CheckLine> lines = displayChecks(outputs, settling) + midiChecks(midi);
+    if (!service) {
+        for (const Area area : {Area::Media, Area::Scripture, Area::Decks, Area::PlanningCenter})
+            lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
+        return lines;
+    }
+    lines << mediaCheck(service->mediaChecking, service->mediaSummary);
+    lines << scriptureChecks(service->readings) << deckChecks(service->decks);
+    lines << planCheck(service->imported, service->lastImportedAt);
+    return lines;
+}
+
 int problemCount(const QList<CheckLine> &lines)
 {
     return int(std::count_if(lines.cbegin(), lines.cend(),
                              [](const CheckLine &line) { return line.status == Status::Problem; }));
+}
+
+QString problemSummary(const QList<CheckLine> &lines)
+{
+    const int problems = problemCount(lines);
+    if (problems == 0)
+        return QStringLiteral("No problems found.");
+    return problems == 1 ? QStringLiteral("1 problem found.") : QStringLiteral("%1 problems found.").arg(problems);
 }
 
 } // namespace visualis

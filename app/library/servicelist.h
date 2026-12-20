@@ -381,9 +381,8 @@ public:
     QString reportDetails() const { return m_reportDetails; }
     bool preflightChecking() const;
     QString preflightSummary() const;
-    // The open service's part of the pre-service check (#354): its media, readings, decks and
-    // Planning Center plan. With no service open, each says it wasn't checked.
-    QList<visualis::CheckLine> preserviceLines() const;
+    // What the pre-service check (#354) needs from the open service; none when none is open.
+    std::optional<visualis::ServiceCheck> serviceCheck() const;
     QStringList collapsed() const;
 
 signals:

@@ -1647,6 +1647,7 @@ private slots:
     void thePreserviceCheckEntryPointsReachTheCheck()
     {
         QVERIFY(m_services->createService("Easter Sunday"));
+        const QString easter = m_services->openId();
         QTRY_VERIFY(!m_services->preflightChecking());
         QQuickWindow *window = loadOperatorWindow();
         QObject *serviceMenu = window->findChild<QObject *>("serviceMenu");
@@ -1654,7 +1655,7 @@ private slots:
         QObject *dialog = window->findChild<QObject *>("preserviceDialog");
         QVERIFY(serviceMenu && action && dialog);
 
-        serviceMenu->setProperty("serviceId", m_services->openId());
+        serviceMenu->setProperty("serviceId", easter);
         QVERIFY(action->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
         QTRY_VERIFY(dialog->property("visible").toBool());
@@ -1685,8 +1686,7 @@ private slots:
         // A service row that isn't open has no pre-service check: displays and MIDI are this
         // computer's, so the check is for the service about to go live.
         QVERIFY(m_services->createService("Christmas"));
-        serviceMenu->setProperty("serviceId", QUuid::createUuid().toString(QUuid::WithoutBraces));
-        QVERIFY(!action->property("enabled").toBool());
+        QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
     }
 
     // #130: service, add, and media tile menus close when another service opens, and neither

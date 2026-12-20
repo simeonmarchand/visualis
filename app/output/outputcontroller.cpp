@@ -232,7 +232,7 @@ QList<visualis::OutputCheck> OutputController::outputChecks() const
     for (const Role &r : kRoleTable) {
         outputs.append({.title = r.title,
                         .placement = m_placements.value(r.role),
-                        .needsDisplay = r.takesFreeDisplay,
+                        .takesFreeDisplay = r.takesFreeDisplay,
                         .turnedOff = m_turnedOff.contains(r.role),
                         .offShows = r.offShows});
     }
@@ -445,26 +445,22 @@ void OutputController::placeAll()
 
 void OutputController::place(const QString &role, QQuickWindow *window, const OutputPlacement &p)
 {
+    const QString status = placementText(p, kDefaultedRoles.contains(role));
     switch (p.status) {
     case OutputPlacement::Status::Placed:
     case OutputPlacement::Status::PlacedInstead:
         break;
     case OutputPlacement::Status::NoDisplayChosen:
         window->hide();
-        setStatus(role, kDefaultedRoles.contains(role) ? QStringLiteral("Waiting: no free display")
-                                                       : QStringLiteral("Not in use: no display chosen"));
+        setStatus(role, status);
         return;
     case OutputPlacement::Status::DisplayMissing:
         window->hide();
-        setStatus(role, QStringLiteral("Waiting: display not connected"), kNotConnected);
+        setStatus(role, status, kNotConnected);
         return;
     case OutputPlacement::Status::OperatorScreen:
         window->hide();
-        // Only an output that takes a free display looks for another one.
-        setStatus(role, kDefaultedRoles.contains(role)
-                            ? QStringLiteral("Waiting: chosen display is the operator screen, and no other is free")
-                            : QStringLiteral("Waiting: chosen display is the operator screen"),
-                  QStringLiteral("its display is the operator screen"));
+        setStatus(role, status, QStringLiteral("its display is the operator screen"));
         return;
     }
 
@@ -485,9 +481,7 @@ void OutputController::place(const QString &role, QQuickWindow *window, const Ou
     }
     window->show();
     raiseAboveMenuBar(window);
-    setStatus(role, p.status == OutputPlacement::Status::Placed
-                        ? QStringLiteral("On %1").arg(p.display.name)
-                        : QStringLiteral("On %1 for now: the chosen display is the operator screen").arg(p.display.name));
+    setStatus(role, status);
     if (moved)
         qCInfo(lcOutput).noquote() << role << "placed on" << describe(*it);
 }

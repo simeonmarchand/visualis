@@ -70,6 +70,10 @@ QMap<QString, DisplayChoice> withDefaultDisplays(const QStringList &roles, QMap<
 QMap<QString, DisplayChoice> withDisplayChosen(QMap<QString, DisplayChoice> choices, const QString &role,
                                                const DisplayChoice &choice, const QList<DisplayInfo> &displays);
 
+// What the placement means, for the operator: "On W156F1", "Waiting: display not connected" and
+// so on. `takesFreeDisplay`: the output looks for a free display when its own can't be used.
+QString placementText(const OutputPlacement &placement, bool takesFreeDisplay);
+
 // Keys shared by more than one connected display: identical monitors that only their
 // position tells apart.
 QStringList sharedKeys(const QList<DisplayInfo> &displays);
