@@ -1,4 +1,5 @@
 #include "library/backup.h"
+#include "library/libraryfiles.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
 
@@ -49,17 +50,6 @@ const QString kBeforeRestoreKey = QStringLiteral("beforeRestore");
 const QString kRestoreFolder = QStringLiteral("restore.partial");   // in the library's folder
 constexpr int kManifestFormat = 1;
 
-struct MediaFile {
-    QString file;   // relative to media/
-    qint64 size = 0;
-};
-
-// The hash in a media file's or thumbnail's name.
-QString hashOf(const QString &file)
-{
-    return file.section(u'/', -1).section(u'.', 0, 0);
-}
-
 // Whether `file`, relative to media/, is a name Visualis gives a media file or a thumbnail.
 bool isMediaName(const QString &file)
 {
@@ -87,80 +77,6 @@ QList<MediaFile> mediaFiles(const QString &mediaFolder)
         }
     }
     return files;
-}
-
-// Opens the database at `path` on its own connection, runs `use` on it and closes it. Returns
-// an empty string on success, or the reason it failed.
-template <typename Use>
-QString withConnection(const QString &path, const QString &options, Use use)
-{
-    const QString name = QStringLiteral("backup-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    QString error;
-    {
-        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
-        db.setDatabaseName(path);
-        db.setConnectOptions(options);
-        error = db.open() ? use(db) : db.lastError().text();
-        db.close();
-    }
-    QSqlDatabase::removeDatabase(name);
-    return error;
-}
-
-struct DatabaseCopy {
-    QString error;
-    int schemaVersion = 0;
-};
-
-// Writes a consistent copy of the database at `databasePath` to `target` with VACUUM INTO, on its
-// own read-only connection. In WAL mode the library can keep writing meanwhile. Then checks that
-// the copy is a complete database and returns its schema version for the manifest.
-DatabaseCopy copyDatabase(const QString &databasePath, const QString &target)
-{
-    DatabaseCopy copy;
-    copy.error = withConnection(databasePath, QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=5000"),
-                                [&](QSqlDatabase &db) {
-                                    QSqlQuery q(db);
-                                    q.prepare(QStringLiteral("VACUUM INTO ?"));
-                                    q.addBindValue(target);
-                                    return q.exec() ? QString() : q.lastError().text();
-                                });
-    if (!copy.error.isEmpty()) {
-        copy.error = QStringLiteral("couldn't copy the library: %1").arg(copy.error);
-        return copy;
-    }
-    // VACUUM INTO leaves the file in the OS's cache. If someone pulls the drive after "Backed up"
-    // appears, the file could come back empty.
-    if (QFile f(target); !f.open(QIODevice::ReadWrite) || !syncToDisk(f)) {
-        copy.error = QStringLiteral("couldn't write the copy of the library to the disk");
-        return copy;
-    }
-    copy.error = withConnection(target, QStringLiteral("QSQLITE_OPEN_READONLY"), [&](QSqlDatabase &db) {
-        QSqlQuery q(db);
-        if (!q.exec(QStringLiteral("PRAGMA quick_check")) || !q.next() || q.value(0).toString() != u"ok")
-            return QStringLiteral("it isn't a whole database");
-        if (!q.exec(QStringLiteral("PRAGMA user_version")) || !q.next())
-            return QStringLiteral("its schema version can't be read");
-        copy.schemaVersion = q.value(0).toInt();
-        return QString();
-    });
-    if (!copy.error.isEmpty())
-        copy.error = QStringLiteral("the copy of the library is damaged: %1").arg(copy.error);
-    return copy;
-}
-
-// Whether the shared folder `pool` already has `m`. Names are content hashes, so a file with the
-// same name and size is the same file.
-bool inPool(const QString &pool, const MediaFile &m)
-{
-    const QFileInfo there(QDir(pool).filePath(m.file));
-    return there.isFile() && there.size() == m.size;
-}
-
-bool writeSynced(const QString &path, const QByteArray &bytes)
-{
-    QFile f(path);
-    return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size() && f.flush() && syncToDisk(f);
 }
 
 struct Manifest {
@@ -265,86 +181,6 @@ QString prune(const QDir &root, const QString &libraryId, int keep, const QStrin
     return found.unreadable;
 }
 
-// Waits until the entries of `folder` (a file renamed into it, say) are on the disk, as
-// syncToDisk does for a file's data. A volunteer may pull the drive as soon as "Backed up" shows.
-// Best effort, as SQLite treats it: some filesystems (FUSE, some cloud folders) can't sync a
-// folder, and failing every backup there would be worse.
-void syncFolder(const QString &folder)
-{
-#ifdef Q_OS_WIN
-    Q_UNUSED(folder);   // not done on Windows yet: it needs FlushFileBuffers on a folder handle
-#else
-    const int fd = ::open(QFile::encodeName(folder).constData(), O_RDONLY);
-    bool ok = false;
-    if (fd >= 0) {
-#ifdef F_FULLFSYNC
-        ok = ::fcntl(fd, F_FULLFSYNC) == 0;
-#endif
-        ok = ok || ::fsync(fd) == 0;
-        ::close(fd);
-    }
-    if (!ok)
-        qWarning("backup: couldn't sync the folder %s to the disk", qPrintable(QDir::toNativeSeparators(folder)));
-#endif
-}
-
-struct MediaCopy {
-    bool cancelled = false;
-    int copied = 0;
-};
-
-// Copies from folder `from` the files of `media` that folder `to` doesn't have yet. As in an
-// import into a library, each file goes through the .partial folder of `to` and is synced to
-// disk. So are the folders it is copied into. See mediafiles.h. With `verify`, a copy whose
-// content doesn't match the hash in its name fails. A thumbnail is named by its video's hash,
-// so it isn't checked. When a file fails, the copy calls `failed` with the file and the reason.
-// `failed` returns whether to go on.
-MediaCopy copyMedia(const QList<MediaFile> &media, const QString &from, const QString &to, bool verify,
-                    const std::atomic_bool *stop, const std::function<bool(const MediaFile &, const QString &)> &failed)
-{
-    MediaCopy out;
-    QSet<QString> folders;
-    for (const MediaFile &m : media) {
-        if (inPool(to, m))
-            continue;
-        const PartialCopy copy = copyToPartial(QDir(from).filePath(m.file), to, std::numeric_limits<qint64>::max(), stop);
-        if (copy.cancelled) {
-            out.cancelled = true;
-            break;
-        }
-        QString error = copy.error;
-        if (copy.ok() && verify && !m.file.startsWith(QStringLiteral("thumbs/")) && copy.hash != hashOf(m.file)) {
-            QFile::remove(copy.path);
-            error = QStringLiteral("its content doesn't match its name");
-        } else if (copy.ok()) {
-            error = publishPartial(copy.path, to, m.file).error;
-        }
-        if (!error.isEmpty()) {
-            if (!failed(m, error))
-                break;
-            continue;
-        }
-        ++out.copied;
-        folders.insert(QFileInfo(QDir(to).filePath(m.file)).absolutePath());
-    }
-    if (!folders.isEmpty())
-        folders.insert(QDir(to).absolutePath());   // it may have new subfolders
-    for (const QString &folder : folders)
-        syncFolder(folder);
-    return out;
-}
-
-// Why `needed` bytes of media don't fit on the disk of `folder`. Empty when they fit or the
-// disk's free space can't be read.
-QString roomError(qint64 needed, const QString &folder)
-{
-    const qint64 free = QStorageInfo(folder).bytesAvailable();
-    if (free < 0 || needed <= free)
-        return {};
-    const QLocale locale;
-    return QStringLiteral("there isn't room in %1: the media needs %2 and %3 is free.")
-        .arg(QDir::toNativeSeparators(folder), locale.formattedDataSize(needed), locale.formattedDataSize(free));
-}
 
 struct PoolCopy {
     QString error;
@@ -365,7 +201,7 @@ PoolCopy copyToPool(const QList<MediaFile> &media, const QString &mediaFolder, c
         needed += inPool(pool, m) ? 0 : m.size;
     if (out.error = roomError(needed, backupFolder); !out.error.isEmpty())
         return out;
-    const MediaCopy copied = copyMedia(media, mediaFolder, pool, false, stop, [&](const MediaFile &m, const QString &error) {
+    const MediaCopy copied = copyMedia(media, mediaFolder, pool, false, stop, [&](const MediaFile &m, const QString &error, bool) {
         const QString source = QDir(mediaFolder).filePath(m.file);
         if (!QFileInfo::exists(source)) {
             out.gone.insert(m.file);
@@ -585,7 +421,7 @@ RestoreResult stageRestore(const QString &backup, const QString &libraryFolder, 
         return fail(room);
     // A file that's missing, unreadable or damaged is skipped and counted. The rest of the
     // library is still worth restoring, and the skipped file's items show as missing media.
-    const MediaCopy restored = copyMedia(manifest->media, pool, mediaFolder, true, stop, [&](const MediaFile &, const QString &) {
+    const MediaCopy restored = copyMedia(manifest->media, pool, mediaFolder, true, stop, [&](const MediaFile &, const QString &, bool) {
         ++result.mediaMissing;
         return true;
     });
@@ -712,34 +548,32 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     }
     // The parts an interrupted backup left behind, for example when the Mac slept or someone
     // pulled the drive.
-    for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks))
-        QDir(dir.absoluteFilePath()).removeRecursively();
+    // Only this backup's own kind of name: an export (#352) may be staging in the same folder.
+    static const QRegularExpression ownPartial(QStringLiteral(R"(^\d{4}-\d{2}-\d{2} \d{6}( \d+)?\.partial$)"));
+    for (const QFileInfo &dir : root.entryInfoList({QStringLiteral("*") + kPartialSuffix}, QDir::Dirs | QDir::NoSymLinks)) {
+        if (ownPartial.match(dir.fileName()).hasMatch())
+            QDir(dir.absoluteFilePath()).removeRecursively();
+    }
     removeStalePartialCopies(pool, std::chrono::seconds(0));
 
-    const QString stamp = now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss"));
-    QString name = stamp;
-    for (int n = 2; QFileInfo::exists(root.filePath(name)); ++n)
-        name = stamp + QStringLiteral(" %1").arg(n);
-    const QString partial = root.filePath(name + kPartialSuffix);
-    if (!QDir().mkpath(partial)) {
-        result.error = QStringLiteral("couldn't create %1").arg(QDir::toNativeSeparators(partial));
+    StagedFolder staged(root.path(), now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
+    if (!staged.error().isEmpty()) {
+        result.error = staged.error();
         return result;
     }
-    // No early return leaves part of this backup behind.
+    const QDir partial(staged.path());
     auto fail = [&](const QString &error) {
-        QDir(partial).removeRecursively();
         result.error = error;
         return result;
     };
     auto stopped = [&] {
-        QDir(partial).removeRecursively();
         result.cancelled = true;
         return result;
     };
     if (stop && *stop)
         return stopped();
 
-    const DatabaseCopy database = copyDatabase(library.databasePath, QDir(partial).filePath(kDatabaseFile));
+    const DatabaseCopy database = copyDatabase(library.databasePath, partial.filePath(kDatabaseFile));
     if (!database.error.isEmpty())
         return fail(database.error);
     if (stop && *stop)
@@ -767,15 +601,13 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
     };
     if (library.beforeRestore)
         manifest.insert(kBeforeRestoreKey, true);
-    if (!writeSynced(QDir(partial).filePath(kManifestFile), QJsonDocument(manifest).toJson()))
+    if (!writeSynced(partial.filePath(kManifestFile), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the backup's manifest"));
-    syncFolder(partial);
-    const QString final = root.filePath(name);
-    if (!QDir().rename(partial, final))
+    const QString final = staged.publish();
+    if (final.isEmpty())
         return fail(QStringLiteral("couldn't finish the backup in %1").arg(QDir::toNativeSeparators(root.path())));
-    syncFolder(root.path());
     result.snapshot = final;
-    result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), name);
+    result.cleanupBlockedBy = prune(root, library.libraryId, std::max(keep, 1), staged.name());
     return result;
 }
 

@@ -135,6 +135,82 @@ private slots:
         QCOMPARE(own.brokenTarget, ItemPreflight::OwnMedia::Background);
     }
 
+    // Preflight checks a template's background (#535) like any other. The user fixes it in Theme
+    // mode, so the line names the template and the service list doesn't offer to relink it.
+    void aTemplatesBackgroundIsCheckedAndSaysWhereItsSet()
+    {
+        const MediaAsset forTemplate = add("Theme.jpg", "theme bytes");
+        const MediaAsset forChorus = add("Chorus.jpg", "chorus bytes");
+        for (const MediaAsset &a : {forTemplate, forChorus})
+            QVERIFY(QFile::remove(pathOf(a)));
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.name = "Christmas";
+        t.background = BackgroundRef::media(forTemplate.id);
+        Song song = twoGroupSong();
+        song.defaultTemplate = t.id;
+        song.groups[1].defaultBackground = BackgroundRef::media(forChorus.id);
+
+        const LiveItem item = liveItem(songItem(song), song, templateSet({t}), {});
+        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forTemplate.id, MediaUse::Owner::Template, "Christmas"},
+                                                   {forChorus.id, MediaUse::Owner::Group, "Chorus"}}));
+        QCOMPARE(preflightAssets({item}, {}), (QList<QUuid>{forTemplate.id, forChorus.id}));
+        const ItemPreflight p = itemPreflight(item, verifyAll({forTemplate.id, forChorus.id}));
+        QCOMPARE(p.problems.size(), 2);
+        QVERIFY2(p.problems[0].contains("Theme.jpg") && p.problems[0].contains("\"Christmas\"")
+                     && p.problems[0].contains("Theme mode"), qPrintable(p.problems[0]));
+        QVERIFY(!p.canRelink);
+        QCOMPARE(p.brokenTarget, ItemPreflight::OwnMedia::None);
+    }
+
+    // A slide with its own template (#531) shows that template's background, and the line names it.
+    void aSlidesOwnTemplatesBackgroundNamesItsTemplate()
+    {
+        const MediaAsset forSlide = add("Easter.jpg", "easter bytes");
+        QVERIFY(QFile::remove(pathOf(forSlide)));
+        Template plain = builtInLyricsTemplate();
+        plain.id = QUuid::createUuid();
+        plain.name = "Plain";
+        Template easter = plain;
+        easter.id = QUuid::createUuid();
+        easter.name = "Easter";
+        easter.background = BackgroundRef::media(forSlide.id);
+        Song song = twoGroupSong();
+        song.defaultTemplate = plain.id;
+        song.groups[1].fitSlideOverrides();
+        overrides::setTemplate(song.groups[1].slideOverrides[0], easter.id);
+
+        const LiveItem item = liveItem(songItem(song), song, templateSet({plain, easter}), {});
+        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forSlide.id, MediaUse::Owner::Template, "Easter"}}));
+        const ItemPreflight p = itemPreflight(item, verifyAll({forSlide.id}));
+        QCOMPARE(p.problems.size(), 1);
+        QVERIFY2(p.problems[0].contains("\"Easter\"") && p.problems[0].contains("Theme mode"), qPrintable(p.problems[0]));
+    }
+
+    // A slide's own background is the song's to fix, even when its template has one too.
+    void aSlidesOwnBackgroundSaysItsTheSlides()
+    {
+        const MediaAsset forSlide = add("Slide.jpg", "slide bytes");
+        QVERIFY(QFile::remove(pathOf(forSlide)));
+        Template t = builtInLyricsTemplate();
+        t.id = QUuid::createUuid();
+        t.name = "Christmas";
+        t.background = BackgroundRef::solid("#112233");
+        Song song = twoGroupSong();
+        song.defaultTemplate = t.id;
+        song.groups[1].fitSlideOverrides();
+        overrides::setBackground(song.groups[1].slideOverrides[0], BackgroundRef::media(forSlide.id));
+
+        const LiveItem item = liveItem(songItem(song), song, templateSet({t}), {});
+        QCOMPARE(mediaUses(item), (QList<MediaUse>{{forSlide.id, MediaUse::Owner::Slide, "Chorus"}}));
+        const ItemPreflight p = itemPreflight(item, verifyAll({forSlide.id}));
+        QCOMPARE(p.problems.size(), 1);
+        QVERIFY2(p.problems[0].contains("Slide.jpg") && p.problems[0].contains("\"Chorus\"")
+                     && p.problems[0].contains("song editor") && !p.problems[0].contains("Theme mode"),
+                 qPrintable(p.problems[0]));
+        QVERIFY(!p.canRelink);
+    }
+
     // A color (#399) has no file, so preflight never checks it or reports it: not as the service
     // default, an item's override, or a group's default. The checks here call everything broken,
     // even the null id a color has no asset for.

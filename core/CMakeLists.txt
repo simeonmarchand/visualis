@@ -3,6 +3,8 @@
 qt_add_library(visualis_core STATIC
     library/library.h library/library.cpp
     library/backup.h library/backup.cpp
+    library/libraryexport.h library/libraryexport.cpp
+    library/libraryfiles.h library/libraryfiles.cpp
     library/rotatinglog.h library/rotatinglog.cpp
     library/searchtext.h library/searchtext.cpp
     library/hexcolor.h library/hexcolor.cpp
@@ -45,6 +47,8 @@ qt_add_library(visualis_core STATIC
     media/mediaasset.h
     media/mediafiles.cpp
     media/mediafiles.h
+    media/mediajson.cpp
+    media/mediajson.h
     media/mediaresolve.cpp
     media/mediaresolve.h
     media/mediasearch.cpp
@@ -55,6 +59,7 @@ qt_add_library(visualis_core STATIC
     presentation/presentation.h
     presentation/decksource.h presentation/decksource.cpp
     presentation/presentationstore.h presentation/presentationstore.cpp
+    presentation/presentationjson.h presentation/presentationjson.cpp
     presentation/presentationsong.h presentation/presentationsong.cpp
     service/service.h service/service.cpp
     service/servicestore.h service/servicestore.cpp

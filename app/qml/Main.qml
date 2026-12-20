@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
@@ -312,6 +313,10 @@ ApplicationWindow {
             root.bringForward()
             converterDialog.open()
         }
+        onExportLibraryRequested: {
+            root.bringForward()
+            exportLibraryFolderDialog.open()
+        }
     }
     SettingsWindow {
         id: settings
@@ -321,6 +326,20 @@ ApplicationWindow {
     ConverterDialog {
         id: converterDialog
         objectName: "converterDialog"
+    }
+    // A folder dialog inside the export dialog's popup has no window until the popup opens.
+    FolderDialog {
+        id: exportLibraryFolderDialog
+        objectName: "exportLibraryFolderDialog"
+        title: "Choose where to export the library"
+        onAccepted: {
+            if (LibraryExporter.exportTo(selectedFolder))
+                exportLibraryDialog.open()
+        }
+    }
+    ExportLibraryDialog {
+        id: exportLibraryDialog
+        objectName: "exportLibraryDialog"
     }
 
     OutputWindow { id: audienceOutput; role: "audience" }

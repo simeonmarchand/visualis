@@ -332,7 +332,7 @@ std::optional<SlideBackground> LiveState::backgroundFor(const LiveSlide &s, cons
     // item, this code doesn't try it again in that item.
     if (!m_background.background.isNull() || m_serviceDefault == failedDefault)
         return s.background;
-    return backgroundOrDefault(s, m_serviceDefault, item.tmpl.transitions.background);
+    return backgroundOrDefault(s, m_serviceDefault, item.templateOf(s).transitions.background);
 }
 
 std::optional<Content> LiveState::heldContent() const
@@ -372,6 +372,35 @@ bool LiveState::goToGroupWithHotKey(const QString &letter)
             return moveTo(i);
     }
     return moveTo(starts.first());
+}
+
+bool LiveState::goToSongSlide(const SongSlideRef &slide)
+{
+    // The first slide of `item` that is `slide`, searching from the index after `after` and
+    // wrapping round, so the slide at `after` is checked last; -1 for none.
+    const auto find = [&](const LiveItem &item, int after) {
+        const int count = int(item.slides.size());
+        if (item.song.id != slide.song || slide.song.isNull())
+            return -1;
+        for (int k = 1; k <= count; ++k) {
+            const int i = (after + k) % count;
+            const SongSlide &s = item.slides[i].slide;
+            if (s.groupId == slide.group && s.indexInGroup == slide.index)
+                return i;
+        }
+        return -1;
+    };
+    if (const int s = find(m_live, m_index); s >= 0)
+        return goToSlide(s);
+    const int liveItem = itemIndex();
+    for (int k = 1; k <= m_items.size(); ++k) {
+        const int n = int((liveItem + k) % m_items.size());
+        if (n == liveItem)
+            continue;
+        if (const int s = find(m_items[n], -1); s >= 0)
+            return goToItem(n, s);
+    }
+    return false;
 }
 
 void LiveState::showBackground()
@@ -493,7 +522,10 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
 bool LiveState::pickBackground(const QString &id)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);
-    return background && setBackground(*background, m_live.tmpl.transitions.background);
+    // Uses the background transition of the template the live slide renders with (#531).
+    const LiveSlide *s = currentLiveSlide();
+    const Template &t = s ? m_live.templateOf(*s) : m_live.tmpl;
+    return background && setBackground(*background, t.transitions.background);
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)

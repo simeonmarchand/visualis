@@ -23,12 +23,14 @@ using MediaChecks = QHash<QUuid, MediaCheck>;
 struct MediaUse {
     enum class Owner {
         Item,    // a media item's asset, or the item's background in this service
+        Slide,   // a slide's own background, on the song; `name` is its group's label
         Group,   // a group's default background, on the song
         Song,    // the song's default background
+        Template,   // the background of the template a slide renders with (#535, #531)
     };
     QUuid asset;
     Owner owner = Owner::Item;
-    QString group;   // Group: its label
+    QString name;   // Slide, Group: the group's label. Template: the template's name.
 
     bool operator==(const MediaUse &) const = default;
 };

@@ -1,7 +1,5 @@
 #include "live/preflight.h"
 
-#include "template/overrides.h"
-
 #include <QSet>
 
 namespace visualis {
@@ -19,11 +17,7 @@ bool broken(const MediaChecks &checks, const QUuid &asset)
 
 QList<MediaUse> mediaUses(const LiveItem &item)
 {
-    // liveItem() resolved each slide's background with this precedence (slideBackground):
-    // the item's own, else the slide's group's default, else the song's.
-    const QUuid own = !item.source ? QUuid()
-                      : item.source->kind == ServiceItem::Kind::Media ? item.source->ref
-                                                                      : overrideBackground(item.source->overrides).mediaAsset();
+    using Source = SlideBackground::Source;
     QList<MediaUse> out;
     QSet<QUuid> seen;
     for (const LiveSlide &s : item.slides) {
@@ -31,13 +25,25 @@ QList<MediaUse> mediaUses(const LiveItem &item)
         if (asset.isNull() || seen.contains(asset))
             continue;
         seen.insert(asset);
-        const Group *group = item.song.group(s.slide.groupId);
-        if (asset == own)
+        switch (s.background->source) {
+        case Source::Item:
             out << MediaUse{asset, MediaUse::Owner::Item, {}};
-        else if (group && group->defaultBackground == BackgroundRef::media(asset))
-            out << MediaUse{asset, MediaUse::Owner::Group, group->label};
-        else
+            break;
+        case Source::Slide:
+            out << MediaUse{asset, MediaUse::Owner::Slide, s.slide.groupLabel};
+            break;
+        case Source::Group:
+            out << MediaUse{asset, MediaUse::Owner::Group, s.slide.groupLabel};
+            break;
+        case Source::Song:
             out << MediaUse{asset, MediaUse::Owner::Song, {}};
+            break;
+        case Source::Template:
+            out << MediaUse{asset, MediaUse::Owner::Template, item.templateOf(s).name};
+            break;
+        case Source::Service:   // backgroundOrDefault's, never on an item's slides
+            break;
+        }
     }
     return out;
 }
@@ -79,12 +85,20 @@ ItemPreflight itemPreflight(const LiveItem &item, const MediaChecks &checks)
                                    ? ItemPreflight::OwnMedia::Media
                                    : ItemPreflight::OwnMedia::Background;
             break;
+        case MediaUse::Owner::Slide:
+            out.problems << QStringLiteral("A slide's background in \"%1\": %2 Change it in the song editor.")
+                                .arg(use.name, why);
+            break;
         case MediaUse::Owner::Group:
             out.problems << QStringLiteral("The song's background for \"%1\": %2 Change it in the song editor.")
-                                .arg(use.group, why);
+                                .arg(use.name, why);
             break;
         case MediaUse::Owner::Song:
             out.problems << QStringLiteral("The song's background: %1 Change it in the song editor.").arg(why);
+            break;
+        case MediaUse::Owner::Template:
+            out.problems << QStringLiteral("The background of the template \"%1\": %2 Change it in Theme mode.")
+                                .arg(use.name, why);
             break;
         }
     }

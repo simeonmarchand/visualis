@@ -1,0 +1,226 @@
+#include "library/libraryexport.h"
+#include "library/library.h"
+#include "library/libraryfiles.h"
+#include "media/mediafiles.h"
+#include "media/mediajson.h"
+#include "media/mediastore.h"
+#include "presentation/presentationjson.h"
+#include "presentation/presentationstore.h"
+#include "service/servicejson.h"
+#include "service/servicestore.h"
+#include "song/songjson.h"
+#include "song/songstore.h"
+#include "template/templatejson.h"
+#include "template/templatestore.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
+#include <QTemporaryDir>
+
+#include <algorithm>
+
+#include <functional>
+#include <optional>
+
+namespace visualis {
+
+namespace {
+
+const QString kManifestFile = QStringLiteral("library.visualis-export.json");
+const QString kMediaListFile = QStringLiteral("media.json");
+const QString kMediaFolder = QStringLiteral("media");
+constexpr int kFormatVersion = 1;
+
+// Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
+// how many were written. Each item that wasn't written goes into `problems` as
+// "<kind> "<title>": <why>". `written` is called with each item written. Stops before the next item once `stop` is set.
+template <typename Summary, typename Item>
+int writeAll(const QList<Summary> &summaries, const QString &folder, const QString &suffix, const QString &kind,
+             const std::function<QString(const Summary &)> &title,
+             const std::function<std::optional<Item>(const Summary &)> &load,
+             const std::function<QByteArray(const Item &)> &toJson, QStringList &problems,
+             const std::atomic_bool *stop, const std::function<void(const Item &)> &written = {})
+{
+    FolderWriter writer(folder, suffix);
+    int count = 0;
+    for (const Summary &summary : summaries) {
+        if (stop && *stop)
+            break;
+        const std::optional<Item> item = load(summary);
+        const QString error = item ? writer.write(title(summary), toJson(*item)).error
+                                   : QStringLiteral("couldn't be read from the library");
+        if (!error.isEmpty()) {
+            problems << QStringLiteral("%1 \"%2\": %3").arg(kind, title(summary), error);
+            continue;
+        }
+        ++count;
+        if (written)
+            written(*item);
+    }
+    return count;
+}
+
+} // namespace
+
+LibraryExportResult exportLibrary(const QString &databasePath, const QString &mediaFolder,
+                                  const QString &parentFolder, const QDateTime &now, const std::atomic_bool *stop)
+{
+    LibraryExportResult result;
+    // Never create the chosen folder. If its drive is unplugged, creating the path would put the
+    // export on the Mac's own disk.
+    if (!QFileInfo(parentFolder).isDir()) {
+        result.error = QStringLiteral("the folder %1 isn't there. If it's on a drive, plug the drive in.")
+                           .arg(QDir::toNativeSeparators(parentFolder));
+        return result;
+    }
+    StagedFolder staged(parentFolder, QStringLiteral("Visualis Library ")
+                                          + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
+    if (!staged.error().isEmpty()) {
+        result.error = staged.error();
+        return result;
+    }
+    const QDir out(staged.path());
+    auto fail = [&](const QString &error) {
+        result.error = error;
+        return result;
+    };
+    auto stopped = [&] { return stop && *stop; };
+    auto cancel = [&] {
+        result.cancelled = true;
+        return result;
+    };
+    if (stopped())
+        return cancel();
+
+    // The export reads a snapshot, so it sees one moment of the library while the operator keeps
+    // editing. The snapshot isn't part of the export.
+    QTemporaryDir snapshotFolder;
+    if (!snapshotFolder.isValid())
+        return fail(QStringLiteral("couldn't make a folder for a copy of the library: %1").arg(snapshotFolder.errorString()));
+    const DatabaseCopy copy = copyDatabase(databasePath, Library::databasePath(snapshotFolder.path()), Durable::No);
+    if (!copy.error.isEmpty())
+        return fail(copy.error);
+    Library::OpenResult opened = Library::open(snapshotFolder.path());
+    if (!opened.library)
+        return fail(QStringLiteral("couldn't read the copy of the library: %1").arg(opened.message));
+    Library &library = *opened.library;
+    if (stopped())
+        return cancel();
+
+    SongStore songs(library);
+    const SongExportReport songReport = exportSongs(songs, out.filePath(QStringLiteral("songs")), stop);
+    if (songReport.cancelled)
+        return cancel();
+    result.songs = int(songReport.written.size());
+    for (const auto &[title, error] : songReport.failed)
+        result.problems << QStringLiteral("Song \"%1\": %2").arg(title, error);
+
+    const ServiceStore services(library);
+    result.services = writeAll<ServiceSummary, Service>(
+        services.list(), out.filePath(QStringLiteral("services")), QStringLiteral(".visualis-service.json"),
+        QStringLiteral("Service"),
+        // Most services share a title, so the date comes first.
+        [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
+        [&](const ServiceSummary &s) { return services.load(s.id); }, serviceToJson, result.problems, stop);
+    if (stopped())
+        return cancel();
+
+    const TemplateStore templates(library);
+    QList<TemplateSummary> own = templates.list();
+    own.removeIf([](const TemplateSummary &t) { return t.builtIn; });
+    result.templates = writeAll<TemplateSummary, Template>(
+        own, out.filePath(QStringLiteral("templates")), QStringLiteral(".visualis-template.json"),
+        QStringLiteral("Template"), [](const TemplateSummary &t) { return t.name; },
+        [&](const TemplateSummary &t) { return templates.load(t.id); }, templateToJson, result.problems, stop);
+    if (stopped())
+        return cancel();
+
+    // The media files to copy, each listed once, with the items that use them, for the report.
+    QList<MediaFile> media;
+    QHash<QString, QString> owner;
+    qint64 needed = 0;
+    auto needFile = [&](const QString &file, const QString &whose) {
+        if (owner.contains(file))
+            return;
+        const QFileInfo info(QDir(mediaFolder).filePath(file));
+        if (file.isEmpty() || !info.isFile()) {
+            result.problems << QStringLiteral("%1: its file is missing from the media folder").arg(whose);
+            return;
+        }
+        owner.insert(file, whose);
+        media << MediaFile{file, info.size()};
+        needed += info.size();
+    };
+
+    const PresentationStore presentations(library);
+    result.presentations = writeAll<PresentationStore::Summary, Presentation>(
+        presentations.list(), out.filePath(QStringLiteral("presentations")),
+        QStringLiteral(".visualis-presentation.json"), QStringLiteral("Presentation"),
+        [](const PresentationStore::Summary &p) { return p.title; },
+        [&](const PresentationStore::Summary &p) { return presentations.load(p.id); }, presentationToJson,
+        result.problems, stop, [&](const Presentation &p) {
+            for (int i = 0; i < p.slides.size(); ++i)
+                needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
+        });
+
+    const QList<MediaAsset> assets = MediaStore(library).list();
+    for (const MediaAsset &asset : assets)
+        needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
+    if (!writeSynced(out.filePath(kMediaListFile), mediaAssetsToJson(assets)))
+        return fail(QStringLiteral("couldn't write the list of media"));
+    if (stopped())
+        return cancel();
+
+    if (const QString full = roomError(needed, parentFolder); !full.isEmpty())
+        return fail(full);
+    const QString mediaOut = out.filePath(kMediaFolder);
+    // A file the library can't give (missing, unreadable, damaged) is reported and the export
+    // goes on. An error writing the copy, such as a full or read-only destination, would fail
+    // every file after it, so the export stops rather than publish a folder without its media.
+    QSet<QString> notCopied;
+    const MediaCopy copied = copyMedia(media, mediaFolder, mediaOut, true, stop,
+                                       [&](const MediaFile &m, const QString &error, bool sourceFailed) {
+                                           if (!sourceFailed) {
+                                               result.error = QStringLiteral("couldn't copy %1 into the export: %2")
+                                                                  .arg(owner.value(m.file), error);
+                                               return false;
+                                           }
+                                           result.problems << QStringLiteral("%1: %2").arg(owner.value(m.file), error);
+                                           notCopied.insert(m.file);
+                                           return true;
+                                       });
+    if (copied.cancelled)
+        return cancel();
+    if (!result.error.isEmpty())
+        return result;
+    // The report counts the assets exported with their files; the manifest, what media.json lists.
+    result.media = int(std::count_if(assets.begin(), assets.end(), [&](const MediaAsset &a) {
+        return owner.contains(a.file) && !notCopied.contains(a.file);
+    }));
+    if (const QString staging = partialFolder(mediaOut, false); !staging.isEmpty())
+        QDir().rmdir(staging);   // where copyMedia staged each file; empty now
+
+    const QJsonObject manifest{
+        {"format", "visualis-library-export"},
+        {"version", kFormatVersion},
+        {"created", now.toUTC().toString(Qt::ISODateWithMs)},
+        {"schemaVersion", copy.schemaVersion},
+        {"counts", QJsonObject{{"songs", result.songs},
+                               {"services", result.services},
+                               {"templates", result.templates},
+                               {"presentations", result.presentations},
+                               {"media", int(assets.size())}}},
+    };
+    if (!writeSynced(out.filePath(kManifestFile), QJsonDocument(manifest).toJson()))
+        return fail(QStringLiteral("couldn't write the export's summary file"));
+    result.folder = staged.publish();
+    if (result.folder.isEmpty())
+        return fail(QStringLiteral("couldn't finish the export in %1").arg(QDir::toNativeSeparators(parentFolder)));
+    return result;
+}
+
+} // namespace visualis

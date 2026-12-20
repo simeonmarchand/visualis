@@ -46,12 +46,14 @@ public:
     QList<MediaAsset> list() const;
     // What shows the asset, so deleting it can ask first: the titles of the services with it as
     // a media item, an item's background, or their default, newest first; and of the songs
-    // with it as their own default, a group's default, or their artwork, sorted by title.
+    // with it as their own default, a group's default, or their artwork, sorted by title; and of
+    // the templates with it as their background (#535), sorted by name.
     struct UsedBy {
         QStringList services;
         QStringList songs;
+        QStringList templates;
         bool churchLogo = false;
-        bool isEmpty() const { return services.isEmpty() && songs.isEmpty() && !churchLogo; }
+        bool isEmpty() const { return services.isEmpty() && songs.isEmpty() && templates.isEmpty() && !churchLogo; }
         bool operator==(const UsedBy &) const = default;
     };
     UsedBy usedBy(const QUuid &id) const;

@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "media/backgroundref.h"
 #include "media/mediafiles.h"
+#include "media/mediajson.h"
 #include "media/medialimits.h"
 #include "media/mediaresolve.h"
 #include "media/mediastore.h"
@@ -8,6 +9,7 @@
 #include "song/songstore.h"
 #include "template/overrides.h"
 #include "template/template.h"
+#include "template/templatestore.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -16,6 +18,7 @@
 #include <QFile>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 #include "otherprogram.h"
@@ -688,6 +691,28 @@ private slots:
         QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{"Easter", "Advent"}, {"Amazing Grace", "Be Thou My Vision"}}));
     }
 
+    // #535: a template's background counts as a use, so deleting it asks first.
+    void usedByCountsATemplatesBackground()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore media(*library);
+        MediaAsset a = asset("Snow.mp4", MediaAsset::Kind::Video);
+        QVERIFY(media.save(a).ok);
+        TemplateStore templates(*library);
+        Template christmas = builtInLyricsTemplate();
+        christmas.id = QUuid();
+        christmas.name = "Christmas";
+        christmas.background = BackgroundRef::media(a.id);
+        Template colored = builtInLyricsTemplate();
+        colored.id = QUuid();
+        colored.name = "Navy";
+        colored.background = BackgroundRef::solid("#000080");
+        QVERIFY(templates.save(christmas).ok && templates.save(colored).ok);
+
+        QCOMPARE(media.usedBy(a.id), (MediaStore::UsedBy{{}, {}, {"Christmas"}}));
+    }
+
     // #403: a song's artwork counts as a use, so deleting the image asks for confirmation first.
     void usedByCountsASongsArtwork()
     {
@@ -815,6 +840,76 @@ private slots:
         QVERIFY(loaded);
         QCOMPARE(loaded->kind, MediaAsset::Kind::Video);
         QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
+    }
+
+    // #352. An export's media.json lists every asset, and its import (#540) reads them back.
+    void mediaAssetsRoundTripThroughJson()
+    {
+        MediaAsset video;
+        video.id = QUuid::createUuid();
+        video.contentHash = QString(64, u'a');
+        video.file = mediaFileFor(video.contentHash, "mp4");
+        video.originalName = QStringLiteral("Snow.mp4");
+        video.kind = MediaAsset::Kind::Video;
+        video.width = 1920;
+        video.height = 1080;
+        video.durationMs = 61000;
+        video.frameRate = 29.97;
+        video.codec = QStringLiteral("H.264");
+        video.atEnd = MediaAsset::AtEnd::Hold;
+        video.created = QDateTime(QDate(2026, 12, 1), QTime(9, 0, 0, 500), QTimeZone::UTC);
+        MediaAsset image;
+        image.id = QUuid::createUuid();
+        image.contentHash = QString(64, u'b');
+        image.file = mediaFileFor(image.contentHash, "jpg");
+        image.originalName = QStringLiteral("Candles.jpg");
+        image.created = video.created;
+
+        const MediaJsonResult read = mediaAssetsFromJson(mediaAssetsToJson({video, image}));
+
+        QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
+        QVERIFY(read.warnings.isEmpty());
+        QCOMPARE(read.assets.size(), 2);
+        const MediaAsset &v = read.assets[0];
+        QCOMPARE(v.id, video.id);
+        QCOMPARE(v.contentHash, video.contentHash);
+        QCOMPARE(v.file, video.file);
+        QCOMPARE(v.originalName, video.originalName);
+        QCOMPARE(v.kind, MediaAsset::Kind::Video);
+        QCOMPARE(v.width, 1920);
+        QCOMPARE(v.height, 1080);
+        QCOMPARE(v.durationMs, 61000);
+        QCOMPARE(v.frameRate, 29.97);
+        QCOMPARE(v.codec, video.codec);
+        QCOMPARE(v.atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(v.created, video.created);
+        QCOMPARE(read.assets[1].kind, MediaAsset::Kind::Image);
+    }
+
+    void mediaJsonSkipsAnAssetWhoseFileIsntItsHashs()
+    {
+        MediaAsset bad;
+        bad.id = QUuid::createUuid();
+        bad.contentHash = QString(64, u'c');
+        bad.file = QStringLiteral("../outside.jpg");
+        bad.originalName = QStringLiteral("Outside.jpg");
+        MediaAsset good = bad;
+        good.id = QUuid::createUuid();
+        good.file = mediaFileFor(good.contentHash, "jpg");
+
+        const MediaJsonResult read = mediaAssetsFromJson(mediaAssetsToJson({bad, good}));
+
+        QCOMPARE(read.assets.size(), 1);
+        QCOMPARE(read.assets[0].id, good.id);
+        QCOMPARE(read.warnings.size(), 1);
+        QVERIFY2(read.warnings[0].contains("Outside.jpg"), qPrintable(read.warnings[0]));
+    }
+
+    void mediaJsonFromANewerVisualisIsRefused()
+    {
+        QCOMPARE(mediaAssetsFromJson(R"({"format": "visualis-media", "version": 2, "assets": []})").error,
+                 QStringLiteral("made by a newer Visualis"));
+        QVERIFY(!mediaAssetsFromJson(R"({"format": "visualis-song", "version": 1})").error.isEmpty());
     }
 };
 

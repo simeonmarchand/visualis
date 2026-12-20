@@ -6,6 +6,7 @@
 #include "template/template.h"
 
 #include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -91,11 +92,17 @@ struct BackgroundLayer {
 // The background a slide carries (#99). It holds a media asset or a solid color (#399), and the
 // transition it changes with, which is the template's background transition.
 struct SlideBackground {
+    // Where the background was set, in slideBackground's order. Service is the service's default,
+    // which backgroundOrDefault fills in. A media item's own asset is Item.
+    enum class Source { Item, Slide, Group, Song, Template, Service };
+
     BackgroundRef background;
     Transition transition;
-    // Set on the slide itself or on its service item, not inherited from its group or song. Show
-    // mode's tiles draw only these backgrounds (#513).
-    bool own = false;
+    Source source = Source::Item;
+
+    // Set on the slide itself or on its service item, not inherited from its group, song or
+    // template. Show mode's tiles draw only these backgrounds (#513).
+    bool own() const { return source <= Source::Slide; }
 
     bool operator==(const SlideBackground &) const = default;
 };
@@ -108,6 +115,9 @@ struct LiveSlide {
     std::optional<SlideBackground> background;   // none: it leaves the background alone
     QString notes;                               // per-slide stage display notes (#180)
     bool enabled = true;                         // false only when includeDisabled is true (#180)
+    // The slide's own template (#531), from its overrides. Null when the slide renders with the
+    // item's template.
+    QUuid tmplId;
 
     bool operator==(const LiveSlide &) const = default;
 };
@@ -120,6 +130,9 @@ struct LiveItem {
     QList<LiveSlide> slides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
+    // The slides' own templates (#531), by id. A slide whose `tmplId` names one renders with it
+    // instead of `tmpl`.
+    QMap<QUuid, Template> slideTmpls;
     // The reading's reference template (#417), if one draws its reference. The journal stores it
     // unless it's a built-in.
     std::optional<Template> referenceTmpl;
@@ -137,6 +150,13 @@ struct LiveItem {
 
     QUuid id() const { return source ? source->id : QUuid(); }   // the service item's
     QUuid templateId() const { return tmpl.id; }
+    // The template a slide renders with. That's the one `slideTmpls` holds for its `tmplId` (#531),
+    // else `tmpl`.
+    const Template &templateOf(const QUuid &tmplId) const;
+    const Template &templateOf(const LiveSlide &s) const { return templateOf(s.tmplId); }
+    // Every template its slides render with: `tmpl`, `referenceTmpl` and `slideTmpls`. The journal
+    // keeps them for recovery.
+    QList<Template> templatesUsed() const;
     // The template the item's slides draw with. It is `tmpl`, except that a reading takes its
     // reference region from `referenceTmpl` when it has one.
     Template drawnTemplate() const;
@@ -178,10 +198,15 @@ TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
 
 // `song` is the item's song from the library, for song items; without it a song item has
 // no slides. `templates` must include the built-ins (templateSet()).
+// A slide whose overrides pick a template (#531) renders with it instead of the item's template.
+// A picked template that's missing or has no "main" region falls back to the item's template, with
+// a warning. The style, transitions, background and credit all come from that slide's template.
 // Each slide's background (#99, #180), resolved here so LiveState only applies it: the item's
-// override, else the slide's override, else its group's default, else the song's, else none,
-// with the template's background transition. A media item's comes from its template choice,
-// else the built-in. Disabled slides are skipped during live playback.
+// override, else the slide's override, else its group's default, else the song's, else the
+// template's (#535; not for a presentation item), else none, with the template's background
+// transition and where it was set.
+// A media item's transition comes from its template choice, else the built-in. Live playback
+// skips disabled slides.
 // `ccliLicense` is the church's CCLI license number from Settings, for the template's credit
 // line (#362).
 LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, const TemplateSet &templates,

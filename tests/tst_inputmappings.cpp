@@ -5,6 +5,8 @@
 #include "midi/midicuelog.h"
 #include "midi/midiinputs.h"
 #include "otherprogram.h"
+#include "song/slidelist.h"
+#include "song/songstore.h"
 #include "testsettings.h"
 
 #include <QElapsedTimer>
@@ -306,6 +308,110 @@ private slots:
         QTRY_COMPARE(live->slideIndex(), 2);
         m_backend->send(kVirtual.key, noteOn(5, 1));
         QTRY_COMPARE(live->slideIndex(), 1);
+    }
+
+    // A slide's hot key (#532) is a key row of the active profile, so Settings lists it, the live
+    // keys include it, and the library keeps it.
+    void aSlideHotKeyIsAKeyRowOfTheProfile()
+    {
+        const auto [songId, chorus] = pastedSongSlide();
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());
+        const int rows = m_mappings->rowCount();
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "1"));
+        QCOMPARE(m_mappings->rowCount(), rows + 1);
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "1");
+        const int row = rowWithKey(m_mappings, "1");
+        QCOMPARE(roleData(m_mappings, row, "command").toString(), "goto_song_slide");
+        QCOMPARE(roleData(m_mappings, row, "argument"), QVariant(QVariantList{songId, chorus}));
+        QCOMPARE(roleData(m_mappings, row, "slideText").toString(), "Song: Chorus");
+        QVERIFY(m_mappings->keyRows().contains(
+            QVariantMap({{"key", "1"}, {"command", "goto_song_slide"}, {"argument", QVariantList{songId, chorus}}})));
+
+        // Another key replaces it.
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "Alt+1"));
+        QCOMPARE(m_mappings->rowCount(), rows + 1);
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "Alt+1");
+
+        startApp();
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "Alt+1");
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, ""));
+        QCOMPARE(m_mappings->rowCount(), rows);
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());
+    }
+
+    // The checks for every key row apply, and the refusal names the command the key already runs.
+    void aSlideHotKeyCantTakeAKeyInUse()
+    {
+        const auto [songId, chorus] = pastedSongSlide();
+        const int rows = m_mappings->rowCount();
+        QVERIFY(!m_mappings->setSlideHotKey(songId, chorus, "C"));
+        QVERIFY2(m_mappings->report().contains("Clear Text"), qPrintable(m_mappings->report()));
+        QVERIFY(!m_mappings->setSlideHotKey(songId, chorus, "Shift+C"));   // a group's hot key
+        QVERIFY(m_mappings->report().contains("group"));
+        QVERIFY(!m_mappings->setSlideHotKey(songId, chorus, "Ctrl+1"));
+        QVERIFY(!m_mappings->setSlideHotKey("not a song", chorus, "1"));
+        QCOMPARE(m_mappings->rowCount(), rows);
+
+        // The refusal names another slide's key by its slide.
+        const QString verse = slideKey(storedSong(songId).groups[0].id, 0);
+        QVERIFY(m_mappings->setSlideHotKey(songId, verse, "1"));
+        QVERIFY(!m_mappings->setSlideHotKey(songId, chorus, "1"));
+        QVERIFY2(m_mappings->report().contains("Song: Verse 1"), qPrintable(m_mappings->report()));
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());
+    }
+
+    // Settings names a slide the library no longer has, so the operator can remove its row.
+    void aSlideHotKeyForADeletedSlideSaysSo()
+    {
+        const auto [songId, chorus] = pastedSongSlide();
+        const QString gone = slideKey(storedSong(songId).groups[1].id, 4);
+        QVERIFY(m_mappings->setSlideHotKey(songId, gone, "1"));
+        QCOMPARE(roleData(m_mappings, rowWithKey(m_mappings, "1"), "slideText").toString(),
+                 "A slide that's no longer in \"Song\"");
+        QVERIFY(m_songs->removeSong(songId));
+        QCOMPARE(roleData(m_mappings, rowWithKey(m_mappings, "1"), "slideText").toString(),
+                 "A song that's no longer in the library");
+    }
+
+    // A key row for the slide that has no key, left by moving its row to MIDI and back, doesn't hide
+    // the key that works.
+    void aSlideHotKeyRowWithNoKeyDoesntHideTheKey()
+    {
+        const auto [songId, chorus] = pastedSongSlide();
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "1"));
+        const int first = rowWithKey(m_mappings, "1");
+        QVERIFY(m_mappings->setRow(first, {{"source", "note_on"}, {"number", 5}}));
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "2"));
+        QVERIFY(m_mappings->setRow(first, {{"source", "key"}}));
+        QCOMPARE(roleData(m_mappings, first, "key").toString(), QString());
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "2");
+
+        // A new key replaces the one that works, and Remove Key removes it.
+        const int rows = m_mappings->rowCount();
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "3"));
+        QCOMPARE(m_mappings->rowCount(), rows);
+        QCOMPARE(rowWithKey(m_mappings, "2"), -1);
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), "3");
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, ""));
+        QCOMPARE(rowWithKey(m_mappings, "3"), -1);
+    }
+
+    // A slide's hot key moved to MIDI in Settings takes the slide live on its cue.
+    void aSlideHotKeyCanBeAMidiCue()
+    {
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        const auto [songId, chorus] = pastedSongSlide();
+        QVERIFY(m_songs->goLive(0));
+        QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "1"));
+        const int row = rowWithKey(m_mappings, "1");
+        QVERIFY(m_mappings->setRow(row, {{"source", "note_on"}, {"number", 5}}));
+        QCOMPARE(roleData(m_mappings, row, "command").toString(), "goto_song_slide");
+        QCOMPARE(m_mappings->slideHotKey(songId, chorus), QString());   // not a key any more
+        m_mappings->handleMidi(noteOn(1, 5));
+        QTRY_COMPARE(live->slideKey(), chorus);
+        // The cue log names the slide.
+        auto *log = m_engine->singletonInstance<MidiCueLog *>("Visualis.Ui", "MidiCueLog");
+        QCOMPARE(roleData(log, 0, "result").toString(), "Go to Song Slide (Song: Chorus)");
     }
 
     // A cue for an item the service doesn't have changes nothing, and the log says why.
@@ -714,6 +820,21 @@ private slots:
     }
 
 private:
+    // A pasted song "Song" with Verse 1 and a Chorus, giving its id and the key of the Chorus's
+    // first slide.
+    std::pair<QString, QString> pastedSongSlide()
+    {
+        if (!m_songs->createFromPaste("Song", "Verse 1\nOne\n\nChorus\nTwo\n"))
+            return {};
+        const QString id = m_songs->songs().value(0).toMap().value("id").toString();
+        return {id, slideKey(storedSong(id).groups.value(1).id, 0)};
+    }
+
+    Song storedSong(const QString &id) const
+    {
+        return SongStore(*m_songs->library()).load(QUuid::fromString(id)).value_or(Song{});
+    }
+
     void startMidi()
     {
         m_engine->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs")->start();

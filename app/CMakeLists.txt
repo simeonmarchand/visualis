@@ -73,6 +73,7 @@ qt_add_qml_module(visualis_ui
         qml/DisplaysPane.qml
         qml/MidiPane.qml
         qml/MappingsPane.qml
+        qml/KeyCaptureButton.qml
         qml/GeneralPane.qml
         qml/BackupPane.qml
         qml/GroupsPane.qml
@@ -92,6 +93,7 @@ qt_add_qml_module(visualis_ui
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
+        qml/ExportLibraryDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
         qml/LibraryDrag.qml
@@ -177,6 +179,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
+        library/libraryexporter.h library/libraryexporter.cpp
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
