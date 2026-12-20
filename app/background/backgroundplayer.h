@@ -55,14 +55,16 @@ public:
 // heard video is also a change. The picture cuts, but the sound ramps over the minimum fade so it
 // doesn't click off (#525). A pick made partway through a change away from a heard video works the
 // same way. The picture jumps to the end of the change, the sound keeps ramping, and the pick
-// waits for the old slot (#529). Afterwards the player stops the old slot. A still never keeps a
+// waits for the old slot (#529). The same holds when only the new video is heard: its sound ramps
+// on from where it was (#537). Afterwards the player stops the old slot. A still never keeps a
 // video decoder running, and two decoders run only while a change overlaps two videos (ADR 0001).
 // When a background can't be shown, the old one stays up, and the player passes the failed
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
-// showing it again is instant. A dip or push also clears and shows with a fade, because there is
-// no second picture to dip to or push against, only the layer and black. The text layer clears
-// with its own kind, because its clear is a change to an empty slide (#414).
+// showing it again is instant. A pick that un-clears the layer while the cleared layer's sound
+// still fades out waits for that sound to fade (#537). A dip or push also clears and shows with a
+// fade, because there is no second picture to dip to or push against, only the layer and black. The
+// text layer clears with its own kind, because its clear is a change to an empty slide (#414).
 class BackgroundPlayer : public QObject
 {
     Q_OBJECT
@@ -169,14 +171,30 @@ private:
         visualis::Transition own;     // the layer's, which a failed pick hands back
         visualis::Transition drawn;   // the one it changes with: the operator's when set (#414)
         visualis::MediaCheck check;   // the asset's file, looked up when it was picked
-        // Waiting for the back slot, where the old video's sound is ramping out (#529). Then
-        // loading the pick into it.
+        // Waiting for the back slot, where the old video's sound is ramping out (#529), or for the
+        // cleared layer's sound to fade out (#537). Then loading the pick into the back slot.
         enum class Stage { Waiting, Loading } stage;
+        bool afterClear = false;   // holdClear()
     };
 
     void layerChanged();
+    // Applies the layer's clear, which sets its opacity and its sound. `replacesFront` says the
+    // layer now has a background other than the one in front. If that background un-clears the
+    // layer, this hides the cleared background first.
+    void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool replacesFront);
+    void hideFront();
+    // A pick that un-clears the layer while the cleared layer's sound still fades out holds the
+    // layer cleared until that sound reaches silence, so the sound never stops at once (#537). The
+    // layer's picture hides at once, the sound finishes its fade within the minimum fade, and the
+    // pick waits (Pending::afterClear). A later pick that replaces the waiting pick gets a fresh
+    // decision. A call that drops the waiting pick ends the hold.
+    void holdClear();
+    bool holdingClear() const { return m_pending && m_pending->afterClear; }
+    // Called once the held sound is silent. Ends any change, applies the layer's clear as it is
+    // now, and loads the waiting pick.
+    void releaseClear();
     void play(const visualis::BackgroundRef &background, const visualis::Transition &own,
-              const visualis::Transition &drawn);
+              const visualis::Transition &drawn, bool afterClear);
     // Slot n's source became ready or failed; ignored unless it's the one loading.
     void sourceReady(int n, BackgroundSource *source);
     void sourceFailed(int n, BackgroundSource *source, const QString &why);
@@ -187,6 +205,8 @@ private:
     // Loads m_pending into the back slot, or swaps it in when there's nothing to load.
     void loadPending();
     bool loading() const { return m_pending && m_pending->stage == Pending::Stage::Loading; }
+    // Loads the waiting pick once nothing holds the back slot or the layer's sound.
+    void loadWaitingPick();
     void swapIn();
     // Draws the slots `progress` (0 to 1) through the change to the front slot (transitionMix).
     void drawChange(double progress);
@@ -195,10 +215,11 @@ private:
     // starts from there, as the text does (#414).
     void dropUnseenChange();
     // Ends a change in progress so a new pick can start. If the incoming background isn't visible
-    // yet, dropUnseenChange drops it. If the old background is a heard video, the picture jumps to
-    // the end at once. The sound ramps the rest of the way over the minimum fade, or the time the
-    // change had left, if that's shorter, as on a cut (#525, #529), so the old video doesn't click
-    // off. The pick waits for the old video's slot.
+    // yet, dropUnseenChange drops it. If the old background is a heard video, or the new one is a
+    // video that can be heard (audible(), since a push shows it in full before its sound rises),
+    // the picture jumps to the end at once. The sound ramps the rest of the way over the minimum
+    // fade, or the time the change had left, if that's shorter, as on a cut (#525, #529, #537), so
+    // neither video's sound jumps. The pick waits for the old slot.
     // Otherwise finishChange ends the change at once.
     void endChangeForPick();
     // Ends a change in progress at once. endChange() ends a change that runs its full length.
@@ -224,6 +245,8 @@ private:
     double share(int n) const;
     // Returns whether slot n's video can be heard now.
     bool heard(int n) const;
+    // Returns whether slot n's video would be heard if its share were above 0.
+    bool audible(int n) const;
     // Tells LiveState what's on screen and whether it loops, for mute_background (#506).
     void reportShowing();
     Slot &back() { return *m_slots[1 - m_front]; }
@@ -239,7 +262,9 @@ private:
     QTimer m_loadTimer;
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
-    double m_outFrom = 1;               // the old slot's opacity when the change began: 0 if cleared
+    // The old slot's opacity when the change began, or 0 if the layer was cleared. In a pick's
+    // sound ramp, it scales the old slot's sound share (endChangeForPick).
+    double m_outFrom = 1;
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;
     // The layer's sound (#506). It is 1 when the video may be heard, and 0 while the layer is
