@@ -270,6 +270,33 @@ private slots:
         QVERIFY2(warning.contains("no longer in the library"), qPrintable(warning));
     }
 
+    // A disabled slide doesn't go live, so its own background being missing isn't a problem for its
+    // item (#533). Show mode lists the slide, but the preflight reports it only once it's enabled.
+    void aDisabledSlidesMissingBackgroundIsReportedOnceItsEnabled()
+    {
+        const QStringList ids = importImages({"Sunrise.png"});
+        Song song;
+        song.title = QStringLiteral("Grace");
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"g1", "g2"}}};
+        song.groups[0].fitSlideOverrides();
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], false);
+        overrides::setBackground(song.groups[0].slideOverrides[0], BackgroundRef::media(QUuid::fromString(ids[0])));
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Easter Sunday"));
+        QVERIFY(m_services->addSong(song.id.toString(QUuid::WithoutBraces)));
+        QVERIFY(QFile::remove(pathOf(ids[0])));
+        QVERIFY(m_services->openService(m_services->openId()));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(m_services->preflightSummary(), QString());
+        QCOMPARE(item(0).value("mediaWarnings").toString(), QString());
+
+        overrides::setSlideEnabled(song.groups[0].slideOverrides[0], true);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QTRY_COMPARE(m_services->preflightSummary(), QStringLiteral("1 item has missing or damaged media."));
+        const QString warning = item(0).value("mediaWarnings").toString();
+        QVERIFY2(warning.contains("Sunrise.png") && warning.contains("missing"), qPrintable(warning));
+    }
+
     // The issue's third test: at show time a missing file never blanks the screen. The
     // background that was up stays, and the operator is told why.
     void takingAMissingMediaItemLiveKeepsTheOldBackgroundAndAlerts()
@@ -846,17 +873,19 @@ private slots:
 
     // An import saves a file about every 100 ms and the library says so each time. The
     // preflight waits for it to go quiet instead of starting over each time.
+    // The preflight runs on a low-priority thread. On a loaded Mac one run took 5.9 s, so each wait
+    // here gets 20 s, as the backup and restore waits do.
     void aBurstOfLibraryChangesIsOneRun()
     {
         const QStringList ids = importImages({"Sunrise.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
 
         QSignalSpy changes(m_services, &ServiceList::preflightChanged);
         QVERIFY(m_services->runPreflight(service));
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
         const qsizetype oneRun = changes.size();
         QVERIFY(oneRun > 0);
 
@@ -864,7 +893,7 @@ private slots:
         for (int i = 0; i < 5; ++i)
             emit m_media->snapshotChanged();
         QVERIFY(m_services->preflightChecking());   // one is on its way
-        QTRY_VERIFY(!m_services->preflightChecking());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
         QCOMPARE(changes.size(), oneRun + 1);       // the notice that it's coming, then one run
     }
 

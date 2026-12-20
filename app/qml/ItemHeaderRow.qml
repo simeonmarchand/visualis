@@ -14,6 +14,7 @@ Item {
     required property var item
     required property bool collapsed
     required property int slideCount
+    required property int liveSlideCount
     property bool live: false
     property string serviceId: ""
     property bool arrangementsOpen: false
@@ -100,9 +101,14 @@ Item {
                     text: "LIVE"
                 }
 
+                // Counts the slides that can go live, as the tiles are numbered, and notes the
+                // disabled ones the grid lists too (#533).
                 Text {
+                    objectName: "slideCount"
+                    readonly property int off: header.slideCount - header.liveSlideCount
                     visible: header.slideCount > 0
-                    text: header.slideCount === 1 ? "1 slide" : header.slideCount + " slides"
+                    text: (header.liveSlideCount === 1 ? "1 slide" : header.liveSlideCount + " slides")
+                          + (off > 0 ? " · " + off + " off" : "")
                     font: Theme.fontCaption
                     color: Theme.textTertiary
                 }

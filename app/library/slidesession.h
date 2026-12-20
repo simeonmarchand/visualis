@@ -32,11 +32,12 @@ class SlideSession : public QObject
     Q_PROPERTY(QStringList selectedKeys READ selectedKeys NOTIFY selectionChanged)
     // The slide on the stage: the first selected, else the first in play order ("" for none).
     Q_PROPERTY(QString activeSlideKey READ activeSlideKey NOTIFY selectionChanged)
-    // {id, name, takesSlideText} for each region of the document's template. takesSlideText is
-    // true when a slide can set its own text for the region (#504).
-    Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
-    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY changed)
-    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY changed)
+    // {id, name, takesSlideText} for each region of the template that the first selected slide
+    // renders with (#544), else of the document's template. takesSlideText is true when a slide can
+    // set its own text for the region (#504).
+    Q_PROPERTY(QVariantList regions READ regions NOTIFY inspectedTemplateChanged)
+    Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY inspectedTemplateChanged)
+    Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
     // The first selected slide's style in that region, as it shows, with the template JSON's keys.
@@ -44,6 +45,8 @@ class SlideSession : public QObject
     // The paths any selected slide overrides, and those whose value differs between them.
     Q_PROPERTY(QStringList overriddenProperties READ overriddenProperties NOTIFY selectionChanged)
     Q_PROPERTY(QStringList mixedProperties READ mixedProperties NOTIFY selectionChanged)
+    // Whether resetSlides would change any selected slide, in any region (#544).
+    Q_PROPERTY(bool slidesResettable READ slidesResettable NOTIFY selectionChanged)
     // The first selected slide's text transition {kind, ms}; overridden by any, mixed between them.
     Q_PROPERTY(QVariantMap slideTransition READ slideTransition NOTIFY selectionChanged)
     Q_PROPERTY(bool slideTransitionOverridden READ slideTransitionOverridden NOTIFY selectionChanged)
@@ -84,6 +87,7 @@ public:
     virtual QVariantMap slideStyle() const = 0;
     virtual QStringList overriddenProperties() const = 0;
     virtual QStringList mixedProperties() const = 0;
+    virtual bool slidesResettable() const = 0;
     virtual QVariantMap slideTransition() const = 0;
     virtual bool slideTransitionOverridden() const = 0;
     virtual bool slideTransitionMixed() const = 0;
@@ -155,6 +159,9 @@ signals:
     void fieldsReset();
     void titleChanged();
     void selectionChanged();
+    // Emitted when regions and safeArea* change. Either their template is a different one, or it
+    // was edited. In SongEditor, it follows the first selected slide (#544).
+    void inspectedTemplateChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
 };
@@ -169,13 +176,18 @@ class ReadOnlySlideSession : public SlideSession
     QML_UNCREATABLE("ReadOnlySlideSession is an interface: use PassageEditor")
 
 public:
-    using SlideSession::SlideSession;
+    // Its template changes only with the document.
+    explicit ReadOnlySlideSession(QObject *parent = nullptr) : SlideSession(parent)
+    {
+        connect(this, &SlideSession::changed, this, &SlideSession::inspectedTemplateChanged);
+    }
 
     bool slidesEditable() const override { return false; }
     bool hasCopiedStyle() const override { return false; }
     QVariantMap slideStyle() const override { return {}; }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
+    bool slidesResettable() const override { return false; }
     QVariantMap slideTransition() const override { return {}; }
     bool slideTransitionOverridden() const override { return false; }
     bool slideTransitionMixed() const override { return false; }

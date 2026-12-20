@@ -58,6 +58,57 @@ private slots:
         QVERIFY(m_services->slidesFor(-1).isEmpty());
     }
 
+    // Show mode lists a song's disabled slides too, each with no live index, so the operator can
+    // find one and enable it (#533). The slides after a disabled slide are numbered as if it weren't
+    // there, as goto_slide counts them.
+    void slidesForListsDisabledSlidesWithoutALiveIndex()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3"}, {1})));
+
+        const QVariantList slides = m_services->slidesFor(0);
+        QCOMPARE(texts(slides), (QStringList{"g1", "g2", "g3"}));
+        QList<int> liveIndexes;
+        for (const QVariant &slide : slides)
+            liveIndexes << slide.toMap().value("liveIndex").toInt();
+        QCOMPARE(liveIndexes, (QList<int>{0, -1, 1}));
+        QVERIFY(!slides[1].toMap().value("slideKey").toString().isEmpty());   // the slide menu edits it
+        // The live item still has only the enabled slides.
+        QVERIFY(m_services->goLive(0, 1));
+        QCOMPARE(m_live->slideCount(), 2);
+    }
+
+    // Enabling or disabling a slide before the live one keeps that slide on air, at its new live
+    // index, and the grid's live mark follows it to the same tile (#533).
+    void enablingASlideBeforeTheLiveOneKeepsItsTile()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString songId = makeSong("Grace", {"g1", "g2", "g3"}, {1});
+        QVERIFY(m_services->addSong(songId));
+        ServiceGridModel grid;
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        QVERIFY(m_services->goLive(0, 1));   // g3
+        const QString onAir = m_live->slideKey();
+        const auto setG2Enabled = [&](bool enabled) {
+            Song song = *m_songs->loadSong(QUuid::fromString(songId));
+            overrides::setSlideEnabled(song.groups[0].slideOverrides[1], enabled);
+            return m_songs->saveSong(song).ok;
+        };
+
+        QVERIFY(setG2Enabled(true));
+        QTRY_COMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->slideKey(), onAir);
+        QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), 2);
+        QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
+
+        QVERIFY(setG2Enabled(false));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->slideKey(), onAir);
+        QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), 1);
+        QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
+    }
+
     void collapsingAnItemListsIt()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -350,6 +401,28 @@ private slots:
         m_services->setCollapsed(itemId(0), true);
         QCOMPARE(grid.rowOf(0, 3), 0);
         QCOMPARE(grid.rowOf(1, 0), 2);
+    }
+
+    // rowOf takes a live index, like LiveState's slideIndex, and finds that slide's tile, skipping the
+    // disabled slides the grid lists (#533). The first row belongs to the first tile, disabled or not.
+    void rowOfCountsLiveSlidesPastDisabledOnes()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Grace", {"g1", "g2", "g3", "g4", "g5"}, {0, 1})));
+        ServiceGridModel grid;
+        grid.setColumns(2);
+        grid.setServices(m_services);
+
+        QCOMPARE(grid.rowOf(0, -1), 0);
+        QCOMPARE(grid.rowOf(0, 0), 2);   // g3
+        QCOMPARE(grid.rowOf(0, 2), 3);   // g5
+        QCOMPARE(grid.rowOf(0, 3), -1);
+        QCOMPARE(grid.rowOfTile(0, 1), 1);   // g2, disabled
+        QCOMPARE(grid.rowOfTile(0, -2), -1);
+        QCOMPARE(grid.firstRowOf(0), 1);
+        // The header counts the slides that can go live, as the tiles are numbered, and every tile.
+        QCOMPARE(value(grid, 0, "liveSlideCount").toInt(), 3);
+        QCOMPARE(value(grid, 0, "slideCount").toInt(), 5);
     }
 
     // A pick scrolls to the item's first slide, or to its header when the item has no slides or
@@ -652,11 +725,15 @@ private:
         return out;
     }
 
-    QString makeSong(const QString &title, const QStringList &slides)
+    // `disabled` holds the indexes of the slides it stores as disabled.
+    QString makeSong(const QString &title, const QStringList &slides, const QList<int> &disabled = {})
     {
         Song song;
         song.title = title;
         song.groups = {Group{QUuid::createUuid(), "Verse 1", "", slides}};
+        song.groups[0].fitSlideOverrides();
+        for (int i : disabled)
+            overrides::setSlideEnabled(song.groups[0].slideOverrides[i], false);
         const SongStore::Result saved = m_songs->saveSong(song);
         if (!saved.ok)
             qWarning() << "couldn't save" << title << saved.error;

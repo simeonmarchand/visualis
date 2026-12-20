@@ -114,7 +114,7 @@ struct LiveSlide {
     std::optional<Content> content;              // none: it leaves the text alone (a media item)
     std::optional<SlideBackground> background;   // none: it leaves the background alone
     QString notes;                               // per-slide stage display notes (#180)
-    bool enabled = true;                         // false only when includeDisabled is true (#180)
+    bool enabled = true;                         // false on a disabled slide (#180)
     // The slide's own template (#531), from its overrides. Null when the slide renders with the
     // item's template.
     QUuid tmplId;
@@ -128,6 +128,13 @@ struct LiveItem {
     Song song;
     QUuid arrangement;
     QList<LiveSlide> slides;
+    // The song's disabled slides, which Show mode lists dimmed (#533). They don't go live. Each one
+    // goes before `slides[first]`, or after the last slide. Their own templates aren't in
+    // `slideTmpls`, and their `tmplId` is null. Their problems aren't in `warnings`. The journal
+    // doesn't keep their own templates, so after crash recovery they show in the item's template
+    // until the item renders again. This list is empty when liveSong's includeDisabled puts them in
+    // `slides`.
+    QList<std::pair<qsizetype, LiveSlide>> disabledSlides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal
     // The slides' own templates (#531), by id. A slide whose `tmplId` names one renders with it
@@ -180,10 +187,13 @@ std::optional<SlideBackground> backgroundOrDefault(const LiveSlide &s, const Bac
                                                    const Transition &defaultTransition);
 
 // Slide data for QML's slide grids and previews. Each slide has its text, group label and
-// color, content, and `groupStart`. `groupStart` comes from startsGroup and marks the tile
-// where the grid shows the group's hot key. It is set only for `songGroups`. Scripture and
-// media groups are named for the reading or file, and the editors show every slide, including
-// skipped ones, so their group starts differ from the live ones.
+// color, content, `groupStart` and `liveIndex`. `liveIndex` is the slide's index among the enabled
+// slides, as goto_slide counts them, or -1 when the slide is disabled (#533). `groupStart` marks
+// the tile where the grid shows the group's hot key. It follows startsGroup's rule but counts only
+// enabled slides, because the hot key takes the group's first enabled slide live. It's set only for
+// `songGroups`. Scripture and media groups take their names from the reading or the file. The
+// editors show every slide of those groups, skipped ones included, so their group starts differ
+// from the live ones.
 QVariantList slideMaps(const QList<LiveSlide> &slides, bool songGroups);
 
 // The kind of template an item of `kind` draws with and its Template menu lists. Scripture
@@ -195,6 +205,13 @@ TemplateKind templateKindFor(ServiceItem::Kind kind);
 // to hold the text, with `problem` saying why for the operator.
 TemplateChoice chooseTemplate(const TemplateSet &templates, const QUuid &wanted,
                               TemplateKind kind = TemplateKind::Lyrics);
+
+// Returns the template that a slide renders with when its overrides pick `wanted` (#531) and its
+// item renders with `itemTmpl`. The result is `wanted` when `templates` has it and it has a "main"
+// region to hold the text, else `itemTmpl`. When the slide can't use its pick, `problem` gets the
+// reason. The result points to `itemTmpl` or into `templates`.
+const Template &chooseSlideTemplate(const Template &itemTmpl, const TemplateSet &templates, const QUuid &wanted,
+                                    QString *problem = nullptr);
 
 // `song` is the item's song from the library, for song items; without it a song item has
 // no slides. `templates` must include the built-ins (templateSet()).
@@ -215,5 +232,9 @@ LiveItem liveItem(const ServiceItem &item, const std::optional<Song> &song, cons
 // Edit mode previews so disabled slides remain visible to re-enable.
 LiveItem liveSong(const Song &song, const QUuid &arrangement, const TemplateSet &templates,
                   const QString &ccliLicense, bool includeDisabled = false);
+
+// Returns the slides Show mode lists for `live` (#533). Those are its slides, with its
+// disabledSlides in their places.
+QList<LiveSlide> shownSlides(const LiveItem &live);
 
 } // namespace visualis

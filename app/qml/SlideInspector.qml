@@ -212,8 +212,7 @@ Rectangle {
                         objectName: "resetSlides"
                         text: "Reset all"
                         compact: true
-                        enabled: inspector.session.overriddenProperties.length > 0 || inspector.session.slideTransitionOverridden
-                            || inspector.session.slideTemplateId !== ""
+                        enabled: inspector.session.slidesResettable
                         onClicked: inspector.session.resetSlides()
                     }
                     VButton {
@@ -396,10 +395,10 @@ Rectangle {
                         text: inspector.session.selectedKeys.length === 1 ? "Text style" : inspector.session.selectedKeys.length + " slides · Text"
                     }
                     VButton {
+                        objectName: "resetTextSlides"
                         text: "Reset all"
                         compact: true
-                        enabled: inspector.session.overriddenProperties.length > 0 || inspector.session.slideTransitionOverridden
-                            || inspector.session.slideTemplateId !== ""
+                        enabled: inspector.session.slidesResettable
                         onClicked: inspector.session.resetSlides()
                     }
                     VButton {
