@@ -1589,29 +1589,46 @@ private slots:
         QCOMPARE(popupItem(menu, "showSlideMenuDisable")->property("text").toString(), QStringLiteral("Disable"));
 
         // Disable slide 0 through the menu: the tile stays visible and dimmed, and clicking it
-        // does not take it live.
+        // does not take it live; clicking slide 1 (grid index 1, liveIndex 0) takes "Second" live.
         QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
         QTRY_VERIFY(!menu->property("opened").toBool());
-        QTRY_VERIFY(session->flush());
-        QTRY_VERIFY((tile0 = findItem(window->contentItem(), QStringLiteral("slideTile0"))) != nullptr);
-        QTRY_VERIFY(tile0->property("dimmed").toBool());
-        QVERIFY(clickCentre(window, tile0, Qt::LeftButton));
+        QTRY_VERIFY(!session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_songs->selectedSlides().value(0).toMap().value("liveIndex").toInt(), -1);
+        const auto tileAt = [&](int i) {
+            return findItem(window->contentItem(), QStringLiteral("slideTile%1").arg(i));
+        };
+        QTRY_VERIFY(tileAt(0) && tileAt(0)->property("dimmed").toBool());
+        QVERIFY(clickCentre(window, tileAt(0), Qt::LeftButton));
         QVERIFY(!m_live->hasSlide());
 
-        // Right-clicking the dimmed tile offers Enable again.
-        QVERIFY(clickCentre(window, tile0, Qt::RightButton));
+        // Clicking tile 1 while tile 0 is disabled must use liveIndex (0 = "Second"), not grid index (1).
+        QTRY_VERIFY(tileAt(1) != nullptr);
+        QVERIFY(clickCentre(window, tileAt(1), Qt::LeftButton));
+        QTRY_COMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Second"));
+        QTRY_VERIFY(tileAt(1) && tileAt(1)->property("isCurrent").toBool());
+
+        // Right-clicking the dimmed tile offers Enable again; re-enabling updates the live library
+        // song in place so "Second" stays on air (now at slideIndex 1) and tile 1 stays current.
+        QVERIFY(clickCentre(window, tileAt(0), Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
         QCOMPARE(popupItem(menu, "showSlideMenuDisable")->property("text").toString(), QStringLiteral("Enable"));
         QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
         QTRY_VERIFY(!menu->property("opened").toBool());
-        QTRY_VERIFY(session->flush());
-        QTRY_VERIFY(!findItem(window->contentItem(), QStringLiteral("slideTile0"))->property("dimmed").toBool());
+        QTRY_VERIFY(session->slideEnabled());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_songs->selectedSlides().value(0).toMap().value("liveIndex").toInt(), 0);
+        QTRY_VERIFY(tileAt(0) && !tileAt(0)->property("dimmed").toBool());
+        QCOMPARE(m_live->currentText(), QStringLiteral("Second"));
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTRY_VERIFY(tileAt(1) && tileAt(1)->property("isCurrent").toBool());
 
-        // Clicking slide 1 (liveIndex 1) takes slide 1 live.
-        QQuickItem *tile1 = findItem(window->contentItem(), QStringLiteral("slideTile1"));
-        QVERIFY(tile1);
-        QVERIFY(clickCentre(window, tile1, Qt::LeftButton));
-        QTRY_COMPARE(m_live->slideIndex(), 1);
+        // Clicking tile 2 takes "Third" live at slideIndex 2.
+        QTRY_VERIFY(tileAt(2) != nullptr);
+        QVERIFY(clickCentre(window, tileAt(2), Qt::LeftButton));
+        QTRY_COMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Third"));
     }
 
 private:

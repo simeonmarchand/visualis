@@ -23,6 +23,12 @@ Rectangle {
     // The grid's minimum tile width, set by the size control. It isn't saved, so it starts at the
     // default each time.
     property int tileWidth: ServiceGridSettings.defaultTileWidth
+    // Counts enabled slides as the tiles are numbered, noting any disabled ones (#533, #534).
+    readonly property int liveSlideCount: slides ? slides.filter(s => (s.liveIndex ?? 0) >= 0).length : 0
+    readonly property int offSlideCount: slides ? slides.length - liveSlideCount : 0
+    readonly property string slideCountText: !slides || slides.length === 0 ? ""
+        : (liveSlideCount === 1 ? "1 slide" : liveSlideCount + " slides")
+          + (offSlideCount > 0 ? " · " + offSlideCount + " off" : "")
 
     signal tileClicked(int index)
     signal slideMenuRequested(var slide, Item source)
@@ -69,14 +75,11 @@ Rectangle {
                 // Secondary slide count pill: counts enabled slides as the tiles are numbered, and
                 // notes disabled ones (#533, #534). Hides on narrow panes so primary controls stay clear.
                 VBadge {
-                    readonly property int liveSlideCount: pane.slides.filter(s => (s.liveIndex ?? 0) >= 0).length
-                    readonly property int offCount: pane.slides.length - liveSlideCount
-                    visible: pane.slides.length > 0 && headerBar.width >= 390
+                    visible: pane.slideCountText !== "" && headerBar.width >= 390
                     Layout.alignment: Qt.AlignVCenter
                     tone: "neutral"
                     monospace: true
-                    text: (liveSlideCount === 1 ? "1 slide" : liveSlideCount + " slides")
-                          + (offCount > 0 ? " · " + offCount + " off" : "")
+                    text: pane.slideCountText
                 }
 
                 // Compact thumbnail zoom controls: hides only below 290px so title + Edit never overlap.
