@@ -290,10 +290,11 @@ private:
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
+    visualis::TemplateSet templates() const;   // the library's, else only the built-ins
     visualis::Template songTemplate() const;
     // The template a slide with overrides `shown` (as slideOverrideAsShown gives them) renders
     // with: its own (#531), else the song's.
-    visualis::Template templateOf(const QJsonObject &shown) const;
+    visualis::Template slideTemplate(const QJsonObject &shown) const;
     // The template the inspector shows (#544): the first selected slide's, else the song's.
     visualis::Template inspectedTemplate() const;
     // `song`'s slides in `arrangement`'s order, as previewSlides lists them.
@@ -334,12 +335,21 @@ private:
     // returns a reason, or when a slide's style would break a rule between properties it
     // didn't break before. Returns false if refused (or unloaded).
     bool editSelected(const std::function<QString(QJsonObject &)> &edit, const QString &mergeKey = {});
-    // Does the same for `slides`, which need not be the selection.
+    // Does the same for `slides`, which need not be the selection. `notes` become the warnings
+    // when the edit is taken.
     bool editSlides(const QList<SlideRef> &slides, const std::function<QString(QJsonObject &)> &edit,
-                    const QString &mergeKey = {});
-    void fitRegion();        // m_regionId to one inspectedTemplate() has
+                    const QString &mergeKey = {}, const QStringList &notes = {});
+    // An edit of the selected region, as editSelected, on each selected slide whose template has
+    // that region (#544). `edit` gets the slide's template. A slide whose template lacks it is left
+    // alone, and the warnings say how many. False when no selected slide has the region.
+    bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
+                            const QString &mergeKey = {});
+    // The one place the inspector follows its template (#544), on every selectionChanged (which
+    // also follows every `changed`): m_regionId to one that template has, and
+    // inspectedTemplateChanged when the template differs from the last one announced.
+    void followInspectedTemplate();
     void fitArrangement();   // m_arrangement to one the song has, or the one it opens with
-    void styleEdited(const QString &mergeKey);
+    void styleEdited(const QString &mergeKey, const QStringList &notes = {});
     // Drags, nudges and size field changes that move the same box make one undo step while they
     // come in quick succession.
     QString frameMergeKey() const { return QStringLiteral("frame:") + m_regionId; }
@@ -377,7 +387,7 @@ private:
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
     QString m_regionId = QStringLiteral("main");
-    QUuid m_inspectedTemplateId;   // what inspectedTemplateChanged last announced
+    visualis::Template m_inspectedTemplate;   // what inspectedTemplateChanged last announced
     bool m_hasCopiedStyle = false;
     QJsonObject m_copiedRegionStyle;
     std::optional<CopiedSlide> m_copiedSlide;

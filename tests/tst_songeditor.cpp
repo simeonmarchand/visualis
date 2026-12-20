@@ -1073,7 +1073,10 @@ private slots:
     // (#531), else the song's. regions and safeArea* notify only when that template changes.
     void theInspectorFollowsTheFirstSelectedSlidesTemplate()
     {
-        const Template own = useOwnTemplateOnSlide1();
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
         QSignalSpy spy(m_editor.get(), &SlideSession::inspectedTemplateChanged);
 
         m_editor->selectSlide(slideKey(2), false);   // the song's template, as with none selected
@@ -1105,7 +1108,10 @@ private slots:
     // a slide whose template has no such box goes back to its first region.
     void aBoxOnlyTheSlidesTemplateHasTakesItsText()
     {
-        useOwnTemplateOnSlide1();
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
         m_editor->selectSlide(slideKey(1), false);
         m_editor->selectRegion("text");
         QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
@@ -1118,10 +1124,36 @@ private slots:
         QVERIFY(!m_editor->setSlideRegionText(slideKey(2), "text", "Not here"));
     }
 
+    // #544: a region edit on slides with different templates leaves alone a slide whose template
+    // has no such region, and says so, instead of saving an override that can't show.
+    void aRegionEditSkipsASlideWhoseTemplateLacksTheRegion()
+    {
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectRegion("text");
+        m_editor->selectSlide(slideKey(2), true);
+        QCOMPARE(m_editor->regionId(), QStringLiteral("text"));
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QCOMPARE(m_editor->warnings().size(), 1);
+        QVERIFY(m_editor->warnings().first().contains("1 selected slide"));
+        m_editor->alignSelectedFrame("right");
+        QVERIFY(m_editor->flush());
+        const QJsonObject text = storedOverride(1).value("regions").toObject().value("text").toObject();
+        QCOMPARE(text.value("color").toString(), QStringLiteral("#ffcc00"));
+        QVERIFY(text.contains("frame"));
+        QCOMPARE(storedOverride(2), QJsonObject());
+    }
+
     // #544: edits check and apply each slide's values against its own template.
     void editsUseEachSlidesOwnTemplate()
     {
-        const Template own = useOwnTemplateOnSlide1();
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
         // minSize 0.07 is under the song's maxSize but over the slide's own.
         m_editor->selectSlide(slideKey(2), false);
         m_editor->setSlideProperty("minSize", 0.07);
@@ -3282,9 +3314,9 @@ private:
     }
     // Slide 1 gets its own template (#531): font Futura, a wider safe area with a narrower main
     // box inside it, a smaller maxSize, and a fixed-text box "text". The song keeps the built-in.
-    Template useOwnTemplateOnSlide1()
+    void useOwnTemplateOnSlide1(Template &t)
     {
-        Template t = saveTemplate("Own");
+        t = saveTemplate("Own");
         t.safeAreaX = 0.1;
         t.safeAreaY = 0.09;
         t.regions[0].style.frame = QRectF(0.2, 0.2, 0.6, 0.6);
@@ -3295,11 +3327,11 @@ private:
         TextRegion box = newRegion(t, RegionSource::FixedText);
         box.text = QStringLiteral("Sing along");
         t.regions << box;
-        [&] { QVERIFY(m_templates->save(t).ok); }();
+        QVERIFY(m_templates->save(t).ok);
         m_editor->selectSlide(slideKey(1), false);
         m_editor->setSlideTemplate(idText(t.id));
+        QCOMPARE(m_editor->slideTemplateId(), idText(t.id));
         m_editor->clearSelection();
-        return t;
     }
     static QVariantMap regionOf(const QVariantList &regions, const QString &id)
     {

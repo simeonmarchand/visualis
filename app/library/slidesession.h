@@ -67,10 +67,7 @@ class SlideSession : public QObject
     Q_PROPERTY(bool slideRegionTextOverridden READ slideRegionTextOverridden NOTIFY selectionChanged)
 
 public:
-    explicit SlideSession(QObject *parent = nullptr) : QObject(parent)
-    {
-        connect(this, &SlideSession::changed, this, &SlideSession::inspectedTemplateChanged);
-    }
+    using QObject::QObject;
 
     virtual bool slidesEditable() const { return true; }
     virtual QString documentId() const = 0;
@@ -159,8 +156,8 @@ signals:
     void fieldsReset();
     void titleChanged();
     void selectionChanged();
-    // regions and safeArea* may differ: with every `changed`, and when the selection moves to a
-    // slide that renders with another template (#544).
+    // regions and safeArea* changed: the template they come from is another one, or was edited.
+    // SongEditor's follows the first selected slide (#544).
     void inspectedTemplateChanged();
     void styleClipboardChanged();
     void leavingDocument();   // about to open another document: apply what hasn't been yet
@@ -176,7 +173,11 @@ class ReadOnlySlideSession : public SlideSession
     QML_UNCREATABLE("ReadOnlySlideSession is an interface: use PassageEditor")
 
 public:
-    using SlideSession::SlideSession;
+    // Its template changes only with the document.
+    explicit ReadOnlySlideSession(QObject *parent = nullptr) : SlideSession(parent)
+    {
+        connect(this, &SlideSession::changed, this, &SlideSession::inspectedTemplateChanged);
+    }
 
     bool slidesEditable() const override { return false; }
     bool hasCopiedStyle() const override { return false; }
