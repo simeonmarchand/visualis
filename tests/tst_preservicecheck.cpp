@@ -224,8 +224,8 @@ void TestPreserviceCheck::midiUnavailable()
 
 void TestPreserviceCheck::midiTurnedOff()
 {
-    // #384. The MIDI light turns cues off, and off is the default, so it's one warning. An input
-    // that isn't there can't matter while cues are off, so it's no problem either.
+    // #384. The MIDI light turns cues off. Off is the operator's choice and stays off after a
+    // restart, so it's one warning. An input that isn't there can't matter while cues are off.
     MidiCheck midi = midiReady();
     midi.enabled = false;
     QCOMPARE(midiChecks(midi),
@@ -237,12 +237,13 @@ void TestPreserviceCheck::midiTurnedOff()
                                 "MIDI cues are off. The MIDI light turns them on. MIDI Interface and Launchpad "
                                 "aren't connected either."}}));
 
+    // Turning it on wouldn't help when MIDI can't start, so the warning says that too.
     midi.inputs = {{"MIDI Interface", true, false}};
     midi.unavailableReason = "CoreMIDI didn't start.";
     QCOMPARE(midiChecks(midi),
              (QList<CheckLine>{{Area::Midi, Status::Warning,
                                 "MIDI cues are off. The MIDI light turns them on. MIDI Interface isn't connected "
-                                "either."}}));
+                                "either. CoreMIDI didn't start."}}));
 }
 
 void TestPreserviceCheck::midiChosenInputDisconnected()
@@ -342,6 +343,11 @@ void TestPreserviceCheck::deckImportedBeforeItsChangesWereTrackedIsSkipped()
              (QList<CheckLine>{{Area::Decks, Status::Skipped,
                                 "Not checked: Sermon was imported before Visualis tracked deck changes. Re-import "
                                 "it to track them."}}));
+
+    // DeckWatch still knows when its file is gone, and a re-import can't fix that.
+    deck.state = DeckState::Missing;
+    QCOMPARE(deckChecks({deck}),
+             (QList<CheckLine>{{Area::Decks, Status::Problem, "Sermon: the deck file isn't there any more."}}));
 }
 
 void TestPreserviceCheck::deckFilesOutOfReachDontVouchForUnchanged()
@@ -357,9 +363,10 @@ void TestPreserviceCheck::deckFilesOutOfReachDontVouchForUnchanged()
                                   QStringLiteral("Can't reach the deck files, so a change since %1 wouldn't show.")
                                       .arg(QLocale().toString(lastLooked.time(), QLocale::ShortFormat))}));
 
+    // A first look that hangs, as with the NAS down on Sunday morning: the warning stands for the
+    // decks not looked at yet, so nothing stays "checking" for as long as the hang lasts.
     QCOMPARE(deckChecks({{"Sermon", DeckState::Unknown}}, true, {}),
-             (QList<CheckLine>{{Area::Decks, Status::Checking, "Sermon: its deck file hasn't been looked at yet."},
-                               {Area::Decks, Status::Warning, "Can't reach the deck files yet."}}));
+             (QList<CheckLine>{{Area::Decks, Status::Warning, "Can't reach the deck files yet."}}));
 }
 
 void TestPreserviceCheck::planNotImported()

@@ -67,8 +67,8 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
                      QStringLiteral("Not checked: the mapping profile \"%1\" has no MIDI cues.").arg(midi.profileName))};
     }
     if (!midi.enabled) {
-        // Off is the default (#384) and the operator's choice, so nothing else about MIDI can
-        // matter to this service. Inputs that are gone are named, for when it's turned on.
+        // Off is the operator's choice (#384) and stays off after a restart, so nothing else about
+        // MIDI can matter to this service. What would stop it working is named, for when it's on.
         QStringList gone;
         for (const MidiCheck::Input &input : midi.inputs) {
             if (input.chosen && !input.present)
@@ -79,6 +79,8 @@ QList<CheckLine> midiChecks(const MidiCheck &midi)
             text += QStringLiteral(" %1 isn't connected either.").arg(gone.first());
         else if (gone.size() > 1)
             text += QStringLiteral(" %1 and %2 aren't connected either.").arg(gone.mid(0, gone.size() - 1).join(", "), gone.last());
+        if (!midi.unavailableReason.isEmpty())
+            text += QLatin1Char(' ') + midi.unavailableReason;
         return {line(Status::Warning, text)};
     }
     if (!midi.unavailableReason.isEmpty())
@@ -141,7 +143,7 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const Q
                           QStringLiteral("Not checked: %1 has no deck file on record to compare.").arg(deck.title));
             continue;
         }
-        if (!deck.stamped) {
+        if (!deck.stamped && *deck.state != DeckState::Missing) {
             lines << line(Status::Skipped, QStringLiteral("Not checked: %1 was imported before Visualis tracked deck "
                                                           "changes. Re-import it to track them.")
                                                .arg(deck.title));
@@ -160,7 +162,9 @@ QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const Q
             lines << line(Status::Problem, QStringLiteral("%1: the deck file isn't there any more.").arg(deck.title));
             break;
         case DeckState::Unknown:
-            lines << line(Status::Checking, QStringLiteral("%1: its deck file hasn't been looked at yet.").arg(deck.title));
+            // While a look hangs, the stall's warning below stands for these.
+            if (!stalled)
+                lines << line(Status::Checking, QStringLiteral("%1: its deck file hasn't been looked at yet.").arg(deck.title));
             break;
         }
     }

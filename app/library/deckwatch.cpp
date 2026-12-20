@@ -6,6 +6,8 @@
 #include <QPromise>
 #include <QThread>
 
+#include <algorithm>
+
 using namespace visualis;
 
 DeckWatch::DeckWatch(QObject *parent)
@@ -23,7 +25,9 @@ DeckWatch::DeckWatch(QObject *parent)
 void DeckWatch::setInterval(int ms)
 {
     m_timer.setInterval(ms);
-    m_stallTimer.setInterval(2 * ms);
+    // Never under 2 s, so a test's short interval on a loaded machine doesn't count a slow look as
+    // hung and flip the service list's rows with each look.
+    m_stallTimer.setInterval(std::max(2 * ms, 2000));
 }
 
 void DeckWatch::watch(const QList<DeckSource> &sources)
@@ -63,9 +67,8 @@ void DeckWatch::look()
         m_stallTimer.stop();
         m_lastLooked = QDateTime::currentDateTime();
         const bool recovered = std::exchange(m_stalled, false);
-        if (watcher->future().resultCount() > 0)
-            take(watcher->result());
-        if (recovered)
+        const bool took = watcher->future().resultCount() > 0 && take(watcher->result());
+        if (recovered && !took)
             emit changed();
     });
     watcher->setFuture(promise->future());
@@ -96,10 +99,11 @@ void DeckWatch::stop()
     m_watcher = nullptr;
 }
 
-void DeckWatch::take(const States &states)
+bool DeckWatch::take(const States &states)
 {
     if (states == m_states)
-        return;
+        return false;
     m_states = states;
     emit changed();
+    return true;
 }

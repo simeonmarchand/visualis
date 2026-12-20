@@ -36,8 +36,9 @@ public:
     // Unknown until the watch has scanned the item's deck.
     visualis::DeckState state(const QUuid &item) const { return m_states.value(item, visualis::DeckState::Unknown); }
 
-    // Whether the look in hand has run for over two intervals, as on a network volume that
-    // stopped answering. state() is then from the last look that finished, and may be old.
+    // Whether the look in hand has run for over two intervals (2 s at least), as on a network
+    // volume that stopped answering. state() is then from the last look that finished, and may be
+    // old.
     bool stalled() const { return m_stalled; }
     // When the last look finished; invalid until one has.
     QDateTime lastLooked() const { return m_lastLooked; }
@@ -55,7 +56,8 @@ private:
     using States = QHash<QUuid, visualis::DeckState>;
     void look();
     void stop();
-    void take(const States &states);
+    // Returns whether the states changed, and so whether it emitted `changed`.
+    bool take(const States &states);
 
     QHash<QUuid, visualis::DeckSource> m_sources;   // by item
     States m_states;
