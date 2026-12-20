@@ -1,13 +1,13 @@
 #pragma once
 
+#include "library/libraryworker.h"
+
 #include <QObject>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
-#include <atomic>
-#include <functional>
 #include <memory>
 
 class QJSEngine;
@@ -16,14 +16,15 @@ class SongLibrary;
 
 namespace visualis {
 class LibraryImportWriter;
+struct LibraryExportContents;
 struct LibraryImportResult;
 }
 
 // Imports a folder that Export Library wrote into the open library, from File > Import Library…
 // (#540, plan 5.9). core's libraryimport.h describes what an import adds. It adds items and never
-// replaces any, unlike a restore, which replaces the whole library. A worker thread reads the export
-// and copies its media, then the items are written on the GUI thread a few at a time, so the
-// operator can keep working.
+// replaces any, unlike a restore, which replaces the whole library. A LibraryWorker reads the
+// export and copies its media, then the items are written on the GUI thread a few at a time, so
+// the operator can keep working.
 class LibraryImporter : public QObject
 {
     Q_OBJECT
@@ -38,8 +39,6 @@ public:
     // Idle before the first import, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
-    // How long quitting waits for the worker to stop.
-    static constexpr int kQuitWaitMs = 3000;
     // How long one turn of the event loop may spend writing items.
     static constexpr int kWriteBudgetMs = 20;
 
@@ -58,22 +57,25 @@ public:
     QString report() const { return m_report; }
 
     // Tests set this. It runs on the worker thread before the export is read.
-    void setBeforeRead(std::function<void(const std::atomic_bool &stop)> before) { m_beforeRead = std::move(before); }
+    void setBeforeRead(LibraryWorker::Job before) { m_beforeRead = std::move(before); }
 
 signals:
     void statusChanged();
     void reportChanged();
 
 private:
-    struct Run;
     void startWriting();
     void writeSome();
-    void finish(const visualis::LibraryImportResult &result);
+    // Ends the import with the writer's result, or the reader's when it never got to writing.
+    // `wrote` says whether the lists should read the library again.
+    void finish(const visualis::LibraryImportResult &result, bool wrote);
 
     SongLibrary *m_songs;
-    std::unique_ptr<Run> m_run;
+    std::unique_ptr<LibraryWorker> m_worker;   // while reading
+    std::shared_ptr<visualis::LibraryExportContents> m_read;   // written by the worker
+    std::unique_ptr<visualis::LibraryImportWriter> m_writer;   // then while writing
     QTimer m_writeTimer;
     Status m_status = Status::Idle;
     QString m_report;
-    std::function<void(const std::atomic_bool &stop)> m_beforeRead;
+    LibraryWorker::Job m_beforeRead;
 };

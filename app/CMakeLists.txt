@@ -187,6 +187,7 @@ qt_add_qml_module(visualis_ui
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
         library/libraryimporter.h library/libraryimporter.cpp
+        library/libraryworker.h library/libraryworker.cpp
         library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp

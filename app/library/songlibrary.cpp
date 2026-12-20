@@ -541,13 +541,13 @@ void SongLibrary::songsWritten(const QList<QUuid> &ids)
     }
 }
 
-void SongLibrary::itemsImported()
+void SongLibrary::notifyItemsImported()
 {
     if (!m_store)
         return;
     emit storedSongsChanged();
     emit songsChanged();
-    emit itemsAdded();
+    emit itemsImported();
 }
 
 SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transaction::Lock lock)

@@ -1,22 +1,25 @@
 #pragma once
 
+#include "library/libraryworker.h"
+
 #include <QObject>
 #include <QString>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
-#include <atomic>
-#include <functional>
 #include <memory>
 
 class QJSEngine;
 class QQmlEngine;
 class SongLibrary;
 
+namespace visualis {
+struct LibraryExportResult;
+}
+
 // Exports the open library to a folder the operator picks, from File > Export Library… (#352,
-// plan 5.9). core's libraryexport.h describes what an export contains. The work runs on a worker
-// thread whose disk reads have lower priority than the outputs' video reads, as a backup's do. The
-// operator can keep working while it runs.
+// plan 5.9). core's libraryexport.h describes what an export contains. The work runs on a
+// LibraryWorker, so the operator can keep working while it runs.
 class LibraryExporter : public QObject
 {
     Q_OBJECT
@@ -33,9 +36,6 @@ public:
     // Idle before the first export, then the outcome of the last one.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
-
-    // How long quitting waits for a stopped export to remove its folder.
-    static constexpr int kQuitWaitMs = 3000;
 
     explicit LibraryExporter(SongLibrary *songs, QObject *parent = nullptr);
     ~LibraryExporter() override;
@@ -55,20 +55,20 @@ public:
     QString folder() const { return m_folder; }
 
     // Tests set this. It runs on the worker thread before the export starts.
-    void setBeforeExport(std::function<void(const std::atomic_bool &stop)> before) { m_beforeExport = std::move(before); }
+    void setBeforeExport(LibraryWorker::Job before) { m_beforeExport = std::move(before); }
 
 signals:
     void statusChanged();
     void reportChanged();
 
 private:
-    struct Run;
     void finish();
 
     SongLibrary *m_songs;
-    std::unique_ptr<Run> m_run;
+    std::unique_ptr<LibraryWorker> m_worker;
+    std::shared_ptr<visualis::LibraryExportResult> m_result;   // written by the worker
     Status m_status = Status::Idle;
     QString m_report;
     QString m_folder;
-    std::function<void(const std::atomic_bool &stop)> m_beforeExport;
+    LibraryWorker::Job m_beforeExport;
 };

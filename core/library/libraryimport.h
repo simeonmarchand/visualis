@@ -56,15 +56,14 @@ struct LibraryImportResult {
 
 // What readLibraryExport read, for a LibraryImportWriter.
 struct LibraryExportContents {
-    QString error;
-    bool cancelled = false;
+    // What reading found: an error, cancelled, the files it couldn't read or copy. The writer
+    // starts its result from it.
+    LibraryImportResult result;
     QList<MediaAsset> media;   // only those whose files are in the library's media folder now
     QList<Template> templates;
     QList<ImportFile> songs;
     QList<Presentation> presentations;
     QList<Service> services;
-    QStringList problems;   // as in LibraryImportResult
-    QStringList warnings;
 };
 
 // Called on the worker for each media asset whose file the import put in the library's media
@@ -91,7 +90,8 @@ public:
 
     // Writes the next item. Returns false when nothing is left.
     bool writeNext();
-    // Stops before the next item. The result says the import was cancelled.
+    // Stops before the next item. From then on the result says the import was cancelled,
+    // unless every item was already written.
     void cancel();
     LibraryImportResult result() const;
 

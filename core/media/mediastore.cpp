@@ -83,28 +83,19 @@ MediaStore::MediaStore(Library &library)
 }
 
 namespace {
-// Inserts `asset` as it is, or updates the row with its id.
-MediaStore::Result writeRow(QSqlDatabase db, const MediaAsset &asset, bool insert)
+QString insertStatement()
 {
-    QSqlQuery q(db);
-    q.prepare(insert ? QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                           .arg(QLatin1String(kColumns))
-                     : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
-                                      "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
-                                      "created_at = ?, end_action = ? WHERE id = ?"));
+    return QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(QLatin1String(kColumns));
+}
+
+// Binds every column of `asset`, in kColumns' order.
+void bindColumns(QSqlQuery &q, const MediaAsset &asset)
+{
     for (const QVariant &v : QVariantList{key(asset.id), asset.contentHash, asset.file, text(asset.originalName),
                                           kindName(asset.kind), asset.width, asset.height, asset.durationMs,
                                           asset.frameRate, text(asset.codec), timestamp(asset.created),
                                           atEndName(asset.atEnd)})
         q.addBindValue(v);
-    if (!insert)
-        q.addBindValue(key(asset.id));
-    int rows = 0;
-    if (MediaStore::Result r = write(db, q, &rows); !r.ok)
-        return r;
-    if (!insert && rows == 0)
-        return {false, QStringLiteral("This media is no longer in the library.")};
-    return {};
 }
 } // namespace
 
@@ -118,8 +109,19 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
         saved.id = QUuid::createUuid();
         saved.created = QDateTime::currentDateTimeUtc();
     }
-    if (Result r = writeRow(m_library.database(), saved, isNew); !r.ok)
+    QSqlQuery q(m_library.database());
+    q.prepare(isNew ? insertStatement()
+                    : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
+                                     "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
+                                     "created_at = ?, end_action = ? WHERE id = ?"));
+    bindColumns(q, saved);
+    if (!isNew)
+        q.addBindValue(key(saved.id));
+    int rows = 0;
+    if (Result r = write(m_library.database(), q, &rows); !r.ok)
         return r;
+    if (!isNew && rows == 0)
+        return {false, QStringLiteral("This media is no longer in the library.")};
     asset = saved;
     return {};
 }
@@ -131,7 +133,10 @@ MediaStore::Result MediaStore::insert(const MediaAsset &asset)
     MediaAsset saved = asset;
     if (!saved.created.isValid())
         saved.created = QDateTime::currentDateTimeUtc();
-    return writeRow(m_library.database(), saved, true);
+    QSqlQuery q(m_library.database());
+    q.prepare(insertStatement());
+    bindColumns(q, saved);
+    return write(m_library.database(), q);
 }
 
 MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd)

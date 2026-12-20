@@ -1,26 +1,17 @@
 #include "library/libraryimporter.h"
 #include "library/library.h"
-#include "library/libraryfiles.h"
 #include "library/libraryimport.h"
 #include "library/songlibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediaprobe.h"
 
-#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QQmlEngine>
-#include <QThread>
 
 #include <utility>
 
 namespace {
-
-// `one` and `many` are whole translated phrases, such as tr("%1 song") and tr("%1 songs").
-QString countText(int n, const QString &one, const QString &many)
-{
-    return (n == 1 ? one : many).arg(n);
-}
 
 QString countsText(const visualis::LibraryImportCounts &c)
 {
@@ -77,55 +68,27 @@ QString makeThumbnail(const visualis::MediaAsset &asset, const QString &mediaFol
 
 } // namespace
 
-// One import. The worker uses only its lambda captures and `state`, so Visualis can quit without
-// waiting for it to finish.
-struct LibraryImporter::Run {
-    struct State {
-        std::atomic_bool stop = false;
-        visualis::LibraryExportContents contents;   // written by the worker before it finishes
-    };
-    QThread *thread = nullptr;
-    std::shared_ptr<State> state = std::make_shared<State>();
-    std::unique_ptr<visualis::LibraryImportWriter> writer;   // once the worker has finished
-};
-
 LibraryImporter::LibraryImporter(SongLibrary *songs, QObject *parent) : QObject(parent), m_songs(songs)
 {
     m_writeTimer.setInterval(0);
     connect(&m_writeTimer, &QTimer::timeout, this, &LibraryImporter::writeSome);
     if (m_songs) {
         // The import writes into the library it started in. Another library, or the same one
-        // restored, ends it.
+        // restored, ends it, and the lists of the new library have nothing to reload.
         connect(m_songs, &SongLibrary::libraryChanged, this, [this] {
-            if (!m_run)
-                return;
-            m_run->state->stop = true;
-            if (m_run->writer) {
-                visualis::LibraryImportResult result = m_run->writer->result();
-                result.cancelled = true;
-                finish(result);
+            if (m_worker) {
+                m_worker->stop();
+            } else if (m_writer) {
+                m_writer->cancel();
+                finish(m_writer->result(), false);
             }
         });
     }
 }
 
-LibraryImporter::~LibraryImporter()
-{
-    if (!m_run || m_run->writer)
-        return;
-    // Quitting kills a worker that is still running, partway through a media file, so stop it and
-    // wait. A file it copied without a row is removed when the library next opens.
-    m_run->state->stop = true;
-    QThread *thread = m_run->thread;
-    disconnect(thread, nullptr, this, nullptr);
-    if (thread->wait(QDeadlineTimer(kQuitWaitMs))) {
-        delete thread;
-        return;
-    }
-    connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    if (thread->isFinished())
-        thread->deleteLater();
-}
+// Quitting mid-import stops the worker and waits for it (LibraryWorker). A file it copied
+// without a row is removed when the library next opens.
+LibraryImporter::~LibraryImporter() = default;
 
 LibraryImporter *LibraryImporter::create(QQmlEngine *qml, QJSEngine *)
 {
@@ -134,18 +97,16 @@ LibraryImporter *LibraryImporter::create(QQmlEngine *qml, QJSEngine *)
 
 bool LibraryImporter::importFrom(const QUrl &folder)
 {
-    if (m_run || !folder.isLocalFile() || !m_songs || !m_songs->library())
+    if (m_worker || m_writer || !folder.isLocalFile() || !m_songs || !m_songs->library())
         return false;
-    m_run = std::make_unique<Run>();
-    m_run->thread = QThread::create([state = m_run->state, before = m_beforeRead, media = m_songs->library()->mediaPath(),
-                                     from = QDir::cleanPath(folder.toLocalFile())] {
-        visualis::yieldDiskToOthers();
-        if (before)
-            before(state->stop);
-        state->contents = visualis::readLibraryExport(from, media, &state->stop, makeThumbnail);
-    });
-    connect(m_run->thread, &QThread::finished, this, &LibraryImporter::startWriting);
-    m_run->thread->start(QThread::LowPriority);
+    m_read = std::make_shared<visualis::LibraryExportContents>();
+    m_worker = std::make_unique<LibraryWorker>(
+        [read = m_read, media = m_songs->library()->mediaPath(),
+         from = QDir::cleanPath(folder.toLocalFile())](const std::atomic_bool &stop) {
+            *read = visualis::readLibraryExport(from, media, &stop, makeThumbnail);
+        },
+        m_beforeRead);
+    connect(m_worker.get(), &LibraryWorker::finished, this, &LibraryImporter::startWriting);
     m_status = Status::Running;
     emit statusChanged();
     return true;
@@ -153,28 +114,24 @@ bool LibraryImporter::importFrom(const QUrl &folder)
 
 void LibraryImporter::cancel()
 {
-    if (!m_run)
-        return;
-    m_run->state->stop = true;
-    if (m_run->writer)
-        m_run->writer->cancel();
+    if (m_worker)
+        m_worker->stop();
+    if (m_writer)
+        m_writer->cancel();
 }
 
 void LibraryImporter::startWriting()
 {
-    Run &run = *m_run;
-    run.thread->wait();   // already finished: returns at once
-    delete std::exchange(run.thread, nullptr);
-    visualis::LibraryExportContents contents = std::move(run.state->contents);
     // Stopped by cancel(), or by another library opening: then the library it read for is gone.
-    if (run.state->stop || !m_songs->library()) {
-        visualis::LibraryImportResult result;
-        result.error = contents.error;
-        result.cancelled = true;
-        finish(result);
+    const bool stopped = m_worker->stopping();
+    m_worker.reset();   // the job has returned: no wait
+    visualis::LibraryExportContents read = std::move(*std::exchange(m_read, {}));
+    if (stopped || !m_songs->library()) {
+        read.result.cancelled = true;
+        finish(read.result, false);
         return;
     }
-    run.writer = std::make_unique<visualis::LibraryImportWriter>(*m_songs->library(), std::move(contents));
+    m_writer = std::make_unique<visualis::LibraryImportWriter>(*m_songs->library(), std::move(read));
     m_writeTimer.start();
 }
 
@@ -184,20 +141,19 @@ void LibraryImporter::writeSome()
     budget.start();
     bool more = true;
     while (more && budget.elapsed() < kWriteBudgetMs)
-        more = m_run->writer->writeNext();
+        more = m_writer->writeNext();
     if (!more)
-        finish(m_run->writer->result());
+        finish(m_writer->result(), true);
 }
 
-void LibraryImporter::finish(const visualis::LibraryImportResult &result)
+void LibraryImporter::finish(const visualis::LibraryImportResult &result, bool wrote)
 {
     m_writeTimer.stop();
-    const bool wrote = m_run->writer != nullptr;
-    m_run.reset();
+    m_writer.reset();
     m_report = importReport(result);
     m_status = result.cancelled ? Status::Cancelled : result.ok() ? Status::Done : Status::Failed;
     if (wrote && m_songs)
-        m_songs->itemsImported();
+        m_songs->notifyItemsImported();
     emit reportChanged();
     emit statusChanged();
 }

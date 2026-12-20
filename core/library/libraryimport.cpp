@@ -53,25 +53,31 @@ QFileInfoList itemFiles(const QString &folder, const QString &suffix)
     return QDir(folder).entryInfoList({u'*' + suffix}, QDir::Files, QDir::Name | QDir::IgnoreCase);
 }
 
-// Reads each file in `folder` ending in `suffix` with `parse`, which returns the item or sets the
-// error. A file that can't be read is reported in `problems` as "<kind> file <name>: <why>".
+// What reading one item's JSON gave.
+template <typename Item>
+struct Parsed {
+    std::optional<Item> item;
+    QString error;
+    QStringList warnings;
+};
+
+// Reads each file in `folder` ending in `suffix` with `parse`. A file that can't be read is
+// reported in `problems` as "<kind> file <name>: <why>".
 template <typename Item, typename Parse>
-QList<Item> readItems(const QString &folder, const QString &suffix, const QString &kind, QStringList &problems,
-                      QStringList &warnings, Parse parse)
+QList<Item> readItems(const QString &folder, const QString &suffix, const QString &kind, LibraryImportResult &result,
+                      Parse parse)
 {
     QList<Item> items;
     for (const QFileInfo &file : itemFiles(folder, suffix)) {
         const FileRead read = readFile(file.absoluteFilePath(), kMaxItemBytes);
-        QString error = read.error;
-        QStringList itemWarnings;
-        std::optional<Item> item = error.isEmpty() ? parse(read.bytes, error, itemWarnings) : std::nullopt;
-        for (const QString &w : std::as_const(itemWarnings))
-            warnings << QStringLiteral("%1 file %2: %3").arg(kind, file.fileName(), w);
-        if (!item) {
-            problems << QStringLiteral("%1 file %2: %3").arg(kind, file.fileName(), error);
+        Parsed<Item> parsed = read.error.isEmpty() ? parse(read.bytes) : Parsed<Item>{{}, read.error, {}};
+        for (const QString &w : std::as_const(parsed.warnings))
+            result.warnings << QStringLiteral("%1 file %2: %3").arg(kind, file.fileName(), w);
+        if (!parsed.item) {
+            result.problems << QStringLiteral("%1 file %2: %3").arg(kind, file.fileName(), parsed.error);
             continue;
         }
-        items << std::move(*item);
+        items << std::move(*parsed.item);
     }
     return items;
 }
@@ -105,8 +111,9 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
                                         const MakeThumbnail &thumbnail)
 {
     LibraryExportContents out;
+    LibraryImportResult &r = out.result;
     auto stopped = [&] { return stop && *stop; };
-    if (out.error = manifestError(folder); !out.error.isEmpty())
+    if (r.error = manifestError(folder); !r.error.isEmpty())
         return out;
     const QDir in(folder);
 
@@ -115,36 +122,30 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         const FileRead read = readFile(list, kMaxMediaListBytes);
         MediaJsonResult media = read.error.isEmpty() ? mediaAssetsFromJson(read.bytes) : MediaJsonResult{{}, read.error, {}};
         if (!media.error.isEmpty())
-            out.problems << QStringLiteral("The list of media, %1: %2. No media was imported.").arg(kMediaList, media.error);
+            r.problems << QStringLiteral("The list of media, %1: %2. No media was imported.").arg(kMediaList, media.error);
         assets = media.assets;
         for (const QString &w : std::as_const(media.warnings))
-            out.problems << QStringLiteral("%1: %2").arg(kMediaList, w);
+            r.problems << QStringLiteral("%1: %2").arg(kMediaList, w);
     }
-    out.templates = readItems<Template>(in.filePath(kTemplates), kTemplateSuffix, QStringLiteral("Template"), out.problems,
-                                        out.warnings, [](const QByteArray &bytes, QString &error, QStringList &warnings) {
-                                            TemplateJsonResult r = templateFromJson(bytes);
-                                            error = r.error;
-                                            warnings = r.warnings;
-                                            return r.tmpl;
+    out.templates = readItems<Template>(in.filePath(kTemplates), kTemplateSuffix, QStringLiteral("Template"), r,
+                                        [](const QByteArray &bytes) {
+                                            TemplateJsonResult t = templateFromJson(bytes);
+                                            return Parsed<Template>{std::move(t.tmpl), t.error, t.warnings};
                                         });
     for (const QFileInfo &file : songFiles(in.filePath(kSongs)))
         out.songs << readSongFile(file);
     out.presentations = readItems<Presentation>(in.filePath(kPresentations), kPresentationSuffix,
-                                                QStringLiteral("Presentation"), out.problems, out.warnings,
-                                                [](const QByteArray &bytes, QString &error, QStringList &) {
-                                                    PresentationJsonResult r = presentationFromJson(bytes);
-                                                    error = r.error;
-                                                    return r.presentation;
+                                                QStringLiteral("Presentation"), r, [](const QByteArray &bytes) {
+                                                    PresentationJsonResult p = presentationFromJson(bytes);
+                                                    return Parsed<Presentation>{std::move(p.presentation), p.error, {}};
                                                 });
-    out.services = readItems<Service>(in.filePath(kServices), kServiceSuffix, QStringLiteral("Service"), out.problems,
-                                      out.warnings, [](const QByteArray &bytes, QString &error, QStringList &warnings) {
-                                          ServiceJsonResult r = serviceFromJson(bytes);
-                                          error = r.error;
-                                          warnings = r.warnings;
-                                          return r.service;
+    out.services = readItems<Service>(in.filePath(kServices), kServiceSuffix, QStringLiteral("Service"), r,
+                                      [](const QByteArray &bytes) {
+                                          ServiceJsonResult sv = serviceFromJson(bytes);
+                                          return Parsed<Service>{std::move(sv.service), sv.error, sv.warnings};
                                       });
     if (stopped()) {
-        out.cancelled = true;
+        r.cancelled = true;
         return out;
     }
 
@@ -170,59 +171,57 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         for (qsizetype i = 0; i < p.slides.size(); ++i)
             needFile(p.slides[i].file, QStringLiteral("Presentation \"%1\", slide %2").arg(p.title).arg(i + 1));
     }
-    if (out.error = roomError(needed, mediaFolder); !out.error.isEmpty())
+    if (r.error = roomError(needed, mediaFolder); !r.error.isEmpty())
         return out;
     QSet<QString> failed;
     const MediaCopy copied = copyMedia(files, from, mediaFolder, true, stop,
                                        [&](const MediaFile &m, const QString &error, bool sourceFailed) {
                                            if (!sourceFailed) {
-                                               out.error = QStringLiteral("couldn't copy %1 into the library: %2")
+                                               r.error = QStringLiteral("couldn't copy %1 into the library: %2")
                                                                .arg(owner.value(m.file), error);
                                                return false;
                                            }
-                                           out.problems << QStringLiteral("%1: %2").arg(owner.value(m.file), error);
+                                           r.problems << QStringLiteral("%1: %2").arg(owner.value(m.file), error);
                                            failed.insert(m.file);
                                            return true;
                                        });
     if (copied.cancelled) {
-        out.cancelled = true;
+        r.cancelled = true;
         return out;
     }
-    if (!out.error.isEmpty())
+    if (!r.error.isEmpty())
         return out;
     for (const MediaAsset &a : std::as_const(assets)) {
         if (failed.contains(a.file))
             continue;
         out.media << a;
         if (stopped()) {
-            out.cancelled = true;
+            r.cancelled = true;
             return out;
         }
         if (thumbnail && !QFileInfo::exists(QDir(mediaFolder).filePath(thumbnailFile(a.contentHash)))) {
             if (const QString warning = thumbnail(a, mediaFolder); !warning.isEmpty())
-                out.warnings << QStringLiteral("Media \"%1\": %2").arg(a.originalName, warning);
+                r.warnings << QStringLiteral("Media \"%1\": %2").arg(a.originalName, warning);
         }
     }
     return out;
 }
 
 struct LibraryImportWriter::State {
-    enum class Step { Media, Templates, Songs, Presentations, Services, Done };
-
-    explicit State(Library &library, LibraryExportContents contents)
-        : library(library), contents(std::move(contents)), songs(library),
-          songWriter(songs, ImportWriter::Duplicates::SkipSameIdWarnSameTitle)
+    State(Library &library, LibraryImportResult read)
+        : library(library), songs(library), songWriter(songs, ImportWriter::Duplicates::SkipSameIdWarnSameTitle),
+          result(std::move(read))
     {
     }
 
     Library &library;
-    LibraryExportContents contents;
     SongStore songs;
     ImportWriter songWriter;
-    LibraryImportResult result;
-    Step step = Step::Media;
-    qsizetype next = 0;   // in the current step's list
+    LibraryImportResult result;   // songs' outcomes are in songWriter's report until result()
+    QList<std::function<void()>> jobs;   // one per item, in the order they're written
+    qsizetype next = 0;
     bool cancelled = false;
+    bool titlesRead = false;   // the library's song titles, once the songs' turn came
     QHash<QUuid, QUuid> remap;   // an export's asset id -> the library's asset with the same file
 
     // References to an export's asset, made to name the library's asset with the same file.
@@ -244,7 +243,6 @@ struct LibraryImportWriter::State {
     void writeSong(ImportFile file);
     void writePresentation(Presentation presentation);
     void writeService(Service service);
-    void finishSongs();
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -289,6 +287,8 @@ void LibraryImportWriter::State::writeTemplate(Template tmpl)
 
 void LibraryImportWriter::State::writeSong(ImportFile file)
 {
+    // Counted here as already there, not reported. ImportWriter's own same-id check then only
+    // catches an id that the export repeats.
     if (file.song && songs.load(file.song->id)) {
         ++result.alreadyThere.songs;
         return;
@@ -303,27 +303,17 @@ void LibraryImportWriter::State::writeSong(ImportFile file)
         }
     }
     Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
-    songWriter.startBatch();
-    if (!tx.ok() && file.song) {
-        file.song.reset();
-        file.error = notOpened(tx);
-    }
-    songWriter.add(std::move(file));
-    if (!tx.ok())
+    if (!tx.ok()) {
+        result.problems << QStringLiteral("Song file %1: %2").arg(file.name, notOpened(tx));
         return;
+    }
+    // Templates and media were written since the writer started, and the operator may have
+    // added songs, so the titles are read once when the songs' turn comes, not once per song.
+    songWriter.startBatch(titlesRead ? ImportWriter::Titles::Keep : ImportWriter::Titles::Reread);
+    titlesRead = true;
+    songWriter.add(std::move(file));
     if (const QString error = tx.commit(); !error.isEmpty())
         songWriter.batchFailed(error);
-}
-
-void LibraryImportWriter::State::finishSongs()
-{
-    const SongImportReport &report = songWriter.report();
-    result.imported.songs = int(report.imported.size());
-    for (const auto &[file, why] : report.skipped)
-        result.problems << QStringLiteral("Song file %1: %2").arg(file, why);
-    for (const auto &[file, why] : report.failed)
-        result.problems << QStringLiteral("Song file %1: %2").arg(file, why);
-    result.warnings << report.warnings;
 }
 
 void LibraryImportWriter::State::writePresentation(Presentation presentation)
@@ -364,15 +354,21 @@ void LibraryImportWriter::State::writeService(Service service)
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
-    : m_state(std::make_unique<State>(library, std::move(contents)))
+    : m_state(std::make_unique<State>(library, std::move(contents.result)))
 {
-    LibraryImportResult &r = m_state->result;
-    r.error = m_state->contents.error;
-    r.cancelled = m_state->contents.cancelled;
-    r.problems = m_state->contents.problems;
-    r.warnings = m_state->contents.warnings;
-    if (!r.ok())
-        m_state->step = State::Step::Done;
+    State &s = *m_state;
+    if (!s.result.ok())
+        return;
+    for (const MediaAsset &asset : std::as_const(contents.media))
+        s.jobs << [&s, asset] { s.writeMedia(asset); };
+    for (const Template &tmpl : std::as_const(contents.templates))
+        s.jobs << [&s, tmpl] { s.writeTemplate(tmpl); };
+    for (const ImportFile &file : std::as_const(contents.songs))
+        s.jobs << [&s, file] { s.writeSong(file); };
+    for (const Presentation &presentation : std::as_const(contents.presentations))
+        s.jobs << [&s, presentation] { s.writePresentation(presentation); };
+    for (const Service &service : std::as_const(contents.services))
+        s.jobs << [&s, service] { s.writeService(service); };
 }
 
 LibraryImportWriter::~LibraryImportWriter() = default;
@@ -380,51 +376,10 @@ LibraryImportWriter::~LibraryImportWriter() = default;
 bool LibraryImportWriter::writeNext()
 {
     State &s = *m_state;
-    const LibraryExportContents &c = s.contents;
-    using Step = State::Step;
-    // Moves to the next step once the current list is written.
-    auto take = [&](qsizetype size, Step following) {
-        if (s.next < size)
-            return true;
-        if (s.step == Step::Songs)
-            s.finishSongs();
-        s.step = following;
-        s.next = 0;
+    if (s.cancelled || s.next == s.jobs.size())
         return false;
-    };
-    if (s.cancelled && s.step != Step::Done) {
-        if (s.step == Step::Songs)
-            s.finishSongs();
-        s.step = Step::Done;
-        s.result.cancelled = true;
-    }
-    while (s.step != Step::Done) {
-        switch (s.step) {
-        case Step::Media:
-            if (take(c.media.size(), Step::Templates))
-                return s.writeMedia(c.media[s.next++]), true;
-            break;
-        case Step::Templates:
-            if (take(c.templates.size(), Step::Songs))
-                return s.writeTemplate(c.templates[s.next++]), true;
-            break;
-        case Step::Songs:
-            if (take(c.songs.size(), Step::Presentations))
-                return s.writeSong(c.songs[s.next++]), true;
-            break;
-        case Step::Presentations:
-            if (take(c.presentations.size(), Step::Services))
-                return s.writePresentation(c.presentations[s.next++]), true;
-            break;
-        case Step::Services:
-            if (take(c.services.size(), Step::Done))
-                return s.writeService(c.services[s.next++]), true;
-            break;
-        case Step::Done:
-            break;
-        }
-    }
-    return false;
+    s.jobs[s.next++]();
+    return true;
 }
 
 void LibraryImportWriter::cancel()
@@ -434,7 +389,17 @@ void LibraryImportWriter::cancel()
 
 LibraryImportResult LibraryImportWriter::result() const
 {
-    return m_state->result;
+    const State &s = *m_state;
+    LibraryImportResult r = s.result;
+    const SongImportReport &songs = s.songWriter.report();
+    r.imported.songs = int(songs.imported.size());
+    for (const auto &list : {songs.skipped, songs.failed}) {
+        for (const auto &[file, why] : list)
+            r.problems << QStringLiteral("Song file %1: %2").arg(file, why);
+    }
+    r.warnings << songs.warnings;
+    r.cancelled = r.cancelled || (s.cancelled && s.next < s.jobs.size());
+    return r;
 }
 
 LibraryImportResult importLibrary(const QString &folder, Library &library, const std::atomic_bool *stop)
