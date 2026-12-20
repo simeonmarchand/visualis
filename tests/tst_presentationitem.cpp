@@ -1,6 +1,7 @@
 #include "deck/deckimport.h"
 #include "deck/deckimporter.h"
 #include "deck/deckreport.h"
+#include "library/deckwatch.h"
 #include "deckharness.h"
 #include "fakesoffice.h"
 #include "library/library.h"
@@ -24,6 +25,8 @@
 #include <QPainter>
 #include <QQmlComponent>
 #include <QPdfWriter>
+#include <QSemaphore>
+#include <QSignalSpy>
 #include <QSqlQuery>
 #include <QtTest>
 
@@ -415,6 +418,41 @@ private slots:
         QCOMPARE(m_services->items().size(), 0);
         QCOMPARE(m_services->report(),
                  QStringLiteral("The presentation \"Empty\" wasn't added: \"Empty\" has no PNG or JPEG slide images."));
+    }
+
+    // #354: a look that hangs, as on a network volume that stopped answering, makes the watch
+    // stalled after two intervals, so the pre-service check stops vouching for its old states. The
+    // look finishing ends the stall and records when.
+    void aHungDeckLookStallsTheWatchUntilItFinishes()
+    {
+        DeckWatch watch;
+        watch.setInterval(20);
+        // Shared, as a look's thread can outlive this test.
+        struct Gate {
+            QSemaphore hung;
+            std::atomic<int> looks = 0;
+        };
+        const auto gate = std::make_shared<Gate>();
+        watch.setLook([gate](const DeckSource &) {
+            if (gate->looks++ > 0)
+                gate->hung.acquire();   // every look after the first hangs until the test lets it go
+            return DeckState::Unchanged;
+        });
+        QSignalSpy changed(&watch, &DeckWatch::changed);
+        const QUuid item = QUuid::createUuid();
+        watch.watch({DeckSource{item, QUuid::createUuid(), "Sermon", "/Volumes/Church/Sermon.pptx", {}}});
+        QTRY_COMPARE(watch.state(item), DeckState::Unchanged);
+        const QDateTime firstLook = watch.lastLooked();
+        QVERIFY(firstLook.isValid());
+
+        QTRY_VERIFY(watch.stalled());
+        QVERIFY(changed.count() >= 2);   // the first state, then the stall
+        QCOMPARE(watch.lastLooked(), firstLook);
+        QCOMPARE(watch.state(item), DeckState::Unchanged);   // the old answer, kept
+
+        gate->hung.release(1000);   // every look from now on finishes
+        QTRY_VERIFY(!watch.stalled());
+        QVERIFY(watch.lastLooked() >= firstLook);
     }
 
     // Re-import (#347) reads the same folder again. A slide added to the folder shows as a change,

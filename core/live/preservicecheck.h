@@ -1,0 +1,125 @@
+#pragma once
+
+#include "output/displayplacement.h"
+#include "presentation/decksource.h"
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+#include <QStringList>
+
+#include <optional>
+
+namespace visualis {
+
+// The pre-service check (#354, plan 4 Phase 7) is one list of what could go wrong on Sunday.
+// It runs on demand and before going live. It covers the open service's media, the displays,
+// MIDI, the service's scripture and decks, and when the service was last imported from Planning
+// Center (#546 compares the plan). Each function turns state the app already holds into lines
+// for the operator. No function reads a file or the network, so the check never blocks or waits
+// on a volume that stopped responding.
+
+struct CheckLine {
+    enum class Area { Media, Displays, Midi, Scripture, Decks, PlanningCenter };
+    enum class Status {
+        Ok,
+        Warning,    // it will show, but not as planned, e.g. a reading in its fallback translation
+        Problem,    // something won't show or won't respond
+        Skipped,    // not checked; the text says why
+        Checking,   // the answer isn't in yet
+    };
+    Area area = Area::Media;
+    Status status = Status::Ok;
+    QString text;
+
+    bool operator==(const CheckLine &) const = default;
+};
+
+// The media preflight (#100). `checking` is true while it runs. Its summary is "" when nothing
+// is wrong.
+CheckLine mediaCheck(bool checking, const QString &summary);
+
+// The state of one output that the check uses.
+struct OutputCheck {
+    QString title;                 // "Audience"
+    OutputPlacement placement;
+    bool takesFreeDisplay = true;  // false for the livestream (#386), used only once a display is chosen
+    bool turnedOff = false;        // #422
+    QString offShows = QStringLiteral("black");   // what its display shows while it's off
+};
+
+// One line per output. `settling` means displays are reconnecting, so placements aren't final yet.
+QList<CheckLine> displayChecks(const QList<OutputCheck> &outputs, bool settling);
+
+struct MidiCheck {
+    struct Input {
+        QString name;
+        bool chosen = false;
+        bool present = false;
+
+        bool operator==(const Input &) const = default;
+    };
+    bool supported = true;        // this platform has MIDI
+    QString unavailableReason;    // why MIDI can't be used here; "" when it can
+    bool enabled = true;          // MIDI cues run (#384)
+    QString profileName;          // the mapping profile this computer uses (#381)
+    bool profileHasMidi = false;  // it has MIDI rows
+    QList<Input> inputs;
+
+    bool operator==(const MidiCheck &) const = default;
+};
+
+QList<CheckLine> midiChecks(const MidiCheck &midi);
+
+// A scripture item of the service.
+struct ReadingCheck {
+    QString title;
+    bool hasSlides = false;
+    QStringList warnings;   // what its expansion warned about: a fallback, a reference it can't read
+
+    bool operator==(const ReadingCheck &) const = default;
+};
+
+QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
+
+// A presentation item of the service. `state` comes from DeckWatch (#347) and may be stale while
+// a scan hangs. It is none when the item has no deck file on record.
+struct DeckCheck {
+    QString title;
+    std::optional<DeckState> state;
+    bool stamped = true;   // false: imported before #347 kept how the deck was, so it can't be compared
+
+    bool operator==(const DeckCheck &) const = default;
+};
+
+// `stalled`: DeckWatch's look has hung, as on a network volume that stopped answering, so its
+// states may be old. `lastLooked` is when its last look finished; invalid if none has.
+QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled = false, const QDateTime &lastLooked = {});
+
+// Whether the service came from Planning Center, and when it was last imported. Comparing it
+// with the plan is left for #546.
+CheckLine planCheck(bool imported, const QDateTime &lastImportedAt);
+
+// What the check needs from the open service.
+struct ServiceCheck {
+    bool mediaChecking = false;
+    QString mediaSummary;
+    QList<ReadingCheck> readings;
+    QList<DeckCheck> decks;
+    bool decksStalled = false;    // as deckChecks takes them
+    QDateTime decksLastLooked;
+    bool imported = false;
+    QDateTime lastImportedAt;
+};
+
+// The whole list: displays, MIDI, then the service's media, scripture, decks and Planning Center
+// plan. With no service open, each service area has a line saying it wasn't checked.
+QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
+                                  const std::optional<ServiceCheck> &service);
+
+int problemCount(const QList<CheckLine> &lines);
+// "1 problem found." or "N problems found.". With none: "Still checking…" while a line is
+// checking, else "No problems found."
+QString problemSummary(const QList<CheckLine> &lines);
+
+} // namespace visualis

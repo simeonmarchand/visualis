@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/preservicecheck.h"
 #include "output/displaykeys.h"
 #include "output/displayplacement.h"
 #include "output/displaysettle.h"
@@ -107,6 +108,8 @@ public:
     QVariantList missingOutputs() const;
     QStringList turnedOff() const { return m_turnedOff; }
     qreal audienceAspect() const { return m_audienceAspect; }
+    // Each output, in order, for the pre-service check (#354).
+    QList<visualis::OutputCheck> outputChecks() const;
 
 signals:
     void displaysChanged();

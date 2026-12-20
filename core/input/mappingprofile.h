@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <QVariant>
 
+#include <algorithm>
 #include <optional>
 
 namespace visualis {
@@ -52,6 +53,11 @@ struct MappingProfile
     // library had it; a key row dropped for its key is kept as this version reads it. A row
     // that only repeats an earlier row's trigger isn't kept.
     QList<QJsonObject> keptRows;
+
+    bool hasMidi() const
+    {
+        return std::any_of(mappings.cbegin(), mappings.cend(), [](const Mapping &m) { return m.isMidi(); });
+    }
 
     friend bool operator==(const MappingProfile &, const MappingProfile &) = default;
 };
