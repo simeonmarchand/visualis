@@ -88,21 +88,45 @@ QString notOpened(const Library::Transaction &tx)
     return tx.busy() ? QStringLiteral("The library is in use by another program.") : tx.error();
 }
 
-// Why `folder` isn't an export this version can import, or empty when it is.
-QString manifestError(const QString &folder)
+struct Manifest {
+    QString error;        // why `folder` isn't an export this version can import; empty when it is
+    QJsonObject counts;   // how many items of each kind the export wrote
+};
+
+Manifest readManifest(const QString &folder)
 {
     const QString path = QDir(folder).filePath(kManifest);
     if (!QFileInfo(path).isFile())
-        return QStringLiteral("%1 isn't a finished library export: it has no %2. Choose the folder that "
-                              "Export Library made, or export the library again.")
-            .arg(QDir::toNativeSeparators(folder), kManifest);
+        return {QStringLiteral("%1 isn't a finished library export: it has no %2. Choose the folder that "
+                               "Export Library made, or export the library again.")
+                    .arg(QDir::toNativeSeparators(folder), kManifest),
+                {}};
     const FileRead read = readFile(path, kMaxItemBytes);
     const QJsonObject manifest = QJsonDocument::fromJson(read.bytes).object();
-    if (manifest.value(u"format").toString() != QLatin1String(kFormat))
-        return QStringLiteral("%1 can't be read as a library export.").arg(kManifest);
+    if (manifest.value(u"format").toString() != QLatin1String(kFormat) || !manifest.value(u"version").isDouble())
+        return {QStringLiteral("%1 can't be read as a library export.").arg(kManifest), {}};
     if (manifest.value(u"version").toInt() > kVersion)
-        return QStringLiteral("This export was made by a newer version of Visualis. Update Visualis to import it.");
-    return {};
+        return {QStringLiteral("This export was made by a newer version of Visualis. Update Visualis to import it."), {}};
+    return {{}, manifest.value(u"counts").toObject()};
+}
+
+QString countOf(int n, const char *one, const char *many)
+{
+    return QStringLiteral("%1 %2").arg(n).arg(QLatin1String(n == 1 ? one : many));
+}
+
+// A problem line when the export holds fewer items of a kind than its manifest lists, as when a
+// copy of a finished export was cut short.
+void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *key, qsizetype found, const char *one,
+                const char *many)
+{
+    const int listed = counts.value(QLatin1String(key)).toInt();
+    if (found >= listed)
+        return;
+    r.problems << QStringLiteral("The export lists %1, but %2 %3 in it. The export may not have been copied whole.")
+                      .arg(countOf(listed, one, many))
+                      .arg(found)
+                      .arg(QLatin1String(found == 1 ? "is" : "are"));
 }
 
 } // namespace
@@ -113,7 +137,8 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
     LibraryExportContents out;
     LibraryImportResult &r = out.result;
     auto stopped = [&] { return stop && *stop; };
-    if (r.error = manifestError(folder); !r.error.isEmpty())
+    const Manifest manifest = readManifest(folder);
+    if (r.error = manifest.error; !r.error.isEmpty())
         return out;
     const QDir in(folder);
 
@@ -126,19 +151,33 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         assets = media.assets;
         for (const QString &w : std::as_const(media.warnings))
             r.problems << QStringLiteral("%1: %2").arg(kMediaList, w);
+        if (media.error.isEmpty())
+            checkCount(r, manifest.counts, "media", media.assets.size() + media.warnings.size(), "media file", "media files");
+    } else if (const int listed = manifest.counts.value(u"media").toInt(); listed > 0) {
+        r.problems << QStringLiteral("The export lists %1, but its list of media, %2, is missing, so no media was "
+                                     "imported. The export may not have been copied whole.")
+                          .arg(countOf(listed, "media file", "media files"), kMediaList);
     }
     out.templates = readItems<Template>(in.filePath(kTemplates), kTemplateSuffix, QStringLiteral("Template"), r,
                                         [](const QByteArray &bytes) {
                                             TemplateJsonResult t = templateFromJson(bytes);
                                             return Parsed<Template>{std::move(t.tmpl), t.error, t.warnings};
                                         });
-    for (const QFileInfo &file : songFiles(in.filePath(kSongs)))
+    checkCount(r, manifest.counts, "templates", itemFiles(in.filePath(kTemplates), kTemplateSuffix).size(), "template",
+               "templates");
+    const QFileInfoList songs = songFiles(in.filePath(kSongs));
+    checkCount(r, manifest.counts, "songs", songs.size(), "song", "songs");
+    for (const QFileInfo &file : songs)
         out.songs << readSongFile(file);
     out.presentations = readItems<Presentation>(in.filePath(kPresentations), kPresentationSuffix,
                                                 QStringLiteral("Presentation"), r, [](const QByteArray &bytes) {
                                                     PresentationJsonResult p = presentationFromJson(bytes);
                                                     return Parsed<Presentation>{std::move(p.presentation), p.error, {}};
                                                 });
+    checkCount(r, manifest.counts, "presentations", itemFiles(in.filePath(kPresentations), kPresentationSuffix).size(),
+               "presentation", "presentations");
+    checkCount(r, manifest.counts, "services", itemFiles(in.filePath(kServices), kServiceSuffix).size(), "service",
+               "services");
     out.services = readItems<Service>(in.filePath(kServices), kServiceSuffix, QStringLiteral("Service"), r,
                                       [](const QByteArray &bytes) {
                                           ServiceJsonResult sv = serviceFromJson(bytes);
@@ -339,6 +378,10 @@ void LibraryImportWriter::State::writeService(Service service)
         ++result.alreadyThere.services;
         return;
     }
+    // Kept with a warning, as a song with a title the library has is. A Planning Center re-import
+    // updates the older of the two services.
+    const std::optional<ServiceSummary> samePlan =
+        service.pcoPlanId.isEmpty() ? std::nullopt : ServiceStore(library).findByPcoPlan(service.pcoPlanId);
     service.defaultBackground = remapped(service.defaultBackground);
     for (ServiceItem &item : service.items) {
         if (item.kind == ServiceItem::Kind::Media)
@@ -351,6 +394,10 @@ void LibraryImportWriter::State::writeService(Service service)
         return;
     }
     ++result.imported.services;
+    if (samePlan)
+        result.warnings << QStringLiteral("Service \"%1\": its Planning Center plan is already in the library as "
+                                          "\"%2\"; both are kept")
+                               .arg(service.title, samePlan->title);
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)

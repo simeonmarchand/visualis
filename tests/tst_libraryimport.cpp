@@ -516,6 +516,66 @@ private slots:
         QCOMPARE(result.imported.presentations, 1);
         QCOMPARE(readAll(to.library->mediaPath() + u'/' + mine.file), QByteArray("snow video"));
     }
+
+    // An export that a Finder copy left incomplete has its manifest, but not every file.
+    void aPartlyCopiedExportIsReported()
+    {
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        from.addSong(QStringLiteral("Amazing Grace"), BackgroundRef::media(snow.id));
+        from.addSong(QStringLiteral("Silent Night"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        QVERIFY(QFile::remove(exported + "/media.json"));
+        QVERIFY(QFile::remove(exported + "/songs/Silent Night.visualis-song.json"));
+        TestLibrary to;
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.imported.songs, 1);
+        QCOMPARE(result.problems,
+                 (QStringList{"The export lists 1 media file, but its list of media, media.json, is missing, so no "
+                              "media was imported. The export may not have been copied whole.",
+                              "The export lists 2 songs, but 1 is in it. The export may not have been copied whole."}));
+    }
+
+    void aManifestWithoutANumberForItsVersionIsRefused()
+    {
+        TestLibrary from;
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        writeManifest(exported, [](QJsonObject &m) { m["version"] = "2"; });
+        TestLibrary to;
+
+        QVERIFY(importLibrary(exported, *to.library).error.contains("can't be read as a library export"));
+        writeManifest(exported, [](QJsonObject &m) { m.remove("version"); });
+        QVERIFY(importLibrary(exported, *to.library).error.contains("can't be read as a library export"));
+    }
+
+    void aServiceForAPlanTheLibraryHasIsImportedWithAWarning()
+    {
+        TestLibrary from;
+        Service theirs;
+        theirs.title = QStringLiteral("Christmas Eve");
+        theirs.pcoPlanId = QStringLiteral("70001");
+        QVERIFY(ServiceStore(*from.library).save(theirs, Library::Transaction::Lock::Wait).ok);
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        Service mine;
+        mine.title = QStringLiteral("Christmas Eve (church)");
+        mine.pcoPlanId = QStringLiteral("70001");
+        QVERIFY(ServiceStore(*to.library).save(mine, Library::Transaction::Lock::Wait).ok);
+
+        const LibraryImportResult result = importLibrary(exported, *to.library);
+
+        QCOMPARE(result.imported.services, 1);
+        QVERIFY(ServiceStore(*to.library).load(theirs.id));
+        QCOMPARE(result.warnings,
+                 QStringList{"Service \"Christmas Eve\": its Planning Center plan is already in the library as "
+                             "\"Christmas Eve (church)\"; both are kept"});
+    }
 };
 
 QTEST_GUILESS_MAIN(LibraryImportTest)
