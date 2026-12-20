@@ -7,6 +7,7 @@
 #include <rhi/qrhi.h>
 
 #include <algorithm>
+#include <utility>
 
 using namespace visualis;
 using namespace std::chrono;
@@ -180,9 +181,7 @@ void VideoEngine::stopPlayer()
     ++m_generation;
     m_watchdog.stop();
     if (m_player) {
-        m_player->stop();
-        delete m_player;   // before the hub it renders into
-        m_player = nullptr;
+        std::exchange(m_player, nullptr)->dispose();   // lets go of the hub before it goes
         m_ended = false;
         emit transportChanged();
     }
