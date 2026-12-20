@@ -111,8 +111,8 @@ private slots:
         QCOMPARE(stalled.count(), 0);
     }
 
-    // #459: the stall decision follows the injected clock, not the wall clock, so a loaded Mac
-    // can't make a stall happen and a test can make one happen without waiting.
+    // The watchdog decides a stall from the injected clock, not the wall clock (#459). A loaded
+    // Mac can't cause a stall, and a test can cause one without waiting.
     void anInjectedClockDecidesWhenFramesStalled()
     {
         auto now = std::make_shared<std::atomic<qint64>>(0);

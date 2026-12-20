@@ -49,9 +49,9 @@ class VideoEngine : public QObject
     Q_PROPERTY(int restartCount READ restartCount NOTIFY statusChanged)
 
 public:
-    // What the engine plays through, keeps time with, and takes the displays' state from. The
-    // defaults are the app's. Tests swap in a fake player and clock and set the display state
-    // themselves, so they don't depend on this Mac's displays or load (#459).
+    // The player the engine plays through, the clock it keeps time with, and the source of the
+    // displays' state. The defaults are the app's. Tests swap in a fake player and clock and set the
+    // display state themselves, so they don't depend on this Mac's displays or load (#459).
     struct Backend
     {
         std::function<VideoPlayer *(QObject *parent)> makePlayer = [](QObject *parent) {
@@ -102,8 +102,8 @@ public:
     // With no device, the video plays silently. A change never restarts the player.
     void setAudioDevice(const QAudioDevice &device);
 
-    // Follows DisplaySleepWatcher unless the backend says not to; public so tests can simulate sleep
-    // and wake.
+    // Follows DisplaySleepWatcher unless the backend says not to. It is public so tests can simulate
+    // sleep and wake.
     void setDisplaysAsleep(bool asleep);
 
 signals:

@@ -27,8 +27,8 @@ public:
         std::chrono::milliseconds checkEvery{100};
     };
 
-    // Monotonic nanoseconds. It may be called on the decoder's thread. Tests pass their own, so
-    // only they decide when frames stalled (#459).
+    // Returns monotonic nanoseconds and may be called on the decoder's thread. Tests pass their own
+    // clock, so only the tests decide when frames stalled (#459).
     using Clock = std::function<qint64()>;
     static qint64 steadyClock();
 

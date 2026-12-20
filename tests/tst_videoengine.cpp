@@ -26,8 +26,8 @@
 
 using namespace std::chrono_literals;
 
-// #459: under load, tests that played through AVFoundation hit Qt Test's function timeout, with
-// the GUI thread stuck inside AVFoundation. On macOS, Qt Test prints no stack. On any fatal error,
+// Under load, tests that played through AVFoundation hit Qt Test's function timeout with the GUI
+// thread stuck inside AVFoundation (#459). On macOS, Qt Test prints no stack. On any fatal error,
 // including that timeout, this handler samples the process. It writes the sample to the log and
 // to a file that the next run doesn't overwrite.
 static std::atomic<QtMessageHandler> qtTestMessageHandler = nullptr;
@@ -64,9 +64,9 @@ static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, con
 
 namespace {
 
-// Stands in for AVFoundation (#459). It decodes nothing on its own: the test delivers its frames,
-// ends it and fails it, and moves the engine's clock. So these tests don't depend on this Mac's
-// displays being awake, or on how fast a loaded Mac decodes.
+// Stands in for AVFoundation (#459). It decodes nothing on its own. The test delivers its frames,
+// ends it, fails it, and moves the engine's clock. So these tests don't depend on this Mac's
+// displays being awake or on how fast a loaded Mac decodes.
 class FakePlayer : public VideoPlayer
 {
     Q_OBJECT
@@ -133,13 +133,13 @@ private:
     qint64 m_duration = 2000;
 };
 
-// Never read: the fake player opens nothing.
+// Never read, because FakePlayer opens nothing.
 const QUrl kClip = QUrl::fromLocalFile(QStringLiteral("/synthetic/pattern.mp4"));
 
 } // namespace
 
-// Most tests drive the engine through FakePlayer and a clock they move themselves, with the
-// displays' state set by the test rather than read from this Mac. The last two play through
+// Most tests drive the engine through FakePlayer and a clock they move themselves. Each test sets
+// the displays' state instead of reading it from this Mac. The last two tests play through
 // AVFoundation itself.
 class VideoEngineTest : public QObject
 {
@@ -152,8 +152,8 @@ private slots:
         // handler forwards to it.
         qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
 
-        // A synthetic clip for the AVFoundation test (ffmpeg's test pattern), made here so no media
-        // lives in the repo: 2 s at 30 fps. Without ffmpeg that test skips.
+        // A 2 s, 30 fps clip of ffmpeg's test pattern for the AVFoundation test. It is generated
+        // here so the repo holds no media. Without ffmpeg that test skips.
         const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
         if (ffmpeg.isEmpty())
             return;
@@ -232,7 +232,7 @@ private slots:
         QVERIFY(!afterClear.videoFrame().isValid());
     }
 
-    // Soak finding 9: the decoder stopped delivering for seconds.
+    // Soak finding 9. The decoder stopped delivering frames for seconds.
     void aStalledPlayerIsRestartedAndTheOperatorTold()
     {
         VideoEngine engine(fakeBackend());
@@ -260,9 +260,9 @@ private slots:
         QVERIFY(!engine.alert().isEmpty());   // the operator still sees that it happened
     }
 
-    // #61: AVFoundation delivers nothing while every display sleeps. That is not a failure. Waking
-    // must restart the player at once, not at the next backed-off restart: the new player is
-    // playing when setDisplaysAsleep(false) returns, with no clock involved.
+    // AVFoundation delivers no frames while every display sleeps, and that is not a failure (#61).
+    // Waking must restart the player at once, not at the next backed-off restart. The new player is
+    // playing when setDisplaysAsleep(false) returns, which the test checks without a clock.
     void sleepingDisplaysAreNotAFailureAndWakeResumesAtOnce()
     {
         VideoEngine engine(fakeBackend());
@@ -400,7 +400,7 @@ private slots:
         QCOMPARE(sink.videoFrame().startTime(), 1'967'000);
 
         // LiveState::backgroundEnded pauses the layer at the end, which changes nothing on screen.
-        // The player isn't paused either: AVFoundation may show the first frame then.
+        // The player isn't paused either, because AVFoundation may show the first frame then.
         engine.setPaused(true);
         QCOMPARE(engine.status(), QStringLiteral("Ended"));
         QCOMPARE(player->pauses(), 0);
@@ -632,11 +632,11 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
-    // The one playback test through AVFoundation: a real clip reaches every output and plays on
-    // past its end, with the sound up although the clip has no audio track (#506). It has no
-    // timing checks beyond a generous bound, so a loaded Mac can't fail it. It doesn't check
-    // restartCount: there a decode gap over 1 s is a real restart, and the fake tests cover how
-    // the engine handles one.
+    // The only playback test through AVFoundation. A real clip reaches every output and plays past
+    // its end with the sound up, although the clip has no audio track (#506). It has no timing
+    // checks beyond a generous bound, so a loaded Mac can't fail it. It doesn't check restartCount,
+    // because through AVFoundation a decode gap over 1 s is a real restart. The FakePlayer tests
+    // cover how the engine handles a restart.
     void aRealClipPlaysThroughAVFoundation()
     {
         if (m_clip.isEmpty())
@@ -664,8 +664,8 @@ private slots:
         qInfo() << "restarts:" << engine.restartCount();
     }
 
-    // AVFoundation reports a file it can't open; it needs no frames, so it doesn't depend on the
-    // displays.
+    // AVFoundation reports a file it can't open. This test needs no frames, so it doesn't depend on
+    // the displays.
     void aMissingFileIsReportedNotFatal()
     {
         VideoEngine engine;
@@ -689,10 +689,10 @@ private:
         return backend;
     }
 
-    // Moves the engine's clock; the watchdog notices at its next check.
+    // Moves the engine's clock. The watchdog reads the new time at its next check.
     void advance(std::chrono::nanoseconds by) { m_nowNs += by.count(); }
 
-    // The engine's player; null while it has none.
+    // The engine's player, or null while the engine has none.
     FakePlayer *fakePlayer() const { return m_player.data(); }
 
     // Counted on whichever thread delivers the frame.
@@ -706,7 +706,7 @@ private:
         return count;
     }
 
-    // Not 0: the watchdog takes a frame stamped at or after its start as the new player's.
+    // Not 0, because the watchdog counts a frame stamped at or after its start as the new player's.
     std::atomic<qint64> m_nowNs{1'000'000'000};
     QPointer<FakePlayer> m_player;   // the last the fake backend made
     QTemporaryDir m_dir;

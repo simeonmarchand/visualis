@@ -7,9 +7,9 @@ class QAudioOutput;
 class QMediaPlayer;
 class QVideoSink;
 
-// The decoder VideoEngine drives: one per start, deleted on stop. The app's is QtVideoPlayer. The
-// tests drive the engine with a fake, so they don't depend on the Mac's displays being awake or on
-// how fast it decodes (#459).
+// The player VideoEngine drives. The engine creates one per start and deletes it on stop. The
+// app's player is QtVideoPlayer. The tests drive the engine with FakePlayer, so they don't depend
+// on this Mac's displays being awake or on how fast this Mac decodes (#459).
 class VideoPlayer : public QObject
 {
     Q_OBJECT
@@ -41,7 +41,7 @@ signals:
     void ended();
 };
 
-// Qt's media player: AVFoundation on macOS (ADR 0001).
+// Qt's media player, which uses AVFoundation on macOS (ADR 0001).
 class QtVideoPlayer : public VideoPlayer
 {
     Q_OBJECT
