@@ -178,6 +178,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
     }
     if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &ServiceList::libraryChanged);
+        connect(m_songs, &SongLibrary::itemsAdded, this, &ServiceList::servicesChanged);
         connect(m_songs, &SongLibrary::templatesChanged, this, [this] { refresh(true); });
         connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.

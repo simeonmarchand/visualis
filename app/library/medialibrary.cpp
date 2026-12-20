@@ -192,6 +192,7 @@ MediaLibrary::MediaLibrary(SongLibrary *songs, QObject *parent)
     connect(&m_importPoll, &QTimer::timeout, this, &MediaLibrary::saveFinishedFiles);
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &MediaLibrary::libraryChanged);
+        connect(m_songs, &SongLibrary::itemsAdded, this, &MediaLibrary::reloadAssets);
     libraryChanged();
 }
 

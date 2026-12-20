@@ -6,6 +6,7 @@
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
 #include "library/libraryexporter.h"
+#include "library/libraryimporter.h"
 #include "library/librarylocation.h"
 #include "library/libraryrestore.h"
 #include "library/medialibrary.h"
@@ -16,6 +17,7 @@
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "library/library.h"
+#include "library/libraryexport.h"
 #include "pco/planimport.h"
 #include "pco/songlink.h"
 #include "service/servicestore.h"
@@ -710,6 +712,40 @@ private slots:
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+    }
+
+    // #540. File > Import Library… asks for an export's folder, adds its songs to this library,
+    // and shows the outcome.
+    void importLibraryMenuImports()
+    {
+        QTemporaryDir other;
+        QTemporaryDir out;
+        QString exported;
+        {
+            std::unique_ptr<Library> library = Library::open(other.path()).library;
+            QVERIFY(library);
+            Song song;
+            song.title = "Imported Hymn";
+            song.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {"a line"}}};
+            QVERIFY(SongStore(*library).saveAlone(song, Library::Transaction::Lock::Wait).ok);
+            const LibraryExportResult result = exportLibrary(library->databasePath(), library->mediaPath(), out.path(),
+                                                             QDateTime::currentDateTimeUtc());
+            QVERIFY2(result.ok(), qPrintable(result.error));
+            exported = result.folder;
+        }
+        QQuickWindow *window = loadOperatorWindow();
+        auto *importer = m_engine->singletonInstance<LibraryImporter *>("Visualis.Ui", "LibraryImporter");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importLibraryAction"), "trigger"));
+        QObject *dialog = window->findChild<QObject *>("importLibraryFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(exported)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!importer->running());
+        QCOMPARE(importer->status(), LibraryImporter::Status::Done);
+        QVERIFY(titles(m_songs->songs()).contains("Imported Hymn"));
+        QVERIFY(window->findChild<QObject *>("importLibraryDialog")->property("visible").toBool());
+        QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());
     }
 
     // #353. On a computer that never chose a library folder, the first-run setup creates the library

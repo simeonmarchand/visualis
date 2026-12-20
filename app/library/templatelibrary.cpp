@@ -22,6 +22,7 @@ TemplateLibrary::TemplateLibrary(SongLibrary *songs)
         reload();
     });
     connect(songs, &SongLibrary::heldEditsWanted, this, &TemplateLibrary::heldEditsWanted);
+    connect(songs, &SongLibrary::itemsAdded, this, &TemplateLibrary::reload);
     reload();
 }
 

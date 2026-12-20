@@ -19,6 +19,7 @@ MenuBar {
     signal importFromPlanningCenterRequested()
     signal importPowerPointRequested()
     signal exportLibraryRequested()
+    signal importLibraryRequested()
 
     // The window with focus that has menus to act on: the operator window or Settings, not an output.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
@@ -73,6 +74,14 @@ MenuBar {
             text: "Export Library…"
             enabled: bar.importEnabled && !LibraryExporter.running
             onTriggered: bar.exportLibraryRequested()
+        }
+        // Adds an export's items to this library and replaces nothing (#540). Restoring a backup
+        // is what replaces the library.
+        Action {
+            objectName: "importLibraryAction"
+            text: "Import Library…"
+            enabled: bar.importEnabled && !LibraryImporter.running
+            onTriggered: bar.importLibraryRequested()
         }
         MenuSeparator {}
         Action {

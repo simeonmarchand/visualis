@@ -317,6 +317,10 @@ ApplicationWindow {
             root.bringForward()
             exportLibraryFolderDialog.open()
         }
+        onImportLibraryRequested: {
+            root.bringForward()
+            importLibraryFolderDialog.open()
+        }
     }
     SettingsWindow {
         id: settings
@@ -340,6 +344,19 @@ ApplicationWindow {
     ExportLibraryDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
+    }
+    FolderDialog {
+        id: importLibraryFolderDialog
+        objectName: "importLibraryFolderDialog"
+        title: "Choose a library export to add to this library"
+        onAccepted: {
+            if (LibraryImporter.importFrom(selectedFolder))
+                importLibraryDialog.open()
+        }
+    }
+    ImportLibraryDialog {
+        id: importLibraryDialog
+        objectName: "importLibraryDialog"
     }
     // The first-run setup (#353). Its folder dialog is out here, as the export's is.
     FirstRunDialog {
