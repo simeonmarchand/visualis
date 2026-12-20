@@ -632,11 +632,24 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
+    // AVFoundation reports a file it can't open. This test needs no frames, so it doesn't depend on
+    // the displays.
+    void aMissingFileIsReportedNotFatal()
+    {
+        VideoEngine engine;
+        QVideoSink sink;
+        engine.addTarget(&sink);
+        engine.setSource(QUrl::fromLocalFile(m_dir.filePath("missing.mp4")));
+        // The player's error, not the watchdog's stall alert that follows when nothing plays.
+        QTRY_VERIFY_WITH_TIMEOUT(engine.alert().startsWith(QStringLiteral("Background video can't play")), 30000);
+    }
+
     // The only playback test through AVFoundation. A real clip reaches every output and plays past
-    // its end with the sound up, although the clip has no audio track (#506). It has no timing
-    // checks beyond a generous bound, so a loaded Mac can't fail it. It doesn't check restartCount,
-    // because through AVFoundation a decode gap over 1 s is a real restart. The FakePlayer tests
-    // cover how the engine handles a restart.
+    // its end with the sound up, although the clip has no audio track (#506). Set to play once, it
+    // then ends (#495). It has no timing checks beyond a generous bound, so a loaded Mac can't fail
+    // it. It doesn't check restartCount, because through AVFoundation a decode gap over 1 s is a
+    // real restart. The FakePlayer tests cover how the engine handles a restart. It runs last, so
+    // no new player starts right after it tears its player down (#548).
     void aRealClipPlaysThroughAVFoundation()
     {
         if (m_clip.isEmpty())
@@ -660,19 +673,13 @@ private slots:
         engine.setVolume(1);
         engine.setSource(QUrl::fromLocalFile(m_clip));
         QTRY_VERIFY_WITH_TIMEOUT(*framesA > 90 && *framesB > 90, 60000);   // the clip has 60
-        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 20000);
-        qInfo() << "restarts:" << engine.restartCount();
-    }
+        QTRY_COMPARE_WITH_TIMEOUT(engine.status(), QStringLiteral("Playing"), 10000);
 
-    // AVFoundation reports a file it can't open. This test needs no frames, so it doesn't depend on
-    // the displays.
-    void aMissingFileIsReportedNotFatal()
-    {
-        VideoEngine engine;
-        QVideoSink sink;
-        engine.addTarget(&sink);
-        engine.setSource(QUrl::fromLocalFile(m_dir.filePath("missing.mp4")));
-        QTRY_VERIFY_WITH_TIMEOUT(!engine.alert().isEmpty(), 60000);
+        // A restart under load ends too: the new player plays once as well.
+        QSignalSpy ended(&engine, &VideoEngine::ended);
+        engine.setPlayOnce(true);
+        QTRY_COMPARE_WITH_TIMEOUT(ended.count(), 1, 20000);
+        qInfo() << "restarts:" << engine.restartCount();
     }
 
 private:
@@ -720,7 +727,7 @@ int main(int argc, char *argv[])
 #ifdef Q_OS_MACOS
     qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
-    // Every wait in this file is bounded at about 80 s per test function. A test function
+    // Every wait in this file is bounded at about 90 s per test function. A test function
     // still running after 120 s is blocked (#459), so this test fails at 120 s instead of at
     // Qt Test's default of 300 s. A run that takes 120 to 300 s used to pass and now fails.
     if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))

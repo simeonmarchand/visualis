@@ -115,7 +115,7 @@ private slots:
     // Mac can't cause a stall, and a test can cause one without waiting.
     void anInjectedClockDecidesWhenFramesStalled()
     {
-        auto now = std::make_shared<std::atomic<qint64>>(0);
+        auto now = std::make_shared<std::atomic<qint64>>(1'000'000'000);   // not 0, or start() would take its reset stamp for a frame
         FrameWatchdog w(kFast, [now] { return now->load(); });
         QSignalSpy stalled(&w, &FrameWatchdog::stalled);
         QSignalSpy playing(&w, &FrameWatchdog::playing);
