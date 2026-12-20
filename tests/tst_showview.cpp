@@ -2,6 +2,8 @@
 #include "input/inputmappings.h"
 #include "library/songeditor.h"
 #include "media/mediaresolve.h"
+#include "song/slidelist.h"
+#include "template/overrides.h"
 #include "ui/servicegridsettings.h"
 
 #include <QSettings>
@@ -1514,6 +1516,102 @@ private slots:
         QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Paused · 0:02"));
         m_live->clearBackground();
         QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("0:02"));
+    }
+
+    // A library song's selectedSlides carry songId/slideKey/groupId and keep disabled slides dimmed
+    // so Show mode's right-click slide menu works on library tiles too (#534).
+    void librarySongSelectedSlidesCarryKeysAndIncludeDisabled()
+    {
+        QVERIFY(m_songs->createFromPaste("Grace", "Verse 1\nLine 1\n\nLine 2\n\nChorus\nPraise\n"));
+        const QString id = m_songs->selectedId();
+        std::optional<Song> song = m_songs->loadSong(QUuid::fromString(id));
+        QVERIFY(song);
+        QCOMPARE(song->groups.size(), 2);
+        QCOMPARE(song->groups[0].slides.size(), 2);
+        // Disable slide 1 of Verse 1 and add an empty group (synthetic blank slide).
+        overrides::setSlideEnabled(song->groups[0].slideOverrides[1], false);
+        Group emptyGroup;
+        emptyGroup.id = QUuid::createUuid();
+        emptyGroup.label = QStringLiteral("Intro");
+        song->groups.append(emptyGroup);
+        QVERIFY(m_songs->saveSong(*song).ok);
+
+        const QVariantList slides = m_songs->selectedSlides();
+        QCOMPARE(slides.size(), 4);
+
+        const auto map = [&](int i) { return slides[i].toMap(); };
+        QCOMPARE(map(0).value("songId").toString(), id);
+        QCOMPARE(map(0).value("slideKey").toString(), slideKey(song->groups[0].id, 0));
+        QCOMPARE(map(0).value("groupId").toString(), song->groups[0].id.toString(QUuid::WithoutBraces));
+        QCOMPARE(map(0).value("liveIndex").toInt(), 0);
+
+        QCOMPARE(map(1).value("songId").toString(), id);
+        QCOMPARE(map(1).value("slideKey").toString(), slideKey(song->groups[0].id, 1));
+        QCOMPARE(map(1).value("groupId").toString(), song->groups[0].id.toString(QUuid::WithoutBraces));
+        QCOMPARE(map(1).value("liveIndex").toInt(), -1);
+
+        QCOMPARE(map(2).value("songId").toString(), id);
+        QCOMPARE(map(2).value("slideKey").toString(), slideKey(song->groups[1].id, 0));
+        QCOMPARE(map(2).value("groupId").toString(), song->groups[1].id.toString(QUuid::WithoutBraces));
+        QCOMPARE(map(2).value("liveIndex").toInt(), 1);
+
+        // Synthetic blank slide for a group with no slides isn't editable.
+        QCOMPARE(map(3).value("songId").toString(), QString());
+        QCOMPARE(map(3).value("slideKey").toString(), QString());
+        QCOMPARE(map(3).value("groupId").toString(), QString());
+    }
+
+    // UI smoke test: right-clicking a library song's tile in Show mode opens ShowSlideMenu,
+    // selects that slide in the session, and disables/re-enables it in place (#534).
+    void rightClickingALibrarySongTileOpensTheSlideMenu()
+    {
+        QVERIFY(m_songs->createFromPaste("Library Song", "Verse 1\nFirst\n\nSecond\n\nChorus\nThird\n"));
+        m_services->showLibrarySong();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QQuickItem *tile0 = nullptr;
+        QTRY_VERIFY((tile0 = findItem(window->contentItem(), QStringLiteral("slideTile0"))) != nullptr);
+        QVERIFY(menu && session);
+        QVERIFY(!tile0->property("dimmed").toBool());
+
+        const QString key0 = m_songs->selectedSlides().value(0).toMap().value("slideKey").toString();
+        QVERIFY(!key0.isEmpty());
+
+        QVERIFY(clickCentre(window, tile0, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(session->selectedKeys(), QStringList{key0});
+        QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuDisable")->isEnabled());
+        QCOMPARE(popupItem(menu, "showSlideMenuDisable")->property("text").toString(), QStringLiteral("Disable"));
+
+        // Disable slide 0 through the menu: the tile stays visible and dimmed, and clicking it
+        // does not take it live.
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        QTRY_VERIFY(session->flush());
+        QTRY_VERIFY((tile0 = findItem(window->contentItem(), QStringLiteral("slideTile0"))) != nullptr);
+        QTRY_VERIFY(tile0->property("dimmed").toBool());
+        QVERIFY(clickCentre(window, tile0, Qt::LeftButton));
+        QVERIFY(!m_live->hasSlide());
+
+        // Right-clicking the dimmed tile offers Enable again.
+        QVERIFY(clickCentre(window, tile0, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(popupItem(menu, "showSlideMenuDisable")->property("text").toString(), QStringLiteral("Enable"));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        QTRY_VERIFY(!menu->property("opened").toBool());
+        QTRY_VERIFY(session->flush());
+        QTRY_VERIFY(!findItem(window->contentItem(), QStringLiteral("slideTile0"))->property("dimmed").toBool());
+
+        // Clicking slide 1 (liveIndex 1) takes slide 1 live.
+        QQuickItem *tile1 = findItem(window->contentItem(), QStringLiteral("slideTile1"));
+        QVERIFY(tile1);
+        QVERIFY(clickCentre(window, tile1, Qt::LeftButton));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
     }
 
 private:

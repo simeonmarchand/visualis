@@ -250,8 +250,22 @@ QVariantList SongLibrary::selectedSlides() const
 {
     if (!m_selected)
         return {};
-    // What goLive() shows, so grid index n is live slide n and the tile matches the output.
-    return slideMaps(liveSong(*m_selected, {}, templates(), ccliLicense()).slides, /*songGroups=*/true);
+    // Includes disabled slides dimmed with each slide's liveIndex and keys, matching Show mode's
+    // service grid so the right-click slide menu can edit, disable and re-enable tiles (#534).
+    const LiveItem item = liveSong(*m_selected, {}, templates(), ccliLicense());
+    const QList<LiveSlide> shown = shownSlides(item);
+    QVariantList slides = slideMaps(shown, /*songGroups=*/true);
+    const QString songId = m_selected->id.toString(QUuid::WithoutBraces);
+    for (qsizetype i = 0; i < slides.size(); ++i) {
+        const LiveSlide &slide = shown[i];
+        const bool editable = isStoredSongSlide(item, slide);
+        QVariantMap map = slides[i].toMap();
+        map.insert("songId", editable ? songId : QString());
+        map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
+        map.insert("groupId", editable ? slide.slide.groupId.toString(QUuid::WithoutBraces) : QString());
+        slides[i] = map;
+    }
+    return slides;
 }
 
 bool SongLibrary::goLive(int index)

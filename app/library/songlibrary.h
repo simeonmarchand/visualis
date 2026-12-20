@@ -46,7 +46,8 @@ class SongLibrary : public QObject
     Q_PROPERTY(QString countText READ countText NOTIFY songsChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)
-    // {text, groupLabel, groupColor} per slide of the selected song, in play order.
+    // {text, groupLabel, groupColor, liveIndex, songId, slideKey, groupId} per slide of the
+    // selected song, in play order, including disabled slides dimmed (#533, #534).
     Q_PROPERTY(QVariantList selectedSlides READ selectedSlides NOTIFY selectionChanged)
     // What the last import or paste did, for the operator.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)

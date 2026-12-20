@@ -266,6 +266,21 @@ Rectangle {
             else
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
+        onSlideMenuRequested: (slide, source) => {
+            if (slideGrid.passage)
+                return
+            const key = slide.slideKey ?? ""
+            const id = slide.songId ?? ""
+            slideMenu.openFor({
+                songId: id,
+                slideKey: key,
+                groupId: slide.groupId ?? "",
+                selected: key !== "" && view.selectSlide(id, key),
+                shownGroups: SongLibrary.selectedSlides.map(s => s.groupId ?? ""),
+                itemBackground: false,
+                source: source
+            })
+        }
         onEditRequested: songId => view.editRequested(songId)
         onAddRequested: PassageLookup.addToService()
     }
