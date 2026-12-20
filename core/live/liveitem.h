@@ -131,7 +131,9 @@ struct LiveItem {
     // The song's disabled slides, which Show mode lists dimmed (#533). They don't go live. Each one
     // goes before `slides[first]`, or after the last slide. Their own templates aren't in
     // `slideTmpls`, and their `tmplId` is null. Their problems aren't in `warnings`. The journal
-    // doesn't keep them. This list is empty when liveSong's includeDisabled puts them in `slides`.
+    // doesn't keep their own templates, so after crash recovery they show in the item's template
+    // until the item renders again. This list is empty when liveSong's includeDisabled puts them in
+    // `slides`.
     QList<std::pair<qsizetype, LiveSlide>> disabledSlides;
     QString error;
     Template tmpl;                 // the template it renders with, kept for the journal

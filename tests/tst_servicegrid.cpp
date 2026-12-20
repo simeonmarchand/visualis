@@ -418,7 +418,11 @@ private slots:
         QCOMPARE(grid.rowOf(0, 2), 3);   // g5
         QCOMPARE(grid.rowOf(0, 3), -1);
         QCOMPARE(grid.rowOfTile(0, 1), 1);   // g2, disabled
+        QCOMPARE(grid.rowOfTile(0, -2), -1);
         QCOMPARE(grid.firstRowOf(0), 1);
+        // The header counts the slides that can go live, as the tiles are numbered, and every tile.
+        QCOMPARE(value(grid, 0, "liveSlideCount").toInt(), 3);
+        QCOMPARE(value(grid, 0, "slideCount").toInt(), 5);
     }
 
     // A pick scrolls to the item's first slide, or to its header when the item has no slides or

@@ -52,8 +52,9 @@ ListView {
     // Where Next goes: the NEXT mark.
     readonly property int nextItem: isLiveService ? indexOfItem(LiveState.nextItemId) : -1
     readonly property int nextSlide: isLiveService ? LiveState.nextSlideIndex : -1
-    // The id of the item last picked in the sidebar, or "" for none. Its first slide stays marked
-    // until another item is selected, something goes live, or another service opens (#512).
+    // The id of the item last picked in the sidebar, or "" for none. Its first slide that can go live
+    // stays marked until another item is selected, something goes live, or another service opens
+    // (#512). An item whose slides are all disabled gets no mark (#533).
     property string pickedItemId: ""
     readonly property int pickedItem: indexOfItem(pickedItemId)
     // Compared by identity to decide when the mark ends, because a reorder moves liveItem without

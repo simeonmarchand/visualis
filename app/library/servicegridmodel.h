@@ -22,13 +22,15 @@ class ServiceGridModel : public QAbstractListModel
 public:
     // Every row has all of them. `rowType`: "header" or "slides"; `item`: the item's
     // ServiceList::items() entry; `firstSlide`: the item's tile index of the row's first tile (-1
-    // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header).
+    // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header);
+    // `slideCount`: the item's tiles; `liveSlideCount`: those that can go live, not disabled (#533).
     enum Role {
         RowTypeRole = Qt::UserRole + 1,
         ItemIndexRole,
         ItemRole,
         CollapsedRole,
         SlideCountRole,
+        LiveSlideCountRole,
         FirstSlideRole,
         SlidesRole,
     };

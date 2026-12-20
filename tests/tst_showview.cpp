@@ -888,8 +888,8 @@ private slots:
     }
 
     // A disabled slide's tile or row is dimmed and has no slide number. A click on it takes nothing
-    // live (#533). The tiles after it get numbers and live marks as LiveState counts slides. The
-    // arrow keys skip it.
+    // live (#533). The tiles after it get numbers and live marks as LiveState counts slides, and
+    // the item's header counts slides the same way. The arrow keys skip it.
     void aDisabledSlideIsDimmedAndCantGoLive_data() { allViews(); }
     void aDisabledSlideIsDimmedAndCantGoLive()
     {
@@ -902,6 +902,9 @@ private slots:
         QTRY_VERIFY(disabled->property("dimmed").toBool());
         QCOMPARE(disabled->property("slideNumber").toInt(), 0);
         QCOMPARE(serviceTile(window, 0, 2, row)->property("slideNumber").toInt(), 2);
+        // The header counts the slides as the tiles are numbered, and notes the disabled one.
+        QTRY_COMPARE(findItem(item(window, "gridHeader0"), "slideCount")->property("text").toString(),
+                     QStringLiteral("2 slides · 1 off"));
 
         click(window, disabled);
         QCOMPARE(m_live->slideIndex(), -1);

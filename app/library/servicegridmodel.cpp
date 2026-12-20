@@ -1,5 +1,7 @@
 #include "library/servicegridmodel.h"
 
+#include <algorithm>
+
 namespace {
 QString itemId(const QVariant &item)
 {
@@ -124,7 +126,7 @@ int ServiceGridModel::firstRowOf(int itemIndex) const
 
 int ServiceGridModel::rowOfTile(int itemIndex, int tile) const
 {
-    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || tile >= m_shown.slides[itemIndex].size())
+    if (itemIndex < 0 || itemIndex >= m_shown.items.size() || tile < -1 || tile >= m_shown.slides[itemIndex].size())
         return -1;
     for (int row = 0; row < m_rows.size(); ++row) {
         if (m_rows[row].item != itemIndex)
@@ -163,6 +165,10 @@ QVariant ServiceGridModel::data(const QModelIndex &index, int role) const
         return m_shown.collapsed.contains(row.itemId);
     case SlideCountRole:
         return int(slides.size());
+    case LiveSlideCountRole:
+        return int(std::ranges::count_if(slides, [](const QVariant &s) {
+            return s.toMap().value("liveIndex").toInt() >= 0;
+        }));
     case FirstSlideRole:
         return row.firstSlide;
     case SlidesRole:
@@ -175,6 +181,6 @@ QVariant ServiceGridModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> ServiceGridModel::roleNames() const
 {
     return {{RowTypeRole, "rowType"},     {ItemIndexRole, "itemIndex"},   {ItemRole, "item"},
-            {CollapsedRole, "collapsed"}, {SlideCountRole, "slideCount"}, {FirstSlideRole, "firstSlide"},
-            {SlidesRole, "slides"}};
+            {CollapsedRole, "collapsed"}, {SlideCountRole, "slideCount"}, {LiveSlideCountRole, "liveSlideCount"},
+            {FirstSlideRole, "firstSlide"}, {SlidesRole, "slides"}};
 }
