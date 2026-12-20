@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The item menu's submenu for one template choice. It starts with an entry for no template of the
-// item's own, then lists `templates` as {id, name} from TemplateLibrary, and checks the `chosen` one.
+// A submenu for one template choice, in the item menu or Show's slide menu (#531). It starts with
+// an entry for no template of its own, then lists `templates` as {id, name} from TemplateLibrary,
+// and checks the `chosen` one.
 VMenu {
     id: choiceMenu
 
