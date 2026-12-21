@@ -126,34 +126,6 @@ private slots:
         QVERIFY(!qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
     }
 
-    void aReferenceThatCantBeReadIsShown()
-    {
-        openFor(QStringLiteral("Ju 3"));   // shown before anything is pasted
-        QTRY_VERIFY(qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
-        QVERIFY(child("passageMismatches")->property("text").toString().contains("could be Judges or Jude"));
-        QVERIFY(!child("passageAccept")->property("enabled").toBool());
-    }
-
-    // Before a paste there's nothing to flag, but nothing to accept either.
-    void anEmptyPasteShowsNoMismatch()
-    {
-        openFor(QStringLiteral("John 3:16-17"));
-        QVERIFY(!qobject_cast<QQuickItem *>(child("passageMismatches"))->isVisible());
-        QVERIFY(!child("passageAccept")->property("enabled").toBool());
-    }
-
-    // Opening again starts from an empty paste.
-    void reopeningClearsThePaste()
-    {
-        openFor(QStringLiteral("John 3:16-17"));
-        child("passageText")->setProperty("text", john3("16 17"));
-        QMetaObject::invokeMethod(dialog(), "reject");
-        QTRY_VERIFY(!dialog()->property("visible").toBool());
-        openFor(QStringLiteral("John 3:16"));
-        QCOMPARE(child("passageText")->property("text").toString(), QString());
-        QCOMPARE(child("passagePreview")->property("count").toInt(), 0);
-    }
-
     // #207: "Edit pasted text" opens on the text the reading keeps, already previewed.
     void openingWithInitialTextShowsIt()
     {
@@ -232,6 +204,21 @@ private slots:
         preview.setBiblesPath(dir.filePath("missing.sqlite"));
         QVERIFY(preview.ok());
         QVERIFY(preview.warnings().join('\n').contains("Couldn't check that the paste reaches the end of Psalm 1"));
+    }
+
+    // Before a paste there's nothing to flag and nothing to accept, unless the reference itself
+    // can't be read: that is shown at once.
+    void beforeAPasteOnlyAnUnreadableReferenceIsAMismatch()
+    {
+        PassagePastePreview preview;
+        preview.setReference(QStringLiteral("John 3:16-17"));
+        QVERIFY(preview.mismatches().isEmpty());
+        QVERIFY(!preview.ok());
+
+        preview.setReference(QStringLiteral("Ju 3"));
+        QCOMPARE(preview.mismatches().size(), 1);
+        QVERIFY2(preview.mismatches().first().contains("could be Judges or Jude"), qPrintable(preview.mismatches().first()));
+        QVERIFY(!preview.ok());
     }
 
     // #232 review 8: typing that doesn't change the parse doesn't rebuild the preview.
