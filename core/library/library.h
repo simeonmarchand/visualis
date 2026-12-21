@@ -97,10 +97,10 @@ public:
     int schemaVersion() const;
     QSqlDatabase database() const;
 
-    // Where the database's writes have got to: equal values mean nothing was written in between
-    // (#555). `here` counts the rows changed on this connection; `elsewhere` moves when any other
-    // connection commits (another program, or another Visualis connection). Nullopt if SQLite
-    // couldn't say.
+    // The database's write position. If two readings are equal, nothing was written between them
+    // (#555). `here` counts the rows changed on this connection. `elsewhere` changes when any other
+    // connection commits, such as another program or another Visualis connection. It is nullopt if
+    // SQLite couldn't report it.
     struct ChangeCount {
         qint64 here = 0;
         qint64 elsewhere = 0;

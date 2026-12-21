@@ -43,8 +43,8 @@ public:
 
     ImportWriter(SongStore &store, Duplicates rule);
 
-    // Starts a batch of saves (see SongStore::Batch). Nothing else writes while a batch is open.
-    // It reads the library's titles again only if something else wrote since they were read (#555).
+    // Starts a batch of saves. See SongStore::Batch. Nothing else writes while a batch is open.
+    // It reads the library's titles again only if something else wrote since the last read (#555).
     void startBatch();
     // Saves the file's song, or records why not.
     void add(ImportFile file);
@@ -54,7 +54,7 @@ public:
 
     // Each list in file order.
     const SongImportReport &report() const { return m_report; }
-    // How many times it has read the library's titles. For tests (#555).
+    // The number of times it has read the library's titles. Tests use it (#555).
     int titleReads() const { return m_titleReads; }
 
 private:
@@ -73,7 +73,7 @@ private:
     SongStore &m_store;
     Duplicates m_rule;
     QSet<QString> m_titles;               // lower case: the library's, as of startBatch(), and since
-    // The library's change count when m_titles was read, moved on by this writer's own saves.
+    // The library's change count when m_titles was read. Each save by this writer adds to it.
     std::optional<Library::ChangeCount> m_titlesAsOf;
     QHash<QString, qsizetype> m_batchTitles;   // lower-case title -> entry saved in this batch
     QHash<QUuid, qsizetype> m_batchIds;

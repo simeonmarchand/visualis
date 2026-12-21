@@ -59,8 +59,9 @@ void ImportWriter::add(ImportFile file)
         return record({file.name, Outcome::Failed, saved.error, warnings});
     m_titles.insert(title);
     if (const std::optional<Library::ChangeCount> now = m_store.library().changeCount(); now && m_titlesAsOf)
-        // Nothing else writes on this connection while a batch is open, so this save is the only
-        // change since m_titlesAsOf, and it's in m_titles. Another connection's commit isn't.
+        // Nothing else writes on this connection while a batch is open. So this save is the only
+        // change since m_titlesAsOf, and m_titles already has it. This doesn't cover a commit from
+        // another connection.
         m_titlesAsOf->here = now->here;
     else
         m_titlesAsOf.reset();

@@ -345,8 +345,8 @@ void LibraryImportWriter::State::writeSong(ImportFile file)
         result.problems << QStringLiteral("Song file %1: %2").arg(file.name, notOpened(tx));
         return;
     }
-    // Reads the titles again only after other writes: the media and templates written before the
-    // songs, or a song the operator saved.
+    // Reads the titles again only after another write, such as the media and templates written
+    // before the songs or a song the operator saved.
     songWriter.startBatch();
     songWriter.add(std::move(file));
     if (const QString error = tx.commit(); !error.isEmpty())

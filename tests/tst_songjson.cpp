@@ -424,8 +424,8 @@ private slots:
         QCOMPARE(pro.report().imported, QStringList{"Holy, Holy, Holy"});
     }
 
-    // #555: an import saves a batch per GUI tick, and reading every title for each one made a
-    // long import quadratic. With nothing else written, the titles are read once.
+    // #555: an import saves one batch per GUI tick. Reading every title for each batch made a long
+    // import take quadratic time. If nothing else writes, the import reads the titles once.
     void importWriterReadsTheTitlesOnceWhileNothingElseWrites()
     {
         QTemporaryDir lib;
@@ -451,7 +451,7 @@ private slots:
         QCOMPARE(writer.report().skipped.size(), 1);
     }
 
-    // #555: another program (sqlite3, a sync tool) can rename a song mid-import too.
+    // #555: another program, such as sqlite3 or a sync tool, can also rename a song during an import.
     void importWriterSeesTitlesAnotherProgramChanged()
     {
         QTemporaryDir lib;

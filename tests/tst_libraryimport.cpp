@@ -496,7 +496,8 @@ private slots:
         QCOMPARE(SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
     }
 
-    // #555: a song the operator saves while the import is writing songs counts for "both are kept".
+    // #555: the "both are kept" check counts a song the operator saves while the import is writing
+    // songs.
     void aSongTheOperatorSavesMidImportCountsForTitleClashes()
     {
         TestLibrary from;
