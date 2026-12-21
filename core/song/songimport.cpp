@@ -13,12 +13,20 @@ ImportWriter::ImportWriter(SongStore &store, Duplicates rule)
     startBatch();
 }
 
-void ImportWriter::startBatch(Titles titles)
+void ImportWriter::startBatch()
 {
-    if (titles == Titles::Reread) {
-        m_titles.clear();
-        for (const QString &title : m_store.titles())
-            m_titles.insert(titleKey(title));
+    const std::optional<Library::ChangeCount> now = m_store.library().changeCount();
+    if (!now || now != m_titlesAsOf) {
+        // A failed read keeps the last good titles (a wrong skip is reported; a duplicate saved
+        // isn't) and is tried again next batch.
+        const std::optional<QStringList> titles = m_store.titles();
+        m_titlesAsOf = titles ? now : std::nullopt;
+        if (titles) {
+            m_titles.clear();
+            for (const QString &title : *titles)
+                m_titles.insert(titleKey(title));
+        }
+        ++m_titleReads;
     }
     m_batchTitles.clear();
     m_batchIds.clear();
@@ -55,6 +63,13 @@ void ImportWriter::add(ImportFile file)
     if (const SongStore::Result saved = m_store.save(song); !saved.ok)
         return record({file.name, Outcome::Failed, saved.error, warnings});
     m_titles.insert(title);
+    if (const std::optional<Library::ChangeCount> now = m_store.library().changeCount(); now && m_titlesAsOf)
+        // Nothing else writes on this connection while a batch is open. So this save is the only
+        // change since m_titlesAsOf, and m_titles already has it. This doesn't cover a commit from
+        // another connection.
+        m_titlesAsOf->here = now->here;
+    else
+        m_titlesAsOf.reset();
     m_batchTitles.insert(title, m_entries.size());
     m_batchIds.insert(song.id, m_entries.size());
     record({file.name, Outcome::Imported, song.title, warnings, titleClash});
@@ -94,7 +109,8 @@ void ImportWriter::batchFailed(const QString &error)
         }
     }
     rebuildReport();
-    startBatch();   // the library's titles without the rolled-back songs
+    m_titlesAsOf.reset();   // a rollback doesn't move the change count
+    startBatch();           // the library's titles without the rolled-back songs
 }
 
 void ImportWriter::rebuildReport()

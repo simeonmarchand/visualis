@@ -424,6 +424,87 @@ private slots:
         QCOMPARE(pro.report().imported, QStringList{"Holy, Holy, Holy"});
     }
 
+    // #555: an import saves one batch per GUI tick. Reading every title for each batch made a long
+    // import take quadratic time. If nothing else writes, the import reads the titles once.
+    void importWriterReadsTheTitlesOnceWhileNothingElseWrites()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        for (const QString title : {"One", "Two", "Three"}) {
+            SongStore::Batch batch(store);
+            writer.startBatch();
+            Song song = fixture("Amazing Grace");
+            song.title = title;
+            writer.add({title + ".pro", song, {}, {}, {}});
+            QVERIFY(batch.commit().ok);
+        }
+        QCOMPARE(writer.titleReads(), 1);   // the constructor's
+        SongStore::Batch batch(store);
+        writer.startBatch();
+        QCOMPARE(writer.titleReads(), 1);
+        Song again = fixture("Amazing Grace");
+        again.title = "two";   // its own saves still count
+        writer.add({"two again.pro", again, {}, {}, {}});
+        QCOMPARE(writer.report().imported, (QStringList{"One", "Two", "Three"}));
+        QCOMPARE(writer.report().skipped.size(), 1);
+    }
+
+    // #555: another program, such as sqlite3 or a sync tool, can also rename a song during an import.
+    void importWriterSeesTitlesAnotherProgramChanged()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        Song holy = fixture("Holy Holy Holy");
+        QVERIFY(store.save(holy).ok);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        {
+            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other program");
+            other.setDatabaseName(library->databasePath());
+            QVERIFY(other.open());
+            QVERIFY(QSqlQuery(other).exec("UPDATE song SET title = 'Renamed'"));
+        }
+        QSqlDatabase::removeDatabase("other program");
+        Song mine = fixture("Amazing Grace");   // the writer's own save after it doesn't hide it
+        writer.add({"grace.pro", mine, {}, {}, {}});
+        writer.startBatch();
+        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().imported, (QStringList{"Amazing Grace", "Holy, Holy, Holy"}));
+    }
+
+    // #555 review: a title read that fails is tried again at the next batch, with no other write
+    // to prompt it. Otherwise a ProPresenter import would save every song already in the library again.
+    void importWriterReadsTheTitlesAgainAfterAFailedRead()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        Song holy = fixture("Holy Holy Holy");
+        QVERIFY(store.save(holy).ok);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other program");
+        other.setDatabaseName(library->databasePath());
+        QVERIFY(other.open());
+        QVERIFY(QSqlQuery(other).exec("ALTER TABLE song RENAME TO song_away"));   // reads of song fail
+
+        writer.startBatch();
+        QCOMPARE(writer.titleReads(), 2);
+        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().skipped.size(), 1);   // the titles of the last read that worked
+        writer.startBatch();
+        QCOMPARE(writer.titleReads(), 3);
+
+        QVERIFY(QSqlQuery(other).exec("ALTER TABLE song_away RENAME TO song"));
+        other.close();
+        other = {};
+        QSqlDatabase::removeDatabase("other program");
+        writer.startBatch();
+        writer.add({"holy again.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().skipped.size(), 2);
+    }
+
     // #83: the worker's reader refuses a song over the limits, so it never reaches a save.
     void anOversizedSongIsSkippedWhenRead()
     {

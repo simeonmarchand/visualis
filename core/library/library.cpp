@@ -436,6 +436,16 @@ int Library::schemaVersion() const
     return v.toInt();
 }
 
+std::optional<Library::ChangeCount> Library::changeCount() const
+{
+    QSqlDatabase db = database();
+    QVariant here, elsewhere;
+    if (!exec(db, "SELECT total_changes()", &here).ok || !exec(db, "PRAGMA data_version", &elsewhere).ok
+        || !here.isValid() || !elsewhere.isValid())
+        return std::nullopt;
+    return ChangeCount{here.toLongLong(), elsewhere.toLongLong()};
+}
+
 QString Library::setting(const QString &key, const QString &fallback) const
 {
     QSqlQuery q(database());
