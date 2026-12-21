@@ -108,7 +108,8 @@ struct Publish {
 Publish publishPartial(const QString &partialPath, const QString &mediaFolder, const QString &relative);
 
 // Removes partial copies not written to for `olderThan`: those a crash left. A copy in
-// progress, by this or another Visualis, is written to every few milliseconds.
+// progress, by this or another Visualis, is written to every few milliseconds. An age of 0
+// removes every partial copy: only for a caller that knows nothing else is writing there.
 void removeStalePartialCopies(const QString &mediaFolder, std::chrono::seconds olderThan);
 
 // Removes published files and thumbnails whose hash isn't in `inUse` (every row's content

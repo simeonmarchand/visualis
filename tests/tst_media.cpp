@@ -329,6 +329,22 @@ private slots:
         QVERIFY(QFile::exists(fresh));
     }
 
+    // #545: an age of 0 removes every partial copy, whatever its time. One written in the same
+    // millisecond was kept, as is one dated ahead of this Mac's clock (a backup drive on a
+    // server whose clock runs fast).
+    void anAgeOfZeroRemovesEveryPartialCopy()
+    {
+        QTemporaryDir media;
+        QVERIFY(QDir(media.path()).mkpath(".partial"));
+        const QString ahead = writeFile(media.filePath(".partial/ahead.mov"), "left behind");
+        QFile file(ahead);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTimeUtc().addSecs(60), QFileDevice::FileModificationTime));
+        file.close();
+        removeStalePartialCopies(media.path(), 0s);
+        QCOMPARE(filesUnder(media.path()), QStringList());
+    }
+
     // #114: a crash between publishing a file and saving its row leaves a file no row uses.
     // Only those are swept: files and thumbnails named for a hash no row has. Never a link,
     // never what a link points at, and nothing else in the folder.

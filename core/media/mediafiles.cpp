@@ -349,7 +349,9 @@ void removeStalePartialCopies(const QString &mediaFolder, std::chrono::seconds o
     const QDir partial(folder);
     const QDateTime cutoff = QDateTime::currentDateTimeUtc().addSecs(olderThan.count() * -1);
     for (const QFileInfo &f : partial.entryInfoList(QDir::Files | QDir::Hidden | QDir::System)) {
-        if (!f.isSymLink() && f.lastModified(QTimeZone::UTC) < cutoff)
+        // An age of 0 skips the time check: a copy written this millisecond, or dated ahead
+        // of this Mac's clock by a server, isn't before the cutoff (#545).
+        if (!f.isSymLink() && (olderThan.count() == 0 || f.lastModified(QTimeZone::UTC) < cutoff))
             QFile::remove(f.absoluteFilePath());
     }
 }
