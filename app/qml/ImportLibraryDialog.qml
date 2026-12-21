@@ -1,0 +1,68 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// File > Import Library… (#540) shows the import running and what it did. Main asks for the
+// export's folder first. An import adds the export's songs, services, templates, presentations
+// and media to this library and replaces nothing. Restoring a backup replaces the library.
+VDialog {
+    id: dialog
+    readonly property int status: LibraryImporter.status
+    title: status === LibraryImporter.Running ? "Importing a library"
+           : status === LibraryImporter.Failed ? "Import failed"
+           : status === LibraryImporter.Cancelled ? "Import cancelled" : "Library imported"
+    iconName: status === LibraryImporter.Failed ? "alert-circle" : "folder"
+    iconColor: status === LibraryImporter.Failed ? Theme.warning : Theme.accent
+    preferredWidth: 520
+    // While an import runs, Cancel stops it and Hide closes the dialog so the operator can run the
+    // service. The import goes on, and Main shows a banner when it ends.
+    closePolicy: LibraryImporter.running ? Popup.NoAutoClose : Popup.CloseOnEscape
+
+    contentItem: ScrollView {
+        implicitHeight: Math.min(reportText.implicitHeight, 320)
+        clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: VScrollBar {}
+
+        Label {
+            id: reportText
+            objectName: "importLibraryReport"
+            width: dialog.availableWidth
+            text: !LibraryImporter.running ? LibraryImporter.report
+                  : (LibraryImporter.writing
+                     ? "Adding the export's songs, services, templates, presentations and media to this library. Nothing already in it is replaced."
+                     : "Reading the export and copying its media into this library.")
+                    + " Hide this window to keep working. The import goes on, and a banner shows when it's done."
+            font: Theme.fontBody
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    footer: VDialogFooter {
+        VButton {
+            text: "Cancel"
+            variant: "secondary"
+            visible: LibraryImporter.running
+            onClicked: LibraryImporter.cancel()
+        }
+        VButton {
+            objectName: "hideImportButton"
+            text: "Hide"
+            variant: "secondary"
+            visible: LibraryImporter.running
+            onClicked: dialog.close()
+        }
+
+        Item { Layout.fillWidth: true }
+
+        VButton {
+            text: "Done"
+            visible: !LibraryImporter.running
+            onClicked: dialog.close()
+        }
+    }
+}

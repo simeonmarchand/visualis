@@ -113,6 +113,9 @@ public:
     // Another store wrote these songs (a relink saved with its service): the list and the
     // selection show them as stored.
     void songsWritten(const QList<QUuid> &ids);
+    // An import of another library's export (#540) added items of every kind, so each list reads
+    // the library again.
+    void notifyItemsImported();
     // Only its slide overrides (SongStore::saveSlideOverrides); by default without waiting on
     // another program.
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,
@@ -157,6 +160,8 @@ signals:
     // The stored songs changed (another library, an import, a save, a delete), not just the
     // search; always followed by songsChanged.
     void storedSongsChanged();
+    // See notifyItemsImported(). The lists of services, media, presentations and templates follow it.
+    void itemsImported();
     // Only these slide overrides were saved (saveSlideOverrides: Edit mode's style, notes and
     // box text). The song list doesn't change, so it's apart from storedSongsChanged.
     void slideOverridesSaved(const visualis::Song &song);

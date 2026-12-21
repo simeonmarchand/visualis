@@ -190,8 +190,10 @@ MediaLibrary::MediaLibrary(SongLibrary *songs, QObject *parent)
 {
     m_importPoll.setInterval(100);
     connect(&m_importPoll, &QTimer::timeout, this, &MediaLibrary::saveFinishedFiles);
-    if (m_songs)
+    if (m_songs) {
         connect(m_songs, &SongLibrary::libraryChanged, this, &MediaLibrary::libraryChanged);
+        connect(m_songs, &SongLibrary::itemsImported, this, &MediaLibrary::reloadAssets);
+    }
     libraryChanged();
 }
 
