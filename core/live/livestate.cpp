@@ -150,36 +150,42 @@ void LiveState::replaceLive(const LiveItem &item)
                          .arg(m_live.song.title, why);
         return;
     }
-    // When an arrangement is edited or switched while this song is live (#189), follow the
-    // currently showing slide by (groupId, indexInGroup) so the audience screen doesn't jump.
+    // When the song or its arrangement is edited while it's live (#189), follow the showing
+    // slide by (groupId, indexInGroup) so the audience screen doesn't jump.
     const LiveSlide *prevLiveSlide = currentLiveSlide();
     const bool prevHadContent = prevLiveSlide && prevLiveSlide->content.has_value();
     const bool prevHadLowerThird = prevLiveSlide && prevLiveSlide->lowerThird.has_value();
     const SongSlide *cur = prevLiveSlide ? &prevLiveSlide->slide : nullptr;
     const std::optional<SongSlide> prevSlide = cur ? std::optional<SongSlide>(*cur) : std::nullopt;
     const int prevIndex = m_index;
+    const auto repeatsOfPrev = [&prevSlide](const QList<LiveSlide> &slides) {
+        QList<int> at;
+        for (int i = 0; i < slides.size(); ++i) {
+            if (slides[i].slide.groupId == prevSlide->groupId && slides[i].slide.indexInGroup == prevSlide->indexInGroup)
+                at << i;
+        }
+        return at;
+    };
+    const QList<int> prevRepeats = prevSlide ? repeatsOfPrev(m_live.slides) : QList<int>{};
     m_live = item;
     m_heldBack.clear();
-    if (prevSlide && !prevSlide->groupId.isNull() && !m_live.slides.isEmpty()) {
-        const bool sameAtPrev = prevIndex >= 0 && prevIndex < m_live.slides.size()
-            && m_live.slides[prevIndex].slide.groupId == prevSlide->groupId
-            && m_live.slides[prevIndex].slide.indexInGroup == prevSlide->indexInGroup;
-        if (!sameAtPrev) {
-            int best = -1;
-            int bestDist = INT_MAX;
-            for (int i = 0; i < m_live.slides.size(); ++i) {
-                const SongSlide &cand = m_live.slides[i].slide;
-                if (cand.groupId == prevSlide->groupId && cand.indexInGroup == prevSlide->indexInGroup) {
-                    const int dist = std::abs(i - prevIndex);
-                    // Prefer the forward shift on ties (e.g. prepending a step before the live slide).
-                    if (dist < bestDist || (dist == bestDist && i >= prevIndex)) {
-                        bestDist = dist;
-                        best = i;
-                    }
-                }
+    if (prevSlide && !prevSlide->groupId.isNull()) {
+        const QList<int> repeats = repeatsOfPrev(m_live.slides);
+        if (!repeats.isEmpty() && repeats.size() == prevRepeats.size()) {
+            // Every repeat is still there, as after an edit to the group's slides: keep the same
+            // repeat live, not the one nearest the old position (#539).
+            m_index = repeats[prevRepeats.indexOf(prevIndex)];
+        } else if (!repeats.isEmpty()) {
+            // An arrangement edit added or removed a repeat: take the nearest one, preferring
+            // the forward shift on ties (e.g. prepending a step before the live slide).
+            int best = repeats[0];
+            for (const int i : repeats) {
+                const int dist = std::abs(i - prevIndex);
+                const int bestDist = std::abs(best - prevIndex);
+                if (dist < bestDist || (dist == bestDist && i >= prevIndex))
+                    best = i;
             }
-            if (best >= 0)
-                m_index = best;
+            m_index = best;
         }
     }
     if (m_index >= m_live.slides.size())

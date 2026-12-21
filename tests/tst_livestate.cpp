@@ -199,6 +199,70 @@ private slots:
         QCOMPARE(live.songId(), song.id.toString(QUuid::WithoutBraces));
     }
 
+    // #539: a slide added to a repeated group keeps the same repeat live, not an earlier one.
+    void aSlideAddedToARepeatedGroupKeepsTheLiveRepeat()
+    {
+        LiveState live;
+        Song song = repeated(1, 3);   // Tag Tag Tag
+        song.id = QUuid::createUuid();
+        live.show(libraryItem(song), 2);   // the third Tag
+        song.groups[0].slides << "added";   // Tag/0 Tag/1 Tag/0 Tag/1 Tag/0 Tag/1
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 4);
+        QCOMPARE(live.currentSlide()->step, 2);
+    }
+
+    // #539: a slide added to another group between the repeats doesn't move live either.
+    void aSlideAddedBetweenRepeatsKeepsTheLiveRepeat()
+    {
+        LiveState live;
+        Song song;
+        song.id = QUuid::createUuid();
+        song.groups = {Group{QUuid::createUuid(), "Chorus", "", {"c"}}, Group{QUuid::createUuid(), "X", "", {"x"}}};
+        const QUuid c = song.groups[0].id, x = song.groups[1].id;
+        song.arrangements = {Arrangement{QUuid::createUuid(), "Default", {c, x, c, x, c}, {}}};
+        live.show(libraryItem(song), 4);   // the third Chorus
+        song.groups[1].slides << "x2";      // C X X C X X C
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 6);
+        QCOMPARE(live.currentSlide()->step, 4);
+    }
+
+    // With no repeat, an added slide before the live one shifts it along.
+    void aSlideAddedBeforeAnUnrepeatedLiveSlideFollowsIt()
+    {
+        LiveState live;
+        Song song = arranged();   // 0 V1a, 1 V1b, 2 C, 3 V2, 4 C, 5 B, 6 C
+        song.id = QUuid::createUuid();
+        live.show(libraryItem(song), 3);   // Verse 2
+        song.groups[0].slides << "v1c";
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 4);
+        QCOMPARE(live.currentText(), QStringLiteral("v2"));
+    }
+
+    // A deleted slide in a repeated group: the live repeat stays live; when the live slide
+    // itself is gone, live stays at its position, clamped to the slides there are now.
+    void aSlideDeletedFromARepeatedGroupKeepsTheLiveRepeat()
+    {
+        LiveState live;
+        Song song = repeated(2, 3);   // 0 1 0 1 0 1
+        song.id = QUuid::createUuid();
+        live.show(libraryItem(song), 4);   // the third repeat's first slide
+        song.groups[0].slides << "2";      // 0 1 2 0 1 2 0 1 2
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 6);
+        song.groups[0].slides.removeAt(1);   // 0 2 0 2 0 2
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 4);
+        QCOMPARE(live.currentSlide()->step, 2);
+
+        live.goToSlide(5);   // the third repeat's last slide, "2" at index 1
+        song.groups[0].slides.removeLast();   // 0 0 0: index 1 is gone
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 2);
+    }
+
     void showTakesASongLive()
     {
         LiveState live;
