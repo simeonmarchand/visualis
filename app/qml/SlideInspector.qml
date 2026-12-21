@@ -8,7 +8,7 @@ import Visualis.Ui
 // - No text object selected -> [ <document> | Slide ] tabs; the document tab shows the
 //   `documentPanel` the editor supplies (Song for songs)
 // - Text object selected    -> [ Box  | Text  ] tabs
-// InspectorFrame draws the tab bar, the Slide Notes drawer's frame and the footer.
+// InspectorFrame draws the tab bar and the footer.
 InspectorFrame {
     id: inspector
     objectName: "editInspector"
@@ -73,13 +73,6 @@ InspectorFrame {
         }
     }
 
-    onDrawerExpandedChanged: {
-        if (drawerExpanded)
-            syncNotesField()
-        else
-            commitSlideNotes()
-    }
-
     function syncNotesField() {
         inspector._syncingNotes = true
         notesField.text = inspector.session.slideNotes
@@ -130,48 +123,57 @@ InspectorFrame {
     }
 
     // Collapsible Slide Notes drawer (#180) feeding Stage Display RegionSource::Notes.
-    drawerObjectName: "slideNotesDrawer"
-    drawerTitle: inspector.session.slideNotesMixed ? "Slide Notes (mixed)" : "Slide Notes"
-    drawerTitleItalic: inspector.session.slideNotesMixed
-    drawerCloseTooltip: "Hide slide notes"
-    onDrawerCloseRequested: inspector.drawerExpanded = false
-    drawerActions: Label {
-        visible: inspector.session.selectedKeys.length > 0
-        text: notesField.text.length + "/" + inspector.session.maxSlideNotesLength
-        font: Theme.fontMonoCaption
-        color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.warning : Theme.textTertiary
-    }
-    drawerContent: ScrollView {
-        anchors.fill: parent
-        clip: true
-        ScrollBar.vertical: VScrollBar {}
+    drawer: InspectorDrawer {
+        id: notesDrawer
+        objectName: "slideNotesDrawer"
+        title: inspector.session.slideNotesMixed ? "Slide Notes (mixed)" : "Slide Notes"
+        titleItalic: inspector.session.slideNotesMixed
+        closeTooltip: "Hide slide notes"
+        onExpandedChanged: {
+            if (expanded)
+                inspector.syncNotesField()
+            else
+                inspector.commitSlideNotes()
+        }
+        actions: Label {
+            visible: inspector.session.selectedKeys.length > 0
+            text: notesField.text.length + "/" + inspector.session.maxSlideNotesLength
+            font: Theme.fontMonoCaption
+            color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.warning : Theme.textTertiary
+        }
 
-        TextArea {
-            id: notesField
-            objectName: "slideNotesField"
-            wrapMode: TextArea.Wrap
-            enabled: inspector.session.selectedKeys.length > 0
-            placeholderText: inspector.session.selectedKeys.length > 0
-                             ? "Stage display notes for selected slide…"
-                             : "Select a slide to add stage notes"
-            font: Theme.fontBody
-            color: Theme.textPrimary
-            selectByMouse: true
+        ScrollView {
+            anchors.fill: parent
+            clip: true
+            ScrollBar.vertical: VScrollBar {}
 
-            onTextChanged: {
-                if (inspector._syncingNotes)
-                    return
-                const limit = inspector.session.maxSlideNotesLength
-                if (text.length > limit) {
-                    const pos = Math.min(cursorPosition, limit)
-                    text = text.slice(0, limit)
-                    cursorPosition = pos
+            TextArea {
+                id: notesField
+                objectName: "slideNotesField"
+                wrapMode: TextArea.Wrap
+                enabled: inspector.session.selectedKeys.length > 0
+                placeholderText: inspector.session.selectedKeys.length > 0
+                                 ? "Stage display notes for selected slide…"
+                                 : "Select a slide to add stage notes"
+                font: Theme.fontBody
+                color: Theme.textPrimary
+                selectByMouse: true
+
+                onTextChanged: {
+                    if (inspector._syncingNotes)
+                        return
+                    const limit = inspector.session.maxSlideNotesLength
+                    if (text.length > limit) {
+                        const pos = Math.min(cursorPosition, limit)
+                        text = text.slice(0, limit)
+                        cursorPosition = pos
+                    }
+                    inspector._notesDirty = true
                 }
-                inspector._notesDirty = true
-            }
-            onActiveFocusChanged: {
-                if (!activeFocus)
-                    inspector.commitSlideNotes()
+                onActiveFocusChanged: {
+                    if (!activeFocus)
+                        inspector.commitSlideNotes()
+                }
             }
         }
     }
@@ -183,9 +185,9 @@ InspectorFrame {
             text: "Slide Notes"
             iconName: "file-text"
             compact: true
-            variant: inspector.drawerExpanded ? "primary" : "ghost"
+            variant: notesDrawer.expanded ? "primary" : "ghost"
             onClicked: {
-                if (!inspector.drawerExpanded) {
+                if (!notesDrawer.expanded) {
                     if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "") {
                         inspector.beforeMutate()
                         inspector.session.selectSlide(inspector.session.activeSlideKey, false)
@@ -193,7 +195,7 @@ InspectorFrame {
                 } else {
                     inspector.commitSlideNotes()
                 }
-                inspector.drawerExpanded = !inspector.drawerExpanded
+                notesDrawer.expanded = !notesDrawer.expanded
             }
         },
         Label {

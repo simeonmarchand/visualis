@@ -64,61 +64,62 @@ InspectorFrame {
         inspector.openTab(tabs[index].value)
     }
 
-    drawerObjectName: "sampleTextDrawer"
-    drawerTitle: "Sample text"
-    drawerCloseTooltip: "Hide sample text"
-    onDrawerCloseRequested: {
-        inspector.beforeMutate()
-        inspector.drawerExpanded = false
-    }
-    drawerActions: VButton {
-        objectName: "longLinesButton"
-        compact: true
-        text: "Long lines"
-        onClicked: inspector.editor.sampleText = "Through many dangers, toils and snares, I have already come\n"
-                                                 + "'Tis grace hath brought me safe thus far, and grace will lead me home\n"
-                                                 + "The Lord has promised good to me, His word my hope secures\n"
-                                                 + "He will my shield and portion be, as long as life endures"
-    }
-    // The frame is the layout item, not the text, so typing never moves or resizes it (#152).
-    drawerContent: Rectangle {
-        objectName: "sampleTextFrame"
-        anchors.fill: parent
-        radius: Theme.radiusSm
-        color: Theme.bgSurface
-        border.width: sampleText.activeFocus ? 1.5 : 1
-        border.color: sampleText.activeFocus
-                      ? Theme.accent
-                      : (sampleText.hovered ? Theme.borderStrong : Theme.borderDefault)
-
-        Behavior on border.color {
-            ColorAnimation {
-                duration: Theme.durationFast
-                easing.type: Theme.easingType
-            }
+    drawer: InspectorDrawer {
+        id: sampleDrawer
+        objectName: "sampleTextDrawer"
+        title: "Sample text"
+        closeTooltip: "Hide sample text"
+        onExpandedChanged: inspector.beforeMutate()
+        actions: VButton {
+            objectName: "longLinesButton"
+            compact: true
+            text: "Long lines"
+            onClicked: inspector.editor.sampleText = "Through many dangers, toils and snares, I have already come\n"
+                                                     + "'Tis grace hath brought me safe thus far, and grace will lead me home\n"
+                                                     + "The Lord has promised good to me, His word my hope secures\n"
+                                                     + "He will my shield and portion be, as long as life endures"
         }
 
-        ScrollView {
-            objectName: "sampleTextScroll"
+        // The frame is the layout item, not the text, so typing never moves or resizes it (#152).
+        Rectangle {
+            objectName: "sampleTextFrame"
             anchors.fill: parent
-            anchors.margins: 1
-            clip: true
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical: VScrollBar {}
+            radius: Theme.radiusSm
+            color: Theme.bgSurface
+            border.width: sampleText.activeFocus ? 1.5 : 1
+            border.color: sampleText.activeFocus
+                          ? Theme.accent
+                          : (sampleText.hovered ? Theme.borderStrong : Theme.borderDefault)
 
-            TextArea {
-                id: sampleText
-                objectName: "sampleText"
-                font: Theme.fontBody
-                color: Theme.textPrimary
-                selectionColor: Theme.accentMuted
-                selectedTextColor: Theme.textPrimary
-                selectByMouse: true
-                padding: Theme.md - 2
-                wrapMode: TextArea.Wrap
-                background: Item {}
-                text: inspector.editor.sampleText
-                onTextChanged: inspector.editor.sampleText = text
+            Behavior on border.color {
+                ColorAnimation {
+                    duration: Theme.durationFast
+                    easing.type: Theme.easingType
+                }
+            }
+
+            ScrollView {
+                objectName: "sampleTextScroll"
+                anchors.fill: parent
+                anchors.margins: 1
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: VScrollBar {}
+
+                TextArea {
+                    id: sampleText
+                    objectName: "sampleText"
+                    font: Theme.fontBody
+                    color: Theme.textPrimary
+                    selectionColor: Theme.accentMuted
+                    selectedTextColor: Theme.textPrimary
+                    selectByMouse: true
+                    padding: Theme.md - 2
+                    wrapMode: TextArea.Wrap
+                    background: Item {}
+                    text: inspector.editor.sampleText
+                    onTextChanged: inspector.editor.sampleText = text
+                }
             }
         }
     }
@@ -129,11 +130,8 @@ InspectorFrame {
             text: "Sample text"
             iconName: "file-text"
             compact: true
-            variant: inspector.drawerExpanded ? "primary" : "ghost"
-            onClicked: {
-                inspector.beforeMutate()
-                inspector.drawerExpanded = !inspector.drawerExpanded
-            }
+            variant: sampleDrawer.expanded ? "primary" : "ghost"
+            onClicked: sampleDrawer.expanded = !sampleDrawer.expanded
         },
         Item { Layout.fillWidth: true }
     ]

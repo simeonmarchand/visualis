@@ -117,6 +117,7 @@ qt_add_qml_module(visualis_ui
         qml/TextStylePanel.qml
         qml/EditorCanvas.qml
         qml/EditorSplit.qml
+        qml/InspectorDrawer.qml
         qml/InspectorFrame.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml

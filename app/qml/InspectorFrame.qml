@@ -15,21 +15,13 @@ Rectangle {
     property var tabs: []
     property int currentTab: 0
 
-    property bool drawerExpanded: false
-    property string drawerObjectName: ""
-    property string drawerTitle: ""
-    property bool drawerTitleItalic: false
-    property string drawerCloseTooltip: "Close"
-
     default property alias content: contentSlot.data
-    // Between the drawer's title and its close button.
-    property alias drawerActions: drawerActionsSlot.data
-    property alias drawerContent: drawerSlot.data
+    // The InspectorDrawer above the footer.
+    property alias drawer: drawerSlot.data
     // Left of the footer's Show button.
     property alias footerItems: footerSlot.data
 
     signal tabActivated(int index)
-    signal drawerCloseRequested()
     signal showRequested()
 
     // Left hairline border
@@ -80,64 +72,11 @@ Rectangle {
             Layout.fillHeight: true
         }
 
-        Rectangle {
-            objectName: frame.drawerObjectName
+        ColumnLayout {
+            id: drawerSlot
             Layout.fillWidth: true
-            Layout.preferredHeight: frame.drawerExpanded ? 132 : 0
-            visible: frame.drawerExpanded
-            color: Theme.bgWindow
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: 1
-                color: Theme.borderSubtle
-            }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.topMargin: 1
-                anchors.leftMargin: Theme.md
-                anchors.rightMargin: Theme.sm
-                anchors.bottomMargin: Theme.sm
-                spacing: Theme.xs
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.xs
-                    spacing: Theme.xs
-
-                    Label {
-                        text: frame.drawerTitle
-                        font.family: Theme.fontSection.family
-                        font.pixelSize: Theme.fontSection.pixelSize
-                        font.weight: Theme.fontSection.weight
-                        font.italic: frame.drawerTitleItalic
-                        color: Theme.textSecondary
-                        Layout.fillWidth: true
-                    }
-
-                    RowLayout {
-                        id: drawerActionsSlot
-                        spacing: Theme.xs
-                    }
-
-                    VIconButton {
-                        iconName: "x"
-                        compact: true
-                        focusPolicy: Qt.NoFocus
-                        tooltipText: frame.drawerCloseTooltip
-                        onClicked: frame.drawerCloseRequested()
-                    }
-                }
-
-                Item {
-                    id: drawerSlot
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-            }
+            Layout.fillHeight: false
+            spacing: 0
         }
 
         // Pinned bottom footer bar with quick return to Show mode.
