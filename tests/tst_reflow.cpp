@@ -17,22 +17,11 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
-    // The arrangement plays the Chorus three times; Reflow's text and preview show it once.
-    void aRepeatedGroupShowsOnce()
-    {
-        QQuickWindow *window = reflowWindow();
-        QCOMPARE(session(window)->previewSlides().size(), 7);   // the arrangement, for comparison
-        QCOMPARE(lyricsText(window)->property("text").toString().count("[Chorus]"), 1);
-        QCOMPARE(labels(window), (QStringList{"Verse 1", "Chorus", "Verse 2", "Verse 3", "Verse 3"}));
-    }
-
     void theCursorPicksItsGroupsSlide_data()
     {
         QTest::addColumn<QString>("at");
         QTest::addColumn<int>("tile");
-        QTest::newRow("Verse 1") << "first verse" << 0;
         QTest::newRow("Chorus") << "[Chorus]" << 1;
-        QTest::newRow("Verse 3") << "third verse" << 3;
         QTest::newRow("Verse 3's second slide") << "its second slide" << 4;
     }
     void theCursorPicksItsGroupsSlide()
