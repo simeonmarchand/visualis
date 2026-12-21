@@ -11,6 +11,7 @@ Plan 4, Phase 5 says a 40-slide deck should import in under 60 seconds on the ch
 - Qt 6.12.0 (Homebrew), Debug build (`debug-tests` preset)
 - Other agents' builds and test runs kept the load average between 44 and 54.
 - `VISUALIS_DECK_SLIDES=40 tests/tst_deckimport aRealLibreOfficeConvertsASyntheticDeck`. The test writes a 40-slide OpenDocument deck with one text box per slide. LibreOffice turns it into a `.pptx`, so the timed import reads a `.pptx`. Real sermon decks with pictures and custom fonts may be slower to convert. When a real deck is available, run the test with it on the church Mac.
+- Since #496 the test imports through `DeckImport`, which keeps fontconfig's cache in the cache folder between runs. These runs built a new cache each time, so a rerun after the first one may convert to PDF faster.
 - The timed part is `convertDeck`. It copies the deck and converts it to PDF with LibreOffice, using a new temporary profile and the macOS fonts config. It then draws each page at 1920x1080 and stores it as a PNG in the media folder.
 
 ## Results

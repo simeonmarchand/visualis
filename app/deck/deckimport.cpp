@@ -212,7 +212,7 @@ DeckImport::~DeckImport()
 void DeckImport::start(const QString &deck, DeckKind kind, const Converters &converters, const QString &mediaFolder,
                        QSize outputSize)
 {
-    if (m_status == Converting || m_status == Rendering)
+    if (isRunning())
         return;
     m_cancel = false;
     m_slides.clear();

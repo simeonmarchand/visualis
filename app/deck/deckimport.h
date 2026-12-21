@@ -119,6 +119,8 @@ public:
     void cancel();
 
     Status status() const { return m_status; }
+    // Converting or Rendering.
+    bool isRunning() const { return m_status == Converting || m_status == Rendering; }
     QString error() const { return m_error; }
     visualis::DeckFailure failure() const { return m_failure; }
     int slidesDone() const { return m_slidesDone; }

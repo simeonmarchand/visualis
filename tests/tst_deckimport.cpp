@@ -146,6 +146,12 @@ double loadAverage()
     return 0;
 }
 
+// A DeckImport for the fake soffice, which has no fonts. Only the real-LibreOffice test runs
+// the real font scan.
+struct FakeImport : DeckImport {
+    FakeImport() { setFontScan(fakesoffice::noInstalledFonts); }
+};
+
 } // namespace
 
 // Tests turning a deck into stored slide images (#343): drawing PDF pages, the pipeline that
@@ -184,13 +190,6 @@ class DeckImportTest : public QObject
             r.kind = DeckKind::Pdf;
         }
         return r;
-    }
-
-    // A font scan that finds only `faces`. DeckImport's own scan reads every font on the Mac,
-    // which takes over a minute under asan with other tests running (#501).
-    static DeckImport::FontScan scanFinding(const QList<FontFace> &faces = {})
-    {
-        return [faces](const QString &, const std::atomic_bool *) { return faces; };
     }
 
     static Converters libreOffice(const QString &soffice)
@@ -642,8 +641,7 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        DeckImport import;
-        import.setFontScan(scanFinding());
+        FakeImport import;
         QList<DeckImport::Status> statuses;
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
         QSignalSpy progress(&import, &DeckImport::progressChanged);
@@ -676,8 +674,10 @@ private slots:
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Visualis Test Font Bold", "No Such Font"})));
-        DeckImport import;
-        import.setFontScan(scanFinding({{"Visualis Test Font", "Bold", 700, false}}));
+        FakeImport import;
+        import.setFontScan([](const QString &, const std::atomic_bool *) {
+            return QList<FontFace>{{"Visualis Test Font", "Bold", 700, false}};
+        });
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList{"No Such Font"});
@@ -707,8 +707,7 @@ private slots:
                                                                               {{"No Such Font", {{"regular", syntheticdeck::eot("No Such Font", "No Such Font")}}}})));
         Converters converters = libreOffice(self());
         converters.libreOffice.version = "26.8.3.1";
-        DeckImport import;
-        import.setFontScan(scanFinding());
+        FakeImport import;
         import.start(m_deck, DeckKind::Deck, converters, m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList());
@@ -722,8 +721,7 @@ private slots:
 #endif
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
-        DeckImport import;
-        import.setFontScan(scanFinding());
+        FakeImport import;
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QStringLiteral("One"));
@@ -740,8 +738,7 @@ private slots:
     void startReturnsAtOnceAndCancelStopsAHungConverter()
     {
         qputenv(fakesoffice::kMode, "hang");
-        DeckImport import;
-        import.setFontScan(scanFinding());
+        FakeImport import;
         QElapsedTimer t;
         t.start();
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
@@ -756,8 +753,7 @@ private slots:
     void aHungConverterFailsAfterTheTimeout()
     {
         qputenv(fakesoffice::kMode, "hang");
-        DeckImport import;
-        import.setFontScan(scanFinding());
+        FakeImport import;
         import.setTimeout(500);
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 60000);
@@ -769,8 +765,7 @@ private slots:
     void destroyingAnImportStopsItsConverter()
     {
         qputenv(fakesoffice::kMode, "hang");
-        auto *import = new DeckImport;
-        import->setFontScan(scanFinding());
+        auto *import = new FakeImport;
         import->start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QElapsedTimer t;
         t.start();
@@ -871,31 +866,46 @@ private slots:
 
         Converters converters;
         converters.libreOffice = soffice;
-        DeckImport import;
-        import.setTimeout(int(deadline.remainingTime()));
+        // The real scan, timed on its own for docs/benchmarks/2026-12-12-deck-font-check.md. The
+        // import's thread writes these before it queues the result, so they're read safely after.
+        // They're declared before the import, which outlives them otherwise.
+        qint64 scanMs = 0;
+        qsizetype faces = 0;
         QElapsedTimer t;
         qint64 pdfMs = 0;
+        DeckImport import;
+        // A backstop only: the cancel below comes first. If cancelling were broken, this still
+        // bounds the wait in ~DeckImport.
+        import.setTimeout(int(deadline.remainingTime()));
+        import.setFontScan([&](const QString &path, const std::atomic_bool *stop) {
+            QElapsedTimer scan;
+            scan.start();
+            QList<FontFace> found = installedFontFaces(path, stop);
+            scanMs = scan.elapsed();
+            faces = found.size();
+            return found;
+        });
         connect(&import, &DeckImport::statusChanged, this, [&] {
             if (import.status() == DeckImport::Rendering)
                 pdfMs = t.elapsed();
         });
-        const auto busy = [&] { return import.status() == DeckImport::Converting || import.status() == DeckImport::Rendering; };
         t.start();
         import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080));
-        if (!QTest::qWaitFor([&] { return !busy(); }, deadline)) {
+        if (!QTest::qWaitFor([&] { return !import.isRunning(); }, deadline)) {
             import.cancel();
-            QTRY_VERIFY_WITH_TIMEOUT(!busy(), kStopMs);
+            QTRY_VERIFY_WITH_TIMEOUT(!import.isRunning(), kStopMs);
         }
         const qint64 totalMs = t.elapsed();
-        if (import.status() == DeckImport::Cancelled || import.failure() == DeckFailure::TimedOut)
+        if (import.status() == DeckImport::Cancelled)
             QSKIP(qPrintable(outOfTime(QString("The import didn't finish in time (%1 s)").arg(totalMs / 1000))));
         QVERIFY2(import.status() == DeckImport::Finished, qPrintable(import.error()));
         QCOMPARE(import.slides().size(), count);
         // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
         QVERIFY2(import.fontCheckError().isEmpty(), qPrintable(import.fontCheckError()));
         QVERIFY2(import.missingFonts().contains("Visualis Missing Font"), qPrintable(import.missingFonts().join(", ")));
-        qInfo("%d slides: font scan and PDF %lld ms, drawn and stored %lld ms, total %lld ms (LibreOffice %s)", count,
-              pdfMs, totalMs - pdfMs, totalMs, qPrintable(soffice.version));
+        qInfo("%d slides: font scan %lld ms (%lld faces), to PDF %lld ms, drawn and stored %lld ms, total %lld ms "
+              "(LibreOffice %s)",
+              count, scanMs, qlonglong(faces), pdfMs - scanMs, totalMs - pdfMs, totalMs, qPrintable(soffice.version));
     }
 };
 
