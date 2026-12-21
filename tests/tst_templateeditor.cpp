@@ -2973,7 +2973,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        const QString ours = editor->create("Ours");
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
 
@@ -3025,6 +3025,25 @@ private slots:
         QCoreApplication::sendEvent(window, &repeat);
         QTest::keyRelease(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // Opening a template selects its first box, which the user didn't pick, so the key
+        // leaves it until a box is pressed.
+        editor->moveRegion(-1);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        editor->create("Other");
+        click(window, themeItem(window, "template_" + ours));
+        QTRY_COMPARE(editor->templateId(), ours);
+        QVERIFY(editor->regionRemovable());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        click(window, themeItem(window, "duplicateTemplateButton"));
+        QTRY_VERIFY(editor->templateId() != ours);
+        QVERIFY(editor->regionRemovable());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        click(window, frame);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 
     // The clock format controls call the editor, show only for a clock box, and update the
