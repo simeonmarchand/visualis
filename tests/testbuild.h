@@ -26,12 +26,13 @@ constexpr qint64 timingBudget(qint64 ms)
     return kAddressSanitizer ? 3 * ms : ms;
 }
 
-// Raises QTRY's default wait from 5 s to 20 s (60 s under asan) for the rest of the test binary.
+// Raises QTRY's default wait from 5 s to 20 s for the rest of the test binary, or to 60 s under asan.
 // The media preflight, deck watch, backup, restore, library import and export, and missing-media
-// search run on QThread::LowPriority threads, which a loaded Mac starves: waits on them have taken
-// almost 10 s (#547). A binary that waits on that work calls this from initTestCase(), so no wait
-// in it needs its own timeout. A QTRY that fails waits 3x its bound before it reports, 60 s or
-// 180 s under asan, so keep the bound well inside QTest's 300 s limit per test function.
+// search run on QThread::LowPriority threads, and a loaded Mac starves those threads. Waits on
+// them have taken almost 10 s (#547). A binary that waits on that work calls this from
+// initTestCase(), so no wait in it needs its own timeout. A QTRY that fails waits three times its
+// bound before it reports, which is 60 s, or 180 s under asan. Keep the bound well under QTest's
+// 300 s limit per test function.
 inline void allowForLowPriorityThreads()
 {
     QTest::defaultTryTimeout.store(std::chrono::milliseconds(timingBudget(20000)));
