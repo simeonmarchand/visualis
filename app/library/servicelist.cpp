@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace visualis;
 
@@ -289,6 +290,7 @@ void ServiceList::closeOpenService()
     m_problems.clear();
     m_troubles.clear();
     m_selected = -1;
+    clearEditPick();
     m_decks->watch({});
     closePreflight();   // last: it announces a change, which must find nothing open
 }
@@ -368,6 +370,8 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
         return false;
     if (!m_reportedCheck.isNull() && m_reportedCheck != s->id)
         dropReportedCheck();   // its run stops here, so it'll never say what it found
+    if (!m_open || m_open->id != s->id)
+        clearEditPick();
     m_open = std::move(s);
     m_selected = -1;
     m_shows = ShowSource::Service;
@@ -1408,7 +1412,45 @@ void ServiceList::select(int index)
 void ServiceList::pick(int index)
 {
     select(index);
+    m_pickedReadingId = selectedReadingId();
+    m_pickedSongId = selectedSongId();
     emit operatorPicked(m_selected);
+}
+
+QVariantMap ServiceList::takeEditTarget(const QString &targetMode, const QString &currentMode,
+                                        bool targetAvailable, bool hasSongOpen)
+{
+    const bool enteringEditor = (targetMode == QLatin1String("edit") || targetMode == QLatin1String("reflow"))
+                                && targetMode != currentMode;
+    if (!enteringEditor || !targetAvailable)
+        return {{"kind", QString()}, {"id", QString()}};
+    const QString pickedReading = std::exchange(m_pickedReadingId, {});
+    if (!pickedReading.isEmpty() && pickedReading == selectedReadingId()) {
+        m_pickedSongId.clear();
+        return {{"kind", QStringLiteral("reading")}, {"id", pickedReading}};
+    }
+    const QString gridSong = inGrid() ? selectedSongId() : QString();
+    const QString pickedSong = std::exchange(m_pickedSongId, {});
+    if (!gridSong.isEmpty() && (gridSong == pickedSong || !hasSongOpen))
+        return {{"kind", QStringLiteral("song")}, {"id", gridSong}};
+    return {{"kind", QString()}, {"id", QString()}};
+}
+
+QVariantMap ServiceList::takeOperatorPick()
+{
+    const QString reading = std::exchange(m_pickedReadingId, {});
+    const QString song = std::exchange(m_pickedSongId, {});
+    if (!reading.isEmpty())
+        return {{"kind", QStringLiteral("reading")}, {"id", reading}};
+    if (!song.isEmpty())
+        return {{"kind", QStringLiteral("song")}, {"id", song}};
+    return {{"kind", QString()}, {"id", QString()}};
+}
+
+void ServiceList::clearEditPick()
+{
+    m_pickedSongId.clear();
+    m_pickedReadingId.clear();
 }
 
 bool ServiceList::goLive(int index, int slide)
@@ -1859,6 +1901,14 @@ QString ServiceList::selectedSongId() const
         return {};
     const ServiceItem &it = m_open->items[m_selected];
     return it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString();
+}
+
+QString ServiceList::selectedReadingId() const
+{
+    if (!inGrid() || !m_open || m_selected < 0 || m_selected >= m_open->items.size())
+        return {};
+    const ServiceItem &it = m_open->items[m_selected];
+    return it.kind == ServiceItem::Kind::Scripture ? braceless(it.id) : QString();
 }
 
 QVariantList ServiceList::selectedSlides() const
