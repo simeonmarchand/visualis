@@ -12,6 +12,7 @@
 #include "contrast.h"
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "testbuild.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -37,6 +38,7 @@ class ServiceEditsTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
