@@ -206,8 +206,8 @@ private slots:
         QVERIFY(preview.warnings().join('\n').contains("Couldn't check that the paste reaches the end of Psalm 1"));
     }
 
-    // Before a paste there's nothing to flag and nothing to accept, unless the reference itself
-    // can't be read: that is shown at once.
+    // Before a paste, the dialog flags nothing and accepts nothing. The exception is a
+    // reference it can't read, which it flags at once.
     void beforeAPasteOnlyAnUnreadableReferenceIsAMismatch()
     {
         PassagePastePreview preview;
@@ -216,7 +216,7 @@ private slots:
         QVERIFY(preview.mismatches().isEmpty());
         QVERIFY(!preview.ok());
 
-        // A paste cleared again, as when the dialog reopens on no stored text, is back there.
+        // Clearing a paste returns the dialog to that state, as when it reopens with no stored text.
         preview.setText(QStringLiteral("16 For God so loved the world.\n17 For God sent not his Son."));
         QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
         preview.setText(QString());
