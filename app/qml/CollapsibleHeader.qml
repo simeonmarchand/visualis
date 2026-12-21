@@ -60,9 +60,18 @@ Rectangle {
             radius: Theme.radiusPill
             color: Theme.warning
         }
-        RowLayout {
-            id: actionsRow
-            spacing: 0
+        Item {
+            visible: actionsRow.children.length > 0
+            implicitWidth: actionsRow.implicitWidth
+            Layout.fillHeight: true
+
+            // Keeps a click on a disabled button from reaching the header.
+            MouseArea { anchors.fill: parent }
+            RowLayout {
+                id: actionsRow
+                anchors.fill: parent
+                spacing: 0
+            }
         }
     }
 

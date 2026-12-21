@@ -3439,6 +3439,12 @@ private slots:
         QTRY_VERIFY(!rows->isVisible());
         QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
 
+        // A button that's off does nothing: the click doesn't reach the header under it.
+        auto *remove = themeItem(window, "deleteTitleTemplateButton");
+        QVERIFY(remove && !remove->isEnabled());   // a built-in is selected
+        click(window, remove);
+        QVERIFY(!editor->openKinds().contains("title"));
+
         click(window, themeItem(window, "newTitleTemplateButton"));
         QCOMPARE(editor->name(), QStringLiteral("New title template"));
         QTRY_VERIFY(rows->isVisible());
