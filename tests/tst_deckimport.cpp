@@ -184,6 +184,13 @@ class DeckImportTest : public QObject
         return r;
     }
 
+    // A font scan that finds only `faces`. DeckImport's own scan reads every font on the Mac,
+    // which takes over a minute under asan with other tests running (#501).
+    static DeckImport::FontScan scanFinding(const QList<FontFace> &faces = {})
+    {
+        return [faces](const QString &, const std::atomic_bool *) { return faces; };
+    }
+
     static Converters libreOffice(const QString &soffice)
     {
         Converters c;
@@ -658,14 +665,16 @@ private slots:
         QCOMPARE(QDir(m_media).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot), QStringList{".partial"});
     }
 
-    // The import checks against the fonts on this Mac. Every Mac has Helvetica.
+    // The import checks against the fonts its scan finds. "Visualis Test Font" is on no Mac, so
+    // only the scan makes it installed.
     void anImportExposesTheMissingFonts()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Helvetica Bold", "No Such Font"})));
+        QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::oneSlide({"Visualis Test Font Bold", "No Such Font"})));
         DeckImport import;
+        import.setFontScan(scanFinding({{"Visualis Test Font", "Bold", 700, false}}));
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList{"No Such Font"});

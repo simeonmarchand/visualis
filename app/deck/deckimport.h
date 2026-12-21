@@ -2,6 +2,7 @@
 
 #include "deck/converterfinder.h"
 #include "deck/deckconvert.h"
+#include "deck/installedfonts.h"
 #include "presentation/decksource.h"
 
 #include <QList>
@@ -137,6 +138,11 @@ public:
 
     // How long LibreOffice may take. Only tests set it.
     void setTimeout(int ms) { m_timeoutMs = ms; }
+    // Lists the fonts LibreOffice can draw with, for a PowerPoint deck's font check (#484).
+    using FontScan = std::function<QList<visualis::FontFace>(const QString &soffice, const std::atomic_bool *cancel)>;
+    // installedFontFaces by default. Only tests set it: the real scan takes over a minute under
+    // asan with other tests running (#501).
+    void setFontScan(FontScan scan) { m_fontScan = std::move(scan); }
 
 signals:
     void statusChanged();
@@ -158,6 +164,7 @@ private:
     visualis::DeckStamp m_source;
     QStringList m_skipped;
     int m_timeoutMs = visualis::kDeckConversionTimeoutMs;
+    FontScan m_fontScan = visualis::installedFontFaces;
     // Declared last, so it's destroyed first. Its destructor waits for the conversion, which
     // still uses this object.
     QThreadPool m_pool;
