@@ -42,6 +42,9 @@ Item {
     // The other layer holds the next slide and shows it only after its image loads. A cut then
     // never shows an empty frame between two presentation slides.
     property bool revealPending: false
+    // Guards sync() against property-initialization signals firing before Component.onCompleted
+    // (for example `liveLayer` changing before `outputRole` is set when an output opens).
+    property bool completed: false
 
     property bool cleared: root.showsLive && LiveState.textCleared
 
@@ -107,6 +110,8 @@ Item {
     // Brings the layers up to date with `content`. Reads everything from `content` itself,
     // so it doesn't matter which change notified first.
     function sync() {
+        if (!root.completed)
+            return
         const region = root.mainRegion()
         const text = root.incomingText()
         const others = root.otherRegions()
@@ -183,6 +188,7 @@ Item {
         const others = otherRegions()
         layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
                     incomingImage())
+        root.completed = true
     }
 
     NumberAnimation {

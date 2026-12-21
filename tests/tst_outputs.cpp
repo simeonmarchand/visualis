@@ -1602,6 +1602,28 @@ private slots:
         QCOMPARE(audLt->property("text").toString(), QString());
         QVERIFY(isAll(audience->grabWindow(), Qt::black));
         QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Stream Fade Only"));
+
+        // 6. Opening a new audience window while a livestream-only pushing lower third is already
+        // live must show black immediately with no transition running.
+        Template pushLt = lt;
+        pushLt.lowerThirdRoute = LowerThirdRoute::Livestream;
+        pushLt.transitions.content = {TransitionKind::Push, 200};
+        ServiceItem pushItem;
+        pushItem.id = QUuid::createUuid();
+        pushItem.kind = ServiceItem::Kind::Text;
+        pushItem.title = QStringLiteral("Push Stream");
+        pushItem.body = QStringLiteral("Push Stream");
+        overrides::setTemplate(pushItem.overrides, pushLt.id);
+        m_live->show(liveItem(pushItem, std::nullopt, templateSet({pushLt}), {}), 0);
+
+        QQuickWindow *reopenedAudience = output("audience");
+        auto *reopenedLt = findItem(reopenedAudience, "audienceLowerThird");
+        QVERIFY(reopenedLt);
+        auto *reopenedChange = reopenedLt->findChild<QObject *>("lowerThirdChange");
+        QVERIFY(reopenedChange);
+        QVERIFY(!reopenedChange->property("running").toBool());
+        QCOMPARE(reopenedLt->property("text").toString(), QString());
+        QVERIFY(isAll(reopenedAudience->grabWindow(), Qt::black));
     }
 
 private:
