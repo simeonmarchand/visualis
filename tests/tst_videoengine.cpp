@@ -1,3 +1,4 @@
+#include "avfoundationtestsupport.h"
 #include "background/backgroundsource.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
@@ -5,11 +6,10 @@
 
 #include <QAudioOutput>
 #include <QDir>
-#include <QFile>
 #include <QGuiApplication>
 #include <QMediaDevices>
+#include <QMediaPlayer>
 #include <QPointer>
-#include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVideoFrame>
@@ -19,10 +19,6 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-
-#ifdef Q_OS_MACOS
-#include <IOKit/pwr_mgt/IOPMLib.h>
-#endif
 
 using namespace std::chrono_literals;
 
@@ -41,21 +37,8 @@ static void sampleOnFatal(QtMsgType type, const QMessageLogContext &context, con
         std::fprintf(stderr, "Fatal error in %s: %s; sampling the process...\n",
                      function ? function : "(no test function)", qPrintable(message));
         const qint64 pid = QCoreApplication::applicationPid();
-        const QString file = QDir::temp().filePath(QStringLiteral("tst_videoengine-fatal-%1.txt").arg(pid));
-        QProcess sample;
-        sample.setProcessChannelMode(QProcess::ForwardedChannels);
-        sample.start(QStringLiteral("/usr/bin/sample"),
-                     {QString::number(pid), QStringLiteral("5"), QStringLiteral("-file"), file});
-        // Bounded, so a stuck sample can't stop the fatal error from ending the test.
-        const bool finished = sample.waitForFinished(60000);
-        if (!finished)
-            sample.kill();
-        QFile output(file);
-        if (finished && sample.exitCode() == 0 && output.open(QIODevice::ReadOnly))
-            std::fprintf(stderr, "%s\nThe sample above is also in %s\n", output.readAll().constData(),
-                         qPrintable(file));
-        else
-            std::fprintf(stderr, "sample failed; attach with `lldb -p %lld` and run `bt all`\n", pid);
+        avfoundationtest::sampleProcess(
+            QDir::temp().filePath(QStringLiteral("tst_videoengine-fatal-%1.txt").arg(pid)), 5);
     }
 #endif
     if (QtMessageHandler forward = qtTestMessageHandler.load())
@@ -152,18 +135,13 @@ private slots:
         // handler forwards to it.
         qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
 
-        // A 2 s, 30 fps clip of ffmpeg's test pattern for the AVFoundation test. It is generated
-        // here so the repo holds no media. Without ffmpeg that test skips.
-        const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
-        if (ffmpeg.isEmpty())
+        // A 2-second clip of ffmpeg's test pattern for the AVFoundation test. Without ffmpeg, that
+        // test is skipped.
+        if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
             return;
         QVERIFY(m_dir.isValid());
         m_clip = m_dir.filePath("pattern.mp4");
-        QProcess p;
-        p.start(ffmpeg, {"-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2",
-                         "-c:v", "libx264", "-pix_fmt", "yuv420p", m_clip});
-        QVERIFY(p.waitForFinished(30000));
-        QCOMPARE(p.exitCode(), 0);
+        QVERIFY(avfoundationtest::makeTestClip(m_clip, "testsrc", QSize(320, 180), 2));
     }
 
     void playsIntoEveryTarget()
@@ -632,6 +610,32 @@ private slots:
         QCOMPARE(engine.status(), QStringLiteral("Playing"));
     }
 
+    // Deleting a QMediaPlayer just after it stops could deadlock AVFoundation with the GUI thread
+    // (#548). So deleting the app's player unloads the Qt player immediately, and the Qt player
+    // releases everything its owner gave it. The Qt player itself is deleted later. This test needs
+    // no frames or displays.
+    void deletingTheAppsPlayerUnloadsTheQtPlayerButKeepsItForNow()
+    {
+        auto *player = new QtVideoPlayer;
+        const QPointer<QMediaPlayer> qtPlayer = player->findChild<QMediaPlayer *>();
+        QVERIFY(qtPlayer);
+        QVideoSink sink;
+        QAudioOutput audio;
+        player->setVideoSink(&sink);
+        player->setAudioOutput(&audio);
+        player->setSource(kClip);
+        player->play();
+
+        delete player;
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(qtPlayer);   // not deleted on the next pass of the event loop either
+        QVERIFY(!qtPlayer->parent());
+        QCOMPARE(qtPlayer->playbackState(), QMediaPlayer::StoppedState);
+        QVERIFY(qtPlayer->source().isEmpty());
+        QCOMPARE(qtPlayer->videoSink(), nullptr);
+        QCOMPARE(qtPlayer->audioOutput(), nullptr);
+    }
+
     // AVFoundation reports a file it can't open. This test needs no frames, so it doesn't depend on
     // the displays.
     void aMissingFileIsReportedNotFatal()
@@ -648,21 +652,12 @@ private slots:
     // its end with the sound up, although the clip has no audio track (#506). Set to play once, it
     // then ends (#495). It has no timing checks beyond a generous bound, so a loaded Mac can't fail
     // it. It doesn't check restartCount, because through AVFoundation a decode gap over 1 s is a
-    // real restart. The FakePlayer tests cover how the engine handles a restart. It runs last, so
-    // no new player starts right after it tears its player down (#548).
+    // real restart. The FakePlayer tests cover how the engine handles a restart.
     void aRealClipPlaysThroughAVFoundation()
     {
         if (m_clip.isEmpty())
             QSKIP("ffmpeg not found; can't make a test clip");
-#ifdef Q_OS_MACOS
-        // Wake the displays as a key press would, and keep them awake until the tests finish.
-        IOPMAssertionID activity = kIOPMNullAssertionID;
-        IOPMAssertionDeclareUserActivity(CFSTR("Visualis video engine tests"), kIOPMUserActiveLocal, &activity);
-        m_awake.setActive(true);
-        QTest::qWait(1500);   // displays take a moment to come back
-#endif
-        // The declaration doesn't wake a locked Mac's displays (#459).
-        if (DisplaySleepWatcher().displaysAsleep())
+        if (!avfoundationtest::wakeDisplays(m_awake))   // they stay awake until the tests finish
             QSKIP("every display is asleep, and AVFoundation decodes no frames until one wakes (#459)");
 
         VideoEngine engine;   // the app's backend
