@@ -5,6 +5,9 @@
 
 #include <QLoggingCategory>
 
+#include <algorithm>
+#include <utility>
+
 namespace visualis {
 
 namespace {
@@ -25,6 +28,66 @@ QString liveItemKindName(const LiveItem &item)
     case ServiceItem::Kind::Placeholder: return QStringLiteral("placeholder");
     }
     return QStringLiteral("item");
+}
+
+// The live slide was deleted or disabled: the slide that took its place in the same repeat of its
+// group, counted by step, or that repeat's last slide. `fallback` if the group is gone; the caller
+// clamps it.
+int sameRepeatOfGroup(const SongSlide &live, int repeat, const QList<LiveSlide> &after, int fallback)
+{
+    int seen = -1;
+    int step = -1;
+    int last = fallback;
+    for (int i = 0; i < after.size(); ++i) {
+        const SongSlide &s = after[i].slide;
+        if (s.groupId != live.groupId)
+            continue;
+        if (s.step != step) {
+            if (seen == repeat)
+                break;   // past the repeat without a later slide: keep its last
+            step = s.step;
+            ++seen;
+        }
+        last = i;
+        if (seen == repeat && s.indexInGroup >= live.indexInGroup)
+            return i;
+    }
+    return last;
+}
+
+// Where the live slide at `index` is after its song, arrangement or template changes (#189).
+// The function tracks the slide by its (groupId, indexInGroup), so the audience screen doesn't jump.
+// `sameSong` is false when the item was relinked to another song.
+int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after, bool sameSong)
+{
+    if (index < 0 || index >= before.size() || before[index].slide.groupId.isNull())
+        return index;
+    const SongSlide &live = before[index].slide;
+    const auto repeats = [&live](const QList<LiveSlide> &slides) {
+        QList<int> at;
+        for (int i = 0; i < slides.size(); ++i) {
+            if (slides[i].slide.groupId == live.groupId && slides[i].slide.indexInGroup == live.indexInGroup)
+                at << i;
+        }
+        return at;
+    };
+    const QList<int> was = repeats(before);
+    const QList<int> now = repeats(after);
+    if (now.isEmpty()) {
+        // If the group is gone too, as when a one-slide group's slide is disabled, the slide after
+        // it moved back by the group's slides before it. A relink to another song keeps the index.
+        const auto groupBefore = std::count_if(before.cbegin(), before.cbegin() + index, [&live](const LiveSlide &s) {
+            return s.slide.groupId == live.groupId;
+        });
+        return sameRepeatOfGroup(live, was.indexOf(index), after, sameSong ? index - int(groupBefore) : index);
+    }
+    // If the number of repeats is unchanged, as after a slide edit, a template edit or a reorder,
+    // keep the same repeat by order, not the one nearest the old position (#539).
+    if (now.size() == was.size())
+        return now[was.indexOf(index)];
+    // If a repeat was added or removed, take the nearest repeat. On a tie, take the later one,
+    // which is right when a step was prepended before it.
+    return *std::ranges::min_element(now, {}, [index](int i) { return std::pair(std::abs(i - index), i < index); });
 }
 
 } // namespace
@@ -150,38 +213,12 @@ void LiveState::replaceLive(const LiveItem &item)
                          .arg(m_live.song.title, why);
         return;
     }
-    // When an arrangement is edited or switched while this song is live (#189), follow the
-    // currently showing slide by (groupId, indexInGroup) so the audience screen doesn't jump.
     const LiveSlide *prevLiveSlide = currentLiveSlide();
     const bool prevHadContent = prevLiveSlide && prevLiveSlide->content.has_value();
     const bool prevHadLowerThird = prevLiveSlide && prevLiveSlide->lowerThird.has_value();
-    const SongSlide *cur = prevLiveSlide ? &prevLiveSlide->slide : nullptr;
-    const std::optional<SongSlide> prevSlide = cur ? std::optional<SongSlide>(*cur) : std::nullopt;
-    const int prevIndex = m_index;
+    m_index = followLiveSlide(m_live.slides, m_index, item.slides, item.song.id == m_live.song.id);
     m_live = item;
     m_heldBack.clear();
-    if (prevSlide && !prevSlide->groupId.isNull() && !m_live.slides.isEmpty()) {
-        const bool sameAtPrev = prevIndex >= 0 && prevIndex < m_live.slides.size()
-            && m_live.slides[prevIndex].slide.groupId == prevSlide->groupId
-            && m_live.slides[prevIndex].slide.indexInGroup == prevSlide->indexInGroup;
-        if (!sameAtPrev) {
-            int best = -1;
-            int bestDist = INT_MAX;
-            for (int i = 0; i < m_live.slides.size(); ++i) {
-                const SongSlide &cand = m_live.slides[i].slide;
-                if (cand.groupId == prevSlide->groupId && cand.indexInGroup == prevSlide->indexInGroup) {
-                    const int dist = std::abs(i - prevIndex);
-                    // Prefer the forward shift on ties (e.g. prepending a step before the live slide).
-                    if (dist < bestDist || (dist == bestDist && i >= prevIndex)) {
-                        bestDist = dist;
-                        best = i;
-                    }
-                }
-            }
-            if (best >= 0)
-                m_index = best;
-        }
-    }
     if (m_index >= m_live.slides.size())
         m_index = int(m_live.slides.size()) - 1;
     // If switching the live item's template moved this slide between content and lower third,
