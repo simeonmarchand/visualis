@@ -1,5 +1,4 @@
 #include "deck/deckimport.h"
-#include "deck/installedfonts.h"
 #include "deck/pdfpages.h"
 #include "deck/slideimages.h"
 #include "media/mediafiles.h"
@@ -213,7 +212,7 @@ DeckImport::~DeckImport()
 void DeckImport::start(const QString &deck, DeckKind kind, const Converters &converters, const QString &mediaFolder,
                        QSize outputSize)
 {
-    if (m_status == Converting || m_status == Rendering)
+    if (isRunning())
         return;
     m_cancel = false;
     m_slides.clear();
@@ -240,9 +239,9 @@ void DeckImport::start(const QString &deck, DeckKind kind, const Converters &con
                          .fontCacheFolder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
                                             + QStringLiteral("/fontconfig"),
                          .libreOfficeVersion = converters.libreOffice.version}};
-    m_pool.start([this, request = std::move(request)]() mutable {
+    m_pool.start([this, request = std::move(request), scan = m_fontScan]() mutable {
         if (fontsAreChecked(request.deck))
-            request.pdf.installedFonts = installedFontFaces(request.soffice, &m_cancel);
+            request.pdf.installedFonts = scan(request.soffice, &m_cancel);
         const auto onPage = [this](int done, int total) {
             QMetaObject::invokeMethod(this, [this, done, total] {
                 if (m_status == Converting)
