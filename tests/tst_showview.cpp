@@ -690,17 +690,18 @@ private slots:
     }
 
     // A layout pass can leave the view a fraction of a pixel above the row at its top, so the row
-    // before shows a sliver no one can see. A view switch or a zoom still keeps the row the operator
+    // before it shows less than a pixel. A view switch or a zoom still keeps the row the operator
     // sees at the top (#503).
     void aSubPixelScrollKeepsTheOperatorsPlace()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
         // Puts the last row of item 7 at the top, then scrolls down to half a pixel above header 8.
-        // The row is placed before the scroll, so it's built and shows the half pixel. The first
-        // scroll is undone inside the setter while the view builds rows (forceLayout first doesn't
-        // help), so it repeats until it reads back. The caller clicks right after, with no events
-        // processed in between, so the half pixel is still there for the click.
+        // The row is placed before the scroll, so the view has built it and it shows the half pixel.
+        // While the view builds rows, the setter undoes the first scroll. Calling forceLayout first
+        // doesn't help, so the scroll repeats until contentY reads back the value it set. The caller
+        // clicks right after, with no events processed in between, so the half pixel is still there
+        // for the click.
         const auto nudgeAboveHeader8 = [grid] {
             const int header = rowOf(grid, 8, -1);
             QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header - 1), Q_ARG(int, 0));   // ListView.Beginning
@@ -1767,8 +1768,8 @@ private:
         return window;
     }
 
-    // The service grid's model row showing slide `slide` of item `itemIndex`; -1 for none. A
-    // `slide` of -1 means the item's header.
+    // The service grid's model row that shows slide `slide` of item `itemIndex`, or -1 if there is
+    // none. A `slide` of -1 means the item's header.
     static int rowOf(QQuickItem *grid, int itemIndex, int slide)
     {
         int row = -1;

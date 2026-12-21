@@ -142,8 +142,9 @@ ListView {
         if (columns !== before)
             restorePlace(top)
     }
-    // The item whose row is at the top of the view; -1 with no rows. A layout pass can leave
-    // contentY a hair above a row's top (#503), so a row showing less than a pixel doesn't count.
+    // The item whose row is at the top of the view, or -1 when there are no rows. A layout pass
+    // can leave contentY less than a pixel above a row's top (#503), so a row that shows less than
+    // a pixel doesn't count.
     function topItem(): int {
         return gridModel.itemIndexAt(indexAt(0, contentY + 1))
     }
