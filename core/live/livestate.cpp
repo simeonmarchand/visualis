@@ -30,6 +30,31 @@ QString liveItemKindName(const LiveItem &item)
     return QStringLiteral("item");
 }
 
+// The live slide was deleted or disabled: the slide that took its place in the same repeat of its
+// group, counted by step, or that repeat's last slide. `fallback` if the group is gone; the caller
+// clamps it.
+int sameRepeatOfGroup(const SongSlide &live, int repeat, const QList<LiveSlide> &after, int fallback)
+{
+    int seen = -1;
+    int step = -1;
+    int last = fallback;
+    for (int i = 0; i < after.size(); ++i) {
+        const SongSlide &s = after[i].slide;
+        if (s.groupId != live.groupId)
+            continue;
+        if (s.step != step) {
+            if (seen == repeat)
+                break;   // past the repeat without a later slide: keep its last
+            step = s.step;
+            ++seen;
+        }
+        last = i;
+        if (seen == repeat && s.indexInGroup >= live.indexInGroup)
+            return i;
+    }
+    return last;
+}
+
 // Where the live slide at `index` is after its song, arrangement or template changes (#189).
 // The function tracks the slide by its (groupId, indexInGroup), so the audience screen doesn't jump.
 int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after)
@@ -48,7 +73,7 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
     const QList<int> was = repeats(before);
     const QList<int> now = repeats(after);
     if (now.isEmpty())
-        return index;   // the slide is gone; the caller clamps
+        return sameRepeatOfGroup(live, was.indexOf(index), after, index);
     // If the number of repeats is unchanged, as after a slide edit, a template edit or a reorder,
     // keep the same repeat by order, not the one nearest the old position (#539).
     if (now.size() == was.size())

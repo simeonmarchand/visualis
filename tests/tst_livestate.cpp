@@ -254,17 +254,37 @@ private slots:
         QCOMPARE(live.currentSlide()->step, 2);
     }
 
-    // When the live slide itself is deleted, the live index stays the same, clamped to the
-    // new slide count.
-    void deletingTheLiveSlideOfARepeatClampsLive()
+    // When the live slide itself is deleted, live stays in the same repeat of its group, on
+    // that repeat's last slide, so Next doesn't skip ahead.
+    void deletingTheLiveSlideKeepsItsRepeat()
     {
         LiveState live;
-        Song song = repeated(2, 3);   // 0 1 0 1 0 1
+        Song song = arranged();
         song.id = QUuid::createUuid();
-        live.show(libraryItem(song), 5);   // the third repeat's last slide
-        song.groups[0].slides.removeLast();   // 0 0 0
+        song.groups[1].slides = {"c1", "c2"};
+        song.arrangements[0].sequence << song.groups[1].id;   // V1 C V2 C B C C
+        // 0 V1a, 1 V1b, 2 c1, 3 c2, 4 V2, 5 c1, 6 c2, 7 B, 8 c1, 9 c2, 10 c1, 11 c2
+        live.show(libraryItem(song), 6);   // the second Chorus's c2
+        song.groups[1].slides.removeLast();   // 0 V1a, 1 V1b, 2 c1, 3 V2, 4 c1, 5 B, 6 c1, 7 c1
         QVERIFY(live.update(libraryItem(song)));
-        QCOMPARE(live.slideIndex(), 2);
+        QCOMPARE(live.slideIndex(), 4);
+        QCOMPARE(live.currentSlide()->step, 3);
+        QVERIFY(live.next());
+        QCOMPARE(live.currentText(), QStringLiteral("b"));
+    }
+
+    // A disabled live slide hands live to the next slide in the same repeat.
+    void disablingTheLiveSlideTakesTheNextInItsRepeat()
+    {
+        LiveState live;
+        Song song = repeated(3, 3);   // 0 1 2 0 1 2 0 1 2
+        song.id = QUuid::createUuid();
+        live.show(libraryItem(song), 4);   // the second repeat's "1"
+        song.groups[0].fitSlideOverrides();
+        song.groups[0].slideOverrides[1]["enabled"] = false;   // 0 2 0 2 0 2
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 3);
+        QCOMPARE(live.currentText(), QStringLiteral("2"));
     }
 
     // An arrangement edit that adds or removes a repeat makes the nearest repeat live, and the
