@@ -591,8 +591,9 @@ private slots:
         importer.reimport(id);
         QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, kLoadedWaitMs));   // the plan, then page 1, held
         importer.cancelReimport();
-        QCOMPARE(server.release(), 1);   // page 1's answer comes after all
+        QCOMPARE(server.release(), 1);   // page 1's answer is sent after the cancel
         QVERIFY(idle(importer));
+        QCOMPARE(server.requests, requests + 3);   // page 1 was read, so page 2 was asked for
         QVERIFY(importer.reimportServiceId().isEmpty());
     }
 
