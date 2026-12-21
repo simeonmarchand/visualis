@@ -413,6 +413,7 @@ private slots:
             m_editor->applyLyrics(typed);
             QVERIFY(!m_editor->flush());
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
             QCOMPARE(m_editor->lyrics(), typed);
             QVERIFY(!lyricsText(*m_songs->loadSong(songId)).contains("Typed"));
             QVERIFY(other.releaseLock());

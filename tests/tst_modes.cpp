@@ -2,7 +2,6 @@
 #include "operatorharness.h"
 #include "song/songtext.h"
 
-
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -113,15 +112,15 @@ private slots:
         QTest::addColumn<QString>("field");
         QTest::addColumn<QString>("leave");
         for (const char *leave : {"switch", "close", "pick"}) {
-            // tst_songeditor's leavingASongAppliesEveryFieldTypedInIt picks another song after
-            // typing in these three.
-            if (qstrcmp(leave, "pick") != 0) {
-                QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
-                QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
-                QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
-            }
             QTest::addRow("edit group label, %s", leave) << "edit" << "groupLabel0" << leave;
             QTest::addRow("edit arrangement name, %s", leave) << "edit" << "arrangementName" << leave;
+        }
+        // tst_songeditor's leavingASongAppliesEveryFieldTypedInIt opens another song after
+        // typing in these three.
+        for (const char *leave : {"switch", "close"}) {
+            QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
+            QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
+            QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
         }
     }
 
