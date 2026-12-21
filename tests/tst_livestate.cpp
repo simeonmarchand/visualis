@@ -287,6 +287,23 @@ private slots:
         QCOMPARE(live.currentText(), QStringLiteral("2"));
     }
 
+    // Disabling the live slide of a one-slide group removes the group: the slide that took its
+    // place goes live, not a later section.
+    void disablingTheLiveOneSlideGroupTakesTheSlideAfterIt()
+    {
+        LiveState live;
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        song.arrangements[0].sequence << song.groups[4].id;   // V1 C V2 C B C T
+        // 0 V1a, 1 V1b, 2 c, 3 V2, 4 c, 5 B, 6 c, 7 t
+        live.show(libraryItem(song), 4);   // the second Chorus
+        song.groups[1].fitSlideOverrides();
+        song.groups[1].slideOverrides[0]["enabled"] = false;   // 0 V1a, 1 V1b, 2 V2, 3 B, 4 t
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 3);
+        QCOMPARE(live.currentText(), QStringLiteral("b"));
+    }
+
     // An arrangement edit that adds or removes a repeat makes the nearest repeat live, and the
     // later one on a tie.
     void anArrangementEditThatChangesTheRepeatsTakesTheNearest()

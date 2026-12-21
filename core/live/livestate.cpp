@@ -4,6 +4,7 @@
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
+#include <QSet>
 
 #include <algorithm>
 #include <utility>
@@ -72,8 +73,18 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
     };
     const QList<int> was = repeats(before);
     const QList<int> now = repeats(after);
-    if (now.isEmpty())
-        return sameRepeatOfGroup(live, was.indexOf(index), after, index);
+    if (now.isEmpty()) {
+        // If the group is gone too but the rest of the song is still there, the slide after it
+        // moved back by the group's slides before it. A different song (a relink) keeps the index.
+        QSet<QUuid> groupsBefore;
+        for (const LiveSlide &s : before)
+            groupsBefore.insert(s.slide.groupId);
+        const bool sameSong = std::ranges::any_of(after, [&](const LiveSlide &s) { return groupsBefore.contains(s.slide.groupId); });
+        const auto groupBefore = std::count_if(before.cbegin(), before.cbegin() + index, [&live](const LiveSlide &s) {
+            return s.slide.groupId == live.groupId;
+        });
+        return sameRepeatOfGroup(live, was.indexOf(index), after, sameSong ? index - int(groupBefore) : index);
+    }
     // If the number of repeats is unchanged, as after a slide edit, a template edit or a reorder,
     // keep the same repeat by order, not the one nearest the old position (#539).
     if (now.size() == was.size())
