@@ -140,7 +140,7 @@ class VideoStressTest : public QObject
 private slots:
     void initTestCase()
     {
-        if (!qEnvironmentVariableIsSet("VISUALIS_VIDEO_STRESS"))
+        if (qEnvironmentVariableIntValue("VISUALIS_VIDEO_STRESS") <= 0)
             QSKIP("opt-in: set VISUALIS_VIDEO_STRESS=1 to run (#548)");
 #ifndef Q_OS_MACOS
         QSKIP("the stress test is for AVFoundation");

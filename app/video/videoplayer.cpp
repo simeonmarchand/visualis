@@ -8,9 +8,8 @@
 using namespace std::chrono_literals;
 
 namespace {
-// AVFoundation's teardown of an unloaded item takes milliseconds, even under the stress test's load
-// (tst_videostress). Qt emits no signal when the teardown finishes, so this grace period is a wide
-// margin, not a guarantee.
+// Qt emits no signal when AVFoundation's teardown of an unloaded item finishes. 10 s is far longer
+// than a teardown should take: a margin, not a measured bound. tst_videostress saw no hangs with it.
 constexpr auto kTeardownGrace = 10s;
 } // namespace
 

@@ -627,7 +627,8 @@ private slots:
         player->play();
 
         delete player;
-        QVERIFY(qtPlayer);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(qtPlayer);   // not deleted on the next pass of the event loop either
         QVERIFY(!qtPlayer->parent());
         QCOMPARE(qtPlayer->playbackState(), QMediaPlayer::StoppedState);
         QVERIFY(qtPlayer->source().isEmpty());
