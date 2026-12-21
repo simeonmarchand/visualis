@@ -20,6 +20,7 @@
 #include <memory>
 
 #include "otherprogram.h"
+#include "testbuild.h"
 
 // Tests which folder the library opens from (#353) at launch, and when the operator chooses
 // one in the first-run setup or in Settings.
@@ -28,6 +29,7 @@ class LibraryLocationTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QVERIFY(m_dir.isValid());
@@ -168,7 +170,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(path("Backups"))));
         QTRY_VERIFY(!backup->checking());
         QVERIFY(backup->backUpNow());
-        QTRY_VERIFY_WITH_TIMEOUT(!backup->running() && !backup->backups().isEmpty(), 20000);
+        QTRY_VERIFY(!backup->running() && !backup->backups().isEmpty());
         QVERIFY(restore->inspect(backup->backups().first().toMap().value("path").toString()));
         QTRY_VERIFY(!restore->confirmation().isEmpty());
 
@@ -176,7 +178,7 @@ private slots:
         QVERIFY(restore->running());
         QVERIFY(!location->use(path("Second")));
         QVERIFY2(location->report().contains("restore"), qPrintable(location->report()));
-        QTRY_VERIFY_WITH_TIMEOUT(!restore->running(), 20000);
+        QTRY_VERIFY(!restore->running());
         QCOMPARE(m_songs->folder(), first);
         QCOMPARE(QSettings().value("library/folder").toString(), first);
         QVERIFY(!QFileInfo::exists(path("Second")));

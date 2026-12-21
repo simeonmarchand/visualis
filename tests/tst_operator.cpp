@@ -92,6 +92,7 @@ class OperatorTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init() { QVERIFY(initHarness()); }
 
     void cleanup()
@@ -646,7 +647,7 @@ private slots:
         QQuickItem *backUpNow = findItem(settings->contentItem(), "backUpNow");
         QTRY_VERIFY(backUpNow && backUpNow->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(backUpNow, "clicked"));
-        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
+        QTRY_VERIFY(!backup->running());
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         QVERIFY(!findItem(settings->contentItem(), "lastBackup")->property("text").toString().contains("No backups"));
     }
@@ -662,7 +663,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(backup->backUpNow());
-        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
+        QTRY_VERIFY(!backup->running());
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Backup")));
 
         QQuickItem *restoreButton = nullptr;
@@ -674,7 +675,7 @@ private slots:
         QVERIFY(dialog->property("message").toString().contains("this library"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QVERIFY(restore->running());
-        QTRY_VERIFY_WITH_TIMEOUT(!restore->running(), 20000);
+        QTRY_VERIFY(!restore->running());
         QVERIFY2(!restore->failed(), qPrintable(restore->report()));
         QVERIFY(m_songs->library());
     }
@@ -704,7 +705,7 @@ private slots:
         QVERIFY(backup->setFolder(QUrl::fromLocalFile(folder.path())));
         QTRY_VERIFY(backup->canBackUp());
         QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("backUpLibraryAction"), "trigger"));
-        QTRY_VERIFY_WITH_TIMEOUT(!backup->running(), 20000);   // a low-priority thread; a loaded Mac starves it
+        QTRY_VERIFY(!backup->running());
         QCOMPARE(visualis::listBackups(folder.path(), visualis::backupLibraryId(*m_songs->library())).size(), 1);
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         QTRY_VERIFY(settings->isVisible());

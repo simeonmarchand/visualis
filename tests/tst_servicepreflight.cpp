@@ -17,6 +17,7 @@
 
 #include "contrast.h"
 #include "operatorharness.h"
+#include "testbuild.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -29,6 +30,7 @@ class ServicePreflightTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QSettings().remove("media/searchFolders");
@@ -924,11 +926,11 @@ private slots:
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
-        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
+        QTRY_VERIFY(!m_services->preflightChecking());
 
         QSignalSpy changes(m_services, &ServiceList::preflightChanged);
         QVERIFY(m_services->runPreflight(service));
-        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
+        QTRY_VERIFY(!m_services->preflightChecking());
         const qsizetype oneRun = changes.size();
         QVERIFY(oneRun > 0);
 
@@ -936,7 +938,7 @@ private slots:
         for (int i = 0; i < 5; ++i)
             emit m_media->snapshotChanged();
         QVERIFY(m_services->preflightChecking());   // one is on its way
-        QTRY_VERIFY_WITH_TIMEOUT(!m_services->preflightChecking(), 20000);
+        QTRY_VERIFY(!m_services->preflightChecking());
         QCOMPARE(changes.size(), oneRun + 1);       // the notice that it's coming, then one run
     }
 

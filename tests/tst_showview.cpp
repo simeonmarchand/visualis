@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "testbuild.h"
 #include "input/inputmappings.h"
 #include "library/songeditor.h"
 #include "media/mediaresolve.h"
@@ -20,6 +21,7 @@ class ShowViewTest : public OperatorHarness
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QSettings().remove("show");   // each test starts in the grid at the usual size
