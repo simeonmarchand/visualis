@@ -2965,7 +2965,7 @@ private slots:
     }
 
     // Delete or Backspace on the canvas removes the selected box, as the trash button does (#553).
-    // It leaves a box that can't be removed, and a key typed in a field stays in the field.
+    // The key doesn't remove a box that can't be removed. A key typed in a field goes to the field.
     void theDeleteKeyRemovesTheSelectedBox()
     {
         QQuickWindow *window = themeMode();
@@ -2983,7 +2983,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
 
-        // "main" can't be removed: no removal, and no warning either.
+        // The key can't remove "main", so it removes nothing and logs no warning.
         QCOMPARE(editor->regionId(), QStringLiteral("main"));
         click(window, frame);
         QTest::keyClick(window, Qt::Key_Delete);
@@ -3002,7 +3002,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(name->property("text").toString(), QStringLiteral("Tex"));
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
-        // A control that doesn't take the key lets it through to the view.
+        // When a focused control doesn't accept the key, the view receives it.
         auto *font = themeItem(window, "fontFamily");
         QVERIFY(font);
         font->forceActiveFocus();
@@ -3010,12 +3010,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
-        // A modified key is some other command.
+        // The key pressed with a modifier belongs to another command and removes nothing.
         click(window, frame);
         QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
-        // Holding the key removes one box, not the next one selected after it.
+        // Holding the key removes only the selected box. The box selected after it stays.
         editor->addRegion("fixed_text");
         QTRY_COMPARE(editor->regions().size(), 3);
         click(window, frame);

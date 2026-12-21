@@ -49,7 +49,7 @@ Item {
             event.accepted = false
     }
 
-    // The trash button and the Delete key.
+    // This section handles the trash button and the Delete key.
     function removeBox() {
         if (!editor.regionRemovable)
             return
@@ -58,9 +58,10 @@ Item {
     }
 
     // Delete or Backspace removes the selected box (#553). Picking a box on the canvas or in the
-    // Objects list focuses the view (commitPending). A key that a focused control (a combo box)
-    // doesn't take bubbles up to here, so it acts only while the view itself has the focus.
-    // Removing a box selects another, so a held key's repeats are ignored.
+    // Objects list focuses the view through commitPending. When a focused control, such as a combo
+    // box, doesn't accept the key, Qt passes the key to the view. The key acts only while the view
+    // itself has focus.
+    // Removing a box selects another box, so the handler ignores repeat events from a held key.
     Keys.onPressed: event => {
         const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
