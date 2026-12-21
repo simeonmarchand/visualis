@@ -21,5 +21,15 @@ Rectangle {
         }
     }
 
-    // The lower-third layer from #385 goes here, above the text.
+    // Lower-third layer (#385), above the text; hidden while black or logo covers the output.
+    AudienceLyrics {
+        objectName: "livestreamLowerThird"
+        layerPrefix: "lowerThird"
+        anchors.fill: parent
+        visible: LiveState.cover === LiveState.None
+        content: LiveState.lowerThird
+        showsLive: true
+        cleared: LiveState.lowerThirdCleared
+        showsImage: false
+    }
 }

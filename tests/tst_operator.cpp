@@ -1823,13 +1823,13 @@ private slots:
             }
             return nullptr;
         };
-        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), kLoadedWaitMs);
 
         changePlan();
         QVERIFY(QMetaObject::invokeMethod(shownUpdate(), "clicked"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_VERIFY(window->findChild<QObject *>("reimportDialog")->property("visible").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, kLoadedWaitMs);
         importer->cancelReimport();
     }
 
@@ -2014,15 +2014,19 @@ private slots:
             QTRY_VERIFY(!itemMenu->property("visible").toBool());
         };
         listed(1);
-        QVERIFY2(names.contains("Scripture") && !names.contains("Lyrics"), qPrintable(names.join(", ")));
+        QVERIFY2(names.contains("Scripture") && !names.contains("Lyrics") && !names.contains("Lower Third"),
+                 qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The reading's default"));
         listed(0);
-        QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture") && !names.contains("Title"),
+        QVERIFY2(names.contains("Lyrics") && !names.contains("Scripture") && !names.contains("Title")
+                     && !names.contains("Lower Third"),
                  qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The song's own"));
         listed(2);
-        // The built-in Title is the first entry only, not a row of its own as well.
-        QVERIFY2(names.contains("Banner") && !names.contains("Title") && !names.contains("Lyrics"),
+        // The built-in Title is the first entry only, not a row of its own as well; lower-third
+        // templates are also offered for text items (#385).
+        QVERIFY2(names.contains("Banner") && names.contains("Lower Third") && !names.contains("Title")
+                     && !names.contains("Lyrics"),
                  qPrintable(names.join(", ")));
         QCOMPARE(names.value(0), QStringLiteral("The built-in Title"));
 
@@ -2035,6 +2039,18 @@ private slots:
         QVERIFY(title);
         QVERIFY(QMetaObject::invokeMethod(title, "triggered"));
         QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(), banner.id.toString(QUuid::WithoutBraces));
+        QTRY_VERIFY(!itemMenu->property("visible").toBool());
+
+        // Picking Lower Third from the text item's Template submenu sets it on the item (#385).
+        QVERIFY(QMetaObject::invokeMethod(itemMenu, "open"));
+        QTRY_VERIFY(itemMenu->property("visible").toBool());
+        QQuickItem *ltEntry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(templateMenu, "itemAt", Q_RETURN_ARG(QQuickItem *, ltEntry),
+                                          Q_ARG(int, int(names.indexOf("Lower Third")))));
+        QVERIFY(ltEntry);
+        QVERIFY(QMetaObject::invokeMethod(ltEntry, "triggered"));
+        QTRY_COMPARE(m_services->items()[2].toMap()["templateId"].toString(),
+                     builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces));
         QTRY_VERIFY(!itemMenu->property("visible").toBool());
 
         // A text item that picked a lyrics template before title templates existed still shows it.
@@ -4166,6 +4182,32 @@ private slots:
         QTRY_VERIFY(m_live->backgroundCleared());
         QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
+    }
+
+    // #385: clicking Clear Lower Third in the right rail runs clear_lower_third and leaves lyrics up.
+    void clearLowerThirdButtonRunsClearLowerThird()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *clearLt = item(window, "clearLowerThirdButton");
+        QQuickItem *clearText = item(window, "clearTextButton");
+        QVERIFY(clearLt && clearText);
+        QVERIFY(!clearLt->property("layerActive").toBool());
+
+        ServiceItem ltItem;
+        ltItem.id = QUuid::createUuid();
+        ltItem.kind = ServiceItem::Kind::Text;
+        ltItem.title = QStringLiteral("Speaker");
+        ltItem.body = QStringLiteral("Pastor Jane Doe");
+        ltItem.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+        QVERIFY(m_live->show(liveItem(ltItem, std::nullopt, templateSet({}), {}), 0));
+        QTRY_VERIFY(clearLt->property("layerActive").toBool());
+        QVERIFY(clearText->property("layerActive").toBool());
+
+        click(window, clearLt);
+        QTRY_VERIFY(m_live->lowerThirdCleared());
+        QTRY_VERIFY(!clearLt->property("layerActive").toBool());
+        QVERIFY(!m_live->textCleared());
+        QVERIFY(clearText->property("layerActive").toBool());
     }
 
     // #361: the rail's play/pause button runs play_pause_background. The row appears only while a

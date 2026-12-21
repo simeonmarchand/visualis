@@ -273,7 +273,7 @@ Content TemplateEditor::preview() const
     TemplateSet set = m_library ? m_library->templates() : templateSet({});
     set.insert(m_tmpl.id, m_tmpl);
     return liveSong(sample, {}, set, m_license ? m_license->number() : QString())
-        .slides.value(0).content.value_or(Content());
+        .slides.value(0).previewContent();
 }
 
 qsizetype TemplateEditor::selectedIndex() const
@@ -677,6 +677,10 @@ void TemplateEditor::setBackgroundId(const QString &id)
 {
     if (!requireNotStage(QStringLiteral("A stage template has a background color instead.")))
         return;
+    if (m_tmpl.kind == TemplateKind::LowerThird) {
+        setProblems({}, QStringLiteral("A lower-third template draws over the live background and has no background of its own."));
+        return;
+    }
     const std::optional<BackgroundRef> background = parseBackground(id);
     if (!background) {
         setProblems({QStringLiteral("\"%1\" isn't a background.").arg(id.left(40))}, {});
@@ -766,7 +770,7 @@ QString TemplateEditor::create(const QString &name, const QString &kind)
 {
     const std::optional<TemplateKind> k = templateKindFromName(kind);
     if (k != TemplateKind::Lyrics && k != TemplateKind::Scripture && k != TemplateKind::Title
-        && k != TemplateKind::Stage) {
+        && k != TemplateKind::LowerThird && k != TemplateKind::Stage) {
         setProblems({}, QStringLiteral("\"%1\" templates can't be made here.").arg(kind.left(40)));
         return {};
     }

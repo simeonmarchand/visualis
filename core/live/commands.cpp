@@ -42,6 +42,10 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.clearText();
         return true;
     }
+    if (name == "clear_lower_third") {
+        live.clearLowerThird();
+        return true;
+    }
     if (name == "clear_background") {
         live.clearBackground();
         return true;
@@ -85,6 +89,7 @@ constexpr CommandInfo kCommands[] = {
     {"goto_item", "Go to Item", CommandArgument::ItemIndex},
     {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide},
     {"clear_text", "Clear Text", CommandArgument::None},
+    {"clear_lower_third", "Clear Lower Third", CommandArgument::None},
     {"clear_background", "Clear Background", CommandArgument::None},
     {"show_background", "Show Background", CommandArgument::None},
     {"fade_background", "Fade Background", CommandArgument::None},

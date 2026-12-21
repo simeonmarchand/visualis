@@ -62,10 +62,13 @@ public:
         on(path, {fixture});
         m_routes[path].last().held = true;
     }
-    void release()
+    // Returns the number of held replies it sent.
+    qsizetype release()
     {
-        for (const auto &send : std::exchange(m_held, {}))
+        const QList<std::function<void()>> held = std::exchange(m_held, {});
+        for (const auto &send : held)
             send();
+        return held.size();
     }
     int requests = 0;
 
@@ -163,10 +166,16 @@ inline QStringList changeKinds(const PlanImporter &importer)
 }
 
 
+// The wait bounds are long because the fake server answers on the GUI thread, which stalls under load
+// (#487). A request that never gets an answer usually fails the read before the test times out.
+constexpr int kFakeTransferTimeoutMs = 10000;
+constexpr int kLoadedWaitMs = 20000;
+static_assert(kFakeTransferTimeoutMs < kLoadedWaitMs);
+
 inline std::unique_ptr<PcoClient> fakeClient(QNetworkAccessManager &network, const QUrl &url)
 {
     auto c = std::make_unique<PcoClient>(&network, url, [] { return std::make_unique<FixedToken>(); });
-    c->setTransferTimeoutMs(2000);
+    c->setTransferTimeoutMs(kFakeTransferTimeoutMs);
     return c;
 }
 
@@ -179,6 +188,13 @@ inline void serveFixtures(FakePlanningCenter &server)
     server.on(kItems, {"items_page1.json", "items_page2.json"});
 }
 
-inline bool idle(PlanImporter &importer) { return QTest::qWaitFor([&] { return !importer.busy(); }, 5000); }
+// Waits until the importer finishes, whether it succeeded or failed.
+inline bool idle(PlanImporter &importer)
+{
+    if (QTest::qWaitFor([&] { return !importer.busy(); }, kLoadedWaitMs))
+        return true;
+    qWarning().noquote() << "the importer is still busy:" << importer.status();
+    return false;
+}
 
 } // namespace visualis::testing

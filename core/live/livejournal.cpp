@@ -235,6 +235,10 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["ccliLicense"] = s.ccliLicense;
     if (s.heldContent && !s.heldContent->regions.isEmpty())
         o["heldContent"] = contentToJson(*s.heldContent);
+    if (s.heldLowerThird && !s.heldLowerThird->regions.isEmpty())
+        o["heldLowerThird"] = contentToJson(*s.heldLowerThird);
+    if (s.lowerThirdCleared)
+        o["lowerThirdCleared"] = true;
     if (s.cover == LiveState::Cover::Black)
         o["cover"] = "black";
     else if (s.cover == LiveState::Cover::Logo)
@@ -284,6 +288,9 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     s.ccliLicense = o.value("ccliLicense").toString();
     if (o.contains("heldContent"))
         s.heldContent = contentFromJson(o.value("heldContent"), &s.warnings);
+    if (o.contains("heldLowerThird"))
+        s.heldLowerThird = contentFromJson(o.value("heldLowerThird"), &s.warnings);
+    s.lowerThirdCleared = o.value("lowerThirdCleared").toBool();
     if (o.contains("cover")) {
         const QString cover = o.value("cover").toString();
         if (cover == QLatin1String("logo")) {

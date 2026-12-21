@@ -755,6 +755,31 @@ Template builtInTitleTemplate()
     return t;
 }
 
+QUuid builtInLowerThirdTemplateId()
+{
+    return QUuid::fromString(QStringLiteral("8d4c7f20-3a5b-4e19-9c28-6f7a0b31e245"));
+}
+
+Template builtInLowerThirdTemplate()
+{
+    Template t = builtInLyricsTemplate();
+    t.id = builtInLowerThirdTemplateId();
+    t.name = QStringLiteral("Lower Third");
+    t.kind = TemplateKind::LowerThird;
+    t.background = {};
+    t.regions[0].name = QStringLiteral("Lower Third");
+    RegionStyle &main = t.regions[0].style;
+    main.frame = QRectF(0.05, 0.78, 0.90, 0.16);
+    main.maxSize = 0.055;
+    main.minSize = 0.025;
+    main.weight = 600;
+    main.hAlign = HAlign::Left;
+    main.vAlign = VAlign::Center;
+    main.lineHeight = 1.1;
+    main.fill = BoxFill{true, QStringLiteral("#111827"), 0.85, 0.015, 0.025};
+    return t;
+}
+
 bool showsCredit(const Template &tmpl)
 {
     return tmpl.kind == TemplateKind::Lyrics && tmpl.creditSlides != CreditSlides::None && tmpl.region(kCreditRegionId);
@@ -780,7 +805,7 @@ TextRegion creditRegion(const Template &tmpl)
 QList<Template> builtInTemplates()
 {
     return {builtInLyricsTemplate(), builtInScriptureTemplate(), builtInSideBySideScriptureTemplate(),
-            builtInTitleTemplate(), builtInStageTemplate()};
+            builtInTitleTemplate(), builtInLowerThirdTemplate(), builtInStageTemplate()};
 }
 
 std::optional<Template> builtInTemplate(const QUuid &id)
@@ -806,6 +831,8 @@ Template builtInTemplateFor(TemplateKind kind)
         return builtInScriptureTemplate();
     case TemplateKind::Title:
         return builtInTitleTemplate();
+    case TemplateKind::LowerThird:
+        return builtInLowerThirdTemplate();
     default:
         return builtInLyricsTemplate();
     }

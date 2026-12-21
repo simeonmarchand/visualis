@@ -372,6 +372,11 @@ QUuid builtInTitleTemplateId();
 // The built-in Title template, for text items. It copies the Lyrics template's look, which
 // text items had before title templates existed.
 Template builtInTitleTemplate();
+// The id of the built-in Lower Third template (#385). Every library uses the same id.
+QUuid builtInLowerThirdTemplateId();
+// The built-in Lower Third template: a left-aligned bar across the bottom of the output, drawn
+// on the lower-third layer independently of lyrics and backgrounds.
+Template builtInLowerThirdTemplate();
 // Whether `tmpl` shows a song's credit line (#362). Only a lyrics template does, and only
 // with its credit turned on and a region to put it in.
 bool showsCredit(const Template &tmpl);

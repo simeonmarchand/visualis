@@ -70,6 +70,20 @@ Item {
         frameOverride: root.frameOverride
     }
 
+    // Lower-third layer (#385), above the content layer and below the cover.
+    Loader {
+        anchors.fill: parent
+        active: root.mirrorsAudience
+        sourceComponent: AudienceLyrics {
+            objectName: "audienceLowerThird"
+            layerPrefix: "lowerThird"
+            content: LiveState.lowerThird
+            showsLive: true
+            cleared: LiveState.lowerThirdCleared
+            showsImage: false
+        }
+    }
+
     // The cover is live state, so the next slide uncovers it.
     LiveCover {
         objectName: "liveCover"

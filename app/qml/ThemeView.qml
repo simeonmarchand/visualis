@@ -95,9 +95,8 @@ Item {
 
     // One kind's templates: a header with New / Duplicate / Delete, clear of the sample text
     // however narrow the column is (#165), then the list. Stage objects are named
-    // "stageTemplate…" and "…StageTemplateButton", and title and scripture ones follow the same
-    // pattern. Lyrics ones are "template…" and "…TemplateButton". A list that sets `fills` takes
-    // the column's height. The other lists are as tall as their rows.
+    // "stageTemplate…" and "…StageTemplateButton", and title, scripture and lower-third ones
+    // follow the same pattern. Lyrics ones are "template…" and "…TemplateButton".
     component TemplateSection: ColumnLayout {
         id: templateSection
         required property string kind
@@ -107,12 +106,10 @@ Item {
         required property var entries
         // The text the delete confirmation shows about the items that use the template.
         required property string deleteNote
-        property bool fills: false
         readonly property bool isLyrics: kind === "lyrics"
-        // Lower thirds are listed with the lyrics templates (TemplateLibrary.entries).
-        readonly property bool current: editor.kind === kind || (isLyrics && editor.kind === "lower_third")
-        readonly property string infix: isLyrics ? "" : kind.charAt(0).toUpperCase() + kind.slice(1)
-        readonly property string prefix: isLyrics ? "template" : kind + "Template"
+        readonly property bool current: editor.kind === kind
+        readonly property string infix: isLyrics ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
+        readonly property string prefix: isLyrics ? "template" : infix.charAt(0).toLowerCase() + infix.slice(1) + "Template"
 
         Layout.fillWidth: true
         spacing: Theme.sm
@@ -157,10 +154,9 @@ Item {
         ListView {
             objectName: templateSection.prefix + "List"
             Layout.fillWidth: true
-            Layout.fillHeight: templateSection.fills
-            Layout.preferredHeight: templateSection.fills ? -1 : Math.min(contentHeight, 160)
+            Layout.preferredHeight: Math.min(contentHeight, 160)
             clip: true
-            interactive: templateSection.fills || contentHeight > height
+            interactive: contentHeight > height
             model: templateSection.entries
             delegate: TemplateRow {
                 required property var modelData
@@ -176,6 +172,7 @@ Item {
 
     readonly property var style: editor.style
     readonly property bool stageKind: editor.kind === "stage"
+    readonly property bool lowerThirdKind: editor.kind === "lower_third"
     // The values the style controls show. During a drag, they show the frame being dragged, as the
     // canvas does.
     readonly property var shownStyle: {
@@ -229,39 +226,61 @@ Item {
             Layout.maximumWidth: 200
             Layout.fillHeight: true
             spacing: Theme.sm
-            TemplateSection {
-                kind: "lyrics"
-                title: "Lyrics"
-                iconName: "type"
-                newName: "New template"
-                entries: TemplateLibrary.entries
-                deleteNote: "Songs using it show with the built-in template instead."
-                fills: true
+            Flickable {
+                id: templateSectionsScroll
+                Layout.fillWidth: true
                 Layout.fillHeight: true
-            }
-            TemplateSection {
-                kind: "scripture"
-                title: "Scripture"
-                iconName: "file-text"
-                newName: "New scripture template"
-                entries: TemplateLibrary.scriptureEntries
-                deleteNote: "Readings using it show with the built-in Scripture template instead."
-            }
-            TemplateSection {
-                kind: "title"
-                title: "Titles"
-                iconName: "file-text"
-                newName: "New title template"
-                entries: TemplateLibrary.titleEntries
-                deleteNote: "Text items using it show with the built-in Title template instead."
-            }
-            TemplateSection {
-                kind: "stage"
-                title: "Stage"
-                iconName: "monitor"
-                newName: "New stage layout"
-                entries: TemplateLibrary.stageEntries
-                deleteNote: "A stage display using it shows the built-in Default instead."
+                clip: true
+                contentWidth: width
+                contentHeight: templateSectionsColumn.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: VScrollBar {}
+
+                ColumnLayout {
+                    id: templateSectionsColumn
+                    width: templateSectionsScroll.width
+                    spacing: Theme.sm
+                    TemplateSection {
+                        kind: "lyrics"
+                        title: "Lyrics"
+                        iconName: "type"
+                        newName: "New template"
+                        entries: TemplateLibrary.entries
+                        deleteNote: "Songs using it show with the built-in template instead."
+                    }
+                    TemplateSection {
+                        kind: "scripture"
+                        title: "Scripture"
+                        iconName: "file-text"
+                        newName: "New scripture template"
+                        entries: TemplateLibrary.scriptureEntries
+                        deleteNote: "Readings using it show with the built-in Scripture template instead."
+                    }
+                    TemplateSection {
+                        kind: "title"
+                        title: "Titles"
+                        iconName: "file-text"
+                        newName: "New title template"
+                        entries: TemplateLibrary.titleEntries
+                        deleteNote: "Text items using it show with the built-in Title template instead."
+                    }
+                    TemplateSection {
+                        kind: "lower_third"
+                        title: "Lower Thirds"
+                        iconName: "layers"
+                        newName: "New lower third"
+                        entries: TemplateLibrary.lowerThirdEntries
+                        deleteNote: "Items using it fall back to their default template instead."
+                    }
+                    TemplateSection {
+                        kind: "stage"
+                        title: "Stage"
+                        iconName: "monitor"
+                        newName: "New stage layout"
+                        entries: TemplateLibrary.stageEntries
+                        deleteNote: "A stage display using it shows the built-in Default instead."
+                    }
+                }
             }
             TextField {
                 id: nameField
@@ -886,8 +905,9 @@ Item {
                         Layout.fillWidth: true
                         spacing: Theme.sm
 
-                        // #535
+                        // #535: lower thirds are overlays on the live background, so they carry no background.
                         RowLayout {
+                            visible: !view.lowerThirdKind
                             Layout.fillWidth: true
                             Layout.topMargin: Theme.sm
                             spacing: Theme.sm
@@ -905,6 +925,7 @@ Item {
                             }
                         }
                         Label {
+                            visible: !view.lowerThirdKind
                             Layout.fillWidth: true
                             text: "Slides show it when the service item, the slide, the section, and the song have no background."
                             wrapMode: Text.WordWrap
@@ -914,12 +935,13 @@ Item {
                         Label { text: "Transitions"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
                         TransitionControls {
                             objectName: "contentTransition"
-                            label: "Text"
+                            label: view.lowerThirdKind ? "Lower third" : "Text"
                             maxMs: editor.maxTransitionMs
                             transition: editor.transitions.content
                             onEdited: change => editor.setTransition("content", change)
                         }
                         TransitionControls {
+                            visible: !view.lowerThirdKind
                             objectName: "backgroundTransition"
                             label: "Background"
                             maxMs: editor.maxTransitionMs
@@ -927,6 +949,7 @@ Item {
                             onEdited: change => editor.setTransition("background", change)
                         }
                         Label {
+                            visible: !view.lowerThirdKind
                             Layout.fillWidth: true
                             text: "Saved with the template. The background transition is used when the background is picked, cleared, or shown again."
                             wrapMode: Text.WordWrap
