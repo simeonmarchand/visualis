@@ -7,6 +7,7 @@
 #include "syntheticdeck.h"
 
 #include <QCryptographicHash>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -15,7 +16,6 @@
 #include <QPdfWriter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QThread>
 #include <QUrl>
 #include <QtTest>
 
@@ -159,9 +159,11 @@ class DeckImportTest : public QObject
     QString m_pdf;
     QString m_media;
 
+    // The fake soffice gets 120 s, not the app's 300 s, which is also Qt Test's watchdog. A fake
+    // that stalls under load then fails one test instead of aborting the binary (#497).
     DeckRequest request() const
     {
-        return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {}};
+        return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
     }
 
     // Rows for a test that runs on a deck, which the fake soffice turns into m_pdf, and on
@@ -641,6 +643,7 @@ private slots:
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
         DeckImport import;
+        import.setFontScan(scanFinding());
         QList<DeckImport::Status> statuses;
         connect(&import, &DeckImport::statusChanged, this, [&] { statuses << import.status(); });
         QSignalSpy progress(&import, &DeckImport::progressChanged);
@@ -705,6 +708,7 @@ private slots:
         Converters converters = libreOffice(self());
         converters.libreOffice.version = "26.8.3.1";
         DeckImport import;
+        import.setFontScan(scanFinding());
         import.start(m_deck, DeckKind::Deck, converters, m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.missingFonts(), QStringList());
@@ -719,6 +723,7 @@ private slots:
         using syntheticdeck::notesPage;
         QVERIFY(syntheticdeck::write(m_deck, syntheticdeck::deckWithNotes({{notesPage({"One"})}, {}, {}})));
         DeckImport import;
+        import.setFontScan(scanFinding());
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Finished, 60000);
         QCOMPARE(import.slides().value(0).notes, QStringLiteral("One"));
@@ -736,6 +741,7 @@ private slots:
     {
         qputenv(fakesoffice::kMode, "hang");
         DeckImport import;
+        import.setFontScan(scanFinding());
         QElapsedTimer t;
         t.start();
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
@@ -751,9 +757,9 @@ private slots:
     {
         qputenv(fakesoffice::kMode, "hang");
         DeckImport import;
+        import.setFontScan(scanFinding());
         import.setTimeout(500);
         import.start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
-        // The font scan runs before LibreOffice, and took over 10 s once under a load average of 30.
         QTRY_COMPARE_WITH_TIMEOUT(import.status(), DeckImport::Failed, 60000);
         QCOMPARE(import.failure(), DeckFailure::TimedOut);
         QVERIFY(!import.error().isEmpty());
@@ -764,6 +770,7 @@ private slots:
     {
         qputenv(fakesoffice::kMode, "hang");
         auto *import = new DeckImport;
+        import->setFontScan(scanFinding());
         import->start(m_deck, DeckKind::Deck, libreOffice(self()), m_media, kOutput);
         QElapsedTimer t;
         t.start();
@@ -807,31 +814,29 @@ private slots:
         QVERIFY2(import.error().contains("Install LibreOffice"), qPrintable(import.error()));
     }
 
-    // With LibreOffice installed, a synthetic deck goes through the real converter. Set
-    // VISUALIS_DECK_SLIDES=40 to time the plan's 40-slide target
-    // (docs/benchmarks/2026-12-12-deck-conversion.md).
+    // With LibreOffice installed, a synthetic deck goes through DeckImport as the app runs it: the
+    // real font scan, then the real converter. Set VISUALIS_DECK_SLIDES=40 to time the plan's
+    // 40-slide target (docs/benchmarks/2026-12-12-deck-conversion.md).
     void aRealLibreOfficeConvertsASyntheticDeck()
     {
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        // Both LibreOffice runs share one time budget, which stays inside Qt Test's 300 s watchdog.
-        // A slow LibreOffice then ends this test instead of aborting the whole binary. The 30 s
-        // left over covers drawing, storing, and cleanup.
-        constexpr qint64 kBudgetMs = 270 * 1000;
-        // The setup run includes LibreOffice's cold start, which once took 108 s on the dev Mac,
-        // as recorded in docs/benchmarks/2026-12-12-deck-conversion.md.
-        constexpr int kSetupTimeoutMs = 200 * 1000;
-        constexpr qint64 kMinTimedRunMs = 30 * 1000;
-        // Running out of time skips the test only on a Mac this loaded, where it says nothing
-        // about the code; #489 saw load averages of 60 to 90. On a quieter Mac it's a hang or a
-        // slow scan, and it fails.
-        const double heavyLoad = 4.0 * QThread::idealThreadCount();
-        const auto atLoad = [heavyLoad](double load) {
-            return QString("at a load average of %1 (the test skips above %2)").arg(load, 0, 'f', 1).arg(heavyLoad);
+        // Every step shares this deadline, and running out skips the test. Cancelling the import
+        // then takes at most kStopMs, so the test ends inside Qt Test's 300 s watchdog instead of
+        // aborting the binary. It skips rather than fails, because LibreOffice's time doesn't
+        // follow the load average: the setup run once took over 200 s at a load average of 15
+        // (#496). The fake soffice tests cover a converter that hangs.
+        const QDeadlineTimer deadline(220 * 1000);
+        // Stopping LibreOffice takes up to 31 s (runProgram's kill, then ~QProcess's wait), plus
+        // the slide being drawn.
+        constexpr int kStopMs = 45 * 1000;
+        const auto outOfTime = [](const QString &what) {
+            return QString("%1, at a load average of %2. The test checks LibreOffice's slides only when it finishes in "
+                           "time.")
+                .arg(what)
+                .arg(loadAverage(), 0, 'f', 1);
         };
-        QElapsedTimer budget;
-        budget.start();
         const std::atomic_bool cancel = false;
         const Converter soffice = findConverters(ConverterProbe::system(), cancel).libreOffice;
         if (!soffice.found())
@@ -854,59 +859,43 @@ private slots:
 <office:body><office:presentation>%1</office:presentation></office:body></office:document>
 )").arg(pages).toUtf8());
         file.close();
+
         const ProgramRun toPptx = runProgram(soffice.path, {"--headless", "-env:UserInstallation=" + QUrl::fromLocalFile(m_dir.filePath("setup-profile")).toString(),
                                                             "--convert-to", "pptx", "--outdir", m_dir.path(), fodp},
-                                             {.timeoutMs = kSetupTimeoutMs});
-        if (toPptx.outcome == ProgramRun::Outcome::TimedOut) {
-            const double load = loadAverage();
-            const QString why = QString("LibreOffice didn't finish the setup conversion in %1 s, %2").arg(kSetupTimeoutMs / 1000).arg(atLoad(load));
-            QVERIFY2(load > heavyLoad, qPrintable(why));
-            QSKIP(qPrintable(why));
-        }
+                                             {.timeoutMs = int(deadline.remainingTime())});
+        if (toPptx.outcome == ProgramRun::Outcome::TimedOut || deadline.hasExpired())
+            QSKIP(qPrintable(outOfTime("LibreOffice didn't finish the setup conversion in time")));
         QCOMPARE(toPptx.outcome, ProgramRun::Outcome::Finished);
         const QString pptx = m_dir.filePath("synthetic.pptx");
         QVERIFY(QFile::exists(pptx));
 
-        DeckRequest r{pptx, DeckKind::Deck, soffice.path, m_media, QSize(1920, 1080), {.fontCacheFolder = m_dir.filePath("fontconfig")}};
-        // Timed as DeckImport runs it: the font scan, then convertDeck.
+        Converters converters;
+        converters.libreOffice = soffice;
+        DeckImport import;
+        import.setTimeout(int(deadline.remainingTime()));
         QElapsedTimer t;
-        t.start();
-        r.pdf.installedFonts = installedFontFaces(soffice.path);
-        const qint64 scanMs = t.elapsed();
-        const qint64 timedRunMs = kBudgetMs - budget.elapsed();
-        // Never pass a negative timeout. QDeadlineTimer reads it as no deadline, and the watchdog
-        // would then abort the binary.
-        if (timedRunMs < kMinTimedRunMs) {
-            const double load = loadAverage();
-            const QString why = QString("The setup and font scan took %1 s (the scan %2 s), %3")
-                                    .arg(budget.elapsed() / 1000)
-                                    .arg(scanMs / 1000)
-                                    .arg(atLoad(load));
-            QVERIFY2(load > heavyLoad, qPrintable(why));
-            QSKIP(qPrintable(why));
-        }
-        r.pdf.timeoutMs = int(timedRunMs);
         qint64 pdfMs = 0;
-        const DeckResult result = convertDeck(r, cancel, [&](int done, int) {
-            if (done == 0)
+        connect(&import, &DeckImport::statusChanged, this, [&] {
+            if (import.status() == DeckImport::Rendering)
                 pdfMs = t.elapsed();
         });
-        const qint64 totalMs = t.elapsed();
-        if (result.failure == DeckFailure::TimedOut) {
-            const double load = loadAverage();
-            const QString why = QString("%1 That was %2.").arg(result.error, atLoad(load));
-            QVERIFY2(load > heavyLoad, qPrintable(why));
-            QSKIP(qPrintable(why));
+        const auto busy = [&] { return import.status() == DeckImport::Converting || import.status() == DeckImport::Rendering; };
+        t.start();
+        import.start(pptx, DeckKind::Deck, converters, m_media, QSize(1920, 1080));
+        if (!QTest::qWaitFor([&] { return !busy(); }, deadline)) {
+            import.cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(!busy(), kStopMs);
         }
-        QVERIFY2(result.ok(), qPrintable(result.error));
-        QCOMPARE(result.slides.size(), count);
+        const qint64 totalMs = t.elapsed();
+        if (import.status() == DeckImport::Cancelled || import.failure() == DeckFailure::TimedOut)
+            QSKIP(qPrintable(outOfTime(QString("The import didn't finish in time (%1 s)").arg(totalMs / 1000))));
+        QVERIFY2(import.status() == DeckImport::Finished, qPrintable(import.error()));
+        QCOMPARE(import.slides().size(), count);
         // #484: the check reads the made-up font from the .pptx LibreOffice wrote and reports it.
-        QVERIFY2(result.fonts.error.isEmpty(), qPrintable(result.fonts.error));
-        QVERIFY2(result.fonts.missing.contains("Visualis Missing Font"), qPrintable(result.fonts.missing.join(", ")));
-        qInfo("%d slides: font scan %lld ms (%lld faces), to PDF %lld ms, drawn and stored %lld ms, total %lld ms "
-              "(LibreOffice %s)",
-              count, scanMs, qlonglong(r.pdf.installedFonts.size()), pdfMs - scanMs, totalMs - pdfMs, totalMs,
-              qPrintable(soffice.version));
+        QVERIFY2(import.fontCheckError().isEmpty(), qPrintable(import.fontCheckError()));
+        QVERIFY2(import.missingFonts().contains("Visualis Missing Font"), qPrintable(import.missingFonts().join(", ")));
+        qInfo("%d slides: font scan and PDF %lld ms, drawn and stored %lld ms, total %lld ms (LibreOffice %s)", count,
+              pdfMs, totalMs - pdfMs, totalMs, qPrintable(soffice.version));
     }
 };
 

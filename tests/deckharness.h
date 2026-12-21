@@ -43,13 +43,15 @@ protected:
     }
 
     // The importer, set to convert decks into small slides with the fake soffice. The fake
-    // soffice is this test binary.
+    // soffice is this test binary. A .pptx's font check finds no installed fonts: the real scan
+    // takes over a minute under asan with other tests running (#501).
     DeckImporter *importer()
     {
         auto *importer = m_engine->singletonInstance<DeckImporter *>("Visualis.Ui", "DeckImporter");
         visualis::Converters fake;
         fake.libreOffice = {visualis::Converter::Kind::LibreOffice, fakesoffice::self(), "7.6"};
         importer->setConverters(fake);
+        importer->deck()->setFontScan([](const QString &, const std::atomic_bool *) { return QList<visualis::FontFace>(); });
         importer->setOutputSize(QSize(320, 180));
         return importer;
     }
