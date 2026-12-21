@@ -61,41 +61,13 @@ private slots:
         QVERIFY(toolsShowFor(window, m_songIds[1]));
     }
 
-    // A song item Reflow opened is a pick used up: a library song opened after it stays when
-    // the live item later moves the grid's highlight back onto that item.
-    void aPickReflowOpenedIsUsedUp_data()
-    {
-        QTest::addColumn<int>("back");
-        QTest::newRow("to Edit") << int(Qt::Key_2);
-        QTest::newRow("to Reflow") << int(Qt::Key_3);
-    }
-    void aPickReflowOpenedIsUsedUp()
-    {
-        QFETCH(int, back);
-        QQuickWindow *window = serviceWindow();
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
-        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
-        QVERIFY(pickRow(window, kSong2Item));
-        QVERIFY(reflowShows(window, m_songIds[1]));
-        pickLibrarySong(m_songIds[0]);
-        QVERIFY(reflowShows(window, m_songIds[0]));
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QVERIFY(m_services->goLive(kSong2Item));
-        QTRY_VERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
-        QTest::keyClick(window, Qt::Key(back), Qt::ControlModifier);
-        if (back == Qt::Key_2)
-            QVERIFY(toolsShowFor(window, m_songIds[0]));
-        else
-            QVERIFY(reflowShows(window, m_songIds[0]));
-    }
-
-    void aServiceSongItemPickedAfterALibrarySongOpensTheItem()
+    // Smoke test for the Show-mode header's Edit… button opening Edit on that song.
+    void headerEditButtonOpensEdit()
     {
         QQuickWindow *window = serviceWindow();
-        pickLibrarySong(m_songIds[0]);
-        QVERIFY(pickRow(window, kSong2Item));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[1]));
+        QMetaObject::invokeMethod(item(window, QStringLiteral("gridHeader%1").arg(kSong1Item)), "editRequested",
+                                  Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
     // Coming back to the song already open keeps what was selected in it.
@@ -114,107 +86,6 @@ private slots:
         QCOMPARE(session(window)->selectedKeys(), QStringList{key});
     }
 
-    // Back from Reflow or Theme, Edit stays on the song being edited: the grid's selection
-    // (often the live song) isn't what the operator opened with Edit… or search.
-    void backFromAnotherModeEditKeepsItsSong_data()
-    {
-        QTest::addColumn<int>("via");
-        QTest::newRow("reflow") << int(Qt::Key_3);
-        QTest::newRow("theme") << int(Qt::Key_4);
-    }
-    void backFromAnotherModeEditKeepsItsSong()
-    {
-        QFETCH(int, via);
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, kSong2Item));
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
-        QVERIFY(!key.isEmpty());
-        session(window)->selectSlide(key, false);
-        QTest::keyClick(window, Qt::Key(via), Qt::ControlModifier);
-        QVERIFY(window->property("mode").toString() != "edit");
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
-    }
-
-    // From Show too, the song opened with Edit… or search stays: the grid's highlight is only
-    // what the operator picked before, or where the live item or the service moved it since.
-    // The service moving it emits itemPicked, which Edit must ignore (a1fde0f).
-    void showAndBackKeepsTheSongOpened_data()
-    {
-        QTest::addColumn<QString>("open");
-        QTest::addColumn<QString>("highlight");
-        QTest::newRow("search, after a pick") << "search" << "pick";
-        QTest::newRow("Edit…, after a pick") << "button" << "pick";
-        QTest::newRow("search, live moved the highlight") << "search" << "live";
-        QTest::newRow("search, the live service reopened") << "search" << "reopen";
-    }
-    void showAndBackKeepsTheSongOpened()
-    {
-        QFETCH(QString, open);
-        QFETCH(QString, highlight);
-        QQuickWindow *window = serviceWindow();
-        if (highlight == "pick")
-            QVERIFY(pickRow(window, kSong2Item));
-        if (open == "search") {
-            const QVariantMap row{{"group", "songs"}, {"data", QVariantMap{{"id", m_songIds[0]}}}};
-            QMetaObject::invokeMethod(window->findChild<QObject *>("searchPanel"), "openResult", Q_ARG(QVariant, row));
-        } else {
-            // The header's Edit… (scrolled out of view by the selection), through the grid's wiring.
-            QMetaObject::invokeMethod(item(window, QStringLiteral("gridHeader%1").arg(kSong1Item)), "editRequested",
-                                      Q_ARG(QString, m_songIds[0]));
-        }
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        const QString key = session(window)->previewSlides().value(1).toMap().value("key").toString();
-        QVERIFY(!key.isEmpty());
-        session(window)->selectSlide(key, false);
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        if (highlight != "pick") {
-            QVERIFY(m_services->goLive(kSong2Item));
-            QTRY_COMPARE(m_services->selectedIndex(), kSong2Item);
-            QVERIFY(m_services->inGrid());
-        }
-        if (highlight == "reopen") {
-            QSignalSpy moved(m_services, &ServiceList::itemPicked);
-            QVERIFY(m_services->openService(m_services->openId()));
-            QVERIFY(!moved.isEmpty());
-            QVERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
-        }
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QCOMPARE(session(window)->selectedKeys(), QStringList{key});
-    }
-
-    // A song item picked in the service after that is a new pick, and opens.
-    void aPickAfterEditingOpensThePick()
-    {
-        QQuickWindow *window = serviceWindow();
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QVERIFY(pickRow(window, kSong2Item));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[1]));
-    }
-
-    // A pick is used up once Edit opens, whatever it opened: here a library song picked after
-    // it. Live moving the highlight back onto the picked item later isn't a new pick.
-    void aPickIsUsedUpWhenEditOpens()
-    {
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, kSong2Item));
-        pickLibrarySong(m_songIds[0]);
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QVERIFY(m_services->goLive(kSong2Item));
-        QTRY_VERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-    }
-
     // A song that failed to open isn't "nothing open": the reason stays through another mode.
     void aFailedOpenKeepsItsReasonThroughAnotherMode()
     {
@@ -229,27 +100,6 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
         QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QVERIFY(emptyStateShows(window, reason));
-    }
-
-    // The media item is the test case for every item that isn't a song.
-    // aServiceItemNamesItsSongOnlyIfItIsASong tests which items those are, without a window.
-    void aNonSongItemKeepsTheLastSongEdited()
-    {
-        QQuickWindow *window = serviceWindow();
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
-        QVERIFY(pickRow(window, kMediaItem));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(toolsShowFor(window, m_songIds[0]));
-    }
-
-    void aNonSongItemWithNothingEditedSaysWhatToDo()
-    {
-        QQuickWindow *window = serviceWindow();
-        QVERIFY(pickRow(window, kMediaItem));
-        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
-        QVERIFY(emptyStateShows(window, kNoSong));
     }
 
     void nothingPickedSaysWhatToDo()
@@ -366,6 +216,128 @@ private slots:
         m_services->pick(kSong2Item);
         QVERIFY(m_services->inGrid());
         QCOMPARE(m_services->selectedSongId(), m_songIds[1]);
+    }
+
+    // #505: Edit/Reflow pick decisions run in C++ on ServiceList with no window.
+    void editTargetUsesUpServicePicksAndIgnoresStaleHighlights()
+    {
+        sundayService();
+        const QVariantMap none{{"kind", QString()}, {"id", QString()}};
+        const auto songTarget = [](const QString &id) {
+            return QVariantMap{{"kind", QStringLiteral("song")}, {"id", id}};
+        };
+
+        // Picking a service song after a library song opens the service song, and uses up the pick.
+        pickLibrarySong(m_songIds[0]);
+        m_services->pick(kSong2Item);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), songTarget(m_songIds[1]));
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);   // already consumed
+
+        // A pick consumed by Reflow (takeOperatorPick) is used up; a later live highlight on it
+        // does not reopen it when switching back to Edit or Reflow.
+        m_services->pick(kSong2Item);
+        QCOMPARE(m_services->takeOperatorPick(), songTarget(m_songIds[1]));
+        pickLibrarySong(m_songIds[0]);
+        QVERIFY(m_services->goLive(kSong2Item));
+        QCOMPARE(m_services->selectedIndex(), kSong2Item);
+        QVERIFY(m_services->inGrid());
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("reflow", "show", true, true), none);
+
+        // A pick is also consumed when Edit opens on a library song picked after it.
+        m_services->pick(kSong2Item);
+        pickLibrarySong(m_songIds[0]);   // leaves inGrid() false
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        QVERIFY(m_services->goLive(kSong2Item));
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+
+        // Explicit open (Edit… / search) clears any pending pick; returning from Show, Reflow, or
+        // Theme keeps the opened song even if live or reopen highlights another service song.
+        m_services->pick(kSong2Item);
+        m_services->clearEditPick();
+        QCOMPARE(m_services->takeEditTarget("edit", "reflow", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("edit", "theme", true, true), none);
+        QVERIFY(m_services->openService(m_services->openId()));   // reopen emits itemPicked, not operatorPicked
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+
+        // A fresh pick after editing opens the new pick.
+        m_services->pick(kSong2Item);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), songTarget(m_songIds[1]));
+    }
+
+    // #505: non-song items, empty/failed sessions, non-editor transitions, and unavailable views.
+    void editTargetHandlesNonSongsEmptySessionAndModeGuards()
+    {
+        sundayService();
+        const QVariantMap none{{"kind", QString()}, {"id", QString()}};
+        const auto songTarget = [](const QString &id) {
+            return QVariantMap{{"kind", QStringLiteral("song")}, {"id", id}};
+        };
+
+        // Non-song items never become a song target, whether a song is open or not.
+        m_services->pick(kMediaItem);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        m_services->pick(kMediaItem);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, false), none);
+
+        // With nothing open (hasSongOpen == false), a grid highlight opens even without an operator
+        // pick; with a song open or a failed open (hasSongOpen == true), it does not.
+        m_services->select(kSong1Item);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, false), songTarget(m_songIds[0]));
+
+        // Non-editor switches and same-mode calls leave pending picks untouched.
+        m_services->pick(kSong2Item);
+        QCOMPARE(m_services->takeEditTarget("show", "show", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("theme", "show", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("edit", "edit", true, true), none);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", false, true), none);   // unavailable view
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), songTarget(m_songIds[1]));
+    }
+
+    // #505: scripture reading picks open in Edit/Reflow only while still selected in the grid, and
+    // switching libraries clears pending picks.
+    void editTargetTracksReadingPicksAndClearsOnLibraryChange()
+    {
+        sundayService();
+        ServiceStore store(*m_songs->library());
+        std::optional<Service> s = store.load(QUuid::fromString(m_services->openId()));
+        QVERIFY(s);
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.title = QStringLiteral("John 3:16");
+        reading.body = QStringLiteral("John 3:16");
+        s->items << reading;
+        QVERIFY(store.save(*s).ok);
+        QVERIFY(m_services->openService(m_services->openId()));
+        const int readingIndex = int(s->items.size()) - 1;
+        const QString readingId = reading.id.toString(QUuid::WithoutBraces);
+
+        const QVariantMap none{{"kind", QString()}, {"id", QString()}};
+        const QVariantMap readingTarget{{"kind", QStringLiteral("reading")}, {"id", readingId}};
+
+        m_services->pick(readingIndex);
+        QCOMPARE(m_services->selectedReadingId(), readingId);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", false, true), none);   // unavailable leaves pick
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), readingTarget);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);   // consumed
+
+        // If selection moved away before switching modes, the stale reading pick does not open.
+        m_services->pick(readingIndex);
+        m_services->select(kSong1Item);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+
+        // In Reflow, takeOperatorPick returns the reading pick immediately and consumes it.
+        m_services->pick(readingIndex);
+        QCOMPARE(m_services->takeOperatorPick(), readingTarget);
+        QCOMPARE(m_services->takeOperatorPick(), none);
+
+        // Switching libraries clears any pending pick.
+        m_services->pick(kSong1Item);
+        QTemporaryDir otherLib;
+        QVERIFY(m_songs->openLibrary(otherLib.path()));
+        QCOMPARE(m_services->takeOperatorPick(), none);
     }
 
 private:

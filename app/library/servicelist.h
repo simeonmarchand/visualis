@@ -310,8 +310,21 @@ public:
     Q_INVOKABLE bool runPreflight(const QString &serviceId);
     // Selects item `index` (-1: none) and emits itemPicked.
     Q_INVOKABLE void select(int index);
-    // A click on item `index` in the sidebar: select() and operatorPicked.
+    // A click on item `index` in the sidebar: select(), records the operator's pick for Edit/Reflow,
+    // and emits operatorPicked.
     Q_INVOKABLE void pick(int index);
+    // Decides whether switching from `currentMode` to `targetMode` opens the grid's song or
+    // reading (#182, #185, #206, #505), consuming any pending operator pick. Returns
+    // {kind: "reading"|"song"|"", id: "..."}. Only "edit" and "reflow" (when changing modes) take
+    // a target; otherwise pending picks stay intact. `hasSongOpen` is true when a song is loaded
+    // or failed to open (so a failed open keeps its error instead of switching to the grid's song).
+    Q_INVOKABLE QVariantMap takeEditTarget(const QString &targetMode, const QString &currentMode,
+                                           bool targetAvailable, bool hasSongOpen);
+    // Consumes and returns the operator's latest pick as {kind: "reading"|"song"|"", id: "..."},
+    // used when Reflow is already active and immediately opens the clicked sidebar item (#505).
+    Q_INVOKABLE QVariantMap takeOperatorPick();
+    // Drops any pending operator pick, e.g. after Edit… or search opened another song or reading.
+    Q_INVOKABLE void clearEditPick();
     // Takes item `index` of the open service live at `slide` (-1: its last slide), making
     // the open service the live one (#163) with its items as shown. Returns false without
     // changing what's live when the item has no slides or `slide` is out of range.
@@ -376,6 +389,8 @@ public:
     int selectedIndex() const { return m_selected; }
     QString selectedTitle() const;
     QString selectedSongId() const;
+    // The selected item's id when it's a scripture reading shown in the grid, else "".
+    QString selectedReadingId() const;
     QVariantList selectedSlides() const;
     bool inGrid() const { return m_selected >= 0 && m_shows == ShowSource::Service; }
     ShowSource showSource() const { return m_shows; }
@@ -545,6 +560,10 @@ private:
     DeckWatch *m_decks = nullptr;   // the open service's decks, for a change since import (#347)
     int m_selected = -1;
     ShowSource m_shows = ShowSource::Service;
+    // Pending operator pick for Edit/Reflow (#182, #185, #206, #505), set by pick() and consumed
+    // when Edit/Reflow opens or another song/reading is explicitly opened.
+    QString m_pickedSongId;
+    QString m_pickedReadingId;
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
     // goes live (#176): its service was reloaded, after another program may have changed it.
