@@ -311,7 +311,7 @@ private slots:
         server.on(kItems, {"items_page2.json"});
         const int requests = server.requests;
         importer.reimport(id);
-        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, kLoadedWaitMs));   // the plan, then page 1, held
         QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
         server.release();
         QVERIFY(idle(importer));
@@ -587,11 +587,13 @@ private slots:
         server.clear(kItems);
         server.onHeld(kItems, "items_page1.json");
         server.on(kItems, {"items_page2.json"});
+        const int requests = server.requests;
         importer.reimport(id);
-        QVERIFY(QTest::qWaitFor([&] { return server.requests > 0 && importer.busy(); }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, kLoadedWaitMs));   // the plan, then page 1, held
         importer.cancelReimport();
-        server.release();
+        QCOMPARE(server.release(), 1);   // page 1's answer is sent after the cancel
         QVERIFY(idle(importer));
+        QCOMPARE(server.requests, requests + 3);   // page 1 was read, so page 2 was asked for
         QVERIFY(importer.reimportServiceId().isEmpty());
     }
 
