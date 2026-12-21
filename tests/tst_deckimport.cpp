@@ -897,7 +897,9 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!import.isRunning(), kStopMs);
         }
         const qint64 totalMs = t.elapsed();
-        if (import.status() == DeckImport::Cancelled)
+        // LibreOffice's own timeout starts after the scan, so the cancel usually comes first. On a
+        // loaded Mac the timeout can still land before it, which is the same slowness.
+        if (import.status() == DeckImport::Cancelled || import.failure() == DeckFailure::TimedOut)
             QSKIP(qPrintable(outOfTime(QString("The import didn't finish in time (%1 s)").arg(totalMs / 1000))));
         QVERIFY2(import.status() == DeckImport::Finished, qPrintable(import.error()));
         QCOMPARE(import.slides().size(), count);

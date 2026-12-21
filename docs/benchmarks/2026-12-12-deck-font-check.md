@@ -11,7 +11,7 @@ Before LibreOffice converts a deck, the import reads every font file in the fold
 - Qt 6.12.0 (Homebrew), Debug build (`debug-tests` preset)
 - Load average 3 to 8 from other agents' builds and test runs.
 - `VISUALIS_DECK_SLIDES=40 tests/tst_deckimport aRealLibreOfficeConvertsASyntheticDeck`, the same 40-slide deck as `2026-12-12-deck-conversion.md`. The steps are timed in the order `DeckImport` runs them: `installedFontFaces`, then `convertDeck`. The "To PDF" time includes reading the deck's fonts from the `.pptx`.
-- Since #496 the test imports through `DeckImport`, which keeps fontconfig's cache in the cache folder between runs. These runs built a new cache each time, so a rerun after the first one may convert to PDF faster.
+- Since #496 the test imports through `DeckImport`, which keeps fontconfig's cache in `~/.qttest/Library/Caches/VisualisTests/tst_deckimport/fontconfig` between runs. Every build and worktree shares it. To measure with an empty cache, delete that folder first.
 
 ## Results
 
