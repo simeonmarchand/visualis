@@ -32,7 +32,8 @@ constexpr qint64 timingBudget(qint64 ms)
 // them have taken almost 10 s (#547). A binary that waits on that work calls this from
 // initTestCase(), so no wait in it needs its own timeout. A QTRY that fails waits three times its
 // bound before it reports, which is 60 s, or 180 s under asan. Keep the bound well under QTest's
-// 300 s limit per test function.
+// 300 s limit per test function. QTest::qWaitFor without a timeout gets the same default, but
+// QSignalSpy::wait() stays at 5 s, so give spy waits on this work their own timeout.
 inline void allowForLowPriorityThreads()
 {
     QTest::defaultTryTimeout.store(std::chrono::milliseconds(timingBudget(20000)));

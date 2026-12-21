@@ -77,7 +77,7 @@ class MediaImportTest : public QObject
     bool searchAndWait(MissingMediaSearch &search)
     {
         QSignalSpy finished(&search, &MissingMediaSearch::finished);
-        return search.searchLibrary() && finished.wait(30'000);
+        return search.searchLibrary() && finished.wait(timingBudget(30'000));
     }
     QVariantMap asset(const QString &name) const
     {
@@ -368,7 +368,7 @@ private slots:
         QVERIFY(search.searchLibrary());
         QVERIFY(search.searching());
         QVERIFY(!search.searchLibrary());
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QVERIFY(!search.searching());
         QCOMPARE(search.report(), QStringLiteral("No media is missing."));
     }
@@ -388,14 +388,14 @@ private slots:
         QSignalSpy finished(&search, &MissingMediaSearch::finished);
 
         search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(), QStringLiteral("1 missing file wasn't in the search folders."));
         search.searchFor({stored.id});
         QVERIFY(!search.searching());
 
         QVERIFY(search.addFolder(QUrl::fromLocalFile(another.path())));
         search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
     }
 
@@ -416,7 +416,7 @@ private slots:
         search.searchFor({stored.id});
         QVERIFY(search.searching());
         QVERIFY(search.addFolder(QUrl::fromLocalFile(added.path())));   // before it ends
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
         QCOMPARE(finished.size(), 1);   // the first search's miss wasn't reported
     }
@@ -438,7 +438,7 @@ private slots:
         QSignalSpy finished(&search, &MissingMediaSearch::finished);
 
         search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(), QStringLiteral("1 missing file couldn't be put back."));
         QVERIFY2(search.details().startsWith("Cross.png: found at " + candidate + ", but it couldn't be put back: "),
                  qPrintable(search.details()));
@@ -459,7 +459,7 @@ private slots:
         QVERIFY(QFile::remove(checkMedia(m_media->snapshot(), stored.id).path));
         search.searchFor({stored.id});
         QVERIFY(search.searching());
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
     }
 
     // An unmounted share is named, and what wasn't found while it was away is looked for again
@@ -478,7 +478,7 @@ private slots:
         QSignalSpy finished(&search, &MissingMediaSearch::finished);
 
         search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(),
                  QStringLiteral("1 missing file wasn't in the search folders; 1 search folder wasn't reachable."));
         QVERIFY2(search.details().startsWith(share.path() + ": not reachable"), qPrintable(search.details()));
@@ -487,7 +487,7 @@ private slots:
         QVERIFY(QFile::copy(in.filePath("Cross.png"), QDir(share.path()).filePath("Cross.png")));
         search.retryFailed();   // as Check media does
         search.searchFor({stored.id});
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QCOMPARE(search.report(), QStringLiteral("Restored 1 missing file from the search folders."));
         QVERIFY(QDir(share.path()).removeRecursively());
     }
@@ -504,7 +504,7 @@ private slots:
         QSignalSpy finished(&search, &MissingMediaSearch::finished);
         QVERIFY(search.searchLibrary());
         QVERIFY(!search.canSearch());
-        QVERIFY(finished.wait(30'000));
+        QVERIFY(finished.wait(timingBudget(30'000)));
         QVERIFY(search.canSearch());
     }
 
@@ -530,7 +530,7 @@ private slots:
 
         search.searchFor({cross.id});
         search.searchFor({sunrise.id});
-        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 30'000);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, timingBudget(30'000));
         QVERIFY(checkMedia(m_media->snapshot(), cross.id).ok());
         QVERIFY(checkMedia(m_media->snapshot(), sunrise.id).ok());
     }
@@ -550,7 +550,7 @@ private slots:
 
         QVERIFY(search.searchLibrary());
         QVERIFY(m_songs->openLibrary(m_lib.filePath("other")));
-        QTRY_VERIFY_WITH_TIMEOUT(!search.searching(), 30'000);
+        QTRY_VERIFY_WITH_TIMEOUT(!search.searching(), timingBudget(30'000));
         QVERIFY(!QFile::exists(QDir(oldMedia).filePath(stored.file)));
         QVERIFY(filesUnder(oldMedia, ".partial").isEmpty());
     }
