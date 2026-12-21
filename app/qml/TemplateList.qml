@@ -23,6 +23,11 @@ Rectangle {
     signal boxAdded()
     signal boxRemoveRequested()
 
+    function addBox(source: string) {
+        if (list.editor.addRegion(source) !== "")
+            list.boxAdded()
+    }
+
     // A row in the template lists, styled like the sidebar's.
     component TemplateRow: ItemDelegate {
         id: row
@@ -259,8 +264,7 @@ Rectangle {
                         if (list.editor.kind === "stage") {
                             addBoxMenu.popup(addBox, 0, addBox.height)
                         } else {
-                            list.editor.addRegion("fixed_text")
-                            list.boxAdded()
+                            list.addBox("fixed_text")
                         }
                     }
                 },
@@ -300,10 +304,7 @@ Rectangle {
                 required property var modelData
                 objectName: "addStageBox_" + modelData.source
                 text: modelData.name
-                onTriggered: {
-                    list.editor.addRegion(modelData.source)
-                    list.boxAdded()
-                }
+                onTriggered: list.addBox(modelData.source)
             }
         }
     }

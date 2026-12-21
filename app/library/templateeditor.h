@@ -197,7 +197,8 @@ public:
     // `regions`. A stage box is styled like Default's box for its source (#161). Other kinds take
     // only "fixed_text", a box in the main region's look that shows the same text on every slide
     // (#397). An unknown source, or one box too many, is refused with `warnings` saying why.
-    Q_INVOKABLE void addRegion(const QString &source);
+    // Returns the new box's id, or "" if refused.
+    Q_INVOKABLE QString addRegion(const QString &source);
     // Removes the selected box and selects the one after it, or the one before if it was last.
     // A stage template's last box stays, with a warning, because a template that draws nothing
     // shows Default instead. Other kinds keep "main", the region songs draw their text in, with a

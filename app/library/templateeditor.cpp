@@ -540,10 +540,10 @@ void TemplateEditor::setLowerThirdRoute(const QString &route)
     edited();
 }
 
-void TemplateEditor::addRegion(const QString &source)
+QString TemplateEditor::addRegion(const QString &source)
 {
     if (!requireEditable())
-        return;
+        return {};
     const RegionSource src = regionSourceFromName(source);
     QString refused;
     if (src == RegionSource::Unknown)
@@ -554,7 +554,7 @@ void TemplateEditor::addRegion(const QString &source)
         refused = QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
     if (!refused.isEmpty()) {
         setProblems({refused}, {});
-        return;
+        return {};
     }
     TextRegion r = newRegion(m_tmpl, src);
     // "clock", then "clock2": an id no region has, and a name to match.
@@ -567,6 +567,7 @@ void TemplateEditor::addRegion(const QString &source)
     m_tmpl.regions << r;
     const QString regionBefore = std::exchange(m_regionId, r.id);
     edited({}, regionBefore);
+    return m_regionId;
 }
 
 void TemplateEditor::removeRegion()

@@ -764,9 +764,9 @@ private slots:
 
         // Boxes can be added up to the same limit as a stage template's.
         while (m_editor->regions().size() < templatelimits::kRegions)
-            m_editor->addRegion("fixed_text");
+            QCOMPARE(m_editor->addRegion("fixed_text"), m_editor->regionId());
         QVERIFY(m_editor->warnings().isEmpty());
-        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->addRegion("fixed_text"), QString());   // refused
         QCOMPARE(m_editor->regions().size(), templatelimits::kRegions);
         QVERIFY(!m_editor->warnings().isEmpty());
     }
@@ -1872,11 +1872,10 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
         QTRY_VERIFY(frame->width() > 0);
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QPointF centre = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2));
         auto *stage = themeItem(window, "templatePreview");
         QVERIFY(stage);
@@ -1931,7 +1930,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         editor->dragFrame(QRectF(0.3, 0.3, 0.4, 0.4), kAllEdges, 0, 0);
         QVERIFY(editor->flush());
         auto *frame = themeItem(window, "regionFrame");
@@ -1941,7 +1940,6 @@ private slots:
         QVERIFY(grip);
         QTRY_VERIFY(grip->isVisible() && frame->width() > 0);   // laid out
 
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
         const QPoint to = from + QPoint(qRound(stage->width() * 0.05), qRound(stage->height() * 0.05));
         const QRectF before = QRectF(frame->position(), frame->size());
@@ -1970,7 +1968,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         editor->dragFrame(QRectF(0.1, 0.1, 0.4, 0.3), kAllEdges, 0, 0);
         auto *frame = themeItem(window, "regionFrame");
         auto *stage = themeItem(window, "templatePreview");
@@ -1980,7 +1978,6 @@ private slots:
         QVERIFY(guideX && guideY);
         QTRY_VERIFY(frame->width() > 0);   // laid out
 
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
         const QPoint mid = stage->mapToScene(QPointF(stage->width() / 2, stage->height() / 2)).toPoint();
         const QPoint near = mid + QPoint(2, -2);
@@ -2140,12 +2137,11 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         QVERIFY(editor->flush());
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
         QTRY_VERIFY(frame->width() > 0);
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QRectF before = QRectF(frame->position(), frame->size());
         const QVariantMap styleBefore = editor->style();
         auto *fieldX = themeItem(window, "boxStepper_x");
@@ -2178,7 +2174,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         QVERIFY(editor->flush());
         Template t = m_templates->templates().value(QUuid::fromString(editor->templateId()));
         TextRegion extra = t.regions[0];
@@ -2193,7 +2189,6 @@ private slots:
         auto *lyrics = themeItem(window, "lyricsA");
         QVERIFY(frame && lyrics);
         QTRY_VERIFY(frame->width() > 0 && lyrics->width() > 0);
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QPointF lyricsAt = lyrics->mapToScene(QPointF(0, 0));
 
         const QPoint from = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
@@ -3242,13 +3237,12 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Band", "stage");
+        createLaidOut(window, editor, "Band", "stage");
         QQuickItem *box = nullptr;
         QTRY_VERIFY((box = themeItem(window, "stageBox_clock")) && box->width() > 0);
         QQuickItem *text = themeItem(window, "stageText_clock");
         auto *canvas = themeItem(window, "templatePreview");
         QVERIFY(text && canvas);
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QRectF before = frameOf(editor, "clock");
         const qreal boxX = box->mapToScene(QPointF(0, 0)).x();
         const qreal textX = text->mapToScene(QPointF(0, 0)).x();
@@ -3277,12 +3271,11 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Band", "stage");
+        createLaidOut(window, editor, "Band", "stage");
         QQuickItem *box = nullptr;
         QTRY_VERIFY((box = themeItem(window, "stageBox_next")) && box->width() > 0);
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
-        window->grabWindow();   // settles the layout, which the built-in's note moved
         const QRectF next = frameOf(editor, "next");
         const QRectF current = frameOf(editor, "current");
 
@@ -3485,6 +3478,31 @@ private slots:
         QCOMPARE(shown(), QStringList{"templateName"});
     }
 
+    // Adding a box opens the Box tab on it. A refused add leaves the tab alone, since the box
+    // selected is still the old one.
+    void onlyAnAddedBoxOpensTheBoxTab()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        while (editor->regions().size() < templatelimits::kRegions - 1)
+            editor->addRegion("fixed_text");
+        auto *inspector = themeItem(window, "templateInspector");
+        QVERIFY(inspector);
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("template"));
+        click(window, themeItem(window, "addBox"));
+        QCOMPARE(editor->regions().size(), templatelimits::kRegions);
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("box"));
+
+        openTab(window, 0);
+        click(window, themeItem(window, "addBox"));
+        QCOMPARE(editor->regions().size(), templatelimits::kRegions);
+        QVERIFY(!editor->warnings().isEmpty());
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("template"));
+    }
+
     // Changing tabs applies a value being typed in the tab that hides.
     void aValueBeingTypedIsAppliedWhenItsTabCloses()
     {
@@ -3555,6 +3573,15 @@ private:
                 return r.toMap().value("style").value<RegionStyle>().frame;
         }
         return {};
+    }
+
+    // Creates a template and lays the window out. The canvas moves when the built-in's note goes, so
+    // a test that takes positions on it needs this first.
+    static void createLaidOut(QQuickWindow *window, TemplateEditor *editor, const QString &name,
+                              const QString &kind = QStringLiteral("lyrics"))
+    {
+        editor->create(name, kind);
+        window->grabWindow();
     }
 
     // Lays the window out first (grabWindow runs the layouts' polish), so a row just added is
