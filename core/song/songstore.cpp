@@ -452,14 +452,17 @@ QList<SongCandidate> SongStore::matchCandidates() const
     return out;
 }
 
-QStringList SongStore::titles() const
+std::optional<QStringList> SongStore::titles() const
 {
     QStringList out;
     QSqlQuery q(m_library.database());
     q.setForwardOnly(true);
-    q.exec("SELECT title FROM song");
+    if (!q.exec("SELECT title FROM song"))
+        return std::nullopt;
     while (q.next())
         out << q.value(0).toString();
+    if (q.lastError().isValid())   // the scan stopped early
+        return std::nullopt;
     return out;
 }
 

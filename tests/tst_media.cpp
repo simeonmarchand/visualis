@@ -329,6 +329,26 @@ private slots:
         QVERIFY(QFile::exists(fresh));
     }
 
+    // #545. Under the backup lock, the cleanup removes every partial copy, whatever its timestamp.
+    // That includes a copy written this millisecond and a copy dated ahead of this Mac's clock,
+    // which happens when the backup drive is on a server whose clock runs fast. A link in the
+    // folder is still left alone, and so is what it points at.
+    void removeAllPartialCopiesIgnoresTheirTime()
+    {
+        QTemporaryDir media, outside;
+        QVERIFY(QDir(media.path()).mkpath(".partial"));
+        const QString victim = writeFile(outside.filePath("victim.mov"), "not the library's");
+        QVERIFY(QFile::link(victim, media.filePath(".partial/linked.mov")));
+        const QString ahead = writeFile(media.filePath(".partial/ahead.mov"), "left behind");
+        QFile file(ahead);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        QVERIFY(file.setFileTime(QDateTime::currentDateTimeUtc().addSecs(60), QFileDevice::FileModificationTime));
+        file.close();
+        removeAllPartialCopies(media.path());
+        QCOMPARE(filesUnder(media.path()), QStringList{".partial/linked.mov"});
+        QVERIFY(QFile::exists(victim));
+    }
+
     // #114: a crash between publishing a file and saving its row leaves a file no row uses.
     // Only those are swept: files and thumbnails named for a hash no row has. Never a link,
     // never what a link points at, and nothing else in the folder.

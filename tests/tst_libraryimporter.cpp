@@ -27,6 +27,8 @@
 
 #include <memory>
 
+#include "testbuild.h"
+
 using namespace visualis;
 
 namespace {
@@ -90,6 +92,8 @@ class LibraryImporterTest : public QObject
 private slots:
     void initTestCase()
     {
+        allowForLowPriorityThreads();
+
         // An export of another library with one song.
         const QString other = m_dir.filePath("other");
         std::unique_ptr<Library> library = Library::open(other).library;

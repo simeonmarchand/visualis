@@ -35,6 +35,7 @@ class SongStore
 {
 public:
     explicit SongStore(Library &library);
+    const Library &library() const { return m_library; }
 
     struct Result {
         bool ok = true;
@@ -69,8 +70,8 @@ public:
     QList<SongSummary> list() const;
     // Every song with what matching a Planning Center song needs (#55).
     QList<SongCandidate> matchCandidates() const;
-    // Every title, in no order: cheaper than list() for duplicate checks.
-    QStringList titles() const;
+    // Every title, in no order: cheaper than list() for duplicate checks. Nullopt if the read failed.
+    std::optional<QStringList> titles() const;
     // Up to `limit` songs' titles and slide texts, in id order, starting after `after` (null:
     // from the first), so global search (#160) can read them a few at a time between events.
     // A group whose slides aren't readable JSON adds none. Never waits on another program's
