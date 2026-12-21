@@ -2976,21 +2976,16 @@ private slots:
         editor->create("Ours");
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
-        const auto pressFrame = [&] {
-            window->grabWindow();
-            const QPoint centre = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
-            QTest::mouseClick(window, Qt::LeftButton, {}, centre);
-        };
 
         editor->addRegion("fixed_text");
         QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
-        pressFrame();
+        click(window, frame);
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
 
         // "main" can't be removed: no removal, and no warning either.
         QCOMPARE(editor->regionId(), QStringLiteral("main"));
-        pressFrame();
+        click(window, frame);
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
         QVERIFY(editor->warnings().isEmpty());
@@ -3016,11 +3011,20 @@ private slots:
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
         // A modified key is some other command.
-        pressFrame();
+        click(window, frame);
         QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
-        QTest::keyClick(window, Qt::Key_Delete);
-        QCOMPARE(regionIds(*editor), QStringList{"main"});
+
+        // Holding the key removes one box, not the next one selected after it.
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regions().size(), 3);
+        click(window, frame);
+        QTest::keyPress(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier, {}, true);
+        QCoreApplication::sendEvent(window, &repeat);
+        QTest::keyRelease(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
     }
 
     // The clock format controls call the editor, show only for a clock box, and update the
