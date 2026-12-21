@@ -32,13 +32,13 @@ ApplicationWindow {
     property string mode: "show"
     readonly property var modes: [
         { name: "show", label: "Show", icon: "show", view: showView },
-        { name: "edit", label: "Edit", icon: "edit", view: editView },
+        { name: "edit", label: "Edit", icon: "edit", view: editView, fillsWindow: true },
         { name: "reflow", label: "Reflow", icon: "reflow", view: reflowView },
-        { name: "theme", label: "Theme", icon: "palette", view: themeView }
+        { name: "theme", label: "Theme", icon: "palette", view: themeView, fillsWindow: true }
     ]
 
-    // Edit and Theme have three panes of their own, which need the sidebar's and the rail's room.
-    readonly property bool editorFillsWindow: mode === "edit" || mode === "theme"
+    // A mode with `fillsWindow` has three panes of its own, which need the sidebar's and the rail's room.
+    readonly property bool editorFillsWindow: modes.some(e => e.name === mode && e.fillsWindow === true)
 
     function viewFor(m: string): var {
         const entry = modes.find(e => e.name === m)

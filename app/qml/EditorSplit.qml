@@ -3,8 +3,8 @@ import QtQuick.Controls
 import Visualis.Ui
 
 // An editor's three resizable panes (#554), used by Edit and Theme mode: the document's parts on
-// the left, the canvas, and the inspector. Each pane's item fills its place. The panes need
-// 870 px between them, so a mode with an EditorSplit hides the sidebar and the right rail.
+// the left, the canvas, and the inspector. Each pane's item sets `anchors.fill: parent`. The panes
+// need 870 px between them, so a mode with an EditorSplit hides the sidebar and the right rail.
 SplitView {
     id: split
 

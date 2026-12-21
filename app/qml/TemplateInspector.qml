@@ -154,6 +154,7 @@ InspectorFrame {
 
         ColumnLayout {
             width: parent.width
+            enabled: !inspector.editor.builtIn
             spacing: Theme.sm
 
             RowLayout {
@@ -164,7 +165,6 @@ InspectorFrame {
                     id: nameField
                     objectName: "templateName"
                     Layout.fillWidth: true
-                    enabled: !inspector.editor.builtIn
                     placeholderText: "Name"
                     maximumLength: inspector.editor.maxTextLength
                     text: inspector.editor.name
@@ -175,7 +175,6 @@ InspectorFrame {
             // A stage template's background (#395).
             RowLayout {
                 visible: inspector.stageKind
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
                 Label { text: "Background"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
@@ -199,7 +198,6 @@ InspectorFrame {
             // #535: lower thirds are overlays on the live background, so they carry no background.
             ColumnLayout {
                 visible: !inspector.stageKind && !inspector.lowerThirdKind
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
 
@@ -230,7 +228,6 @@ InspectorFrame {
             // The safe area is the guide on the canvas that the Box align buttons align to.
             // A stage template has one too (#522).
             ColumnLayout {
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
                 Label { text: "Safe area (each side)"; color: Theme.textPrimary; font.bold: true }
@@ -257,7 +254,6 @@ InspectorFrame {
             // A stage template cuts, so it has no transitions.
             ColumnLayout {
                 visible: !inspector.stageKind
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
 
@@ -345,10 +341,10 @@ InspectorFrame {
 
         ColumnLayout {
             width: parent.width
+            enabled: !inspector.editor.builtIn
             spacing: Theme.sm
 
             RowLayout {
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
                 Label { text: "Name"; color: Theme.textPrimary }
@@ -365,7 +361,6 @@ InspectorFrame {
             // What a stage box shows: its source, and a clock box's format (#394).
             ColumnLayout {
                 visible: inspector.stageKind
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 spacing: Theme.sm
                 RowLayout {
@@ -433,7 +428,6 @@ InspectorFrame {
 
             // What a fixed-text box shows (#395).
             RowLayout {
-                enabled: !inspector.editor.builtIn
                 Layout.fillWidth: true
                 visible: inspector.editor.regionSource === "fixed_text"
                 spacing: Theme.sm
@@ -451,7 +445,6 @@ InspectorFrame {
             BoxStylePanel {
                 id: boxPanel
                 Layout.fillWidth: true
-                enabled: !inspector.editor.builtIn
                 Layout.topMargin: Theme.sm
                 style: inspector.style
                 refWidth: inspector.refWidth
@@ -487,7 +480,8 @@ InspectorFrame {
                 regions: inspector.regions
                 regionId: inspector.editor.regionId
                 hasCopiedStyle: inspector.editor.hasCopiedStyle
-                // The Objects list selects a stage template's boxes.
+                // A stage template's boxes are picked in the Objects panel or on the canvas. The
+                // other kinds have this picker as well, as in Edit mode.
                 regionPickerVisible: !inspector.stageKind
                 colorNote: inspector.editor.regionOnPill
                            ? "Group labels take their text color from the group's color, and have no outline."

@@ -56,7 +56,7 @@ RowLayout {
         id: length
         objectName: "transitionMs"
         enabled: kind.currentValue !== "cut" && kind.currentValue !== ""
-        // Shrinks so the row fits a narrow panel, as in Theme mode at 1150 to 1280 px.
+        // Shrinks so the row fits a narrow panel, such as an inspector at 300 px.
         Layout.fillWidth: true
         Layout.minimumWidth: 110
         Layout.maximumWidth: implicitWidth
