@@ -1,5 +1,7 @@
 #pragma once
 
+#include "deck/deckfonts.h"
+
 #include <QByteArray>
 #include <QDir>
 #include <QFile>
@@ -8,6 +10,7 @@
 #include <QStringList>
 #include <QtTest>
 
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -56,6 +59,13 @@ constexpr char kRuns[] = "VISUALIS_FAKE_SOFFICE_RUNS";
 inline QString self()
 {
     return QCoreApplication::applicationFilePath();
+}
+
+// A font scan for DeckImport::setFontScan. The fake soffice has no fonts. The real scan reads
+// every font on the Mac and takes over a minute under asan with other tests running (#501).
+inline QList<visualis::FontFace> noInstalledFonts(const QString &, const std::atomic_bool *)
+{
+    return {};
 }
 
 inline bool convert(const QStringList &args)

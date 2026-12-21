@@ -147,7 +147,7 @@ private slots:
         importer.setClient(client(server.url()));
         // Each request reaches the server before the next is sent, so they get the replies
         // queued for them in this order (they'd otherwise race on separate connections).
-        const auto received = [&](int n) { return QTest::qWaitFor([&] { return server.requests >= n; }, 5000); };
+        const auto received = [&](int n) { return QTest::qWaitFor([&] { return server.requests >= n; }, kLoadedWaitMs); };
         importer.loadPlans("1001");
         QVERIFY(received(1));
         importer.loadPlans("1002");
@@ -155,7 +155,7 @@ private slots:
         importer.loadPlans("1001");
         QVERIFY(received(3));
         // The latest request's answer is shown while the first is still outstanding...
-        QVERIFY(QTest::qWaitFor([&] { return importer.plans().size() == 1; }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return importer.plans().size() == 1; }, kLoadedWaitMs));
         QVERIFY(importer.busy());
         // ...and the first, answering last, doesn't replace it.
         server.release();
@@ -260,7 +260,7 @@ private slots:
         ticker.start();
 
         importer.importPlan("1001", "5001");
-        QTRY_VERIFY(importer.status().contains("Waiting for the library"));
+        QTRY_VERIFY_WITH_TIMEOUT(importer.status().contains("Waiting for the library"), kLoadedWaitMs);
         QVERIFY(importer.busy());
         // Released by a timer on this thread: if the save blocked, it couldn't run.
         QTimer::singleShot(500, this, [&] {
@@ -319,7 +319,7 @@ private slots:
         importer.setClient(client(server.url()));
         QSignalSpy imported(&importer, &PlanImporter::imported);
         importer.importPlan("1001", "5001");
-        QTRY_VERIFY(importer.status().contains("Waiting for the library"));
+        QTRY_VERIFY_WITH_TIMEOUT(importer.status().contains("Waiting for the library"), kLoadedWaitMs);
         // The next retry would succeed here. (Closing the locked first library takes the
         // 5 s busy timeout, in ~Library's checkpoint: reported separately from #88.)
         QVERIFY(songs.openLibrary(second));
@@ -347,7 +347,7 @@ private slots:
         importer.setClient(client(server.url()));
         QSignalSpy imported(&importer, &PlanImporter::imported);
         importer.importPlan("1001", "5001");
-        QTRY_VERIFY(server.requests > 0);
+        QTRY_VERIFY_WITH_TIMEOUT(server.requests > 0, kLoadedWaitMs);
         QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
         server.release();
         QVERIFY(idle(importer));
