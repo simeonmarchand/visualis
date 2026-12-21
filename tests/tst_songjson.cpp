@@ -491,6 +491,8 @@ private slots:
 
         writer.startBatch();
         QCOMPARE(writer.titleReads(), 2);
+        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().skipped.size(), 1);   // the titles of the last read that worked
         writer.startBatch();
         QCOMPARE(writer.titleReads(), 3);
 
@@ -499,8 +501,8 @@ private slots:
         other = {};
         QSqlDatabase::removeDatabase("other program");
         writer.startBatch();
-        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
-        QCOMPARE(writer.report().skipped.size(), 1);
+        writer.add({"holy again.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().skipped.size(), 2);
     }
 
     // #83: the worker's reader refuses a song over the limits, so it never reaches a save.
