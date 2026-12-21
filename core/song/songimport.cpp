@@ -17,9 +17,10 @@ void ImportWriter::startBatch()
 {
     const std::optional<Library::ChangeCount> now = m_store.library().changeCount();
     if (!now || now != m_titlesAsOf) {
-        m_titlesAsOf = now;
+        const std::optional<QStringList> titles = m_store.titles();
+        m_titlesAsOf = titles ? now : std::nullopt;   // a failed read is tried again next batch
         m_titles.clear();
-        for (const QString &title : m_store.titles())
+        for (const QString &title : titles.value_or(QStringList{}))
             m_titles.insert(titleKey(title));
         ++m_titleReads;
     }

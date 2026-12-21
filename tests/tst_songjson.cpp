@@ -474,6 +474,35 @@ private slots:
         QCOMPARE(writer.report().imported, (QStringList{"Amazing Grace", "Holy, Holy, Holy"}));
     }
 
+    // #555 review: a title read that fails is tried again at the next batch, with no other write
+    // to prompt it. Otherwise a ProPresenter import would save every song already in the library again.
+    void importWriterReadsTheTitlesAgainAfterAFailedRead()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        Song holy = fixture("Holy Holy Holy");
+        QVERIFY(store.save(holy).ok);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other program");
+        other.setDatabaseName(library->databasePath());
+        QVERIFY(other.open());
+        QVERIFY(QSqlQuery(other).exec("ALTER TABLE song RENAME TO song_away"));   // reads of song fail
+
+        writer.startBatch();
+        QCOMPARE(writer.titleReads(), 2);
+        writer.startBatch();
+        QCOMPARE(writer.titleReads(), 3);
+
+        QVERIFY(QSqlQuery(other).exec("ALTER TABLE song_away RENAME TO song"));
+        other.close();
+        other = {};
+        QSqlDatabase::removeDatabase("other program");
+        writer.startBatch();
+        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().skipped.size(), 1);
+    }
+
     // #83: the worker's reader refuses a song over the limits, so it never reaches a save.
     void anOversizedSongIsSkippedWhenRead()
     {

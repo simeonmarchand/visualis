@@ -213,7 +213,7 @@ private slots:
 
         QVERIFY(result.error.contains("isn't a finished library export"));
         QCOMPARE(result.imported, LibraryImportCounts{});
-        QVERIFY(SongStore(*to.library).titles().isEmpty());
+        QVERIFY(SongStore(*to.library).titles()->isEmpty());
         QVERIFY(MediaStore(*to.library).list().isEmpty());
         QCOMPARE(QDir(to.library->mediaPath()).entryList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot), QStringList{});
     }
@@ -230,7 +230,7 @@ private slots:
         const LibraryImportResult result = importLibrary(exported, *to.library);
 
         QVERIFY(result.error.contains("newer version of Visualis"));
-        QVERIFY(SongStore(*to.library).titles().isEmpty());
+        QVERIFY(SongStore(*to.library).titles()->isEmpty());
     }
 
     void aManifestOfAnotherFormatIsRefused()
@@ -276,7 +276,7 @@ private slots:
         QCOMPARE(again.alreadyThere, (LibraryImportCounts{1, 1, 1, 1, 2}));
         QCOMPARE(SongStore(*to.library).load(song.id)->groups[0].slides[0], QStringLiteral("edited"));
         QCOMPARE(ServiceStore(*to.library).load(service.id)->title, QStringLiteral("Christmas Eve, edited"));
-        QCOMPARE(SongStore(*to.library).titles().size(), 1);
+        QCOMPARE(SongStore(*to.library).titles()->size(), 1);
     }
 
     void aMediaFileTheLibraryHasUnderAnotherIdIsReusedAndEveryReferenceFollows()
@@ -474,7 +474,7 @@ private slots:
         const LibraryImportResult result = importLibrary(exported, *to.library, &stop);
 
         QVERIFY(result.cancelled);
-        QVERIFY(SongStore(*to.library).titles().isEmpty());
+        QVERIFY(SongStore(*to.library).titles()->isEmpty());
     }
 
     void cancellingTheWritesStopsBeforeTheNextItemAndKeepsWhatWasImported()
@@ -493,7 +493,7 @@ private slots:
         QVERIFY(!writer.writeNext());
         QVERIFY(writer.result().cancelled);
         QCOMPARE(writer.result().imported.songs, 1);
-        QCOMPARE(SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
+        QCOMPARE(*SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
     }
 
     // #555: the "both are kept" check counts a song the operator saves while the import is writing
