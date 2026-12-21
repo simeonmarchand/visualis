@@ -97,6 +97,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
@@ -155,6 +156,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
+        live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
         live/applog.h live/applog.cpp
@@ -186,6 +188,8 @@ qt_add_qml_module(visualis_ui
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
+        library/libraryimporter.h library/libraryimporter.cpp
+        library/libraryworker.h library/libraryworker.cpp
         library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp

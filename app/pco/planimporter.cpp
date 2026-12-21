@@ -17,6 +17,20 @@ using namespace visualis;
 
 namespace {
 Q_LOGGING_CATEGORY(lcPlanImport, "visualis.pco.import")
+
+template <typename T>
+PcoResult<T> failure(const PcoError &error)
+{
+    PcoResult<T> r;
+    r.error = error;
+    return r;
+}
+
+template <typename T>
+PcoResult<T> failure(PcoError::Kind kind, const QString &why)
+{
+    return failure<T>(PcoError{kind, 0, why});
+}
 } // namespace
 
 PlanImporter::PlanImporter(QObject *parent)
@@ -168,34 +182,32 @@ void PlanImporter::importPlan(const QString &serviceTypeId, const QString &planI
     setStatus(tr("Importing…"));
     // Both reads, then one save: a failure part way leaves the library untouched.
     const int library = m_libraryChanges;
-    readPlan(pco, serviceTypeId, planId, {},
-             [this, type, library](const PcoPlan &plan, const PcoPlanItems &items) { save(type, plan, items, library); });
+    readPlan(pco, serviceTypeId, planId, [this, type, library](const PcoResult<PlanRead> &read) {
+        end();
+        if (!read.ok())
+            setStatus(read.error.message);
+        else
+            save(type, read.value.plan, read.value.items, library);
+    });
 }
 
 void PlanImporter::readPlan(PcoClient *pco, const QString &typeId, const QString &planId,
-                            const std::function<bool()> &stillWanted,
-                            const std::function<void(const PcoPlan &, const PcoPlanItems &)> &read)
+                            const std::function<void(PcoResult<PlanRead>)> &read)
 {
     QPointer<PlanImporter> self(this);
-    pco->plan(typeId, planId, [self, pco, typeId, planId, stillWanted, read](PcoResult<PcoPlan> plan) {
+    pco->plan(typeId, planId, [self, pco, typeId, planId, read](PcoResult<PcoPlan> plan) {
         if (!self)
             return;
-        if (!plan.ok()) {
-            self->end();
-            self->setStatus(plan.error.message);
-            return;
-        }
-        pco->planItems(typeId, planId, [self, stillWanted, read, plan = plan.value](PcoResult<PcoPlanItems> items) {
+        if (!plan.ok())
+            return read(failure<PlanRead>(plan.error));
+        pco->planItems(typeId, planId, [self, read, plan = plan.value](PcoResult<PcoPlanItems> items) {
             if (!self)
                 return;
-            self->end();
-            if (stillWanted && !stillWanted())
-                return;
-            if (!items.ok()) {
-                self->setStatus(items.error.message);
-                return;
-            }
-            read(plan, items.value);
+            if (!items.ok())
+                return read(failure<PlanRead>(items.error));
+            PcoResult<PlanRead> r;
+            r.value = {plan, items.value};
+            read(r);
         });
     });
 }
@@ -343,67 +355,97 @@ void PlanImporter::reimport(const QString &serviceId)
     startReimport(QUuid::fromString(serviceId), /*openAfter=*/false);
 }
 
+PcoResult<Service> PlanImporter::importedService(const QUuid &id)
+{
+    if (!client())
+        return failure<Service>(PcoError::NotSignedIn, tr("Sign in to Planning Center first."));
+    if (!m_songs || !m_songs->library())
+        return failure<Service>(PcoError::Other, tr("The library isn't open."));
+    std::optional<Service> service = ServiceStore(*m_songs->library()).load(id);
+    if (!service || service->pcoPlanId.isEmpty())
+        return failure<Service>(PcoError::Other, tr("This service wasn't imported from Planning Center."));
+    PcoResult<Service> r;
+    r.value = std::move(*service);
+    return r;
+}
+
+void PlanImporter::readFreshPlan(const Service &service, const std::function<void(PcoResult<PlanImport>)> &done)
+{
+    const int library = m_libraryChanges;
+    const QString typeId = service.pcoServiceTypeId;
+    readPlan(client(), typeId, service.pcoPlanId, [this, typeId, library, done](const PcoResult<PlanRead> &read) {
+        if (!read.ok())
+            return done(failure<PlanImport>(read.error));
+        if (library != m_libraryChanges) {
+            return done(failure<PlanImport>(PcoError::Other,
+                                            tr("Another library was opened while the plan was being read.")));
+        }
+        PcoResult<PlanImport> fresh;
+        fresh.value = serviceFromPlan({typeId, {}}, read.value.plan, read.value.items, QDateTime::currentDateTimeUtc());
+        if (fresh.value.service.items.isEmpty()) {
+            // This is most likely a read that went wrong. Merging it would mark every item as removed.
+            return done(failure<PlanImport>(PcoError::Other,
+                                            tr("Planning Center sent no items for this plan that could be read.")));
+        }
+        done(fresh);
+    });
+}
+
 void PlanImporter::startReimport(const QUuid &id, bool openAfter)
 {
-    PcoClient *pco = client();
-    if (!pco) {
-        setStatus(tr("Sign in to Planning Center first."));
-        return;
-    }
-    if (!m_songs || !m_songs->library()) {
-        setStatus(tr("The library isn't open."));
-        return;
-    }
-    const std::optional<Service> service = ServiceStore(*m_songs->library()).load(id);
-    if (!service || service->pcoPlanId.isEmpty()) {
-        setStatus(tr("This service wasn't imported from Planning Center."));
+    const PcoResult<Service> service = importedService(id);
+    if (!service.ok()) {
+        setStatus(service.error.message);
         return;
     }
     cancelReimport();
     const int request = ++m_reimportRequest;
     const int library = m_libraryChanges;
-    const QString typeId = service->pcoServiceTypeId;
-    const QString planId = service->pcoPlanId;
     begin();
-    setStatus(tr("Reading \"%1\" from Planning Center…").arg(service->title));
-    const auto stillWanted = [this, request, library] {
+    setStatus(tr("Reading \"%1\" from Planning Center…").arg(service.value.title));
+    readFreshPlan(service.value, [this, id, request, library, openAfter](const PcoResult<PlanImport> &fresh) {
+        end();
         if (request != m_reimportRequest)
-            return false;   // cancelled, or asked again since
-        if (library != m_libraryChanges) {
-            setStatus(tr("Another library was opened while the plan was being read. Update the service again from "
-                         "that library."));
-            return false;
-        }
-        return true;
-    };
-    readPlan(pco, typeId, planId, stillWanted, [this, id, typeId, library, openAfter](const PcoPlan &plan, const PcoPlanItems &items) {
-        const PlanImport fresh = serviceFromPlan({typeId, {}}, plan, items, QDateTime::currentDateTimeUtc());
-        if (fresh.service.items.isEmpty()) {
-            // Most likely a read that went wrong: merging it would flag every item removed.
-            setStatus(tr("Planning Center sent no items for this plan that could be read, so nothing was changed."));
-            return;
-        }
-        offerReimport(id, fresh, library, openAfter);
+            return;   // cancelled, or asked again since
+        if (fresh.ok())
+            offerReimport(id, fresh.value, library, openAfter);
+        else if (library != m_libraryChanges)
+            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Update the service again from that library."));
+        else
+            setStatus(fresh.error.message + QLatin1Char(' ') + tr("Nothing was changed."));
     });
 }
 
-std::optional<ReimportProposal> PlanImporter::propose(const PendingReimport &pending)
+void PlanImporter::comparePlan(const QUuid &serviceId, const std::function<void(PcoResult<ReimportProposal>)> &done)
+{
+    const PcoResult<Service> service = importedService(serviceId);
+    if (!service.ok())
+        return done(failure<ReimportProposal>(service.error));
+    readFreshPlan(service.value, [this, serviceId, done](const PcoResult<PlanImport> &fresh) {
+        done(fresh.ok() ? propose(serviceId, fresh.value, {}) : failure<ReimportProposal>(fresh.error));
+    });
+}
+
+PcoResult<ReimportProposal> PlanImporter::propose(const QUuid &serviceId, const PlanImport &fresh,
+                                                  const QSet<QString> &addBack) const
 {
     const std::optional<Service> local = m_songs && m_songs->library()
-                                             ? ServiceStore(*m_songs->library()).load(pending.serviceId) : std::nullopt;
-    if (!local) {
-        setStatus(tr("The service is gone from the library."));
-        return std::nullopt;
-    }
-    return proposeReimport(*local, pending.fresh, pending.addBack, SongStore(*m_songs->library()));
+                                             ? ServiceStore(*m_songs->library()).load(serviceId) : std::nullopt;
+    if (!local)
+        return failure<ReimportProposal>(PcoError::Other, tr("The service is gone from the library."));
+    PcoResult<ReimportProposal> r;
+    r.value = proposeReimport(*local, fresh, addBack, SongStore(*m_songs->library()));
+    return r;
 }
 
 void PlanImporter::show(PendingReimport pending)
 {
-    std::optional<ReimportProposal> shown = propose(pending);
-    if (!shown)
+    PcoResult<ReimportProposal> shown = propose(pending.serviceId, pending.fresh, pending.addBack);
+    if (!shown.ok()) {
+        setStatus(shown.error.message);
         return;
-    pending.shown = std::move(*shown);
+    }
+    pending.shown = std::move(shown.value);
     m_reimport = std::move(pending);
     setStatus(m_reimport->notice.isEmpty() ? reimportSummary() : m_reimport->notice);
     emit reimportChanged();

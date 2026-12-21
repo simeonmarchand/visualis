@@ -34,6 +34,9 @@ public:
     // Inserts a new asset (giving it an id and a created time) or updates an existing one.
     // Refuses a second asset with the same content hash, and a file that isn't the hash's.
     Result save(MediaAsset &asset);
+    // Adds `asset` with its own id and created time, as importing another library's export does
+    // (#540). Refuses an id or content hash the library already has.
+    Result insert(const MediaAsset &asset);
     // Sets the video's end action (#495) and changes nothing else on the row. Refuses a still
     // image.
     Result setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd);

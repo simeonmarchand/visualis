@@ -13,11 +13,13 @@ ImportWriter::ImportWriter(SongStore &store, Duplicates rule)
     startBatch();
 }
 
-void ImportWriter::startBatch()
+void ImportWriter::startBatch(Titles titles)
 {
-    m_titles.clear();
-    for (const QString &title : m_store.titles())
-        m_titles.insert(titleKey(title));
+    if (titles == Titles::Reread) {
+        m_titles.clear();
+        for (const QString &title : m_store.titles())
+            m_titles.insert(titleKey(title));
+    }
     m_batchTitles.clear();
     m_batchIds.clear();
     m_batchStart = m_entries.size();
