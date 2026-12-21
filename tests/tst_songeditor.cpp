@@ -399,6 +399,28 @@ private slots:
         QVERIFY(m_editor->error().isEmpty());
     }
 
+    // Leaving Reflow applies the lyrics typed before the pause, then flushes (#158). With another
+    // program holding the library, neither waits: the lyrics stay and save when it's free.
+    void aBusyLibraryKeepsTypedLyricsAndSavesThemLater()
+    {
+        const QUuid songId = QUuid::fromString(m_editor->songId());
+        const QString typed = m_editor->lyrics().replace("My chains are gone", "Typed");
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            m_editor->applyLyrics(typed);
+            QVERIFY(!m_editor->flush());
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+            QCOMPARE(m_editor->lyrics(), typed);
+            QVERIFY(!lyricsText(*m_songs->loadSong(songId)).contains("Typed"));
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY(lyricsText(*m_songs->loadSong(songId)).contains("Typed"));
+        QVERIFY(m_editor->error().isEmpty());
+    }
+
     // Thermo: a song picked while a busy save is pending opens once that save lands.
     void aSongPickedDuringABusySaveOpensWhenItLands()
     {
