@@ -236,9 +236,9 @@ private slots:
             QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
             QVERIFY(!field->hasActiveFocus());
         }
-        // Unloaded, asan takes about 120 ms, mostly QTRY's polling. On loaded E-cores the best
-        // was 0.7 to 1.5 s in debug and 3.1 to 4.3 s under asan (#517), so asan gets three times
-        // the budget. The debug and ci presets still check the 2 seconds.
+        // On an idle machine, asan takes about 120 ms, mostly in QTRY's polling. On loaded E-cores
+        // the best runs took 0.7 to 1.5 s in debug and 3.1 to 4.3 s under asan (#517), so asan gets
+        // three times the budget. The debug and ci presets still check the 2 s budget.
         constexpr qint64 kTargetMs = 2000;
         const qint64 budget = timingBudget(kTargetMs);
         qInfo("typed, chosen and added in %lld ms at best", best);

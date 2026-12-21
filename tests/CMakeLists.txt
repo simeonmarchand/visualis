@@ -241,10 +241,11 @@ target_include_directories(tst_pastepassagedialog PRIVATE ${CMAKE_SOURCE_DIR}/ap
 target_compile_definitions(tst_pastepassagedialog PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 visualis_add_test(tst_readings Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_readings PRIVATE ${CMAKE_SOURCE_DIR}/app)
-# Every test function loads the whole operator window: 1.6 s alone under asan, about 60 s on
-# loaded E-cores. Under heavier load one went past Qt Test's default 300 s watchdog (#543).
-# Debug took up to 117 s per function on loaded E-cores and asan is about three times slower,
-# so every build gets 900 s. A real hang here takes 15 minutes to report.
+# Every test function loads the whole operator window. Under asan that takes 1.6 s on an idle
+# machine and about 60 s on loaded E-cores. Under heavier load, one function ran past Qt Test's
+# default 300 s watchdog (#543). Debug took up to 117 s per function on loaded E-cores, and asan
+# is about three times slower, so every build gets 900 s. Qt Test reports a real hang here only
+# after 15 minutes.
 set_property(TEST tst_readings APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=900000")
 visualis_add_test(tst_pcojson visualis_core)
 target_compile_definitions(tst_pcojson PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
