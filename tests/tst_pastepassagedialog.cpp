@@ -212,6 +212,15 @@ private slots:
     {
         PassagePastePreview preview;
         preview.setReference(QStringLiteral("John 3:16-17"));
+        QVERIFY(preview.verses().isEmpty());
+        QVERIFY(preview.mismatches().isEmpty());
+        QVERIFY(!preview.ok());
+
+        // A paste cleared again, as when the dialog reopens on no stored text, is back there.
+        preview.setText(QStringLiteral("16 For God so loved the world.\n17 For God sent not his Son."));
+        QVERIFY2(preview.ok(), qPrintable(preview.mismatches().join('\n')));
+        preview.setText(QString());
+        QVERIFY(preview.verses().isEmpty());
         QVERIFY(preview.mismatches().isEmpty());
         QVERIFY(!preview.ok());
 

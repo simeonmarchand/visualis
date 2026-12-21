@@ -22,6 +22,7 @@ private slots:
         QTest::addColumn<QString>("at");
         QTest::addColumn<int>("tile");
         QTest::newRow("Chorus") << "[Chorus]" << 1;
+        // Tile 4 only while the preview shows each group once; the arrangement would put it at 5.
         QTest::newRow("Verse 3's second slide") << "its second slide" << 4;
     }
     void theCursorPicksItsGroupsSlide()
