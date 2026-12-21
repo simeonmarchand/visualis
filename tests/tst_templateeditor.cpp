@@ -3029,6 +3029,13 @@ private slots:
         QCOMPARE(editor->regionId(), QStringLiteral("text"));
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // A box added with the removed box's id wasn't picked either.
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text2"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2"}));
+        editor->removeRegion();
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
         // Opening a template selects its first box, which the user didn't pick, so the key
         // leaves it until a box is pressed.

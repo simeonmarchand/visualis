@@ -43,8 +43,8 @@ Item {
 
     // The box the user last picked, as "templateId|regionId". The Delete key acts only on that
     // box (#553), not on one the editor selected: the first box a template opens with, the next
-    // box after a removal, or the box an undo selects. pick() clears it, since the box a template
-    // opens with can have the picked box's id.
+    // box after a removal, or another box an undo selects. pick() and removeBox() clear it, since
+    // the box a template opens with, or a box added later, can have the picked box's id.
     property string boxKeysTarget: ""
 
     // Picking a box on the canvas or in a box list goes through here.
@@ -70,6 +70,7 @@ Item {
             return
         commitPending()
         editor.removeRegion()
+        boxKeysTarget = ""
     }
 
     // Delete or Backspace removes the selected box (#553) if the user picked it (focusBoxes).
