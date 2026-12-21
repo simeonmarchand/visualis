@@ -98,8 +98,9 @@ public:
     QSqlDatabase database() const;
 
     // Where the database's writes have got to: equal values mean nothing was written in between
-    // (#555). `here` counts the rows this connection changed, so every Visualis write; `elsewhere`
-    // moves when another program commits. Nullopt if SQLite couldn't say.
+    // (#555). `here` counts the rows changed on this connection; `elsewhere` moves when any other
+    // connection commits (another program, or another Visualis connection). Nullopt if SQLite
+    // couldn't say.
     struct ChangeCount {
         qint64 here = 0;
         qint64 elsewhere = 0;

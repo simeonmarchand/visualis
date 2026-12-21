@@ -496,6 +496,30 @@ private slots:
         QCOMPARE(SongStore(*to.library).titles(), QStringList{"Amazing Grace"});
     }
 
+    // #555: a song the operator saves while the import is writing songs counts for "both are kept".
+    void aSongTheOperatorSavesMidImportCountsForTitleClashes()
+    {
+        TestLibrary from;
+        from.addSong(QStringLiteral("Amazing Grace"));
+        from.addSong(QStringLiteral("Silent Night"));
+        QTemporaryDir out;
+        const QString exported = from.exportTo(out.path());
+        TestLibrary to;
+        LibraryImportWriter writer(*to.library, readLibraryExport(exported, to.library->mediaPath()));
+        QVERIFY(writer.writeNext());   // the first song
+        Song operators;
+        operators.title = QStringLiteral("Silent Night");
+        QVERIFY(SongStore(*to.library).saveAlone(operators, Library::Transaction::Lock::NowOrBusy).ok);
+
+        while (writer.writeNext()) {
+        }
+
+        QCOMPARE(writer.result().imported.songs, 2);
+        QCOMPARE(writer.result().warnings.size(), 1);
+        QVERIFY2(writer.result().warnings[0].contains("titled \"Silent Night\" is already in the library; both are kept"),
+                 qPrintable(writer.result().warnings[0]));
+    }
+
     void aMediaFileMissingFromTheExportThatTheLibraryHasIsntAProblem()
     {
         TestLibrary from;

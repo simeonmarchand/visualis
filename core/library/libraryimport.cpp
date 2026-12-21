@@ -260,7 +260,6 @@ struct LibraryImportWriter::State {
     QList<std::function<void()>> jobs;   // one per item, in the order they're written
     qsizetype next = 0;
     bool cancelled = false;
-    bool titlesRead = false;   // the library's song titles, once the songs' turn came
     QHash<QUuid, QUuid> remap;   // an export's asset id -> the library's asset with the same file
 
     // References to an export's asset, rewritten to name the library's asset that has the same file.
@@ -346,10 +345,9 @@ void LibraryImportWriter::State::writeSong(ImportFile file)
         result.problems << QStringLiteral("Song file %1: %2").arg(file.name, notOpened(tx));
         return;
     }
-    // The writer has written templates and media since it started, and the operator may have
-    // added songs. So the writer reads the titles once, when it reaches the songs, not once per song.
-    songWriter.startBatch(titlesRead ? ImportWriter::Titles::Keep : ImportWriter::Titles::Reread);
-    titlesRead = true;
+    // Reads the titles again only after other writes: the media and templates written before the
+    // songs, or a song the operator saved.
+    songWriter.startBatch();
     songWriter.add(std::move(file));
     if (const QString error = tx.commit(); !error.isEmpty())
         songWriter.batchFailed(error);

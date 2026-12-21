@@ -10,14 +10,13 @@ ImportWriter::ImportWriter(SongStore &store, Duplicates rule)
     : m_store(store)
     , m_rule(rule)
 {
-    startBatch(Titles::Reread);
+    startBatch();
 }
 
-void ImportWriter::startBatch(Titles titles)
+void ImportWriter::startBatch()
 {
-    const std::optional<Library::ChangeCount> now
-        = titles == Titles::Keep ? std::nullopt : m_store.library().changeCount();
-    if (titles == Titles::Reread || (titles == Titles::IfChanged && (!now || now != m_titlesAsOf))) {
+    const std::optional<Library::ChangeCount> now = m_store.library().changeCount();
+    if (!now || now != m_titlesAsOf) {
         m_titlesAsOf = now;
         m_titles.clear();
         for (const QString &title : m_store.titles())
@@ -60,7 +59,9 @@ void ImportWriter::add(ImportFile file)
         return record({file.name, Outcome::Failed, saved.error, warnings});
     m_titles.insert(title);
     if (const std::optional<Library::ChangeCount> now = m_store.library().changeCount(); now && m_titlesAsOf)
-        m_titlesAsOf->here = now->here;   // this save is in m_titles; another program's commit isn't
+        // Nothing else writes on this connection while a batch is open, so this save is the only
+        // change since m_titlesAsOf, and it's in m_titles. Another connection's commit isn't.
+        m_titlesAsOf->here = now->here;
     else
         m_titlesAsOf.reset();
     m_batchTitles.insert(title, m_entries.size());
@@ -102,7 +103,8 @@ void ImportWriter::batchFailed(const QString &error)
         }
     }
     rebuildReport();
-    startBatch(Titles::Reread);   // the library's titles without the rolled-back songs
+    m_titlesAsOf.reset();   // a rollback doesn't move the change count
+    startBatch();           // the library's titles without the rolled-back songs
 }
 
 void ImportWriter::rebuildReport()

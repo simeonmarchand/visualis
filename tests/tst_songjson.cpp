@@ -443,6 +443,7 @@ private slots:
         QCOMPARE(writer.titleReads(), 1);   // the constructor's
         SongStore::Batch batch(store);
         writer.startBatch();
+        QCOMPARE(writer.titleReads(), 1);
         Song again = fixture("Amazing Grace");
         again.title = "two";   // its own saves still count
         writer.add({"two again.pro", again, {}, {}, {}});

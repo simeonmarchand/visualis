@@ -43,14 +43,9 @@ public:
 
     ImportWriter(SongStore &store, Duplicates rule);
 
-    // Whether startBatch reads the library's titles again. Reading them for each batch costs the
-    // number of batches times the number of songs in the library (#540, #555). IfChanged reads
-    // them only if anything else wrote to the library since they were read, so songs created,
-    // renamed, or deleted since then count. Keep is for a caller that starts a batch per song and
-    // reads the titles only for the first one (#540). The titles this writer saved count either way.
-    enum class Titles { IfChanged, Reread, Keep };
     // Starts a batch of saves (see SongStore::Batch). Nothing else writes while a batch is open.
-    void startBatch(Titles titles = Titles::IfChanged);
+    // It reads the library's titles again only if something else wrote since they were read (#555).
+    void startBatch();
     // Saves the file's song, or records why not.
     void add(ImportFile file);
     // The batch's commit failed: the songs it saved weren't kept, and files skipped as
