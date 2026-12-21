@@ -3025,6 +3025,10 @@ private slots:
         QCoreApplication::sendEvent(window, &repeat);
         QTest::keyRelease(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // A second press leaves the box the removal selected: the user didn't pick it.
+        QCOMPARE(editor->regionId(), QStringLiteral("text"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
 
         // Opening a template selects its first box, which the user didn't pick, so the key
         // leaves it until a box is pressed.
@@ -3042,6 +3046,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
         click(window, frame);
+        click(window, themeItem(window, "template_" + editor->templateId()));   // already open
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
     }

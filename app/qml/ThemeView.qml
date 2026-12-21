@@ -36,19 +36,22 @@ Item {
     // A busy library keeps this template selected with its edits (TemplateEditor::select).
     function pick(templateId: string) {
         commitPending()
-        boxKeysTemplateId = ""
+        if (templateId !== editor.templateId)
+            boxKeysTarget = ""
         editor.templateId = templateId
     }
 
-    // The template whose box the user last picked. The Delete key acts only there, so it never
-    // removes the first box that a template opens with (#553). pick() clears it, and New and
-    // Duplicate open a template with another id.
-    property string boxKeysTemplateId: ""
+    // The box the user last picked, as "templateId|regionId". The Delete key acts only on that
+    // box (#553), not on one the editor selected: the first box a template opens with, the next
+    // box after a removal, or the box an undo selects. pick() clears it, since the box a template
+    // opens with can have the picked box's id.
+    property string boxKeysTarget: ""
 
     // Picking a box on the canvas or in a box list goes through here.
-    function focusBoxes() {
+    function focusBoxes(regionId: string) {
         commitPending()
-        boxKeysTemplateId = editor.templateId
+        editor.regionId = regionId
+        boxKeysTarget = editor.templateId + "|" + editor.regionId
     }
 
     TemplateEditor { id: editor }
@@ -69,17 +72,16 @@ Item {
         editor.removeRegion()
     }
 
-    // Delete or Backspace removes the selected box (#553) once the user has picked a box in this
-    // template (focusBoxes). Picking a template, New and Duplicate also give the view focus
-    // (commitPending), but not the key. When a focused control, such as a combo box, doesn't
-    // accept the key, Qt passes the key to the view. The key acts only while the view itself
-    // has focus.
-    // Removing a box selects another box, so the handler ignores repeat events from a held key.
+    // Delete or Backspace removes the selected box (#553) if the user picked it (focusBoxes).
+    // Picking a template, New and Duplicate also give the view focus (commitPending), but not the
+    // key. When a focused control, such as a combo box, doesn't accept the key, Qt passes the key
+    // to the view. The key acts only while the view itself has focus. The handler also ignores a
+    // held key's repeats.
     Keys.onPressed: event => {
         const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
         if (!removeKey || hasMod || view.Window.activeFocusItem !== view || regionFrame.dragging
-                || view.boxKeysTemplateId !== editor.templateId)
+                || view.boxKeysTarget !== editor.templateId + "|" + editor.regionId)
             return
         if (!event.isAutoRepeat)
             view.removeBox()
@@ -340,8 +342,7 @@ Item {
                 editable: !editor.builtIn
                 maxNameLength: editor.maxTextLength
                 onPicked: id => {
-                    view.focusBoxes()
-                    editor.regionId = id
+                    view.focusBoxes(id)
                 }
                 onRenamed: (id, name) => {
                     editor.regionId = id
@@ -544,8 +545,7 @@ Item {
                                                 // value being typed lands on the box it was typed for,
                                                 // before this box is selected (the drag's own
                                                 // focusBoxes comes after).
-                                                view.focusBoxes()
-                                                editor.regionId = box.region.id
+                                                view.focusBoxes(box.region.id)
                                                 regionFrame.beginDrag(boxArea, mouse.x, mouse.y)
                                             }
                                             onPositionChanged: mouse => regionFrame.updateDrag(boxArea, mouse.x, mouse.y,
@@ -591,7 +591,7 @@ Item {
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
                             moveEnabled: !view.stageKind
-                            onDragStarting: view.focusBoxes()
+                            onDragStarting: view.focusBoxes(editor.regionId)
                         }
                     }
                 }
@@ -886,8 +886,7 @@ Item {
                         refHeight: view.refHeight
                         // A name being typed goes to the box it was typed for.
                         onRegionChosen: id => {
-                            view.focusBoxes()
-                            editor.regionId = id
+                            view.focusBoxes(id)
                         }
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
