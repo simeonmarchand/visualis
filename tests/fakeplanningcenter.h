@@ -163,11 +163,11 @@ inline QStringList changeKinds(const PlanImporter &importer)
 }
 
 
+// Keeps PcoClient's own 15 s transfer timeout. A 2 s one timed out under load: the fake
+// server answers on the GUI thread, which can stall for seconds on a loaded Mac (#487).
 inline std::unique_ptr<PcoClient> fakeClient(QNetworkAccessManager &network, const QUrl &url)
 {
-    auto c = std::make_unique<PcoClient>(&network, url, [] { return std::make_unique<FixedToken>(); });
-    c->setTransferTimeoutMs(2000);
-    return c;
+    return std::make_unique<PcoClient>(&network, url, [] { return std::make_unique<FixedToken>(); });
 }
 
 // The whole sample plan: two service types, two plans, five items on two pages.
@@ -179,6 +179,19 @@ inline void serveFixtures(FakePlanningCenter &server)
     server.on(kItems, {"items_page1.json", "items_page2.json"});
 }
 
-inline bool idle(PlanImporter &importer) { return QTest::qWaitFor([&] { return !importer.busy(); }, 5000); }
+// How long to wait for the importer or the fake server. A read takes under a second alone,
+// but took over 5 s under a loaded `ctest -j8` (#487); 5 s GUI-thread waits elsewhere needed
+// up to 10 s (af4d7f8). It's longer than the 15 s transfer timeout, so a reply that never
+// comes ends the read with an error before a test gives up waiting.
+constexpr int kLoadedWaitMs = 20000;
+
+// Waits until the importer has finished, whether it succeeded or failed.
+inline bool idle(PlanImporter &importer)
+{
+    if (QTest::qWaitFor([&] { return !importer.busy(); }, kLoadedWaitMs))
+        return true;
+    qWarning().noquote() << "the importer is still busy:" << importer.status();
+    return false;
+}
 
 } // namespace visualis::testing

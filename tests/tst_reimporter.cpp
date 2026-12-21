@@ -311,7 +311,7 @@ private slots:
         server.on(kItems, {"items_page2.json"});
         const int requests = server.requests;
         importer.reimport(id);
-        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, 5000));
+        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, kLoadedWaitMs));
         QVERIFY(songs.openLibrary(m_dir.filePath(QString::number(++m_n))));
         server.release();
         QVERIFY(idle(importer));
@@ -589,7 +589,7 @@ private slots:
         server.on(kItems, {"items_page2.json"});
         const int requests = server.requests;
         importer.reimport(id);
-        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, 5000));   // the plan, then page 1, held
+        QVERIFY(QTest::qWaitFor([&] { return server.requests >= requests + 2; }, kLoadedWaitMs));   // the plan, then page 1, held
         importer.cancelReimport();
         server.release();
         QVERIFY(idle(importer));
