@@ -19,6 +19,7 @@
 #include "library/library.h"
 #include "library/libraryexport.h"
 #include "pco/planimport.h"
+#include "pco/planimporter.h"
 #include "pco/songlink.h"
 #include "service/servicestore.h"
 #include "service/servicejson.h"
@@ -1782,6 +1783,54 @@ private slots:
         // this computer, so the check is only for the service about to go live.
         QVERIFY(m_services->createService("Christmas"));
         QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
+    }
+
+    // Tests the #546 entry point. When the check finds that the plan changed since import, its
+    // Planning Center line offers Update from Planning Center…, which reads the plan so the operator
+    // can review the update.
+    void thePreserviceCheckOffersTheUpdateWhenThePlanChanged()
+    {
+        using namespace visualis::testing;
+        FakePlanningCenter server;
+        serveFixtures(server);
+        QNetworkAccessManager network;
+        auto *importer = m_engine->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter");
+        importer->setSongLibrary(m_songs);
+        importer->setClient(fakeClient(network, server.url()));
+        const auto dropClient = qScopeGuard([importer] { importer->setClient(nullptr); });   // before `network` goes
+        QSignalSpy imported(importer, &PlanImporter::imported);
+        importer->importPlan("1001", "5001");
+        QVERIFY(idle(*importer));
+        QCOMPARE(imported.size(), 1);
+        const QString id = imported[0][0].toString();
+        QVERIFY(m_services->openService(id));
+        const auto changePlan = [&server] {   // for one read: the fake server's queue is spent after it
+            server.clear(kItems);
+            server.onBody(kItems, fixtureWith("items_page1.json", [](QJsonArray &items) { retitle(items, "9002", "Worship Set"); }));
+            server.on(kItems, {"items_page2.json"});
+        };
+        changePlan();
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("preserviceDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "check"));
+        QQuickItem *lines = item(window, "preserviceLines");
+        // Every line has the button, but only the line that offers the update shows it.
+        const auto shownUpdate = [lines]() -> QQuickItem * {
+            for (QQuickItem *row : lines->property("contentItem").value<QQuickItem *>()->childItems()) {
+                if (QQuickItem *button = findItem(row, "preserviceUpdateFromPlan"); button && button->isVisible())
+                    return button;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), 5000);
+
+        changePlan();
+        QVERIFY(QMetaObject::invokeMethod(shownUpdate(), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(window->findChild<QObject *>("reimportDialog")->property("visible").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, 5000);
+        importer->cancelReimport();
     }
 
     // #130: service, add, and media tile menus close when another service opens, and neither

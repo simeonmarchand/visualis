@@ -406,6 +406,10 @@ ColumnLayout {
         servicePane.importFromPlanningCenter()
     }
 
+    function updateFromPlanningCenter(serviceId: string) {
+        servicePane.updateFromPlanningCenter(serviceId)
+    }
+
     function setFilter(text: string) {
         SongLibrary.search = text
         MediaLibrary.search = text

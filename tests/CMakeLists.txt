@@ -248,4 +248,7 @@ target_compile_definitions(tst_planimporter PRIVATE FIXTURES_DIR="${CMAKE_CURREN
 visualis_add_test(tst_reimporter Qt6::Network visualis_ui visualis_core)
 target_include_directories(tst_reimporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_reimporter PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+visualis_add_test(tst_plancomparison Qt6::Network visualis_ui visualis_core)
+target_include_directories(tst_plancomparison PRIVATE ${CMAKE_SOURCE_DIR}/app)
+target_compile_definitions(tst_plancomparison PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 visualis_add_test(tst_template visualis_core)

@@ -382,6 +382,10 @@ ApplicationWindow {
     PreserviceDialog {
         id: preserviceDialog
         onDisplaySettingsRequested: settings.bringToFront("Displays")
+        onPlanUpdateRequested: {
+            preserviceDialog.close()
+            sidebar.updateFromPlanningCenter(ServiceList.openId)
+        }
     }
     // The first-run setup (#353). Its folder dialog is out here, as the export's is.
     FirstRunDialog {
