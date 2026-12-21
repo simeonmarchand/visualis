@@ -1992,8 +1992,7 @@ std::optional<ServiceCheck> ServiceList::serviceCheck() const
                        .mediaSummary = preflightSummary(),
                        .decksStalled = m_decks->stalled(),
                        .decksLastLooked = m_decks->lastLooked(),
-                       .imported = openImported(),
-                       .lastImportedAt = m_open->lastImportedAt};
+                       .plan = {.imported = openImported(), .lastImportedAt = m_open->lastImportedAt}};
     for (qsizetype i = 0; i < m_open->items.size(); ++i) {
         const ServiceItem &item = m_open->items[i];
         if (item.kind == ServiceItem::Kind::Scripture) {

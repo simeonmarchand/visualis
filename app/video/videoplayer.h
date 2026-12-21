@@ -48,6 +48,8 @@ class QtVideoPlayer : public VideoPlayer
 
 public:
     explicit QtVideoPlayer(QObject *parent = nullptr);
+    // Detaches and unloads the Qt player immediately, and deletes it one grace period later (#548).
+    ~QtVideoPlayer() override;
 
     void setSource(const QUrl &source) override;
     void setVideoSink(QVideoSink *sink) override;

@@ -156,6 +156,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
+        live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
         live/applog.h live/applog.cpp
