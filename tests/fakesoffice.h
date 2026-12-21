@@ -61,9 +61,8 @@ inline QString self()
     return QCoreApplication::applicationFilePath();
 }
 
-// A font scan for DeckImport::setFontScan. The fake soffice is a machine with no fonts, and the
-// real scan reads every font on the Mac, which takes over a minute under asan with other tests
-// running (#501).
+// A font scan for DeckImport::setFontScan. The fake soffice has no fonts. The real scan reads
+// every font on the Mac and takes over a minute under asan with other tests running (#501).
 inline QList<visualis::FontFace> noInstalledFonts(const QString &, const std::atomic_bool *)
 {
     return {};

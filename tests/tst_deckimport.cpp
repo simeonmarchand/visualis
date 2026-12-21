@@ -165,8 +165,8 @@ class DeckImportTest : public QObject
     QString m_pdf;
     QString m_media;
 
-    // The fake soffice gets 120 s, not the app's 300 s, which is also Qt Test's watchdog. A fake
-    // that stalls under load then fails one test instead of aborting the binary (#497).
+    // The fake soffice gets 120 s, not the app's 300 s. Qt Test's watchdog is also 300 s, so a
+    // fake that stalls under load fails one test instead of aborting the binary (#497).
     DeckRequest request() const
     {
         return {m_deck, DeckKind::Deck, self(), m_media, kOutput, {.timeoutMs = 120 * 1000}};
@@ -667,7 +667,7 @@ private slots:
     }
 
     // The import checks against the fonts its scan finds. "Visualis Test Font" is on no Mac, so
-    // only the scan makes it installed.
+    // only the scan can report it as installed.
     void anImportExposesTheMissingFonts()
     {
 #ifndef Q_OS_MACOS
@@ -817,14 +817,14 @@ private slots:
 #ifndef Q_OS_MACOS
         QSKIP("PDF pages are drawn on macOS only (pdfpages.h)");
 #endif
-        // Every step shares this deadline, and running out skips the test. Cancelling the import
-        // then takes at most kStopMs, so the test ends inside Qt Test's 300 s watchdog instead of
-        // aborting the binary. It skips rather than fails, because LibreOffice's time doesn't
-        // follow the load average: the setup run once took over 200 s at a load average of 15
-        // (#496). The fake soffice tests cover a converter that hangs.
+        // Every step shares this deadline. If the deadline runs out, the test skips. Cancelling
+        // the import then takes at most kStopMs, so the test ends inside Qt Test's 300 s watchdog
+        // instead of aborting the binary. The test skips rather than fails, because the load
+        // average doesn't predict LibreOffice's time. The setup run once took over 200 s at a load
+        // average of 15 (#496). The fake soffice tests cover a converter that hangs.
         const QDeadlineTimer deadline(220 * 1000);
-        // Stopping LibreOffice takes up to 31 s (runProgram's kill, then ~QProcess's wait), plus
-        // the slide being drawn.
+        // Stopping LibreOffice takes up to 31 s for runProgram's kill and then ~QProcess's wait,
+        // plus the time to finish the slide being drawn.
         constexpr int kStopMs = 45 * 1000;
         const auto outOfTime = [](const QString &what) {
             return QString("%1, at a load average of %2. The test checks LibreOffice's slides only when it finishes in "
@@ -866,16 +866,17 @@ private slots:
 
         Converters converters;
         converters.libreOffice = soffice;
-        // The real scan, timed on its own for docs/benchmarks/2026-12-12-deck-font-check.md. The
-        // import's thread writes these before it queues the result, so they're read safely after.
-        // They're declared before the import, which outlives them otherwise.
+        // These hold the real scan's time on its own, for
+        // docs/benchmarks/2026-12-12-deck-font-check.md. The import's thread writes them before it
+        // queues the result, so the test reads them safely after the result arrives. They're
+        // declared before the import. Otherwise the import would outlive them.
         qint64 scanMs = 0;
         qsizetype faces = 0;
         QElapsedTimer t;
         qint64 pdfMs = 0;
         DeckImport import;
-        // A backstop only: the cancel below comes first. If cancelling were broken, this still
-        // bounds the wait in ~DeckImport.
+        // This is only a fallback, because the cancel below runs first. If cancelling were broken,
+        // this still bounds the wait in ~DeckImport.
         import.setTimeout(int(deadline.remainingTime()));
         import.setFontScan([&](const QString &path, const std::atomic_bool *stop) {
             QElapsedTimer scan;

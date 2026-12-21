@@ -142,8 +142,8 @@ public:
     void setTimeout(int ms) { m_timeoutMs = ms; }
     // Lists the fonts LibreOffice can draw with, for a PowerPoint deck's font check (#484).
     using FontScan = std::function<QList<visualis::FontFace>(const QString &soffice, const std::atomic_bool *cancel)>;
-    // installedFontFaces by default. Only tests set it: the real scan takes over a minute under
-    // asan with other tests running (#501).
+    // installedFontFaces by default. Only tests set it, because the real scan takes over a minute
+    // under asan with other tests running (#501).
     void setFontScan(FontScan scan) { m_fontScan = std::move(scan); }
 
 signals:
