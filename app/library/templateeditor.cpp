@@ -151,6 +151,7 @@ void TemplateEditor::load(const Template &tmpl)
     m_tmpl = tmpl;
     m_regionId = m_tmpl.regions.value(0).id;
     resetHistory();
+    setKindOpen(kind(), true);
     emit templateChanged();
     emit nameChanged();
 }
@@ -183,6 +184,17 @@ void TemplateEditor::select(const QString &id)
 bool TemplateEditor::builtIn() const
 {
     return isBuiltInTemplate(m_tmpl.id);
+}
+
+void TemplateEditor::setKindOpen(const QString &kind, bool open)
+{
+    if (open == m_openKinds.contains(kind) || !templateKindFromName(kind))
+        return;
+    if (open)
+        m_openKinds.append(kind);
+    else
+        m_openKinds.removeOne(kind);
+    emit openKindsChanged();
 }
 
 QVariantList TemplateEditor::regions() const

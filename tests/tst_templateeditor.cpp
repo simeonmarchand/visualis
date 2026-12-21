@@ -1344,6 +1344,71 @@ private slots:
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(id)));
     }
 
+    // #554: Theme mode's list opens on the selected template's kind and keeps the others closed.
+    void selectingATemplateOpensItsKind()
+    {
+        QCOMPARE(m_editor->openKinds(), QStringList{"lyrics"});
+        const QString band = m_editor->create("Band", "stage");
+        QCOMPARE(m_editor->openKinds(), (QStringList{"lyrics", "stage"}));
+
+        m_editor->select(idText(builtInTitleTemplateId()));
+        QVERIFY(m_editor->openKinds().contains("title"));
+        m_editor->setKindOpen("stage", false);
+        m_editor->select(band);
+        QVERIFY(m_editor->openKinds().contains("stage"));
+        m_editor->setKindOpen("stage", false);
+        QVERIFY(!m_editor->duplicate().isEmpty());
+        QVERIFY(m_editor->openKinds().contains("stage"));
+    }
+
+    void aKindOpensAndClosesByHand()
+    {
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::openKindsChanged);
+        m_editor->setKindOpen("scripture", true);
+        QCOMPARE(m_editor->openKinds(), (QStringList{"lyrics", "scripture"}));
+        m_editor->setKindOpen("scripture", true);   // already open
+        QCOMPARE(changed.count(), 1);
+        m_editor->setKindOpen("lyrics", false);
+        QCOMPARE(m_editor->openKinds(), QStringList{"scripture"});
+        QCOMPARE(changed.count(), 2);
+        m_editor->setKindOpen("lyrics", false);     // already closed
+        m_editor->setKindOpen("banner", true);      // not a kind
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(m_editor->openKinds(), QStringList{"scripture"});
+    }
+
+    // Working on the template doesn't open a kind the user closed.
+    void aKindClosedByHandStaysClosed()
+    {
+        m_editor->create("Ours");
+        m_editor->setKindOpen("lyrics", false);
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        m_editor->rename("Renamed");
+        QCOMPARE(m_editor->openKinds(), QStringList());
+        m_editor->undo();
+        m_editor->redo();
+        QCOMPARE(m_editor->openKinds(), QStringList());
+        m_templates->reload();
+        QCOMPARE(m_editor->openKinds(), QStringList());
+    }
+
+    // The template the editor falls back to is in view, whether its own was deleted or belonged
+    // to another library.
+    void fallingBackToTheBuiltInOpensItsKind()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->setKindOpen("stage", false);
+        QVERIFY(m_editor->remove());
+        QVERIFY(m_editor->openKinds().contains("stage"));
+
+        m_editor->create("Welcome", "title");
+        m_editor->setKindOpen("title", false);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
+        QCOMPARE(m_editor->templateId(), idText(builtInTitleTemplateId()));
+        QVERIFY(m_editor->openKinds().contains("title"));
+    }
+
     // Saved elsewhere while an edit here is pending: the edit isn't lost.
     void anotherTemplateSavedMeanwhileKeepsThePendingEdit()
     {
