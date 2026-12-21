@@ -97,6 +97,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
@@ -150,6 +151,7 @@ qt_add_qml_module(visualis_ui
         output/stagelayout.h output/stagelayout.cpp
         output/livestreamlook.h output/livestreamlook.cpp
         video/videoengine.h video/videoengine.cpp
+        video/videoplayer.h video/videoplayer.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
@@ -186,6 +188,8 @@ qt_add_qml_module(visualis_ui
         library/grouplibrary.h library/grouplibrary.cpp
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
+        library/libraryimporter.h library/libraryimporter.cpp
+        library/libraryworker.h library/libraryworker.cpp
         library/librarylocation.h library/librarylocation.cpp
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
@@ -215,6 +219,7 @@ qt_add_qml_module(visualis_ui
         input/inputmappings.h input/inputmappings.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
+        ui/settingssearch.h ui/settingssearch.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
 # deterministically run with the Basic style across macOS, Linux, and Windows.
