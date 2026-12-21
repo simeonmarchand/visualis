@@ -306,6 +306,20 @@ enum class CreditSlides { None, First, Last, FirstAndLast };
 QString creditSlidesName(CreditSlides slides);   // "first_and_last"
 std::optional<CreditSlides> creditSlidesFromName(const QString &name);
 
+// Which outputs draw a lower-third template's slides (#387, plan 5.5). Overridable per item.
+enum class LowerThirdRoute { Main, Livestream, Both };
+
+QString lowerThirdRouteName(LowerThirdRoute route);   // "main", "livestream", "both"
+std::optional<LowerThirdRoute> lowerThirdRouteFromName(const QString &name);
+inline bool routesToMain(LowerThirdRoute route)
+{
+    return route == LowerThirdRoute::Main || route == LowerThirdRoute::Both;
+}
+inline bool routesToLivestream(LowerThirdRoute route)
+{
+    return route == LowerThirdRoute::Livestream || route == LowerThirdRoute::Both;
+}
+
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
 // The id of the region a slide's own text goes in.
@@ -324,6 +338,9 @@ struct Template {
     // The credit shows only when the template has a region with id kCreditRegionId. Turning
     // it off keeps the region, so its style isn't lost.
     CreditSlides creditSlides = CreditSlides::None;
+    // Which outputs show a lower-third template's slides (#387, plan 5.5). Only lower-third
+    // templates use it; a service item can override it for itself.
+    LowerThirdRoute lowerThirdRoute = LowerThirdRoute::Both;
     // What a stage template draws behind its boxes (#395), as "#rrggbb". Other kinds draw the
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");

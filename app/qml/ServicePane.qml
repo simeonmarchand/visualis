@@ -788,6 +788,54 @@ ColumnLayout {
             }
             onChose: templateId => ServiceList.setItemTemplate(itemMenu.serviceId, itemMenu.itemId, templateId)
         }
+        // Overrides which outputs show a lower-third item (#387).
+        VMenu {
+            id: lowerThirdRouteMenu
+            objectName: "itemLowerThirdRouteMenu"
+            title: "Show on"
+            enabled: itemMenu.item?.usesLowerThird ?? false
+            readonly property string chosen: itemMenu.item?.lowerThirdRoute ?? ""
+            readonly property string templateLabel: {
+                switch (itemMenu.item?.templateLowerThirdRoute ?? "both") {
+                case "main": return "Main screen"
+                case "livestream": return "Livestream"
+                default: return "Both"
+                }
+            }
+            VMenuItem {
+                objectName: "itemRouteDefault"
+                text: "Template's default (" + lowerThirdRouteMenu.templateLabel + ")"
+                inChoiceList: true
+                chosen: lowerThirdRouteMenu.chosen === ""
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "")
+            }
+            VMenuSeparator {}
+            VMenuItem {
+                objectName: "itemRoute_both"
+                text: "Both (Main & Livestream)"
+                inChoiceList: true
+                chosen: lowerThirdRouteMenu.chosen === "both"
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "both")
+            }
+            VMenuItem {
+                objectName: "itemRoute_main"
+                text: "Main screen only"
+                inChoiceList: true
+                chosen: lowerThirdRouteMenu.chosen === "main"
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "main")
+            }
+            VMenuItem {
+                objectName: "itemRoute_livestream"
+                text: "Livestream only"
+                inChoiceList: true
+                chosen: lowerThirdRouteMenu.chosen === "livestream"
+                enabled: itemMenu.itemId !== ""
+                onTriggered: ServiceList.setItemLowerThirdRoute(itemMenu.serviceId, itemMenu.itemId, "livestream")
+            }
+        }
         // Picks the look of a reading's reference (#417). The chosen template's reference region draws the reference.
         TemplateChoiceMenu {
             objectName: "itemReferenceMenu"

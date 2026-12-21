@@ -403,6 +403,8 @@ QByteArray templateToJson(const Template &t)
     });
     if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
+    if (writesKey(t.kind == TemplateKind::LowerThird, t.lowerThirdRoute != Template{}.lowerThirdRoute, t.extra, "lowerThirdRoute"))
+        o["lowerThirdRoute"] = lowerThirdRouteName(t.lowerThirdRoute);
     if (writesKey(false, !t.background.isNull(), t.extra, "background"))
         o["background"] = t.background.toString();
     o.remove("created");
@@ -482,6 +484,19 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
             t.creditSlides = *slides;
         else
             r.report(QStringLiteral("%1 is %2, which isn't valid; the credit doesn't show").arg(r.where("creditSlides"), show(credit)));
+    }
+
+    if (const QJsonValue route = o.value("lowerThirdRoute"); !route.isUndefined()) {
+        if (const auto parsed = lowerThirdRouteFromName(route.toString())) {
+            if (t.kind != TemplateKind::LowerThird)
+                r.report(QStringLiteral("%1 is %2, but only lower-third templates route outputs; ignored")
+                             .arg(r.where("lowerThirdRoute"), show(route)));
+            else
+                t.lowerThirdRoute = *parsed;
+        } else {
+            r.report(QStringLiteral("%1 is %2, which isn't valid; showing on both outputs")
+                         .arg(r.where("lowerThirdRoute"), show(route)));
+        }
     }
 
     r.opaqueColor("backgroundColor", t.backgroundColor);

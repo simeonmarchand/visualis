@@ -27,6 +27,9 @@ Item {
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
     // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
     property string layerPrefix: "lyrics"
+    // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
+    // Checked directly from `content` inside sync() so binding order never flashes a routed-away slide.
+    property string outputRole: ""
 
     property contentRegion blank
     // The main region's text showing now, or fading in; empty when the text is cleared or
@@ -46,19 +49,28 @@ Item {
     property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` holds now.
+    function isCleared(): bool {
+        if (root.cleared)
+            return true
+        if (root.outputRole === "main")
+            return !root.content.showsOnMain
+        if (root.outputRole === "livestream")
+            return !root.content.showsOnLivestream
+        return false
+    }
     function mainRegion(): contentRegion {
         return root.content.regions.main ?? root.blank
     }
     function incomingText(): string {
-        return root.cleared ? "" : root.mainRegion().text
+        return root.isCleared() ? "" : root.mainRegion().text
     }
     function incomingImage(): url {
-        return root.cleared || !root.showsImage ? "" : root.content.image
+        return root.isCleared() || !root.showsImage ? "" : root.content.image
     }
     // {id, text, style, styled, order} for each region except main that has text, in drawing
     // order. Empty when the output is cleared.
     function otherRegions(): var {
-        if (root.cleared)
+        if (root.isCleared())
             return []
         const regions = root.content.regions
         return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").map(id => ({
@@ -144,6 +156,7 @@ Item {
 
     onContentChanged: sync()
     onClearedChanged: sync()
+    onOutputRoleChanged: sync()
     // Shown at once: a window opening (or reopening) shows what's live without a fade.
     Component.onCompleted: {
         const others = otherRegions()

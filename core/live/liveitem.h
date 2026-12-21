@@ -60,6 +60,9 @@ struct Content {
     Q_PROPERTY(QVariantMap regions READ regionMap)
     Q_PROPERTY(QUrl image READ imageUrl)
     Q_PROPERTY(visualis::Transition transition MEMBER transition)
+    Q_PROPERTY(QString route READ routeName)
+    Q_PROPERTY(bool showsOnMain READ showsOnMain)
+    Q_PROPERTY(bool showsOnLivestream READ showsOnLivestream)
 
 public:
     QHash<QString, ContentRegion> regions;
@@ -67,11 +70,16 @@ public:
     // there is none.
     QString image;
     Transition transition;
+    // Which outputs draw this content when it lives on the lower-third layer (#387).
+    LowerThirdRoute route = LowerThirdRoute::Both;
 
     bool operator==(const Content &) const = default;
 
     QVariantMap regionMap() const;
     QUrl imageUrl() const { return image.isEmpty() ? QUrl() : QUrl::fromLocalFile(image); }
+    QString routeName() const { return lowerThirdRouteName(route); }
+    bool showsOnMain() const { return routesToMain(route); }
+    bool showsOnLivestream() const { return routesToLivestream(route); }
 };
 
 // The live background (GLOSSARY.md "Background layer"). It holds a media asset or a solid color

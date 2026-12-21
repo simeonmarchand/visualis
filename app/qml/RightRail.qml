@@ -196,6 +196,7 @@ Rectangle {
                         AudienceLyrics {
                             objectName: "previewLowerThird"
                             layerPrefix: "lowerThird"
+                            outputRole: "main"
                             anchors.fill: parent
                             content: LiveState.lowerThird
                             showsLive: true

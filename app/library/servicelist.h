@@ -269,6 +269,9 @@ public:
     // The template the item shows with in this service (#95); "" for the song's own. Never
     // waits on another program's lock: if one holds it, nothing changes and `report` says so.
     Q_INVOKABLE bool setItemTemplate(const QString &serviceId, const QString &itemId, const QString &templateId);
+    // Which outputs draw a lower-third item in this service (#387): "main", "livestream", "both",
+    // or "" to follow the item's template. Never waits on another program's lock.
+    Q_INVOKABLE bool setItemLowerThirdRoute(const QString &serviceId, const QString &itemId, const QString &route);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
     // an asset id or a color "#RRGGBB" (#399). Anything else is refused, and the refusal goes in

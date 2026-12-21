@@ -39,6 +39,8 @@ QJsonObject contentToJson(const Content &content)
     };
     if (!content.image.isEmpty())
         o["image"] = content.image;
+    if (content.route != LowerThirdRoute::Both)
+        o["route"] = lowerThirdRouteName(content.route);
     return o;
 }
 
@@ -144,6 +146,12 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
         } else {
             warn(QStringLiteral("held content transition isn't an object; using a cut"));
         }
+    }
+    if (const QJsonValue route = o.value("route"); !route.isUndefined()) {
+        if (const auto parsed = lowerThirdRouteFromName(route.toString()))
+            content.route = *parsed;
+        else
+            warn(QStringLiteral("held content route isn't valid; showing on both outputs"));
     }
     return content;
 }

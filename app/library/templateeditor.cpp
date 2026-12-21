@@ -507,6 +507,27 @@ void TemplateEditor::setCreditSlides(const QString &slides)
     edited();
 }
 
+void TemplateEditor::setLowerThirdRoute(const QString &route)
+{
+    if (!requireEditable())
+        return;
+    if (m_tmpl.kind != TemplateKind::LowerThird) {
+        setProblems({}, QStringLiteral("Only lower-third templates choose which outputs they appear on."));
+        emit templateChanged();   // the picker goes back
+        return;
+    }
+    const std::optional<LowerThirdRoute> next = lowerThirdRouteFromName(route);
+    if (!next) {
+        setProblems({QStringLiteral("\"%1\" isn't an output choice for a lower third.").arg(route.left(40))}, {});
+        emit templateChanged();   // the picker goes back
+        return;
+    }
+    if (m_tmpl.lowerThirdRoute == *next)
+        return;
+    m_tmpl.lowerThirdRoute = *next;
+    edited();
+}
+
 void TemplateEditor::addRegion(const QString &source)
 {
     if (!requireEditable())

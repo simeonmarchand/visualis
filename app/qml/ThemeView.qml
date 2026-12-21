@@ -980,6 +980,32 @@ Item {
                                 color: Theme.textSecondary
                             }
                         }
+
+                        // Only a lower-third template chooses which outputs show it (#387).
+                        ColumnLayout {
+                            objectName: "lowerThirdRouting"
+                            visible: view.lowerThirdKind
+                            Layout.fillWidth: true
+                            spacing: Theme.sm
+                            Label { text: "Show on"; color: Theme.textPrimary; font.bold: true; Layout.topMargin: Theme.sm }
+                            VComboBox {
+                                objectName: "lowerThirdRoute"
+                                Layout.fillWidth: true
+                                model: [{ text: "Both (Main & Livestream)", value: "both" },
+                                        { text: "Main screen only", value: "main" },
+                                        { text: "Livestream only", value: "livestream" }]
+                                textRole: "text"
+                                valueRole: "value"
+                                currentIndex: indexOfValue(editor.lowerThirdRoute)
+                                onActivated: editor.lowerThirdRoute = currentValue
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: "Sets which outputs draw lower thirds using this template. Individual service items can override this from their menu."
+                                wrapMode: Text.WordWrap
+                                color: Theme.textSecondary
+                            }
+                        }
                     }
                 }
             }

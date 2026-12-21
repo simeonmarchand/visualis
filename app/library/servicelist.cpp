@@ -976,6 +976,28 @@ bool ServiceList::setItemTemplate(const QString &serviceId, const QString &itemI
         tr("The template wasn't changed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::setItemLowerThirdRoute(const QString &serviceId, const QString &itemId, const QString &route)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    std::optional<LowerThirdRoute> chosen;
+    if (!route.isEmpty()) {
+        chosen = lowerThirdRouteFromName(route);
+        if (!chosen) {
+            setReport(tr("Nothing was changed: that isn't an output choice for a lower third."));
+            return false;
+        }
+    }
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            overrides::setLowerThirdRoute(s.items[i].overrides, chosen);
+            return QString();
+        },
+        tr("The output choice wasn't changed: the library is in use by another program. Try again."));
+}
+
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
@@ -1798,6 +1820,12 @@ QVariantList ServiceList::items() const
                                 {"pcoRemoved", it.pcoRemoved},
                                 {"templateId", braceless(overrideTemplateId(it.overrides))},
                                 {"templateKind", templateKindName(templateKindFor(it.kind))},
+                                {"usesLowerThird", m_liveItems.value(i).tmpl.kind == TemplateKind::LowerThird},
+                                {"lowerThirdRoute", [&] {
+                                     const auto r = overrides::lowerThirdRoute(it.overrides);
+                                     return r ? lowerThirdRouteName(*r) : QString();
+                                 }()},
+                                {"templateLowerThirdRoute", lowerThirdRouteName(m_liveItems.value(i).tmpl.lowerThirdRoute)},
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},

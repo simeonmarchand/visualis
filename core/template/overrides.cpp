@@ -158,6 +158,28 @@ void setBackground(QJsonObject &overrides, const BackgroundRef &background)
         overrides["background"] = background.toString();
 }
 
+std::optional<LowerThirdRoute> lowerThirdRoute(const QJsonObject &overrides, QStringList *warnings)
+{
+    const QJsonValue v = overrides.value("lowerThirdRoute");
+    if (v.isUndefined() || v.isNull())
+        return std::nullopt;
+    if (v.isString()) {
+        if (const auto parsed = lowerThirdRouteFromName(v.toString()))
+            return parsed;
+    }
+    if (warnings)
+        *warnings << QStringLiteral("the override's lowerThirdRoute isn't valid; using the template's route");
+    return std::nullopt;
+}
+
+void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRoute> &route)
+{
+    if (!route)
+        overrides.remove("lowerThirdRoute");
+    else
+        overrides["lowerThirdRoute"] = lowerThirdRouteName(*route);
+}
+
 bool slideEnabled(const QJsonObject &overrides)
 {
     const QJsonValue v = overrides.value("enabled");

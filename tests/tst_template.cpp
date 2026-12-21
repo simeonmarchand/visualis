@@ -2,6 +2,7 @@
 #include "song/songjson.h"
 #include "song/songstore.h"
 #include "song/songtext.h"
+#include "template/overrides.h"
 #include "template/template.h"
 #include "template/templatejson.h"
 #include "template/templatestore.h"
@@ -1123,6 +1124,62 @@ private slots:
         QCOMPARE(withBg.warnings.size(), 1);
         QVERIFY2(withBg.warnings[0].contains("lower-third"), qPrintable(withBg.warnings[0]));
         QVERIFY(withBg.tmpl->background.isNull());
+    }
+
+    // #387: lower-third routing ("main", "livestream", "both") round-trips on lower-third templates
+    // and in item overrides, defaults to "both" on older files, and warns on invalid values.
+    void lowerThirdRouteRoundTripsAndReportsBadValues()
+    {
+        QCOMPARE(builtInLowerThirdTemplate().lowerThirdRoute, LowerThirdRoute::Both);
+        QVERIFY(routesToMain(LowerThirdRoute::Main) && !routesToLivestream(LowerThirdRoute::Main));
+        QVERIFY(!routesToMain(LowerThirdRoute::Livestream) && routesToLivestream(LowerThirdRoute::Livestream));
+        QVERIFY(routesToMain(LowerThirdRoute::Both) && routesToLivestream(LowerThirdRoute::Both));
+
+        for (const auto &[route, name] : QList<std::pair<LowerThirdRoute, QString>>{
+                 {LowerThirdRoute::Main, "main"},
+                 {LowerThirdRoute::Livestream, "livestream"},
+                 {LowerThirdRoute::Both, "both"}}) {
+            Template t = builtInLowerThirdTemplate();
+            t.id = QUuid::createUuid();
+            t.name = QStringLiteral("Route ") + name;
+            t.lowerThirdRoute = route;
+            const QJsonObject obj = object(templateToJson(t));
+            QCOMPARE(obj["lowerThirdRoute"].toString(), name);
+            const TemplateJsonResult r = templateFromJson(templateToJson(t));
+            QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+            QCOMPARE(r.tmpl->lowerThirdRoute, route);
+        }
+
+        // Older lower-third template without the key defaults to Both cleanly; lyrics omits the key.
+        const TemplateJsonResult older = templateFromJson(minimal({{"kind", "lower_third"}}));
+        QVERIFY2(older.tmpl && older.warnings.isEmpty(), qPrintable(older.error + older.warnings.join('\n')));
+        QCOMPARE(older.tmpl->lowerThirdRoute, LowerThirdRoute::Both);
+        QVERIFY(!object(templateToJson(builtInLyricsTemplate())).contains("lowerThirdRoute"));
+
+        // Invalid route or route on a non-lower-third template warns and defaults to Both.
+        const TemplateJsonResult bad = templateFromJson(minimal({{"kind", "lower_third"}, {"lowerThirdRoute", "stage"}}));
+        QVERIFY2(bad.tmpl, qPrintable(bad.error));
+        QCOMPARE(bad.warnings.size(), 1);
+        QCOMPARE(bad.tmpl->lowerThirdRoute, LowerThirdRoute::Both);
+
+        const TemplateJsonResult wrongKind = templateFromJson(minimal({{"kind", "lyrics"}, {"lowerThirdRoute", "livestream"}}));
+        QVERIFY2(wrongKind.tmpl, qPrintable(wrongKind.error));
+        QCOMPARE(wrongKind.warnings.size(), 1);
+        QCOMPARE(wrongKind.tmpl->lowerThirdRoute, LowerThirdRoute::Both);
+
+        // Item override helpers round-trip, clear on nullopt, warn on invalid values, and survive resetAll.
+        QJsonObject ov;
+        QCOMPARE(overrides::lowerThirdRoute(ov), std::nullopt);
+        overrides::setLowerThirdRoute(ov, LowerThirdRoute::Livestream);
+        QCOMPARE(overrides::lowerThirdRoute(ov), std::optional(LowerThirdRoute::Livestream));
+        overrides::resetAll(ov);
+        QCOMPARE(overrides::lowerThirdRoute(ov), std::optional(LowerThirdRoute::Livestream));
+        overrides::setLowerThirdRoute(ov, std::nullopt);
+        QVERIFY(!ov.contains("lowerThirdRoute"));
+        ov["lowerThirdRoute"] = "projector";
+        QStringList warnings;
+        QCOMPARE(overrides::lowerThirdRoute(ov, &warnings), std::nullopt);
+        QCOMPARE(warnings.size(), 1);
     }
 
     // #140: a stage output's setting never leaves it without a layout.

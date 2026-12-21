@@ -242,15 +242,37 @@ private slots:
         QVERIFY(m_editor->backgroundId().isEmpty());
         QVERIFY(!m_editor->preview().regions.isEmpty());
 
+        // #387: routing can be edited with undo/redo, persists on flush, and refuses invalid or non-lower-third calls.
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("both"));
+        m_editor->setLowerThirdRoute("livestream");
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("livestream"));
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).lowerThirdRoute, LowerThirdRoute::Livestream);
+        m_editor->undo();
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("both"));
+        m_editor->redo();
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("livestream"));
+        m_editor->setLowerThirdRoute("stage");
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("livestream"));
+        QVERIFY(!m_editor->warnings().isEmpty());
+
         const QString copy = m_editor->duplicate();
         QCOMPARE(m_editor->kind(), QStringLiteral("lower_third"));
         QCOMPARE(m_editor->name(), QStringLiteral("Speaker Name copy"));
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("livestream"));
         QVERIFY(names(m_templates->lowerThirdEntries()).contains("Speaker Name copy"));
         QVERIFY(!names(m_templates->entries()).contains("Speaker Name copy"));
 
         QVERIFY(m_editor->remove());
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
         QCOMPARE(m_editor->kind(), QStringLiteral("lower_third"));
+
+        // Non-lower-third templates refuse setLowerThirdRoute.
+        const QString lyricsId = m_editor->create("Song Look", "lyrics");
+        QVERIFY(!lyricsId.isEmpty());
+        m_editor->setLowerThirdRoute("main");
+        QVERIFY(!m_editor->error().isEmpty());
+        QCOMPARE(m_editor->lowerThirdRoute(), QStringLiteral("both"));
     }
 
     // #363: title templates have their own list, where the operator creates, duplicates and deletes
@@ -2270,6 +2292,12 @@ private slots:
         QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
         QVERIFY(!themeItem(window, "templateBackground")->isVisible());
         QVERIFY(!themeItem(window, "backgroundTransition")->isVisible());
+        // #387: Theme mode's Show on combo edits the lower-third template's route.
+        auto *routeCombo = themeItem(window, "lowerThirdRoute");
+        QVERIFY(routeCombo && routeCombo->isVisible());
+        routeCombo->setProperty("currentIndex", 2);   // Livestream only
+        QMetaObject::invokeMethod(routeCombo, "activated", Q_ARG(int, 2));
+        QCOMPARE(editor->lowerThirdRoute(), QStringLiteral("livestream"));
 
         QQuickItem *builtIn = nullptr;
         const QString builtInId = idText(builtInLowerThirdTemplateId());

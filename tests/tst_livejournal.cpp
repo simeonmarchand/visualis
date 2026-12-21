@@ -627,12 +627,14 @@ private slots:
         QVERIFY(!snapshotToJson(s).contains("\"image\""));
     }
 
-    // #385: a lower third held across another slide (or cleared) survives the crash journal.
+    // #385, #387: a lower third held across another slide (or cleared) survives the crash journal,
+    // including its resolved output route.
     void heldLowerThirdRoundTrips()
     {
         Content lt;
         lt.regions.insert(QStringLiteral("main"), {QStringLiteral("Pastor Jane Doe"), RegionStyle{}});
         lt.transition = {TransitionKind::Fade, 250};
+        lt.route = LowerThirdRoute::Livestream;
 
         LiveSnapshot s;
         s.heldLowerThird = lt;
@@ -644,8 +646,19 @@ private slots:
         QVERIFY2(r.snapshot, qPrintable(r.error));
         QVERIFY(r.snapshot->warnings.isEmpty());
         QCOMPARE(r.snapshot->heldLowerThird, std::optional<Content>(lt));
+        QCOMPARE(r.snapshot->heldLowerThird->route, LowerThirdRoute::Livestream);
         QVERIFY(r.snapshot->lowerThirdCleared);
         QVERIFY(!r.snapshot->isEmpty());
+
+        // An invalid route in the journal warns and falls back to Both.
+        QJsonObject obj = QJsonDocument::fromJson(snapshotToJson(s)).object();
+        QJsonObject held = obj["heldLowerThird"].toObject();
+        held["route"] = "stage";
+        obj["heldLowerThird"] = held;
+        const SnapshotResult bad = snapshotFromJson(QJsonDocument(obj).toJson());
+        QVERIFY2(bad.snapshot, qPrintable(bad.error));
+        QCOMPARE(bad.snapshot->warnings.size(), 1);
+        QCOMPARE(bad.snapshot->heldLowerThird->route, LowerThirdRoute::Both);
     }
 };
 

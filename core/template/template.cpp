@@ -17,6 +17,7 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
+const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
@@ -514,6 +515,19 @@ std::optional<CreditSlides> creditSlidesFromName(const QString &name)
     if (i < 0)
         return std::nullopt;
     return CreditSlides(i);
+}
+
+QString lowerThirdRouteName(LowerThirdRoute route)
+{
+    return kLowerThirdRouteNames.value(int(route));
+}
+
+std::optional<LowerThirdRoute> lowerThirdRouteFromName(const QString &name)
+{
+    const qsizetype i = kLowerThirdRouteNames.indexOf(name);
+    if (i < 0)
+        return std::nullopt;
+    return LowerThirdRoute(i);
 }
 
 QString transitionKindName(TransitionKind kind)

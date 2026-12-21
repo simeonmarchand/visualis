@@ -8,6 +8,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
+#include "template/overrides.h"
 
 #include <QElapsedTimer>
 #include <QFont>
@@ -1511,6 +1512,70 @@ private slots:
         QTRY_VERIFY(!streamLt->isVisible());
         QVERIFY(m_live->goToBlack());
         QTRY_VERIFY(streamLt->isVisible());
+    }
+
+    // #387 acceptance: a lower third routed to "both" appears on main and livestream at the same
+    // moment; one routed to "livestream" never appears on main; one routed to "main" never appears
+    // on livestream; and an item override overrides the template's route.
+    void lowerThirdRoutingShowsOnChosenOutputsOnly()
+    {
+        livestreamLook()->setKeyed(true);
+        livestreamLook()->setShowsLyrics(false);
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+
+        Template lt = builtInLowerThirdTemplate();
+        lt.id = QUuid::createUuid();
+        lt.name = QStringLiteral("Lower Bar");
+        lt.regions[0].style.shadow.enabled = false;
+        lt.transitions.content = {TransitionKind::Fade, 200};   // ensure route filtering never flashes mid-fade
+
+        auto makeLt = [&](const QString &body, LowerThirdRoute tmplRoute,
+                          std::optional<LowerThirdRoute> itemOverride = std::nullopt) {
+            Template t = lt;
+            t.lowerThirdRoute = tmplRoute;
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            item.kind = ServiceItem::Kind::Text;
+            item.title = body;
+            item.body = body;
+            overrides::setTemplate(item.overrides, t.id);
+            if (itemOverride)
+                overrides::setLowerThirdRoute(item.overrides, *itemOverride);
+            return liveItem(item, std::nullopt, templateSet({t}), {});
+        };
+
+        auto *audLt = findItem(audience, "audienceLowerThird");
+        auto *streamLt = findItem(livestream, "livestreamLowerThird");
+        QVERIFY(audLt && streamLt);
+
+        // 1. "livestream" never appears on the main screen.
+        m_live->show(makeLt("Subscribe Online", LowerThirdRoute::Livestream), 0);
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Subscribe Online"));
+        QCOMPARE(audLt->property("text").toString(), QString());
+        QTRY_VERIFY(!isAll(livestream->grabWindow(), Qt::green));
+        QVERIFY(isAll(audience->grabWindow(), Qt::black));
+
+        // 2. "both" appears on main and livestream at the same moment.
+        m_live->show(makeLt("Pastor Jane Doe", LowerThirdRoute::Both), 0);
+        QTRY_COMPARE(audLt->property("text").toString(), QStringLiteral("Pastor Jane Doe"));
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Pastor Jane Doe"));
+        QTRY_VERIFY(!isAll(audience->grabWindow(), Qt::black));
+        QTRY_VERIFY(!isAll(livestream->grabWindow(), Qt::green));
+
+        // 3. Switching directly from "both" to a "livestream" item (via item override on a "both"
+        // template) clears the main screen and never shows the livestream-only text on main.
+        m_live->show(makeLt("Online Giving", LowerThirdRoute::Both, LowerThirdRoute::Livestream), 0);
+        QCOMPARE(audLt->property("text").toString(), QString());
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Online Giving"));
+        QTRY_VERIFY(isAll(audience->grabWindow(), Qt::black));
+
+        // 4. "main" appears on the main screen and never appears on the livestream.
+        m_live->show(makeLt("Move White Honda", LowerThirdRoute::Main), 0);
+        QTRY_COMPARE(audLt->property("text").toString(), QStringLiteral("Move White Honda"));
+        QCOMPARE(streamLt->property("text").toString(), QString());
+        QTRY_VERIFY(!isAll(audience->grabWindow(), Qt::black));
+        QTRY_VERIFY(isAll(livestream->grabWindow(), Qt::green));
     }
 
 private:

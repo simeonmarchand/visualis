@@ -84,6 +84,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // "last" and "first_and_last". Only lyrics templates use it. Turning it on adds the Credit
     // region if there's none, and ends the lyrics region where the strip starts.
     Q_PROPERTY(QString creditSlides READ creditSlides WRITE setCreditSlides NOTIFY templateChanged)
+    // Which outputs draw a lower-third template's slides (#387): "main", "livestream", or "both".
+    // Only lower-third templates use it.
+    Q_PROPERTY(QString lowerThirdRoute READ lowerThirdRoute WRITE setLowerThirdRoute NOTIFY templateChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     // The longest a name or a fixed-text box's text can be.
     Q_PROPERTY(int maxTextLength READ maxTextLength CONSTANT)
@@ -139,6 +142,8 @@ public:
     static int maxTextLength();
     QString creditSlides() const { return visualis::creditSlidesName(m_tmpl.creditSlides); }
     void setCreditSlides(const QString &slides);
+    QString lowerThirdRoute() const { return visualis::lowerThirdRouteName(m_tmpl.lowerThirdRoute); }
+    void setLowerThirdRoute(const QString &route);
     QString sampleText() const { return m_sampleText; }
     void setSampleText(const QString &text);
     visualis::Content preview() const;

@@ -566,6 +566,64 @@ private slots:
         QCOMPARE(stored().body, QStringLiteral("Glad you're here"));
     }
 
+    // #387: setItemLowerThirdRoute overrides a lower-third item's output route, refreshes live
+    // state when live, and ServicePane's Show on submenu reaches it.
+    void lowerThirdItemRouteOverrideAndMenuSmoke()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Speaker", "Pastor Jane Doe"));
+        QVERIFY(m_services->addHeader(sunday, "Welcome"));
+        const QString textId = itemId(0);
+        const QString ltId = builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces);
+
+        // Before picking a lower-third template, usesLowerThird is false.
+        QVERIFY(!m_services->items()[0].toMap().value("usesLowerThird").toBool());
+        QVERIFY(m_services->setItemTemplate(sunday, textId, ltId));
+        QVERIFY(m_services->items()[0].toMap().value("usesLowerThird").toBool());
+        QCOMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QString());
+        QCOMPARE(m_services->items()[0].toMap().value("templateLowerThirdRoute").toString(), QStringLiteral("both"));
+
+        // Taking the item live and changing its route updates LiveState immediately.
+        QVERIFY(m_services->goLive(0));
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
+        QVERIFY(m_services->setItemLowerThirdRoute(sunday, textId, "livestream"));
+        QCOMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QStringLiteral("livestream"));
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Livestream);
+        QVERIFY(!m_services->setItemLowerThirdRoute(sunday, textId, "stage"));   // invalid refused
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Livestream);
+        QVERIFY(m_services->setItemLowerThirdRoute(sunday, textId, ""));   // back to template default
+        QCOMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QString());
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
+
+        // UI smoke test: Show on submenu in itemMenu is enabled for lower-third items, disabled
+        // for others, and sets/resets the override.
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("itemMenu");
+        QObject *routeMenu = window->findChild<QObject *>("itemLowerThirdRouteMenu");
+        QObject *routeStream = window->findChild<QObject *>("itemRoute_livestream");
+        QObject *routeDefault = window->findChild<QObject *>("itemRouteDefault");
+        QVERIFY(menu && routeMenu && routeStream && routeDefault);
+
+        m_services->select(1);   // header: disabled
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(!routeMenu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        m_services->select(0);   // lower-third text item: enabled
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QVERIFY(routeMenu->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(routeStream, "triggered"));
+        QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QStringLiteral("livestream"));
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Livestream);
+        QVERIFY(QMetaObject::invokeMethod(routeDefault, "triggered"));
+        QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QString());
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
+    }
+
 private:
     QString itemId(int index) const { return m_services->items().value(index).toMap().value("id").toString(); }
 

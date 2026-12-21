@@ -33,6 +33,8 @@
 //  - "background": a media asset id (#99, #180) or a solid color "#RRGGBB" (#399). On a
 //    service item it overrides every slide's, group's, and song's background. On a slide it
 //    overrides the group's and song's defaults.
+//  - "lowerThirdRoute": "main", "livestream", or "both" on a service item (#387), overriding the
+//    lower-third template's route for that item. Omitted when following the template.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -78,6 +80,11 @@ void setTemplate(QJsonObject &overrides, const QUuid &templateId);
 // A service item's or slide's background, a media asset or a solid color. A null background
 // removes the override, so the defaults show.
 void setBackground(QJsonObject &overrides, const BackgroundRef &background);
+// A service item's lower-third route override (#387). Nullopt removes the override so the
+// template's route applies. When `warnings` is non-null, an unknown or non-string stored value
+// appends a warning and returns nullopt.
+std::optional<LowerThirdRoute> lowerThirdRoute(const QJsonObject &overrides, QStringList *warnings = nullptr);
+void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRoute> &route);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

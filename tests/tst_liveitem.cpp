@@ -1467,6 +1467,40 @@ private slots:
         QVERIFY(!songLive.slides[0].content);
         QVERIFY(songLive.slides[0].lowerThird);
     }
+
+    // #387: a lower-third slide inherits its template's route unless the item overrides it.
+    void lowerThirdRouteFollowsTemplateAndItemOverride()
+    {
+        Template lt = builtInLowerThirdTemplate();
+        lt.id = QUuid::createUuid();
+        lt.name = QStringLiteral("Stream Only");
+        lt.lowerThirdRoute = LowerThirdRoute::Livestream;
+
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = QStringLiteral("Speaker");
+        text.body = QStringLiteral("Pastor Jane Doe");
+        overrides::setTemplate(text.overrides, lt.id);
+
+        const LiveItem fromTemplate = liveItem(text, std::nullopt, templateSet({lt}), {});
+        QVERIFY(fromTemplate.warnings.isEmpty());
+        QCOMPARE(fromTemplate.slides[0].lowerThird->route, LowerThirdRoute::Livestream);
+        QVERIFY(!fromTemplate.slides[0].lowerThird->showsOnMain());
+        QVERIFY(fromTemplate.slides[0].lowerThird->showsOnLivestream());
+
+        overrides::setLowerThirdRoute(text.overrides, LowerThirdRoute::Main);
+        const LiveItem fromItem = liveItem(text, std::nullopt, templateSet({lt}), {});
+        QVERIFY(fromItem.warnings.isEmpty());
+        QCOMPARE(fromItem.slides[0].lowerThird->route, LowerThirdRoute::Main);
+        QVERIFY(fromItem.slides[0].lowerThird->showsOnMain());
+        QVERIFY(!fromItem.slides[0].lowerThird->showsOnLivestream());
+
+        text.overrides["lowerThirdRoute"] = "invalid";
+        const LiveItem badOverride = liveItem(text, std::nullopt, templateSet({lt}), {});
+        QCOMPARE(badOverride.warnings.size(), 1);
+        QCOMPARE(badOverride.slides[0].lowerThird->route, LowerThirdRoute::Livestream);
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveItemTest)
