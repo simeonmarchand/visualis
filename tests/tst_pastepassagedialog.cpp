@@ -135,6 +135,13 @@ private slots:
         QTRY_COMPARE(child("passagePreview")->property("count").toInt(), 2);
         QVERIFY(child("passageAccept")->property("enabled").toBool());
 
+        // An edit thrown away with Cancel is gone when the same text is opened again.
+        child("passageText")->setProperty("text", john3("16"));
+        QMetaObject::invokeMethod(dialog(), "reject");
+        QTRY_VERIFY(!dialog()->property("visible").toBool());
+        openFor(QStringLiteral("John 3:16-17"));
+        QCOMPARE(child("passageText")->property("text").toString(), john3("16 17"));
+
         QMetaObject::invokeMethod(dialog(), "reject");
         QTRY_VERIFY(!dialog()->property("visible").toBool());
         dialog()->setProperty("initialText", QString());
