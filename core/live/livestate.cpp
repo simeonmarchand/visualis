@@ -4,7 +4,6 @@
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
-#include <QSet>
 
 #include <algorithm>
 #include <utility>
@@ -58,7 +57,8 @@ int sameRepeatOfGroup(const SongSlide &live, int repeat, const QList<LiveSlide> 
 
 // Where the live slide at `index` is after its song, arrangement or template changes (#189).
 // The function tracks the slide by its (groupId, indexInGroup), so the audience screen doesn't jump.
-int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after)
+// `sameSong` is false when the item was relinked to another song.
+int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after, bool sameSong)
 {
     if (index < 0 || index >= before.size() || before[index].slide.groupId.isNull())
         return index;
@@ -74,12 +74,8 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
     const QList<int> was = repeats(before);
     const QList<int> now = repeats(after);
     if (now.isEmpty()) {
-        // If the group is gone too but the rest of the song is still there, the slide after it
-        // moved back by the group's slides before it. A different song (a relink) keeps the index.
-        QSet<QUuid> groupsBefore;
-        for (const LiveSlide &s : before)
-            groupsBefore.insert(s.slide.groupId);
-        const bool sameSong = std::ranges::any_of(after, [&](const LiveSlide &s) { return groupsBefore.contains(s.slide.groupId); });
+        // If the group is gone too, as when a one-slide group's slide is disabled, the slide after
+        // it moved back by the group's slides before it. A relink to another song keeps the index.
         const auto groupBefore = std::count_if(before.cbegin(), before.cbegin() + index, [&live](const LiveSlide &s) {
             return s.slide.groupId == live.groupId;
         });
@@ -220,7 +216,7 @@ void LiveState::replaceLive(const LiveItem &item)
     const LiveSlide *prevLiveSlide = currentLiveSlide();
     const bool prevHadContent = prevLiveSlide && prevLiveSlide->content.has_value();
     const bool prevHadLowerThird = prevLiveSlide && prevLiveSlide->lowerThird.has_value();
-    m_index = followLiveSlide(m_live.slides, m_index, item.slides);
+    m_index = followLiveSlide(m_live.slides, m_index, item.slides, item.song.id == m_live.song.id);
     m_live = item;
     m_heldBack.clear();
     if (m_index >= m_live.slides.size())

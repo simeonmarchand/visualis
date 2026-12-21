@@ -304,6 +304,32 @@ private slots:
         QCOMPARE(live.currentText(), QStringLiteral("b"));
     }
 
+    // A relink to a different song keeps the live index, even when the Planning Center sequence
+    // gives both songs the same blank Intro group.
+    void relinkingAPlanningCenterItemKeepsTheLiveIndex()
+    {
+        LiveState live;
+        Song a;
+        a.id = QUuid::createUuid();
+        a.title = "A";
+        a.groups = {Group{QUuid::createUuid(), "Verse 1", "", {"v1"}}, Group{QUuid::createUuid(), "Chorus", "", {"c1", "c2"}},
+                    Group{QUuid::createUuid(), "Verse 2", "", {"v2"}}, Group{QUuid::createUuid(), "Bridge", "", {"b"}}};
+        ServiceItem item = songItem(a);
+        item.customSequence = {"Intro", "Verse 1", "Chorus", "Verse 2", "Chorus", "Bridge", "Chorus"};
+        // 0 Intro, 1 v1, 2 c1, 3 c2, 4 v2, 5 c1, 6 c2, 7 b, 8 c1, 9 c2
+        live.show(liveItem(item, a, templateSet({}), {}), 8);   // the third Chorus
+
+        Song b = a;   // the same layout, with its own ids
+        b.id = QUuid::createUuid();
+        b.title = "B";
+        for (Group &g : b.groups)
+            g.id = QUuid::createUuid();
+        item.ref = b.id;
+        QVERIFY(live.update(liveItem(item, b, templateSet({}), {})));
+        QCOMPARE(live.slideIndex(), 8);
+        QCOMPARE(live.currentText(), QStringLiteral("c1"));
+    }
+
     // An arrangement edit that adds or removes a repeat makes the nearest repeat live, and the
     // later one on a tie.
     void anArrangementEditThatChangesTheRepeatsTakesTheNearest()
