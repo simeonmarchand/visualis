@@ -329,9 +329,9 @@ private slots:
         QVERIFY(QFile::exists(fresh));
     }
 
-    // #545: under the backup lock every partial copy goes, whatever its time: one written this
-    // millisecond, or one dated ahead of this Mac's clock (a backup drive on a server whose
-    // clock runs fast).
+    // #545. Under the backup lock, the cleanup removes every partial copy, whatever its timestamp.
+    // That includes a copy written this millisecond and a copy dated ahead of this Mac's clock,
+    // which happens when the backup drive is on a server whose clock runs fast.
     void removeAllPartialCopiesIgnoresTheirTime()
     {
         QTemporaryDir media;
