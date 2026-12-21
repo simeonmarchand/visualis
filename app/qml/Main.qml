@@ -37,6 +37,9 @@ ApplicationWindow {
         { name: "theme", label: "Theme", icon: "palette", view: themeView }
     ]
 
+    // Edit and Theme have three panes of their own, which need the sidebar's and the rail's room.
+    readonly property bool editorFillsWindow: mode === "edit" || mode === "theme"
+
     function viewFor(m: string): var {
         const entry = modes.find(e => e.name === m)
         return entry ? entry.view : null
@@ -433,6 +436,7 @@ ApplicationWindow {
             subtitle: showView.subtitle
             anyLive: root.anyLive
             rightRailVisible: root.rightRailVisible
+            rightRailAvailable: !root.editorFillsWindow
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: settings.bringToFront("Displays")
@@ -462,7 +466,7 @@ ApplicationWindow {
             Sidebar {
                 id: sidebar
                 objectName: "sidebar"
-                visible: root.mode !== "edit"
+                visible: !root.editorFillsWindow
                 mediaClicksGoLive: root.mode === "show"
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
@@ -507,12 +511,13 @@ ApplicationWindow {
                     // The audience's shape once it's on a display; until then the usual 16:9.
                     aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
                         ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    onShowRequested: root.setMode("show")
                 }
             }
 
             RightRail {
                 id: rightRail
-                visible: root.rightRailVisible && root.mode !== "edit"
+                visible: root.rightRailVisible && !root.editorFillsWindow
                 SplitView.preferredWidth: 300
                 SplitView.minimumWidth: 250
                 SplitView.maximumWidth: 420

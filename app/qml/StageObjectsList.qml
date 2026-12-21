@@ -4,11 +4,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Theme mode's Objects list for a stage template (#522), built like Edit mode's. It has one row
-// per box in drawing order, and later rows draw on top. A click selects a box, a double-click
-// renames it, a drag moves it in the list, and the eye button hides it from the stage or shows
-// it again. The list holds no state. ThemeView passes in TemplateEditor's regions and makes each
-// change there.
+// Theme mode's Objects list (#522), built like Edit mode's. It has one row per box of the template
+// in drawing order, and later rows draw on top. A click selects a box, a double-click renames it,
+// and a drag moves it in the list. A stage template's rows also have an eye button, which hides the
+// box from the stage or shows it again. The list holds no state. TemplateList passes in
+// TemplateEditor's regions and makes each change there.
 Rectangle {
     id: list
     objectName: "stageObjects"
@@ -17,6 +17,9 @@ Rectangle {
     property var regions: []
     property string selectedId
     property bool editable: true
+    // Whether a box can be hidden, as only a stage template's can.
+    property bool canHide: true
+    property alias headerActions: header.actions
     // The longest name TemplateEditor saves.
     property int maxNameLength: 200
 
@@ -50,7 +53,10 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        VObjectsHeader { Layout.fillWidth: true }
+        VObjectsHeader {
+            id: header
+            Layout.fillWidth: true
+        }
 
         Label {
             objectName: "stageObjectsAllHidden"
@@ -121,6 +127,7 @@ Rectangle {
                     },
                     VIconButton {
                         objectName: "stageObjectVisibility_" + row.region.id
+                        visible: list.canHide
                         enabled: list.editable
                         iconName: row.region.hidden ? "eye-off" : "eye"
                         iconSize: 14

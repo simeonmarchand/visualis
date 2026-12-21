@@ -144,6 +144,9 @@ qt_add_qml_module(visualis_ui
         qml/ShowView.qml
         qml/Sidebar.qml
         qml/SourceList.qml
+        qml/TemplateCanvas.qml
+        qml/TemplateInspector.qml
+        qml/TemplateList.qml
         qml/ThemeView.qml
         qml/Toolbar.qml
     SOURCES

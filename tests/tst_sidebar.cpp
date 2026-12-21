@@ -1412,12 +1412,13 @@ private slots:
     }
 
     // #164: outside Show mode a click on a media file selects it and leaves the output alone.
+    // Reflow is the only other mode with the sidebar (#554).
     void outsideShowAMediaClickOnlySelects()
     {
         const QString sunrise = importImage("Sunrise");
         QQuickWindow *window = liveOperatorWindow();
-        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
-        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
 
         click(window, mediaTile(window, sunrise));
         // The grid can rebuild its tiles during a wait, so each use looks up the tile again.

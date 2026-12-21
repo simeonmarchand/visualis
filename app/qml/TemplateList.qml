@@ -1,0 +1,319 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// Theme mode's left pane (#554), laid out like Edit mode's SlideStrip: a collapsible section of
+// templates per kind, and the selected template's boxes pinned below in an Objects panel.
+Rectangle {
+    id: list
+    objectName: "templateListPane"
+    color: Theme.bgPanel
+
+    required property TemplateEditor editor
+    property var regions: []   // editor.regions, read once per change
+
+    // Applies what's being typed elsewhere. Comes before each change made here.
+    signal beforeMutate()
+    signal templatePicked(string templateId)
+    signal templateAdded()
+    signal deleteRequested(string note)
+    signal boxPicked(string regionId)
+    signal boxAdded()
+    signal boxRemoveRequested()
+
+    // A row in the template lists, styled like the sidebar's.
+    component TemplateRow: ItemDelegate {
+        id: row
+        property string iconName
+        property bool selected: false
+
+        implicitHeight: 31
+        padding: 0
+        hoverEnabled: true
+        highlighted: selected
+        opacity: enabled ? 1.0 : Theme.disabledOpacity
+        // Doesn't take focus, so the keys keep reaching the operator controls (#24).
+        focusPolicy: Qt.NoFocus
+
+        contentItem: RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.md
+            anchors.rightMargin: Theme.md
+            spacing: Theme.sm
+
+            VIcon {
+                name: row.iconName
+                size: 14
+                color: row.selected ? Theme.accent : Theme.textTertiary
+                Layout.alignment: Qt.AlignVCenter
+            }
+            Text {
+                Layout.fillWidth: true
+                text: row.text
+                font: row.selected ? Theme.fontBodyMedium : Theme.fontBody
+                color: !row.enabled ? Theme.textTertiary
+                     : (row.selected || row.hovered ? Theme.textPrimary : Theme.textSecondary)
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+
+        background: VListRowBackground {
+            selected: row.selected
+            down: row.down
+            hovered: row.hovered
+        }
+    }
+
+    // One kind's templates under a header with New / Duplicate / Delete, which work while it's
+    // closed. Stage objects are named "stageTemplate…" and "…StageTemplateButton", and title,
+    // scripture and lower-third ones follow the same pattern. Lyrics ones are "template…" and
+    // "…TemplateButton".
+    component TemplateSection: ColumnLayout {
+        id: section
+        required property string kind
+        required property string title
+        required property string iconName
+        required property string newName
+        required property var entries
+        // The text the delete confirmation shows about the items that use the template.
+        required property string deleteNote
+        readonly property bool open: list.editor.openKinds.includes(kind)
+        readonly property bool current: list.editor.kind === kind
+        readonly property string infix: kind === "lyrics" ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
+        readonly property string prefix: infix === "" ? "template" : infix.charAt(0).toLowerCase() + infix.slice(1) + "Template"
+
+        Layout.fillWidth: true
+        spacing: 0
+
+        CollapsibleHeader {
+            objectName: section.prefix + "Header"
+            title: section.title
+            iconName: section.iconName
+            expanded: section.open
+            onToggled: list.editor.setKindOpen(section.kind, !section.open)
+            actions: [
+                HeaderButton {
+                    objectName: "new" + section.infix + "TemplateButton"
+                    iconName: "plus"
+                    tooltipText: section.newName
+                    onClicked: {
+                        list.beforeMutate()
+                        if (list.editor.create(section.newName, section.kind) !== "")
+                            list.templateAdded()
+                    }
+                },
+                HeaderButton {
+                    objectName: "duplicate" + section.infix + "TemplateButton"
+                    iconName: "copy"
+                    tooltipText: "Duplicate"
+                    enabled: section.current
+                    onClicked: {
+                        list.beforeMutate()
+                        if (list.editor.duplicate() !== "")
+                            list.templateAdded()
+                    }
+                },
+                HeaderButton {
+                    objectName: "delete" + section.infix + "TemplateButton"
+                    iconName: "trash"
+                    tooltipText: "Delete…"
+                    danger: true
+                    enabled: section.current && !list.editor.builtIn
+                    onClicked: list.deleteRequested(section.deleteNote)
+                }
+            ]
+        }
+        ColumnLayout {
+            objectName: section.prefix + "List"
+            Layout.fillWidth: true
+            visible: section.open
+            spacing: 0
+            Repeater {
+                model: section.entries
+                delegate: TemplateRow {
+                    required property var modelData
+                    objectName: section.prefix + "_" + modelData.id
+                    Layout.fillWidth: true
+                    iconName: section.iconName
+                    text: modelData.name + (modelData.builtIn ? " (built in)" : "")
+                    selected: modelData.id === list.editor.templateId
+                    onClicked: list.templatePicked(modelData.id)
+                }
+            }
+        }
+    }
+
+    component HeaderButton: VIconButton {
+        implicitWidth: 24
+        implicitHeight: 24
+        iconSize: 14
+    }
+
+    SplitView {
+        anchors.fill: parent
+        orientation: Qt.Vertical
+
+        handle: VSplitHandle {
+            splitOrientation: Qt.Vertical
+        }
+
+        Flickable {
+            id: sectionsScroll
+            objectName: "templateSections"
+            SplitView.fillHeight: true
+            SplitView.minimumHeight: 160
+            clip: true
+            contentWidth: width
+            contentHeight: sectionsColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: VScrollBar {}
+
+            ColumnLayout {
+                id: sectionsColumn
+                width: sectionsScroll.width
+                spacing: 0
+                TemplateSection {
+                    kind: "lyrics"
+                    title: "Lyrics"
+                    iconName: "type"
+                    newName: "New template"
+                    entries: TemplateLibrary.entries
+                    deleteNote: "Songs using it show with the built-in template instead."
+                }
+                TemplateSection {
+                    kind: "scripture"
+                    title: "Scripture"
+                    iconName: "file-text"
+                    newName: "New scripture template"
+                    entries: TemplateLibrary.scriptureEntries
+                    deleteNote: "Readings using it show with the built-in Scripture template instead."
+                }
+                TemplateSection {
+                    kind: "title"
+                    title: "Titles"
+                    iconName: "file-text"
+                    newName: "New title template"
+                    entries: TemplateLibrary.titleEntries
+                    deleteNote: "Text items using it show with the built-in Title template instead."
+                }
+                TemplateSection {
+                    kind: "lower_third"
+                    title: "Lower Thirds"
+                    iconName: "layers"
+                    newName: "New lower third"
+                    entries: TemplateLibrary.lowerThirdEntries
+                    deleteNote: "Items using it fall back to their default template instead."
+                }
+                TemplateSection {
+                    kind: "stage"
+                    title: "Stage"
+                    iconName: "monitor"
+                    newName: "New stage layout"
+                    entries: TemplateLibrary.stageEntries
+                    deleteNote: "A stage display using it shows the built-in Default instead."
+                }
+            }
+        }
+
+        StageObjectsList {
+            SplitView.preferredHeight: 200
+            SplitView.minimumHeight: 100
+            SplitView.maximumHeight: 360
+            regions: list.regions
+            selectedId: list.editor.regionId
+            editable: !list.editor.builtIn
+            canHide: list.editor.kind === "stage"
+            maxNameLength: list.editor.maxTextLength
+            onPicked: id => list.boxPicked(id)
+            // A name being typed is saved to the box it was typed for.
+            onRenamed: (id, name) => {
+                list.editor.regionId = id
+                list.editor.renameRegion(name)
+            }
+            onMoved: (id, by) => {
+                list.beforeMutate()
+                list.editor.regionId = id
+                list.editor.moveRegion(by)
+            }
+            onHiddenToggled: (id, hidden) => {
+                list.beforeMutate()
+                list.editor.regionId = id
+                list.editor.regionHidden = hidden
+            }
+
+            // Add, order and remove boxes (#397). The buttons don't take focus, so each one first
+            // commits a name being typed.
+            headerActions: [
+                // A stage box can show any source. Any other kind's new box shows fixed text.
+                HeaderButton {
+                    id: addBox
+                    objectName: "addBox"
+                    iconName: "plus"
+                    tooltipText: list.editor.kind === "stage" ? "Add box" : "Add text box"
+                    enabled: !list.editor.builtIn
+                    onClicked: {
+                        list.beforeMutate()
+                        if (list.editor.kind === "stage") {
+                            addBoxMenu.popup(addBox, 0, addBox.height)
+                        } else {
+                            list.editor.addRegion("fixed_text")
+                            list.boxAdded()
+                        }
+                    }
+                },
+                // A box's place in the list is its drawing order, and later boxes draw on top.
+                HeaderButton {
+                    objectName: "moveBoxUp"
+                    iconName: "chevron-up"
+                    tooltipText: "Draw under the box before"
+                    enabled: list.editor.canMoveUp
+                    onClicked: { list.beforeMutate(); list.editor.moveRegion(-1) }
+                },
+                HeaderButton {
+                    objectName: "moveBoxDown"
+                    iconName: "chevron-down"
+                    tooltipText: "Draw over the box after"
+                    enabled: list.editor.canMoveDown
+                    onClicked: { list.beforeMutate(); list.editor.moveRegion(1) }
+                },
+                HeaderButton {
+                    objectName: "removeBox"
+                    iconName: "trash"
+                    tooltipText: "Delete box"
+                    danger: true
+                    enabled: list.editor.regionRemovable
+                    onClicked: list.boxRemoveRequested()
+                }
+            ]
+        }
+    }
+
+    VMenu {
+        id: addBoxMenu
+        minimumWidth: 180
+        Repeater {
+            model: list.editor.sources
+            delegate: VMenuItem {
+                required property var modelData
+                objectName: "addStageBox_" + modelData.source
+                text: modelData.name
+                onTriggered: {
+                    list.editor.addRegion(modelData.source)
+                    list.boxAdded()
+                }
+            }
+        }
+    }
+
+    // Right hairline border
+    Rectangle {
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        width: 1
+        color: Theme.borderSubtle
+    }
+}

@@ -18,6 +18,7 @@ Rectangle {
     property string subtitle: ""
     property bool anyLive: false
     property bool rightRailVisible: true
+    property bool rightRailAvailable: true   // false in a mode that hides the rail
 
     signal modeRequested(string mode)
     signal templatesRequested()
@@ -314,7 +315,7 @@ Rectangle {
 
             VIconButton {
                 objectName: "toggleRightRail"
-                visible: toolbar.mode !== "edit"
+                visible: toolbar.rightRailAvailable
                 iconName: "sidebar-right"
                 active: toolbar.rightRailVisible
                 compact: true
