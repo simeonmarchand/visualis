@@ -668,9 +668,7 @@ private slots:
     {
         QQuickWindow *window = longServiceWindow(12, 6);
         QQuickItem *grid = item(window, "serviceGrid");
-        int header = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, header),
-                                  Q_ARG(int, 8), Q_ARG(int, -1));
+        const int header = rowOf(grid, 8, -1);
         QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header), Q_ARG(int, 0));   // ListView.Beginning
         QTRY_VERIFY(headerAtTop(grid, 8));
 
@@ -688,6 +686,49 @@ private slots:
         for (int i = 0; i < 6; ++i)
             click(window, item(window, "serviceZoomIn"));
         QCOMPARE(grid->property("columns").toInt(), 1);
+        QTRY_VERIFY(headerAtTop(grid, 8));
+    }
+
+    // A layout pass can leave the view a fraction of a pixel above the row at its top, so the row
+    // before it shows less than a pixel. A view switch or a zoom still keeps the row the operator
+    // sees at the top (#503).
+    void aSubPixelScrollKeepsTheOperatorsPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        // Puts the last row of item 7 at the top, then scrolls down to half a pixel above header 8.
+        // The row is placed before the scroll, so the view has built it and it shows the half pixel.
+        // While the view builds rows, the setter undoes the first scroll. Calling forceLayout first
+        // doesn't help, so the scroll repeats until header 8 sits less than a pixel below the top.
+        // The caller clicks right after, with no events processed in between, so the half pixel is
+        // still there for the click.
+        const auto nudgeAboveHeader8 = [grid] {
+            const int header = rowOf(grid, 8, -1);
+            QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header - 1), Q_ARG(int, 0));   // ListView.Beginning
+            if (!QTest::qWaitFor([grid, header] { return placedItem(grid, header - 1) && placedItem(grid, header); }))
+                return false;
+            const auto scrolled = [grid, header] {
+                QQuickItem *row = placedItem(grid, header);
+                if (!row)
+                    return false;
+                grid->setProperty("contentY", row->y() - 0.5);
+                row = placedItem(grid, header);   // the scroll can rebuild rows
+                const qreal top = row ? row->mapToItem(grid, QPointF(0, 0)).y() : -1;
+                return top > 0 && top < 1;
+            };
+            return QTest::qWaitFor(scrolled) && placedItem(grid, header - 1);
+        };
+
+        QVERIFY(nudgeAboveHeader8());
+        click(window, item(window, "serviceViewList"));
+        QTRY_VERIFY(headerAtTop(grid, 8));
+
+        click(window, item(window, "serviceViewGrid"));
+        QVERIFY(nudgeAboveHeader8());
+        const int columns = grid->property("columns").toInt();
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
         QTRY_VERIFY(headerAtTop(grid, 8));
     }
 
@@ -1731,14 +1772,22 @@ private:
         return window;
     }
 
+    // The service grid's model row that shows slide `slide` of item `itemIndex`, or -1 if there is
+    // none. A `slide` of -1 means the item's header.
+    static int rowOf(QQuickItem *grid, int itemIndex, int slide)
+    {
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        return row;
+    }
+
     // Whether the row showing slide `slide` of item `itemIndex` is the row at the top of the
     // service grid. A `slide` of -1 means the item's header. The test asks the grid for the row,
     // because a row waiting for reuse keeps its name.
     static bool rowAtTop(QQuickItem *grid, int itemIndex, int slide)
     {
-        int row = -1;
-        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
-                                  Q_ARG(int, itemIndex), Q_ARG(int, slide));
+        const int row = rowOf(grid, itemIndex, slide);
         QQuickItem *placed = row >= 0 ? placedItem(grid, row) : nullptr;
         return placed && qAbs(placed->mapToItem(grid, QPointF(0, 0)).y()) < 1;
     }
