@@ -424,6 +424,55 @@ private slots:
         QCOMPARE(pro.report().imported, QStringList{"Holy, Holy, Holy"});
     }
 
+    // #555: an import saves a batch per GUI tick, and reading every title for each one made a
+    // long import quadratic. With nothing else written, the titles are read once.
+    void importWriterReadsTheTitlesOnceWhileNothingElseWrites()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        for (const QString title : {"One", "Two", "Three"}) {
+            SongStore::Batch batch(store);
+            writer.startBatch();
+            Song song = fixture("Amazing Grace");
+            song.title = title;
+            writer.add({title + ".pro", song, {}, {}, {}});
+            QVERIFY(batch.commit().ok);
+        }
+        QCOMPARE(writer.titleReads(), 1);   // the constructor's
+        SongStore::Batch batch(store);
+        writer.startBatch();
+        Song again = fixture("Amazing Grace");
+        again.title = "two";   // its own saves still count
+        writer.add({"two again.pro", again, {}, {}, {}});
+        QCOMPARE(writer.report().imported, (QStringList{"One", "Two", "Three"}));
+        QCOMPARE(writer.report().skipped.size(), 1);
+    }
+
+    // #555: another program (sqlite3, a sync tool) can rename a song mid-import too.
+    void importWriterSeesTitlesAnotherProgramChanged()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        SongStore store(*library);
+        Song holy = fixture("Holy Holy Holy");
+        QVERIFY(store.save(holy).ok);
+        ImportWriter writer(store, ImportWriter::Duplicates::SkipSameTitle);
+        {
+            QSqlDatabase other = QSqlDatabase::addDatabase("QSQLITE", "other program");
+            other.setDatabaseName(library->databasePath());
+            QVERIFY(other.open());
+            QVERIFY(QSqlQuery(other).exec("UPDATE song SET title = 'Renamed'"));
+        }
+        QSqlDatabase::removeDatabase("other program");
+        Song mine = fixture("Amazing Grace");   // the writer's own save after it doesn't hide it
+        writer.add({"grace.pro", mine, {}, {}, {}});
+        writer.startBatch();
+        writer.add({"holy.pro", fixture("Holy Holy Holy"), {}, {}, {}});
+        QCOMPARE(writer.report().imported, (QStringList{"Amazing Grace", "Holy, Holy, Holy"}));
+    }
+
     // #83: the worker's reader refuses a song over the limits, so it never reaches a save.
     void anOversizedSongIsSkippedWhenRead()
     {

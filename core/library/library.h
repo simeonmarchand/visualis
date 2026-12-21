@@ -4,6 +4,7 @@
 #include <QString>
 #include <QStringList>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class QLockFile;
@@ -95,6 +96,16 @@ public:
     static QString mediaPath(const QString &folder);
     int schemaVersion() const;
     QSqlDatabase database() const;
+
+    // Where the database's writes have got to: equal values mean nothing was written in between
+    // (#555). `here` counts the rows this connection changed, so every Visualis write; `elsewhere`
+    // moves when another program commits. Nullopt if SQLite couldn't say.
+    struct ChangeCount {
+        qint64 here = 0;
+        qint64 elsewhere = 0;
+        bool operator==(const ChangeCount &) const = default;
+    };
+    std::optional<ChangeCount> changeCount() const;
 
     // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at
     // once without waiting on another program's lock and report busy/error via WriteNow.

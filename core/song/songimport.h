@@ -43,15 +43,14 @@ public:
 
     ImportWriter(SongStore &store, Duplicates rule);
 
-    // Whether startBatch reads the library's titles again. Keep is for a caller that starts a
-    // batch per song and reads the titles only for the first one (#540). Reading them for each song
-    // costs the number of songs imported times the number of songs in the library. The titles this
-    // writer saved count either way.
-    enum class Titles { Reread, Keep };
-    // Starts a batch of saves (see SongStore::Batch). By default it reads the library's titles
-    // again, so songs created, renamed, or deleted since the last batch count. Nothing else
-    // writes while a batch is open.
-    void startBatch(Titles titles = Titles::Reread);
+    // Whether startBatch reads the library's titles again. Reading them for each batch costs the
+    // number of batches times the number of songs in the library (#540, #555). IfChanged reads
+    // them only if anything else wrote to the library since they were read, so songs created,
+    // renamed, or deleted since then count. Keep is for a caller that starts a batch per song and
+    // reads the titles only for the first one (#540). The titles this writer saved count either way.
+    enum class Titles { IfChanged, Reread, Keep };
+    // Starts a batch of saves (see SongStore::Batch). Nothing else writes while a batch is open.
+    void startBatch(Titles titles = Titles::IfChanged);
     // Saves the file's song, or records why not.
     void add(ImportFile file);
     // The batch's commit failed: the songs it saved weren't kept, and files skipped as
@@ -60,6 +59,8 @@ public:
 
     // Each list in file order.
     const SongImportReport &report() const { return m_report; }
+    // How many times it has read the library's titles. For tests (#555).
+    int titleReads() const { return m_titleReads; }
 
 private:
     enum class Outcome { Imported, Skipped, Failed };
@@ -77,11 +78,14 @@ private:
     SongStore &m_store;
     Duplicates m_rule;
     QSet<QString> m_titles;               // lower case: the library's, as of startBatch(), and since
+    // The library's change count when m_titles was read, moved on by this writer's own saves.
+    std::optional<Library::ChangeCount> m_titlesAsOf;
     QHash<QString, qsizetype> m_batchTitles;   // lower-case title -> entry saved in this batch
     QHash<QUuid, qsizetype> m_batchIds;
     QList<Entry> m_entries;
     qsizetype m_batchStart = 0;
     SongImportReport m_report;
+    int m_titleReads = 0;
 };
 
 } // namespace visualis

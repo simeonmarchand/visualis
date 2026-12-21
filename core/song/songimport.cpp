@@ -10,15 +10,19 @@ ImportWriter::ImportWriter(SongStore &store, Duplicates rule)
     : m_store(store)
     , m_rule(rule)
 {
-    startBatch();
+    startBatch(Titles::Reread);
 }
 
 void ImportWriter::startBatch(Titles titles)
 {
-    if (titles == Titles::Reread) {
+    const std::optional<Library::ChangeCount> now
+        = titles == Titles::Keep ? std::nullopt : m_store.library().changeCount();
+    if (titles == Titles::Reread || (titles == Titles::IfChanged && (!now || now != m_titlesAsOf))) {
+        m_titlesAsOf = now;
         m_titles.clear();
         for (const QString &title : m_store.titles())
             m_titles.insert(titleKey(title));
+        ++m_titleReads;
     }
     m_batchTitles.clear();
     m_batchIds.clear();
@@ -55,6 +59,10 @@ void ImportWriter::add(ImportFile file)
     if (const SongStore::Result saved = m_store.save(song); !saved.ok)
         return record({file.name, Outcome::Failed, saved.error, warnings});
     m_titles.insert(title);
+    if (const std::optional<Library::ChangeCount> now = m_store.library().changeCount(); now && m_titlesAsOf)
+        m_titlesAsOf->here = now->here;   // this save is in m_titles; another program's commit isn't
+    else
+        m_titlesAsOf.reset();
     m_batchTitles.insert(title, m_entries.size());
     m_batchIds.insert(song.id, m_entries.size());
     record({file.name, Outcome::Imported, song.title, warnings, titleClash});
@@ -94,7 +102,7 @@ void ImportWriter::batchFailed(const QString &error)
         }
     }
     rebuildReport();
-    startBatch();   // the library's titles without the rolled-back songs
+    startBatch(Titles::Reread);   // the library's titles without the rolled-back songs
 }
 
 void ImportWriter::rebuildReport()

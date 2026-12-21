@@ -35,6 +35,7 @@ class SongStore
 {
 public:
     explicit SongStore(Library &library);
+    Library &library() const { return m_library; }
 
     struct Result {
         bool ok = true;
