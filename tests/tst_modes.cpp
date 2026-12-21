@@ -116,7 +116,7 @@ private slots:
             QTest::addRow("edit arrangement name, %s", leave) << "edit" << "arrangementName" << leave;
         }
         // tst_songeditor's leavingASongAppliesEveryFieldTypedInIt opens another song after
-        // typing in these three.
+        // typing in these three fields.
         for (const char *leave : {"switch", "close"}) {
             QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
             QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;

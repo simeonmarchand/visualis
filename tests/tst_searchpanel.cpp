@@ -83,8 +83,8 @@ private slots:
     }
 
     // Results come grouped as Songs and Media, with a group's total when the panel shows
-    // only the first 50 (#183). A song found by its lyrics shows the line, and a search that
-    // finds nothing says so.
+    // only the first 50 (#183). A song found by its lyrics shows the matching line. A search
+    // that finds nothing shows a message saying so.
     void resultsAreGroupedWithTotalsAndLyricSnippets()
     {
         for (int i = 1; i <= 55; ++i)
