@@ -62,7 +62,7 @@ public:
         on(path, {fixture});
         m_routes[path].last().held = true;
     }
-    // Returns how many held replies it sent.
+    // Returns the number of held replies it sent.
     qsizetype release()
     {
         const QList<std::function<void()>> held = std::exchange(m_held, {});
@@ -166,8 +166,8 @@ inline QStringList changeKinds(const PlanImporter &importer)
 }
 
 
-// Generous wait bounds: the fake server answers on the GUI thread, which stalls under load
-// (#487). A request that never gets an answer usually fails the read before a test gives up.
+// The wait bounds are long because the fake server answers on the GUI thread, which stalls under load
+// (#487). A request that never gets an answer usually fails the read before the test times out.
 constexpr int kFakeTransferTimeoutMs = 10000;
 constexpr int kLoadedWaitMs = 20000;
 static_assert(kFakeTransferTimeoutMs < kLoadedWaitMs);
@@ -188,7 +188,7 @@ inline void serveFixtures(FakePlanningCenter &server)
     server.on(kItems, {"items_page1.json", "items_page2.json"});
 }
 
-// Waits until the importer has finished, whether it succeeded or failed.
+// Waits until the importer finishes, whether it succeeded or failed.
 inline bool idle(PlanImporter &importer)
 {
     if (QTest::qWaitFor([&] { return !importer.busy(); }, kLoadedWaitMs))
