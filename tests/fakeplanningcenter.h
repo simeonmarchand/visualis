@@ -62,10 +62,13 @@ public:
         on(path, {fixture});
         m_routes[path].last().held = true;
     }
-    void release()
+    // Returns how many held replies it sent.
+    qsizetype release()
     {
-        for (const auto &send : std::exchange(m_held, {}))
+        const QList<std::function<void()>> held = std::exchange(m_held, {});
+        for (const auto &send : held)
             send();
+        return held.size();
     }
     int requests = 0;
 
@@ -163,11 +166,17 @@ inline QStringList changeKinds(const PlanImporter &importer)
 }
 
 
-// Keeps PcoClient's own 15 s transfer timeout. A 2 s one timed out under load: the fake
-// server answers on the GUI thread, which can stall for seconds on a loaded Mac (#487).
+// Generous wait bounds: the fake server answers on the GUI thread, which stalls under load
+// (#487). A request that never gets an answer usually fails the read before a test gives up.
+constexpr int kFakeTransferTimeoutMs = 10000;
+constexpr int kLoadedWaitMs = 20000;
+static_assert(kFakeTransferTimeoutMs < kLoadedWaitMs);
+
 inline std::unique_ptr<PcoClient> fakeClient(QNetworkAccessManager &network, const QUrl &url)
 {
-    return std::make_unique<PcoClient>(&network, url, [] { return std::make_unique<FixedToken>(); });
+    auto c = std::make_unique<PcoClient>(&network, url, [] { return std::make_unique<FixedToken>(); });
+    c->setTransferTimeoutMs(kFakeTransferTimeoutMs);
+    return c;
 }
 
 // The whole sample plan: two service types, two plans, five items on two pages.
@@ -178,12 +187,6 @@ inline void serveFixtures(FakePlanningCenter &server)
     server.on(kPlan, {"plan.json"});
     server.on(kItems, {"items_page1.json", "items_page2.json"});
 }
-
-// How long to wait for the importer or the fake server. A read takes under a second alone,
-// but took over 5 s under a loaded `ctest -j8` (#487); 5 s GUI-thread waits elsewhere needed
-// up to 10 s (af4d7f8). It's longer than the 15 s transfer timeout, so a reply that never
-// comes ends the read with an error before a test gives up waiting.
-constexpr int kLoadedWaitMs = 20000;
 
 // Waits until the importer has finished, whether it succeeded or failed.
 inline bool idle(PlanImporter &importer)

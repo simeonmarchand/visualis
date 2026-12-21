@@ -1823,13 +1823,13 @@ private slots:
             }
             return nullptr;
         };
-        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), kLoadedWaitMs);
 
         changePlan();
         QVERIFY(QMetaObject::invokeMethod(shownUpdate(), "clicked"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QTRY_VERIFY(window->findChild<QObject *>("reimportDialog")->property("visible").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, kLoadedWaitMs);
         importer->cancelReimport();
     }
 
