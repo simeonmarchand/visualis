@@ -111,6 +111,10 @@ Publish publishPartial(const QString &partialPath, const QString &mediaFolder, c
 // progress, by this or another Visualis, is written to every few milliseconds.
 void removeStalePartialCopies(const QString &mediaFolder, std::chrono::seconds olderThan);
 
+// Removes every partial copy, whatever its timestamp. Call it only while holding a lock, so no
+// other process is writing partial copies at the same time (#545).
+void removeAllPartialCopies(const QString &mediaFolder);
+
 // Removes published files and thumbnails whose hash isn't in `inUse` (every row's content
 // hash): those a crash left between publishing a copy and saving its row (#114). Only names
 // Visualis gives files are touched ("ab/<hash>[.ext]", "thumbs/<hash>.jpg"). Links, and
