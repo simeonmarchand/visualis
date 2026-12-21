@@ -635,7 +635,7 @@ BackupResult backUpLibrary(const BackupSource &library, const QString &backupFol
         if (ownPartial.match(dir.fileName()).hasMatch())
             QDir(dir.absoluteFilePath()).removeRecursively();
     }
-    removeStalePartialCopies(pool, std::chrono::seconds(0));
+    removeAllPartialCopies(pool);
 
     StagedFolder staged(root.path(), now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
     if (!staged.error().isEmpty()) {
