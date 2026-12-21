@@ -18,6 +18,7 @@
 #include <QtTest>
 
 #include "otherprogram.h"
+#include "testbuild.h"
 
 using namespace visualis;
 
@@ -88,6 +89,8 @@ class MediaImportTest : public QObject
     }
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
+
     // #540 thermo. Without a song library there is nothing to follow, and nothing warns.
     void withoutASongLibraryItConnectsToNothing()
     {

@@ -15,6 +15,8 @@
 
 #include <memory>
 
+#include "testbuild.h"
+
 // Tests backing up the open library by hand or on a schedule (#350), the way Settings and the
 // File menu start it. tst_backup tests what a backup contains.
 class LibraryBackupTest : public QObject
@@ -22,6 +24,7 @@ class LibraryBackupTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QVERIFY(m_dir.isValid());

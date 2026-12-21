@@ -27,6 +27,7 @@
 
 #include "otherprogram.h"
 #include "quickitems.h"
+#include "testbuild.h"
 
 // Tests restoring the open library from a backup (#351), the way the Backup pane of Settings
 // starts it. tst_restore tests what a restore copies and replaces.
@@ -35,6 +36,7 @@ class LibraryRestoreTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QVERIFY(m_dir.isValid());
@@ -89,7 +91,7 @@ private slots:
         QVERIFY(m_restore->restore());
         QVERIFY(m_restore->running());
         QVERIFY(!m_backup->canBackUp());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
         QVERIFY(m_songs->library());
         QCOMPARE(titles(), QStringList{"Amazing Grace"});
@@ -139,7 +141,7 @@ private slots:
 
         QVERIFY(m_restore->restore());
         m_live = true;
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY(m_restore->failed());
         QVERIFY2(m_restore->report().contains("live"), qPrintable(m_restore->report()));
         QCOMPARE(titles(), QStringList{"This Mac's song"});
@@ -181,7 +183,7 @@ private slots:
         QVERIFY(program.holdWriteLock());
         editor->setBackgroundId(QUuid::createUuid().toString(QUuid::WithoutBraces));
         QVERIFY(m_restore->restore());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY(m_restore->failed());
         QVERIFY2(m_restore->report().contains("This Mac's song"), qPrintable(m_restore->report()));
         QCOMPARE(titles(), QStringList{"This Mac's song"});
@@ -235,7 +237,7 @@ private slots:
         QVERIFY2(!confirmation.contains("backs up this library first"), qPrintable(confirmation));
 
         QVERIFY(m_restore->restore());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
         QVERIFY(m_songs->library());
         QVERIFY(m_songs->error().isEmpty());
@@ -272,7 +274,7 @@ private slots:
         QVERIFY(m_restore->inspect(backup));
         QTRY_VERIFY(!m_restore->confirmation().isEmpty());
         QVERIFY(m_restore->restore());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
         QVERIFY(m_songs->library());
         QCOMPARE(titles(), QStringList{"Amazing Grace"});
@@ -350,7 +352,7 @@ private slots:
         QVERIFY2(lock, qPrintable(lockWhy));
 
         QVERIFY(m_restore->restore());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY(m_restore->failed());
         QVERIFY2(m_restore->report().contains("open in"), qPrintable(m_restore->report()));
         QCOMPARE(m_songs->openError(), visualis::Library::OpenError::Corrupt);
@@ -361,7 +363,7 @@ private slots:
         QVERIFY(m_restore->inspect(backup));
         QTRY_VERIFY(!m_restore->confirmation().isEmpty());
         QVERIFY(m_restore->restore());
-        QTRY_VERIFY_WITH_TIMEOUT(!m_restore->running(), 20000);
+        QTRY_VERIFY(!m_restore->running());
         QVERIFY2(!m_restore->failed(), qPrintable(m_restore->report()));
         QVERIFY(m_songs->library());
         QCOMPARE(titles(), QStringList{"Amazing Grace"});
