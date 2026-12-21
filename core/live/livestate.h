@@ -22,6 +22,7 @@ class LiveState : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool hasSlide READ hasSlide NOTIFY changed)
+    Q_PROPERTY(bool hasContent READ hasContent NOTIFY changed)
     Q_PROPERTY(QString songTitle READ songTitle NOTIFY changed)
     // The live song's id without braces, empty when nothing is live; lets a view tell
     // whether the song it shows is the live one.
@@ -53,6 +54,8 @@ class LiveState : public QObject
     Q_PROPERTY(QString nextBackgroundColor READ nextBackgroundColor NOTIFY changed)
     Q_PROPERTY(bool textCleared READ textCleared NOTIFY changed)
     Q_PROPERTY(bool backgroundCleared READ backgroundCleared NOTIFY changed)
+    Q_PROPERTY(bool lowerThirdCleared READ lowerThirdCleared NOTIFY changed)
+    Q_PROPERTY(bool hasLowerThird READ hasLowerThird NOTIFY changed)
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
@@ -79,8 +82,11 @@ class LiveState : public QObject
     // The id of the item nextItemIndex names, without braces; empty when it's -1.
     Q_PROPERTY(QString nextItemId READ nextItemIdString NOTIFY changed)
     // The text layer on screen, even while cleared; empty with no slide. A slide that carries
-    // no content (a media item) leaves the one before it up.
+    // no content (a media or lower-third item) leaves the one before it up.
     Q_PROPERTY(visualis::Content content READ content NOTIFY changed)
+    // The lower-third layer on screen (#385), independent of content and background. A slide
+    // carrying no lower third leaves it alone until replaced or cleared.
+    Q_PROPERTY(visualis::Content lowerThird READ lowerThird NOTIFY changed)
     // Why what's live is an older copy, empty when it isn't (see update()); for the operator.
     Q_PROPERTY(QString heldBack READ heldBack NOTIFY changed)
     // What covers the audience output (#360): LiveState.None, LiveState.Black or LiveState.Logo.
@@ -128,7 +134,8 @@ public:
     // It is true when the item came from no service, as a looked-up passage does (#416).
     bool restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background = {},
                  const QUuid &service = {}, const std::optional<Content> &heldContent = std::nullopt,
-                 const QUuid &liveService = {}, Cover cover = Cover::None, bool fromNoService = false);
+                 const QUuid &liveService = {}, Cover cover = Cover::None, bool fromNoService = false,
+                 const std::optional<Content> &heldLowerThird = std::nullopt, bool lowerThirdCleared = false);
 
     // Swaps in a new rendering of the live item (after its song or template changed), keeping
     // the slide index, clamped to the slides it has now. The live item is the one with the
@@ -191,6 +198,7 @@ public:
     // Clearing keeps the song and position, so Next carries on from where it was.
     Q_INVOKABLE void clearText();
     Q_INVOKABLE void clearBackground();
+    Q_INVOKABLE void clearLowerThird();
     Q_INVOKABLE void clearAll();
     // Brings a cleared background back (plan 5.8 show_background).
     Q_INVOKABLE void showBackground();
@@ -289,9 +297,16 @@ public:
     // The text layer. When the operator's transition (#414) is set, it replaces the layer's own,
     // since the next change uses it.
     Content content() const;
-    // The text layer when the current slide carries none (a media item) and it isn't empty;
-    // nullopt when the current slide owns the text layer or no slide is showing (#128).
+    // The text layer when the current slide carries none (a media or lower-third item) and it
+    // isn't empty; nullopt when the current slide owns the text layer or no slide is showing (#128).
     std::optional<Content> heldContent() const;
+    // The lower-third layer (#385), even while cleared; empty until a lower-third slide goes live.
+    Content lowerThird() const { return m_lowerThird; }
+    // The lower-third layer when the current slide carries none and it isn't empty, for the journal.
+    std::optional<Content> heldLowerThird() const;
+    bool lowerThirdCleared() const { return m_lowerThirdCleared; }
+    bool hasContent() const { return !m_textCleared && !m_content.regions.isEmpty(); }
+    bool hasLowerThird() const { return !m_lowerThirdCleared && !m_lowerThird.regions.isEmpty(); }
 
     bool hasSlide() const { return currentSlide() != nullptr; }
     QString songTitle() const { return m_live.song.title; }
@@ -408,8 +423,10 @@ private:
     // background, or the service default into an empty layer. Doesn't emit changed().
     void enterSlide();
     // The current slide's content becomes the text layer; with no slide it empties. A slide
-    // carrying none (a media item) leaves it.
+    // carrying none (a media or lower-third item) leaves it.
     void takeContent();
+    // The current slide's lower third becomes the lower-third layer; a slide carrying none leaves it.
+    void takeLowerThird();
     // The text layer after entering `s`. It is the slide's content, or the layer up now for a slide
     // that carries no text.
     Content contentAfter(const LiveSlide &s) const;
@@ -438,7 +455,9 @@ private:
     LiveItem m_live;   // its id is the service item's, null for a library song
     int m_index = -1;
     bool m_textCleared = false;
-    Content m_content;   // the text layer shown, which a media slide leaves up
+    Content m_content;   // the text layer shown, which a media or lower-third slide leaves up
+    bool m_lowerThirdCleared = false;
+    Content m_lowerThird;   // the lower-third layer shown (#385), independent of content and background
     BackgroundLayer m_background;
     Transitions m_operator;              // each layer's operator transition, remembered while unset
     bool m_operatorOn[2] = {false, false};   // by Layer

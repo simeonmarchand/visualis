@@ -486,9 +486,12 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
 
     r.opaqueColor("backgroundColor", t.backgroundColor);
     r.background("background", t.background);
-    if (t.kind == TemplateKind::Stage && !t.background.isNull()) {
-        r.report(QStringLiteral("%1 is \"%2\", but a stage template has a background color instead; it's dropped")
-                     .arg(r.where("background"), t.background.toString()));
+    if ((t.kind == TemplateKind::Stage || t.kind == TemplateKind::LowerThird) && !t.background.isNull()) {
+        r.report(t.kind == TemplateKind::Stage
+                     ? QStringLiteral("%1 is \"%2\", but a stage template has a background color instead; it's dropped")
+                           .arg(r.where("background"), t.background.toString())
+                     : QStringLiteral("%1 is \"%2\", but a lower-third template has no background; it's dropped")
+                           .arg(r.where("background"), t.background.toString()));
         t.background = {};
     }
 

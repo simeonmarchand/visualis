@@ -21,7 +21,7 @@ class LiveState;
 //              on a slide other than the first, as a slide tile click does),
 //   goto_song_slide (arg: [song id, slide key], a slide's hot key (#532); see
 //              LiveState::goToSongSlide),
-//   clear_text, clear_background, show_background, clear_all,
+//   clear_text, clear_background, show_background, clear_lower_third, clear_all,
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
 //              LiveState::toggleBackgroundPaused; on a still, play_pause_background returns
 //              true and flips a flag that has no effect there),

@@ -25,6 +25,8 @@ Item {
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
+    // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
+    property string layerPrefix: "lyrics"
 
     property contentRegion blank
     // The main region's text showing now, or fading in; empty when the text is cleared or
@@ -35,7 +37,7 @@ Item {
     // never shows an empty frame between two presentation slides.
     property bool revealPending: false
 
-    readonly property bool cleared: root.showsLive && LiveState.textCleared
+    property bool cleared: root.showsLive && LiveState.textCleared
 
     // The change to the slide showing now (#414): its transition, how far through it is, and the
     // opacity the slide going out had when it began.
@@ -151,7 +153,7 @@ Item {
 
     NumberAnimation {
         id: change
-        objectName: "lyricsChange"
+        objectName: root.layerPrefix + "Change"
         target: root
         property: "progress"
         from: 0
@@ -290,6 +292,6 @@ Item {
         }
     }
 
-    Layer { id: layerA; lyricName: "lyricsA"; lyricOpacity: 1; frameOverride: root.frameOverride }
-    Layer { id: layerB; lyricName: "lyricsB"; lyricOpacity: 0; frameOverride: root.frameOverride }
+    Layer { id: layerA; lyricName: root.layerPrefix + "A"; lyricOpacity: 1; frameOverride: root.frameOverride }
+    Layer { id: layerB; lyricName: root.layerPrefix + "B"; lyricOpacity: 0; frameOverride: root.frameOverride }
 }

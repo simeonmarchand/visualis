@@ -1466,6 +1466,53 @@ private slots:
         QTRY_COMPARE(shownLyrics(w), QStringLiteral("Let earth receive her King"));
     }
 
+    // #385: a lower third shows above the content layer on both the audience and livestream outputs,
+    // clears independently via clear_lower_third, and hides under black/logo cover.
+    void aLowerThirdShowsOnAudienceAndLivestreamAndClearsAlone()
+    {
+        livestreamLook()->setKeyed(true);
+        livestreamLook()->setShowsLyrics(true);
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+
+        m_live->show(plainLyrics(), 1);
+        const QString lyric = QStringLiteral("Joy to the world\nThe Lord is come");
+        QTRY_COMPARE(shownLyrics(audience), lyric);
+        QTRY_COMPARE(shownLyrics(livestream), lyric);
+
+        ServiceItem ltItem;
+        ltItem.id = QUuid::createUuid();
+        ltItem.kind = ServiceItem::Kind::Text;
+        ltItem.title = QStringLiteral("Speaker");
+        ltItem.body = QStringLiteral("Pastor Jane Doe");
+        ltItem.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+        m_live->show(liveItem(ltItem, std::nullopt, templateSet({}), {}), 0);
+
+        auto *audLt = findItem(audience, "audienceLowerThird");
+        auto *streamLt = findItem(livestream, "livestreamLowerThird");
+        QVERIFY(audLt && streamLt);
+        QTRY_COMPARE(audLt->property("text").toString(), QStringLiteral("Pastor Jane Doe"));
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Pastor Jane Doe"));
+        // Lyrics stay up underneath on both outputs.
+        QCOMPARE(shownLyrics(audience), lyric);
+        QCOMPARE(shownLyrics(livestream), lyric);
+
+        // Clearing only the lower third leaves the lyrics intact.
+        m_live->clearLowerThird();
+        QTRY_COMPARE(audLt->property("text").toString(), QString());
+        QTRY_COMPARE(streamLt->property("text").toString(), QString());
+        QCOMPARE(shownLyrics(audience), lyric);
+        QCOMPARE(shownLyrics(livestream), lyric);
+
+        // Go to black hides the lower third on the livestream too (and covers it on audience).
+        m_live->show(liveItem(ltItem, std::nullopt, templateSet({}), {}), 0);
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Pastor Jane Doe"));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(!streamLt->isVisible());
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(streamLt->isVisible());
+    }
+
 private:
     OutputController *outputs() const
     {

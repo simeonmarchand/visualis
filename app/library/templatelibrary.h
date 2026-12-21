@@ -26,7 +26,7 @@ class TemplateLibrary : public QObject
     // {id, name, kind, builtIn, hasReference} for the editors' lists. Built-ins come first, then the rest by name.
     // Signalled only when one of those changes, not on every save of a style, so a list
     // keeps its place while a template is being edited.
-    // This list leaves out scripture, stage and title templates, which have their own lists.
+    // This list leaves out scripture, stage, title and lower-third templates, which have their own lists.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     // The same list for scripture templates (#509), with the built-in Scripture and side-by-side
     // templates first.
@@ -35,6 +35,8 @@ class TemplateLibrary : public QObject
     Q_PROPERTY(QVariantList stageEntries READ stageEntries NOTIFY entriesChanged)
     // The same list for title templates, which text items use (#363). The built-in Title comes first.
     Q_PROPERTY(QVariantList titleEntries READ titleEntries NOTIFY entriesChanged)
+    // The same list for lower-third templates (#385). The built-in Lower Third comes first.
+    Q_PROPERTY(QVariantList lowerThirdEntries READ lowerThirdEntries NOTIFY entriesChanged)
 
 public:
     explicit TemplateLibrary(SongLibrary *songs);
@@ -48,6 +50,7 @@ public:
     QVariantList scriptureEntries() const { return m_lists.value(visualis::TemplateKind::Scripture); }
     QVariantList stageEntries() const { return m_lists.value(visualis::TemplateKind::Stage); }
     QVariantList titleEntries() const { return m_lists.value(visualis::TemplateKind::Title); }
+    QVariantList lowerThirdEntries() const { return m_lists.value(visualis::TemplateKind::LowerThird); }
 
     // As TemplateStore's, and the snapshot is re-read. Not ok when the library isn't open,
     // the change is refused, or (`busy`) another program is writing to the library.
@@ -75,6 +78,6 @@ private:
 
     QPointer<SongLibrary> m_songs;
     visualis::TemplateSet m_templates;
-    // Each editor's list, by kind. The lyrics list includes lower thirds.
+    // Each editor's list, by kind.
     QHash<visualis::TemplateKind, QVariantList> m_lists;
 };

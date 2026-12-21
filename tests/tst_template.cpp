@@ -1092,6 +1092,39 @@ private slots:
         compareTemplates(*r.tmpl, t);
     }
 
+    // #385: the built-in Lower Third template draws a lower bar with a filled box and no
+    // full-screen background.
+    void theBuiltInLowerThirdTemplateDrawsALowerBar()
+    {
+        const Template t = builtInLowerThirdTemplate();
+        QCOMPARE(t.id, builtInLowerThirdTemplateId());
+        QCOMPARE(t.kind, TemplateKind::LowerThird);
+        QCOMPARE(t.name, QStringLiteral("Lower Third"));
+        QCOMPARE(t.regions.size(), 1);
+        QCOMPARE(t.regions[0].id, QStringLiteral("main"));
+        QVERIFY(t.regions[0].style.frame.top() >= 0.7);
+        QVERIFY(t.regions[0].style.fill.enabled);
+        QVERIFY(t.background.isNull());
+        QVERIFY(isBuiltInTemplate(t.id));
+        QCOMPARE(builtInTemplate(t.id)->name, QStringLiteral("Lower Third"));
+        QCOMPARE(builtInTemplateFor(TemplateKind::LowerThird).id, t.id);
+        QVERIFY(templateSet({}).contains(t.id));
+        QVERIFY(isRequiredRegion(t, "main"));
+        QVERIFY(canShowSource(TemplateKind::LowerThird, RegionSource::FixedText));
+        QVERIFY(!canShowSource(TemplateKind::LowerThird, RegionSource::Clock));
+
+        const TemplateJsonResult r = templateFromJson(templateToJson(t));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        compareTemplates(*r.tmpl, t);
+
+        // Lower-third templates are overlays, so a full-screen background in JSON is dropped.
+        const TemplateJsonResult withBg = templateFromJson(minimal({{"kind", "lower_third"}, {"background", "#336699"}}));
+        QVERIFY2(withBg.tmpl, qPrintable(withBg.error));
+        QCOMPARE(withBg.warnings.size(), 1);
+        QVERIFY2(withBg.warnings[0].contains("lower-third"), qPrintable(withBg.warnings[0]));
+        QVERIFY(withBg.tmpl->background.isNull());
+    }
+
     // #140: a stage output's setting never leaves it without a layout.
     void aStageOutputFallsBackToTheDefaultAndSaysWhy()
     {
@@ -1349,7 +1382,7 @@ private slots:
         b.name = "aardvark";
         QVERIFY(store.save(b).ok);
         const QList<TemplateSummary> list = store.list();
-        QCOMPARE(list.size(), 7);
+        QCOMPARE(list.size(), 8);
         QCOMPARE(list[0].id, builtInLyricsTemplateId());   // built-ins first
         QVERIFY(list[0].builtIn);
         QCOMPARE(list[1].id, builtInScriptureTemplateId());
@@ -1359,11 +1392,14 @@ private slots:
         QCOMPARE(list[3].id, builtInTitleTemplateId());
         QCOMPARE(list[3].kind, TemplateKind::Title);
         QVERIFY(list[3].builtIn);
-        QCOMPARE(list[4].id, builtInStageTemplateId());
+        QCOMPARE(list[4].id, builtInLowerThirdTemplateId());
+        QCOMPARE(list[4].kind, TemplateKind::LowerThird);
         QVERIFY(list[4].builtIn);
-        QCOMPARE(list[5].name, QStringLiteral("aardvark"));
-        QCOMPARE(list[6].name, QStringLiteral("Another"));
-        QCOMPARE(list[6].kind, TemplateKind::LowerThird);
+        QCOMPARE(list[5].id, builtInStageTemplateId());
+        QVERIFY(list[5].builtIn);
+        QCOMPARE(list[6].name, QStringLiteral("aardvark"));
+        QCOMPARE(list[7].name, QStringLiteral("Another"));
+        QCOMPARE(list[7].kind, TemplateKind::LowerThird);
 
         QVERIFY(store.remove(b.id).ok);
         QVERIFY(!store.remove(b.id).ok);
