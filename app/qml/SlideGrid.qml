@@ -23,8 +23,15 @@ Rectangle {
     // The grid's minimum tile width, set by the size control. It isn't saved, so it starts at the
     // default each time.
     property int tileWidth: ServiceGridSettings.defaultTileWidth
+    // Counts enabled slides as the tiles are numbered, noting any disabled ones (#533, #534).
+    readonly property int liveSlideCount: slides ? slides.filter(s => (s.liveIndex ?? 0) >= 0).length : 0
+    readonly property int offSlideCount: slides ? slides.length - liveSlideCount : 0
+    readonly property string slideCountText: !slides || slides.length === 0 ? ""
+        : (liveSlideCount === 1 ? "1 slide" : liveSlideCount + " slides")
+          + (offSlideCount > 0 ? " · " + offSlideCount + " off" : "")
 
     signal tileClicked(int index)
+    signal slideMenuRequested(var slide, Item source)
     signal editRequested(string songId)
     signal addRequested()
 
@@ -65,13 +72,14 @@ Rectangle {
                     elide: Text.ElideRight
                 }
 
-                // Secondary slide count pill: hides on narrow panes so primary controls stay clear.
+                // Secondary slide count pill: counts enabled slides as the tiles are numbered, and
+                // notes disabled ones (#533, #534). Hides on narrow panes so primary controls stay clear.
                 VBadge {
-                    visible: pane.slides.length > 0 && headerBar.width >= 390
+                    visible: pane.slideCountText !== "" && headerBar.width >= 390
                     Layout.alignment: Qt.AlignVCenter
                     tone: "neutral"
                     monospace: true
-                    text: pane.slides.length === 1 ? "1 slide" : pane.slides.length + " slides"
+                    text: pane.slideCountText
                 }
 
                 // Compact thumbnail zoom controls: hides only below 290px so title + Edit never overlap.
@@ -179,21 +187,27 @@ Rectangle {
                 ScrollBar.vertical: VScrollBar {}
 
                 delegate: SlideTile {
+                    id: tile
                     required property int index
                     required property var modelData
+                    readonly property int liveIndex: modelData.liveIndex ?? index
                     objectName: "slideTile" + index
                     width: Math.max(1, grid.cellWidth - grid.gutter)
                     content: modelData.content
                     groupLabel: modelData.groupLabel
                     groupColor: modelData.groupColor
-                    slideNumber: index + 1
+                    slideNumber: liveIndex + 1
                     groupStart: modelData.groupStart
-                    isCurrent: pane.showingLive && index === LiveState.slideIndex
-                    isNext: pane.showingLive && index === LiveState.slideIndex + 1
+                    dimmed: liveIndex < 0
+                    rightClickable: pane.songId !== ""
+                    isCurrent: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex
+                    isNext: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex + 1
                     onClicked: {
                         pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                        pane.tileClicked(index)
+                        if (tile.liveIndex >= 0)
+                            pane.tileClicked(tile.liveIndex)
                     }
+                    onRightClicked: pane.slideMenuRequested(tile.modelData, tile)
                 }
             }
 

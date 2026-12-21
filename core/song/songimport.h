@@ -43,10 +43,15 @@ public:
 
     ImportWriter(SongStore &store, Duplicates rule);
 
-    // Starts a batch of saves (see SongStore::Batch): reads the library's titles again, so
-    // songs created, renamed, or deleted since the last batch count. Nothing else writes
-    // while a batch is open.
-    void startBatch();
+    // Whether startBatch reads the library's titles again. Keep is for a caller that starts a
+    // batch per song and reads the titles only for the first one (#540). Reading them for each song
+    // costs the number of songs imported times the number of songs in the library. The titles this
+    // writer saved count either way.
+    enum class Titles { Reread, Keep };
+    // Starts a batch of saves (see SongStore::Batch). By default it reads the library's titles
+    // again, so songs created, renamed, or deleted since the last batch count. Nothing else
+    // writes while a batch is open.
+    void startBatch(Titles titles = Titles::Reread);
     // Saves the file's song, or records why not.
     void add(ImportFile file);
     // The batch's commit failed: the songs it saved weren't kept, and files skipped as

@@ -30,10 +30,7 @@ namespace visualis {
 
 namespace {
 
-const QString kManifestFile = QStringLiteral("library.visualis-export.json");
-const QString kMediaListFile = QStringLiteral("media.json");
-const QString kMediaFolder = QStringLiteral("media");
-constexpr int kFormatVersion = 1;
+using namespace exportfiles;
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
 // how many were written. Each item that wasn't written goes into `problems` as
@@ -112,7 +109,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return cancel();
 
     SongStore songs(library);
-    const SongExportReport songReport = exportSongs(songs, out.filePath(QStringLiteral("songs")), stop);
+    const SongExportReport songReport = exportSongs(songs, out.filePath(kSongs), stop);
     if (songReport.cancelled)
         return cancel();
     result.songs = int(songReport.written.size());
@@ -121,7 +118,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     const ServiceStore services(library);
     result.services = writeAll<ServiceSummary, Service>(
-        services.list(), out.filePath(QStringLiteral("services")), QStringLiteral(".visualis-service.json"),
+        services.list(), out.filePath(kServices), kServiceSuffix,
         QStringLiteral("Service"),
         // Most services share a title, so the date comes first.
         [](const ServiceSummary &s) { return s.date.isValid() ? s.date.toString(Qt::ISODate) + u' ' + s.title : s.title; },
@@ -133,7 +130,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     QList<TemplateSummary> own = templates.list();
     own.removeIf([](const TemplateSummary &t) { return t.builtIn; });
     result.templates = writeAll<TemplateSummary, Template>(
-        own, out.filePath(QStringLiteral("templates")), QStringLiteral(".visualis-template.json"),
+        own, out.filePath(kTemplates), kTemplateSuffix,
         QStringLiteral("Template"), [](const TemplateSummary &t) { return t.name; },
         [&](const TemplateSummary &t) { return templates.load(t.id); }, templateToJson, result.problems, stop);
     if (stopped())
@@ -158,8 +155,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
 
     const PresentationStore presentations(library);
     result.presentations = writeAll<PresentationStore::Summary, Presentation>(
-        presentations.list(), out.filePath(QStringLiteral("presentations")),
-        QStringLiteral(".visualis-presentation.json"), QStringLiteral("Presentation"),
+        presentations.list(), out.filePath(kPresentations), kPresentationSuffix, QStringLiteral("Presentation"),
         [](const PresentationStore::Summary &p) { return p.title; },
         [&](const PresentationStore::Summary &p) { return presentations.load(p.id); }, presentationToJson,
         result.problems, stop, [&](const Presentation &p) {
@@ -170,7 +166,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     const QList<MediaAsset> assets = MediaStore(library).list();
     for (const MediaAsset &asset : assets)
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
-    if (!writeSynced(out.filePath(kMediaListFile), mediaAssetsToJson(assets)))
+    if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
     if (stopped())
         return cancel();
@@ -205,8 +201,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         QDir().rmdir(staging);   // where copyMedia staged each file; empty now
 
     const QJsonObject manifest{
-        {"format", "visualis-library-export"},
-        {"version", kFormatVersion},
+        {"format", kFormat},
+        {"version", kVersion},
         {"created", now.toUTC().toString(Qt::ISODateWithMs)},
         {"schemaVersion", copy.schemaVersion},
         {"counts", QJsonObject{{"songs", result.songs},
@@ -215,7 +211,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"presentations", result.presentations},
                                {"media", int(assets.size())}}},
     };
-    if (!writeSynced(out.filePath(kManifestFile), QJsonDocument(manifest).toJson()))
+    if (!writeSynced(out.filePath(kManifest), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the export's summary file"));
     result.folder = staged.publish();
     if (result.folder.isEmpty())

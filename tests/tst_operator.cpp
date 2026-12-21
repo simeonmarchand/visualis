@@ -6,6 +6,7 @@
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
 #include "library/libraryexporter.h"
+#include "library/libraryimporter.h"
 #include "library/librarylocation.h"
 #include "library/libraryrestore.h"
 #include "library/medialibrary.h"
@@ -16,7 +17,9 @@
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "library/library.h"
+#include "library/libraryexport.h"
 #include "pco/planimport.h"
+#include "pco/planimporter.h"
 #include "pco/songlink.h"
 #include "service/servicestore.h"
 #include "service/servicejson.h"
@@ -62,6 +65,23 @@ QStringList titles(const QVariantList &list)
     for (const QVariant &s : list)
         out << s.toMap().value("title").toString();
     return out;
+}
+
+// Exports a library holding one song, "Imported Hymn", into `parent`. Returns the export's folder.
+QString exportOneSong(const QString &parent)
+{
+    QTemporaryDir other;
+    std::unique_ptr<Library> library = Library::open(other.path()).library;
+    if (!library)
+        return {};
+    Song song;
+    song.title = "Imported Hymn";
+    song.groups = {Group{QUuid::createUuid(), "Verse 1", {}, {"a line"}}};
+    if (!SongStore(*library).saveAlone(song, Library::Transaction::Lock::Wait).ok)
+        return {};
+    const LibraryExportResult result = exportLibrary(library->databasePath(), library->mediaPath(), parent,
+                                                     QDateTime::currentDateTimeUtc());
+    return result.ok() ? result.folder : QString();
 }
 
 } // namespace
@@ -710,6 +730,82 @@ private slots:
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+    }
+
+    // #540. File > Import Library… asks for an export's folder, adds its songs to this library,
+    // and shows the outcome.
+    void importLibraryMenuImports()
+    {
+        QTemporaryDir out;
+        const QString exported = exportOneSong(out.path());
+        QVERIFY(!exported.isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        auto *importer = m_engine->singletonInstance<LibraryImporter *>("Visualis.Ui", "LibraryImporter");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("importLibraryAction"), "trigger"));
+        QObject *dialog = window->findChild<QObject *>("importLibraryFolderDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(exported)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!importer->running());
+        QCOMPARE(importer->status(), LibraryImporter::Status::Done);
+        QVERIFY(titles(m_songs->songs()).contains("Imported Hymn"));
+        QVERIFY(window->findChild<QObject *>("importLibraryDialog")->property("visible").toBool());
+        QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());
+    }
+
+    // #540. Hide closes the import's dialog while the import goes on, so the operator can run the
+    // service. A banner says when it's done, and its Details shows the report.
+    void importLibraryHidesAndABannerReportsTheOutcome()
+    {
+        QTemporaryDir out;
+        const QString exported = exportOneSong(out.path());
+        QVERIFY(!exported.isEmpty());
+        QQuickWindow *window = loadOperatorWindow();
+        auto *importer = m_engine->singletonInstance<LibraryImporter *>("Visualis.Ui", "LibraryImporter");
+        auto release = std::make_shared<std::atomic_bool>(false);
+        importer->setBeforeRead([release](const std::atomic_bool &stop) {
+            QDeadlineTimer deadline(10'000);
+            while (!*release && !stop && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        auto unhook = qScopeGuard([importer] { importer->setBeforeRead({}); });
+        QObject *action = window->findChild<QObject *>("importLibraryAction");
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QObject *folderDialog = window->findChild<QObject *>("importLibraryFolderDialog");
+        QTRY_VERIFY(folderDialog->property("visible").toBool());
+        QVERIFY(folderDialog->setProperty("selectedFolder", QUrl::fromLocalFile(exported)));
+        QVERIFY(QMetaObject::invokeMethod(folderDialog, "accept"));
+        QObject *dialog = window->findChild<QObject *>("importLibraryDialog");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        QObject *hide = window->findChild<QObject *>("hideImportButton");
+        QVERIFY(QMetaObject::invokeMethod(hide, "clicked"));
+
+        // The keys are back, and a banner shows the import running, with Show to see it again.
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(!window->property("dialogOpen").toBool());
+        QVERIFY(importer->running());
+        QVERIFY(!action->property("enabled").toBool());
+        QObject *banner = window->findChild<QObject *>("libraryImportBanner");
+        QVERIFY(banner);
+        QTRY_VERIFY(banner->property("visible").toBool());
+        QCOMPARE(banner->property("text").toString(), QStringLiteral("Importing a library…"));
+        QObject *details = window->findChild<QObject *>("libraryImportDetails");
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(hide, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        *release = true;
+        QTRY_VERIFY(!importer->running());
+        QTRY_COMPARE(banner->property("text").toString(), QStringLiteral("The library import finished."));
+        QVERIFY(banner->property("visible").toBool());
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(details, "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(!banner->property("visible").toBool());
+        QCOMPARE(window->findChild<QObject *>("importLibraryReport")->property("text").toString(), importer->report());
     }
 
     // #353. On a computer that never chose a library folder, the first-run setup creates the library
@@ -1687,6 +1783,54 @@ private slots:
         // this computer, so the check is only for the service about to go live.
         QVERIFY(m_services->createService("Christmas"));
         QVERIFY(!action->property("enabled").toBool());   // the menu is still Easter's
+    }
+
+    // Tests the #546 entry point. When the check finds that the plan changed since import, its
+    // Planning Center line offers Update from Planning Center…, which reads the plan so the operator
+    // can review the update.
+    void thePreserviceCheckOffersTheUpdateWhenThePlanChanged()
+    {
+        using namespace visualis::testing;
+        FakePlanningCenter server;
+        serveFixtures(server);
+        QNetworkAccessManager network;
+        auto *importer = m_engine->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter");
+        importer->setSongLibrary(m_songs);
+        importer->setClient(fakeClient(network, server.url()));
+        const auto dropClient = qScopeGuard([importer] { importer->setClient(nullptr); });   // before `network` goes
+        QSignalSpy imported(importer, &PlanImporter::imported);
+        importer->importPlan("1001", "5001");
+        QVERIFY(idle(*importer));
+        QCOMPARE(imported.size(), 1);
+        const QString id = imported[0][0].toString();
+        QVERIFY(m_services->openService(id));
+        const auto changePlan = [&server] {   // for one read: the fake server's queue is spent after it
+            server.clear(kItems);
+            server.onBody(kItems, fixtureWith("items_page1.json", [](QJsonArray &items) { retitle(items, "9002", "Worship Set"); }));
+            server.on(kItems, {"items_page2.json"});
+        };
+        changePlan();
+
+        QQuickWindow *window = loadOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("preserviceDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "check"));
+        QQuickItem *lines = item(window, "preserviceLines");
+        // Every line has the button, but only the line that offers the update shows it.
+        const auto shownUpdate = [lines]() -> QQuickItem * {
+            for (QQuickItem *row : lines->property("contentItem").value<QQuickItem *>()->childItems()) {
+                if (QQuickItem *button = findItem(row, "preserviceUpdateFromPlan"); button && button->isVisible())
+                    return button;
+            }
+            return nullptr;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(shownUpdate(), 5000);
+
+        changePlan();
+        QVERIFY(QMetaObject::invokeMethod(shownUpdate(), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(window->findChild<QObject *>("reimportDialog")->property("visible").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(importer->reimportServiceId(), id, 5000);
+        importer->cancelReimport();
     }
 
     // #130: service, add, and media tile menus close when another service opens, and neither

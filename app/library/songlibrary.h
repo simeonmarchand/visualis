@@ -46,7 +46,8 @@ class SongLibrary : public QObject
     Q_PROPERTY(QString countText READ countText NOTIFY songsChanged)
     Q_PROPERTY(QString selectedId READ selectedId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedTitle READ selectedTitle NOTIFY selectionChanged)
-    // {text, groupLabel, groupColor} per slide of the selected song, in play order.
+    // {text, groupLabel, groupColor, liveIndex, songId, slideKey, groupId} per slide of the
+    // selected song, in play order, including disabled slides dimmed (#533, #534).
     Q_PROPERTY(QVariantList selectedSlides READ selectedSlides NOTIFY selectionChanged)
     // What the last import or paste did, for the operator.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
@@ -85,6 +86,9 @@ public:
     Q_INVOKABLE QVariantList songsMatching(const QString &query) const;
     // Takes slide `index` of the selected song live.
     Q_INVOKABLE bool goLive(int index);
+    // True when the selected library song is live (not from a service) and matches the live
+    // snapshot, so Show mode's grid indexes line up with LiveState (#534).
+    Q_INVOKABLE bool selectedMatchesLive() const;
 
     // Imports read and parse files on a worker thread (#69) and save what they read here, in
     // batches of a few milliseconds between events (#77): this library's connection is its
@@ -109,6 +113,9 @@ public:
     // Another store wrote these songs (a relink saved with its service): the list and the
     // selection show them as stored.
     void songsWritten(const QList<QUuid> &ids);
+    // An import of another library's export (#540) added items of every kind, so each list reads
+    // the library again.
+    void notifyItemsImported();
     // Only its slide overrides (SongStore::saveSlideOverrides); by default without waiting on
     // another program.
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,
@@ -153,6 +160,8 @@ signals:
     // The stored songs changed (another library, an import, a save, a delete), not just the
     // search; always followed by songsChanged.
     void storedSongsChanged();
+    // See notifyItemsImported(). The lists of services, media, presentations and templates follow it.
+    void itemsImported();
     // Only these slide overrides were saved (saveSlideOverrides: Edit mode's style, notes and
     // box text). The song list doesn't change, so it's apart from storedSongsChanged.
     void slideOverridesSaved(const visualis::Song &song);
@@ -209,6 +218,9 @@ private:
     // Re-renders the grid's previews and a song taken live from the library after its
     // template or the license changes.
     void renderAgain();
+    // Updates LiveState in place when `song` is live from the library (not a service),
+    // pinning the live slide by (groupId, indexInGroup).
+    void updateLiveLibrarySong(const visualis::Song &song);
 
     std::unique_ptr<visualis::Library> m_library;
     std::unique_ptr<visualis::SongStore> m_store;

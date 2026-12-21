@@ -317,6 +317,10 @@ ApplicationWindow {
             root.bringForward()
             exportLibraryFolderDialog.open()
         }
+        onImportLibraryRequested: {
+            root.bringForward()
+            importLibraryFolderDialog.open()
+        }
     }
     SettingsWindow {
         id: settings
@@ -341,9 +345,47 @@ ApplicationWindow {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
     }
+    FolderDialog {
+        id: importLibraryFolderDialog
+        objectName: "importLibraryFolderDialog"
+        title: "Choose a library export to add to this library"
+        onAccepted: {
+            if (LibraryImporter.importFrom(selectedFolder))
+                importLibraryDialog.open()
+        }
+    }
+    ImportLibraryDialog {
+        id: importLibraryDialog
+        objectName: "importLibraryDialog"
+    }
+    // An import whose dialog was hidden ends in a banner, not a dialog that would take the keys
+    // mid-service.
+    Connections {
+        target: LibraryImporter
+        function onStatusChanged() {
+            if (LibraryImporter.running) {
+                banners.libraryImportOutcome = ""
+                return
+            }
+            if (importLibraryDialog.visible)
+                return
+            const status = LibraryImporter.status
+            banners.libraryImportNeedsLook = status !== LibraryImporter.Done || LibraryImporter.hasProblems
+            banners.libraryImportOutcome =
+                status === LibraryImporter.Failed ? "The library import failed. See Details."
+                : status === LibraryImporter.Cancelled ? "The library import stopped. See Details."
+                : LibraryImporter.hasProblems ? "The library import finished, but some things weren't imported. See Details."
+                : LibraryImporter.hasWarnings ? "The library import finished, with some things worth a look. See Details."
+                : "The library import finished."
+        }
+    }
     PreserviceDialog {
         id: preserviceDialog
         onDisplaySettingsRequested: settings.bringToFront("Displays")
+        onPlanUpdateRequested: {
+            preserviceDialog.close()
+            sidebar.updateFromPlanningCenter(ServiceList.openId)
+        }
     }
     // The first-run setup (#353). Its folder dialog is out here, as the export's is.
     FirstRunDialog {
@@ -421,7 +463,10 @@ ApplicationWindow {
         }
 
         Banners {
+            id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
+            libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
+            onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
         // 3-Pane Studio SplitView
