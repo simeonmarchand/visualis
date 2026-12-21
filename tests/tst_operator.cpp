@@ -3480,7 +3480,7 @@ private slots:
         // When one file takes longer than the save budget, each tick saves only one file, so
         // unlimited pasting would slow the import to one file per paste. Under asan on loaded
         // E-cores, a paste took about 215 ms, and the import would have needed about ten minutes (#520).
-        // A Debug build makes about 60 pastes, so it never reaches the cap.
+        // On an idle Mac a Debug build makes about 60 pastes, so it doesn't reach the cap.
         constexpr int kMaxPastes = 100;
         while (m_songs->importing()) {
             QVERIFY2(!deadline.hasExpired(), hung.constData());
