@@ -290,6 +290,7 @@ void ServiceList::closeOpenService()
     m_problems.clear();
     m_troubles.clear();
     m_selected = -1;
+    clearEditPick();
     m_decks->watch({});
     closePreflight();   // last: it announces a change, which must find nothing open
 }
@@ -308,7 +309,6 @@ void ServiceList::libraryChanged()
         m_otherCheck->cancel();
     closeOpenService();
     dropKeptLive();
-    clearEditPick();
     m_shows = ShowSource::Service;
     if (m_live && !m_live->serviceId().isNull())
         m_live->clearService();
@@ -370,6 +370,8 @@ bool ServiceList::open(const QString &id, QString *warning, LiveCopy live)
         return false;
     if (!m_reportedCheck.isNull() && m_reportedCheck != s->id)
         dropReportedCheck();   // its run stops here, so it'll never say what it found
+    if (!m_open || m_open->id != s->id)
+        clearEditPick();
     m_open = std::move(s);
     m_selected = -1;
     m_shows = ShowSource::Service;

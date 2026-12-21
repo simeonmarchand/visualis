@@ -17,6 +17,7 @@
 #include <QSet>
 #include <QSize>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>

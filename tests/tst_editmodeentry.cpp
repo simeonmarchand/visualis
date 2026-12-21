@@ -65,8 +65,9 @@ private slots:
     void headerEditButtonOpensEdit()
     {
         QQuickWindow *window = serviceWindow();
-        QMetaObject::invokeMethod(item(window, QStringLiteral("gridHeader%1").arg(kSong1Item)), "editRequested",
-                                  Q_ARG(QString, m_songIds[0]));
+        QQuickItem *button = item(window, QStringLiteral("gridEdit%1").arg(kSong1Item));
+        QTRY_VERIFY(button->isVisible() && button->width() > 0 && button->height() > 0);
+        click(window, button);
         QVERIFY(toolsShowFor(window, m_songIds[0]));
     }
 
@@ -258,6 +259,7 @@ private slots:
         QCOMPARE(m_services->takeEditTarget("edit", "reflow", true, true), none);
         QCOMPARE(m_services->takeEditTarget("edit", "theme", true, true), none);
         QVERIFY(m_services->openService(m_services->openId()));   // reopen emits itemPicked, not operatorPicked
+        QVERIFY(m_services->inGrid() && m_services->selectedIndex() == kSong2Item);
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
 
         // A fresh pick after editing opens the new pick.
@@ -274,8 +276,11 @@ private slots:
             return QVariantMap{{"kind", QStringLiteral("song")}, {"id", id}};
         };
 
-        // Non-song items never become a song target, whether a song is open or not.
+        // Non-song items never become a song target and overwrite an earlier song pick.
+        m_services->pick(kSong2Item);
         m_services->pick(kMediaItem);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        m_services->select(kSong2Item);
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
         m_services->pick(kMediaItem);
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, false), none);
@@ -296,7 +301,7 @@ private slots:
     }
 
     // #505: scripture reading picks open in Edit/Reflow only while still selected in the grid, and
-    // switching libraries clears pending picks.
+    // switching services or libraries clears pending picks.
     void editTargetTracksReadingPicksAndClearsOnLibraryChange()
     {
         sundayService();
@@ -328,14 +333,30 @@ private slots:
         m_services->select(kSong1Item);
         QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
 
+        // Showing a library song hides the service grid, so a pending reading pick does not open
+        // and is consumed.
+        m_services->pick(readingIndex);
+        pickLibrarySong(m_songIds[0]);
+        QVERIFY(!m_services->inGrid());
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+        m_services->select(readingIndex);
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true), none);
+
         // In Reflow, takeOperatorPick returns the reading pick immediately and consumes it.
         m_services->pick(readingIndex);
         QCOMPARE(m_services->takeOperatorPick(), readingTarget);
         QCOMPARE(m_services->takeOperatorPick(), none);
 
+        // Switching to a different service clears any pending pick.
+        m_services->pick(kSong1Item);
+        QVERIFY(m_services->createService(QStringLiteral("Next Sunday")));
+        QCOMPARE(m_services->takeOperatorPick(), none);
+
         // Switching libraries clears any pending pick.
+        QVERIFY(m_services->openService(s->id.toString(QUuid::WithoutBraces)));
         m_services->pick(kSong1Item);
         QTemporaryDir otherLib;
+        QVERIFY(otherLib.isValid());
         QVERIFY(m_songs->openLibrary(otherLib.path()));
         QCOMPARE(m_services->takeOperatorPick(), none);
     }
