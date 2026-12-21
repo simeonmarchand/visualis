@@ -1,6 +1,7 @@
 #include "operatorharness.h"
 #include "otherprogram.h"
 #include "testbibles.h"
+#include "testbuild.h"
 
 #include "library/globalsearch.h"
 #include "library/templatelibrary.h"
@@ -235,8 +236,13 @@ private slots:
             QTRY_VERIFY(!window->findChild<QObject *>("searchPanel")->property("visible").toBool());
             QVERIFY(!field->hasActiveFocus());
         }
+        // On an idle machine, asan takes about 120 ms, mostly in QTRY's polling. On loaded E-cores
+        // the best runs took 0.7 to 1.5 s in debug and 3.1 to 4.3 s under asan (#517), so asan gets
+        // three times the budget. The debug and ci presets still check the 2 s budget.
+        constexpr qint64 kTargetMs = 2000;
+        const qint64 budget = timingBudget(kTargetMs);
         qInfo("typed, chosen and added in %lld ms at best", best);
-        QVERIFY2(best < 2000, qPrintable(QStringLiteral("%1 ms").arg(best)));
+        QVERIFY2(best < budget, qPrintable(QStringLiteral("%1 ms, over %2 ms").arg(best).arg(budget)));
 
         QCOMPARE(m_services->items().value(0).toMap().value("title").toString(), QStringLiteral("Romans 8:28–39"));
         QVERIFY(!m_live->hasSlide());
