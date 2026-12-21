@@ -14,6 +14,7 @@ Rectangle {
     property bool textLive: false
     property bool backgroundLive: false
     property bool backgroundRestorable: false
+    property bool lowerThirdLive: false
     property bool anyLive: false
 
     signal templatesRequested()
@@ -192,6 +193,16 @@ Rectangle {
                             showsLive: true
                         }
 
+                        AudienceLyrics {
+                            objectName: "previewLowerThird"
+                            layerPrefix: "lowerThird"
+                            anchors.fill: parent
+                            content: LiveState.lowerThird
+                            showsLive: true
+                            cleared: LiveState.lowerThirdCleared
+                            showsImage: false
+                        }
+
                         // Empty state shown when nothing is live.
                         Item {
                             objectName: "outputClearOverlay"
@@ -290,6 +301,13 @@ Rectangle {
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
                     }
+                }
+
+                LayerClearPill {
+                    objectName: "clearLowerThirdButton"
+                    labelText: "Clear Lower Third"
+                    layerActive: rightRail.lowerThirdLive
+                    onClicked: Commands.run("clear_lower_third")
                 }
 
                 // Covers the audience output (#360). The next slide or a second press uncovers it.

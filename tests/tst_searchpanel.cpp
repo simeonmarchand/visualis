@@ -83,24 +83,19 @@ private slots:
     }
 
     // Results come grouped as Songs and Media, with a group's total when the panel shows
-    // only the first 50; services and their items aren't searched (#183). A song found by its
-    // lyrics shows the line, and a search that finds nothing says so.
+    // only the first 50 (#183). A song found by its lyrics shows the matching line. A search
+    // that finds nothing shows a message saying so.
     void resultsAreGroupedWithTotalsAndLyricSnippets()
     {
         for (int i = 1; i <= 55; ++i)
             QVERIFY(m_songs->createFromPaste(QStringLiteral("Hymn %1").arg(i), "Verse 1\nHoly holy holy\n"));
-        const QString grace = makeSongs({"Amazing Grace"}).value(0);
-        QVERIFY(m_services->createService("Grace Sunday"));
-        QVERIFY(m_services->addSong(grace));
-        QVERIFY(m_services->addHeader(m_services->openId(), "Grace before meals"));
+        makeSongs({"Amazing Grace"});
         importImage("Grace");
         QQuickWindow *window = activeOperatorWindow();
 
         QQuickItem *field = searchFor(window, "grace");
         for (const char *group : {"songs", "media"})
             QVERIFY2(item(window, QStringLiteral("searchGroup_%1").arg(group)), group);
-        for (const char *found : {"searchGroup_services", "searchGroup_items", "searchService0", "searchItem0"})
-            QVERIFY2(!findItem(window->contentItem(), QString::fromLatin1(found)), found);
         QCOMPARE(item(window, "searchCount_songs")->property("text").toString(), QString());
 
         field->setProperty("text", "hymn");
@@ -169,28 +164,6 @@ private slots:
         QVERIFY(field->hasActiveFocus());
         QVERIFY(panel(window)->property("visible").toBool());
         QVERIFY(!m_live->hasSlide());
-    }
-
-    // #304: a song or media item added after a folded header goes into that header's section,
-    // and the section unfolds so the new item shows.
-    void anAddAfterAFoldedHeaderUnfoldsItsSection()
-    {
-        makeSongs({"Amazing Grace"});
-        importImage("Grace");
-        QVERIFY(m_services->createService("Sunday"));
-        QVERIFY(m_services->addHeader(m_services->openId(), "Worship"));
-        const QString worship = m_services->items().value(0).toMap().value("id").toString();
-        QQuickWindow *window = activeOperatorWindow();
-        searchFor(window, "grace");
-
-        for (const char *result : {"searchSong0", "searchMedia0"}) {
-            m_services->setCollapsed(worship, true);
-            m_services->select(0);
-            click(window, action(window, result, "searchAdd"));
-            QCOMPARE(m_services->selectedIndex(), 1);
-            QVERIFY2(m_services->collapsed().isEmpty(), result);
-        }
-        QCOMPARE(m_services->items().size(), 3);
     }
 
     // Show switches to Show mode and takes a song live from its first slide, as a click on

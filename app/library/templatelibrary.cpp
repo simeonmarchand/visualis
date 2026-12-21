@@ -84,7 +84,7 @@ void TemplateLibrary::reload()
     });
     QHash<TemplateKind, QVariantList> lists;
     for (const Template &t : builtInTemplates() + stored) {
-        lists[t.kind == TemplateKind::LowerThird ? TemplateKind::Lyrics : t.kind].append(
+        lists[t.kind].append(
             QVariantMap{{"id", t.id.toString(QUuid::WithoutBraces)}, {"name", t.name},
                         {"kind", templateKindName(t.kind)}, {"builtIn", isBuiltInTemplate(t.id)},
                         {"hasReference", t.region(kReferenceRegionId) != nullptr}});

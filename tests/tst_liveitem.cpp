@@ -1428,6 +1428,45 @@ private slots:
         QCOMPARE(live.slides[0].content->image, QString());
         QVERIFY(live.slides[0].content->imageUrl().isEmpty());
     }
+
+    // #385: a slide rendered with a lower-third template populates LiveSlide::lowerThird instead of
+    // content and ignores any template background, while previews still read previewContent().
+    void aLowerThirdTemplateRendersIntoTheLowerThirdLayer()
+    {
+        Template lt = builtInLowerThirdTemplate();
+        lt.id = QUuid::createUuid();
+        lt.name = QStringLiteral("Speaker Name");
+        lt.background = BackgroundRef::solid("#112233");   // ignored for lower thirds
+
+        ServiceItem text;
+        text.id = QUuid::createUuid();
+        text.kind = ServiceItem::Kind::Text;
+        text.title = QStringLiteral("Speaker");
+        text.body = QStringLiteral("Pastor Jane Doe");
+        overrides::setTemplate(text.overrides, lt.id);
+
+        const LiveItem live = liveItem(text, std::nullopt, templateSet({lt}), {});
+        QVERIFY(live.error.isEmpty());
+        QVERIFY(live.warnings.isEmpty());
+        QCOMPARE(live.slides.size(), 1);
+        QVERIFY(!live.slides[0].content);
+        QVERIFY(live.slides[0].lowerThird);
+        QVERIFY(!live.slides[0].background);
+        QCOMPARE(live.slides[0].lowerThird->regions.value("main").text, QStringLiteral("Pastor Jane Doe"));
+        QCOMPARE(live.slides[0].previewContent(), *live.slides[0].lowerThird);
+
+        const QVariantList maps = slideMaps(live.slides, false);
+        QCOMPARE(maps.size(), 1);
+        const Content preview = maps[0].toMap().value("content").value<Content>();
+        QCOMPARE(preview, *live.slides[0].lowerThird);
+
+        // Even if a song slide uses a lower-third template with credits set, placeCredit doesn't crash.
+        Song song = creditedSong(lt);
+        const LiveItem songLive = liveSong(song, {}, templateSet({lt}), "7654321");
+        QVERIFY(!songLive.slides.isEmpty());
+        QVERIFY(!songLive.slides[0].content);
+        QVERIFY(songLive.slides[0].lowerThird);
+    }
 };
 
 QTEST_GUILESS_MAIN(LiveItemTest)

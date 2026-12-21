@@ -111,13 +111,17 @@ struct SlideBackground {
 // it carries. A slide changes only the layers it carries (plan 5.2).
 struct LiveSlide {
     SongSlide slide;
-    std::optional<Content> content;              // none: it leaves the text alone (a media item)
+    std::optional<Content> content;              // none: it leaves the text alone (a media or lower-third item)
+    std::optional<Content> lowerThird;           // set for a lower-third template (#385); leaves content alone
     std::optional<SlideBackground> background;   // none: it leaves the background alone
     QString notes;                               // per-slide stage display notes (#180)
     bool enabled = true;                         // false on a disabled slide (#180)
     // The slide's own template (#531), from its overrides. Null when the slide renders with the
     // item's template.
     QUuid tmplId;
+
+    // What a preview tile or editor draws for this slide: its content layer, or its lower-third layer.
+    Content previewContent() const { return content ? *content : lowerThird.value_or(Content()); }
 
     bool operator==(const LiveSlide &) const = default;
 };

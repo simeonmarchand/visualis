@@ -41,9 +41,13 @@ struct LiveSnapshot
     std::optional<ServiceItem> serviceItem;
     QList<Template> templates;
     QString ccliLicense;        // what its credit line showed (#362); older journals: none
-    // The text layer held on screen under a slide that carries none (a media item, #128).
+    // The text layer held on screen under a slide that carries none (a media or lower-third item, #128).
     // Older journals don't have it.
     std::optional<Content> heldContent;
+    // The lower-third layer held on screen across another slide (#385), and whether the lower-third
+    // layer was cleared. Older journals don't have them.
+    std::optional<Content> heldLowerThird;
+    bool lowerThirdCleared = false;
     // Black or the logo over the outputs (#360). Older journals don't have it: none.
     LiveState::Cover cover = LiveState::Cover::None;
     // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
@@ -51,7 +55,7 @@ struct LiveSnapshot
     QStringList warnings;
     QDateTime savedAt;          // UTC
 
-    bool isEmpty() const { return !song && !serviceItem && background.background.isNull(); }
+    bool isEmpty() const { return !song && !serviceItem && background.background.isNull() && !heldLowerThird; }
 };
 
 QByteArray snapshotToJson(const LiveSnapshot &snapshot);
