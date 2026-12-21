@@ -1878,6 +1878,16 @@ private slots:
         const QPoint to = from + QPoint(qRound(stage->width() * 0.05), qRound(stage->height() * 0.05));
         const QRectF before = QRectF(frame->position(), frame->size());
         QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        // Count distinct frame values rather than raw templateChanged signals: on a loaded runner
+        // the 150 ms debounced save can land during mouseRelease and emit a second templateChanged
+        // with the same frame (#527).
+        QList<QVariantMap> frames;
+        QObject spyScope;
+        connect(editor, &TemplateEditor::templateChanged, &spyScope, [&] {
+            const QVariantMap cur = editor->style()["frame"].toMap();
+            if (frames.isEmpty() || frames.last() != cur)
+                frames << cur;
+        });
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         for (int i = 1; i <= 5; ++i)
             QTest::mouseMove(window, from + (to - from) * i / 5);
@@ -1885,7 +1895,8 @@ private slots:
         QVERIFY(QRectF(frame->position(), frame->size()) != before);   // the preview
         QCOMPARE(changed.count(), 0);
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        QCOMPARE(changed.count(), 1);
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(frames.size(), 1);
 
         const QVariantMap f = editor->style()["frame"].toMap();
         const QRectF got(f["x"].toDouble(), f["y"].toDouble(), f["w"].toDouble(), f["h"].toDouble());
@@ -3075,11 +3086,19 @@ private slots:
         const qreal textX = text->mapToScene(QPointF(0, 0)).x();
 
         QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        QList<QRectF> frames;
+        QObject spyScope;
+        connect(editor, &TemplateEditor::templateChanged, &spyScope, [&] {
+            const QRectF cur = frameOf(editor, "clock");
+            if (frames.isEmpty() || frames.last() != cur)
+                frames << cur;
+        });
         const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
         const QPoint to = from + QPoint(-int(canvas->width() / 10), 0);
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
         changed.clear();   // the press selects the box
+        frames.clear();
         for (int i = 1; i <= 5; ++i)
             QTest::mouseMove(window, from + (to - from) * i / 5);
         QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).x() < boxX - 10);
@@ -3087,7 +3106,8 @@ private slots:
         QCOMPARE(changed.count(), 0);
         QCOMPARE(frameOf(editor, "clock"), before);
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        QCOMPARE(changed.count(), 1);
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(frames.size(), 1);
         QVERIFY(qAbs(frameOf(editor, "clock").x() - (before.x() - 0.1)) < 0.01);
     }
 
