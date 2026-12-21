@@ -49,6 +49,21 @@ Item {
             event.accepted = false
     }
 
+    // Delete or Backspace removes the selected box, as the trash button does (#553). A press on
+    // the canvas focuses the view (commitPending). A key that a focused control (a combo box)
+    // doesn't take bubbles up to here, so it acts only while the view itself has the focus.
+    Keys.onPressed: event => {
+        const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
+        const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
+        if (!removeKey || hasMod || view.Window.activeFocusItem !== view || regionFrame.dragging)
+            return
+        if (editor.regionRemovable) {
+            view.commitPending()
+            editor.removeRegion()
+        }
+        event.accepted = true
+    }
+
     // A row in the template lists, styled like the sidebar's.
     component TemplateRow: ItemDelegate {
         id: row

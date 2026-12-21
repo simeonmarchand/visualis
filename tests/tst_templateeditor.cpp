@@ -2690,6 +2690,11 @@ private slots:
         QVERIFY(remove && remove->isEnabled());
         click(window, remove);
         QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size());
+        click(window, themeItem(window, "stageBox_clock"));
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        QTest::keyClick(window, Qt::Key_Delete);   // as the trash button (#553)
+        QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size() - 1);
+        QVERIFY(!themeItem(window, "stageBox_clock"));
 
         // A lyrics template goes back to the lyrics preview with its one frame.
         click(window, themeItem(window, "template_" + idText(builtInLyricsTemplateId())));
@@ -2956,6 +2961,65 @@ private slots:
         editor->selectRegion("text");
 
         click(window, remove);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+    }
+
+    // Delete or Backspace on the canvas removes the selected box, as the trash button does (#553).
+    // It leaves a box that can't be removed, and a key typed in a field stays in the field.
+    void theDeleteKeyRemovesTheSelectedBox()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        auto *frame = themeItem(window, "regionFrame");
+        QVERIFY(frame);
+        const auto pressFrame = [&] {
+            window->grabWindow();
+            const QPoint centre = frame->mapToScene(QPointF(frame->width() / 2, frame->height() / 2)).toPoint();
+            QTest::mouseClick(window, Qt::LeftButton, {}, centre);
+        };
+
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        pressFrame();
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+
+        // "main" can't be removed: no removal, and no warning either.
+        QCOMPARE(editor->regionId(), QStringLiteral("main"));
+        pressFrame();
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+        QVERIFY(editor->warnings().isEmpty());
+
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        auto *name = themeItem(window, "regionName");
+        QVERIFY(name);
+        QTRY_VERIFY(name->isVisible());
+        name->forceActiveFocus();
+        QVERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_Delete);      // nothing after the caret
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Tex"));
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // A control that doesn't take the key lets it through to the view.
+        auto *font = themeItem(window, "fontFamily");
+        QVERIFY(font);
+        font->forceActiveFocus();
+        QVERIFY(font->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // A modified key is some other command.
+        pressFrame();
+        QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 
