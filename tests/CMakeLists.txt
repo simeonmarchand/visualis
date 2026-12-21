@@ -150,7 +150,8 @@ if(APPLE)
     set_tests_properties(tst_videoengine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=cocoa")
     target_link_libraries(tst_videoengine PRIVATE "-framework IOKit")
 endif()
-# Opt-in, minutes long: VISUALIS_VIDEO_STRESS=1 ctest --preset debug-tests -R tst_videostress (#548).
+# Opt-in and takes minutes. Run with
+# VISUALIS_VIDEO_STRESS=1 ctest --preset debug-tests -R tst_videostress (#548).
 visualis_add_test(tst_videostress Qt6::Multimedia visualis_ui visualis_core)
 target_include_directories(tst_videostress PRIVATE ${CMAKE_SOURCE_DIR}/app)
 if(APPLE)

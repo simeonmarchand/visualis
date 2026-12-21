@@ -9,7 +9,8 @@ using namespace std::chrono_literals;
 
 namespace {
 // AVFoundation's teardown of an unloaded item takes milliseconds, even under the stress test's load
-// (tst_videostress). Qt gives no signal when it's done, so this is a wide margin, not a guarantee.
+// (tst_videostress). Qt emits no signal when the teardown finishes, so this grace period is a wide
+// margin, not a guarantee.
 constexpr auto kTeardownGrace = 10s;
 } // namespace
 
@@ -28,15 +29,17 @@ QtVideoPlayer::QtVideoPlayer(QObject *parent)
 }
 
 // While AVFoundation tears down a player's item, a decoder callback can hold the last reference to
-// the player's video output. If deleting the QMediaPlayer releases Qt's reference then, the output
-// is freed inside that callback, which deadlocks with the teardown, and the GUI thread blocks behind
-// it (#548). So the Qt player unloads its source now, which starts the teardown, and keeps its video
-// output until it's deleted, a grace period later. Clicking quickly through backgrounds can leave
-// several such players waiting at once; each has already let go of its decoder. A player still
-// waiting when the app quits is never deleted, which is harmless at exit.
+// the player's video output. If deleting the QMediaPlayer releases Qt's reference at that moment,
+// the video output is freed inside that callback. Freeing it there deadlocks with the teardown, and
+// the GUI thread blocks waiting on the deadlock (#548). So the Qt player unloads its source now,
+// which starts the teardown. It keeps its video output until it is deleted, one grace period later.
+// Clicking quickly through backgrounds can leave several of these Qt players waiting to be deleted
+// at once. Each one has already released its decoder. A Qt player still waiting when the app quits
+// is never deleted, which is harmless at exit.
 //
-// Detached from its sink, Qt's renderer makes no frames, so it never touches the sink's GPU context
-// again; frames it made keep their own texture cache. The sink and that context may go first.
+// Once detached from its sink, Qt's renderer produces no frames, so it never uses the sink's GPU
+// context again. Frames it already produced have their own texture cache. So the sink and that GPU
+// context can be deleted before the Qt player.
 QtVideoPlayer::~QtVideoPlayer()
 {
     m_player->disconnect(this);   // the signals of the unload below don't reach the owner mid-delete

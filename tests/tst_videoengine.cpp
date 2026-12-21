@@ -135,8 +135,8 @@ private slots:
         // handler forwards to it.
         qtTestMessageHandler = qInstallMessageHandler(sampleOnFatal);
 
-        // A 2 s clip of ffmpeg's test pattern for the AVFoundation test. Without ffmpeg that test
-        // skips.
+        // A 2-second clip of ffmpeg's test pattern for the AVFoundation test. Without ffmpeg, that
+        // test is skipped.
         if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
             return;
         QVERIFY(m_dir.isValid());
@@ -611,8 +611,9 @@ private slots:
     }
 
     // Deleting a QMediaPlayer just after it stops could deadlock AVFoundation with the GUI thread
-    // (#548). So deleting the app's player unloads the Qt player at once, letting go of everything
-    // its owner gave it, and deletes the Qt player only later. Needs no frames or displays.
+    // (#548). So deleting the app's player unloads the Qt player immediately, and the Qt player
+    // releases everything its owner gave it. The Qt player itself is deleted later. This test needs
+    // no frames or displays.
     void deletingTheAppsPlayerUnloadsTheQtPlayerButKeepsItForNow()
     {
         auto *player = new QtVideoPlayer;

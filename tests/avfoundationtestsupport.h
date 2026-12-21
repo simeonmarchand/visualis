@@ -1,6 +1,6 @@
 #pragma once
 
-// For the tests that play through AVFoundation: tst_videoengine and tst_videostress.
+// For the tests that play video through AVFoundation: tst_videoengine and tst_videostress.
 
 #include "output/platformdisplay.h"
 
@@ -20,8 +20,8 @@
 
 namespace avfoundationtest {
 
-// Writes a 30 fps H.264 clip of one of ffmpeg's test sources (testsrc, testsrc2) to `path`, so the
-// repo holds no media. Returns false without ffmpeg or when ffmpeg fails.
+// Writes a 30 fps H.264 clip of one of ffmpeg's test sources, testsrc or testsrc2, to `path`, so
+// the repo holds no media files. Returns false when ffmpeg is missing or fails.
 inline bool makeTestClip(const QString &path, const QString &pattern, QSize size, int seconds)
 {
     const QString ffmpeg = QStandardPaths::findExecutable(QStringLiteral("ffmpeg"));
@@ -34,9 +34,9 @@ inline bool makeTestClip(const QString &path, const QString &pattern, QSize size
     return p.waitForFinished(60000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
 }
 
-// Wakes the displays as a key press would, and keeps them awake while `awake` stays active.
-// AVFoundation decodes no frames while every display sleeps. Returns whether a display is awake:
-// the declaration doesn't wake a locked Mac's displays (#459).
+// Wakes the displays as a key press would, and keeps them awake while `awake` is active.
+// AVFoundation decodes no frames while every display sleeps. Returns whether a display is awake,
+// because the declaration doesn't wake a locked Mac's displays (#459).
 inline bool wakeDisplays(DisplaySleepBlocker &awake)
 {
 #ifdef Q_OS_MACOS
@@ -51,8 +51,8 @@ inline bool wakeDisplays(DisplaySleepBlocker &awake)
 }
 
 // Samples this process for `seconds` into `file` with /usr/bin/sample and prints the sample to
-// stderr, for a test whose GUI thread is stuck. It works from any thread, even with the GUI thread
-// blocked. Bounded, so a stuck sample can't hold up the caller.
+// stderr. Use it when a test's GUI thread is stuck. It works from any thread, even while the GUI
+// thread is blocked. It has a time limit, so a stuck sample can't block the caller.
 inline void sampleProcess(const QString &file, int seconds)
 {
 #ifdef Q_OS_MACOS

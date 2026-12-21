@@ -139,8 +139,8 @@ private:
     std::vector<QVideoSink *> m_targets;
     QVideoFrame m_lastFrame;   // for a target added later; guarded by m_targetsMutex too
     // Outlives every player the engine deletes, because the destructor deletes the player first.
-    // QtVideoPlayer's inner Qt player lives on for a while (#548), but detached from the hub it
-    // never uses this context again.
+    // QtVideoPlayer deletes its inner Qt player later (#548). Once detached from the hub, that Qt
+    // player never uses this context again.
     std::unique_ptr<QRhi> m_hubRhi;
     bool m_hubRhiFailed = false;
     std::unique_ptr<QVideoSink> m_hub;

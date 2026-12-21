@@ -1,13 +1,16 @@
-// Replaces the background video's player over and over through AVFoundation, as background changes,
-// watchdog restarts and display wakes do, and fails if the GUI thread stops responding (#548). Under
-// load, AVFoundation could deadlock with the GUI thread while a player was being torn down.
+// Replaces the background video's player repeatedly through AVFoundation, as background changes,
+// watchdog restarts, and display wakes do in the app. Fails if the GUI thread stops responding
+// (#548). Under load, AVFoundation could deadlock with the GUI thread while a player was being torn
+// down.
 //
 // It takes minutes and needs a Mac with its displays awake, so it runs only when asked:
 //   VISUALIS_VIDEO_STRESS=1 ctest --preset debug-tests -R tst_videostress --output-on-failure
 // Optional settings:
-//   VISUALIS_VIDEO_STRESS_SECONDS   how long to run (default 120)
-//   VISUALIS_VIDEO_STRESS_LOAD      threads that keep the CPU busy meanwhile (default 0)
-//   VISUALIS_VIDEO_STRESS_SEED      repeats a run's sequence of operations (printed at the start)
+//   VISUALIS_VIDEO_STRESS_SECONDS   how long to run, in seconds (default 120)
+//   VISUALIS_VIDEO_STRESS_LOAD      number of threads that keep the CPU busy during the run
+//                                   (default 0)
+//   VISUALIS_VIDEO_STRESS_SEED      repeats an earlier run's sequence of operations. Each run
+//                                   prints its seed.
 
 #include "avfoundationtestsupport.h"
 #include "video/videoengine.h"
@@ -44,9 +47,10 @@ int envInt(const char *name, int fallback)
     return ok ? value : fallback;
 }
 
-// Fails the run when the GUI thread stops turning its event loop. A timer on the GUI thread beats;
-// a watcher thread samples the process and exits if the beat stops for longer than `limit`. That
-// bounds a hang well below Qt Test's function timeout, and the sample shows where each thread is.
+// Fails the run when the GUI thread stops processing events. A timer on the GUI thread records each
+// tick. A watcher thread samples the process and exits if no tick arrives for longer than `limit`.
+// That way a hang fails the run well before Qt Test's function timeout, and the sample shows where
+// each thread is.
 class HangDetector
 {
 public:
@@ -64,7 +68,7 @@ public:
         m_watcher.join();
     }
 
-    // What the GUI thread is doing, for the report.
+    // What the GUI thread is doing, for the hang report.
     void setStep(const char *step, int iteration)
     {
         m_step = step;
@@ -103,7 +107,8 @@ private:
     std::atomic<int> m_iteration{0};
 };
 
-// Threads that keep every core busy, as parallel builds and test runs did when the hang was seen.
+// Threads that keep every core busy, as parallel builds and test runs did when the hang was first
+// seen.
 class CpuLoad
 {
 public:
@@ -142,11 +147,12 @@ private slots:
 #endif
         if (QStandardPaths::findExecutable("ffmpeg").isEmpty())
             QSKIP("ffmpeg not found; can't make the test clips");
-        // The engine logs every switch, and Qt Test prints nothing after 2000 messages, which would
-        // hide the summary and a hang report.
+        // The engine logs every switch, and Qt Test stops printing after 2000 messages. That limit
+        // would hide the summary and any hang report.
         QLoggingCategory::setFilterRules(QStringLiteral("visualis.video.info=false"));
         QVERIFY(m_dir.isValid());
-        // Two synthetic clips, so a switch always loads a different file. 720p, so the decoder is busy.
+        // Two synthetic clips, so every switch loads a different file. They are 720p, so the
+        // decoder stays busy.
         const QStringList patterns{"testsrc", "testsrc2"};
         for (const QString &pattern : patterns) {
             const QString clip = m_dir.filePath(pattern + ".mp4");
@@ -157,9 +163,10 @@ private slots:
             QSKIP("every display is asleep, and AVFoundation decodes no frames until one wakes");
     }
 
-    // Each iteration does what the app does to the player: a new background, the same background
-    // picked again (cleared, then set), a display wake, or a new engine. Then it lets the video play
-    // for a random moment, so the next teardown lands at a different point of decoding.
+    // Each iteration does one thing the app does to the player. It sets a new background, picks the
+    // same background again by clearing and then setting it, wakes the displays, or creates a new
+    // engine. Then it plays the video for a random time, so the next teardown starts at a different
+    // point in decoding.
     void replacingThePlayerNeverBlocksTheGuiThread()
     {
         const seconds budget{envInt("VISUALIS_VIDEO_STRESS_SECONDS", 120)};
@@ -214,14 +221,13 @@ private slots:
                 break;
             }
             hang.setStep("playing", iteration);
-            // A third of the time, the next teardown comes while the player is still loading, as
-            // when the operator clicks through backgrounds.
+            // A third of the time, the next teardown starts while the player is still loading, as
+            // it does when the operator clicks quickly through backgrounds.
             if (random.bounded(3) == 0) {
                 QTest::qWait(int(random.bounded(500)));
                 continue;
             }
-            // Not a failure if a loaded Mac is slow to show the first frame; the hang detector is
-            // the check.
+            // A slow first frame on a loaded Mac is not a failure. The hang detector is the check.
             ++waited;
             if (QTest::qWaitFor([&] { return frames->load() > before; }, 10000))
                 ++firstFrames;
@@ -244,11 +250,12 @@ private:
 
 int main(int argc, char *argv[])
 {
-    // As the app does: AVFoundation on macOS (ADR 0001).
+    // Uses AVFoundation on macOS, as the app does (ADR 0001).
 #ifdef Q_OS_MACOS
     qputenv("QT_MEDIA_BACKEND", "darwin");
 #endif
-    // The hang detector bounds a hang; this only has to outlast a long run.
+    // The hang detector limits how long a hang can last. This timeout only has to be longer than a
+    // long run.
     if (!qEnvironmentVariableIsSet("QTEST_FUNCTION_TIMEOUT"))
         qputenv("QTEST_FUNCTION_TIMEOUT", "3600000");
     QGuiApplication app(argc, argv);
