@@ -399,8 +399,9 @@ private slots:
         QVERIFY(m_editor->error().isEmpty());
     }
 
-    // Leaving Reflow applies the lyrics typed before the pause, then flushes (#158). When another
-    // program holds the library, neither step waits. The lyrics stay and save once the library is free.
+    // Leaving Reflow applies lyrics still waiting for the typing pause, then flushes (#158). When
+    // another program holds the library, neither step waits. The lyrics stay and save once the
+    // library is free.
     void aBusyLibraryKeepsTypedLyricsAndSavesThemLater()
     {
         const QUuid songId = QUuid::fromString(m_editor->songId());
