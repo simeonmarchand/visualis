@@ -122,6 +122,14 @@ class PresentationItemTest : public DeckHarness
         return image->property("source").toUrl();
     }
 
+    // The image of the layer that the next slide loads into.
+    static QQuickItem *incomingImage(QQuickWindow *w)
+    {
+        auto *layer = w->findChild<QObject *>("audienceLyrics");
+        const char *name = layer->property("showingA").toBool() ? "lyricsBImage" : "lyricsAImage";
+        return w->findChild<QQuickItem *>(name);
+    }
+
     // Drags `file` in from Finder and drops it on the middle of the service list. Returns
     // whether the list accepted the drag.
     bool dropOnTheServiceList(const QUrl &file)
@@ -566,11 +574,17 @@ private slots:
         const QUrl first = QUrl::fromLocalFile(published(slides[0]));
         const QUrl second = QUrl::fromLocalFile(published(slides[1]));
         QTRY_COMPARE(shownImage(w), first);
+        QQuickItem *incoming = incomingImage(w);
+        QVERIFY(incoming);
         QVERIFY(m_live->next());
+        // The cut started while the image was still decoding, so the frames below test the wait
+        // for the decode.
+        QCOMPARE(incoming->property("status").toInt(), 2 /* Image.Loading */);
+        // Under ASan on a loaded Mac, the decode took over 10 seconds (#500).
         QElapsedTimer waited;
         waited.start();
         QUrl shown = first;
-        while (shown != second && waited.elapsed() < 10'000) {
+        while (shown != second && waited.elapsed() < 60'000) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
             shown = shownImage(w);
             QVERIFY2(shown == first || shown == second, qPrintable(shown.toString()));
