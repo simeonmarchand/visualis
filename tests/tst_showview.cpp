@@ -691,6 +691,45 @@ private slots:
         QTRY_VERIFY(headerAtTop(grid, 8));
     }
 
+    // A layout pass can leave the view a fraction of a pixel above the row at its top, so the row
+    // before shows a sliver no one can see. A view switch or a zoom still keeps the row the operator
+    // sees at the top (#503).
+    void aSubPixelScrollKeepsTheOperatorsPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        // Puts the last row of item 7 at the top, then scrolls down to half a pixel above header 8.
+        // The row is placed before the scroll, so it's built and shows the half pixel. The view can
+        // move contentY again while it builds rows for the new place, so the scroll repeats until
+        // it holds.
+        const auto nudgeAboveHeader8 = [grid] {
+            int header = -1;
+            QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, header),
+                                      Q_ARG(int, 8), Q_ARG(int, -1));
+            QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header - 1), Q_ARG(int, 0));   // ListView.Beginning
+            if (!QTest::qWaitFor([grid, header] { return placedItem(grid, header - 1) && placedItem(grid, header); }))
+                return false;
+            const qreal sliver = placedItem(grid, header)->y() - 0.5;
+            const auto scrolled = [grid, sliver] {
+                grid->setProperty("contentY", sliver);
+                return grid->property("contentY").toReal() == sliver;
+            };
+            return QTest::qWaitFor(scrolled) && headerAtTop(grid, 8) && placedItem(grid, header - 1);
+        };
+
+        QVERIFY(nudgeAboveHeader8());
+        click(window, item(window, "serviceViewList"));
+        QTRY_VERIFY(headerAtTop(grid, 8));
+
+        click(window, item(window, "serviceViewGrid"));
+        QVERIFY(nudgeAboveHeader8());
+        const int columns = grid->property("columns").toInt();
+        click(window, item(window, "serviceZoomOut"));
+        click(window, item(window, "serviceZoomOut"));
+        QVERIFY(grid->property("columns").toInt() > columns);
+        QTRY_VERIFY(headerAtTop(grid, 8));
+    }
+
     // A library song live while a service is open is named too: Next steps it, not the service.
     void aLiveLibrarySongIsNamed()
     {

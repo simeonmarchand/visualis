@@ -142,9 +142,10 @@ ListView {
         if (columns !== before)
             restorePlace(top)
     }
-    // The item whose row is at the top of the view; -1 with no rows.
+    // The item whose row is at the top of the view; -1 with no rows. A layout pass can leave
+    // contentY a hair above a row's top (#503), so a row showing less than a pixel doesn't count.
     function topItem(): int {
-        return gridModel.itemIndexAt(indexAt(0, contentY))
+        return gridModel.itemIndexAt(indexAt(0, contentY + 1))
     }
     // The top item to put back, until the rows are remade; -2 when nothing is waiting. Changes
     // that come before then keep the first one's: the rows in view are still the old ones.
