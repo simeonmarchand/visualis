@@ -218,9 +218,39 @@ private slots:
         QVERIFY(names(m_templates->stageEntries()).contains("Band"));
         QVERIFY(!names(m_templates->entries()).contains("Band"));
 
-        QVERIFY(m_editor->create("Odd", "lower_third").isEmpty());   // not edited here
+        QVERIFY(m_editor->create("Odd", "banner").isEmpty());   // unknown kind
         QVERIFY(!m_editor->error().isEmpty());
         QCOMPARE(m_editor->templateId(), id);
+    }
+
+    // #385: lower-third templates have their own list, start from the built-in Lower Third,
+    // refuse full-screen backgrounds, and can be copied and deleted.
+    void aLowerThirdTemplateIsMadeCopiedAndDeletedInItsOwnList()
+    {
+        QCOMPARE(names(m_templates->lowerThirdEntries()), QStringList{"Lower Third"});
+        QVERIFY(!names(m_templates->entries()).contains("Lower Third"));
+
+        const QString id = m_editor->create("Speaker Name", "lower_third");
+        QVERIFY2(!id.isEmpty(), qPrintable(m_editor->error()));
+        QCOMPARE(m_editor->templateId(), id);
+        QCOMPARE(m_editor->kind(), QStringLiteral("lower_third"));
+        const Template t = m_templates->templates().value(QUuid::fromString(id));
+        QCOMPARE(t.kind, TemplateKind::LowerThird);
+        QCOMPARE(t.regions.size(), 1);
+        QCOMPARE(t.regions[0].style, builtInLowerThirdTemplate().regions[0].style);
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->backgroundId().isEmpty());
+        QVERIFY(!m_editor->preview().regions.isEmpty());
+
+        const QString copy = m_editor->duplicate();
+        QCOMPARE(m_editor->kind(), QStringLiteral("lower_third"));
+        QCOMPARE(m_editor->name(), QStringLiteral("Speaker Name copy"));
+        QVERIFY(names(m_templates->lowerThirdEntries()).contains("Speaker Name copy"));
+        QVERIFY(!names(m_templates->entries()).contains("Speaker Name copy"));
+
+        QVERIFY(m_editor->remove());
+        QVERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QCOMPARE(m_editor->kind(), QStringLiteral("lower_third"));
     }
 
     // #363: title templates have their own list, where the operator creates, duplicates and deletes
@@ -2219,30 +2249,48 @@ private slots:
         QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
     }
 
-    // #509 review: a lower third is listed with the lyrics templates, so the Lyrics section's
-    // Duplicate and Delete act on it when it's selected.
-    void theLyricsSectionCopiesAndDeletesALowerThird()
+    // #385: the New, row, Duplicate and Delete controls in Theme mode's Lower Thirds section call
+    // the editor, and lower thirds hide the full-screen background controls.
+    void theLowerThirdSectionMakesPicksCopiesAndDeletesLowerThirdTemplates()
     {
-        Template lowerThird = builtInLyricsTemplate();
-        lowerThird.id = QUuid();
-        lowerThird.kind = TemplateKind::LowerThird;
-        lowerThird.name = QStringLiteral("Name strap");
-        QVERIFY(m_templates->save(lowerThird).ok);
         QQuickWindow *window = themeMode();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *duplicate = themeItem(window, "duplicateTemplateButton");
-        auto *remove = themeItem(window, "deleteTemplateButton");
-        QVERIFY(editor && duplicate && remove);
+        auto *create = themeItem(window, "newLowerThirdTemplateButton");
+        auto *duplicate = themeItem(window, "duplicateLowerThirdTemplateButton");
+        auto *remove = themeItem(window, "deleteLowerThirdTemplateButton");
+        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
+        QVERIFY(editor && create && duplicate && remove && confirm);
+        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
 
-        QQuickItem *row = nullptr;
-        QTRY_VERIFY((row = themeItem(window, "template_" + idText(lowerThird.id))));
-        click(window, row);
+        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
         QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+        QCOMPARE(editor->name(), QStringLiteral("New lower third"));
+        const QString made = editor->templateId();
+        QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
+        QVERIFY(!themeItem(window, "templateBackground")->isVisible());
+        QVERIFY(!themeItem(window, "backgroundTransition")->isVisible());
+
+        QQuickItem *builtIn = nullptr;
+        const QString builtInId = idText(builtInLowerThirdTemplateId());
+        QTRY_VERIFY((builtIn = themeItem(window, "lowerThirdTemplate_" + builtInId)));
+        QVERIFY(!themeItem(window, "template_" + builtInId));   // not among the lyrics
+        click(window, builtIn);
+        QCOMPARE(editor->templateId(), builtInId);
+        QVERIFY(!remove->isEnabled());   // a built-in
+
         QTRY_VERIFY(duplicate->isEnabled());
-        QVERIFY(remove->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
-        QCOMPARE(editor->name(), QStringLiteral("Name strap copy"));
+        QCOMPARE(editor->name(), QStringLiteral("Lower Third copy"));
+        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
+        const QString copy = editor->templateId();
+
+        QTRY_VERIFY(remove->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
+        QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
+        QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
         QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
     }
 

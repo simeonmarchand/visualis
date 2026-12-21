@@ -62,9 +62,10 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 for (const QString &w : item.warnings)
                     qCWarning(lcRecovery).noquote() << w;
                 live->restore(item, s.slideIndex, s.textCleared, s.background, s.service, s.heldContent, s.liveService,
-                              s.cover, s.fromNoService);
+                              s.cover, s.fromNoService, s.heldLowerThird, s.lowerThirdCleared);
             } else {
-                live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover);
+                live->restore(LiveItem{}, -1, false, s.background, s.service, std::nullopt, {}, s.cover, false,
+                              s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
@@ -83,8 +84,9 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                 const QString title = live->songTitle();
                 const QString where = live->hasSlide()
                     ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
-                    : live->background().background.isNull() ? QStringLiteral("no background (its file is missing)")
-                                                        : QStringLiteral("the background");
+                    : !live->background().background.isNull() ? QStringLiteral("the background")
+                    : !live->lowerThird().regions.isEmpty() ? QStringLiteral("the lower third")
+                                                            : QStringLiteral("no background (its file is missing)");
                 const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
                                       : live->cover() != LiveState::Cover::Logo ? QString()
                                       : live->logoSource().isEmpty()
@@ -131,6 +133,8 @@ void Recovery::write()
     }
     s.ccliLicense = m_live->item().ccliLicense;
     s.heldContent = m_live->heldContent();
+    s.heldLowerThird = m_live->heldLowerThird();
+    s.lowerThirdCleared = m_live->lowerThirdCleared();
     s.cover = m_live->cover();
     s.savedAt = QDateTime::currentDateTimeUtc();
 

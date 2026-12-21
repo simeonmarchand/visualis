@@ -580,7 +580,8 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 15);
+        QCOMPARE(commandNames().size(), 16);
+        QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
     // A slide's hot key (#532) runs goto_song_slide with [song id, slide key].
@@ -2240,6 +2241,122 @@ private slots:
         QVERIFY(live.goToGroupWithHotKey("V"));
         QCOMPARE(live.groupLabel(), QStringLiteral("Verse 1"));
         QCOMPARE(live.currentNotes(), QStringLiteral("Modulate up"));
+    }
+
+    // #385: the lower-third layer changes and clears independently of content and background,
+    // does not pull in the service default background, and survives crash recovery.
+    void theLowerThirdLayerChangesAndClearsIndependently()
+    {
+        auto lowerThirdItem = [](const QString &title, const QString &body) {
+            ServiceItem item = textItem(title, body);
+            item.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+            return liveItem(item, std::nullopt, templateSet({}), {});
+        };
+
+        const QUuid fallback = QUuid::createUuid();
+        const LiveItem lt1 = lowerThirdItem("Speaker", "Pastor Jane Doe");
+        const LiveItem lt2 = lowerThirdItem("Host", "Welcome Team");
+        const LiveItem song = songItemOf(sample());
+
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{fallback}}.fn());
+        live.setService(QUuid::createUuid(), {lt1, song, lt2}, BackgroundRef::media(fallback));
+
+        // Taking a lower-third item live first leaves content empty and doesn't pull in the service default background.
+        QVERIFY(live.goToItem(0));
+        QVERIFY(!live.hasContent());
+        QVERIFY(live.hasLowerThird());
+        QVERIFY(!live.lowerThirdCleared());
+        QCOMPARE(live.lowerThird().regions.value("main").text, QStringLiteral("Pastor Jane Doe"));
+        QVERIFY(!live.heldLowerThird());
+        QCOMPARE(live.background().background.mediaAsset(), QUuid());
+
+        // Stepping to a song puts lyrics on content and keeps the lower third held above them.
+        QVERIFY(live.goToItem(1, 1));
+        QVERIFY(live.hasContent());
+        QVERIFY(live.hasLowerThird());
+        QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
+        QCOMPARE(live.lowerThird().regions.value("main").text, QStringLiteral("Pastor Jane Doe"));
+        QCOMPARE(live.heldLowerThird(), std::optional<Content>(*lt1.slides[0].lowerThird));
+        QCOMPARE(live.background().background.mediaAsset(), fallback);
+
+        // Next background preview for a lower-third item doesn't pull in the service default either.
+        LiveState preview;
+        preview.setMediaCheck(FakeMedia{{fallback}}.fn());
+        preview.setService(QUuid::createUuid(), {song, lt1}, BackgroundRef::media(fallback));
+        QVERIFY(preview.goToItem(0, int(song.slides.size()) - 1));
+        QVERIFY(preview.pickBackground(""));
+        QCOMPARE(preview.property("nextBackgroundId").toString(), QString());
+
+        // clear_text clears only content; the lower third stays live.
+        QVERIFY(runCommand(live, "clear_text"));
+        QVERIFY(live.textCleared());
+        QVERIFY(!live.hasContent());
+        QVERIFY(live.hasLowerThird());
+
+        // Taking another lower-third item replaces the lower third without bringing back cleared lyrics.
+        QVERIFY(live.goToItem(2));
+        QVERIFY(live.textCleared());
+        QCOMPARE(live.lowerThird().regions.value("main").text, QStringLiteral("Welcome Team"));
+
+        // Stepping back to the song restores lyrics while keeping the second lower third.
+        QVERIFY(live.goToItem(1, 2));
+        QVERIFY(!live.textCleared());
+        QVERIFY(live.hasContent());
+        QVERIFY(live.hasLowerThird());
+
+        // clear_lower_third clears only the lower third; lyrics and background stay live.
+        QVERIFY(runCommand(live, "clear_lower_third"));
+        QVERIFY(live.lowerThirdCleared());
+        QVERIFY(!live.hasLowerThird());
+        QVERIFY(live.hasContent());
+        QVERIFY(!live.backgroundCleared());
+
+        // Taking a lower-third item again un-clears the lower-third layer.
+        QVERIFY(live.goToItem(0));
+        QVERIFY(!live.lowerThirdCleared());
+        QVERIFY(live.hasLowerThird());
+
+        // clear_all clears content, background, and lower third together.
+        QVERIFY(runCommand(live, "clear_all"));
+        QVERIFY(live.textCleared());
+        QVERIFY(live.backgroundCleared());
+        QVERIFY(live.lowerThirdCleared());
+        QVERIFY(!live.hasContent());
+        QVERIFY(!live.hasLowerThird());
+
+        // Switching a live text item's template between Title and LowerThird via update() vacates
+        // the old layer and carries visibility over even when the target layer was cleared earlier.
+        ServiceItem switching = textItem("Notice", "Coffee in the lobby");
+        LiveState switched;
+        switched.clearLowerThird();
+        QVERIFY(switched.show(liveItem(switching, std::nullopt, templateSet({}), {}), 0));
+        QVERIFY(switched.hasContent());
+        QVERIFY(!switched.hasLowerThird());
+        QVERIFY(switched.lowerThirdCleared());
+        switching.overrides = QJsonObject{{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+        QVERIFY(switched.update(liveItem(switching, std::nullopt, templateSet({}), {})));
+        QVERIFY(!switched.hasContent());
+        QVERIFY(switched.hasLowerThird());
+        QVERIFY(!switched.lowerThirdCleared());
+        switched.clearText();
+        QVERIFY(switched.textCleared());
+        switching.overrides = {};
+        QVERIFY(switched.update(liveItem(switching, std::nullopt, templateSet({}), {})));
+        QVERIFY(switched.hasContent());
+        QVERIFY(!switched.textCleared());
+        QVERIFY(!switched.hasLowerThird());
+
+        // restore() restores heldLowerThird and lowerThirdCleared.
+        LiveState restored;
+        QVERIFY(restored.restore(song, 1, false, {}, QUuid::createUuid(), std::nullopt, {},
+                                 LiveState::Cover::None, false, *lt1.slides[0].lowerThird, false));
+        QVERIFY(restored.hasLowerThird());
+        QCOMPARE(restored.lowerThird().regions.value("main").text, QStringLiteral("Pastor Jane Doe"));
+        QVERIFY(restored.restore(song, 1, false, {}, QUuid::createUuid(), std::nullopt, {},
+                                 LiveState::Cover::None, false, *lt1.slides[0].lowerThird, true));
+        QVERIFY(!restored.hasLowerThird());
+        QVERIFY(restored.lowerThirdCleared());
     }
 };
 
