@@ -223,7 +223,7 @@ Rectangle {
             }
         }
 
-        StageObjectsList {
+        TemplateObjectsList {
             SplitView.preferredHeight: 200
             SplitView.minimumHeight: 100
             SplitView.maximumHeight: 360

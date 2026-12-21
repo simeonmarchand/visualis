@@ -59,7 +59,6 @@ qt_add_qml_module(visualis_ui
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
-        qml/StageObjectsList.qml
         qml/StageRegions.qml
         qml/StageView.qml
         qml/SlideImage.qml
@@ -148,6 +147,7 @@ qt_add_qml_module(visualis_ui
         qml/TemplateCanvas.qml
         qml/TemplateInspector.qml
         qml/TemplateList.qml
+        qml/TemplateObjectsList.qml
         qml/ThemeView.qml
         qml/Toolbar.qml
     SOURCES

@@ -11,14 +11,14 @@ import Visualis.Ui
 // TemplateEditor's regions and makes each change there.
 Rectangle {
     id: list
-    objectName: "stageObjects"
+    objectName: "templateObjects"
 
     // TemplateEditor.regions, one {id, name, source, hidden, ...} map per box.
     property var regions: []
     property string selectedId
     property bool editable: true
     // Whether a box can be hidden, as only a stage template's can.
-    property bool canHide: true
+    property bool canHide: false
     property alias headerActions: header.actions
     // The longest name TemplateEditor saves.
     property int maxNameLength: 200
@@ -59,7 +59,7 @@ Rectangle {
         }
 
         Label {
-            objectName: "stageObjectsAllHidden"
+            objectName: "templateObjectsAllHidden"
             Layout.fillWidth: true
             Layout.margins: Theme.sm
             visible: list.allHidden
@@ -70,7 +70,7 @@ Rectangle {
 
         ListView {
             id: rows
-            objectName: "stageObjectsList"
+            objectName: "templateObjectsList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -105,7 +105,7 @@ Rectangle {
                 // How far a drag has moved the row, in pixels.
                 property real dragDy: 0
 
-                objectName: "stageObject_" + region.id
+                objectName: "templateObject_" + region.id
                 width: rows.width
                 z: drag.active ? 1 : 0
                 transform: Translate { y: row.dragDy }
@@ -117,7 +117,7 @@ Rectangle {
                 trailing: [
                     TextField {
                         id: nameEdit
-                        objectName: "stageObjectRename_" + row.region.id
+                        objectName: "templateObjectRename_" + row.region.id
                         Layout.fillWidth: true
                         visible: row.renaming
                         font: Theme.fontBody
@@ -126,7 +126,7 @@ Rectangle {
                         Keys.onEscapePressed: row.renaming = false
                     },
                     VIconButton {
-                        objectName: "stageObjectVisibility_" + row.region.id
+                        objectName: "templateObjectVisibility_" + row.region.id
                         visible: list.canHide
                         enabled: list.editable
                         iconName: row.region.hidden ? "eye-off" : "eye"

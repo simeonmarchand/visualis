@@ -2799,25 +2799,25 @@ private slots:
         QVERIFY(editor);
         editor->create("Band", "stage");
         QQuickItem *objects = nullptr;
-        QTRY_VERIFY((objects = themeItem(window, "stageObjects")) && objects->isVisible());
+        QTRY_VERIFY((objects = themeItem(window, "templateObjects")) && objects->isVisible());
 
         QQuickItem *title = nullptr;
-        QTRY_VERIFY((title = themeItem(window, "stageObject_title")));
+        QTRY_VERIFY((title = themeItem(window, "templateObject_title")));
         click(window, title);
         QCOMPARE(editor->regionId(), QStringLiteral("title"));
 
         // Once the box is hidden, the stage preview doesn't draw it, and its caption says it's hidden.
-        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        click(window, themeItem(window, "templateObjectVisibility_clock"));
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
         QTRY_VERIFY(!findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
         QVERIFY(themeItem(window, "stageCaption_clock")->property("text").toString().endsWith("hidden"));
-        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        click(window, themeItem(window, "templateObjectVisibility_clock"));
         QTRY_VERIFY(findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
 
-        title = themeItem(window, "stageObject_title");
+        title = themeItem(window, "templateObject_title");
         QTest::mouseDClick(window, Qt::LeftButton, {}, title->mapToScene(QPointF(20, title->height() / 2)).toPoint());
         QQuickItem *rename = nullptr;
-        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_title")) && rename->hasActiveFocus());
+        QTRY_VERIFY((rename = themeItem(window, "templateObjectRename_title")) && rename->hasActiveFocus());
         for (const QChar c : QStringLiteral("Song"))
             QTest::keyClick(window, c.toLatin1());
         QTest::keyClick(window, Qt::Key_Return);
@@ -2830,9 +2830,9 @@ private slots:
         editor->moveRegion(-1);
         QCOMPARE(regionIds(*editor), (QStringList{"group", "clock", "title", "current", "next"}));
         QQuickItem *clockRow = nullptr;
-        QTRY_VERIFY((clockRow = themeItem(window, "stageObject_clock")));
+        QTRY_VERIFY((clockRow = themeItem(window, "templateObject_clock")));
         QTest::mouseDClick(window, Qt::LeftButton, {}, clockRow->mapToScene(QPointF(20, clockRow->height() / 2)).toPoint());
-        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_clock")) && rename->hasActiveFocus());
+        QTRY_VERIFY((rename = themeItem(window, "templateObjectRename_clock")) && rename->hasActiveFocus());
         for (const QChar c : QStringLiteral("Time"))
             QTest::keyClick(window, c.toLatin1());
         editor->undo();
@@ -2849,7 +2849,7 @@ private slots:
 
         // After a drag up one row, "current" no longer draws under the clock box.
         QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
-        QQuickItem *current = themeItem(window, "stageObject_current");
+        QQuickItem *current = themeItem(window, "templateObject_current");
         QVERIFY(current);
         const QPoint from = current->mapToScene(QPointF(30, current->height() / 2)).toPoint();
         const QPoint to = from - QPoint(0, int(current->height()));
@@ -2874,13 +2874,13 @@ private slots:
             editor->addRegion("fixed_text");
         QCOMPARE(editor->regions().size(), 10);
         QQuickItem *list = nullptr;
-        QTRY_VERIFY((list = themeItem(window, "stageObjectsList")) && list->height() > 0);
+        QTRY_VERIFY((list = themeItem(window, "templateObjectsList")) && list->height() > 0);
         window->grabWindow();
         QVERIFY2(list->property("contentHeight").toReal() > list->height(), "the list doesn't scroll");
         QCOMPARE(list->property("contentY").toReal(), 0.0);
 
         const QStringList before = regionIds(*editor);
-        QQuickItem *title = themeItem(window, "stageObject_title");
+        QQuickItem *title = themeItem(window, "templateObject_title");
         QVERIFY(title);
         const QPoint from = title->mapToScene(QPointF(30, title->height() / 2)).toPoint();
         const QPoint to = from + QPoint(0, int(title->height()));
@@ -3465,9 +3465,9 @@ private slots:
         };
         QCOMPARE(shown(), QStringList{"templateName"});
 
-        click(window, themeItem(window, "stageObject_main"));   // a lyrics box, in the Objects panel
+        click(window, themeItem(window, "templateObject_main"));
         QCOMPARE(shown(), QStringList{"fontFamily"});
-        QVERIFY(!themeItem(window, "stageObjectVisibility_main")->isVisible());   // only the stage hides boxes
+        QVERIFY(!themeItem(window, "templateObjectVisibility_main")->isVisible());   // only the stage hides boxes
         openTab(window, 1);
         QCOMPARE(shown(), QStringList{"regionName"});
         openTab(window, 0);
