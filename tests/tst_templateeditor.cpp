@@ -2690,6 +2690,11 @@ private slots:
         QVERIFY(remove && remove->isEnabled());
         click(window, remove);
         QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size());
+        click(window, themeItem(window, "stageBox_clock"));
+        QCOMPARE(editor->regionId(), QStringLiteral("clock"));
+        QTest::keyClick(window, Qt::Key_Delete);   // as the trash button (#553)
+        QCOMPARE(editor->regions().size(), builtInStageTemplate().regions.size() - 1);
+        QVERIFY(!themeItem(window, "stageBox_clock"));
 
         // A lyrics template goes back to the lyrics preview with its one frame.
         click(window, themeItem(window, "template_" + idText(builtInLyricsTemplateId())));
@@ -2956,6 +2961,100 @@ private slots:
         editor->selectRegion("text");
 
         click(window, remove);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+    }
+
+    // Delete or Backspace on the canvas removes the selected box, as the trash button does (#553).
+    // The key doesn't remove a box that can't be removed. A key typed in a field goes to the field.
+    void theDeleteKeyRemovesTheSelectedBox()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        const QString ours = editor->create("Ours");
+        auto *frame = themeItem(window, "regionFrame");
+        QVERIFY(frame);
+
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        click(window, frame);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+
+        // The key can't remove "main", so it removes nothing and logs no warning.
+        QCOMPARE(editor->regionId(), QStringLiteral("main"));
+        click(window, frame);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+        QVERIFY(editor->warnings().isEmpty());
+
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        auto *name = themeItem(window, "regionName");
+        QVERIFY(name);
+        QTRY_VERIFY(name->isVisible());
+        name->forceActiveFocus();
+        QVERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_End);
+        QTest::keyClick(window, Qt::Key_Delete);      // nothing after the caret
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(name->property("text").toString(), QStringLiteral("Tex"));
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // When a focused control doesn't accept the key, the view receives it.
+        auto *font = themeItem(window, "fontFamily");
+        QVERIFY(font);
+        font->forceActiveFocus();
+        QVERIFY(font->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // The key pressed with a modifier belongs to another command and removes nothing.
+        click(window, frame);
+        QTest::keyClick(window, Qt::Key_Backspace, Qt::ControlModifier);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // Holding the key removes only the selected box. The box selected after it stays.
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regions().size(), 3);
+        click(window, frame);
+        QTest::keyPress(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier, {}, true);
+        QCoreApplication::sendEvent(window, &repeat);
+        QTest::keyRelease(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // A second press leaves the box the removal selected: the user didn't pick it.
+        QCOMPARE(editor->regionId(), QStringLiteral("text"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+        // A box added with the removed box's id wasn't picked either.
+        editor->addRegion("fixed_text");
+        QTRY_COMPARE(editor->regionId(), QStringLiteral("text2"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text", "text2"}));
+        editor->removeRegion();
+        QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
+
+        // Opening a template selects its first box, which the user didn't pick, so the key
+        // leaves it until a box is pressed.
+        editor->moveRegion(-1);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        editor->create("Other");
+        click(window, themeItem(window, "template_" + ours));
+        QTRY_COMPARE(editor->templateId(), ours);
+        QVERIFY(editor->regionRemovable());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        click(window, themeItem(window, "duplicateTemplateButton"));
+        QTRY_VERIFY(editor->templateId() != ours);
+        QVERIFY(editor->regionRemovable());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        click(window, frame);
+        click(window, themeItem(window, "template_" + editor->templateId()));   // already open
+        QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 

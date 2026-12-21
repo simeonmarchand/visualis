@@ -36,7 +36,22 @@ Item {
     // A busy library keeps this template selected with its edits (TemplateEditor::select).
     function pick(templateId: string) {
         commitPending()
+        if (templateId !== editor.templateId)
+            boxKeysTarget = ""
         editor.templateId = templateId
+    }
+
+    // The box the user last picked, as "templateId|regionId". The Delete key acts only on that
+    // box (#553), not on one the editor selected: the first box a template opens with, the next
+    // box after a removal, or another box an undo selects. pick() and removeBox() clear it, since
+    // the box a template opens with, or a box added later, can have the picked box's id.
+    property string boxKeysTarget: ""
+
+    // Picking a box on the canvas or in a box list goes through here.
+    function focusBoxes(regionId: string) {
+        commitPending()
+        editor.regionId = regionId
+        boxKeysTarget = editor.templateId + "|" + editor.regionId
     }
 
     TemplateEditor { id: editor }
@@ -47,6 +62,31 @@ Item {
             regionFrame.cancelDrag()
         else
             event.accepted = false
+    }
+
+    // Shared by the trash button and the Delete key.
+    function removeBox() {
+        if (!editor.regionRemovable)
+            return
+        commitPending()
+        editor.removeRegion()
+        boxKeysTarget = ""
+    }
+
+    // Delete or Backspace removes the selected box (#553) if the user picked it (focusBoxes).
+    // Picking a template, New and Duplicate also give the view focus (commitPending), but not the
+    // key. When a focused control, such as a combo box, doesn't accept the key, Qt passes the key
+    // to the view. The key acts only while the view itself has focus. The handler also ignores a
+    // held key's repeats.
+    Keys.onPressed: event => {
+        const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
+        const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
+        if (!removeKey || hasMod || view.Window.activeFocusItem !== view || regionFrame.dragging
+                || view.boxKeysTarget !== editor.templateId + "|" + editor.regionId)
+            return
+        if (!event.isAutoRepeat)
+            view.removeBox()
+        event.accepted = true
     }
 
     // A row in the template lists, styled like the sidebar's.
@@ -303,8 +343,7 @@ Item {
                 editable: !editor.builtIn
                 maxNameLength: editor.maxTextLength
                 onPicked: id => {
-                    view.commitPending()
-                    editor.regionId = id
+                    view.focusBoxes(id)
                 }
                 onRenamed: (id, name) => {
                     editor.regionId = id
@@ -506,9 +545,8 @@ Item {
                                                 // A MouseArea takes no focus: out of a field first, so a
                                                 // value being typed lands on the box it was typed for,
                                                 // before this box is selected (the drag's own
-                                                // commitPending comes after).
-                                                view.commitPending()
-                                                editor.regionId = box.region.id
+                                                // focusBoxes comes after).
+                                                view.focusBoxes(box.region.id)
                                                 regionFrame.beginDrag(boxArea, mouse.x, mouse.y)
                                             }
                                             onPositionChanged: mouse => regionFrame.updateDrag(boxArea, mouse.x, mouse.y,
@@ -554,7 +592,7 @@ Item {
                             minimumSize: 0   // on a stage box's outline, whatever its size
                             enabled: !editor.builtIn
                             moveEnabled: !view.stageKind
-                            onDragStarting: view.commitPending()
+                            onDragStarting: view.focusBoxes(editor.regionId)
                         }
                     }
                 }
@@ -714,7 +752,7 @@ Item {
                                 tooltipText: "Delete box"
                                 danger: true
                                 enabled: editor.regionRemovable
-                                onClicked: { view.commitPending(); editor.removeRegion() }
+                                onClicked: view.removeBox()
                             }
                         }
                         RowLayout {
@@ -849,8 +887,7 @@ Item {
                         refHeight: view.refHeight
                         // A name being typed goes to the box it was typed for.
                         onRegionChosen: id => {
-                            view.commitPending()
-                            editor.regionId = id
+                            view.focusBoxes(id)
                         }
                         onEdited: (path, value) => editor.setStyle(view.nested(path, value))
                         onTextSizeEdited: (size, fixed) => editor.setTextSize(size, fixed)
