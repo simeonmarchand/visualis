@@ -699,20 +699,24 @@ private slots:
         // Puts the last row of item 7 at the top, then scrolls down to half a pixel above header 8.
         // The row is placed before the scroll, so the view has built it and it shows the half pixel.
         // While the view builds rows, the setter undoes the first scroll. Calling forceLayout first
-        // doesn't help, so the scroll repeats until contentY reads back the value it set. The caller
-        // clicks right after, with no events processed in between, so the half pixel is still there
-        // for the click.
+        // doesn't help, so the scroll repeats until header 8 sits less than a pixel below the top.
+        // The caller clicks right after, with no events processed in between, so the half pixel is
+        // still there for the click.
         const auto nudgeAboveHeader8 = [grid] {
             const int header = rowOf(grid, 8, -1);
             QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header - 1), Q_ARG(int, 0));   // ListView.Beginning
             if (!QTest::qWaitFor([grid, header] { return placedItem(grid, header - 1) && placedItem(grid, header); }))
                 return false;
-            const qreal sliver = placedItem(grid, header)->y() - 0.5;
-            const auto scrolled = [grid, sliver] {
-                grid->setProperty("contentY", sliver);
-                return grid->property("contentY").toReal() == sliver;
+            const auto scrolled = [grid, header] {
+                QQuickItem *row = placedItem(grid, header);
+                if (!row)
+                    return false;
+                grid->setProperty("contentY", row->y() - 0.5);
+                row = placedItem(grid, header);   // the scroll can rebuild rows
+                const qreal top = row ? row->mapToItem(grid, QPointF(0, 0)).y() : -1;
+                return top > 0 && top < 1;
             };
-            return QTest::qWaitFor(scrolled) && headerAtTop(grid, 8) && placedItem(grid, header - 1);
+            return QTest::qWaitFor(scrolled) && placedItem(grid, header - 1);
         };
 
         QVERIFY(nudgeAboveHeader8());
