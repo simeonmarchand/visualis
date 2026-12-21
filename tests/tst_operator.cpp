@@ -3477,13 +3477,14 @@ private slots:
         QSet<int> batchesAtEachPaste;
         const QByteArray hung = QString("the import never finished in %1 s").arg(kImportHangMs / 1000).toUtf8();
         const QDeadlineTimer deadline(kImportHangMs);
+        // When one file takes longer than the save budget, each tick saves only one, so pasting
+        // without end would slow the import to one file per paste. Under asan on loaded E-cores
+        // a paste took about 215 ms and the import would have needed about ten minutes (#520).
+        // Debug makes about 60 pastes, so it never reaches the cap.
+        constexpr int kMaxPastes = 100;
         while (m_songs->importing()) {
             QVERIFY2(!deadline.hasExpired(), hung.constData());
             onlyOneConnection = onlyOneConnection && QSqlDatabase::connectionNames().size() == 1;
-            // When one file takes longer than the save budget, each tick saves only one, so pasting
-            // without end would slow the import to one file per paste. Under asan on loaded E-cores
-            // a paste took about 215 ms and the import would have needed about ten minutes (#520).
-            // Debug makes about 60 pastes, so it never reaches the cap.
             if (pasted < kMaxPastes) {
                 batchesAtEachPaste.insert(batches);
                 QElapsedTimer save;
@@ -5353,12 +5354,9 @@ private:
     // docs/benchmarks/2026-11-22-import-gui-latency.md; the checks that the worker never
     // writes and that saves interleave with an import are the exact ones.
     // Under asan on a loaded Mac the GUI thread once got no time for 1.3 s during an import (#520).
-    // The tripled bounds stay under the 5 s busy timeout. A synchronous import would still fail
-    // its tick count.
+    // The tripled bounds stay under the 5 s busy timeout.
     static constexpr qint64 kMaxStallMs = timingBudget(1000);
     static constexpr qint64 kMaxSaveMs = timingBudget(1000);
-    // Saves pasted during the long import in guiSavesKeepLandingDuringALongImport.
-    static constexpr int kMaxPastes = 100;
     // This check only catches an import that never finishes. It does not measure import time.
     // Under AddressSanitizer on a loaded Mac, a 2,000-song import took more than 60 seconds (#321).
     // The 240-second limit per wait leaves time for setup within QtTest's 300-second per-function watchdog.
