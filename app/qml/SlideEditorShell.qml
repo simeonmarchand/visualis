@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import Visualis.Ui
 
 // The slide editor (#177-#181) for any SlideSession: songs, and readings (#206), whose slides
@@ -87,22 +86,13 @@ FocusScope {
         objectName: "slideEditorBackgroundPicker"
     }
 
-    SplitView {
-        id: workspaceSplit
+    EditorSplit {
         anchors.fill: parent
         focus: true
-        orientation: Qt.Horizontal
-
-        handle: VSplitHandle {
-            splitOrientation: Qt.Horizontal
-        }
 
         // Pane 1: grouped slide strip + bottom Objects panel.
-        SlideStrip {
-            id: slideStrip
-            SplitView.preferredWidth: 224
-            SplitView.minimumWidth: 190
-            SplitView.maximumWidth: 320
+        leftPane: SlideStrip {
+            anchors.fill: parent
             session: shell.session
             aspect: shell.aspect
             activeSlide: shell.activeSlide
@@ -135,11 +125,10 @@ FocusScope {
         }
 
         // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
-        SlideCanvas {
+        canvasPane: SlideCanvas {
             id: stageCanvas
+            anchors.fill: parent
             focus: true
-            SplitView.fillWidth: true
-            SplitView.minimumWidth: 380
             session: shell.session
             aspect: shell.aspect
             aspectLocked: shell.aspectLocked
@@ -163,11 +152,9 @@ FocusScope {
         }
 
         // Pane 3: context-aware tabbed right inspector + pinned Show footer.
-        SlideInspector {
+        inspectorPane: SlideInspector {
             id: inspectorPane
-            SplitView.preferredWidth: 340
-            SplitView.minimumWidth: 300
-            SplitView.maximumWidth: 440
+            anchors.fill: parent
             session: shell.session
             aspect: shell.aspect
             aspectLocked: shell.aspectLocked

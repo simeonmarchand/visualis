@@ -1,0 +1,338 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Visualis.Ui
+
+// The canvas both editors draw on (#554): Edit mode's SlideCanvas and Theme mode's TemplateCanvas.
+// It has the problem band, the zoomable artboard with its checkerboard, safe-area guide and grid,
+// and the status bar with the box's position. The editor supplies what's on the artboard and
+// handles the keys.
+Item {
+    id: canvas
+
+    property real aspect: 16 / 9
+    property string problems: ""
+    // A plain remark under the problems, such as why nothing here can be changed.
+    property string note: ""
+    property real safeAreaX: 0
+    property real safeAreaY: 0
+    // The box the status bar describes, as fractions of the artboard, while one is selected.
+    property rect frame
+    property bool frameSelected: false
+    // The status bar's text with no box selected.
+    property string statusText: ""
+    // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
+    property bool panEnabled: true
+
+    // What the editor draws on the screen, under the guides and clipped to the screen's edge.
+    property alias screenItems: screenSlot.data
+    // What it draws over the screen. It isn't clipped, so handles at the edges stay whole.
+    default property alias overlayItems: overlaySlot.data
+    readonly property alias artboard: slideArtboard
+    // The space around the artboard, in pixels, at any zoom.
+    readonly property int margin: 28
+
+    property bool checkerboardVisible: true
+    property bool guidesVisible: true
+    property bool gridVisible: false
+    // 0 means Fit; positive values are exact zoom multipliers against refWidth x refHeight.
+    property real zoomScale: 0
+
+    // A click on the artboard where nothing in the slots takes it, and one on the space around it.
+    signal artboardClicked()
+    signal surroundClicked()
+
+    readonly property int refWidth: Math.max(1, Math.round(1080 * canvas.aspect))
+    readonly property int refHeight: 1080
+    readonly property bool isHorizontallyCentered: Math.abs((frame.x + frame.width / 2) - 0.5) < 0.0002
+    readonly property bool isVerticallyCentered: Math.abs((frame.y + frame.height / 2) - 0.5) < 0.0002
+
+    readonly property real fitScale: {
+        const availW = Math.max(120, stageViewport.width - canvas.margin * 2)
+        const availH = Math.max(80, stageViewport.height - canvas.margin * 2)
+        return Math.min(availW / canvas.refWidth, availH / canvas.refHeight)
+    }
+    readonly property real effectiveScale: zoomScale > 0 ? zoomScale : fitScale
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.bgSurfaceHover
+    }
+
+    VMenu {
+        id: zoomMenu
+        objectName: "canvasZoomMenu"
+        minimumWidth: 130
+        VMenuItem { text: "Fit"; onTriggered: canvas.zoomScale = 0 }
+        VMenuSeparator {}
+        VMenuItem { objectName: "canvasZoom50"; text: "50%"; onTriggered: canvas.zoomScale = 0.5 }
+        VMenuItem { text: "75%"; onTriggered: canvas.zoomScale = 0.75 }
+        VMenuItem { text: "100%"; onTriggered: canvas.zoomScale = 1.0 }
+        VMenuItem { text: "125%"; onTriggered: canvas.zoomScale = 1.25 }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            Layout.fillWidth: true
+            visible: canvas.problems !== "" || canvas.note !== ""
+            implicitHeight: band.implicitHeight + Theme.sm * 2
+            color: Theme.bgWindow
+
+            ColumnLayout {
+                id: band
+                anchors.fill: parent
+                anchors.margins: Theme.sm
+                spacing: Theme.xs
+
+                Label {
+                    objectName: "editorProblems"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: canvas.problems
+                    wrapMode: Text.WordWrap
+                    color: Theme.warning
+                }
+                Label {
+                    objectName: "canvasNote"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: canvas.note
+                    wrapMode: Text.WordWrap
+                    color: Theme.textSecondary
+                }
+            }
+        }
+
+        Flickable {
+            id: stageViewport
+            objectName: "canvasViewport"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: Math.max(width, slideArtboard.width + canvas.margin * 2)
+            contentHeight: Math.max(height, slideArtboard.height + canvas.margin * 2)
+            interactive: (contentWidth > width || contentHeight > height) && canvas.panEnabled
+            ScrollBar.vertical: VScrollBar {}
+            ScrollBar.horizontal: VScrollBar {}
+
+            Item {
+                width: stageViewport.contentWidth
+                height: stageViewport.contentHeight
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: canvas.surroundClicked()
+                }
+
+                Rectangle {
+                    id: slideArtboard
+                    objectName: "editSlideArtboard"
+                    anchors.centerIn: parent
+                    width: Math.max(120, Math.round(canvas.refWidth * canvas.effectiveScale))
+                    height: Math.max(68, Math.round(canvas.refHeight * canvas.effectiveScale))
+                    color: Theme.canvasBlack
+                    border.width: 1
+                    border.color: Theme.borderDefault
+                    // Keep clip on artboardContent so resize handles at canvas edges are never clipped.
+                    clip: false
+
+                    Item {
+                        objectName: "canvasArtboardContent"
+                        anchors.fill: parent
+                        clip: true
+
+                        // Optional subtle transparency checkerboard (dark ProPresenter style).
+                        Canvas {
+                            id: checkerboard
+                            objectName: "canvasCheckerboard"
+                            anchors.fill: parent
+                            visible: canvas.checkerboardVisible
+                            onWidthChanged: requestPaint()
+                            onHeightChanged: requestPaint()
+                            onVisibleChanged: if (visible) requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                const cell = 14
+                                ctx.fillStyle = Theme.bgPanel.toString()
+                                ctx.fillRect(0, 0, width, height)
+                                ctx.fillStyle = Theme.bgSurface.toString()
+                                for (let y = 0; y < height; y += cell) {
+                                    for (let x = ((Math.floor(y / cell) % 2) * cell); x < width; x += cell * 2)
+                                        ctx.fillRect(x, y, cell, cell)
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: canvas.artboardClicked()
+                        }
+
+                        Item {
+                            id: screenSlot
+                            anchors.fill: parent
+                        }
+
+                        // Safe-area guide matching the template.
+                        Rectangle {
+                            objectName: "canvasSafeAreaGuide"
+                            visible: canvas.guidesVisible
+                            x: Math.round(parent.width * canvas.safeAreaX)
+                            y: Math.round(parent.height * canvas.safeAreaY)
+                            width: Math.round(parent.width * (1 - 2 * canvas.safeAreaX))
+                            height: Math.round(parent.height * (1 - 2 * canvas.safeAreaY))
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Theme.accentMuted
+                        }
+
+                        // Optional 3x3 rule-of-thirds + center grid overlay.
+                        Item {
+                            id: gridOverlay
+                            objectName: "canvasGridOverlay"
+                            anchors.fill: parent
+                            visible: canvas.gridVisible
+
+                            Repeater {
+                                model: [1 / 3, 0.5, 2 / 3]
+                                delegate: Rectangle {
+                                    required property real modelData
+                                    x: Math.round(gridOverlay.width * modelData)
+                                    y: 0
+                                    width: 1
+                                    height: gridOverlay.height
+                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                }
+                            }
+                            Repeater {
+                                model: [1 / 3, 0.5, 2 / 3]
+                                delegate: Rectangle {
+                                    required property real modelData
+                                    x: 0
+                                    y: Math.round(gridOverlay.height * modelData)
+                                    width: gridOverlay.width
+                                    height: 1
+                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                }
+                            }
+                        }
+                    }
+
+                    Item {
+                        id: overlaySlot
+                        anchors.fill: parent
+                    }
+                }
+            }
+        }
+
+        // Interactive bottom canvas status bar.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            color: Theme.bgWindow
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: 1
+                color: Theme.borderSubtle
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.md
+                anchors.rightMargin: Theme.sm
+                spacing: Theme.sm
+
+                // The selected box's geometry, or statusText with none selected.
+                Label {
+                    objectName: "canvasGeometryReadout"
+                    Layout.fillWidth: true
+                    text: {
+                        if (!canvas.frameSelected)
+                            return canvas.statusText
+                        const f = canvas.frame
+                        const px = Math.round(f.x * canvas.refWidth)
+                        const py = Math.round(f.y * canvas.refHeight)
+                        const pw = Math.round(f.width * canvas.refWidth)
+                        const ph = Math.round(f.height * canvas.refHeight)
+                        return "X: " + px + "   Y: " + py + "   W: " + pw + "   H: " + ph
+                    }
+                    font: Theme.fontMonoCaption
+                    color: Theme.textSecondary
+                    elide: Text.ElideRight
+                }
+
+                // Centered indicator pill whenever the selected box is centered on H, V, or both.
+                Rectangle {
+                    objectName: "canvasCenteredBadge"
+                    visible: canvas.frameSelected && (canvas.isHorizontallyCentered || canvas.isVerticallyCentered)
+                    implicitWidth: centeredLabel.implicitWidth + 12
+                    implicitHeight: 18
+                    radius: Theme.radiusPill
+                    color: Theme.accentMuted
+                    border.width: 1
+                    border.color: Theme.accent
+
+                    Label {
+                        id: centeredLabel
+                        anchors.centerIn: parent
+                        text: canvas.isHorizontallyCentered && canvas.isVerticallyCentered ? "Centered"
+                            : (canvas.isHorizontallyCentered ? "Centered H" : "Centered V")
+                        font: Theme.fontCaption
+                        color: Theme.accent
+                    }
+                }
+
+                VIconButton {
+                    objectName: "canvasToggleCheckerboard"
+                    iconName: "show"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    active: canvas.checkerboardVisible
+                    tooltipText: "Transparency grid"
+                    onClicked: canvas.checkerboardVisible = !canvas.checkerboardVisible
+                }
+
+                VIconButton {
+                    objectName: "canvasToggleGuides"
+                    iconName: "align-center"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    active: canvas.guidesVisible
+                    tooltipText: "Safe area & center snap guides (hold Option to bypass snap)"
+                    onClicked: canvas.guidesVisible = !canvas.guidesVisible
+                }
+
+                VIconButton {
+                    objectName: "canvasToggleGrid"
+                    iconName: "sliders"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    active: canvas.gridVisible
+                    tooltipText: "Grid overlay"
+                    onClicked: canvas.gridVisible = !canvas.gridVisible
+                }
+
+                VButton {
+                    id: zoomButton
+                    objectName: "canvasZoomButton"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    variant: "ghost"
+                    text: canvas.zoomScale <= 0
+                        ? ("Fit · " + Math.round(canvas.effectiveScale * 100) + "%")
+                        : (Math.round(canvas.zoomScale * 100) + "%")
+                    onClicked: zoomMenu.popup(zoomButton, 0, -zoomMenu.implicitHeight)
+                }
+            }
+        }
+    }
+}

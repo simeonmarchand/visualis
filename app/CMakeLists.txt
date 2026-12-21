@@ -115,6 +115,9 @@ qt_add_qml_module(visualis_ui
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml
         qml/TextStylePanel.qml
+        qml/EditorCanvas.qml
+        qml/EditorSplit.qml
+        qml/InspectorFrame.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
