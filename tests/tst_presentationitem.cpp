@@ -15,6 +15,7 @@
 #include "presentation/decksource.h"
 #include "template/template.h"
 #include "syntheticdeck.h"
+#include "testbuild.h"
 
 #include <QBuffer>
 #include <QDir>
@@ -170,7 +171,11 @@ class PresentationItemTest : public DeckHarness
     }
 
 private slots:
-    void initTestCase() { qputenv(fakesoffice::kMode, "convert"); }
+    void initTestCase()
+    {
+        allowForLowPriorityThreads();
+        qputenv(fakesoffice::kMode, "convert");
+    }
     void cleanupTestCase() { qunsetenv(fakesoffice::kMode); }
     void init() { QVERIFY(initHarness()); }
     void cleanup()

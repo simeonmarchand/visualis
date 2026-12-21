@@ -11,6 +11,8 @@
 #include <atomic>
 #include <memory>
 
+#include "testbuild.h"
+
 #ifdef Q_OS_MACOS
 #include <sys/resource.h>
 #endif
@@ -38,6 +40,7 @@ class DiskIoTest : public QObject
 private slots:
     void initTestCase()
     {
+        allowForLowPriorityThreads();
 #ifndef Q_OS_MACOS
         QSKIP("disk I/O throttling is only implemented on macOS so far");
 #else

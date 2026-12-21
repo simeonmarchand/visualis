@@ -13,6 +13,8 @@
 
 #include <memory>
 
+#include "testbuild.h"
+
 using namespace visualis;
 
 namespace {
@@ -33,6 +35,7 @@ class LibraryExporterTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase() { allowForLowPriorityThreads(); }
     void init()
     {
         QVERIFY(m_dir.isValid());
