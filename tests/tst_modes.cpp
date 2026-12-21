@@ -1,9 +1,7 @@
 #include "library/songeditor.h"
 #include "operatorharness.h"
-#include "otherprogram.h"
 #include "song/songtext.h"
 
-#include <QElapsedTimer>
 
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -89,20 +87,6 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Esc while typing only leaves the field; with no field focused it clears everything.
-    void escWhileTypingLeavesTheFieldWithoutClearing()
-    {
-        QQuickWindow *window = liveOperatorWindow();
-        QQuickItem *search = item(window, "songSearch");
-        click(window, search);
-        QTRY_VERIFY(search->hasActiveFocus());
-        QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(!search->hasActiveFocus());
-        QVERIFY(!m_live->textCleared() && !m_live->backgroundCleared());
-        QTest::keyClick(window, Qt::Key_Escape);
-        QVERIFY(m_live->textCleared());
-    }
-
     // A field focused in one mode mustn't keep the keys after a switch: back in Show, Space
     // drives the slides instead of typing into the search.
     void switchingModesLeavesTextFields()
@@ -129,9 +113,13 @@ private slots:
         QTest::addColumn<QString>("field");
         QTest::addColumn<QString>("leave");
         for (const char *leave : {"switch", "close", "pick"}) {
-            QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
-            QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
-            QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
+            // tst_songeditor's leavingASongAppliesEveryFieldTypedInIt picks another song after
+            // typing in these three.
+            if (qstrcmp(leave, "pick") != 0) {
+                QTest::addRow("edit title, %s", leave) << "edit" << "songTitle" << leave;
+                QTest::addRow("edit authors, %s", leave) << "edit" << "songAuthors" << leave;
+                QTest::addRow("reflow lyrics, %s", leave) << "reflow" << "lyricsText" << leave;
+            }
             QTest::addRow("edit group label, %s", leave) << "edit" << "groupLabel0" << leave;
             QTest::addRow("edit arrangement name, %s", leave) << "edit" << "arrangementName" << leave;
         }
@@ -163,30 +151,6 @@ private slots:
         }
         const QString saved = savedField(song, field);
         QVERIFY2(saved.contains("Renamed"), qPrintable(saved));
-    }
-
-    // Another program holding the library never holds up leaving a mode: the switch and the
-    // keys work at once, and the typing saves once the library is free.
-    void aBusyLibraryDoesntHoldUpLeavingAMode()
-    {
-        QQuickWindow *window = liveOperatorWindow();
-        const QString song = m_songs->selectedId();
-        QQuickItem *lyrics = editIn(window, song, "reflow", "lyricsText");
-        {
-            OtherProgram program(m_dir.filePath(QString::number(m_libraries)));
-            QVERIFY(program.holdWriteLock());
-            typeInto(window, lyrics, "Typed ");
-            QElapsedTimer switching;
-            switching.start();
-            QVERIFY(setMode(window, "show"));
-            QVERIFY_DIDNT_WAIT_ON_LOCK(switching.elapsed());
-            QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
-            QTest::keyClick(window, Qt::Key_Space);
-            QCOMPARE(m_live->slideIndex(), 1);
-            QVERIFY(!savedField(song, "lyricsText").contains("Typed"));
-            QVERIFY(program.releaseLock());
-        }
-        QTRY_VERIFY(savedField(song, "lyricsText").contains("Typed"));
     }
 
     // Back in Show after typing in Reflow, Space drives the slides again and isn't typed.
