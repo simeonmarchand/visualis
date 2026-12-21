@@ -340,20 +340,31 @@ Publish publishPartial(const QString &partialPath, const QString &mediaFolder, c
     return out;
 }
 
-void removeStalePartialCopies(const QString &mediaFolder, std::chrono::seconds olderThan)
+namespace {
+template<typename Remove>
+void removePartialCopiesIf(const QString &mediaFolder, Remove remove)
 {
     // Only the library's own folder: never one a link points at (#97 review).
     const QString folder = partialFolder(mediaFolder, false);
     if (folder.isEmpty())
         return;
     const QDir partial(folder);
-    const QDateTime cutoff = QDateTime::currentDateTimeUtc().addSecs(olderThan.count() * -1);
     for (const QFileInfo &f : partial.entryInfoList(QDir::Files | QDir::Hidden | QDir::System)) {
-        // An age of 0 skips the time check: a copy written this millisecond, or dated ahead
-        // of this Mac's clock by a server, isn't before the cutoff (#545).
-        if (!f.isSymLink() && (olderThan.count() == 0 || f.lastModified(QTimeZone::UTC) < cutoff))
+        if (!f.isSymLink() && remove(f))
             QFile::remove(f.absoluteFilePath());
     }
+}
+} // namespace
+
+void removeStalePartialCopies(const QString &mediaFolder, std::chrono::seconds olderThan)
+{
+    const QDateTime cutoff = QDateTime::currentDateTimeUtc().addSecs(olderThan.count() * -1);
+    removePartialCopiesIf(mediaFolder, [&](const QFileInfo &f) { return f.lastModified(QTimeZone::UTC) < cutoff; });
+}
+
+void removeAllPartialCopies(const QString &mediaFolder)
+{
+    removePartialCopiesIf(mediaFolder, [](const QFileInfo &) { return true; });
 }
 
 void removeUnusedMediaFiles(const QString &mediaFolder, const QSet<QString> &inUse)

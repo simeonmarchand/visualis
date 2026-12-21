@@ -329,10 +329,10 @@ private slots:
         QVERIFY(QFile::exists(fresh));
     }
 
-    // #545: an age of 0 removes every partial copy, whatever its time. One written in the same
-    // millisecond was kept, as is one dated ahead of this Mac's clock (a backup drive on a
-    // server whose clock runs fast).
-    void anAgeOfZeroRemovesEveryPartialCopy()
+    // #545: under the backup lock every partial copy goes, whatever its time: one written this
+    // millisecond, or one dated ahead of this Mac's clock (a backup drive on a server whose
+    // clock runs fast).
+    void removeAllPartialCopiesIgnoresTheirTime()
     {
         QTemporaryDir media;
         QVERIFY(QDir(media.path()).mkpath(".partial"));
@@ -341,7 +341,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadWrite));
         QVERIFY(file.setFileTime(QDateTime::currentDateTimeUtc().addSecs(60), QFileDevice::FileModificationTime));
         file.close();
-        removeStalePartialCopies(media.path(), 0s);
+        removeAllPartialCopies(media.path());
         QCOMPARE(filesUnder(media.path()), QStringList());
     }
 
