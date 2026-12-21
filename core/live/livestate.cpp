@@ -5,6 +5,9 @@
 
 #include <QLoggingCategory>
 
+#include <algorithm>
+#include <utility>
+
 namespace visualis {
 
 namespace {
@@ -25,6 +28,33 @@ QString liveItemKindName(const LiveItem &item)
     case ServiceItem::Kind::Placeholder: return QStringLiteral("placeholder");
     }
     return QStringLiteral("item");
+}
+
+// Where the live slide at `index` is after its song, arrangement or template changes (#189).
+// It's followed by (groupId, indexInGroup), so the audience screen doesn't jump.
+int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after)
+{
+    if (index < 0 || index >= before.size() || before[index].slide.groupId.isNull())
+        return index;
+    const SongSlide &live = before[index].slide;
+    const auto repeats = [&live](const QList<LiveSlide> &slides) {
+        QList<int> at;
+        for (int i = 0; i < slides.size(); ++i) {
+            if (slides[i].slide.groupId == live.groupId && slides[i].slide.indexInGroup == live.indexInGroup)
+                at << i;
+        }
+        return at;
+    };
+    const QList<int> was = repeats(before);
+    const QList<int> now = repeats(after);
+    if (now.isEmpty())
+        return index;   // the slide is gone; the caller clamps
+    // The same number of repeats (a slide or template edit, or a reorder): keep the same one,
+    // in order, not the one nearest the old position (#539).
+    if (now.size() == was.size())
+        return now[was.indexOf(index)];
+    // A repeat was added or removed: the nearest one, forward on ties (a step prepended before it).
+    return *std::ranges::min_element(now, {}, [index](int i) { return std::pair(std::abs(i - index), i < index); });
 }
 
 } // namespace
@@ -150,44 +180,12 @@ void LiveState::replaceLive(const LiveItem &item)
                          .arg(m_live.song.title, why);
         return;
     }
-    // When the song or its arrangement is edited while it's live (#189), follow the showing
-    // slide by (groupId, indexInGroup) so the audience screen doesn't jump.
     const LiveSlide *prevLiveSlide = currentLiveSlide();
     const bool prevHadContent = prevLiveSlide && prevLiveSlide->content.has_value();
     const bool prevHadLowerThird = prevLiveSlide && prevLiveSlide->lowerThird.has_value();
-    const SongSlide *cur = prevLiveSlide ? &prevLiveSlide->slide : nullptr;
-    const std::optional<SongSlide> prevSlide = cur ? std::optional<SongSlide>(*cur) : std::nullopt;
-    const int prevIndex = m_index;
-    const auto repeatsOfPrev = [&prevSlide](const QList<LiveSlide> &slides) {
-        QList<int> at;
-        for (int i = 0; i < slides.size(); ++i) {
-            if (slides[i].slide.groupId == prevSlide->groupId && slides[i].slide.indexInGroup == prevSlide->indexInGroup)
-                at << i;
-        }
-        return at;
-    };
-    const QList<int> prevRepeats = prevSlide ? repeatsOfPrev(m_live.slides) : QList<int>{};
+    m_index = followLiveSlide(m_live.slides, m_index, item.slides);
     m_live = item;
     m_heldBack.clear();
-    if (prevSlide && !prevSlide->groupId.isNull()) {
-        const QList<int> repeats = repeatsOfPrev(m_live.slides);
-        if (!repeats.isEmpty() && repeats.size() == prevRepeats.size()) {
-            // Every repeat is still there, as after an edit to the group's slides: keep the same
-            // repeat live, not the one nearest the old position (#539).
-            m_index = repeats[prevRepeats.indexOf(prevIndex)];
-        } else if (!repeats.isEmpty()) {
-            // An arrangement edit added or removed a repeat: take the nearest one, preferring
-            // the forward shift on ties (e.g. prepending a step before the live slide).
-            int best = repeats[0];
-            for (const int i : repeats) {
-                const int dist = std::abs(i - prevIndex);
-                const int bestDist = std::abs(best - prevIndex);
-                if (dist < bestDist || (dist == bestDist && i >= prevIndex))
-                    best = i;
-            }
-            m_index = best;
-        }
-    }
     if (m_index >= m_live.slides.size())
         m_index = int(m_live.slides.size()) - 1;
     // If switching the live item's template moved this slide between content and lower third,
