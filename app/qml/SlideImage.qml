@@ -77,10 +77,9 @@ Item {
         sourceComponent: AudienceLyrics {
             objectName: "audienceLowerThird"
             layerPrefix: "lowerThird"
+            liveLayer: "lowerThird"
             outputRole: "main"
-            content: LiveState.lowerThird
             showsLive: true
-            cleared: LiveState.lowerThirdCleared
             showsImage: false
         }
     }

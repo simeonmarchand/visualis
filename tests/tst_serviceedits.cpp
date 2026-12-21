@@ -601,9 +601,11 @@ private slots:
         QQuickWindow *window = activeOperatorWindow();
         QObject *menu = window->findChild<QObject *>("itemMenu");
         QObject *routeMenu = window->findChild<QObject *>("itemLowerThirdRouteMenu");
+        QObject *routeBoth = window->findChild<QObject *>("itemRoute_both");
+        QObject *routeMain = window->findChild<QObject *>("itemRoute_main");
         QObject *routeStream = window->findChild<QObject *>("itemRoute_livestream");
         QObject *routeDefault = window->findChild<QObject *>("itemRouteDefault");
-        QVERIFY(menu && routeMenu && routeStream && routeDefault);
+        QVERIFY(menu && routeMenu && routeBoth && routeMain && routeStream && routeDefault);
 
         m_services->select(1);   // header: disabled
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
@@ -612,13 +614,19 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("visible").toBool());
 
-        m_services->select(0);   // lower-third text item: enabled
+        m_services->select(0);   // lower-third text item: enabled, every menu item reaches ServiceList
         QVERIFY(QMetaObject::invokeMethod(menu, "open"));
         QTRY_VERIFY(menu->property("visible").toBool());
         QVERIFY(routeMenu->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(routeStream, "triggered"));
         QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QStringLiteral("livestream"));
         QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Livestream);
+        QVERIFY(QMetaObject::invokeMethod(routeMain, "triggered"));
+        QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QStringLiteral("main"));
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Main);
+        QVERIFY(QMetaObject::invokeMethod(routeBoth, "triggered"));
+        QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QStringLiteral("both"));
+        QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
         QVERIFY(QMetaObject::invokeMethod(routeDefault, "triggered"));
         QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QString());
         QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);

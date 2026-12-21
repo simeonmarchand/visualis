@@ -25,12 +25,11 @@ Rectangle {
     AudienceLyrics {
         objectName: "livestreamLowerThird"
         layerPrefix: "lowerThird"
+        liveLayer: "lowerThird"
         outputRole: "livestream"
         anchors.fill: parent
         visible: LiveState.cover === LiveState.None
-        content: LiveState.lowerThird
         showsLive: true
-        cleared: LiveState.lowerThirdCleared
         showsImage: false
     }
 }

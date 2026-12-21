@@ -27,8 +27,11 @@ Item {
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
     // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
     property string layerPrefix: "lyrics"
+    // Which LiveState layer to track when `showsLive` is true: "content" or "lowerThird" (#385).
+    // Read atomically with its cleared flag on LiveState.changed so binding order never flashes
+    // a previously cleared slide when a routed-away slide goes live (#387).
+    property string liveLayer: "content"
     // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
-    // Checked directly from `content` inside sync() so binding order never flashes a routed-away slide.
     property string outputRole: ""
 
     property contentRegion blank
@@ -48,31 +51,40 @@ Item {
     property real progress: 1
     property real outFrom: 0
 
-    // Functions, not bindings, so sync() always reads what `content` holds now.
+    // Functions, not bindings, so sync() always reads what `content` and LiveState hold now.
+    function activeContent(): slideContent {
+        if (!root.showsLive)
+            return root.content
+        return root.liveLayer === "lowerThird" ? LiveState.lowerThird : LiveState.content
+    }
     function isCleared(): bool {
-        if (root.cleared)
+        const layerCleared = root.showsLive
+            ? (root.liveLayer === "lowerThird" ? LiveState.lowerThirdCleared : LiveState.textCleared)
+            : root.cleared
+        if (layerCleared)
             return true
+        const current = root.activeContent()
         if (root.outputRole === "main")
-            return !root.content.showsOnMain
+            return !current.showsOnMain
         if (root.outputRole === "livestream")
-            return !root.content.showsOnLivestream
+            return !current.showsOnLivestream
         return false
     }
     function mainRegion(): contentRegion {
-        return root.content.regions.main ?? root.blank
+        return root.activeContent().regions.main ?? root.blank
     }
     function incomingText(): string {
         return root.isCleared() ? "" : root.mainRegion().text
     }
     function incomingImage(): url {
-        return root.isCleared() || !root.showsImage ? "" : root.content.image
+        return root.isCleared() || !root.showsImage ? "" : root.activeContent().image
     }
     // {id, text, style, styled, order} for each region except main that has text, in drawing
     // order. Empty when the output is cleared.
     function otherRegions(): var {
         if (root.isCleared())
             return []
-        const regions = root.content.regions
+        const regions = root.activeContent().regions
         return Object.keys(regions).filter(id => id !== "main" && regions[id].text !== "").map(id => ({
             id: id, text: regions[id].text, style: regions[id].style, styled: regions[id].styled,
             order: regions[id].order
@@ -128,7 +140,7 @@ Item {
         root.revealPending = false
         const shown = root.showingA ? layerA : layerB
         root.showingA = !root.showingA
-        const transition = root.content.transition
+        const transition = root.activeContent().transition
         root.changeTransition = transition
         // The slide going out starts from its current state, which can be partway through the last change.
         root.outFrom = shown.lyricOpacity
@@ -154,8 +166,17 @@ Item {
         outgoing.shift = mix.outOffset
     }
 
-    onContentChanged: sync()
-    onClearedChanged: sync()
+    Connections {
+        target: LiveState
+        enabled: root.showsLive
+        function onChanged() {
+            root.sync()
+        }
+    }
+    onContentChanged: if (!root.showsLive) sync()
+    onClearedChanged: if (!root.showsLive) sync()
+    onShowsLiveChanged: sync()
+    onLiveLayerChanged: sync()
     onOutputRoleChanged: sync()
     // Shown at once: a window opening (or reopening) shows what's live without a fade.
     Component.onCompleted: {

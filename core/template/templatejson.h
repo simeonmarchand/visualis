@@ -26,6 +26,9 @@ namespace visualis {
 //                                // A stage template has none. Reading one reports and drops it.
 //   "creditSlides": "none",      // which of a song's slides show the "credit" region (#362):
 //                                // none, first, last or first_and_last. Absent means none.
+//   "lowerThirdRoute": "both",   // which outputs show a lower-third template (#387): main,
+//                                // livestream or both. Absent means both. Saving writes it for
+//                                // lower-third templates.
 //   "regions": [{
 //     "id": "main", "name": "Lyrics",
 //     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|

@@ -403,7 +403,9 @@ QByteArray templateToJson(const Template &t)
     });
     if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
-    if (writesKey(t.kind == TemplateKind::LowerThird, t.lowerThirdRoute != Template{}.lowerThirdRoute, t.extra, "lowerThirdRoute"))
+    if (t.kind != TemplateKind::LowerThird && t.lowerThirdRoute == Template{}.lowerThirdRoute)
+        o.remove("lowerThirdRoute");
+    else if (writesKey(t.kind == TemplateKind::LowerThird, t.lowerThirdRoute != Template{}.lowerThirdRoute, t.extra, "lowerThirdRoute"))
         o["lowerThirdRoute"] = lowerThirdRouteName(t.lowerThirdRoute);
     if (writesKey(false, !t.background.isNull(), t.extra, "background"))
         o["background"] = t.background.toString();

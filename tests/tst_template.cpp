@@ -1166,6 +1166,12 @@ private slots:
         QVERIFY2(wrongKind.tmpl, qPrintable(wrongKind.error));
         QCOMPARE(wrongKind.warnings.size(), 1);
         QCOMPARE(wrongKind.tmpl->lowerThirdRoute, LowerThirdRoute::Both);
+        // Saving a non-lower-third template loaded with a stray lowerThirdRoute strips the key and succeeds.
+        TemplateStore store(*m_library);
+        Template repaired = *wrongKind.tmpl;
+        repaired.id = QUuid();
+        QVERIFY2(store.save(repaired).ok, qPrintable(store.save(repaired).error));
+        QVERIFY(!object(templateToJson(repaired)).contains("lowerThirdRoute"));
 
         // Item override helpers round-trip, clear on nullopt, warn on invalid values, and survive resetAll.
         QJsonObject ov;

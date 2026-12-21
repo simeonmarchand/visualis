@@ -1576,6 +1576,32 @@ private slots:
         QCOMPARE(streamLt->property("text").toString(), QString());
         QTRY_VERIFY(!isAll(audience->grabWindow(), Qt::black));
         QTRY_VERIFY(isAll(livestream->grabWindow(), Qt::green));
+
+        // 5. Clearing a "both" cut lower third and then taking a "livestream" fading lower third
+        // live must never flash the previously cleared lower third back onto the main screen.
+        Template cutLt = lt;
+        cutLt.transitions.content = {TransitionKind::Cut, 0};
+        ServiceItem cutItem;
+        cutItem.id = QUuid::createUuid();
+        cutItem.kind = ServiceItem::Kind::Text;
+        cutItem.title = QStringLiteral("Cut Both");
+        cutItem.body = QStringLiteral("Cut Both");
+        overrides::setTemplate(cutItem.overrides, cutLt.id);
+        m_live->show(liveItem(cutItem, std::nullopt, templateSet({cutLt}), {}), 0);
+        QTRY_COMPARE(audLt->property("text").toString(), QStringLiteral("Cut Both"));
+        m_live->clearLowerThird();
+        QTRY_COMPARE(audLt->property("text").toString(), QString());
+        QTRY_VERIFY(isAll(audience->grabWindow(), Qt::black));
+
+        auto *audChange = findItem(audience, "audienceLowerThird")
+            ? findItem(audience, "audienceLowerThird")->findChild<QObject *>("lowerThirdChange")
+            : nullptr;
+        QVERIFY(audChange);
+        m_live->show(makeLt("Stream Fade Only", LowerThirdRoute::Livestream), 0);
+        QVERIFY(!audChange->property("running").toBool());
+        QCOMPARE(audLt->property("text").toString(), QString());
+        QVERIFY(isAll(audience->grabWindow(), Qt::black));
+        QTRY_COMPARE(streamLt->property("text").toString(), QStringLiteral("Stream Fade Only"));
     }
 
 private:
