@@ -31,7 +31,7 @@ QString liveItemKindName(const LiveItem &item)
 }
 
 // Where the live slide at `index` is after its song, arrangement or template changes (#189).
-// It's followed by (groupId, indexInGroup), so the audience screen doesn't jump.
+// The function tracks the slide by its (groupId, indexInGroup), so the audience screen doesn't jump.
 int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveSlide> &after)
 {
     if (index < 0 || index >= before.size() || before[index].slide.groupId.isNull())
@@ -49,11 +49,12 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
     const QList<int> now = repeats(after);
     if (now.isEmpty())
         return index;   // the slide is gone; the caller clamps
-    // The same number of repeats (a slide or template edit, or a reorder): keep the same one,
-    // in order, not the one nearest the old position (#539).
+    // If the number of repeats is unchanged, as after a slide edit, a template edit or a reorder,
+    // keep the same repeat by order, not the one nearest the old position (#539).
     if (now.size() == was.size())
         return now[was.indexOf(index)];
-    // A repeat was added or removed: the nearest one, forward on ties (a step prepended before it).
+    // If a repeat was added or removed, take the nearest repeat. On a tie, take the later one,
+    // which is right when a step was prepended before it.
     return *std::ranges::min_element(now, {}, [index](int i) { return std::pair(std::abs(i - index), i < index); });
 }
 

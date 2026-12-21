@@ -199,7 +199,7 @@ private slots:
         QCOMPARE(live.songId(), song.id.toString(QUuid::WithoutBraces));
     }
 
-    // #539: a slide added to a repeated group keeps the same repeat live, not an earlier one.
+    // A slide added to a repeated group keeps the same repeat live, not an earlier one (#539).
     void aSlideAddedToARepeatedGroupKeepsTheLiveRepeat()
     {
         LiveState live;
@@ -212,7 +212,7 @@ private slots:
         QCOMPARE(live.currentSlide()->step, 2);
     }
 
-    // #539: a slide added to another group between the repeats doesn't move live either.
+    // A slide added to another group between the repeats doesn't move the live slide either (#539).
     void aSlideAddedBetweenRepeatsKeepsTheLiveRepeat()
     {
         LiveState live;
@@ -228,7 +228,7 @@ private slots:
         QCOMPARE(live.currentSlide()->step, 4);
     }
 
-    // With no repeat, an added slide before the live one shifts it along.
+    // With no repeat, a slide added before the live slide shifts the live slide forward by one.
     void aSlideAddedBeforeAnUnrepeatedLiveSlideFollowsIt()
     {
         LiveState live;
@@ -254,8 +254,8 @@ private slots:
         QCOMPARE(live.currentSlide()->step, 2);
     }
 
-    // When the live slide itself is deleted, live stays at its position, clamped to the slides
-    // there are now.
+    // When the live slide itself is deleted, the live index stays the same, clamped to the
+    // new slide count.
     void deletingTheLiveSlideOfARepeatClampsLive()
     {
         LiveState live;
@@ -267,7 +267,8 @@ private slots:
         QCOMPARE(live.slideIndex(), 2);
     }
 
-    // An arrangement edit that adds or removes a repeat takes the nearest one, forward on ties.
+    // An arrangement edit that adds or removes a repeat makes the nearest repeat live, and the
+    // later one on a tie.
     void anArrangementEditThatChangesTheRepeatsTakesTheNearest()
     {
         LiveState live;
