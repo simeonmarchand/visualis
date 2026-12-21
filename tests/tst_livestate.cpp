@@ -241,26 +241,49 @@ private slots:
         QCOMPARE(live.currentText(), QStringLiteral("v2"));
     }
 
-    // A deleted slide in a repeated group: the live repeat stays live; when the live slide
-    // itself is gone, live stays at its position, clamped to the slides there are now.
+    // A slide deleted from a repeated group keeps the same repeat live.
     void aSlideDeletedFromARepeatedGroupKeepsTheLiveRepeat()
     {
         LiveState live;
-        Song song = repeated(2, 3);   // 0 1 0 1 0 1
+        Song song = repeated(3, 3);   // 0 1 2 0 1 2 0 1 2
         song.id = QUuid::createUuid();
-        live.show(libraryItem(song), 4);   // the third repeat's first slide
-        song.groups[0].slides << "2";      // 0 1 2 0 1 2 0 1 2
-        QVERIFY(live.update(libraryItem(song)));
-        QCOMPARE(live.slideIndex(), 6);
+        live.show(libraryItem(song), 6);   // the third repeat's first slide
         song.groups[0].slides.removeAt(1);   // 0 2 0 2 0 2
         QVERIFY(live.update(libraryItem(song)));
         QCOMPARE(live.slideIndex(), 4);
         QCOMPARE(live.currentSlide()->step, 2);
+    }
 
-        live.goToSlide(5);   // the third repeat's last slide, "2" at index 1
-        song.groups[0].slides.removeLast();   // 0 0 0: index 1 is gone
+    // When the live slide itself is deleted, live stays at its position, clamped to the slides
+    // there are now.
+    void deletingTheLiveSlideOfARepeatClampsLive()
+    {
+        LiveState live;
+        Song song = repeated(2, 3);   // 0 1 0 1 0 1
+        song.id = QUuid::createUuid();
+        live.show(libraryItem(song), 5);   // the third repeat's last slide
+        song.groups[0].slides.removeLast();   // 0 0 0
         QVERIFY(live.update(libraryItem(song)));
         QCOMPARE(live.slideIndex(), 2);
+    }
+
+    // An arrangement edit that adds or removes a repeat takes the nearest one, forward on ties.
+    void anArrangementEditThatChangesTheRepeatsTakesTheNearest()
+    {
+        LiveState live;
+        Song song = arranged();   // 0 V1a, 1 V1b, 2 C, 3 V2, 4 C, 5 B, 6 C
+        song.id = QUuid::createUuid();
+        const QUuid chorus = song.groups[1].id;
+        live.show(libraryItem(song), 4);   // the second Chorus
+        song.arrangements[0].sequence.prepend(chorus);   // 0 C, 1 V1a, 2 V1b, 3 C, 4 V2, 5 C, 6 B, 7 C
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 5);   // 3 and 5 are as near: the forward one
+
+        live.goToSlide(7);   // the last Chorus
+        song.arrangements[0].sequence.removeFirst();
+        song.arrangements[0].sequence.removeAt(1);   // V1 V2 C B C: 0 V1a, 1 V1b, 2 V2, 3 C, 4 B, 5 C
+        QVERIFY(live.update(libraryItem(song)));
+        QCOMPARE(live.slideIndex(), 5);
     }
 
     void showTakesASongLive()
