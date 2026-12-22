@@ -1,0 +1,38 @@
+#pragma once
+
+#include <QObject>
+#include <QtQml/qqmlregistration.h>
+
+// The ticks along one ruler of the slide canvas (#406), in the reference pixels that the canvas's
+// X/Y/W/H readout uses. Tick n is at n * step, and it has a label if n is a multiple of perLabel.
+struct RulerTicks
+{
+    Q_GADGET
+    QML_VALUE_TYPE(rulerTicks)
+    Q_PROPERTY(double step MEMBER step)
+    Q_PROPERTY(int perLabel MEMBER perLabel)
+    Q_PROPERTY(int first MEMBER first)   // n of the first tick, negative before the slide's edge
+    Q_PROPERTY(int count MEMBER count)
+
+public:
+    double step = 0;
+    int perLabel = 1;
+    int first = 0;
+    int count = 0;
+
+    friend bool operator==(const RulerTicks &, const RulerTicks &) = default;
+};
+
+class RulerScale : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+public:
+    using QObject::QObject;
+
+    // The ticks between `from` and `to` (reference pixels), when a reference pixel is `scale` screen
+    // pixels long. The spacing grows as the canvas zooms out, so the labels never run together.
+    Q_INVOKABLE static RulerTicks ticks(double scale, double from, double to);
+};
