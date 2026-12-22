@@ -31,6 +31,7 @@ ColumnLayout {
     signal songPicked()   // as SongListPane's
     signal songDeleteAccepted(string songId)   // as SongListPane's
     signal songCreated(string songId)          // as SongListPane's
+    signal serviceCreated()                    // as ServicePane's
     signal planningCenterSettingsRequested()   // as ServicePane's
     signal preserviceCheckRequested()          // as ServicePane's
 
@@ -338,6 +339,7 @@ ColumnLayout {
                     Layout.fillHeight: true
                     onPlanningCenterSettingsRequested: leftRail.planningCenterSettingsRequested()
                     onPreserviceCheckRequested: leftRail.preserviceCheckRequested()
+                    onServiceCreated: leftRail.serviceCreated()
                     itemFilter: filterField.text
                 }
             }

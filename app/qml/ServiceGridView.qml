@@ -31,8 +31,7 @@ ListView {
     // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
     // tile or row that Quick Edit opens over (#530).
     signal slideMenuRequested(int itemIndex, var slide, Item source)
-    // The Delete key (#557) and the Edit menu (#558), for ShowSlideMenu.run.
-    signal slideCommandRequested(string command, int itemIndex, var slide, Item source)
+    signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -215,7 +214,12 @@ ListView {
 
     // The key of a slide's DeleteTarget, or "" for a slide that isn't a song slide.
     function deleteKeyOf(slide: var): string {
-        return slide && slide.slideKey !== "" ? "showSlide:" + slide.songId + "|" + slide.slideKey : ""
+        return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
+    }
+
+    // Where the grid lists a song slide, as ServiceGridModel::findSlide says.
+    function findSlide(songId: string, slideKey: string): var {
+        return gridModel.findSlide(songId, slideKey)
     }
 
     // Returns whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item
@@ -428,8 +432,7 @@ ListView {
                                 id: deleteTarget
                                 anchors.fill: parent
                                 key: list.deleteKeyOf(tile.slideData)
-                                onRequested: list.slideCommandRequested("delete", slideRow.itemIndex, tile.slideData, tile)
-                                onCommandRequested: command => list.slideCommandRequested(command, slideRow.itemIndex, tile.slideData, tile)
+                                onRequested: list.slideDeleteRequested(slideRow.itemIndex, tile.slideData, tile)
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -508,8 +511,7 @@ ListView {
                         id: slideDeleteTarget
                         anchors.fill: parent
                         key: list.deleteKeyOf(slideItem.slideData)
-                        onRequested: list.slideCommandRequested("delete", slideItem.itemIndex, slideItem.slideData, slideCard)
-                        onCommandRequested: command => list.slideCommandRequested(command, slideItem.itemIndex, slideItem.slideData, slideCard)
+                        onRequested: list.slideDeleteRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
                     }
                 }
             }

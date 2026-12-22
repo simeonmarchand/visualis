@@ -32,10 +32,19 @@ Rectangle {
 
     signal tileClicked(int index)
     signal slideMenuRequested(var slide, Item source)
-    // The Delete key (#557) and the Edit menu (#558), for ShowSlideMenu.run.
-    signal slideCommandRequested(string command, var slide, Item source)
+    signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
     signal editRequested(string songId)
     signal addRequested()
+
+    // Where the grid lists a song slide: {slide, row}, or {} when it doesn't.
+    function findSlide(songId: string, slideKey: string): var {
+        const row = pane.songId === "" ? -1 : slides.findIndex(s => s.songId === songId && s.slideKey === slideKey)
+        return row >= 0 ? { slide: slides[row], row: row } : ({})
+    }
+
+    function showRow(row: int) {
+        grid.positionViewAtIndex(row, GridView.Contain)
+    }
 
     onSongIdChanged: {
         if (songId === "")
@@ -220,9 +229,8 @@ Rectangle {
                     DeleteTarget {
                         id: deleteTarget
                         anchors.fill: parent
-                        key: pane.songId !== "" ? "showSlide:" + tile.modelData.songId + "|" + tile.modelData.slideKey : ""
-                        onRequested: pane.slideCommandRequested("delete", tile.modelData, tile)
-                        onCommandRequested: command => pane.slideCommandRequested(command, tile.modelData, tile)
+                        key: pane.songId !== "" ? SlidePicks.inShow(tile.modelData.songId, tile.modelData.slideKey) : ""
+                        onRequested: pane.slideDeleteRequested(tile.modelData, tile)
                     }
                 }
             }

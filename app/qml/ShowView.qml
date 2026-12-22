@@ -101,7 +101,7 @@ Rectangle {
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
         onSlideMenuRequested: (itemIndex, slide, source) => slideMenu.openFor(menuSlide(itemIndex, slide, source))
-        onSlideCommandRequested: (command, itemIndex, slide, source) => slideMenu.run(command, menuSlide(itemIndex, slide, source))
+        onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
 
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
@@ -116,6 +116,46 @@ Rectangle {
                 source: source
             }
         }
+    }
+
+    // Runs the Edit menu's command on a song slide that Show lists (#558). A slide scrolled away since it
+    // was picked comes back into view first.
+    function runOnSlide(command: string, songId: string, slideKey: string) {
+        const found = view.findSlide(songId, slideKey)
+        if (found.slide === undefined)
+            return
+        const scroll = !DeleteKey.isOnScreen()
+        if (view.showsService) {
+            if (scroll)
+                serviceGrid.showRow(found.row, ListView.Contain)
+            slideMenu.run(command, serviceGrid.menuSlide(found.itemIndex, found.slide, null))
+        } else {
+            if (scroll)
+                slideGrid.showRow(found.row)
+            slideMenu.run(command, slideGrid.menuSlide(found.slide, null))
+        }
+    }
+
+    // Where Show lists a song slide. `slide` in the result is undefined when it doesn't.
+    function findSlide(songId: string, slideKey: string): var {
+        return view.showsService ? serviceGrid.findSlide(songId, slideKey) : slideGrid.findSlide(songId, slideKey)
+    }
+
+    // The menu bar and imports can change what Show lists without a click in it, so a picked slide that
+    // it no longer lists is dropped.
+    function dropStalePick() {
+        const pick = SlidePicks.read(DeleteKey.picked)
+        if (pick.songId !== "" && view.findSlide(pick.songId, pick.slideKey).slide === undefined)
+            DeleteKey.forget("showSlide")
+    }
+    Connections {
+        target: ServiceList
+        function onServiceChanged() { Qt.callLater(view.dropStalePick) }
+        function onSelectionChanged() { Qt.callLater(view.dropStalePick) }
+    }
+    Connections {
+        target: SongLibrary
+        function onSelectionChanged() { Qt.callLater(view.dropStalePick) }
     }
 
     ShowSlideMenu {
@@ -275,7 +315,7 @@ Rectangle {
             if (!slideGrid.passage)
                 slideMenu.openFor(menuSlide(slide, source))
         }
-        onSlideCommandRequested: (command, slide, source) => slideMenu.run(command, menuSlide(slide, source))
+        onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
 
         function menuSlide(slide: var, source: Item): var {
             const key = slide.slideKey ?? ""

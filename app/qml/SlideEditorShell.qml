@@ -56,6 +56,11 @@ FocusScope {
         shell.session.flush()
     }
 
+    // Runs the Edit menu's command on a slide (#558).
+    function runOnSlide(command: string, slideKey: string) {
+        slideStrip.run(command, slideKey)
+    }
+
     // For the document panel's background pickers too.
     function pickBackground(currentId: string, onChosen: var) {
         backgroundPicker.pick(currentId, onChosen)
@@ -92,6 +97,7 @@ FocusScope {
 
         // Pane 1: grouped slide strip + bottom Objects panel.
         leftPane: SlideStrip {
+            id: slideStrip
             anchors.fill: parent
             session: shell.session
             aspect: shell.aspect

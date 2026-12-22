@@ -1,0 +1,519 @@
+#include "library/songeditor.h"
+#include "library/templatelibrary.h"
+#include "operatorharness.h"
+
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using namespace visualis;
+
+// The keys of the File and Edit menus (#558), in the operator window. tst_slidepick covers which slide
+// a pick names.
+class MenuShortcutsTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void init() { QVERIFY(initHarness()); }
+    void cleanup() { m_engine.reset(); }
+
+    // #558. The File menu's keys open their dialogs, from any mode. They do nothing while a dialog is
+    // open or Settings is in front. The menu items still work from Settings, as Import always has.
+    void theFileMenusKeysOpenTheirDialogs()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        struct Item { const char *action; const char *dialog; Qt::Key key; Qt::KeyboardModifiers mods; };
+        const Qt::KeyboardModifiers cmd = Qt::ControlModifier;
+        const Item items[] = {
+            {"newServiceAction", "serviceNameDialog", Qt::Key_N, cmd},
+            {"newSongAction", "libraryPasteDialog", Qt::Key_N, cmd | Qt::ShiftModifier},
+            {"importPowerPointAction", "converterDialog", Qt::Key_I, cmd},
+            {"importFromPlanningCenterAction", "signInFirstDialog", Qt::Key_I, cmd | Qt::ShiftModifier},
+        };
+        const auto dialogOf = [&](const Item &i) { return window->findChild<QObject *>(i.dialog); };
+        const auto isOpen = [&](const Item &i) { return dialogOf(i)->property("visible").toBool(); };
+        const auto close = [&](const Item &i) {
+            return QMetaObject::invokeMethod(dialogOf(i), "close")
+                   && QTest::qWaitFor([&] { return !isOpen(i); });
+        };
+        for (const QString mode : {"show", "theme"}) {   // Theme mode hides the sidebar
+            QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode)));
+            for (const Item &i : items) {
+                QVERIFY2(dialogOf(i) && !isOpen(i), i.dialog);
+                QTest::keyClick(window, i.key, i.mods);
+                QTRY_VERIFY2(dialogOf(i)->property("opened").toBool(), i.dialog);
+                for (const Item &other : items) {
+                    QTest::keyClick(window, other.key, other.mods);
+                    QCOMPARE(isOpen(other), other.dialog == i.dialog);
+                }
+                QVERIFY(close(i));
+            }
+        }
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        for (const Item &i : items) {
+            QTest::keyClick(settings, i.key, i.mods);
+            QVERIFY2(!isOpen(i), i.dialog);
+        }
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newSongAction"), "trigger"));
+        QTRY_VERIFY(isOpen(items[1]));
+    }
+
+    // #558. Edit mode hides the sidebar, so a song made there opens in Edit.
+    void aNewSongMadeInEditOpensThere()
+    {
+        QVERIFY(m_songs->createFromPaste("Before", "Verse 1\nZero\n"));
+        const QString before = m_songs->selectedId();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, before)));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session(window)->songId(), before);
+
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *dialog = window->findChild<QObject *>("libraryPasteDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        dialog->findChild<QObject *>("pasteTitle")->setProperty("text", "Fresh");
+        dialog->findChild<QObject *>("pasteLyrics")->setProperty("text", "Verse 1\nOne\n");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(session(window)->title(), QStringLiteral("Fresh"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+    }
+
+    // #558. In Edit, the keys act on the slide clicked, while it's the only one selected. Paste and
+    // Duplicate select the new slide, so repeats go in order. After a Cut, nothing is picked, as after
+    // Delete (#557).
+    void theSlideKeysActOnTheSlideClickedInEdit()
+    {
+        QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n\nThree\n");
+        SongEditor *editor = session(window);
+        const auto slides = [&] { return texts(editor); };
+        const QStringList all{"One", "Two", "Three"};
+        QCOMPARE(slides(), all);
+        for (const Qt::Key key : {Qt::Key_D, Qt::Key_C, Qt::Key_X})
+            press(window, key);   // the slide open in the editor wasn't clicked
+        QCOMPARE(slides(), all);
+        QVERIFY(!editor->hasCopiedSlide());
+
+        QVERIFY(clickSlide(window, 1));
+        press(window, Qt::Key_C);
+        press(window, Qt::Key_V);
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Two", "Three"}));
+        QTRY_VERIFY(slideShown(window, 2));
+        press(window, Qt::Key_V);
+        QCOMPARE(slides(), (QStringList{"One", "Two", "Two", "Two", "Three"}));
+        QCOMPARE(editor->selectedKeys(), QStringList{slideKey(editor, 3)});
+        press(window, Qt::Key_Z);
+        press(window, Qt::Key_Z);
+        QCOMPARE(slides(), all);
+        press(window, Qt::Key_V);   // an undo can put another slide in the picked one's place
+        QCOMPARE(slides(), all);
+
+        QVERIFY(clickSlide(window, 0));
+        press(window, Qt::Key_X);
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        press(window, Qt::Key_X);
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        QVERIFY(clickSlide(window, 1));
+        press(window, Qt::Key_V);
+        QCOMPARE(slides(), (QStringList{"Two", "Three", "One"}));
+
+        // With several slides selected, "the selected slide" isn't one slide.
+        QVERIFY(clickSlide(window, 0));
+        QVERIFY(clickSlide(window, 1, Qt::ShiftModifier));
+        QCOMPARE(editor->selectedKeys().size(), 2);
+        for (const char *action : {"cutAction", "copyAction", "pasteAction", "duplicateAction"})
+            QVERIFY2(!allows(window, action), action);
+    }
+
+    // A repeated Duplicate goes on past the end of what the strip shows.
+    void duplicateFollowsTheNewSlideDownTheStrip()
+    {
+        QStringList stanzas;
+        for (int i = 0; i < 12; ++i)
+            stanzas << QStringLiteral("Slide %1").arg(i);
+        QQuickWindow *window = editSong("Verse 1\n" + stanzas.join("\n\n"));
+        SongEditor *editor = session(window);
+        QVERIFY(clickSlide(window, 2));
+        for (int i = 1; i <= 8; ++i) {
+            press(window, Qt::Key_D);
+            QCOMPARE(texts(editor).count("Slide 2"), i + 1);
+            QTRY_VERIFY(slideShown(window, 2 + i));
+        }
+    }
+
+    // #558. No key changes the outputs by itself. In Edit, Cut is off for a slide whose removal would
+    // change what's on air, and Paste and Duplicate are off where the new slide would.
+    void theSlideKeysLeaveTheSlideOnAirAlone()
+    {
+        QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n\nThree\n");
+        SongEditor *editor = session(window);
+        QVERIFY(editor->copySlide(slideKey(editor, 2)));
+        QVERIFY(m_songs->goLive(1));
+        const auto allowed = [&](int slide) {
+            QStringList on;
+            if (!clickSlide(window, slide))
+                return QStringList{"no slide"};
+            for (const char *action : {"cutAction", "copyAction", "pasteAction", "duplicateAction"}) {
+                if (allows(window, action))
+                    on << action;
+            }
+            return on;
+        };
+        QCOMPARE(allowed(0), QStringList{"copyAction"});
+        QCOMPARE(allowed(1), (QStringList{"copyAction", "pasteAction", "duplicateAction"}));
+        QCOMPARE(allowed(2), (QStringList{"cutAction", "copyAction", "pasteAction", "duplicateAction"}));
+        QVERIFY(clickSlide(window, 1));
+        press(window, Qt::Key_X);
+        // The strip checks again itself, in case what's on air changed after the menu item was enabled.
+        for (const char *command : {"cut", "paste", "duplicate"}) {
+            QVERIFY(QMetaObject::invokeMethod(item(window, "editView"), "runOnSlide", Q_ARG(QString, command),
+                                              Q_ARG(QString, slideKey(editor, 0))));
+        }
+        QCOMPARE(texts(editor), (QStringList{"One", "Two", "Three"}));
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #558. While the operator types, the text keys act on the text, even with a slide picked before.
+    void theTextKeysActOnTheTextWhileTyping()
+    {
+        QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n");
+        SongEditor *editor = session(window);
+        QVERIFY(clickSlide(window, 0));
+        press(window, Qt::Key_F);
+        for (const char ch : QByteArray("abc"))
+            QTest::keyClick(window, ch);
+        QQuickItem *field = window->activeFocusItem();
+        QVERIFY(field);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("abc"));
+        press(window, Qt::Key_D);
+        press(window, Qt::Key_A);
+        press(window, Qt::Key_X);
+        QCOMPARE(field->property("text").toString(), QString());
+        press(window, Qt::Key_V);
+        press(window, Qt::Key_V);
+        QCOMPARE(field->property("text").toString(), QStringLiteral("abcabc"));
+        QCOMPARE(texts(editor), (QStringList{"One", "Two"}));
+        QCOMPARE(editor->selectedKeys().size(), 1);
+        QVERIFY(!editor->hasCopiedSlide());
+    }
+
+    // #558. Select All selects the song's slides only in Edit. No key acts on one of them afterwards.
+    void selectAllSelectsTheSlidesInEdit()
+    {
+        QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n\nThree\n");
+        SongEditor *editor = session(window);
+        QVERIFY(clickSlide(window, 1));
+        press(window, Qt::Key_A);
+        QCOMPARE(editor->selectedKeys().size(), 3);
+        press(window, Qt::Key_X);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(texts(editor).size(), 3);
+
+        QVERIFY(clickSlide(window, 1));
+        QVERIFY(setMode(window, "show"));
+        press(window, Qt::Key_A);
+        QCOMPARE(editor->selectedKeys().size(), 1);
+    }
+
+    // #558. In Show, the keys act on a tile picked without going live, through its menu's checks and
+    // its Cut dialog.
+    void theSlideKeysActOnTheTilePickedInShow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *cutDialog = window->findChild<QObject *>("showSlideCutDialog");
+        QVERIFY(cutDialog);
+        const auto slides = [&](int itemIndex) {
+            QStringList out;
+            for (const QVariant &s : m_services->slidesFor(itemIndex))
+                out << s.toMap().value("text").toString();
+            return out;
+        };
+        const QStringList first = slides(0);
+        const QStringList second = slides(1);
+        click(window, serviceTile(window, 0, 0));   // goes live, so it isn't picked
+        QTRY_COMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!allows(window, "copyAction"));
+        QVERIFY(pickTile(window, 0, 0));
+        QVERIFY(allows(window, "copyAction"));
+        QVERIFY(!allows(window, "cutAction"));   // it's on air
+
+        QVERIFY(pickTile(window, 1, 0));
+        press(window, Qt::Key_C);
+        press(window, Qt::Key_V);
+        press(window, Qt::Key_D);
+        QVERIFY(session(window)->flush());
+        QTRY_COMPARE(slides(1).count(second[0]), 3 * second.count(second[0]));
+
+        QVERIFY(pickTile(window, 1, 0));
+        press(window, Qt::Key_X);
+        QTRY_VERIFY(cutDialog->property("opened").toBool());
+        QVERIFY2(cutDialog->property("message").toString().contains(second[0].section('\n', 0, 0)),
+                 qPrintable(cutDialog->property("message").toString()));
+        QVERIFY(QMetaObject::invokeMethod(cutDialog, "accept"));
+        QVERIFY(session(window)->flush());
+        QTRY_COMPARE(slides(1).count(second[0]), 2 * second.count(second[0]));
+        QCOMPARE(slides(0), first);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    // #558. In Theme, the key duplicates the selected template, also a built-in one.
+    void duplicateDuplicatesTheSelectedTemplate()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(setMode(window, "theme"));
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        const qsizetype before = templates->entries().size();
+        press(window, Qt::Key_D);
+        QCOMPARE(templates->entries().size(), before + 1);
+    }
+
+    // #558. The slide keys work on a slide that was scrolled away after the click, in Edit and in Show.
+    void theSlideKeysWorkOnASlideScrolledAway()
+    {
+        QStringList stanzas;
+        for (int i = 0; i < 12; ++i)
+            stanzas << QStringLiteral("Slide %1").arg(i);
+        QQuickWindow *window = editSong("Verse 1\n" + stanzas.join("\n\n"));
+        SongEditor *editor = session(window);
+        QVERIFY(clickSlide(window, 0));
+        QVERIFY(showSlide(window, 11));
+        QTRY_VERIFY(!slideShown(window, 0));
+        press(window, Qt::Key_C);
+        press(window, Qt::Key_V);
+        QCOMPARE(texts(editor).count("Slide 0"), 2);
+        QTRY_VERIFY(slideShown(window, 1));   // the pasted slide
+    }
+
+    void theSlideKeysWorkOnATileScrolledAwayInShow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        window->resize(900, 600);
+        QVERIFY(pickTile(window, 0, 0));
+        const qsizetype before = m_services->slidesFor(0).size();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(QMetaObject::invokeMethod(grid, "positionViewAtEnd"));
+        QTRY_VERIFY(!tileOnScreen(grid, 0));
+        press(window, Qt::Key_C);
+        press(window, Qt::Key_V);
+        QVERIFY(session(window)->flush());
+        QTRY_VERIFY(m_services->slidesFor(0).size() > before);
+        QTRY_VERIFY(tileOnScreen(grid, 0));   // scrolled back, so the operator sees what the key did
+    }
+
+    // A left click picks a disabled slide without opening its song (#557). Copy opens the song, and the
+    // slide stays picked for Paste. So does a Cut that's cancelled.
+    void aDisabledSlideClickedInShowStaysPickedAfterCopy()
+    {
+        makeSundayService();
+        const QString songId = m_services->slidesFor(1).value(0).toMap().value("songId").toString();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        SongEditor *editor = session(window);
+        const QString key = m_services->slidesFor(1).value(0).toMap().value("slideKey").toString();
+        QVERIFY(editor->selectSlideOf(songId, key));
+        editor->setSlideEnabled(false);
+        QVERIFY(editor->flush());
+        editor->setSongId(m_services->slidesFor(0).value(0).toMap().value("songId").toString());
+        const auto count = [&] { return m_services->slidesFor(1).size(); };
+        const qsizetype before = count();
+        QTRY_COMPARE(m_services->slidesFor(1).value(0).toMap().value("liveIndex").toInt(), -1);
+
+        auto *cutDialog = window->findChild<QObject *>("showSlideCutDialog");
+        click(window, serviceTile(window, 1, 0));
+        QVERIFY(editor->songId() != songId);
+        press(window, Qt::Key_X);
+        QTRY_VERIFY(cutDialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cutDialog, "reject"));
+        QTRY_VERIFY(!cutDialog->property("visible").toBool());
+        editor->setSongId(m_services->slidesFor(0).value(0).toMap().value("songId").toString());
+
+        click(window, serviceTile(window, 1, 0));
+        press(window, Qt::Key_C);
+        QVERIFY(allows(window, "pasteAction"));
+        press(window, Qt::Key_V);
+        QVERIFY(editor->flush());
+        QTRY_VERIFY(count() > before);
+    }
+
+    // The menu bar isn't in the window on macOS, so its items can change what Show lists with no click.
+    void aTileShowNoLongerListsIsNotPicked()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(pickTile(window, 0, 0));
+        QVERIFY(allows(window, "copyAction"));
+        QVERIFY(m_services->createService("Empty"));
+        QTRY_VERIFY(!allows(window, "copyAction"));
+    }
+
+    // A repeated group's slides are listed again each time it plays. Duplicate keeps to the place clicked.
+    void duplicateKeepsToTheRepeatClicked()
+    {
+        QStringList stanzas;
+        for (int i = 0; i < 8; ++i)
+            stanzas << QStringLiteral("Slide %1").arg(i);
+        QQuickWindow *window = editSong("Chorus\nSing\n\nVerse 1\n" + stanzas.join("\n\n") + "\n\nChorus\n");
+        QCOMPARE(texts(session(window)).size(), 10);
+        QVERIFY(showSlide(window, 9));
+        QVERIFY(clickSlide(window, 9));
+        press(window, Qt::Key_D);
+        QCOMPARE(texts(session(window)).count("Sing"), 4);
+        QTRY_VERIFY(slideShown(window, 11));   // one more slide in the first Chorus too
+        QVERIFY(!slideShown(window, 0));
+    }
+
+    // The slide menu's Duplicate selects the new slide for the keys, as the key does.
+    void theKeyFollowsTheMenusDuplicate()
+    {
+        QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n");
+        QQuickItem *strip = findItem(item(window, "editView"), "slideStrip");
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        QTRY_VERIFY(slideShown(window, 0));
+        QTest::mouseClick(window, Qt::RightButton, {}, centreOf(*slideShown(window, 0)));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(window, popupItem(menu, "duplicateSlideItem")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        press(window, Qt::Key_D);
+        QCOMPARE(texts(session(window)), (QStringList{"One", "One", "One", "Two"}));
+    }
+
+    // Theme and Edit hide the sidebar, so a new service opens in Show. A service that couldn't be saved
+    // keeps the dialog open and says why.
+    void aNewServiceOpensInShowOrSaysWhyNot()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(setMode(window, "theme"));
+        auto *dialog = window->findChild<QObject *>("serviceNameDialog");
+        press(window, Qt::Key_N);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE INSERT ON service BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        dialog->findChild<QObject *>("nameField")->setProperty("text", "Easter");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QVERIFY(m_services->openId().isEmpty());
+        auto *problem = dialog->findChild<QObject *>("nameProblem");
+        QVERIFY(problem);
+        QTRY_VERIFY(dialog->property("opened").toBool() && problem->property("visible").toBool());
+        QCOMPARE(problem->property("text").toString(), m_services->report());
+        QCOMPARE(dialog->findChild<QObject *>("nameField")->property("text").toString(), QStringLiteral("Easter"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(m_services->openTitle(), QStringLiteral("Easter"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+    }
+
+private:
+    // Command and a key.
+    static void press(QQuickWindow *window, Qt::Key key) { QTest::keyClick(window, key, Qt::ControlModifier); }
+
+    static bool allows(QQuickWindow *window, const char *action)
+    {
+        const auto *found = window->findChild<QObject *>(action);
+        return found && found->property("enabled").toBool();
+    }
+
+    // The active operator window in Edit mode, on a new song with these lyrics.
+    QQuickWindow *editSong(const QString &lyrics)
+    {
+        if (!m_songs->createFromPaste("Short", lyrics))
+            qFatal("no song");
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("the window isn't active");
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songs->selectedId()));
+        QQuickItem *edit = item(window, "editView");
+        if (!QTest::qWaitFor([&] {
+                return edit->mapToScene(QPointF(0, 0)).x() <= 1 && edit->width() >= window->width() - 1;
+            }))
+            qFatal("edit view didn't settle to full width");
+        return window;
+    }
+
+    static QStringList texts(const SongEditor *editor)
+    {
+        QStringList out;
+        for (const QVariant &s : editor->previewSlides())
+            out << s.toMap().value("text").toString();
+        return out;
+    }
+
+    static QString slideKey(const SongEditor *editor, int index)
+    {
+        return editor->previewSlides().value(index).toMap().value("key").toString();
+    }
+
+    // Edit's tile for a slide, if the strip shows it.
+    static QQuickItem *slideShown(QQuickWindow *window, int index)
+    {
+        QQuickItem *list = findItem(item(window, "editView"), "editSlideList");
+        QQuickItem *row = list ? placedItem(list, index) : nullptr;
+        QQuickItem *tile = row ? findItem(row, QStringLiteral("previewTile%1").arg(index)) : nullptr;
+        if (!tile || !tile->isVisible())
+            return nullptr;
+        const qreal centre = tile->mapToItem(list, QPointF(0, tile->height() / 2)).y();
+        return centre > 0 && centre < list->height() ? tile : nullptr;
+    }
+
+    [[nodiscard]] static bool clickSlide(QQuickWindow *window, int index, Qt::KeyboardModifiers mods = {})
+    {
+        if (!QTest::qWaitFor([&] { return slideShown(window, index) != nullptr; }))
+            return false;
+        QTest::mouseClick(window, Qt::LeftButton, mods, centreOf(*slideShown(window, index)));
+        return true;
+    }
+
+    // Scrolls Edit's strip so a slide is in view.
+    [[nodiscard]] static bool showSlide(QQuickWindow *window, int index)
+    {
+        QQuickItem *list = findItem(item(window, "editView"), "editSlideList");
+        return list && QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 4))   // Contain
+               && QTest::qWaitFor([&] { return slideShown(window, index) != nullptr; });
+    }
+
+    // Right-clicks a tile in Show and closes the menu, which picks the slide without taking it live.
+    [[nodiscard]] static bool pickTile(QQuickWindow *window, int itemIndex, int slide)
+    {
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        return menu && clickCentre(window, serviceTile(window, itemIndex, slide), Qt::RightButton)
+               && QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
+               && QMetaObject::invokeMethod(menu, "close")
+               && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+    }
+
+    // Whether Show's list has the first row of an item's tiles in view.
+    static bool tileOnScreen(QQuickItem *grid, int itemIndex)
+    {
+        const auto *model = qobject_cast<ServiceGridModel *>(grid->property("model").value<QObject *>());
+        QQuickItem *row = placedItem(grid, model->rowOfTile(itemIndex, 0));
+        if (!row)
+            return false;
+        const qreal top = row->mapToItem(grid, QPointF(0, 0)).y();
+        return top + row->height() > 1 && top < grid->height() - 1;
+    }
+
+    static SongEditor *session(QQuickWindow *window)
+    {
+        return item(window, "editView")->property("session").value<SongEditor *>();
+    }
+
+    [[nodiscard]] static bool setMode(QQuickWindow *window, const QString &mode)
+    {
+        return QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode));
+    }
+};
+
+QTEST_MAIN(MenuShortcutsTest)
+#include "tst_menushortcuts.moc"

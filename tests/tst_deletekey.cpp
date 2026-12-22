@@ -32,8 +32,6 @@ public:
         target->setSize({100, 20});
         target->setKey(key);
         connect(target.get(), &DeleteTarget::requested, this, [this, key] { deleted << key; });
-        connect(target.get(), &DeleteTarget::commandRequested, this,
-                [this, key](const QString &command) { ran << command + ' ' + key; });
         return target;
     }
 
@@ -47,7 +45,6 @@ public:
     std::unique_ptr<DeleteTarget> row[3];
     DeleteKey key;
     QStringList deleted;
-    QStringList ran;
 };
 
 } // namespace
@@ -148,6 +145,7 @@ private slots:
             rows.list.setY(300);
         else
             rows.window.hide();
+        QCOMPARE(rows.key.isOnScreen(), deleted);
         rows.key.press();
         QCOMPARE(!rows.deleted.isEmpty(), deleted);
     }
@@ -208,28 +206,6 @@ private slots:
         QVERIFY(rows.key.picked().isEmpty());
         rows.key.press();
         QVERIFY(rows.deleted.isEmpty());
-    }
-
-    // The Edit menu's commands (#558) act on the same pick. They keep it, so Copy then Paste needs one click.
-    void anotherCommandRunsOnThePickAndKeepsIt()
-    {
-        Rows rows;
-        rows.key.run(QStringLiteral("copy"));
-        QVERIFY(rows.ran.isEmpty());   // nothing picked
-
-        rows.key.pick(rows.row[1].get());
-        rows.key.run(QStringLiteral("copy"));
-        rows.key.run(QStringLiteral("paste"));
-        QCOMPARE(rows.ran, (QStringList{"copy item:1", "paste item:1"}));
-        QCOMPARE(rows.key.picked(), QStringLiteral("item:1"));
-        QVERIFY(rows.deleted.isEmpty());
-
-        rows.row[1]->setEnabled(false);
-        rows.key.run(QStringLiteral("copy"));
-        rows.row[1]->setEnabled(true);
-        rows.row[1]->setY(60);   // scrolled away
-        rows.key.run(QStringLiteral("copy"));
-        QCOMPARE(rows.ran.size(), 2);
     }
 };
 

@@ -108,10 +108,10 @@ public:
     Q_INVOKABLE virtual QString addGroup(const QString &label, const QString &color = {}) = 0;
     Q_INVOKABLE virtual QString duplicateSlide(const QString &key) = 0;
     Q_INVOKABLE virtual bool removeSlide(const QString &key) = 0;
-    // The slide clipboard (#530). Only song slides have one.
-    Q_INVOKABLE virtual bool copySlide(const QString &) { return false; }
-    Q_INVOKABLE virtual bool cutSlide(const QString &) { return false; }
-    Q_INVOKABLE virtual QString pasteSlide(const QString &) { return {}; }
+    // The slide clipboard (#530).
+    Q_INVOKABLE virtual bool copySlide(const QString &key) = 0;
+    Q_INVOKABLE virtual bool cutSlide(const QString &key) = 0;
+    Q_INVOKABLE virtual QString pasteSlide(const QString &afterKey) = 0;
     Q_INVOKABLE virtual bool setSlideText(const QString &key, const QString &text) = 0;
     Q_INVOKABLE virtual QString splitSlideText(const QString &key, const QString &text, int cursorPosition) = 0;
     // Sets one slide's own text for a fixed-text region (#504), in place of the template's text.
@@ -210,6 +210,9 @@ public:
     QString addGroup(const QString &, const QString &) override { return {}; }
     QString duplicateSlide(const QString &) override { return {}; }
     bool removeSlide(const QString &) override { return false; }
+    bool copySlide(const QString &) override { return false; }
+    bool cutSlide(const QString &) override { return false; }
+    QString pasteSlide(const QString &) override { return {}; }
     bool setSlideText(const QString &, const QString &) override { return false; }
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
     bool setSlideRegionText(const QString &, const QString &, const QString &) override { return false; }

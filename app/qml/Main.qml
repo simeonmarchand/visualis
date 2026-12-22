@@ -176,6 +176,9 @@ ApplicationWindow {
                                               || livestreamOutput.active
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
+    // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so unlike
+    // the live keys these don't work from an output.
+    readonly property bool editCommandsEnabled: active && !dialogOpen
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
@@ -292,21 +295,27 @@ ApplicationWindow {
         settingsWindow: settings
         // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
         // keep an imported service, as for the Services +.
-        importEnabled: !root.dialogOpen && SongLibrary.error === ""
+        libraryActionsEnabled: !root.dialogOpen && SongLibrary.error === ""
         // A reading's slides aren't editable, so a reading has no undo history. A modal dialog
         // doesn't block the native menu bar, so the editor's history is off while one is open. A
         // text field in the dialog keeps its own undo.
         editHistory: root.dialogOpen ? null
             : root.mode === "theme" ? themeView.templateEditor
             : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
-        // As with importEnabled and editHistory, a dialog or menu turns these off (#558).
         pickedSlide: PickedSlide {
+            id: editMenuSlide
             session: songSession
-            active: root.active && !root.dialogOpen
+            active: root.editCommandsEnabled
         }
-        canDuplicateTemplate: root.active && !root.dialogOpen && root.mode === "theme"
+        onSlideCommandRequested: command => {
+            if (editMenuSlide.inEdit)
+                editView.runOnSlide(command, editMenuSlide.slideKey)
+            else
+                showView.runOnSlide(command, editMenuSlide.songId, editMenuSlide.slideKey)
+        }
+        canDuplicateTemplate: root.editCommandsEnabled && root.mode === "theme"
         onDuplicateTemplateRequested: themeView.duplicateTemplate()
-        canSelectAllSlides: root.active && !root.dialogOpen && root.mode === "edit" && !root.editingReading
+        canSelectAllSlides: root.editCommandsEnabled && root.mode === "edit" && !root.editingReading
                             && songSession.loaded
         onSelectAllSlidesRequested: {
             DeleteKey.forget("slide")   // no one slide is the selected one any more
@@ -527,6 +536,7 @@ ApplicationWindow {
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
                 onSongDeleteAccepted: songId => root.deleteSong(songId)
+                onServiceCreated: root.setMode("show")   // the other modes don't show it
                 // Edit hides the sidebar, and Reflow opens what's picked in it, so a new song opens there.
                 onSongCreated: songId => {
                     if (root.mode === "edit" || root.mode === "reflow")

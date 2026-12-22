@@ -21,18 +21,40 @@ VDialog {
     property var check: null
     readonly property var checked: check ? check(nameField.text) : ({ ok: true, message: "" })
 
+    // Why the last OK failed. A handler of `chosen` sets it, and the dialog then stays open with what was
+    // typed, as PasteSongDialog's does.
+    property string problem: ""
+
     signal chosen(string name, string body)
 
     onOpened: {
+        if (problem !== "") {
+            nameField.forceActiveFocus()
+            return
+        }
         nameField.text = initialName
         bodyArea.text = initialBody
         nameField.selectAll()
         nameField.forceActiveFocus()
     }
-    onAccepted: chosen(nameField.text, bodyArea.text)
+    onAccepted: {
+        problem = ""
+        chosen(nameField.text, bodyArea.text)
+    }
+    onRejected: problem = ""
+    // Once it has finished closing: opening it while it closes does nothing.
+    onClosed: if (problem !== "") open()
 
     contentItem: ColumnLayout {
         spacing: Theme.md
+
+        VCallout {
+            objectName: "nameProblem"
+            Layout.fillWidth: true
+            visible: text !== ""
+            icon: "alert-triangle"
+            text: dialog.problem
+        }
 
         ColumnLayout {
             Layout.fillWidth: true

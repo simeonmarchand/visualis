@@ -39,16 +39,14 @@ Item {
     // Disable and Delete would take it off the screen, so they're off for it (#514). Reading
     // LiveState.slideKey first makes the binding follow LiveState's changes.
     readonly property bool live: LiveState.slideKey !== "" && LiveState.isOnAir(songId, slideKey)
-    // Whether Delete and Group would change what's on air: the slide on air, or an earlier one in
+    // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
     // its group, which renumbers it.
-    readonly property bool removalChangesAir: LiveState.slideKey !== ""
-        && LiveState.removingChangesAir(songId, slideKey)
+    readonly property bool removalChangesAir: !AirGuard.allows("cut", songId, slideKey)
     readonly property string removeTip: live ? "This slide is on screen now."
         : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
     // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
     // live slide's group renumbers the live slide.
-    readonly property bool pasteChangesAir: LiveState.slideKey !== ""
-        && LiveState.insertingAfterChangesAir(songId, slideKey)
+    readonly property bool pasteChangesAir: !AirGuard.allows("paste", songId, slideKey)
     readonly property bool canRemove: ready && !removalChangesAir
     readonly property bool canInsert: ready && !pasteChangesAir
     // How the Delete and Cut messages start. They name the slide by its first line, because a key can
@@ -69,16 +67,24 @@ Item {
         menu.popup()
     }
 
-    // Handles the Delete key (#557) and the Edit menu's commands (#558) on a slide, with the menu's own
-    // checks and confirmations. `command` is "delete", "cut", "copy", "paste" or "duplicate", and `slide`
+    // Handles the Delete key on a slide (#557), with the menu's own checks and confirmation. `slide`
     // is the same as for openFor.
+    function askDelete(slide: var) {
+        root.show(slide)
+        if (root.canRemove)
+            deleteDialog.open()
+    }
+
+    // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558), likewise. The slide
+    // stays picked, although opening its song in the session forgets the pick.
     function run(command: string, slide: var) {
         root.show(slide)
-        if (command === "delete" && root.canRemove)
-            deleteDialog.open()
-        else if (command === "cut" && root.canRemove)
+        if (!root.ready)
+            return
+        root.pick(root.slideKey)
+        if (command === "cut" && root.canRemove)
             cutDialog.open()
-        else if (command === "copy" && root.ready)
+        else if (command === "copy")
             root.session.copySlide(root.slideKey)
         else if (command === "paste" && root.canInsert && root.session.hasCopiedSlide)
             root.paste()
@@ -96,7 +102,11 @@ Item {
         if (key === "")
             refusedDialog.show(refusal)
         else
-            DeleteKey.pickKey("showSlide:" + root.songId + "|" + key, root)
+            root.pick(key)
+    }
+
+    function pick(key: string) {
+        DeleteKey.pickKey(SlidePicks.inShow(root.songId, key), root)
     }
 
     function show(slide: var) {
@@ -362,7 +372,7 @@ Item {
         id: cutDialog
         objectName: "showSlideCutDialog"
         title: "Cut this slide?"
-        message: root.messageStart + " removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you right-click, and Undo in Edit puts it back."
+        message: root.messageStart + " removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you select, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
             if (root.canRemove && !root.session.cutSlide(root.slideKey))

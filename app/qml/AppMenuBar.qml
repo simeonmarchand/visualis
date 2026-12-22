@@ -11,9 +11,9 @@ MenuBar {
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
 
-    // Whether File's New and Import items can start now; Main turns them off while a dialog is up or
-    // the library couldn't open.
-    property bool importEnabled: true
+    // Whether File's items that add to or read the library can start now; Main turns them off while a
+    // dialog is up or the library couldn't open.
+    property bool libraryActionsEnabled: true
     // Those items work from Settings, but their keys don't (#558).
     readonly property bool _fileKeys: !settingsWindow.active
 
@@ -23,6 +23,7 @@ MenuBar {
     property bool canSelectAllSlides: false
 
     signal aboutRequested()
+    signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
     signal duplicateTemplateRequested()
     signal selectAllSlidesRequested()
     signal newServiceRequested()
@@ -58,14 +59,14 @@ MenuBar {
             objectName: "newServiceAction"
             text: "New Service…"
             shortcut: bar._fileKeys ? "Ctrl+N" : ""
-            enabled: bar.importEnabled
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.newServiceRequested()
         }
         Action {
             objectName: "newSongAction"
             text: "New Song…"
             shortcut: bar._fileKeys ? "Ctrl+Shift+N" : ""
-            enabled: bar.importEnabled
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.newSongRequested()
         }
         MenuSeparator {}
@@ -74,14 +75,14 @@ MenuBar {
             objectName: "importFromPlanningCenterAction"
             text: "Import from Planning Center…"
             shortcut: bar._fileKeys ? "Ctrl+Shift+I" : ""
-            enabled: bar.importEnabled
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.importFromPlanningCenterRequested()
         }
         Action {
             objectName: "importPowerPointAction"
             text: "Import PowerPoint…"
             shortcut: bar._fileKeys ? "Ctrl+I" : ""
-            enabled: bar.importEnabled
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.importPowerPointRequested()
         }
         MenuSeparator {}
@@ -100,7 +101,7 @@ MenuBar {
         Action {
             objectName: "exportLibraryAction"
             text: "Export Library…"
-            enabled: bar.importEnabled && !LibraryExporter.running
+            enabled: bar.libraryActionsEnabled && !LibraryExporter.running
             onTriggered: bar.exportLibraryRequested()
         }
         // Adds an export's items to this library and replaces nothing (#540). Restoring a backup
@@ -108,7 +109,7 @@ MenuBar {
         Action {
             objectName: "importLibraryAction"
             text: "Import Library…"
-            enabled: bar.importEnabled && !LibraryImporter.running
+            enabled: bar.libraryActionsEnabled && !LibraryImporter.running
             onTriggered: bar.importLibraryRequested()
         }
         MenuSeparator {}
@@ -164,28 +165,28 @@ MenuBar {
             text: "Cut"
             shortcut: StandardKey.Cut
             enabled: bar.focusedText !== null || bar.pickedSlide.canCut
-            onTriggered: bar.focusedText ? bar.focusedText.cut() : DeleteKey.run("cut")
+            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar.slideCommandRequested("cut")
         }
         Action {
             objectName: "copyAction"
             text: "Copy"
             shortcut: StandardKey.Copy
             enabled: bar.focusedText !== null || bar.pickedSlide.canCopy
-            onTriggered: bar.focusedText ? bar.focusedText.copy() : DeleteKey.run("copy")
+            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar.slideCommandRequested("copy")
         }
         Action {
             objectName: "pasteAction"
             text: "Paste"
             shortcut: StandardKey.Paste
             enabled: bar.focusedText?.canPaste ?? bar.pickedSlide.canPaste
-            onTriggered: bar.focusedText ? bar.focusedText.paste() : DeleteKey.run("paste")
+            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar.slideCommandRequested("paste")
         }
         Action {
             objectName: "duplicateAction"
             text: "Duplicate"
             shortcut: "Ctrl+D"
             enabled: bar.focusedText === null && (bar.pickedSlide.canDuplicate || bar.canDuplicateTemplate)
-            onTriggered: bar.canDuplicateTemplate ? bar.duplicateTemplateRequested() : DeleteKey.run("duplicate")
+            onTriggered: bar.canDuplicateTemplate ? bar.duplicateTemplateRequested() : bar.slideCommandRequested("duplicate")
         }
         Action {
             objectName: "selectAllAction"

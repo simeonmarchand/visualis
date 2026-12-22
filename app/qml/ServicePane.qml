@@ -16,6 +16,7 @@ ColumnLayout {
 
     // Settings at the Planning Center tab, for signing in before an import (#262).
     signal planningCenterSettingsRequested()
+    signal serviceCreated()   // by New service…, which also opened it
     signal preserviceCheckRequested()   // the open service's Pre-service check… (#354)
 
     // The selected item, if it's an imported song not linked to the library yet (#55).
@@ -531,7 +532,12 @@ ColumnLayout {
     }
 
     function newService() {
-        pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
+        pane.ask("New service", "Service name", false, "", name => {
+            if (ServiceList.createService(name))
+                pane.serviceCreated()
+            else
+                nameDialog.problem = ServiceList.report
+        })
     }
 
     // Runs `action` now, or once the saved sign-in has been read. Until then the operator sees
@@ -997,6 +1003,7 @@ ColumnLayout {
         nameDialog.initialBody = options?.body ?? ""
         nameDialog.nameLabel = options?.label ?? (withBody ? "Title" : "Name")
         nameDialog.check = options?.check ?? null
+        nameDialog.problem = ""
         pane.pendingChoice = then
         nameDialog.open()
     }

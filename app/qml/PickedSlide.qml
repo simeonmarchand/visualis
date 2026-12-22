@@ -11,19 +11,15 @@ QtObject {
     // Whether the operator window takes these commands now.
     property bool active: true
 
-    // The pick is "slide:<slide key>" in Edit and "showSlide:<song id>|<slide key>" in Show.
-    readonly property list<string> _pick: DeleteKey.picked.split(/[:|]/)
+    readonly property slidePick _pick: SlidePicks.read(DeleteKey.picked)
+    readonly property bool inEdit: _pick.inEdit
+    readonly property string songId: inEdit ? session.songId : _pick.songId
     // In Edit, several slides can be selected, and then none of them is the picked one.
-    readonly property bool _inEdit: _pick[0] === "slide" && session.selectedKeys.length === 1
-                                    && session.selectedKeys[0] === _pick[1]
-    readonly property string songId: _inEdit ? session.songId : _pick[0] === "showSlide" ? _pick[1] : ""
-    readonly property string slideKey: _inEdit ? _pick[1] : _pick[0] === "showSlide" ? _pick[2] : ""
+    readonly property string slideKey: !inEdit || (session.selectedKeys.length === 1
+                                                   && session.selectedKeys[0] === _pick.slideKey) ? _pick.slideKey : ""
 
     readonly property bool canCopy: active && slideKey !== ""
-    // Reading LiveState.slideKey first makes these follow LiveState's changes, as in ShowSlideMenu.
-    readonly property bool canCut: canCopy
-        && !(LiveState.slideKey !== "" && LiveState.removingChangesAir(songId, slideKey))
-    readonly property bool canDuplicate: canCopy
-        && !(LiveState.slideKey !== "" && LiveState.insertingAfterChangesAir(songId, slideKey))
-    readonly property bool canPaste: canDuplicate && session.hasCopiedSlide
+    readonly property bool canCut: canCopy && AirGuard.allows("cut", songId, slideKey)
+    readonly property bool canDuplicate: canCopy && AirGuard.allows("duplicate", songId, slideKey)
+    readonly property bool canPaste: canCopy && AirGuard.allows("paste", songId, slideKey) && session.hasCopiedSlide
 }

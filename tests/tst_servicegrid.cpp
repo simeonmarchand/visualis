@@ -109,6 +109,31 @@ private slots:
         QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
     }
 
+    // The Edit menu's keys find the picked slide's tile through this (#558), on screen or not.
+    void findSlideGivesTheFirstTileThatShowsASlide()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(makeSong("Other", {"o1"})));
+        const QString songId = makeSong("Grace", {"g1", "g2", "g3"}, {2});
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        ServiceGridModel grid;
+        grid.setColumns(2);
+        grid.setServices(m_services);
+        const QVariantMap g3 = m_services->slidesFor(1).value(2).toMap();   // disabled
+        const QString key = g3.value("slideKey").toString();
+        const QVariantMap found = grid.findSlide(songId, key);
+        QCOMPARE(found.value("itemIndex").toInt(), 1);
+        QCOMPARE(found.value("slide").toMap().value("text").toString(), QStringLiteral("g3"));
+        QCOMPARE(found.value("row").toInt(), grid.rowOfTile(1, 2));
+
+        // A collapsed item shows no tiles, so the next item's tile is the first.
+        m_services->setCollapsed(m_services->items().value(1).toMap().value("id").toString(), true);
+        QCOMPARE(grid.findSlide(songId, key).value("itemIndex").toInt(), 2);
+        QVERIFY(grid.findSlide(songId, "none/0").isEmpty());
+        QVERIFY(grid.findSlide("", "").isEmpty());   // slides that aren't song slides have no ids
+    }
+
     void collapsingAnItemListsIt()
     {
         QVERIFY(m_services->createService("Sunday"));

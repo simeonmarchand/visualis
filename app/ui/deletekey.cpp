@@ -91,12 +91,6 @@ void DeleteKey::press()
         emit target->requested();
 }
 
-void DeleteKey::run(const QString &command)
-{
-    if (DeleteTarget *target = pickedTarget())
-        emit target->commandRequested(command);
-}
-
 DeleteTarget *DeleteKey::pickedTarget() const
 {
     return m_picked.isEmpty() || !m_window ? nullptr : findTarget(m_window->contentItem(), m_picked);

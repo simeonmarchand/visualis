@@ -10,7 +10,7 @@ class DeleteKey;
 
 // Marks a list row as something the Delete key can remove (#557). It draws nothing. Fill the row
 // with it, and run the row's own Delete command in onRequested. Disable it while that command is
-// disabled for the row. A slide's row also runs the Edit menu's commands, in onCommandRequested (#558).
+// disabled for the row.
 class DeleteTarget : public QQuickItem
 {
     Q_OBJECT
@@ -32,7 +32,6 @@ signals:
     void keyChanged();
     void pickedChanged();
     void requested();   // Delete was pressed for this row
-    void commandRequested(const QString &command);   // as given to DeleteKey::run
 
 protected:
     void componentComplete() override;
@@ -48,8 +47,7 @@ private:
 // What the Delete key acts on (#557), which is the last thing clicked if that is a DeleteTarget. The
 // lists don't take focus (#24), so focus can't be used to find it. A list calls pick() when a click
 // selects a row. Any other mouse press in that window clears the pick. Main and SettingsWindow each
-// have a DeleteShortcut that calls press(). The Edit menu's slide commands act on the same pick, through
-// run() (#558).
+// have a DeleteShortcut that calls press().
 class DeleteKey : public QObject
 {
     Q_OBJECT
@@ -74,9 +72,8 @@ public:
     // Asks the picked row to delete itself if it's enabled and on screen. This clears the pick, so one
     // click allows one deletion.
     Q_INVOKABLE void press();
-    // Asks the picked row, under the same conditions, to run another command, such as "copy". The pick
-    // stays, so Paste can follow Copy without another click.
-    Q_INVOKABLE void run(const QString &command);
+    // Whether press() would find the picked row now, enabled and on screen.
+    Q_INVOKABLE bool isOnScreen() const { return pickedTarget() != nullptr; }
 
 signals:
     void pickedChanged();
@@ -86,7 +83,7 @@ protected:
 
 private:
     void set(const QString &key, QQuickWindow *window);
-    DeleteTarget *pickedTarget() const;   // null unless the picked row is enabled and on screen
+    DeleteTarget *pickedTarget() const;
 
     QString m_picked;
     QPointer<QQuickWindow> m_window;

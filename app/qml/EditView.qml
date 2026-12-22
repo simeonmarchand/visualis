@@ -35,6 +35,11 @@ SongSessionView {
         }
     }
 
+    // Runs the Edit menu's command on one of the song's slides (#558).
+    function runOnSlide(command: string, slideKey: string) {
+        shell.runOnSlide(command, slideKey)
+    }
+
     VColorDialog {
         id: colorDialog
         property string groupId

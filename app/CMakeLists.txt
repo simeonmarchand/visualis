@@ -2,6 +2,7 @@ set_source_files_properties(
     qml/components/Theme.qml
     qml/components/Icons.qml
     qml/components/OpenDialogs.qml
+    qml/AirGuard.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -129,6 +130,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml
         qml/PickedSlide.qml
+        qml/AirGuard.qml
         qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
@@ -230,6 +232,7 @@ qt_add_qml_module(visualis_ui
         ui/deletekey.h ui/deletekey.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
+        ui/slidepick.h ui/slidepick.cpp
         ui/settingssearch.h ui/settingssearch.cpp
 )
 # Embedded Controls configuration so both the Visualis executable and offscreen Qt tests
