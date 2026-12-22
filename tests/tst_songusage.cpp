@@ -50,7 +50,7 @@ ServiceItem songItem(const Song &s)
 SongUsage usage(const QString &title, const QDateTime &when, const QUuid &service = {})
 {
     const ShownSong s = shown(title, service);
-    return {QUuid::createUuid(), when, usageDay(when), s.library, s.song};
+    return {QUuid::createUuid(), when, when, usageDay(when), s.library, s.song};
 }
 
 // The counter while the computer stays awake and nobody sets its clock.
@@ -527,18 +527,51 @@ private slots:
         QCOMPARE(used[0].day, QDate(2026, 12, 24));
     }
 
+    // The operator clicks through the songs before the service, and the congregation sings this one
+    // later. The entry must show that it was sung, or the operator removes it as a rehearsal's.
+    void aQuickCheckDoesNotHideWhenTheSongWasSung()
+    {
+        const QDateTime check(QDate(2026, 12, 20), QTime(8, 15)), sung(QDate(2026, 12, 20), QTime(10, 20));
+        SteadyCounter counter;
+        counter.update({shown("Joy")}, check);
+        counter.update({}, check.addSecs(5));
+        counter.update({shown("Joy")}, sung);
+        const QList<SongUsage> used = counter.update({}, sung.addSecs(10));
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used[0].shownAt, check);
+        QCOMPARE(used[0].lastShownAt, sung);
+    }
+
+    void aRehearsalWithALeftoverDoesNotHideWhenTheSongWasSung()
+    {
+        const QDateTime rehearsal(QDate(2026, 12, 20), QTime(8, 15)), leftover(QDate(2026, 12, 20), QTime(8, 20)),
+            sung(QDate(2026, 12, 20), QTime(10, 20));
+        SteadyCounter counter;
+        counter.update({shown("Joy")}, rehearsal);
+        QList<SongUsage> used = counter.update({}, rehearsal.addSecs(20));
+        counter.update({shown("Joy")}, leftover);
+        used << counter.update({}, leftover.addSecs(5));
+        counter.update({shown("Joy")}, sung);
+        used << counter.update({}, sung.addSecs(10));
+        QVERIFY(addSongUsage(*m_library, used).ok());
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QCOMPARE(kept.entries.size(), 1);
+        QCOMPARE(kept.entries[0].usage.shownAt, rehearsal);
+        QCOMPARE(kept.entries[0].usage.lastShownAt, sung);
+    }
+
     // The band rehearses with the projector on, and the congregation sings the song two hours later.
     void anEntryKeepsItsFirstAndLastTimes()
     {
         const QUuid service = QUuid::createUuid();
         const QDateTime rehearsal(QDate(2026, 12, 20), QTime(8, 15)), sung(QDate(2026, 12, 20), QTime(10, 20));
         QVERIFY(addSongUsage(*m_library, {usage("Joy", rehearsal, service)}).ok());
-        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].lastShownAt, rehearsal);
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].usage.lastShownAt, rehearsal);
         QVERIFY(addSongUsage(*m_library, {usage("Joy", sung, service)}).ok());
         const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
         QCOMPARE(kept.entries.size(), 1);
         QCOMPARE(kept.entries[0].usage.shownAt, rehearsal);
-        QCOMPARE(kept.entries[0].lastShownAt, sung);
+        QCOMPARE(kept.entries[0].usage.lastShownAt, sung);
     }
 };
 

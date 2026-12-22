@@ -19,9 +19,6 @@ struct SongUsageEntry {
     // number that the library's song has now, so the operator only has to add it once, in the song.
     SongUsage usage;
     QString serviceTitle;   // the service's title now; empty for none or a deleted one
-    // UTC. When the song last came up that day and stayed up long enough to count, which is shownAt
-    // if it came up once. A song rehearsed and then sung has both times.
-    QDateTime lastShownAt;
 };
 struct SongUsageList {
     QList<SongUsageEntry> entries;   // oldest first

@@ -49,7 +49,7 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
         s.ms += elapsed;
         if (s.ms >= m_minimumMs) {
             s.counted = true;
-            used << SongUsage{QUuid::createUuid(), s.began, s.day, s.song.library, s.song.song};
+            used << SongUsage{QUuid::createUuid(), s.began, s.cameUp, s.day, s.song.library, s.song.song};
         }
     }
 
@@ -58,10 +58,12 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
         const auto same = std::find_if(m_showings.begin(), m_showings.end(), [&](const Showing &s) {
             return s.song.sameAs(song) && (s.up || s.day == today);
         });
-        Showing showing{song, now.toUTC(), today};
+        Showing showing{song, now.toUTC(), now.toUTC(), today};
         if (same != m_showings.end()) {
             showing = *same;
             showing.song = song;   // its details may have been edited
+            if (!showing.up)
+                showing.cameUp = now.toUTC();
             showing.up = true;
             m_showings.erase(same);
         }

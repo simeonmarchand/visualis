@@ -23,7 +23,7 @@ class TestSongUsageReport : public OperatorHarness
     void use(const QString &title, const QDate &day, const QString &number = {}, const QUuid &service = {},
              const QTime &time = {9, 0})
     {
-        const SongUsage u{QUuid::createUuid(), QDateTime(day, time), usageDay(QDateTime(day, time)), m_songs->folder(),
+        const SongUsage u{QUuid::createUuid(), QDateTime(day, time), QDateTime(day, time), usageDay(QDateTime(day, time)), m_songs->folder(),
                           {.id = QUuid::createUuidV5(QUuid(), title), .service = service, .title = title, .ccliNumber = number}};
         if (!addSongUsage(*m_songs->library(), {u}).ok())
             qFatal("couldn't add a test entry");

@@ -27,7 +27,7 @@ Library::WriteNow addSongUsage(Library &library, const QList<SongUsage> &used, L
                    " DO UPDATE SET last_shown_at = max(last_shown_at, excluded.last_shown_at)"))
         return failed(q.lastError().text());
     for (const SongUsage &u : used) {
-        for (const QString &value : {key(u.id), timestamp(u.shownAt), timestamp(u.shownAt), u.day.toString(Qt::ISODate),
+        for (const QString &value : {key(u.id), timestamp(u.shownAt), timestamp(u.lastShownAt), u.day.toString(Qt::ISODate),
                                      key(u.song.service), key(u.song.id), text(u.song.title), text(u.song.authors),
                                      text(u.song.ccliNumber)})
             q.addBindValue(value);
@@ -67,12 +67,12 @@ SongUsageList songUsage(const Library &library, const QDate &from, const QDate &
         SongUsage u;
         u.id = QUuid::fromString(q.value(0).toString());
         u.shownAt = QDateTime::fromString(q.value(1).toString(), Qt::ISODateWithMs);
+        u.lastShownAt = QDateTime::fromString(q.value(9).toString(), Qt::ISODateWithMs);
         u.day = QDate::fromString(q.value(2).toString(), Qt::ISODate);
         u.library = library.folder();
         u.song = {QUuid::fromString(q.value(4).toString()), QUuid::fromString(q.value(3).toString()),
                   q.value(5).toString(), q.value(6).toString(), q.value(7).toString()};
-        list.entries << SongUsageEntry{u, q.value(8).toString(),
-                                       QDateTime::fromString(q.value(9).toString(), Qt::ISODateWithMs)};
+        list.entries << SongUsageEntry{u, q.value(8).toString()};
     }
     if (q.lastError().isValid())
         return {{}, q.lastError().text()};

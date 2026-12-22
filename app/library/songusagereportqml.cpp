@@ -24,7 +24,7 @@ QString timeText(const QDateTime &at, const QDate &day)
 QString useText(const SongUsageEntry &use)
 {
     const QDate day = use.usage.day;
-    const QString first = timeText(use.usage.shownAt, day), last = timeText(use.lastShownAt, day);
+    const QString first = timeText(use.usage.shownAt, day), last = timeText(use.usage.lastShownAt, day);
     QString when = SongUsageReport::tr("%1, %2").arg(day.toString(QStringLiteral("ddd, MMM d, yyyy")), first);
     if (last != first)
         when = SongUsageReport::tr("%1, last at %2").arg(when, last);

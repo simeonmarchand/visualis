@@ -36,7 +36,10 @@ struct ShownSong {
 // One use of a song (GLOSSARY.md "Song usage entry", #378).
 struct SongUsage {
     QUuid id;
-    QDateTime shownAt;   // UTC; when it came up
+    QDateTime shownAt;       // UTC; when it first came up
+    // UTC; when it last came up for a showing that counted, or shownAt if it came up once. A song
+    // that was rehearsed and then sung has both times.
+    QDateTime lastShownAt;
     QDate day;           // the usage day then, where the computer was
     QString library;     // as in ShownSong
     LayerSong song;
@@ -44,7 +47,8 @@ struct SongUsage {
 
 // Decides when a shown song counts as used. The audience must have been able to read it for
 // kMinimumMs in total, in one service on one usage day, so an accidental click doesn't count. A song
-// that is still up when the next usage day starts belongs to the day it came up.
+// that is still up when the next usage day starts belongs to the day it came up. Showings too short to
+// count add up within the day, so a few seconds from a rehearsal count towards the service's.
 //
 // It reports a song again when the song leaves and comes back for another kMinimumMs. The library
 // keeps one entry per song, service and usage day (songusagestore.h), so the second report only
@@ -66,8 +70,9 @@ public:
 private:
     struct Showing {
         ShownSong song;
-        QDateTime began;   // UTC
-        QDate day;
+        QDateTime began;    // UTC; when it first came up
+        QDateTime cameUp;   // UTC; when it last came up
+        QDate day;          // the usage day it began
         qint64 ms = 0;
         bool up = true;
         bool counted = false;
