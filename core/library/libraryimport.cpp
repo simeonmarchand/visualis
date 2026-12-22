@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMap>
 
 namespace visualis {
 
@@ -32,7 +33,9 @@ using namespace exportfiles;
 // Each file is a few KB, or a few hundred KB for a long deck's notes or a big media list. A file
 // far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
-constexpr qint64 kMaxListBytes = 64 * 1024 * 1024;   // media.json, or decades of song usage entries
+constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxSavedListBytes = 4 * 1024 * 1024;
+constexpr qint64 kMaxSongUsageBytes = 64 * 1024 * 1024;   // decades of entries
 
 // Song usage entries per write, so that years of them don't hold up the GUI thread.
 constexpr qsizetype kUsagePerWrite = 500;
@@ -134,18 +137,18 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
                       .arg(QLatin1String(found == 1 ? "is" : "are"));
 }
 
-// The saved list in the export's file `name`, such as the stage messages. Reports the entries that
+// The list in the export's file `name`, such as the stage messages. Reports the entries that
 // can't be read, and the entries that the manifest counts but the file lacks.
 template <typename T>
-QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name, const SavedListKind<T> &kind,
-                       const QJsonObject &counts, const char *key)
+QList<T> readList(LibraryImportResult &r, const QDir &in, const char *name, const JsonListKind<T> &kind,
+                  const QJsonObject &counts, const char *key, qint64 maxBytes = kMaxSavedListBytes)
 {
     const QString path = in.filePath(QLatin1String(name));
     if (!QFileInfo(path).isFile()) {
         checkCount(r, counts, key, 0, kind.one, kind.many);
         return {};
     }
-    const FileRead read = readFile(path, kMaxListBytes);
+    const FileRead read = readFile(path, maxBytes);
     const SavedList<T> list = read.error.isEmpty() ? savedListFromJson(kind, QString::fromUtf8(read.bytes))
                                                    : SavedList<T>{{}, {}, {}, read.error};
     if (!list.error.isEmpty())
@@ -172,7 +175,7 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
 
     QList<MediaAsset> assets;
     if (const QString list = in.filePath(kMediaList); QFileInfo(list).isFile()) {
-        const FileRead read = readFile(list, kMaxListBytes);
+        const FileRead read = readFile(list, kMaxMediaListBytes);
         MediaJsonResult media = read.error.isEmpty() ? mediaAssetsFromJson(read.bytes) : MediaJsonResult{{}, read.error, {}};
         if (!media.error.isEmpty())
             r.problems << QStringLiteral("The list of media, %1: %2. No media was imported.").arg(kMediaList, media.error);
@@ -218,9 +221,9 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
 
     // Older exports have no stage messages (#373), stage timers (#372) or song usage entries (#565),
     // and don't count them.
-    out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
-    out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
-    out.songUsage = readSavedList(r, in, kSongUsage, exportedSongUsage(), manifest.counts, "songUsage");
+    out.stageMessages = readList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
+    out.stageTimers = readList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
+    out.songUsage = readList(r, in, kSongUsage, exportedSongUsage(), manifest.counts, "songUsage", kMaxSongUsageBytes);
 
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
@@ -294,6 +297,7 @@ struct LibraryImportWriter::State {
     QList<std::function<void()>> jobs;   // one per item, in the order they're written
     qsizetype next = 0;
     bool cancelled = false;
+    QMap<QString, int> usageNotImported;   // why -> how many song usage entries, over all their writes
     QHash<QUuid, QUuid> remap;   // an export's asset id -> the library's asset with the same file
 
     // References to an export's asset, rewritten to name the library's asset that has the same file.
@@ -319,8 +323,6 @@ struct LibraryImportWriter::State {
     template <typename T>
     void writeSavedList(const SavedListKind<T> &kind, const QList<T> &items, int LibraryImportCounts::*count);
     void writeSongUsage(const QList<SongUsage> &entries);
-    // Counts what one write of a list added, or reports why it added nothing.
-    void addToResult(const AddedToSavedList &r, const QString &many, int LibraryImportCounts::*count);
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -442,22 +444,20 @@ template <typename T>
 void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, const QList<T> &items,
                                                 int LibraryImportCounts::*count)
 {
-    addToResult(addToSavedList(library, kind, items), kind.many, count);
+    const AddedToSavedList r = addToSavedList(library, kind, items);
+    if (!r.error.isEmpty())
+        result.problems << QStringLiteral("%1: %2").arg(capitalized(kind.many), r.error);
+    result.imported.*count = r.added;
+    result.alreadyThere.*count = r.alreadyThere;
 }
 
 void LibraryImportWriter::State::writeSongUsage(const QList<SongUsage> &entries)
 {
-    addToResult(importSongUsage(library, entries), exportedSongUsage().many, &LibraryImportCounts::songUsage);
-}
-
-void LibraryImportWriter::State::addToResult(const AddedToSavedList &r, const QString &many, int LibraryImportCounts::*count)
-{
-    // Several writes of song usage entries can fail for the same reason, which is reported once.
-    if (const QString problem = QStringLiteral("%1: %2").arg(capitalized(many), r.error);
-        !r.error.isEmpty() && !result.problems.contains(problem))
-        result.problems << problem;
-    result.imported.*count += r.added;
-    result.alreadyThere.*count += r.alreadyThere;
+    const AddedToSavedList r = importSongUsage(library, entries);
+    if (!r.error.isEmpty())
+        usageNotImported[r.error] += int(entries.size());
+    result.imported.songUsage += r.added;
+    result.alreadyThere.songUsage += r.alreadyThere;
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
@@ -514,6 +514,8 @@ LibraryImportResult LibraryImportWriter::result() const
         for (const auto &[file, why] : list)
             r.problems << QStringLiteral("Song file %1: %2").arg(file, why);
     }
+    for (const auto &[why, count] : s.usageNotImported.asKeyValueRange())
+        r.problems << QStringLiteral("%1: %2").arg(countOf(count, exportedSongUsage().one, exportedSongUsage().many), why);
     r.warnings << songs.warnings;
     r.cancelled = r.cancelled || (s.cancelled && s.next < s.jobs.size());
     return r;

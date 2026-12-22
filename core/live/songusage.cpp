@@ -31,29 +31,41 @@ std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *prob
     const auto time = [&json](const char *key) {
         return QDateTime::fromString(json[QLatin1StringView(key)].toString(), Qt::ISODateWithMs).toUTC();
     };
-    const QString service = json["serviceId"].toString();
+    // Fields that can't be read but don't make the entry useless.
+    QStringList unread;
+    const auto text = [&json, &unread](const char *key, const QString &name) {
+        const QJsonValue value = json[QLatin1StringView(key)];
+        if (!value.isString() && !value.isUndefined() && !value.isNull())
+            unread << name;
+        return value.toString();
+    };
+    const QJsonValue service = json["serviceId"];   // "" for a song shown outside a service
     const SongUsage u{.id = QUuid::fromString(json["id"].toString()),
                       .shownAt = time("shownAt"),
                       .lastShownAt = time("lastShownAt"),
                       .day = QDate::fromString(json["day"].toString(), Qt::ISODate),
                       .library = {},
                       .song = {.id = QUuid::fromString(json["songId"].toString()),
-                               .service = QUuid::fromString(service),
+                               .service = QUuid::fromString(service.toString()),
                                .title = json["title"].toString(),
-                               .authors = json["authors"].toString(),
-                               .ccliNumber = json["ccliNumber"].toString()}};
+                               .authors = text("authors", QStringLiteral("authors")),
+                               .ccliNumber = text("ccliNumber", QStringLiteral("CCLI number"))}};
     if (u.id.isNull())
         *problem = QStringLiteral("it has no id");
     else if (u.song.id.isNull())
         *problem = QStringLiteral("it doesn't say which song was used");
-    else if (u.song.service.isNull() && !service.isEmpty())
+    else if (u.song.service.isNull() && service != QLatin1StringView(""))
         *problem = QStringLiteral("its service can't be read");
     // The last time can be before the first, when the computer's clock was set back in between.
     else if (!u.day.isValid() || !u.shownAt.isValid() || !u.lastShownAt.isValid())
         *problem = QStringLiteral("its day or times can't be read");
     else if (!json["title"].isString())
         *problem = QStringLiteral("it has no title");
-    return problem->isEmpty() ? std::optional(u) : std::nullopt;
+    if (!problem->isEmpty())
+        return std::nullopt;
+    if (!unread.isEmpty())
+        *problem = QStringLiteral("its %1 can't be read").arg(unread.join(QStringLiteral(" and ")));
+    return u;
 }
 
 } // namespace
@@ -77,6 +89,13 @@ QDate usageDay(const QDateTime &local)
     // Uses the local clock time, because subtracting hours gives the wrong result when daylight
     // saving time starts or ends.
     return local.time().hour() < 4 ? local.date().addDays(-1) : local.date();
+}
+
+const JsonListKind<SongUsage> &exportedSongUsage()
+{
+    static const JsonListKind<SongUsage> kind{QStringLiteral("song usage entry"), QStringLiteral("song usage entries"),
+                                              songUsageToJson, songUsageFromJson};
+    return kind;
 }
 
 QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const QDateTime &now, qint64 awakeMs)
@@ -119,13 +138,6 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
     }
     m_showings = next;
     return used;
-}
-
-const SavedListKind<SongUsage> &exportedSongUsage()
-{
-    static const SavedListKind<SongUsage> kind{{}, QStringLiteral("song usage entry"), QStringLiteral("song usage entries"),
-                                               songUsageToJson, songUsageFromJson};
-    return kind;
 }
 
 std::optional<int> SongUsageCounter::msToNext() const

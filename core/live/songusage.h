@@ -46,9 +46,8 @@ struct SongUsage {
     LayerSong song;
 };
 
-// The entries as a library export lists them, for savedlist.h. Leaves out `library`. The library keeps
-// them in a table (songusagestore.h), so the kind has no `setting`.
-const SavedListKind<SongUsage> &exportedSongUsage();
+// The entries as a library export lists them, for savedlist.h. Leaves out `library`.
+const JsonListKind<SongUsage> &exportedSongUsage();
 
 // Decides when a shown song counts as used. The audience must have been able to read it for
 // kMinimumMs in total, in one service on one usage day, so an accidental click doesn't count. A song

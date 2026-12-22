@@ -13,8 +13,9 @@
 
 namespace visualis {
 
-// The JSON for a list the operator saves in the library, such as the stage messages (#373) or the
-// stage timers (#372). A library export uses the same format. savedliststore.h loads and saves it.
+// The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372)
+// or the song usage entries (#378). The library saves the first two in the same format, each as one
+// setting (savedliststore.h).
 
 // The list as read.
 template <typename T>
@@ -28,16 +29,21 @@ struct SavedList {
     bool operator==(const SavedList &) const = default;
 };
 
-// One kind of saved list. T has a QUuid `id`.
+// One kind of list as JSON. T has a QUuid `id`.
 template <typename T>
-struct SavedListKind {
-    QString setting;   // the library setting that holds the list
-    QString one;       // "stage message"
-    QString many;      // "stage messages"
+struct JsonListKind {
+    QString one;    // "stage message"
+    QString many;   // "stage messages"
     QJsonObject (*toJson)(const T &);
     // Returns nothing for an entry that can't be used. `problem` says what was wrong with the entry,
     // or with a part of it that was changed.
     std::optional<T> (*fromJson)(const QJsonValue &, QString *problem);
+};
+
+// A kind that the library saves as one setting.
+template <typename T>
+struct SavedListKind : JsonListKind<T> {
+    QString setting;   // the library setting that holds the list
 };
 
 // `text` with a capital first letter, to start a line in a report.
@@ -47,7 +53,7 @@ inline QString capitalized(const QString &text)
 }
 
 template <typename T>
-QString savedListToJson(const SavedListKind<T> &kind, const QList<T> &items, const QJsonArray &skipped = {})
+QString savedListToJson(const JsonListKind<T> &kind, const QList<T> &items, const QJsonArray &skipped = {})
 {
     QJsonArray array;
     for (const T &item : items)
@@ -58,7 +64,7 @@ QString savedListToJson(const SavedListKind<T> &kind, const QList<T> &items, con
 }
 
 template <typename T>
-SavedList<T> savedListFromJson(const SavedListKind<T> &kind, const QString &json)
+SavedList<T> savedListFromJson(const JsonListKind<T> &kind, const QString &json)
 {
     SavedList<T> result;
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());

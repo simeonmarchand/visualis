@@ -77,9 +77,9 @@ std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString
 
 const SavedListKind<StageMessage> &savedStageMessages()
 {
-    static const SavedListKind<StageMessage> kind{kStageMessagesSetting, QStringLiteral("stage message"),
-                                                  QStringLiteral("stage messages"), stageMessageToJson,
-                                                  stageMessageFromJson};
+    static const SavedListKind<StageMessage> kind{{QStringLiteral("stage message"), QStringLiteral("stage messages"),
+                                                   stageMessageToJson, stageMessageFromJson},
+                                                  kStageMessagesSetting};
     return kind;
 }
 

@@ -39,7 +39,7 @@ using namespace exportfiles;
 // Writes a list, such as the stage messages, to `path`. Writes no file when the list is empty.
 // Sets `count` to the number of entries written. Returns false when it couldn't write the file.
 template <typename T>
-bool writeSavedList(const SavedListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
+bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
                     QStringList &problems)
 {
     if (!list.error.isEmpty())
@@ -47,6 +47,14 @@ bool writeSavedList(const SavedListKind<T> &kind, const SavedList<T> &list, cons
     problems << list.warnings;
     count = int(list.items.size());
     return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
+}
+
+// writeList for a list that the library saves as a setting.
+template <typename T>
+bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
+                    QStringList &problems)
+{
+    return writeList(kind, loadSavedList(library, kind), path, count, problems);
 }
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
@@ -153,14 +161,12 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    if (!writeSavedList(savedStageMessages(), loadSavedList(library, savedStageMessages()), out.filePath(kStageMessages),
-                        result.stageMessages, result.problems))
+    if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
         return fail(QStringLiteral("couldn't write the stage messages"));
-    if (!writeSavedList(savedStageTimers(), loadSavedList(library, savedStageTimers()), out.filePath(kStageTimers),
-                        result.stageTimers, result.problems))
+    if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
         return fail(QStringLiteral("couldn't write the stage timers"));
-    if (!writeSavedList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
-                        result.problems))
+    if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
+                   result.problems))
         return fail(QStringLiteral("couldn't write the song usage entries"));
 
     // The media files to copy, each listed once, with the items that use them, for the report.

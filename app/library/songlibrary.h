@@ -161,7 +161,7 @@ signals:
     // The stored songs changed (another library, an import, a save, a delete), not just the
     // search; always followed by songsChanged.
     void storedSongsChanged();
-    // See notifyItemsImported(). The lists of services, media, presentations and templates follow it.
+    // See notifyItemsImported(). Every list of library items follows it.
     void itemsImported();
     // Only these slide overrides were saved (saveSlideOverrides: Edit mode's style, notes and
     // box text). The song list doesn't change, so it's apart from storedSongsChanged.

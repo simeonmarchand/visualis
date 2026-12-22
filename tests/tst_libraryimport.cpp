@@ -467,6 +467,7 @@ private slots:
         QTest::newRow("no id") << "id" << QJsonValue();
         QTest::newRow("no song") << "songId" << QJsonValue("");
         QTest::newRow("a service id that isn't one") << "serviceId" << QJsonValue("sunday");
+        QTest::newRow("a service id that isn't text") << "serviceId" << QJsonValue(5);
         QTest::newRow("a day that isn't one") << "day" << QJsonValue("2026-02-30");
         QTest::newRow("no first time") << "shownAt" << QJsonValue();
         QTest::newRow("no last time") << "lastShownAt" << QJsonValue(5);
@@ -500,6 +501,40 @@ private slots:
         QCOMPARE(recorded(to), asJson({good}));
     }
 
+    // As when someone edits the file by hand and types the number without quotes. The use still counts,
+    // but the operator has to look the number up.
+    void aSongUsageEntryWithAnUnreadableNumberOrAuthorsIsImportedAndReported_data()
+    {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("problem");
+        QTest::newRow("CCLI number") << "ccliNumber" << "song-usage.json: Song usage entry 1: its CCLI number can't be read.";
+        QTest::newRow("authors") << "authors" << "song-usage.json: Song usage entry 1: its authors can't be read.";
+    }
+    void aSongUsageEntryWithAnUnreadableNumberOrAuthorsIsImportedAndReported()
+    {
+        QFETCH(QString, field);
+        QFETCH(QString, problem);
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        QVERIFY(addSongUsage(*from.library, {usage(joy)}).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/song-usage.json";
+        QJsonArray entries = QJsonDocument::fromJson(readAll(file)).array();
+        QJsonObject edited = entries[0].toObject();
+        edited[field] = 24016;
+        entries[0] = edited;
+        QVERIFY(writeFile(file, QJsonDocument(entries).toJson()));
+        TestLibrary to;
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QCOMPARE(r.problems, QStringList{problem});
+        QCOMPARE(r.imported.songUsage, 1);
+        edited[field] = "";
+        QCOMPARE(QJsonDocument::fromJson(recorded(to).toUtf8()).array(), QJsonArray{edited});
+    }
+
     void aSongUsageFileThatCantBeReadIsReportedAndTheRestImported()
     {
         TestLibrary from;
@@ -522,7 +557,8 @@ private slots:
     }
 
     // Years of entries are written in several steps, so the app can handle events in between. A step
-    // that another program blocks is reported, and importing again adds what's missing.
+    // that another program blocks is reported with the number of entries it left out, and importing
+    // again adds them.
     void manySongUsageEntriesAreWrittenInSteps()
     {
         TestLibrary from;
@@ -550,7 +586,7 @@ private slots:
         other.releaseLock();
 
         QCOMPARE(writer.result().imported.songUsage, first);
-        QCOMPARE(writer.result().problems, QStringList{"Song usage entries: the library is in use by another program"});
+        QCOMPARE(writer.result().problems, QStringList{QString::number(1200 - first) + " song usage entries: the library is in use by another program"});
         const LibraryImportResult again = importLibrary(folder, *to.library);
         QCOMPARE(again.imported.songUsage, 1200 - first);
         QCOMPARE(again.alreadyThere.songUsage, first);

@@ -32,9 +32,9 @@ SongUsage usageFromRow(const QSqlQuery &q, const Library &library)
 }
 
 // Inserts all the entries or none. `onConflict` is the SQL for an entry the library already has.
-// `written`, if set, is the number of entries added or updated.
+// The result's rowsAffected is the number of entries added or updated.
 Library::WriteNow insertUsage(Library &library, const QList<SongUsage> &used, const QString &onConflict,
-                              Library::Transaction::Lock lock, int *written = nullptr)
+                              Library::Transaction::Lock lock)
 {
     Library::Transaction tx(library, lock);
     if (!tx.ok())
@@ -43,7 +43,7 @@ Library::WriteNow insertUsage(Library &library, const QList<SongUsage> &used, co
     if (!q.prepare("INSERT INTO song_usage (id, shown_at, last_shown_at, day, service_id, song_id, title, authors,"
                    " ccli_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " + onConflict))
         return failed(q.lastError().text());
-    int count = 0;
+    Library::WriteNow written;
     for (const SongUsage &u : used) {
         for (const QString &value : {key(u.id), timestamp(u.shownAt), timestamp(u.lastShownAt), u.day.toString(Qt::ISODate),
                                      key(u.song.service), key(u.song.id), text(u.song.title), text(u.song.authors),
@@ -51,13 +51,11 @@ Library::WriteNow insertUsage(Library &library, const QList<SongUsage> &used, co
             q.addBindValue(value);
         if (!q.exec())
             return failed(q.lastError().text());
-        count += q.numRowsAffected();
+        written.rowsAffected += q.numRowsAffected();
     }
     if (const QString error = tx.commit(); !error.isEmpty())
         return failed(error);
-    if (written)
-        *written = count;
-    return {};
+    return written;
 }
 
 } // namespace
@@ -119,12 +117,14 @@ AddedToSavedList importSongUsage(Library &library, const QList<SongUsage> &entri
 {
     AddedToSavedList result;
     // Without a conflict target, this also skips an entry whose id the library has.
-    if (const Library::WriteNow w = insertUsage(library, entries, "ON CONFLICT DO NOTHING",
-                                                Library::Transaction::Lock::NowOrBusy, &result.added);
-        !w.ok())
+    const Library::WriteNow w =
+        insertUsage(library, entries, "ON CONFLICT DO NOTHING", Library::Transaction::Lock::NowOrBusy);
+    if (!w.ok()) {
         result.error = w.busy() ? QStringLiteral("the library is in use by another program") : w.error;
-    else
-        result.alreadyThere = int(entries.size()) - result.added;
+        return result;
+    }
+    result.added = w.rowsAffected;
+    result.alreadyThere = int(entries.size()) - result.added;
     return result;
 }
 
