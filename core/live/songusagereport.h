@@ -16,7 +16,8 @@ struct SongUse {
     QUuid id;            // the entry's
     QDateTime shownAt;   // UTC
     QDate day;
-    QString serviceTitle;
+    QUuid service;         // null when it was shown outside a service
+    QString serviceTitle;  // empty for none or a deleted one
 };
 struct SongUsageRow {
     QUuid song;

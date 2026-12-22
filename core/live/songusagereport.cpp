@@ -44,7 +44,7 @@ QList<SongUsageRow> songUsageRows(const QList<SongUsageEntry> &entries)
             if (!from->isEmpty())
                 *to = *from;
         }
-        row.uses << SongUse{e.usage.id, e.usage.shownAt, e.usage.day, e.serviceTitle};
+        row.uses << SongUse{e.usage.id, e.usage.shownAt, e.usage.day, song.service, e.serviceTitle};
     }
     std::stable_sort(rows.begin(), rows.end(), [](const SongUsageRow &a, const SongUsageRow &b) {
         return a.title.localeAwareCompare(b.title) < 0;

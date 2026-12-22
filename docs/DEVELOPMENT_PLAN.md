@@ -119,7 +119,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Stage messages such as "Wrap up" are done (#373). The operator shows and clears them from a saved list in the right rail. A message can include the clock in its text and can clear itself after a set time. The stage template's Message box sets its look. Two parts are still to come: a timer in the text (#372), and keys or MIDI cues that show a message.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
-- Song usage report for CCLI reporting (#378).
+- The song usage report for CCLI reporting is done (#378). Visualis records each song that the audience output shows for 10 seconds, once per service per day. File > Song Usage Report… lists the songs in a range of dates and saves them as a CSV file. The CSV is a plain list, not a format CCLI defines, and nothing is uploaded.
 
 **Editing and templates**
 - Several slide layouts inside one template, like the layouts a ProPresenter theme holds (#398), and a size per template or stage layout, such as 4:3 for a stage monitor (#437).
@@ -321,6 +321,8 @@ Service { id, title, date, pco_plan_id?, pco_service_type_id?, last_imported_at 
  └─ ServiceItem { id, position, kind: header|song|scripture|presentation|media|text|placeholder,
                   ref_id?, pco_item_id?, arrangement_id?, overrides { template, background, slide edits },
                   import_snapshot (raw PCO fields for diffing) }
+
+SongUsage { id, shown_at, day (local), service_id?, song_id, title, authors, ccli_number? }
 ```
 
 **Groups.** A `Section` is what ProPresenter calls a group: a labeled, colored block of slides (Verse 1, Chorus, Bridge), and an arrangement is an ordered list of groups that may repeat one ("V1 C V2 C B C C"). Operators work in groups: the slide list shows each group's label and color, a group can be jumped to directly by key or MIDI cue ("go to Chorus", even when the arrangement doesn't have it next), and editing a group's lyrics changes every place the arrangement uses it. Imports map onto groups: ProPresenter groups and arrangements directly (7.4), Planning Center arrangement sections and sequences (5.3), and pasted lyrics by their section labels. Group names, colors, and hot keys come from one church-wide list (#429). Song credits (CCLI number, copyright) are optional; a church that doesn't use CCLI leaves them empty, and the credit line is a template setting (5.4).

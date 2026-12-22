@@ -32,6 +32,7 @@ MenuBar {
     signal importPowerPointRequested()
     signal exportLibraryRequested()
     signal importLibraryRequested()
+    signal songUsageReportRequested()
 
     // The window with focus that has menus to act on: the operator window or Settings, not an output.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
@@ -111,6 +112,14 @@ MenuBar {
             text: "Import Library…"
             enabled: bar.libraryActionsEnabled && !LibraryImporter.running
             onTriggered: bar.importLibraryRequested()
+        }
+        MenuSeparator {}
+        // The songs shown, for a church that reports them to CCLI (#378).
+        Action {
+            objectName: "songUsageReportAction"
+            text: "Song Usage Report…"
+            enabled: bar.libraryActionsEnabled
+            onTriggered: bar.songUsageReportRequested()
         }
         MenuSeparator {}
         Action {

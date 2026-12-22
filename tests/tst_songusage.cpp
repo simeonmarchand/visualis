@@ -223,12 +223,18 @@ private slots:
         Audience a;
         a.live.setService(service, {inService(songItem(joy), joy),
                                     inService({.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Text,
-                                               .title = "Welcome", .body = "Good morning"})});
+                                               .title = "Welcome", .body = "Good morning"}),
+                                    // A reading expands into a Song of its own.
+                                    inService({.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture,
+                                               .title = "Psalm 98"}, song("Psalm 98"))});
         a.live.goToItem(0, 1);
         QCOMPARE(a.titles(), {"Joy"});
         QCOMPARE(a.songs.readable(a.live).first().service, service);
         a.live.goToItem(1);
         QCOMPARE(a.live.currentText(), QString("Good morning"));
+        QCOMPARE(a.titles(), {});
+        a.live.goToItem(2, 1);
+        QCOMPARE(a.live.currentText(), QString("Joy to the world"));
         QCOMPARE(a.titles(), {});
     }
 
