@@ -306,9 +306,10 @@ const std::vector<Migration> &Library::migrations()
         // Which songs were shown (#378), with one entry per song, service and usage day. A usage day
         // runs from 4:00 to 4:00 (see usageDay). The table has no foreign keys and keeps the title and
         // credits as they were, so an entry remains after its song or service is deleted. service_id is
-        // '' for a song shown outside a service.
+        // '' for a song shown outside a service. last_shown_at is when the song last came up that day.
         {17, {"CREATE TABLE song_usage ("
-              " id TEXT PRIMARY KEY, shown_at TEXT NOT NULL, day TEXT NOT NULL,"
+              " id TEXT PRIMARY KEY, shown_at TEXT NOT NULL, last_shown_at TEXT NOT NULL,"
+              " day TEXT NOT NULL,"
               " service_id TEXT NOT NULL DEFAULT '', song_id TEXT NOT NULL, title TEXT NOT NULL,"
               " authors TEXT NOT NULL DEFAULT '', ccli_number TEXT NOT NULL DEFAULT '',"
               " UNIQUE (day, service_id, song_id))"}},

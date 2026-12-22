@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/library.h"
+#include "live/awakeclock.h"
 #include "live/songusage.h"
 
 #include <QDateTime>
@@ -34,18 +35,22 @@ public:
     void followOutputs(OutputController *outputs);
     void setAudienceShowing(bool showing);
 
-    // Counts the time up to now and saves the songs that are due. Runs on every change and when a
-    // song is due.
+    // Counts the time up to now, and saves the songs that are due shortly afterwards. It runs inside
+    // every slide change, so it never writes to the library itself.
     void update();
     // Saves the pending entries before the app quits. This may wait for the library.
     void finish();
 
     // For tests.
     void setClock(std::function<QDateTime()> clock) { m_clock = std::move(clock); }
-    void setRetryMs(int ms) { m_retry.setInterval(ms); }
+    void setAwakeClock(std::function<qint64()> clock) { m_awakeClock = std::move(clock); }
+    void setDelays(int saveMs, int retryMs)
+    {
+        m_saveMs = saveMs;
+        m_retryMs = retryMs;
+    }
 
 private:
-    void count();
     // Saves the open library's pending entries, and tries again later if that fails.
     void save(visualis::Library::Transaction::Lock lock);
     // Records which library the songs in the live layers came from.
@@ -54,6 +59,9 @@ private:
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;
     std::function<QDateTime()> m_clock = [] { return QDateTime::currentDateTime(); };
+    std::function<qint64()> m_awakeClock = awakeMs;
+    int m_saveMs = 250;
+    int m_retryMs = 5'000;
     visualis::SongUsageCounter m_counter;
     bool m_showing = false;
     // The songs in the live layers, even while the layers are cleared. A song that stays up while
@@ -61,6 +69,6 @@ private:
     QList<visualis::ShownSong> m_layers;
     QList<visualis::SongUsage> m_pending;
     QString m_loggedError;   // so a failing retry logs once
-    QTimer m_due;
-    QTimer m_retry;
+    QTimer m_due;    // when the next song counts
+    QTimer m_save;   // the next save, soon after a song counts, or the retry after a failed one
 };

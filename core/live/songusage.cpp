@@ -36,10 +36,11 @@ QDate usageDay(const QDateTime &local)
     return local.time().hour() < 4 ? local.date().addDays(-1) : local.date();
 }
 
-QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const QDateTime &now)
+QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const QDateTime &now, qint64 awakeMs)
 {
-    const qint64 elapsed = m_last.isValid() ? std::max<qint64>(0, m_last.msecsTo(now)) : 0;
-    m_last = now;
+    const qint64 elapsed = awakeMs - m_lastAwakeMs.value_or(awakeMs);
+    m_lastAwakeMs = awakeMs;
+    const QDate today = usageDay(now);
 
     QList<SongUsage> used;
     for (Showing &s : m_showings) {
@@ -48,16 +49,16 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
         s.ms += elapsed;
         if (s.ms >= m_minimumMs) {
             s.counted = true;
-            used << SongUsage{QUuid::createUuid(), s.began, usageDay(s.began), s.song.library, s.song.song};
+            used << SongUsage{QUuid::createUuid(), s.began, s.day, s.song.library, s.song.song};
         }
     }
 
     QList<Showing> next;
     for (const ShownSong &song : shown) {
         const auto same = std::find_if(m_showings.begin(), m_showings.end(), [&](const Showing &s) {
-            return s.song.sameAs(song) && (s.up || usageDay(s.began) == usageDay(now));
+            return s.song.sameAs(song) && (s.up || s.day == today);
         });
-        Showing showing{song, now};
+        Showing showing{song, now.toUTC(), today};
         if (same != m_showings.end()) {
             showing = *same;
             showing.song = song;   // its details may have been edited
@@ -68,7 +69,7 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
     }
     for (Showing &s : m_showings) {
         s.up = false;
-        if (!s.counted && usageDay(s.began) == usageDay(now))
+        if (!s.counted && s.day == today)
             next << s;
     }
     m_showings = next;

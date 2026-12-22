@@ -14,10 +14,6 @@ using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcSongUsage, "visualis.songusage")
 
-namespace {
-constexpr int kRetryMs = 5'000;
-}
-
 SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int minimumMs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
@@ -25,14 +21,13 @@ SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int mi
     , m_counter(minimumMs)
 {
     m_due.setSingleShot(true);
-    m_retry.setSingleShot(true);
-    m_retry.setInterval(kRetryMs);
+    m_save.setSingleShot(true);
     connect(&m_due, &QTimer::timeout, this, &SongUsageRecorder::update);
-    connect(&m_retry, &QTimer::timeout, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
+    connect(&m_save, &QTimer::timeout, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
     noteLibraries();
     connect(live, &LiveState::changed, this, &SongUsageRecorder::update);
     // If a library was closed, for example by a restore, its entries are saved when it opens again.
-    connect(songs, &SongLibrary::libraryChanged, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
+    connect(songs, &SongLibrary::libraryChanged, this, [this] { m_save.start(m_saveMs); });
     connect(qApp, &QCoreApplication::aboutToQuit, this, &SongUsageRecorder::finish);
 }
 
@@ -54,12 +49,6 @@ void SongUsageRecorder::setAudienceShowing(bool showing)
 
 void SongUsageRecorder::update()
 {
-    count();
-    save(Library::Transaction::Lock::NowOrBusy);
-}
-
-void SongUsageRecorder::count()
-{
     if (!m_live)
         return;
     noteLibraries();
@@ -70,7 +59,10 @@ void SongUsageRecorder::count()
                                    [&song](const ShownSong &s) { return sameSong(s.song, song); });
         }
     }
-    m_pending << m_counter.update(shown, m_clock());
+    const QList<SongUsage> used = m_counter.update(shown, m_clock(), m_awakeClock());
+    m_pending << used;
+    if (!used.isEmpty() && !m_save.isActive())   // a retry that's waiting takes these too
+        m_save.start(m_saveMs);
     if (const std::optional<int> ms = m_counter.msToNext())
         m_due.start(*ms);
     else
@@ -106,24 +98,23 @@ void SongUsageRecorder::save(Library::Transaction::Lock lock)
     if (saved.ok()) {
         m_pending.removeIf(belongs);
         m_loggedError.clear();
-        m_retry.stop();
         return;
     }
     if (saved.error != m_loggedError) {
         m_loggedError = saved.error;
         qCInfo(lcSongUsage).noquote() << "song usage not saved yet, trying again:" << saved.error;
     }
-    m_retry.start();
+    m_save.start(m_retryMs);
 }
 
 void SongUsageRecorder::finish()
 {
     if (m_live)
         disconnect(m_live, nullptr, this, nullptr);
-    count();
+    update();
     save(Library::Transaction::Lock::Wait);
     m_due.stop();
-    m_retry.stop();
+    m_save.stop();
     if (m_pending.isEmpty())
         return;
     QStringList lost;

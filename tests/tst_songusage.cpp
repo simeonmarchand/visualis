@@ -53,6 +53,16 @@ SongUsage usage(const QString &title, const QDateTime &when, const QUuid &servic
     return {QUuid::createUuid(), when, usageDay(when), s.library, s.song};
 }
 
+// The counter while the computer stays awake and nobody sets its clock.
+struct SteadyCounter : SongUsageCounter
+{
+    using SongUsageCounter::update;
+    QList<SongUsage> update(const QList<ShownSong> &shown, const QDateTime &now)
+    {
+        return SongUsageCounter::update(shown, now, kSunday.msecsTo(now));
+    }
+};
+
 const QDate kFirst(2026, 1, 1), kLast(2026, 12, 31);
 
 QStringList readableTitles(const LiveState &live)
@@ -91,7 +101,7 @@ private slots:
 
     void aSongCountsOnceItHasShownForTenSeconds()
     {
-        SongUsageCounter counter;
+        SteadyCounter counter;
         QCOMPARE(titles(counter.update({shown("Joy")}, kSunday)), {});
         QCOMPARE(counter.msToNext(), 10'000);
         QCOMPARE(titles(counter.update({shown("Joy")}, kSunday.addMSecs(9'999))), {});
@@ -110,7 +120,7 @@ private slots:
 
     void theTimeAddsUpAcrossGapsButNotDuringThem()
     {
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Joy")}, kSunday);
         counter.update({}, kSunday.addSecs(6));                 // cleared after 6 s
         QVERIFY(!counter.msToNext());
@@ -121,7 +131,7 @@ private slots:
 
     void anAccidentalClickDoesNotCount()
     {
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Wrong song")}, kSunday);
         QCOMPARE(titles(counter.update({shown("Joy")}, kSunday.addSecs(3))), {});
         QCOMPARE(titles(counter.update({}, kSunday.addSecs(60))), {"Joy"});
@@ -130,7 +140,7 @@ private slots:
     void eachServiceCountsOnItsOwn()
     {
         const QUuid early = QUuid::createUuid(), late = QUuid::createUuid();
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Joy", early)}, kSunday);
         // The song is up for 6 s in each service, so it doesn't reach 10 s in either.
         QCOMPARE(titles(counter.update({shown("Joy", late)}, kSunday.addSecs(6))), {});
@@ -142,7 +152,7 @@ private slots:
 
     void twoSongsUpAtOnceBothCount()
     {
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Lyrics"), shown("Lower third")}, kSunday);
         QCOMPARE(titles(counter.update({}, kSunday.addSecs(10))), QStringList({"Lyrics", "Lower third"}));
     }
@@ -151,7 +161,7 @@ private slots:
     // so recording the song again adds nothing unless the operator removed the entry after a rehearsal.
     void aSongThatComesBackIsReportedAgain()
     {
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Joy")}, kSunday);
         QCOMPARE(titles(counter.update({}, kSunday.addSecs(20))), {"Joy"});
         counter.update({shown("Joy")}, kSunday.addSecs(3600));
@@ -188,7 +198,7 @@ private slots:
     void aGapAcrossMidnightIsOneUse()
     {
         const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59));
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Silent Night")}, lateNight);
         QList<SongUsage> used = counter.update({}, lateNight.addSecs(58));
         counter.update({shown("Silent Night")}, lateNight.addSecs(62));
@@ -203,7 +213,7 @@ private slots:
     void timeOnEachSideOfMidnightAddsUp()
     {
         const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59, 50));
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Silent Night")}, lateNight);
         counter.update({}, lateNight.addSecs(6));
         counter.update({shown("Silent Night")}, lateNight.addSecs(60));
@@ -213,7 +223,7 @@ private slots:
     void timeOnEachSideOfFourOClockDoesNot()
     {
         const QDateTime early(QDate(2026, 12, 25), QTime(3, 59, 50));
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Silent Night")}, early);
         counter.update({}, early.addSecs(6));
         counter.update({shown("Silent Night")}, early.addSecs(70));
@@ -223,7 +233,7 @@ private slots:
     void aShowingPastFourBelongsToTheDayItBegan()
     {
         const QDateTime early(QDate(2026, 12, 25), QTime(3, 59, 55));
-        SongUsageCounter counter;
+        SteadyCounter counter;
         counter.update({shown("Silent Night")}, early);
         const QList<SongUsage> used = counter.update({shown("Silent Night")}, early.addSecs(10));
         QCOMPARE(used.size(), 1);
@@ -483,13 +493,52 @@ private slots:
         QCOMPARE(csv.section("\r\n", 1), field + ",,No CCLI number,1,2026-12-20\r\n");
     }
 
-    void aClockSetBackAddsNoTime()
+    void sleepAndASetClockAddNoTime_data()
     {
+        QTest::addColumn<int>("clockSeconds");   // how far the clock on the wall moves in 3 s awake
+        QTest::newRow("a short sleep") << 9;
+        QTest::newRow("a long sleep") << 8 * 3600;
+        QTest::newRow("set forward") << 63;
+        QTest::newRow("set back") << -3600;
+    }
+    void sleepAndASetClockAddNoTime()
+    {
+        QFETCH(int, clockSeconds);
+        const QDateTime later = kSunday.addSecs(clockSeconds);
         SongUsageCounter counter;
-        counter.update({shown("Joy")}, kSunday);
-        QCOMPARE(titles(counter.update({shown("Joy")}, kSunday.addSecs(-3600))), {});
-        QCOMPARE(counter.msToNext(), 10'000);
-        QCOMPARE(titles(counter.update({}, kSunday.addSecs(-3590))), {"Joy"});
+        counter.update({shown("Joy")}, kSunday, 0);
+        QCOMPARE(titles(counter.update({shown("Joy")}, later, 3'000)), {});
+        QCOMPARE(counter.msToNext(), 7'000);
+        const QList<SongUsage> used = counter.update({}, later.addSecs(7), 10'000);
+        QCOMPARE(titles(used), {"Joy"});
+        QCOMPARE(used[0].shownAt, kSunday);
+    }
+
+    // A time kept as local time would mean another moment after the computer changes time zone.
+    void theTimeIsKeptInUtcAndTheDayInLocalTime()
+    {
+        const QDateTime late(QDate(2026, 12, 24), QTime(23, 0), QTimeZone("America/New_York"));
+        SongUsageCounter counter;
+        counter.update({shown("Joy")}, late, 0);
+        const QList<SongUsage> used = counter.update({}, late.addSecs(10), 10'000);
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used[0].shownAt.timeSpec(), Qt::UTC);
+        QCOMPARE(used[0].shownAt, late);
+        QCOMPARE(used[0].day, QDate(2026, 12, 24));
+    }
+
+    // The band rehearses with the projector on, and the congregation sings the song two hours later.
+    void anEntryKeepsItsFirstAndLastTimes()
+    {
+        const QUuid service = QUuid::createUuid();
+        const QDateTime rehearsal(QDate(2026, 12, 20), QTime(8, 15)), sung(QDate(2026, 12, 20), QTime(10, 20));
+        QVERIFY(addSongUsage(*m_library, {usage("Joy", rehearsal, service)}).ok());
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].lastShownAt, rehearsal);
+        QVERIFY(addSongUsage(*m_library, {usage("Joy", sung, service)}).ok());
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QCOMPARE(kept.entries.size(), 1);
+        QCOMPARE(kept.entries[0].usage.shownAt, rehearsal);
+        QCOMPARE(kept.entries[0].lastShownAt, sung);
     }
 };
 

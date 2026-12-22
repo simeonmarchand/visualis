@@ -22,12 +22,14 @@ Library::WriteNow addSongUsage(Library &library, const QList<SongUsage> &used, L
     if (!tx.ok())
         return {tx.busy() ? Library::WriteNow::Outcome::Busy : Library::WriteNow::Outcome::Failed, tx.error()};
     QSqlQuery q(library.database());
-    if (!q.prepare("INSERT INTO song_usage (id, shown_at, day, service_id, song_id, title, authors, ccli_number)"
-                   " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (day, service_id, song_id) DO NOTHING"))
+    if (!q.prepare("INSERT INTO song_usage (id, shown_at, last_shown_at, day, service_id, song_id, title, authors,"
+                   " ccli_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (day, service_id, song_id)"
+                   " DO UPDATE SET last_shown_at = max(last_shown_at, excluded.last_shown_at)"))
         return failed(q.lastError().text());
     for (const SongUsage &u : used) {
-        for (const QString &value : {key(u.id), timestamp(u.shownAt), u.day.toString(Qt::ISODate), key(u.song.service),
-                                     key(u.song.id), text(u.song.title), text(u.song.authors), text(u.song.ccliNumber)})
+        for (const QString &value : {key(u.id), timestamp(u.shownAt), timestamp(u.shownAt), u.day.toString(Qt::ISODate),
+                                     key(u.song.service), key(u.song.id), text(u.song.title), text(u.song.authors),
+                                     text(u.song.ccliNumber)})
             q.addBindValue(value);
         if (!q.exec())
             return failed(q.lastError().text());
@@ -51,7 +53,7 @@ SongUsageList songUsage(const Library &library, const QDate &from, const QDate &
     QSqlQuery q(library.database());
     if (!q.prepare("SELECT u.id, u.shown_at, u.day, u.service_id, u.song_id, u.title, u.authors,"
                    " CASE WHEN u.ccli_number <> '' THEN u.ccli_number ELSE coalesce(song.ccli_number, '') END,"
-                   " coalesce(service.title, '')"
+                   " coalesce(service.title, ''), u.last_shown_at"
                    " FROM song_usage u LEFT JOIN song ON song.id = u.song_id"
                    " LEFT JOIN service ON service.id = u.service_id"
                    " WHERE u.day BETWEEN ? AND ? ORDER BY u.shown_at, u.title"))
@@ -69,7 +71,8 @@ SongUsageList songUsage(const Library &library, const QDate &from, const QDate &
         u.library = library.folder();
         u.song = {QUuid::fromString(q.value(4).toString()), QUuid::fromString(q.value(3).toString()),
                   q.value(5).toString(), q.value(6).toString(), q.value(7).toString()};
-        list.entries << SongUsageEntry{u, q.value(8).toString()};
+        list.entries << SongUsageEntry{u, q.value(8).toString(),
+                                       QDateTime::fromString(q.value(9).toString(), Qt::ISODateWithMs)};
     }
     if (q.lastError().isValid())
         return {{}, q.lastError().text()};

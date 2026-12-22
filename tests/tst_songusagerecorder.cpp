@@ -22,12 +22,15 @@ class TestSongUsageRecorder : public LibraryHarness
             : now(start), recorder(songs, live)
         {
             recorder.setClock([this] { return now; });
+            recorder.setAwakeClock([this] { return now.toMSecsSinceEpoch(); });
+            recorder.setDelays(0, 1'000'000);
             recorder.setAudienceShowing(true);
         }
         void wait(int seconds)
         {
             now = now.addSecs(seconds);
             recorder.update();
+            QCoreApplication::processEvents();   // runs the save, which has no delay here
         }
     };
 
@@ -83,7 +86,7 @@ private slots:
     {
         makeSongs({"Joy"});
         Recorder r(m_songs, m_live);
-        r.recorder.setRetryMs(20);
+        r.recorder.setDelays(0, 20);
         OtherProgram other(m_songs->library()->folder());
         QVERIFY(other.holdWriteLock());
         m_songs->goLive(0);
@@ -96,11 +99,40 @@ private slots:
         QTRY_COMPARE(recorded(), QStringList("Joy"));
     }
 
+    // A write could hold up the new slide's first frame, for example on a failing disk.
+    void aSlideChangeDoesNotWriteToTheLibrary()
+    {
+        makeSongs({"Joy"});
+        Recorder r(m_songs, m_live);
+        m_songs->goLive(0);
+        r.now = r.now.addSecs(10);
+        m_live->next();
+        QCOMPARE(recorded(), {});
+        QCoreApplication::processEvents();
+        QCOMPARE(recorded(), {"Joy"});
+    }
+
+    void aSlideChangeDoesNotHurryTheRetry()
+    {
+        makeSundayService();
+        Recorder r(m_songs, m_live);
+        QVERIFY(m_services->goLive(0, 0));
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            r.wait(10);
+        }
+        QVERIFY(m_services->goLive(1, 0));
+        r.wait(10);
+        QCOMPARE(recorded(), {});   // both wait for the retry
+        r.recorder.finish();
+        QCOMPARE(recorded(), QStringList({"Song 1", "Song 2"}));
+    }
+
     void quittingSavesWhatIsPending()
     {
         makeSongs({"Joy", "Noel"});
         Recorder r(m_songs, m_live);
-        r.recorder.setRetryMs(1'000'000);
         {
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
@@ -133,7 +165,7 @@ private slots:
         makeSongs({"Joy"});
         const QString first = m_songs->folder();
         Recorder r(m_songs, m_live);
-        r.recorder.setRetryMs(20);
+        r.recorder.setDelays(0, 20);
         m_songs->goLive(0);
         QVERIFY(m_songs->openLibrary(m_dir.filePath("elsewhere")));
         r.wait(10);

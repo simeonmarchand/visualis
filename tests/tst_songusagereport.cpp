@@ -84,7 +84,20 @@ private slots:
         QVERIFY(report()->setRange("2026-12-24", "2026-12-24"));
         QCOMPARE(song(0).value("dates").toString(), QString("Dec 24, 2026"));
         const QString text = song(0).value("entries").toList().first().toMap().value("text").toString();
-        QVERIFY2(text.startsWith("Thu, Dec 24, 2026 (12:30") && text.contains("the next day)"), qPrintable(text));
+        QVERIFY2(text.startsWith("Thu, Dec 24, 2026, 12:30") && text.contains("(the next day)"), qPrintable(text));
+    }
+
+    // So the operator doesn't take a song that was also sung for one that was only rehearsed.
+    void aUseShowsItsFirstAndLastTimes()
+    {
+        use("Joy", {2026, 12, 20}, {}, {}, {8, 15});
+        QVERIFY(report()->setRange("2026-12-20", "2026-12-20"));
+        const auto text = [this] { return song(0).value("entries").toList().first().toMap().value("text").toString(); };
+        QVERIFY2(text().contains("8:15") && !text().contains("last at"), qPrintable(text()));
+        use("Joy", {2026, 12, 20}, {}, {}, {10, 20});
+        report()->setRange("2026-12-20", "2026-12-20");
+        QVERIFY2(text().contains("8:15") && text().contains("last at 10:20"), qPrintable(text()));
+        QCOMPARE(song(0).value("uses").toInt(), 1);
     }
 
     // Main creates the dialog at launch, so the report loads only when the dialog opens.
@@ -177,6 +190,8 @@ private slots:
         click(window, "songUsageRemove0_0");
         QObject *confirm = window->findChild<QObject *>("songUsageRemoveConfirm");
         QTRY_VERIFY(confirm->property("opened").toBool());
+        const QString message = confirm->property("message").toString();
+        QVERIFY2(message.contains("every time"), qPrintable(message));
         QCOMPARE(report()->songs().size(), 1);
         QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
         QCOMPARE(report()->songs().size(), 0);

@@ -247,7 +247,10 @@ VDialog {
                                 onClicked: {
                                     removeConfirm.entryId = useRow.modelData.id
                                     removeConfirm.message = "“" + songRow.modelData.title + "”, " + useRow.modelData.text
-                                                            + ". The report won't count it any more. You can't undo this."
+                                                            + ".\n\nThis removes every time the song was shown that day "
+                                                            + (useRow.modelData.inService ? "in that service" : "outside a service")
+                                                            + ", not only the first. If the congregation sang it too, keep the entry. It counts once either way. "
+                                                            + "You can't undo this."
                                     removeConfirm.open()
                                 }
                             }

@@ -36,8 +36,8 @@ struct ShownSong {
 // One use of a song (GLOSSARY.md "Song usage entry", #378).
 struct SongUsage {
     QUuid id;
-    QDateTime shownAt;   // when it first came up
-    QDate day;           // usageDay(shownAt)
+    QDateTime shownAt;   // UTC; when it came up
+    QDate day;           // the usage day then, where the computer was
     QString library;     // as in ShownSong
     LayerSong song;
 };
@@ -47,31 +47,34 @@ struct SongUsage {
 // that is still up when the next usage day starts belongs to the day it came up.
 //
 // It reports a song again when the song leaves and comes back for another kMinimumMs. The library
-// keeps one entry per song, service and usage day (songusagestore.h), so the second report adds
-// nothing unless the operator removed the entry, for example after a rehearsal.
+// keeps one entry per song, service and usage day (songusagestore.h), so the second report only
+// updates its last time, unless the operator removed the entry, for example after a rehearsal.
 class SongUsageCounter
 {
 public:
     static constexpr int kMinimumMs = 10'000;
     explicit SongUsageCounter(int minimumMs = kMinimumMs) : m_minimumMs(minimumMs) {}
 
-    // `shown` is what the audience can read from `now` on, and `now` is local time. Returns the
-    // songs that reached the minimum since the last call.
-    QList<SongUsage> update(const QList<ShownSong> &shown, const QDateTime &now);
+    // `shown` is what the audience can read from `now` on, and `now` is local time. `awakeMs` is a
+    // clock that stops while the computer sleeps and that nobody sets (awakeclock.h). Time on screen
+    // is measured by it, so sleep or a corrected clock doesn't count. Returns the songs that reached
+    // the minimum since the last call.
+    QList<SongUsage> update(const QList<ShownSong> &shown, const QDateTime &now, qint64 awakeMs);
     // The time from the last update() until the next song reaches the minimum, if nothing changes.
     std::optional<int> msToNext() const;
 
 private:
     struct Showing {
         ShownSong song;
-        QDateTime began;
+        QDateTime began;   // UTC
+        QDate day;
         qint64 ms = 0;
         bool up = true;
         bool counted = false;
     };
 
     int m_minimumMs;
-    QDateTime m_last;
+    std::optional<qint64> m_lastAwakeMs;
     QList<Showing> m_showings;   // what's up, and today's songs that haven't reached the minimum
 };
 

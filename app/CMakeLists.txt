@@ -179,6 +179,7 @@ qt_add_qml_module(visualis_ui
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
         live/songusagerecorder.h live/songusagerecorder.cpp
+        live/awakeclock.h live/awakeclock.cpp
         live/applog.h live/applog.cpp
         live/reveallog.h
         pco/credentialstore.h pco/credentialstore.cpp

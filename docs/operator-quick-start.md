@@ -99,7 +99,8 @@ If your church reports the songs it uses to CCLI, choose **File > Song Usage Rep
 
 - The report starts with the last six months. To change the dates, type them under **From** and **to** in the form 2026-12-20, and press Return.
 - If a song is marked **No CCLI number**, look up its number and type it in the song's **CCLI #** field in Edit mode. The report then shows the number for past uses too.
-- To remove a use, such as one from a rehearsal, click the song, then click the trash button next to the use. If you show the song again that day for 10 seconds, it counts again.
+- Click a song to see its uses. If it came up more than once that day in the same service, the use shows the first and last times, such as "8:15 AM, last at 10:20 AM". It still counts once.
+- To remove a use, click the trash button next to it. This removes the song for that whole day in that service. After a rehearsal, remove only the songs you didn't also show in the service. If you remove one before the service and then show it for 10 seconds, it counts again.
 - To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
 - Backups include these records, but File > Export Library… leaves them out. To move the records to another Mac, restore a backup there. Restoring replaces that Mac's library.
 

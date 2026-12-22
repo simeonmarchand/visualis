@@ -155,9 +155,12 @@ private slots:
         QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
         SongUsageRecorder recorder(m_songs, m_live);
         recorder.setClock([&now] { return now; });
+        recorder.setAwakeClock([&now] { return now.toMSecsSinceEpoch(); });
+        recorder.setDelays(0, 0);
         const auto wait = [&](int seconds) {
             now = now.addSecs(seconds);
             recorder.update();
+            QCoreApplication::processEvents();   // runs the save
         };
         const auto recorded = [&] { return visualis::songUsage(*m_songs->library(), now.date(), now.date()).entries.size(); };
 

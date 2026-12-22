@@ -27,7 +27,8 @@ class SongUsageReport : public QObject
     Q_PROPERTY(QString from READ from NOTIFY changed)
     Q_PROPERTY(QString to READ to NOTIFY changed)
     // One row per song, sorted by title: {songId, title, authors, ccliNumber, uses, dates, entries}.
-    // ccliNumber is empty when the operator has to look it up. entries has {id, text} for each use.
+    // ccliNumber is empty when the operator has to look it up. entries has {id, text, inService} for
+    // each use.
     Q_PROPERTY(QVariantList songs READ songs NOTIFY changed)
     // Such as "12 songs, used 30 times. 2 have no CCLI number."
     Q_PROPERTY(QString summary READ summary NOTIFY changed)

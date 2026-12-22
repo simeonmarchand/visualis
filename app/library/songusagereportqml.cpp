@@ -11,15 +11,23 @@ using namespace visualis;
 
 namespace {
 
-// Such as "Sun, Dec 20, 2026, 9:04 AM · Sunday Morning". The text names the usage day, so a song
-// shown after midnight reads "Thu, Dec 24, 2026 (12:30 AM the next day) · Christmas Eve".
+// The local time of `at` on usage day `day`, such as "10:20 AM" or "12:30 AM (the next day)".
+QString timeText(const QDateTime &at, const QDate &day)
+{
+    const QDateTime local = at.toLocalTime();
+    const QString time = QLocale().toString(local.time(), QLocale::ShortFormat);
+    return local.date() > day ? SongUsageReport::tr("%1 (the next day)").arg(time) : time;
+}
+
+// Such as "Sun, Dec 20, 2026, 8:15 AM, last at 10:20 AM · Sunday Morning". It has both times so that
+// the operator can tell a song that was only rehearsed from one that was also sung.
 QString useText(const SongUsageEntry &use)
 {
-    const QDateTime local = use.usage.shownAt.toLocalTime();
-    const QString day = use.usage.day.toString(QStringLiteral("ddd, MMM d, yyyy"));
-    const QString time = QLocale().toString(local.time(), QLocale::ShortFormat);
-    const QString when = (local.date() > use.usage.day ? SongUsageReport::tr("%1 (%2 the next day)") : SongUsageReport::tr("%1, %2"))
-                             .arg(day, time);
+    const QDate day = use.usage.day;
+    const QString first = timeText(use.usage.shownAt, day), last = timeText(use.lastShownAt, day);
+    QString when = SongUsageReport::tr("%1, %2").arg(day.toString(QStringLiteral("ddd, MMM d, yyyy")), first);
+    if (last != first)
+        when = SongUsageReport::tr("%1, last at %2").arg(when, last);
     const QString where = use.usage.song.service.isNull() ? SongUsageReport::tr("outside a service")
                           : use.serviceTitle.isEmpty()    ? SongUsageReport::tr("a deleted service")
                                                           : use.serviceTitle;
@@ -32,7 +40,8 @@ QVariantList songMaps(const QList<SongUsageRow> &rows)
     for (const SongUsageRow &row : rows) {
         QVariantList entries;
         for (const SongUsageEntry &use : row.uses)
-            entries << QVariantMap{{"id", use.usage.id.toString(QUuid::WithoutBraces)}, {"text", useText(use)}};
+            entries << QVariantMap{{"id", use.usage.id.toString(QUuid::WithoutBraces)}, {"text", useText(use)},
+                                   {"inService", !use.usage.song.service.isNull()}};
         const QStringList dates = usageDates(row, [](const QDate &d) { return d.toString(QStringLiteral("MMM d, yyyy")); });
         list << QVariantMap{{"songId", row.song.toString(QUuid::WithoutBraces)},
                             {"title", row.title},
