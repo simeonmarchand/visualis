@@ -6,8 +6,9 @@ import Visualis.Ui
 
 // The canvas that both editors draw on (#554). Edit mode uses it in SlideCanvas, and Theme mode
 // uses it in TemplateCanvas. It has the problem band, the zoomable artboard and the status bar with
-// the box's position. The artboard has a checkerboard, a safe-area guide and a grid. The editor
-// supplies what's on the artboard and handles the keys.
+// the box's position. The artboard has a checkerboard, a safe-area guide and a grid. Rulers run
+// along the viewport's top and left (#406). The editor supplies the artboard's content and handles
+// the keys.
 Item {
     id: canvas
 
@@ -36,6 +37,7 @@ Item {
     property bool checkerboardVisible: true
     property bool guidesVisible: true
     property bool gridVisible: false
+    property bool rulersVisible: true
     // 0 means Fit; positive values are exact zoom multipliers against refWidth x refHeight.
     property real zoomScale: 0
 
@@ -108,125 +110,180 @@ Item {
             }
         }
 
-        Flickable {
-            id: stageViewport
-            objectName: "canvasViewport"
+        // The rulers are beside the viewport, so they never cover the slide or take a press meant for it.
+        // The first cell fills the corner where they meet.
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            contentWidth: Math.max(width, slideArtboard.width + canvas.margin * 2)
-            contentHeight: Math.max(height, slideArtboard.height + canvas.margin * 2)
-            interactive: (contentWidth > width || contentHeight > height) && canvas.panEnabled
-            ScrollBar.vertical: VScrollBar {}
-            ScrollBar.horizontal: VScrollBar {}
+            rowSpacing: 0
+            columnSpacing: 0
 
-            Item {
-                width: stageViewport.contentWidth
-                height: stageViewport.contentHeight
+            Rectangle {
+                Layout.row: 0
+                Layout.column: 0
+                // This doesn't use fill, because fill would make this row and column share the
+                // viewport's space.
+                implicitWidth: leftRuler.implicitWidth
+                implicitHeight: topRuler.implicitHeight
+                visible: canvas.rulersVisible
+                color: Theme.bgWindow
+            }
+            CanvasRuler {
+                id: topRuler
+                objectName: "canvasRulerTop"
+                Layout.row: 0
+                Layout.column: 1
+                Layout.fillWidth: true
+                visible: canvas.rulersVisible
+                contentLength: stageViewport.contentWidth
+                contentOffset: stageViewport.contentX
+                slideStart: slideArtboard.x
+                slideLength: slideArtboard.width
+                refLength: canvas.refWidth
+                markVisible: canvas.frameSelected
+                markStart: canvas.frame.x
+                markLength: canvas.frame.width
+            }
+            CanvasRuler {
+                id: leftRuler
+                objectName: "canvasRulerLeft"
+                Layout.row: 1
+                Layout.column: 0
+                Layout.fillHeight: true
+                visible: canvas.rulersVisible
+                vertical: true
+                contentLength: stageViewport.contentHeight
+                contentOffset: stageViewport.contentY
+                slideStart: slideArtboard.y
+                slideLength: slideArtboard.height
+                refLength: canvas.refHeight
+                markVisible: canvas.frameSelected
+                markStart: canvas.frame.y
+                markLength: canvas.frame.height
+            }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: canvas.surroundClicked()
-                }
+            Flickable {
+                id: stageViewport
+                objectName: "canvasViewport"
+                Layout.row: 1
+                Layout.column: 1
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: Math.max(width, slideArtboard.width + canvas.margin * 2)
+                contentHeight: Math.max(height, slideArtboard.height + canvas.margin * 2)
+                interactive: (contentWidth > width || contentHeight > height) && canvas.panEnabled
+                ScrollBar.vertical: VScrollBar {}
+                ScrollBar.horizontal: VScrollBar {}
 
-                Rectangle {
-                    id: slideArtboard
-                    objectName: "editSlideArtboard"
-                    anchors.centerIn: parent
-                    width: Math.max(120, Math.round(canvas.refWidth * canvas.effectiveScale))
-                    height: Math.max(68, Math.round(canvas.refHeight * canvas.effectiveScale))
-                    color: Theme.canvasBlack
-                    border.width: 1
-                    border.color: Theme.borderDefault
-                    // The clip is on canvasArtboardContent, so it never cuts off resize handles at the canvas edges.
-                    clip: false
+                Item {
+                    width: stageViewport.contentWidth
+                    height: stageViewport.contentHeight
 
-                    Item {
-                        objectName: "canvasArtboardContent"
+                    MouseArea {
                         anchors.fill: parent
-                        clip: true
-
-                        // Optional subtle transparency checkerboard (dark ProPresenter style).
-                        Canvas {
-                            id: checkerboard
-                            objectName: "canvasCheckerboard"
-                            anchors.fill: parent
-                            visible: canvas.checkerboardVisible
-                            onWidthChanged: requestPaint()
-                            onHeightChanged: requestPaint()
-                            onVisibleChanged: if (visible) requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                const cell = 14
-                                ctx.fillStyle = Theme.bgPanel.toString()
-                                ctx.fillRect(0, 0, width, height)
-                                ctx.fillStyle = Theme.bgSurface.toString()
-                                for (let y = 0; y < height; y += cell) {
-                                    for (let x = ((Math.floor(y / cell) % 2) * cell); x < width; x += cell * 2)
-                                        ctx.fillRect(x, y, cell, cell)
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: canvas.artboardClicked()
-                        }
-
-                        Item {
-                            id: screenSlot
-                            anchors.fill: parent
-                        }
-
-                        // Safe-area guide matching the template.
-                        Rectangle {
-                            objectName: "canvasSafeAreaGuide"
-                            visible: canvas.guidesVisible
-                            x: Math.round(parent.width * canvas.safeAreaX)
-                            y: Math.round(parent.height * canvas.safeAreaY)
-                            width: Math.round(parent.width * (1 - 2 * canvas.safeAreaX))
-                            height: Math.round(parent.height * (1 - 2 * canvas.safeAreaY))
-                            color: "transparent"
-                            border.width: 1
-                            border.color: Theme.accentMuted
-                        }
-
-                        // Optional 3x3 rule-of-thirds + center grid overlay.
-                        Item {
-                            id: gridOverlay
-                            objectName: "canvasGridOverlay"
-                            anchors.fill: parent
-                            visible: canvas.gridVisible
-
-                            Repeater {
-                                model: [1 / 3, 0.5, 2 / 3]
-                                delegate: Rectangle {
-                                    required property real modelData
-                                    x: Math.round(gridOverlay.width * modelData)
-                                    y: 0
-                                    width: 1
-                                    height: gridOverlay.height
-                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
-                                }
-                            }
-                            Repeater {
-                                model: [1 / 3, 0.5, 2 / 3]
-                                delegate: Rectangle {
-                                    required property real modelData
-                                    x: 0
-                                    y: Math.round(gridOverlay.height * modelData)
-                                    width: gridOverlay.width
-                                    height: 1
-                                    color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
-                                }
-                            }
-                        }
+                        onClicked: canvas.surroundClicked()
                     }
 
-                    Item {
-                        id: overlaySlot
-                        anchors.fill: parent
+                    Rectangle {
+                        id: slideArtboard
+                        objectName: "editSlideArtboard"
+                        anchors.centerIn: parent
+                        width: Math.max(120, Math.round(canvas.refWidth * canvas.effectiveScale))
+                        height: Math.max(68, Math.round(canvas.refHeight * canvas.effectiveScale))
+                        color: Theme.canvasBlack
+                        border.width: 1
+                        border.color: Theme.borderDefault
+                        // The clip is on canvasArtboardContent, so it never cuts off resize handles at the canvas edges.
+                        clip: false
+
+                        Item {
+                            objectName: "canvasArtboardContent"
+                            anchors.fill: parent
+                            clip: true
+
+                            // Optional subtle transparency checkerboard (dark ProPresenter style).
+                            Canvas {
+                                id: checkerboard
+                                objectName: "canvasCheckerboard"
+                                anchors.fill: parent
+                                visible: canvas.checkerboardVisible
+                                onWidthChanged: requestPaint()
+                                onHeightChanged: requestPaint()
+                                onVisibleChanged: if (visible) requestPaint()
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    const cell = 14
+                                    ctx.fillStyle = Theme.bgPanel.toString()
+                                    ctx.fillRect(0, 0, width, height)
+                                    ctx.fillStyle = Theme.bgSurface.toString()
+                                    for (let y = 0; y < height; y += cell) {
+                                        for (let x = ((Math.floor(y / cell) % 2) * cell); x < width; x += cell * 2)
+                                            ctx.fillRect(x, y, cell, cell)
+                                    }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: canvas.artboardClicked()
+                            }
+
+                            Item {
+                                id: screenSlot
+                                anchors.fill: parent
+                            }
+
+                            // Safe-area guide matching the template.
+                            Rectangle {
+                                objectName: "canvasSafeAreaGuide"
+                                visible: canvas.guidesVisible
+                                x: Math.round(parent.width * canvas.safeAreaX)
+                                y: Math.round(parent.height * canvas.safeAreaY)
+                                width: Math.round(parent.width * (1 - 2 * canvas.safeAreaX))
+                                height: Math.round(parent.height * (1 - 2 * canvas.safeAreaY))
+                                color: "transparent"
+                                border.width: 1
+                                border.color: Theme.accentMuted
+                            }
+
+                            // Optional 3x3 rule-of-thirds + center grid overlay.
+                            Item {
+                                id: gridOverlay
+                                objectName: "canvasGridOverlay"
+                                anchors.fill: parent
+                                visible: canvas.gridVisible
+
+                                Repeater {
+                                    model: [1 / 3, 0.5, 2 / 3]
+                                    delegate: Rectangle {
+                                        required property real modelData
+                                        x: Math.round(gridOverlay.width * modelData)
+                                        y: 0
+                                        width: 1
+                                        height: gridOverlay.height
+                                        color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                    }
+                                }
+                                Repeater {
+                                    model: [1 / 3, 0.5, 2 / 3]
+                                    delegate: Rectangle {
+                                        required property real modelData
+                                        x: 0
+                                        y: Math.round(gridOverlay.height * modelData)
+                                        width: gridOverlay.width
+                                        height: 1
+                                        color: Math.abs(modelData - 0.5) < 0.01 ? Theme.borderStrong : Theme.borderSubtle
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            id: overlaySlot
+                            anchors.fill: parent
+                        }
                     }
                 }
             }
@@ -320,6 +377,16 @@ Item {
                     active: canvas.gridVisible
                     tooltipText: "Grid overlay"
                     onClicked: canvas.gridVisible = !canvas.gridVisible
+                }
+
+                VIconButton {
+                    objectName: "canvasToggleRulers"
+                    iconName: "ruler"
+                    compact: true
+                    focusPolicy: Qt.NoFocus
+                    active: canvas.rulersVisible
+                    tooltipText: "Rulers"
+                    onClicked: canvas.rulersVisible = !canvas.rulersVisible
                 }
 
                 VButton {
