@@ -9,7 +9,8 @@ import Visualis.Ui
 Rectangle {
     id: view
     objectName: "showView"
-    color: Theme.bgPanel
+    // One shade behind the sidebar and the right rail, which are bgPanel (#568).
+    color: Theme.bgWindow
 
     // The view contract every mode's view keeps (#154).
     property bool available: true
@@ -90,6 +91,7 @@ Rectangle {
 
     ServiceGridView {
         id: serviceGrid
+        matte: view.color
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: serviceBar.top
@@ -225,7 +227,7 @@ Rectangle {
         id: serviceBar
         objectName: "serviceBar"
         // Opaque: header icons have been seen drawing past the grid's clip in offscreen grabs.
-        color: Theme.bgPanel
+        color: view.color
         readonly property int lineHeight: 36
         readonly property bool stacked: viewControls.visible
             && transitionButtons.implicitWidth + viewControls.implicitWidth + 3 * Theme.md > width
@@ -292,6 +294,7 @@ Rectangle {
     // service's items instead.
     SlideGrid {
         id: slideGrid
+        color: view.color
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
         anchors.left: parent.left

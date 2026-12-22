@@ -64,7 +64,7 @@ Rectangle {
             id: headerBar
             Layout.fillWidth: true
             Layout.preferredHeight: 38
-            color: Theme.bgPanel
+            color: pane.color
 
             RowLayout {
                 anchors.fill: parent
@@ -203,6 +203,7 @@ Rectangle {
                     required property var modelData
                     readonly property int liveIndex: modelData.liveIndex ?? index
                     objectName: "slideTile" + index
+                    matte: pane.color
                     width: Math.max(1, grid.cellWidth - grid.gutter)
                     content: modelData.content
                     groupLabel: modelData.groupLabel

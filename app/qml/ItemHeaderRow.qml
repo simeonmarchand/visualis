@@ -36,8 +36,11 @@ Item {
     readonly property string fill: isHeader ? (item.color ?? "") : ""
     readonly property bool filled: fill !== ""
     readonly property color textOnFill: filled ? Theme.textOn(fill) : Theme.textSecondary
+    // On a narrow pane the buttons show only their icons, so the title still has room (#568).
+    readonly property bool narrow: width < 480
 
-    implicitHeight: headerCol.implicitHeight
+    // The space keeps the bars of collapsed items apart.
+    implicitHeight: headerCol.implicitHeight + Theme.xs
     height: implicitHeight
 
     ColumnLayout {
@@ -54,9 +57,14 @@ Item {
             Rectangle {
                 objectName: "gridHeaderFill" + header.itemIndex
                 anchors.fill: parent
-                visible: header.filled
-                color: header.fill || "transparent"   // "" isn't a color
-                radius: Theme.radiusSm
+                // A service header with no color is a shade lighter than an item's bar, so it still
+                // stands out more (#568).
+                color: header.filled ? header.fill : header.isHeader ? Theme.bgSurfaceHover : Theme.bgSurface
+                topLeftRadius: Theme.radiusSm
+                topRightRadius: Theme.radiusSm
+                // Square where the Arrangements bar joins it.
+                bottomLeftRadius: serviceArrangementBar.open ? 0 : Theme.radiusSm
+                bottomRightRadius: bottomLeftRadius
             }
 
             RowLayout {
@@ -110,24 +118,30 @@ Item {
                     text: (header.liveSlideCount === 1 ? "1 slide" : header.liveSlideCount + " slides")
                           + (off > 0 ? " · " + off + " off" : "")
                     font: Theme.fontCaption
-                    color: Theme.textTertiary
+                    color: Theme.textSecondary
                 }
 
                 VButton {
+                    id: arrangementsButton
                     objectName: "gridArrangements" + header.itemIndex
                     visible: header.songId !== ""
-                    text: "Arrangements"
+                    text: header.narrow ? "" : "Arrangements"
                     variant: header.arrangementsOpen ? "secondary" : "ghost"
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus
                     onClicked: header.arrangementsToggled(header.itemId)
+                    VTooltip {
+                        visible: header.narrow && arrangementsButton.hovered
+                        text: "Arrangements"
+                    }
                 }
 
                 VButton {
+                    id: editButton
                     objectName: "gridEdit" + header.itemIndex
                     visible: header.songId !== "" || header.isReading || header.isText
-                    text: "Edit…"
+                    text: header.narrow ? "" : "Edit…"
                     variant: "ghost"
                     compact: true
                     iconName: "edit"
@@ -139,6 +153,10 @@ Item {
                             header.textEditRequested(header.itemId)
                         else
                             header.editRequested(header.songId)
+                    }
+                    VTooltip {
+                        visible: header.narrow && editButton.hovered
+                        text: "Edit…"
                     }
                 }
 
@@ -157,7 +175,9 @@ Item {
                 }
             }
 
+            // Parts the header from the open Arrangements bar, which has the same fill.
             Rectangle {
+                visible: serviceArrangementBar.open
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
