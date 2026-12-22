@@ -32,6 +32,7 @@ Rectangle {
 
     signal tileClicked(int index)
     signal slideMenuRequested(var slide, Item source)
+    signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
     signal editRequested(string songId)
     signal addRequested()
 
@@ -206,8 +207,21 @@ Rectangle {
                         pane.forceActiveFocus()   // out of the search field, so keys drive slides again
                         if (tile.liveIndex >= 0)
                             pane.tileClicked(tile.liveIndex)
+                        else
+                            DeleteKey.pick(deleteTarget)   // as ServiceGridView's tiles do
                     }
-                    onRightClicked: pane.slideMenuRequested(tile.modelData, tile)
+                    onRightClicked: {
+                        pane.slideMenuRequested(tile.modelData, tile)
+                        DeleteKey.pick(deleteTarget)   // last, as in ServiceGridView
+                    }
+                    isSelected: deleteTarget.picked
+
+                    DeleteTarget {
+                        id: deleteTarget
+                        anchors.fill: parent
+                        key: pane.songId !== "" ? "showSlide:" + tile.modelData.songId + "|" + tile.modelData.slideKey : ""
+                        onRequested: pane.slideDeleteRequested(tile.modelData, tile)
+                    }
                 }
             }
 

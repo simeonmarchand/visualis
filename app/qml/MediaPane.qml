@@ -87,6 +87,7 @@ ColumnLayout {
                 onClicked: mouse => {
                     if (mouse.button !== Qt.RightButton) {
                         pane.selectedId = tile.modelData.id
+                        DeleteKey.pick(deleteTarget)
                         if (pane.clicksGoLive)
                             LiveState.pickBackground(tile.modelData.id)
                         return
@@ -95,10 +96,15 @@ ColumnLayout {
                     tileMenu.mediaTitle = dragged.mediaTitle
                     tileMenu.isVideo = tile.modelData.kind === "video"
                     tileMenu.playOnce = tile.modelData.atEnd === "hold"
-                    deleteDialog.assetId = tile.modelData.id
-                    deleteDialog.assetName = tile.modelData.name
+                    tileMenu.assetName = tile.modelData.name
                     tileMenu.popup()
                 }
+            }
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "media:" + tile.modelData.id
+                onRequested: deleteDialog.ask(tile.modelData.id, tile.modelData.name)
             }
         }
 
@@ -197,7 +203,8 @@ ColumnLayout {
         id: tileMenu
         objectName: "mediaTileMenu"
         property string assetId: ""
-        property string mediaTitle: ""
+        property string assetName: ""    // the file's name
+        property string mediaTitle: ""   // without its extension
         property bool isVideo: false
         property bool playOnce: false
         // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
@@ -219,7 +226,12 @@ ColumnLayout {
             chosen: tileMenu.playOnce
             onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
         }
-        VMenuItem { text: "Delete…"; inChoiceList: tileMenu.isVideo; onTriggered: deleteDialog.ask() }
+        VMenuItem {
+            text: "Delete…"
+            shortcutText: "\u232B"
+            inChoiceList: tileMenu.isVideo
+            onTriggered: deleteDialog.ask(tileMenu.assetId, tileMenu.assetName)
+        }
     }
 
     FileDialog {

@@ -39,6 +39,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VComboBox.qml
         qml/components/OpenDialogs.qml
         qml/components/CountsAsOpen.qml
+        qml/components/DeleteShortcut.qml
         qml/components/SecondClickGuard.qml
         qml/components/VDialog.qml
         qml/components/VDialogFooter.qml
@@ -100,6 +101,7 @@ qt_add_qml_module(visualis_ui
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
         qml/PresentationDeleteDialog.qml
+        qml/SongDeleteDialog.qml
         qml/LibraryDrag.qml
         qml/LibraryEmptyState.qml
         qml/LibraryTile.qml
@@ -224,6 +226,7 @@ qt_add_qml_module(visualis_ui
         midi/midiinputs.h midi/midiinputs.cpp
         midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
+        ui/deletekey.h ui/deletekey.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
         ui/settingssearch.h ui/settingssearch.cpp

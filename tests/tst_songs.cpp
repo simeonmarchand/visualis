@@ -433,6 +433,22 @@ private slots:
         QCOMPARE(store.load(s.id)->arrangements[0].sequence.size(), 2);
     }
 
+    void removingASongDoesNotWaitForALockHeldElsewhere()
+    {
+        SongStore store(*m_lib);
+        Song s = sampleSong();
+        SAVE_OK(store, s);
+        OtherProgram other(m_lib->folder());
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer took;
+        took.start();
+        QVERIFY(store.remove(s.id).busy);
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
+        QVERIFY(other.releaseLock());
+        QVERIFY(store.load(s.id));
+        QVERIFY(store.remove(s.id).ok);
+    }
+
     void removingASongRemovesEverythingItOwns()
     {
         SongStore store(*m_lib);
@@ -440,9 +456,10 @@ private slots:
         Song other = sampleSong();
         SAVE_OK(store, s);
         SAVE_OK(store, other);
-        QVERIFY(store.remove(s.id));
+        QVERIFY(store.remove(s.id).ok);
         QVERIFY(!store.load(s.id));
-        QVERIFY(!store.remove(s.id));   // already gone
+        const SongStore::Result again = store.remove(s.id);
+        QVERIFY(!again.ok && !again.busy);
         QCOMPARE(count(*m_lib, "SELECT count(*) FROM song_group"), other.groups.size());
         QCOMPARE(count(*m_lib, "SELECT count(*) FROM arrangement"), other.arrangements.size());
         QCOMPARE(count(*m_lib, "SELECT count(*) FROM arrangement_step"), 6);

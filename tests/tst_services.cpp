@@ -198,7 +198,7 @@ private slots:
         song.ref = m_songId;
         s.items = {song};
         QVERIFY(m_services->save(s).ok);
-        QVERIFY(m_songs->remove(m_songId));
+        QVERIFY(m_songs->remove(m_songId).ok);
 
         const Service loaded = *m_services->load(s.id);
         QCOMPARE(loaded.items[0].kind, Kind::Placeholder);

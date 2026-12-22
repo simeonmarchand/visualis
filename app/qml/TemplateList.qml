@@ -14,6 +14,8 @@ Rectangle {
 
     required property TemplateEditor editor
     property var regions: []   // editor.regions, read once per change
+    // The Delete key acts on the picked box (#553), even after a click on the open template's row.
+    property bool boxArmed: false
 
     // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
@@ -140,13 +142,26 @@ Rectangle {
             Repeater {
                 model: section.entries
                 delegate: TemplateRow {
+                    id: templateRow
                     required property var modelData
                     objectName: section.prefix + "_" + modelData.id
                     Layout.fillWidth: true
                     iconName: section.iconName
                     text: modelData.name + (modelData.builtIn ? " (built in)" : "")
                     selected: modelData.id === list.editor.templateId
-                    onClicked: list.templatePicked(modelData.id)
+                    onClicked: {
+                        list.templatePicked(modelData.id)
+                        if (!list.boxArmed)
+                            DeleteKey.pick(deleteTarget)
+                    }
+
+                    DeleteTarget {
+                        id: deleteTarget
+                        anchors.fill: parent
+                        key: "template:" + templateRow.modelData.id
+                        enabled: templateRow.selected && !list.editor.builtIn
+                        onRequested: list.deleteRequested(section.deleteNote)
+                    }
                 }
             }
         }

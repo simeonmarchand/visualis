@@ -200,28 +200,32 @@ private slots:
         QCOMPARE(session(window)->songId(), picked);
     }
 
-    // Reordering the service doesn't touch the live output, so Option+Up/Down works outside Show
-    // too. Theme is the exception: the service is off screen there, and Option is also held while
-    // dragging a box to turn off snapping (#554).
-    void serviceReorderKeysWorkInEveryModeButTheme()
+    // Reordering the service doesn't change the live output, so Option+Up/Down also works in Reflow.
+    // It's off in Edit and Theme, which hide the service (#554, #557).
+    void serviceReorderKeysWorkOnlyWhereTheServiceShows()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        QVERIFY(makeAvailable(window, {"editView", "themeView"}));
-        QVERIFY(setMode(window, "edit"));
+        QVERIFY(makeAvailable(window, {"editView", "reflowView", "themeView"}));
+        const auto titleAt = [&](int index) {
+            return m_services->items().value(index).toMap().value("title").toString();
+        };
+        QVERIFY(setMode(window, "reflow"));
         QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
         QCOMPARE(m_services->selectedIndex(), 1);
-        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Song 1"));
+        QCOMPARE(titleAt(1), QStringLiteral("Song 1"));
 
-        QVERIFY(setMode(window, "theme"));
-        QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
-        QCOMPARE(m_services->selectedIndex(), 1);
-        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
-        QCOMPARE(m_services->selectedIndex(), 1);
-        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Song 1"));
+        for (const char *mode : {"edit", "theme"}) {
+            QVERIFY(setMode(window, mode));
+            for (const Qt::Key key : {Qt::Key_Up, Qt::Key_Down}) {
+                QTest::keyClick(window, key, Qt::AltModifier);
+                QVERIFY2(m_services->selectedIndex() == 1 && titleAt(1) == "Song 1", mode);
+            }
+        }
 
         QVERIFY(setMode(window, "show"));   // on again once the service is back
         QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
         QCOMPARE(m_services->selectedIndex(), 0);
+        QCOMPARE(titleAt(0), QStringLiteral("Song 1"));
     }
 
 private:

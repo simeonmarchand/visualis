@@ -3119,6 +3119,18 @@ private slots:
         QVERIFY(editor->regionRemovable());
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
+        // The template was picked, so the key asks about the template instead (#557).
+        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(confirm->property("title").toString(), QStringLiteral("Delete \"Ours\"?"));
+        QVERIFY(QMetaObject::invokeMethod(confirm, "reject"));
+        QTRY_VERIFY(!confirm->property("visible").toBool());
+        const QString builtIn = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
+        click(window, themeItem(window, "template_" + builtIn));
+        QTRY_COMPARE(editor->templateId(), builtIn);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!confirm->property("visible").toBool());
+        QVERIFY(editor->setProperty("templateId", ours));
         click(window, themeItem(window, "duplicateTemplateButton"));
         QTRY_VERIFY(editor->templateId() != ours);
         QVERIFY(editor->regionRemovable());

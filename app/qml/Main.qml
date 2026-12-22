@@ -122,6 +122,14 @@ ApplicationWindow {
             songSession.setSlideBackground(assetId)
     }
 
+    // The session deletes the song it holds, so it drops that song's edits too.
+    function deleteSong(songId: string) {
+        if (songSession.songId === songId)
+            songSession.deleteSong()
+        else
+            SongLibrary.removeSong(songId)
+    }
+
     // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
     // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
     // reading that Edit showed. Returns false and changes nothing if the session refused it.
@@ -171,7 +179,10 @@ ApplicationWindow {
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
-    onModeChanged: OpenDialogs.cancelColorPickers()
+    onModeChanged: {
+        OpenDialogs.cancelColorPickers()
+        root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
+    }
 
     // The live keys come from the mapping profile this computer uses (#381), which the Mappings
     // pane in Settings edits. The default profile has the keys Visualis always had. The arrows,
@@ -194,8 +205,9 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in
-    // Theme mode, where the service is off screen and Option turns off a box drag's snapping (#554).
+    // Keys for the service (#51). Return takes the selected item live. Option+Up/Down moves it,
+    // except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme mode,
+    // Option also turns off snapping while a box is dragged.
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
@@ -205,15 +217,17 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+Up"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex > 0
+        enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex > 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
     }
     Shortcut {
         sequence: "Alt+Down"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex >= 0
+        enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
+    // Theme mode deletes a template's box itself (#553), so clicking a box leaves nothing picked here.
+    DeleteShortcut { target: root }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
     // next Chorus and Shift+V to the next Verse.
@@ -395,6 +409,18 @@ ApplicationWindow {
         id: songSession
         onEmptied: root.setMode("show")
     }
+    // A slide's key is its place in its group, so after an edit or an undo it can refer to another
+    // slide (#557). "slide" is for Edit's list, and "showSlide" is for Show's tiles.
+    function forgetPickedSlide() {
+        DeleteKey.forget("slide")
+        DeleteKey.forget("showSlide")
+    }
+    Connections {
+        target: songSession
+        function onLyricsReset() {
+            root.forgetPickedSlide()
+        }
+    }
     // A reading of the open service, for Edit and Reflow (#206).
     PassageEditor {
         id: readingEditor
@@ -475,6 +501,7 @@ ApplicationWindow {
                 SplitView.maximumWidth: 420
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
+                onSongDeleteAccepted: songId => root.deleteSong(songId)
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
             }

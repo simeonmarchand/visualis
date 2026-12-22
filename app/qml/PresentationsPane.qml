@@ -40,6 +40,8 @@ ColumnLayout {
             thumbnail: modelData.thumbnail
             caption: modelData.title
             details: modelData.details
+            // A click selects the tile only for the Delete key (#557).
+            highlight: deleteTarget.picked ? Theme.accent : "transparent"
             overlays: VBadge {
                 objectName: "presentationUnused" + tile.index
                 anchors.left: parent.left
@@ -49,6 +51,13 @@ ColumnLayout {
                 text: "Unused"
                 tone: "neutral"
                 filled: true
+            }
+
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "presentation:" + tile.modelData.id
+                onRequested: deleteDialog.ask(tile.modelData.id, tile.modelData.title)
             }
 
             PresentationDrag {
@@ -64,11 +73,12 @@ ColumnLayout {
                 Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton)
+                    if (mouse.button !== Qt.RightButton) {
+                        DeleteKey.pick(deleteTarget)
                         return
+                    }
                     tileMenu.presentationId = tile.modelData.id
-                    deleteDialog.presentationId = tile.modelData.id
-                    deleteDialog.presentationTitle = tile.modelData.title
+                    tileMenu.presentationTitle = tile.modelData.title
                     tileMenu.popup()
                 }
             }
@@ -118,6 +128,7 @@ ColumnLayout {
         id: tileMenu
         objectName: "presentationTileMenu"
         property string presentationId: ""
+        property string presentationTitle: ""
         VMenuItem {
             objectName: "addPresentationToService"
             text: tileMenu.addToServiceText
@@ -127,7 +138,8 @@ ColumnLayout {
         VMenuItem {
             objectName: "deletePresentation"
             text: "Delete…"
-            onTriggered: deleteDialog.ask()
+            shortcutText: "\u232B"
+            onTriggered: deleteDialog.ask(tileMenu.presentationId, tileMenu.presentationTitle)
         }
     }
 

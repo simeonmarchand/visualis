@@ -16,10 +16,13 @@ MenuItem {
     readonly property bool hasSwatch: swatch.a > 0
     // Shown on hover, also while the item is disabled, so it can say why.
     property string toolTip: ""
+    // The key that does the same thing as this item, shown at the right edge.
+    property string shortcutText: ""
 
     // This width fits the whole label, so the VMenu can grow to show it.
     implicitWidth: leftPadding + row.leftPadding + (hasSwatch ? swatchBox.width + row.spacing : 0)
                    + label.implicitWidth + row.rightPadding + rightPadding
+                   + (shortcutText !== "" ? shortcut.implicitWidth + Theme.lg : 0)
     implicitHeight: 28
     leftPadding: Theme.sm + 2
     rightPadding: Theme.sm + 2
@@ -70,12 +73,23 @@ MenuItem {
             id: label
             width: menuItem.availableWidth - row.leftPadding - row.rightPadding
                    - (menuItem.hasSwatch ? swatchBox.width + row.spacing : 0)
+                   - (shortcut.visible ? shortcut.width + row.spacing : 0)
             height: menuItem.availableHeight
             text: menuItem.text
             font: menuItem.font
             color: menuItem.textColor
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
+        }
+        Text {
+            id: shortcut
+            objectName: "menuItemShortcut"
+            visible: text !== ""
+            height: menuItem.availableHeight
+            text: menuItem.shortcutText
+            font: menuItem.font
+            color: Theme.textTertiary
+            verticalAlignment: Text.AlignVCenter
         }
     }
 

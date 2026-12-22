@@ -18,6 +18,7 @@ Rectangle {
     signal serviceMenuRequested(string serviceId)
     signal newServiceRequested()
     signal serviceClicked(string serviceId)
+    signal serviceDeleteRequested(string serviceId, string title)
 
     // A right-click or "…" doesn't press the row, so its menu leaves the filter here.
     onServiceMenuRequested: sources.forceActiveFocus()
@@ -134,6 +135,13 @@ Rectangle {
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)
                 onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
+                // This is in `data` because the default property puts children at the row's trailing
+                // end. The sidebar's Back button picks it (#557).
+                data: DeleteTarget {
+                    anchors.fill: parent
+                    key: "service:" + serviceRow.serviceId
+                    onRequested: sources.serviceDeleteRequested(serviceRow.serviceId, serviceRow.modelData.title)
+                }
 
                 VBadge {
                     visible: serviceRow.isLive

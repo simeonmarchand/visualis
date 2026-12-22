@@ -1679,8 +1679,16 @@ void SongEditor::moveStep(int index, int delta)
 bool SongEditor::deleteSong()
 {
     SongLibrary *lib = library();
-    if (!loaded() || !lib || !lib->removeSong(songId()))
+    if (!loaded() || !lib)
         return false;
+    if (!lib->removeSong(songId())) {
+        // Edit hides the sidebar, where the report shows. An error about an unsaved edit stays.
+        if (m_error.isEmpty()) {
+            m_error = lib->report();
+            emit changed();
+        }
+        return false;
+    }
     m_error.clear();              // about the save that no longer matters
     if (m_wantedSongId == songId())
         m_wantedSongId.reset();   // reopening the song just deleted would fail and leave the window empty

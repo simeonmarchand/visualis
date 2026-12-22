@@ -14,7 +14,9 @@ DeleteConfirm {
     property string assetName: ""
     property var users: []
 
-    function ask() {
+    function ask(id: string, name: string) {
+        assetId = id
+        assetName = name
         users = MediaLibrary.usedBy(assetId)
         open()
     }

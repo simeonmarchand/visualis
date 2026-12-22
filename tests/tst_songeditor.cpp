@@ -814,6 +814,40 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // Deleting a song never waits on a busy library, and says why the song is still there: in the
+    // sidebar's report, and in Edit, which hides the sidebar (#557).
+    void aBusyLibraryKeepsTheSongAndSaysWhy()
+    {
+        const QString id = m_editor->songId();
+        OtherProgram program(m_dir.filePath(QString::number(m_n)));
+        QVERIFY(program.holdWriteLock());
+        QElapsedTimer took;
+        took.start();
+        QVERIFY(!m_editor->deleteSong());
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
+        QCOMPARE(m_editor->songId(), id);
+        QVERIFY2(m_editor->error().contains("in use by another program"), qPrintable(m_editor->error()));
+        QCOMPARE(m_songs->report(), QStringLiteral("The song wasn't deleted: the library is in use by another program. Try again."));
+        QVERIFY(program.releaseLock());
+
+        QVERIFY(m_editor->deleteSong());
+        QVERIFY(m_songs->songs().isEmpty());
+        QVERIFY(!m_songs->removeSong(id));   // already gone
+        QCOMPARE(m_songs->report(), QStringLiteral("That song is no longer in the library."));
+    }
+
+    // A restore closes the library while Edit still shows the song. A report left from before mustn't
+    // pass for the reason (#557).
+    void aClosedLibraryIsWhyTheSongWasntDeleted()
+    {
+        QVERIFY(m_songs->report().contains("Created"));
+        m_songs->closeLibrary();
+        QVERIFY(m_editor->loaded());
+        QVERIFY(!m_editor->deleteSong());
+        QCOMPARE(m_songs->report(), QStringLiteral("The song library isn't open."));
+        QCOMPARE(m_editor->error(), QStringLiteral("The song library isn't open."));
+    }
+
     // When a service item's song was deleted, Edit shows this reason instead of "No song selected".
     void aSongThatsGoneIsReported()
     {
@@ -1897,7 +1931,7 @@ private slots:
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
-        QVERIFY(SongStore(*m_songs->library()).remove(id));
+        QVERIFY(SongStore(*m_songs->library()).remove(id).ok);
         m_editor->undo();
         QVERIFY(!m_editor->loaded());
         QVERIFY(!m_editor->canUndo());
@@ -3177,6 +3211,101 @@ private slots:
         QVERIFY(windowEditor->slideEnabled());
         QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
         QTRY_VERIFY(!windowEditor->slideEnabled());
+    }
+
+    // Delete deletes the slide clicked in the strip, and no other (#557). The key and the slide's menu
+    // both ask first only when the deletion would change what's on air.
+    void theDeleteKeyDeletesTheSlideClicked()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n\nThree\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        const auto clickSlide = [&](int index) {
+            return QTest::qWaitFor([&] { return slideTileShown(strip, index); })
+                   && clickCentre(main, slideTile(strip, index));
+        };
+        const QStringList all{"One", "Two", "Three"};
+        QCOMPARE(slides(), all);
+        QTest::keyClick(main, Qt::Key_Delete);   // the slide open in the editor wasn't clicked
+        QCOMPARE(slides(), all);
+
+        QVERIFY(clickSlide(1));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), (QStringList{"One", "Three"}));
+        QTest::keyClick(main, Qt::Key_Delete);   // nor was the slide selected next
+        QCOMPARE(slides(), (QStringList{"One", "Three"}));
+
+        // Undo puts another slide in the place of the clicked one.
+        QVERIFY(clickSlide(1));
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), all);
+
+        // Typing in Reflow can put another slide there too, with both slides still selected.
+        QVERIFY(clickSlide(1));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::ShiftModifier, centreOf(*slideTile(strip, 2)));
+        QCOMPARE(windowEditor->selectedKeys().size(), 2);
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));
+        windowEditor->applyLyrics("Verse 1\nZero\n\nOne\n\nTwo\n\nThree\n");
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "edit")));
+        QTRY_VERIFY(slideTileShown(strip, 2));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), (QStringList{"Zero", "One", "Two", "Three"}));
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+
+        auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
+        QVERIFY(dialog);
+        QVERIFY(windowEditor->flush());
+        QVERIFY(m_songs->goLive(1));
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        const auto deleteWithMenu = [&](int index) {
+            return QTest::qWaitFor([&] { return slideTileShown(strip, index); })
+                   && clickCentre(main, slideTile(strip, index), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && clickCentre(main, popupItem(menu, "deleteSlideItem"))
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        QVERIFY(deleteWithMenu(1));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(slides(), all);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(clickSlide(0));   // before the live slide, so deleting it renumbers that one
+        QTest::keyClick(main, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(slides(), all);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        // A restore from Settings can change the slide while the dialog asks about it.
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+        QVERIFY(m_songs->goLive(1));
+        QVERIFY(clickSlide(0));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(windowEditor->setSlideText(windowEditor->selectedKeys().value(0), "Another"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Another", "Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(deleteWithMenu(0));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        m_live->clearAll();
+        QVERIFY(m_songs->goLive(0));
+        QVERIFY(deleteWithMenu(1));   // after the live slide: nothing on air changes
+        QCOMPARE(slides(), QStringList{"Two"});
+        QVERIFY(!dialog->property("visible").toBool());
     }
 
     // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act

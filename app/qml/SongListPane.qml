@@ -16,6 +16,8 @@ ColumnLayout {
 
     // The operator clicked a song, even the one already selected.
     signal songPicked()
+    // The operator pressed Delete on a song and confirmed it (#557).
+    signal songDeleteAccepted(string songId)
 
     // How many songs the library has, and how many of them the filter shows (#409).
     Label {
@@ -48,6 +50,14 @@ ColumnLayout {
             selected: row.modelData.id === SongLibrary.selectedId
             pressedLook: dragged.down
 
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "song:" + row.modelData.id
+                enabled: row.selected   // opening a search result selects another song
+                onRequested: deleteDialog.ask(row.modelData.id, row.modelData.title)
+            }
+
             // A click picks the song. A drag adds it to the service on drop (#263) and doesn't
             // pick it.
             SongDrag {
@@ -63,6 +73,7 @@ ColumnLayout {
                     SongLibrary.select(row.modelData.id)
                     ServiceList.showLibrarySong()
                     pane.songPicked()
+                    DeleteKey.pick(deleteTarget)
                 }
             }
 
@@ -204,6 +215,12 @@ ColumnLayout {
         id: jsonDialog
         title: "Choose a folder of Visualis song exports"
         onAccepted: SongLibrary.importSongs(selectedFolder)
+    }
+
+    SongDeleteDialog {
+        id: deleteDialog
+        objectName: "librarySongDeleteDialog"
+        onAccepted: pane.songDeleteAccepted(songId)
     }
 
     PasteSongDialog {

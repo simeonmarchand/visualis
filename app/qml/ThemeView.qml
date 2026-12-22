@@ -47,6 +47,7 @@ Item {
     // box after a removal, or another box an undo selects. pick() and removeBox() clear it, since
     // the box a template opens with, or a box added later, can have the picked box's id.
     property string boxKeysTarget: ""
+    readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
 
     // Picking a box on the canvas or in a box list goes through here.
     function focusBoxes(regionId: string) {
@@ -84,7 +85,7 @@ Item {
         const removeKey = event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace
         const hasMod = (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) !== 0
         if (!removeKey || hasMod || view.Window.activeFocusItem !== view || canvas.dragging
-                || view.boxKeysTarget !== editor.templateId + "|" + editor.regionId)
+                || !view.boxArmed)
             return
         if (!event.isAutoRepeat)
             view.removeBox()
@@ -116,6 +117,7 @@ Item {
             anchors.fill: parent
             editor: view.templateEditor
             regions: view.regions
+            boxArmed: view.boxArmed
             onBeforeMutate: view.commitPending()
             onTemplatePicked: id => view.pick(id)
             onTemplateAdded: inspector.openTab("template")

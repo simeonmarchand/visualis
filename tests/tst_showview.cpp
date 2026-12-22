@@ -962,6 +962,51 @@ private slots:
         QVERIFY(!disabled->property("isCurrent").toBool());
     }
 
+    // Delete asks before it deletes a tile that was picked without going live (#557). A click on a
+    // disabled slide picks it that way, and so does a right-click on any slide. Delete leaves a slide
+    // alone when a click took it live, or when removing it would change what's on air.
+    void theDeleteKeyDeletesATilePickedWithoutGoingLive_data() { rowViews(); }
+    void theDeleteKeyDeletesATilePickedWithoutGoingLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *dialog = window->findChild<QObject *>("showSlideDeleteDialog");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && dialog && session);
+        const qsizetype slides = m_services->slidesFor(0).size();
+        QVERIFY(disableThroughMenu(window, 0, 2, row));
+
+        click(window, serviceTile(window, 0, 1, row));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!dialog->property("visible").toBool());
+
+        const auto pickWithMenu = [&](int slide) {
+            return clickCentre(window, serviceTile(window, 0, slide, row), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        for (const int onAir : {0, 1}) {   // slide 0 is before the live one in its group
+            QVERIFY(pickWithMenu(onAir));
+            QTest::keyClick(window, Qt::Key_Delete);
+            QVERIFY(!dialog->property("visible").toBool());
+        }
+
+        click(window, serviceTile(window, 0, 2, row));   // the disabled one
+        QTRY_VERIFY(serviceTile(window, 0, 2, row)->property("isSelected").toBool());
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(0).size(), slides);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // When the session refuses to select the right-clicked slide, every item is disabled, even with
     // that key still selected from before: the open song may then differ from the stored one the tile
     // shows, so the key could name another slide (#514).
@@ -1602,6 +1647,67 @@ private slots:
         QCOMPARE(map(3).value("songId").toString(), QString());
         QCOMPARE(map(3).value("slideKey").toString(), QString());
         QCOMPARE(map(3).value("groupId").toString(), QString());
+    }
+
+    // A slide's key is its place in its group, so after the slide is cut, the key refers to the next
+    // slide (#557).
+    void cuttingThePickedSlideLeavesTheDeleteKeyNothing()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *cutDialog = window->findChild<QObject *>("showSlideCutDialog");
+        auto *deleteDialog = window->findChild<QObject *>("showSlideDeleteDialog");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && cutDialog && deleteDialog && session);
+        const auto pickWithMenu = [&](int itemIndex) {
+            return clickCentre(window, serviceTile(window, itemIndex, 0), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+        };
+        const auto closeMenu = [&] {
+            return QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        const qsizetype slides = m_services->slidesFor(0).size();
+        QVERIFY(pickWithMenu(0));
+        QVERIFY(QMetaObject::invokeMethod(popupItem(menu, "showSlideMenuCut"), "triggered"));   // by keyboard: no click
+        QVERIFY(closeMenu());
+        QTRY_VERIFY(cutDialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cutDialog, "accept"));
+        QTRY_VERIFY(!cutDialog->property("visible").toBool());
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), slides - 1);
+        QTRY_VERIFY(!serviceTile(window, 0, 0)->property("isSelected").toBool());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!deleteDialog->property("visible").toBool());
+
+        // A right-click on another song's slide opens that song in the session and still picks the
+        // slide. The dialog says which slide it is.
+        QVERIFY(pickWithMenu(1));
+        QVERIFY(closeMenu());
+        QTRY_VERIFY(serviceTile(window, 1, 0)->property("isSelected").toBool());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTRY_VERIFY(deleteDialog->property("opened").toBool());
+        const QString message = deleteDialog->property("message").toString();
+        QVERIFY2(message.contains("\"Amazing grace how sweet the sound\"") && message.contains("\"Song 2\""),
+                 qPrintable(message));
+    }
+
+    void theDeleteKeyDeletesARightClickedLibrarySongTile()
+    {
+        QVERIFY(m_songs->createFromPaste("Library Song", "Verse 1\nFirst\n\nSecond\n\nChorus\nThird\n"));
+        m_services->showLibrarySong();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *dialog = window->findChild<QObject *>("showSlideDeleteDialog");
+        QVERIFY(menu && dialog);
+        QVERIFY(clickCentre(window, item(window, "slideTile0"), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
     }
 
     // UI smoke test: right-clicking a library song's tile in Show mode opens ShowSlideMenu,

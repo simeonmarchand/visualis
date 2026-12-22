@@ -150,6 +150,15 @@ ColumnLayout {
 
             HoverHandler { id: rowHover }
 
+            // Only while the item is still selected, because going live can change the selection (#557).
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "item:" + row.modelData.id
+                enabled: row.isSelected
+                onRequested: pane.removeItem(ServiceList.openId, row.modelData.id, row.modelData.title)
+            }
+
             // Inset macOS-style rounded row backdrop.
             VListRowBackground {
                 id: rowBg
@@ -314,6 +323,7 @@ ColumnLayout {
                         pane.dropAt = -1
                     } else {
                         ServiceList.pick(row.itemIndex)
+                        DeleteKey.pick(deleteTarget)
                         if (mouse.button === Qt.RightButton)
                             (row.modelData.songPlaceholder ? resolveMenu : itemMenu).popup()
                     }
@@ -504,6 +514,22 @@ ColumnLayout {
         serviceMenu.popup()
     }
 
+    // Used by the menu's Delete… and by the Delete key on a service's row (#557).
+    function askDeleteService(serviceId: string, title: string) {
+        deleteDialog.forServiceId = serviceId
+        deleteDialog.forServiceTitle = title
+        deleteDialog.open()
+    }
+
+    // Used by the menus' Remove from service and by the Delete key (#557). It asks first only when the
+    // item is live.
+    function removeItem(serviceId: string, itemId: string, title: string) {
+        if (itemId === LiveState.itemId)
+            removeLiveDialog.ask(serviceId, itemId, title)
+        else
+            ServiceList.removeItem(serviceId, itemId)
+    }
+
     function newService() {
         pane.ask("New service", "Service name", false, "", name => ServiceList.createService(name))
     }
@@ -623,11 +649,8 @@ ColumnLayout {
             objectName: "deleteService"
             text: "Delete…"
             enabled: serviceMenu.forService
-            onTriggered: {
-                deleteDialog.forServiceId = serviceMenu.serviceId
-                deleteDialog.forServiceTitle = serviceMenu.serviceTitle
-                deleteDialog.open()
-            }
+            shortcutText: "\u232B"
+            onTriggered: pane.askDeleteService(serviceMenu.serviceId, serviceMenu.serviceTitle)
         }
     }
 
@@ -895,8 +918,9 @@ ColumnLayout {
         VMenuItem {
             objectName: "removeServiceItem"
             text: "Remove from service"
+            shortcutText: "\u232B"
             enabled: itemMenu.itemId !== ""
-            onTriggered: ServiceList.removeItem(itemMenu.serviceId, itemMenu.itemId)
+            onTriggered: pane.removeItem(itemMenu.serviceId, itemMenu.itemId, itemMenu.item?.title ?? "")
         }
     }
 
@@ -946,8 +970,9 @@ ColumnLayout {
         VMenuItem {
             objectName: "removePlaceholderItem"
             text: "Remove from service"
+            shortcutText: "\u232B"
             enabled: resolveMenu.itemId !== ""
-            onTriggered: ServiceList.removeItem(resolveMenu.serviceId, resolveMenu.itemId)
+            onTriggered: pane.removeItem(resolveMenu.serviceId, resolveMenu.itemId, resolveMenu.item?.title ?? "")
         }
     }
 
@@ -990,6 +1015,24 @@ ColumnLayout {
         title: "Delete \"" + deleteDialog.forServiceTitle + "\"?"
         message: "The songs stay in the library."
         onAccepted: ServiceList.removeService(deleteDialog.forServiceId)
+    }
+
+    DeleteConfirm {
+        id: removeLiveDialog
+        objectName: "removeLiveItemDialog"
+        property string serviceId: ""
+        property string itemId: ""
+        property string itemTitle: ""
+        function ask(service: string, item: string, name: string) {
+            serviceId = service
+            itemId = item
+            itemTitle = name
+            open()
+        }
+        title: "Remove \"" + itemTitle + "\" from the service?"
+        message: "It's live. What's on screen now stays."
+        acceptText: "Remove"
+        onAccepted: ServiceList.removeItem(serviceId, itemId)
     }
 
     VDialog {

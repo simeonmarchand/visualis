@@ -64,8 +64,9 @@ public:
     // caller's transaction it lands or rolls back with it (#103), and alone it's a transaction
     // of its own. Refuses a song that isn't in the library.
     Result updatePcoLink(const Song &song);
-    // Deletes the song with its groups and arrangements. False if there was no such song.
-    bool remove(const QUuid &id);
+    // Deletes the song with its groups and arrangements. Never waits on another program's lock:
+    // that's `busy`.
+    Result remove(const QUuid &id);
     // Every song, sorted by title, ignoring case.
     QList<SongSummary> list() const;
     // Every song with what matching a Planning Center song needs (#55).

@@ -38,6 +38,42 @@ Rectangle {
         }
     }
 
+    // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
+    // deletion would change what's on air.
+    function deleteSlide(slideKey: string) {
+        if (LiveState.removingChangesAir(strip.session.documentId, slideKey))
+            deleteLiveDialog.ask(slideKey)
+        else
+            strip.removeSlide(slideKey)
+    }
+
+    function removeSlide(slideKey: string) {
+        strip.beforeMutate()
+        strip.session.removeSlide(slideKey)
+    }
+
+    DeleteConfirm {
+        id: deleteLiveDialog
+        objectName: "deleteLiveSlideDialog"
+        property string slideKey: ""
+        property string slideText: ""
+        function textOf(key: string): string {
+            return strip.session.previewSlides.find(s => s.key === key)?.text ?? ""
+        }
+        function ask(key: string) {
+            slideKey = key
+            slideText = textOf(key)
+            open()
+        }
+        title: "Delete this slide?"
+        message: "Deleting it changes the slide that's on screen now. Undo brings it back."
+        // A restore from Settings can put a different slide under the same key while this is open.
+        onAccepted: {
+            if (textOf(slideKey) === slideText)
+                strip.removeSlide(slideKey)
+        }
+    }
+
     function isSectionCollapsed(sectionKey: string): bool {
         return !!collapsedSections[sectionKey]
     }
@@ -160,11 +196,10 @@ Rectangle {
         }
         VMenuSeparator {}
         VMenuItem {
+            objectName: "deleteSlideItem"
             text: "Delete Slide"
-            onTriggered: {
-                strip.beforeMutate()
-                strip.session.removeSlide(slideContextMenu.targetKey)
-            }
+            shortcutText: "\u232B"
+            onTriggered: strip.deleteSlide(slideContextMenu.targetKey)
         }
     }
 
@@ -422,6 +457,14 @@ Rectangle {
                             }
                         }
 
+                        DeleteTarget {
+                            id: deleteTarget
+                            anchors.fill: parent
+                            key: "slide:" + rowItem.slide.key
+                            enabled: strip.session.slidesEditable && rowItem.isSelected
+                            onRequested: strip.deleteSlide(rowItem.slide.key)
+                        }
+
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -435,12 +478,14 @@ Rectangle {
                                     slideContextMenu.targetGroupId = rowItem.slide.groupId
                                     slideContextMenu.targetIndexInGroup = rowItem.slide.indexInGroup
                                     slideContextMenu.targetEnabled = !rowItem.isDisabled
+                                    DeleteKey.pick(deleteTarget)
                                     slideContextMenu.popup()
                                 } else if (mouse.button === Qt.RightButton) {
                                     strip.session.selectSlide(rowItem.slide.key, false)   // nothing to edit: it's only picked
                                 } else {
                                     const extend = (mouse.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.ShiftModifier)) !== 0
                                     strip.session.selectSlide(rowItem.slide.key, extend)
+                                    DeleteKey.pick(deleteTarget)
                                 }
                             }
                         }

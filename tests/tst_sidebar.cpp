@@ -406,6 +406,135 @@ private slots:
         QVERIFY(!button->isEnabled());
     }
 
+    // Delete removes the clicked service item, once (#557). It asks first when the item is live, as the
+    // item's menu does. It leaves the item alone while the items are off screen, while the operator
+    // types, or while a dialog or menu is open.
+    void theDeleteKeyRemovesTheServiceItemClicked()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        const auto count = [&] { return m_services->items().size(); };
+        m_services->select(1);   // selected, not clicked
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(count(), 5);
+
+        click(window, item(window, "serviceItem1"));
+        click(window, item(window, "songsTab"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(count(), 5);
+        click(window, item(window, "servicesTab"));
+        QTRY_VERIFY(shown(window, "serviceItem1"));
+        click(window, item(window, "serviceItem1"));
+        QQuickItem *filter = item(window, "songSearch");
+        filter->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(count(), 5);
+        QTest::keyClick(window, Qt::Key_Escape);   // out of the field
+        QVERIFY(!filter->hasActiveFocus());
+
+        for (const char *name : {"deleteUnusedDialog", "songImportMenu"}) {   // opened without a click
+            auto *popup = window->findChild<QObject *>(name);
+            QVERIFY2(popup && QMetaObject::invokeMethod(popup, "open"), name);
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Delete);
+            QVERIFY2(count() == 5, name);
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY(!popup->property("visible").toBool());
+        }
+
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(count(), 4);
+        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Offering"));
+        QTest::keyClick(window, Qt::Key_Backspace);   // the item now selected wasn't clicked
+        QCOMPARE(count(), 4);
+
+        auto *dialog = window->findChild<QObject *>("removeLiveItemDialog");
+        QVERIFY(dialog);
+        QVERIFY(m_services->goLive(0));
+        click(window, item(window, "serviceItem0"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Remove \"Song 1\" from the service?"));
+        QCOMPARE(count(), 4);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        auto *menu = window->findChild<QObject *>("itemMenu");
+        auto *remove = window->findChild<QObject *>("removeServiceItem");
+        const auto removeWithMenu = [&](const QString &row) {
+            rightClick(window, item(window, row));
+            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && QMetaObject::invokeMethod(remove, "triggered") && QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        QVERIFY(removeWithMenu("serviceItem0"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(count(), 4);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(count(), 3);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(removeWithMenu("serviceItem1"));
+        QCOMPARE(count(), 2);
+        QVERIFY(!dialog->property("visible").toBool());
+    }
+
+    // In each library list, Delete asks the same question as the item's own Delete… (#557).
+    void theDeleteKeyAsksBeforeDeletingFromTheLibrary()
+    {
+        storeDeck("Sermon");
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = serviceOperatorWindow();
+        const auto asks = [&](const char *dialogName, const QString &title) {
+            auto *dialog = window->findChild<QObject *>(dialogName);
+            QTest::keyClick(window, Qt::Key_Delete);
+            return dialog && QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); })
+                   && dialog->property("title").toString() == QStringLiteral("Delete \"%1\"?").arg(title)
+                   && QMetaObject::invokeMethod(dialog, "accept")
+                   && QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); });
+        };
+
+        click(window, presentationTile(window));
+        QVERIFY(asks("presentationDeleteDialog", "Sermon"));
+        QTRY_VERIFY(presentations()->presentations().isEmpty());
+
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        click(window, item(window, "mediaKindMedia"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));   // a click in Show takes it live
+        click(window, mediaTile(window, sunrise));
+        QVERIFY(asks("mediaDeleteDialog", "Sunrise.png"));
+        QTRY_VERIFY(media->assets().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+
+        click(window, item(window, "songsTab"));
+        QTRY_VERIFY(shown(window, "librarySong0"));
+        const qsizetype songs = m_songs->songs().size();
+        const QString song = m_songs->songs().value(0).toMap().value("title").toString();
+        click(window, item(window, "librarySong0"));
+        const QString picked = m_songs->selectedId();
+        m_songs->select(m_songs->songs().value(1).toMap().value("id").toString());   // as a search result does
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!window->findChild<QObject *>("librarySongDeleteDialog")->property("visible").toBool());
+        QVERIFY(m_songs->selectedId() != picked);
+        click(window, item(window, "librarySong0"));
+        QVERIFY(asks("librarySongDeleteDialog", song));
+        QCOMPARE(m_songs->songs().size(), songs - 1);
+
+        // A click on a service opens it and shows its items. Delete leaves the service alone there.
+        // Back in the list, the service's row is the selected one.
+        const qsizetype services = m_services->services().size();
+        const QString title = m_services->openTitle();
+        click(window, item(window, "servicesTab"));
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRow0"));
+        click(window, item(window, "serviceRow0"));
+        QTRY_VERIFY(shown(window, "serviceItems"));
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!window->findChild<QObject *>("deleteServiceDialog")->property("visible").toBool());
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRow0"));
+        QVERIFY(asks("deleteServiceDialog", title));
+        QCOMPARE(m_services->services().size(), services - 1);
+    }
+
     // "Add song" now opens a picker to choose the song (#341). It used to add the library's
     // selected song, which isn't on screen while the service is. With no song selected it did
     // nothing. Otherwise it added a song the operator couldn't see.

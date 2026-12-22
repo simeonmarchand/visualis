@@ -84,6 +84,8 @@ Window {
         }
     }
 
+    DeleteShortcut { target: settingsWindow }   // for the mappings (#557)
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.lg
