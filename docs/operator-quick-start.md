@@ -95,13 +95,13 @@ The message shows in the stage template's Message box, which also sets the messa
 
 ## Song usage report
 
-If your church reports the songs it uses to CCLI, choose **File > Song Usage Report…** for the list. Visualis records a song once its lyrics have been on the audience display for 10 seconds in total. It doesn't record a song while the audience output is off, has no display, or is under black or the logo. A song counts once per service per day, however often you show it. A day runs from 4 a.m. to 4 a.m., so a late Christmas Eve service counts as one day.
+If your church reports the songs it uses to CCLI, choose **File > Song Usage Report…** to see the list. Visualis records a song once its lyrics have been on the audience display for 10 seconds in total. It doesn't record a song while the audience output is off, has no display, or is under black or the logo. A song counts once per service per day, however often you show it. A day runs from 4 a.m. to 4 a.m., so a Christmas Eve service that goes past midnight counts as one day.
 
-- To change the dates, type them under **From** and **to**, such as 2026-12-20, and press Return. The report starts with the last six months.
-- A song marked **No CCLI number** needs one looked up. Type it in the song's **CCLI #** field in Edit mode, and the report shows it for past uses too.
-- To remove a use, such as one from a rehearsal, click the song and then the trash button next to the use. If you show the song again that day for 10 seconds, it counts again.
-- To save the list, click **Save as CSV…**. The file opens in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format, and Visualis doesn't send it anywhere.
-- Backups keep these records, but File > Export Library… leaves them out. To move them to another Mac, restore a backup there, which replaces that Mac's library.
+- The report starts with the last six months. To change the dates, type them under **From** and **to** in the form 2026-12-20, and press Return.
+- If a song is marked **No CCLI number**, look up its number and type it in the song's **CCLI #** field in Edit mode. The report then shows the number for past uses too.
+- To remove a use, such as one from a rehearsal, click the song, then click the trash button next to the use. If you show the song again that day for 10 seconds, it counts again.
+- To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
+- Backups include these records, but File > Export Library… leaves them out. To move the records to another Mac, restore a backup there. Restoring replaces that Mac's library.
 
 ## When something goes wrong
 

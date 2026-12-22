@@ -103,7 +103,7 @@ private slots:
         QCOMPARE(used[0].day, QDate(2026, 12, 20));
         QVERIFY(!used[0].id.isNull());
 
-        // It's still up, and doesn't count again.
+        // The song is still up, and doesn't count again.
         QVERIFY(!counter.msToNext());
         QCOMPARE(titles(counter.update({shown("Joy")}, kSunday.addSecs(600))), {});
     }
@@ -132,7 +132,7 @@ private slots:
         const QUuid early = QUuid::createUuid(), late = QUuid::createUuid();
         SongUsageCounter counter;
         counter.update({shown("Joy", early)}, kSunday);
-        // 6 s in each service isn't 10 s in either.
+        // The song is up for 6 s in each service, so it doesn't reach 10 s in either.
         QCOMPARE(titles(counter.update({shown("Joy", late)}, kSunday.addSecs(6))), {});
         QCOMPARE(titles(counter.update({shown("Joy", early)}, kSunday.addSecs(12))), {});
         const QList<SongUsage> used = counter.update({}, kSunday.addSecs(16));
@@ -147,8 +147,8 @@ private slots:
         QCOMPARE(titles(counter.update({}, kSunday.addSecs(10))), QStringList({"Lyrics", "Lower third"}));
     }
 
-    // Nothing here remembers that the song was recorded. The library keeps one entry per day, so
-    // recording it again adds nothing, unless the operator removed the entry after a rehearsal.
+    // The counter doesn't remember that the song was recorded. The library keeps one entry per day,
+    // so recording the song again adds nothing unless the operator removed the entry after a rehearsal.
     void aSongThatComesBackIsReportedAgain()
     {
         SongUsageCounter counter;
@@ -184,7 +184,7 @@ private slots:
         QTEST(usageDay(local), "day");
     }
 
-    // A blank slide or Clear Text between verses, as midnight passes in a Christmas Eve service.
+    // A blank slide or Clear Text comes between verses as midnight passes in a Christmas Eve service.
     void aGapAcrossMidnightIsOneUse()
     {
         const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59));
@@ -277,7 +277,7 @@ private slots:
         QCOMPARE(readableTitles(live), {});
     }
 
-    // A media slide carries no text, so the song's lyrics stay up over it (plan 5.2).
+    // A media slide has no text, so the song's lyrics stay up over it (plan 5.2).
     void aSongStaysReadableUnderAMediaItem()
     {
         const Song joy = song("Joy");
@@ -398,7 +398,7 @@ private slots:
         QCOMPARE(kept.entries[0].serviceTitle, QString());
     }
 
-    // The operator looks the number up and types it into the song. Earlier entries then have it too.
+    // The operator looks up the number and types it into the song. Earlier entries then have it too.
     void aMissingNumberComesFromTheSongInTheLibrary()
     {
         SongStore songs(*m_library);

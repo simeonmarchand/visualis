@@ -145,7 +145,7 @@ private slots:
         QVERIFY(!outputs.audience.isVisible());
     }
 
-    // A song counts as used only while the audience output is on its display and on (#378).
+    // A song counts as used only while the audience output is on its display and turned on (#378).
     void songUsageFollowsTheAudienceOutput()
     {
         makeSongs({"Joy"});

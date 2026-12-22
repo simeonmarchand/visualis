@@ -119,7 +119,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Stage messages such as "Wrap up" are done (#373). The operator shows and clears them from a saved list in the right rail. A message can include the clock in its text and can clear itself after a set time. The stage template's Message box sets its look. Two parts are still to come: a timer in the text (#372), and keys or MIDI cues that show a message.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
-- The song usage report for CCLI reporting is done (#378). Visualis records each song that the audience output shows for 10 seconds, once per service per day. File > Song Usage Report… lists the songs in a range of dates and saves them as a CSV file. The CSV is a plain list, not a format CCLI defines, and nothing is uploaded.
+- The song usage report for CCLI reporting is done (#378). Visualis records a song once its lyrics have been on the audience output for 10 seconds in total, once per service per day. File > Song Usage Report… lists the songs used in a range of dates and saves the list as a CSV file. The CSV is a plain list, not a format CCLI defines. Visualis doesn't upload it.
 
 **Editing and templates**
 - Several slide layouts inside one template, like the layouts a ProPresenter theme holds (#398), and a size per template or stage layout, such as 4:3 for a stage monitor (#437).

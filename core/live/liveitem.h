@@ -49,7 +49,7 @@ public:
     bool operator==(const ContentRegion &) const = default;
 };
 
-// The song whose lyrics a live layer shows, with its details as they were when it went up (#378).
+// The song whose lyrics a live layer shows, with its details as they were when it went live (#378).
 struct LayerSong {
     QUuid id;
     QUuid service;   // the service it went live from; null for none
@@ -83,8 +83,8 @@ public:
     Transition transition;
     // Which outputs draw this content when it lives on the lower-third layer (#387).
     LowerThirdRoute route = LowerThirdRoute::Both;
-    // Set by LiveState on its text and lower-third layers when a song's slide fills them. A slide's
-    // own content never has it.
+    // LiveState sets this on its text and lower-third layers when a song's slide fills them. A
+    // slide's own content never has it.
     std::optional<LayerSong> song;
 
     bool operator==(const Content &) const = default;

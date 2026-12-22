@@ -14,15 +14,15 @@ namespace visualis {
 
 class LiveState;
 
-// Whether they're the same song from the same service, whatever its details were at the time.
+// Whether both are the same song from the same service, even if the song's details differ.
 inline bool sameSong(const LayerSong &a, const LayerSong &b) { return a.id == b.id && a.service == b.service; }
 
-// The songs whose lyrics the audience output draws, each once, given that the output is on. None
-// while black or the logo covers it.
+// The songs whose lyrics the audience output draws, each listed once. Assumes the output is on.
+// Returns none while black or the logo covers the output.
 QList<LayerSong> readableSongs(const LiveState &live);
 
-// The usage day a song shown at `local`, a local time, counts for. It runs from 4:00 in the morning to
-// 4:00 the next, so a service that goes past midnight is all one day.
+// The usage day for a song shown at `local`, a local time. A usage day runs from 4:00 in the morning
+// to 4:00 the next morning, so a service that goes past midnight is all on one day.
 QDate usageDay(const QDateTime &local);
 
 // A song the audience can read, and the folder of the library it came from.
@@ -42,13 +42,13 @@ struct SongUsage {
     LayerSong song;
 };
 
-// Decides when a shown song counts as used: once the audience could read it for kMinimumMs in total,
-// in one service on one usage day. An accidental click then doesn't count. A song that stays up as
-// the next day starts belongs to the day it came up.
+// Decides when a shown song counts as used. The audience must have been able to read it for
+// kMinimumMs in total, in one service on one usage day, so an accidental click doesn't count. A song
+// that is still up when the next usage day starts belongs to the day it came up.
 //
 // It reports a song again when the song leaves and comes back for another kMinimumMs. The library
-// keeps one entry per song, service and day (songusagestore.h), so that adds nothing, unless the
-// operator removed the entry, for example after a rehearsal.
+// keeps one entry per song, service and usage day (songusagestore.h), so the second report adds
+// nothing unless the operator removed the entry, for example after a rehearsal.
 class SongUsageCounter
 {
 public:
@@ -58,7 +58,7 @@ public:
     // `shown` is what the audience can read from `now` on, and `now` is local time. Returns the
     // songs that reached the minimum since the last call.
     QList<SongUsage> update(const QList<ShownSong> &shown, const QDateTime &now);
-    // How long after the last update() the next song reaches the minimum, if all stays as it is.
+    // The time from the last update() until the next song reaches the minimum, if nothing changes.
     std::optional<int> msToNext() const;
 
 private:

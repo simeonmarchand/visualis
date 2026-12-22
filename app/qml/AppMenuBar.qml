@@ -114,7 +114,7 @@ MenuBar {
             onTriggered: bar.importLibraryRequested()
         }
         MenuSeparator {}
-        // The songs shown, for a church that reports them to CCLI (#378).
+        // Lists the songs shown, for a church that reports them to CCLI (#378).
         Action {
             objectName: "songUsageReportAction"
             text: "Song Usage Report…"

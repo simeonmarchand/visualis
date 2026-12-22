@@ -31,7 +31,7 @@ SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int mi
     connect(&m_retry, &QTimer::timeout, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
     noteLibraries();
     connect(live, &LiveState::changed, this, &SongUsageRecorder::update);
-    // Entries for a library that was closed, for example by a restore, go in when it opens again.
+    // If a library was closed, for example by a restore, its entries are saved when it opens again.
     connect(songs, &SongLibrary::libraryChanged, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
     connect(qApp, &QCoreApplication::aboutToQuit, this, &SongUsageRecorder::finish);
 }

@@ -432,7 +432,7 @@ private:
     // The current slide's content becomes the text layer; with no slide it empties. A slide
     // carrying none (a media or lower-third item) leaves it.
     void takeContent();
-    // The live item's song, for the layer its slide fills (Content::song); none for other items.
+    // The live item's song, for the layer its slide fills (Content::song). Other items have none.
     std::optional<LayerSong> layerSong() const;
     // The current slide's lower third becomes the lower-third layer; a slide carrying none leaves it.
     void takeLowerThird();

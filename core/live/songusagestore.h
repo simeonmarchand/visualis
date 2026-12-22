@@ -5,17 +5,17 @@
 
 namespace visualis {
 
-// The library's song usage entries (GLOSSARY.md "Song usage entry", #378). It keeps one per song,
-// service and usage day, whatever happens to the song or the service later.
+// The library's song usage entries (GLOSSARY.md "Song usage entry", #378). The library keeps one per
+// song, service and usage day, even if the song or the service is later changed or deleted.
 
-// Adds the entries the library doesn't have yet, all or none.
+// Adds the entries the library doesn't have yet. It adds all of them or none.
 Library::WriteNow addSongUsage(Library &library, const QList<SongUsage> &used,
                                Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
 Library::WriteNow removeSongUsage(Library &library, const QUuid &id);
 
 struct SongUsageEntry {
-    // As recorded, except that a song recorded without a CCLI number has the number that the library's
-    // song has now. The operator can then look a number up once, in the song.
+    // The entries as recorded, with one exception. A song recorded without a CCLI number gets the
+    // number that the library's song has now, so the operator only has to add it once, in the song.
     SongUsage usage;
     QString serviceTitle;   // the service's title now; empty for none or a deleted one
 };

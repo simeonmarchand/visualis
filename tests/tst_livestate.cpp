@@ -2585,7 +2585,7 @@ private slots:
         QVERIFY(restored.lowerThirdCleared());
     }
 
-    // Each layer names the song it shows, for the usage report (#378), also under a media item.
+    // Each layer names the song it shows, for the song usage report (#378), even under a media item.
     void eachLayerNamesItsSong()
     {
         Song joy = sample();
@@ -2596,7 +2596,7 @@ private slots:
         lower.overrides = {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
         const ServiceItem media{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Media, .title = "Clouds",
                                 .ref = QUuid::createUuid()};
-        // A reading expands into a Song too, but it isn't one.
+        // A reading also expands into a Song, but it isn't a song.
         const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "Psalm 98"};
         const QUuid service = QUuid::createUuid();
         const auto render = [](const ServiceItem &item, const std::optional<Song> &song = {}) {

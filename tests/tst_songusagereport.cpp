@@ -18,8 +18,8 @@ class TestSongUsageReport : public OperatorHarness
         return m_engine->singletonInstance<SongUsageReport *>("Visualis.Ui", "SongUsageReport");
     }
 
-    // Records a use of `title` on `day` at 9:00 unless `time` is set, outside a service unless
-    // `service` is.
+    // Records a use of `title` on `day`. The time is 9:00 unless `time` is set, and the use is outside
+    // a service unless `service` is set.
     void use(const QString &title, const QDate &day, const QString &number = {}, const QUuid &service = {},
              const QTime &time = {9, 0})
     {
@@ -87,7 +87,7 @@ private slots:
         QVERIFY2(text.startsWith("Thu, Dec 24, 2026 (12:30") && text.contains("the next day)"), qPrintable(text));
     }
 
-    // Main makes the dialog at launch, so the report waits until it opens.
+    // Main creates the dialog at launch, so the report loads only when the dialog opens.
     void nothingIsReadBeforeTheReportOpens()
     {
         use("Joy", QDate::currentDate());
@@ -187,7 +187,7 @@ private slots:
         use("Joy", QDate::currentDate());
         QQuickWindow *window = openReport();
         QObject *dialog = window->findChild<QObject *>("songUsageCsvDialog");
-        // Before the click, so the test never writes to the real Documents folder.
+        // Set before the click, so the test never writes to the real Documents folder.
         QVERIFY(dialog->setProperty("currentFolder", QUrl::fromLocalFile(m_dir.path())));
         click(window, "songUsageSaveCsv");
         QTRY_VERIFY(dialog->property("visible").toBool());

@@ -11,8 +11,8 @@ using namespace visualis;
 
 namespace {
 
-// Such as "Sun, Dec 20, 2026, 9:04 AM · Sunday Morning". It names the usage day, so a song shown after
-// midnight reads "Thu, Dec 24, 2026 (12:30 AM the next day) · Christmas Eve".
+// Such as "Sun, Dec 20, 2026, 9:04 AM · Sunday Morning". The text names the usage day, so a song
+// shown after midnight reads "Thu, Dec 24, 2026 (12:30 AM the next day) · Christmas Eve".
 QString useText(const SongUsageEntry &use)
 {
     const QDateTime local = use.usage.shownAt.toLocalTime();
@@ -121,7 +121,7 @@ bool SongUsageReport::saveCsv(const QUrl &file)
     if (m_worker || !file.isLocalFile())
         return false;
     const QString path = file.toLocalFile();
-    // On a worker, because a slow network or cloud folder would hold up the operator window.
+    // Runs on a worker, because a slow network or cloud folder would block the operator window.
     auto error = std::make_shared<QString>();
     m_worker = std::make_unique<LibraryWorker>([error, path, csv = songUsageCsv(m_rows)](const std::atomic_bool &) {
         QSaveFile out(path);

@@ -12,7 +12,7 @@ class TestSongUsageRecorder : public LibraryHarness
 {
     Q_OBJECT
 
-    // The recorder on a clock that only wait() moves.
+    // The recorder, on a clock that only wait() moves.
     struct Recorder
     {
         QDateTime now;
@@ -108,7 +108,7 @@ private slots:
             r.wait(10);
         }
         QCOMPARE(recorded(), {});
-        // A song that reached 10 s without the timer having run yet counts too.
+        // A song that reached 10 s counts even if the timer hasn't run yet.
         m_songs->select(m_songs->songs().first().toMap().value("id").toString());
         m_songs->goLive(0);
         r.now = r.now.addSecs(10);
@@ -127,7 +127,7 @@ private slots:
         r.recorder.finish();
     }
 
-    // A pending entry waits for its own library, and never goes into another one.
+    // A pending entry waits for its own library, and is never saved in another one.
     void anEntryGoesOnlyIntoItsOwnLibrary()
     {
         makeSongs({"Joy"});
@@ -158,7 +158,7 @@ private slots:
         QCOMPARE(recorded(), {"Song 1"});
     }
 
-    // On the real clock, with a short minimum: the recorder wakes itself.
+    // Uses the real clock and a short minimum, to check that the recorder's own timer runs it.
     void theTimerRecordsWithoutAnotherChange()
     {
         makeSongs({"Joy"});

@@ -25,7 +25,8 @@ namespace visualis {
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
 //
-// The song usage entries (#378, live/songusagestore.h) aren't exported yet (#565). A backup has them.
+// The export doesn't include the song usage entries yet (#378, #565, live/songusagestore.h). A backup
+// does.
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {

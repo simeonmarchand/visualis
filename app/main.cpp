@@ -167,7 +167,7 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
-    // Records the songs shown, for the usage report (#378).
+    // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
     if (songs && live && outputs) {
         usage.emplace(songs, live);

@@ -689,8 +689,8 @@ private slots:
         QCOMPARE(bad.snapshot->heldLowerThird->route, LowerThirdRoute::Both);
     }
 
-    // The held lyrics come back when the journal doesn't name their song (#378), as journals from
-    // before it don't, and when the name can't be read.
+    // The held lyrics come back even when the journal doesn't name their song (#378), as in journals
+    // written before #378, or when the name can't be read.
     void heldLyricsDoNotNeedTheirSong_data()
     {
         QTest::addColumn<QByteArray>("song");

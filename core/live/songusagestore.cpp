@@ -8,7 +8,7 @@ namespace visualis {
 
 namespace {
 
-// Never null, since Qt binds a null QString as NULL.
+// Never returns a null QString, since Qt binds one as NULL.
 QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString key(const QUuid &id) { return id.isNull() ? QStringLiteral("") : id.toString(QUuid::WithoutBraces); }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }

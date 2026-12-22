@@ -7,8 +7,9 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// File > Song Usage Report… (#378): the songs the audience was shown in a range of days, one row
-// per song. Clicking a row lists its uses, where the operator can remove one, such as a rehearsal's.
+// File > Song Usage Report… (#378) lists the songs the audience was shown in a range of days, one row
+// per song. Clicking a row lists the song's uses. The operator can remove a use there, such as one
+// from a rehearsal.
 VDialog {
     id: dialog
     title: "Song Usage Report"
@@ -16,7 +17,7 @@ VDialog {
     preferredWidth: 720
     squeezedHeight: 360
 
-    // The song whose uses are listed, by id, because the rows are remade after a removal.
+    // The id of the song whose uses are listed. An id, because a removal rebuilds the rows.
     property string openSong: ""
 
     function start() {
@@ -271,7 +272,7 @@ VDialog {
             text: "Save as CSV…"
             enabled: SongUsageReport.songs.length > 0 && !SongUsageReport.saving
             onClicked: {
-                // A date still being typed counts too, so the file has the range on screen.
+                // Applies a date that is still being typed, so the file has the range on screen.
                 if (!SongUsageReport.setRange(fromField.text, toField.text))
                     return
                 csvDialog.selectedFile = csvDialog.currentFolder + "/" + encodeURIComponent(SongUsageReport.suggestedFileName())

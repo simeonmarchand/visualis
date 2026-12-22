@@ -31,7 +31,8 @@ QList<LayerSong> readableSongs(const LiveState &live)
 
 QDate usageDay(const QDateTime &local)
 {
-    // By the clock on the wall, not by subtracting hours, which is off when daylight saving changes.
+    // Uses the local clock time, because subtracting hours gives the wrong result when daylight
+    // saving time starts or ends.
     return local.time().hour() < 4 ? local.date().addDays(-1) : local.date();
 }
 
