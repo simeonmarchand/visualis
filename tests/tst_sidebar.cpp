@@ -509,6 +509,12 @@ private slots:
         const qsizetype songs = m_songs->songs().size();
         const QString song = m_songs->songs().value(0).toMap().value("title").toString();
         click(window, item(window, "librarySong0"));
+        const QString picked = m_songs->selectedId();
+        m_songs->select(m_songs->songs().value(1).toMap().value("id").toString());   // as a search result does
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!window->findChild<QObject *>("librarySongDeleteDialog")->property("visible").toBool());
+        QVERIFY(m_songs->selectedId() != picked);
+        click(window, item(window, "librarySong0"));
         QVERIFY(asks("librarySongDeleteDialog", song));
         QCOMPARE(m_songs->songs().size(), songs - 1);
 

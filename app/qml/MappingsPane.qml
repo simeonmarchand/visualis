@@ -192,7 +192,10 @@ ColumnLayout {
                         Layout.preferredWidth: 150
                         key: row.key
                         onClicked: DeleteKey.pick(deleteTarget)
-                        onCaptured: key => row.set({ key: key })
+                        onCaptured: key => {
+                            DeleteKey.forget("mapping")   // Backspace may be meant for the key just set
+                            row.set({ key: key })
+                        }
                     }
 
                     // A MIDI row has the message, its channel, and its number.

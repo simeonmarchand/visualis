@@ -179,7 +179,10 @@ ApplicationWindow {
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
     onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
-    onModeChanged: OpenDialogs.cancelColorPickers()
+    onModeChanged: {
+        OpenDialogs.cancelColorPickers()
+        root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
+    }
 
     // The live keys come from the mapping profile this computer uses (#381), which the Mappings
     // pane in Settings edits. The default profile has the keys Visualis always had. The arrows,
@@ -408,11 +411,14 @@ ApplicationWindow {
     }
     // A slide's key is its place in its group, so after an edit or an undo it can refer to another
     // slide (#557). "slide" is for Edit's list, and "showSlide" is for Show's tiles.
+    function forgetPickedSlide() {
+        DeleteKey.forget("slide")
+        DeleteKey.forget("showSlide")
+    }
     Connections {
         target: songSession
         function onLyricsReset() {
-            DeleteKey.forget("slide")
-            DeleteKey.forget("showSlide")
+            root.forgetPickedSlide()
         }
     }
     // A reading of the open service, for Edit and Reflow (#206).

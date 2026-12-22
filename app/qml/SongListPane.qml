@@ -54,6 +54,7 @@ ColumnLayout {
                 id: deleteTarget
                 anchors.fill: parent
                 key: "song:" + row.modelData.id
+                enabled: row.selected   // opening a search result selects another song
                 onRequested: deleteDialog.ask(row.modelData.id, row.modelData.title)
             }
 

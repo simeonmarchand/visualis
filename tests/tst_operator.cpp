@@ -4835,6 +4835,13 @@ private slots:
         QTest::keyClick(settings, Qt::Key_Backspace);
         QCOMPARE(mappings->rowCount(), rows - 2);
         QCOMPARE(keyOf(0), third);
+
+        // Once it has its key, Backspace to correct that key must not remove the mapping.
+        click(settings, findItem(pane, "mappingKey0"));
+        QTest::keyClick(settings, Qt::Key_J);
+        QCOMPARE(keyOf(0), QStringLiteral("J"));
+        QTest::keyClick(settings, Qt::Key_Backspace);
+        QCOMPARE(mappings->rowCount(), rows - 2);
         settings->close();
     }
 

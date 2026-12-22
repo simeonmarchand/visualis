@@ -37,6 +37,7 @@ Rectangle {
             }
         }
     }
+
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
     // deletion would change what's on air.
     function deleteSlide(slideKey: string) {
@@ -55,13 +56,22 @@ Rectangle {
         id: deleteLiveDialog
         objectName: "deleteLiveSlideDialog"
         property string slideKey: ""
+        property string slideText: ""
+        function textOf(key: string): string {
+            return strip.session.previewSlides.find(s => s.key === key)?.text ?? ""
+        }
         function ask(key: string) {
             slideKey = key
+            slideText = textOf(key)
             open()
         }
         title: "Delete this slide?"
         message: "Deleting it changes the slide that's on screen now. Undo brings it back."
-        onAccepted: strip.removeSlide(slideKey)
+        // A restore from Settings can put a different slide under the same key while this is open.
+        onAccepted: {
+            if (textOf(slideKey) === slideText)
+                strip.removeSlide(slideKey)
+        }
     }
 
     function isSectionCollapsed(sectionKey: string): bool {

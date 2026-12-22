@@ -814,6 +814,28 @@ private slots:
         QVERIFY(m_live->hasSlide());
     }
 
+    // Deleting a song never waits on a busy library, and says why the song is still there: in the
+    // sidebar's report, and in Edit, which hides the sidebar (#557).
+    void aBusyLibraryKeepsTheSongAndSaysWhy()
+    {
+        const QString id = m_editor->songId();
+        OtherProgram program(m_dir.filePath(QString::number(m_n)));
+        QVERIFY(program.holdWriteLock());
+        QElapsedTimer took;
+        took.start();
+        QVERIFY(!m_editor->deleteSong());
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
+        QCOMPARE(m_editor->songId(), id);
+        QVERIFY2(m_editor->error().contains("in use by another program"), qPrintable(m_editor->error()));
+        QCOMPARE(m_songs->report(), QStringLiteral("The song wasn't deleted: the library is in use by another program. Try again."));
+        QVERIFY(program.releaseLock());
+
+        QVERIFY(m_editor->deleteSong());
+        QVERIFY(m_songs->songs().isEmpty());
+        QVERIFY(!m_songs->removeSong(id));   // already gone
+        QCOMPARE(m_songs->report(), QStringLiteral("That song is no longer in the library."));
+    }
+
     // When a service item's song was deleted, Edit shows this reason instead of "No song selected".
     void aSongThatsGoneIsReported()
     {
@@ -1897,7 +1919,7 @@ private slots:
     {
         const QUuid id = QUuid::fromString(m_editor->songId());
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
-        QVERIFY(SongStore(*m_songs->library()).remove(id));
+        QVERIFY(SongStore(*m_songs->library()).remove(id).ok);
         m_editor->undo();
         QVERIFY(!m_editor->loaded());
         QVERIFY(!m_editor->canUndo());
@@ -3211,6 +3233,19 @@ private slots:
         QTest::keyClick(main, Qt::Key_Delete);
         QCOMPARE(slides(), all);
 
+        // Typing in Reflow can put another slide there too, with both slides still selected.
+        QVERIFY(clickSlide(1));
+        QTest::mouseClick(main, Qt::LeftButton, Qt::ShiftModifier, centreOf(*slideTile(strip, 2)));
+        QCOMPARE(windowEditor->selectedKeys().size(), 2);
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "reflow")));
+        windowEditor->applyLyrics("Verse 1\nZero\n\nOne\n\nTwo\n\nThree\n");
+        QVERIFY(QMetaObject::invokeMethod(main, "setMode", Q_ARG(QString, "edit")));
+        QTRY_VERIFY(slideTileShown(strip, 2));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), (QStringList{"Zero", "One", "Two", "Three"}));
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+
         auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
         QVERIFY(dialog);
         QVERIFY(windowEditor->flush());
@@ -3233,6 +3268,23 @@ private slots:
         QTest::keyClick(main, Qt::Key_Delete);
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(slides(), all);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        // A restore from Settings can change the slide while the dialog asks about it.
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+        QVERIFY(m_songs->goLive(1));
+        QVERIFY(clickSlide(0));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(windowEditor->setSlideText(windowEditor->selectedKeys().value(0), "Another"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Another", "Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(deleteWithMenu(0));
+        QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(slides(), (QStringList{"Two", "Three"}));
         QTRY_VERIFY(!dialog->property("visible").toBool());
