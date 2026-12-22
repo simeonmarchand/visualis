@@ -33,15 +33,12 @@ Item {
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
     property bool textCleared
 
-    // The stage timer that's up (#372), for the Timer boxes and {timer}. `texts.timer` replaces its
-    // text, which is how the editor shows a sample.
-    property stageTimer timer
-    readonly property string timerText: root.texts.timer ?? root.timer.text(root.now)
+    // The stage timer's text (#372), for the Timer boxes and {timer}, and whether it's counting.
+    property string timerText
+    property bool timerCounting
 
-    // The time the clock boxes, {clock} and the timer show.
+    // The time the clock boxes and {clock} show.
     property date now: new Date()
-    // An old `now` would show a timer that just started with too much time left.
-    onTimerChanged: now = new Date()
     // Draws region frameOverrideRegionId at frameOverride instead of its own frame; an empty
     // rect is none.
     property string frameOverrideRegionId
@@ -53,8 +50,8 @@ Item {
     }
 
     Timer {
-        // Fast enough that a timer never skips a second.
-        interval: root.timerText !== "" ? 100 : 500
+        // Fast enough while a timer counts that it never skips a second.
+        interval: root.timerCounting ? 100 : 500
         running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.now = new Date()
     }

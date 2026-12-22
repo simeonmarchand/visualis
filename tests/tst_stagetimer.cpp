@@ -257,6 +257,7 @@ private slots:
     {
         const StageTimer sermon = countdown(300), service = until(10, 30);
         Running r({sermon, service});
+        QVERIFY(!r.state.isCounting());
         QVERIFY(!r.state.pause());
         QVERIFY(!r.state.resume());
         QVERIFY(!r.state.restart());
@@ -268,7 +269,9 @@ private slots:
         QVERIFY(!r.state.pause());
         r.now = r.now.addSecs(60);
         QCOMPARE(r.text(), "4:00");
+        QVERIFY(!r.state.isCounting());
         QVERIFY(r.state.resume());
+        QVERIFY(r.state.isCounting());
         r.now = r.now.addSecs(1);
         QCOMPARE(r.text(), "3:59");
         r.state.pause();

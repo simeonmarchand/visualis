@@ -24,6 +24,8 @@ class StageTimerState : public QObject
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(bool paused READ isPaused NOTIFY changed)
     Q_PROPERTY(bool canPause READ canPause NOTIFY changed)
+    // Whether the text changes by itself, so what draws it has to keep up.
+    Q_PROPERTY(bool counting READ isCounting NOTIFY changed)
 
 public:
     explicit StageTimerState(QObject *parent = nullptr) : QObject(parent) {}
@@ -54,6 +56,7 @@ public:
     QString name() const { return m_live.timer.name; }
     bool isPaused() const { return m_live.isPaused(); }
     bool canPause() const { return m_live.canPause(); }
+    bool isCounting() const { return !m_live.isNull() && !m_live.isPaused(); }
 
     // Replaces the Mac's clock, so tests don't have to wait. Returns a local time.
     void setClock(std::function<QDateTime()> now) { m_now = std::move(now); }

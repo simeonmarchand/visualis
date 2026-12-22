@@ -32,7 +32,8 @@ StageRegions {
         next_slide_group: LiveState.nextSlideGroupColor,
         next_arrangement_group: LiveState.nextArrangementGroupColor
     })
-    timer: LiveState.stageTimer.live
+    timerText: LiveState.stageTimer.live.text(root.now)
+    timerCounting: LiveState.stageTimer.counting
     hasSlide: LiveState.hasSlide
     textCleared: LiveState.textCleared
     slideAspect: OutputController.audienceAspect
@@ -43,6 +44,12 @@ StageRegions {
         next_slide_image: root.hasNext ? nextImage : null,
         audience_output: audienceImage
     })
+
+    // An old `now` would show a timer that just started with too much time left.
+    Connections {
+        target: LiveState.stageTimer
+        function onChanged() { root.now = new Date() }
+    }
 
     // The live slide, with its text even while cleared, dimmed like current_slide. It is never covered.
     Component {

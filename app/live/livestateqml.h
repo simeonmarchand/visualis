@@ -73,7 +73,7 @@ struct StageMessageStateForeign
     QML_ANONYMOUS
 };
 
-// The types of LiveState.stageTimer and its `live` (#372), so StageRegions can call timer.text(now).
+// The types of LiveState.stageTimer and its `live` (#372), so QML can call live.text(now).
 struct StageTimerStateForeign
 {
     Q_GADGET

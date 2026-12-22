@@ -20,7 +20,7 @@ Text {
         interval: 100
         repeat: true
         triggeredOnStart: true
-        running: reading.visible && LiveState.stageTimer.timerId !== ""
+        running: reading.visible && LiveState.stageTimer.counting
         onTriggered: reading.now = new Date()
     }
 }
