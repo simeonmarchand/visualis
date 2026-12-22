@@ -31,7 +31,7 @@ std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *prob
     const auto time = [&json](const char *key) {
         return QDateTime::fromString(json[QLatin1StringView(key)].toString(), Qt::ISODateWithMs).toUTC();
     };
-    // Fields that can't be read but don't make the entry useless.
+    // The entry is still usable when these fields can't be read.
     QStringList unread;
     const auto text = [&json, &unread](const char *key, const QString &name) {
         const QJsonValue value = json[QLatin1StringView(key)];
@@ -56,7 +56,7 @@ std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *prob
         *problem = QStringLiteral("it doesn't say which song was used");
     else if (u.song.service.isNull() && service != QLatin1StringView(""))
         *problem = QStringLiteral("its service can't be read");
-    // The last time can be before the first, when the computer's clock was set back in between.
+    // The last time is before the first if the computer's clock was set back in between.
     else if (!u.day.isValid() || !u.shownAt.isValid() || !u.lastShownAt.isValid())
         *problem = QStringLiteral("its day or times can't be read");
     else if (!json["title"].isString())

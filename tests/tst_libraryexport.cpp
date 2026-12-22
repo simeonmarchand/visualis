@@ -232,7 +232,7 @@ private slots:
     }
 
     // An entry is exported as it was recorded, even when its song and service are gone. The report
-    // borrows a missing CCLI number from the library's song, but the entry itself still has none.
+    // takes a missing CCLI number from the library's song, but the entry itself still has none.
     void songUsageEntriesAreWrittenInOneFileAsRecorded()
     {
         TestLibrary lib;

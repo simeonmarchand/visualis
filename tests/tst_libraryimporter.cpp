@@ -95,7 +95,7 @@ private slots:
     {
         allowForLowPriorityThreads();
 
-        // An export of another library with one song and one use of it.
+        // An export of another library that has one song and one use of it.
         const QString other = m_dir.filePath("other");
         std::unique_ptr<Library> library = Library::open(other).library;
         QVERIFY(library);

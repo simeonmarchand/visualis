@@ -37,7 +37,8 @@ constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
 constexpr qint64 kMaxSavedListBytes = 4 * 1024 * 1024;
 constexpr qint64 kMaxSongUsageBytes = 64 * 1024 * 1024;   // decades of entries
 
-// Song usage entries per write, so that years of them don't hold up the GUI thread.
+// The number of song usage entries in each write. Writing years of entries at once would block the
+// GUI thread.
 constexpr qsizetype kUsagePerWrite = 500;
 
 struct FileRead {
@@ -137,7 +138,7 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
                       .arg(QLatin1String(found == 1 ? "is" : "are"));
 }
 
-// The list in the export's file `name`, such as the stage messages. Reports the entries that
+// The list, such as the stage messages, in the export's file `name`. Reports the entries that
 // can't be read, and the entries that the manifest counts but the file lacks.
 template <typename T>
 QList<T> readList(LibraryImportResult &r, const QDir &in, const char *name, const JsonListKind<T> &kind,
@@ -219,8 +220,8 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // Older exports have no stage messages (#373), stage timers (#372) or song usage entries (#565),
-    // and don't count them.
+    // An older export has no stage messages (#373), stage timers (#372) or song usage entries
+    // (#565), and has no counts for them.
     out.stageMessages = readList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.stageTimers = readList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
     out.songUsage = readList(r, in, kSongUsage, exportedSongUsage(), manifest.counts, "songUsage", kMaxSongUsageBytes);

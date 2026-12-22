@@ -14,8 +14,8 @@
 namespace visualis {
 
 // The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372)
-// or the song usage entries (#378). The library saves the first two in the same format, each as one
-// setting (savedliststore.h).
+// or the song usage entries (#378). The library also saves the stage messages and the stage timers in
+// this format, each as one setting (savedliststore.h).
 
 // The list as read.
 template <typename T>
@@ -29,7 +29,7 @@ struct SavedList {
     bool operator==(const SavedList &) const = default;
 };
 
-// One kind of list as JSON. T has a QUuid `id`.
+// Describes how one kind of list is stored as JSON. T has a QUuid `id`.
 template <typename T>
 struct JsonListKind {
     QString one;    // "stage message"
@@ -40,7 +40,7 @@ struct JsonListKind {
     std::optional<T> (*fromJson)(const QJsonValue &, QString *problem);
 };
 
-// A kind that the library saves as one setting.
+// A kind of list that the library saves as one setting.
 template <typename T>
 struct SavedListKind : JsonListKind<T> {
     QString setting;   // the library setting that holds the list

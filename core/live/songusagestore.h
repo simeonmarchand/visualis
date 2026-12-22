@@ -27,10 +27,11 @@ struct SongUsageList {
 };
 SongUsageList songUsage(const Library &library, const QDate &from, const QDate &to);
 
-// Every entry exactly as recorded, oldest first, for a library export.
+// Returns every entry as recorded, oldest first, for a library export.
 SavedList<SongUsage> recordedSongUsage(const Library &library);
-// Adds entries from a library export. An entry the library already has for that song, service and
-// usage day stays as it is, unlike with addSongUsage. Doesn't wait on another program's lock.
+// Adds entries from a library export. If the library already has an entry for the same song, service
+// and usage day, that entry doesn't change. addSongUsage would update it. Doesn't wait for another
+// program's lock.
 AddedToSavedList importSongUsage(Library &library, const QList<SongUsage> &entries);
 
 } // namespace visualis

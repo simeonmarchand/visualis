@@ -30,10 +30,10 @@ class Library;
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
 // LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
-// templates, songs, presentations, services, the stage messages together, the stage timers together,
-// and the song usage entries a few hundred at a time. Songs and services keep their ids, so the
-// entries' references still hold. An entry the library already has for that song, service and usage
-// day is skipped, even if its times differ.
+// templates, songs, presentations, services, all the stage messages at once, all the stage timers at
+// once, and the song usage entries a few hundred at a time. Songs and services keep their ids, so
+// the entries still refer to the right ones. The import skips an entry when the library already has
+// one for the same song, service and usage day, even if the times differ.
 
 struct LibraryImportCounts {
     int songs = 0;
@@ -51,8 +51,8 @@ struct LibraryImportResult {
     QString error;        // for the operator; empty unless the export couldn't be read at all
     bool cancelled = false;
     LibraryImportCounts imported;
-    // Skipped because the library has their ids, or has a song usage entry for that song, service
-    // and day.
+    // Skipped because the library already has their ids, or already has a song usage entry for the
+    // same song, service and day.
     LibraryImportCounts alreadyThere;
     // Media files the library already had under another asset id. The imported items use the
     // library's asset.

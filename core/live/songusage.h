@@ -46,7 +46,7 @@ struct SongUsage {
     LayerSong song;
 };
 
-// The entries as a library export lists them, for savedlist.h. Leaves out `library`.
+// The format of the entries in a library export, for savedlist.h. Leaves out `library`.
 const JsonListKind<SongUsage> &exportedSongUsage();
 
 // Decides when a shown song counts as used. The audience must have been able to read it for

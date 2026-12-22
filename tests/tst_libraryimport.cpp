@@ -152,7 +152,7 @@ SongUsage usage(const Song &song, const QUuid &service = {}, int minutes = 0)
             {.id = song.id, .service = service, .title = song.title, .authors = "Isaac Watts", .ccliNumber = "24016"}};
 }
 
-// The library's song usage entries as JSON, oldest first, to compare.
+// Returns the library's song usage entries as JSON, oldest first, for comparisons.
 QString recorded(const TestLibrary &lib)
 {
     return savedListToJson(exportedSongUsage(), recordedSongUsage(*lib.library).items);
@@ -349,8 +349,8 @@ private slots:
         QCOMPARE(problemsAfterImport().size(), 1);
     }
 
-    // An entry (#378) keeps its song's and service's ids, which imported items keep too. It also comes
-    // over when the song or the service is gone.
+    // An entry (#378) keeps the ids of its song and service, and so do imported songs and services.
+    // The entry is imported even when its song or service is gone.
     void songUsageEntriesAreAddedOnce()
     {
         TestLibrary from;
@@ -382,8 +382,8 @@ private slots:
         QCOMPARE(recorded(to), asJson(used));
     }
 
-    // The library's own entry for a song, service and day stays exactly as it is, even when the
-    // export's has earlier or later times.
+    // The library's own entry for a song, service and day doesn't change, even when the export's
+    // entry has earlier or later times.
     void aSongUsageEntryTheLibraryHasIsLeftAsItIs()
     {
         TestLibrary from;
@@ -407,8 +407,8 @@ private slots:
         QCOMPARE(recorded(to), asJson({own, nextDay}));
     }
 
-    // A song or service that comes in beside one with the same title or Planning Center plan has its own
-    // id, so its uses are added beside the other one's, and only once.
+    // The library may already have a song with the same title, or a service with the same Planning
+    // Center plan. The imported one has its own id, so its uses are added separately, and only once.
     void theUsesOfASecondCopyOfASongAreItsOwn()
     {
         TestLibrary from;
@@ -501,8 +501,8 @@ private slots:
         QCOMPARE(recorded(to), asJson({good}));
     }
 
-    // As when someone edits the file by hand and types the number without quotes. The use still counts,
-    // but the operator has to look the number up.
+    // This happens when someone edits the file by hand and types the number without quotes. The use
+    // still counts, but the operator has to look the number up.
     void aSongUsageEntryWithAnUnreadableNumberOrAuthorsIsImportedAndReported_data()
     {
         QTest::addColumn<QString>("field");
@@ -556,9 +556,9 @@ private slots:
         QCOMPARE(problemsAfterImport().size(), 1);
     }
 
-    // Years of entries are written in several steps, so the app can handle events in between. A step
-    // that another program blocks is reported with the number of entries it left out, and importing
-    // again adds them.
+    // The import writes years of entries in several steps, so the app can handle events in between.
+    // When another program blocks a step, the import reports how many entries that step left out.
+    // Importing again adds them.
     void manySongUsageEntriesAreWrittenInSteps()
     {
         TestLibrary from;

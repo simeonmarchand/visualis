@@ -49,7 +49,7 @@ bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QStr
     return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
 }
 
-// writeList for a list that the library saves as a setting.
+// Does the same as writeList, for a list that the library saves as a setting.
 template <typename T>
 bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
                     QStringList &problems)

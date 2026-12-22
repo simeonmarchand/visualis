@@ -14,8 +14,8 @@ QString key(const QUuid &id) { return id.isNull() ? QStringLiteral("") : id.toSt
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 Library::WriteNow failed(const QString &error) { return {Library::WriteNow::Outcome::Failed, error}; }
 
-// An entry from a row that starts with id, shown_at, last_shown_at, day, service_id, song_id, title,
-// authors, ccli_number.
+// Reads an entry from a row that starts with id, shown_at, last_shown_at, day, service_id, song_id,
+// title, authors, ccli_number.
 SongUsage usageFromRow(const QSqlQuery &q, const Library &library)
 {
     const auto time = [&q](int column) { return QDateTime::fromString(q.value(column).toString(), Qt::ISODateWithMs); };
@@ -116,7 +116,7 @@ SavedList<SongUsage> recordedSongUsage(const Library &library)
 AddedToSavedList importSongUsage(Library &library, const QList<SongUsage> &entries)
 {
     AddedToSavedList result;
-    // Without a conflict target, this also skips an entry whose id the library has.
+    // This has no conflict target, so it also skips an entry whose id the library already has.
     const Library::WriteNow w =
         insertUsage(library, entries, "ON CONFLICT DO NOTHING", Library::Transaction::Lock::NowOrBusy);
     if (!w.ok()) {

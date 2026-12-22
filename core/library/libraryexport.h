@@ -22,7 +22,7 @@ namespace visualis {
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
 //                                 there are none.
 //   song-usage.json               the song usage entries (#378, #565) as recorded, see
-//                                 live/songusage.h. Left out when there are none.
+//                                 live/songusage.h. Left out when there are no entries.
 //   media.json                    every media asset, see mediajson.h
 //   media/ab/<hash>.<ext>         the files that assets and presentation slides use, laid out as
 //                                 in the library's media/. Thumbnails are left out, because
