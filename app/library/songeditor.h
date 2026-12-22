@@ -170,12 +170,12 @@ public:
     // The session's slide clipboard (#530). Opening another song doesn't clear it, so a slide copied
     // in one song can be pasted into another. Copy keeps the slide's text and the overrides it shows,
     // as duplicateSlide does.
-    Q_INVOKABLE bool copySlide(const QString &key);
+    bool copySlide(const QString &key) override;
     // Inserts the copied slide right after `afterKey` in its group and selects it. Returns the new
     // slide's key, or "" if nothing is copied or `afterKey` names no slide.
-    Q_INVOKABLE QString pasteSlide(const QString &afterKey);
+    QString pasteSlide(const QString &afterKey) override;
     // Copies the slide, then removes it. If the removal fails, the clipboard keeps its previous contents.
-    Q_INVOKABLE bool cutSlide(const QString &key);
+    bool cutSlide(const QString &key) override;
     // The slide's text, from any group, including a group the arrangement leaves out. "" if the song
     // has no such slide.
     Q_INVOKABLE QString slideText(const QString &key) const;
@@ -240,6 +240,8 @@ public:
     // Selects the slide alone, or with `extend` adds it to the selection or takes it out.
     void selectSlide(const QString &key, bool extend) override;
     void clearSelection() override;
+    // Selects every slide the shown arrangement plays, each once (#558). The active slide stays active.
+    Q_INVOKABLE void selectAllSlides();
     // Overrides one property of the selected region on every selected slide. If the value
     // isn't valid (alone, or with the rest of a slide's style), no slide changes and
     // `warnings` says why. Style edits save on their own, at most every kSaveDelayMs.

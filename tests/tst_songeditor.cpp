@@ -2979,6 +2979,32 @@ private slots:
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
     }
 
+    // Select All in Edit (#558) selects the slides Edit lists, each once. The slide on the canvas stays
+    // the active one.
+    void selectAllSelectsTheSlidesEditLists()
+    {
+        m_editor->selectSlide(slideKey(2), false);
+        QSignalSpy selected(m_editor.get(), &SlideSession::selectionChanged);
+        m_editor->selectAllSlides();
+        QCOMPARE(selected.count(), 1);
+        // The arrangement plays Verse 1 and Chorus twice.
+        QCOMPARE(m_editor->selectedKeys(), (QStringList{slideKey(2), slideKey(0), slideKey(1)}));
+        QCOMPARE(m_editor->activeSlideKey(), slideKey(2));
+
+        // Without the chorus in the arrangement, its slide isn't listed, so it isn't selected.
+        const QString verse = slideKey(1);
+        const QString chorus = slideKey(2);
+        const QString arrangement = m_editor->addArrangement("Short");
+        QVERIFY(!arrangement.isEmpty());
+        for (qsizetype i = m_editor->sequence().size() - 1; i >= 0; --i)
+            m_editor->removeStep(int(i));
+        m_editor->addStep(verse.section('/', 0, 0));
+        m_editor->selectSlide(verse, false);
+        m_editor->selectAllSlides();
+        QVERIFY(m_editor->selectedKeys().contains(verse));
+        QVERIFY(!m_editor->selectedKeys().contains(chorus));
+    }
+
     // The slide menu's Copy keeps a slide's text and its overrides (#530). Paste inserts them after
     // another slide, in this song or another one. Paste selects the pasted slide, and Undo removes it.
     void aCopiedSlidePastesIntoAnotherSongWithItsOverrides()

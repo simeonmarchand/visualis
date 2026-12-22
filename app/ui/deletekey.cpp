@@ -85,13 +85,21 @@ void DeleteKey::forget(const QString &kind)
 
 void DeleteKey::press()
 {
-    const QString key = m_picked;
-    const QPointer<QQuickWindow> window = m_window;
+    const QPointer<DeleteTarget> target = pickedTarget();
     set({}, nullptr);
-    if (key.isEmpty() || !window)
-        return;
-    if (DeleteTarget *target = findTarget(window->contentItem(), key))
+    if (target)
         emit target->requested();
+}
+
+void DeleteKey::run(const QString &command)
+{
+    if (DeleteTarget *target = pickedTarget())
+        emit target->commandRequested(command);
+}
+
+DeleteTarget *DeleteKey::pickedTarget() const
+{
+    return m_picked.isEmpty() || !m_window ? nullptr : findTarget(m_window->contentItem(), m_picked);
 }
 
 bool DeleteKey::eventFilter(QObject *watched, QEvent *event)

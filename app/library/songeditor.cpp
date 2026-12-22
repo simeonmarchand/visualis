@@ -1143,6 +1143,25 @@ void SongEditor::clearSelection()
     emit selectionChanged();
 }
 
+void SongEditor::selectAllSlides()
+{
+    QList<SlideRef> all;
+    if (const std::optional<SlideRef> active = parseSlideKey(activeSlideKey()))
+        all << *active;   // first, so it stays the active slide
+    for (const QUuid &gid : m_song.playOrder(m_arrangement)) {
+        const Group *g = m_song.group(gid);
+        for (int i = 0; g && i < g->slides.size(); ++i) {
+            if (const SlideRef slide{gid, i}; !all.contains(slide))
+                all << slide;
+        }
+    }
+    if (all == m_selected)
+        return;
+    m_selected = all;
+    m_history.breakMerge();
+    emit selectionChanged();
+}
+
 void SongEditor::pruneSelection()
 {
     m_selected.removeIf([this](const SlideRef &s) { return !groupOf(s); });
