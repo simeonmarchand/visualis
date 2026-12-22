@@ -33,11 +33,15 @@ Item {
     readonly property bool isHeader: item.kind === "header"
     readonly property bool isReading: item.kind === "scripture"
     readonly property bool isText: item.kind === "text"
-    readonly property string fill: isHeader ? (item.color ?? "") : ""
-    readonly property bool filled: fill !== ""
-    readonly property color textOnFill: filled ? Theme.textOn(fill) : Theme.textSecondary
+    // A service header with no color is a shade lighter than an item's bar, so it still stands out
+    // more (#568).
+    readonly property color barColor: isHeader ? (item.color || Theme.bgSurfaceHover) : Theme.bgSurface
+    readonly property color textOnFill: isHeader && item.color ? Theme.textOn(barColor) : Theme.textSecondary
+    // On a narrow pane the buttons show only their icons, which leaves room for the title (#568).
+    readonly property bool narrow: width < 480
 
-    implicitHeight: headerCol.implicitHeight
+    // This space separates the bars of collapsed items.
+    implicitHeight: headerCol.implicitHeight + Theme.xs
     height: implicitHeight
 
     ColumnLayout {
@@ -54,9 +58,12 @@ Item {
             Rectangle {
                 objectName: "gridHeaderFill" + header.itemIndex
                 anchors.fill: parent
-                visible: header.filled
-                color: header.fill || "transparent"   // "" isn't a color
-                radius: Theme.radiusSm
+                color: header.barColor
+                topLeftRadius: Theme.radiusSm
+                topRightRadius: Theme.radiusSm
+                // The corners are square where the Arrangements bar joins the header.
+                bottomLeftRadius: serviceArrangementBar.open ? 0 : Theme.radiusSm
+                bottomRightRadius: bottomLeftRadius
             }
 
             RowLayout {
@@ -92,6 +99,7 @@ Item {
                     objectName: "gridHeaderMissing" + header.itemIndex
                     visible: (header.item.missing ?? "") !== ""
                     tone: "danger"
+                    filled: true   // unfilled, its text is too faint on the bar
                     text: "Not in library"
                 }
                 VBadge {
@@ -110,14 +118,16 @@ Item {
                     text: (header.liveSlideCount === 1 ? "1 slide" : header.liveSlideCount + " slides")
                           + (off > 0 ? " · " + off + " off" : "")
                     font: Theme.fontCaption
-                    color: Theme.textTertiary
+                    color: Theme.textSecondary
                 }
 
                 VButton {
                     objectName: "gridArrangements" + header.itemIndex
                     visible: header.songId !== ""
                     text: "Arrangements"
-                    variant: header.arrangementsOpen ? "secondary" : "ghost"
+                    iconOnly: header.narrow
+                    variant: "ghost"
+                    active: header.arrangementsOpen
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus
@@ -128,6 +138,7 @@ Item {
                     objectName: "gridEdit" + header.itemIndex
                     visible: header.songId !== "" || header.isReading || header.isText
                     text: "Edit…"
+                    iconOnly: header.narrow
                     variant: "ghost"
                     compact: true
                     iconName: "edit"
@@ -153,11 +164,14 @@ Item {
                     tooltipText: "Header settings"
                     focusPolicy: Qt.NoFocus
                     restIconColor: header.textOnFill
+                    hoverFillColor: Theme.bgSurface   // not the bar's shade, nor a pressed button's
                     onClicked: header.settingsRequested(header.itemId, settingsButton)
                 }
             }
 
+            // This separates the header from the open Arrangements bar, which has the same fill.
             Rectangle {
+                visible: serviceArrangementBar.open
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
