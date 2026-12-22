@@ -2,7 +2,7 @@
 #include "library/libraryimport.h"
 #include "library/templatelibrary.h"
 #include "live/stagemessages.h"
-#include "live/stagemessagestore.h"
+#include "live/savedliststore.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
 
@@ -94,7 +94,7 @@ private slots:
         QVERIFY(m_messages->add("Wrap up", 0));
         StageMessageList stored = m_messages->messages();
         stored << StageMessage{QUuid::createUuid(), "Imported", 0};
-        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stageMessagesToJson(stored)).ok());
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), stored)).ok());
         QVERIFY(m_messages->add("Slower", 0));
         QCOMPARE(texts(), (QStringList{"Wrap up", "Imported", "Slower"}));
     }
@@ -169,7 +169,7 @@ private slots:
 
         const QString first = m_songs->library()->folder(), copy = m_dir.filePath(QString::number(++m_libraries));
         QVERIFY(m_songs->openLibrary(copy));
-        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stageMessagesToJson({older})).ok());
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), {older})).ok());
         QVERIFY(m_songs->openLibrary(first));
         QVERIFY(m_songs->openLibrary(copy));
         QCOMPARE(texts(), QStringList{"Wrap up"});
@@ -195,7 +195,7 @@ private slots:
         QVERIFY(!m_messages->add("Slower", 0));
         QVERIFY2(m_messages->report().contains("couldn't be read"), qPrintable(m_messages->report()));
         QCOMPARE(texts(), QStringList{"Wrap up"});
-        QVERIFY(!loadStageMessages(*m_songs->library()).error.isEmpty());
+        QVERIFY(!loadSavedList(*m_songs->library(), savedStageMessages()).error.isEmpty());
 
         QVERIFY(q.exec("ALTER TABLE setting_away RENAME TO setting"));
         QVERIFY(m_messages->add("Slower", 0));

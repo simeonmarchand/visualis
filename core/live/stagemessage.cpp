@@ -53,21 +53,10 @@ std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString
 
 const SavedListKind<StageMessage> &savedStageMessages()
 {
-    static const SavedListKind<StageMessage> kind{kStageMessagesSetting, QStringLiteral("Stage message"),
+    static const SavedListKind<StageMessage> kind{kStageMessagesSetting, QStringLiteral("stage message"),
                                                   QStringLiteral("stage messages"), stageMessageToJson,
                                                   stageMessageFromJson};
     return kind;
-}
-
-QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped)
-{
-    return savedListToJson(savedStageMessages(), list, skipped);
-}
-
-StageMessagesResult stageMessagesFromJson(const QString &json)
-{
-    const SavedList<StageMessage> read = savedListFromJson(savedStageMessages(), json);
-    return {read.items, read.skipped, read.warnings, read.error};
 }
 
 } // namespace visualis

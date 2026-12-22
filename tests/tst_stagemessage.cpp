@@ -17,11 +17,11 @@ private slots:
     {
         const StageMessageList list{{QUuid::createUuid(), QStringLiteral("Wrap up"), 0},
                                     {QUuid::createUuid(), QStringLiteral("It's {clock} \u2014 \"two\" songs left"), 90}};
-        const StageMessagesResult read = stageMessagesFromJson(stageMessagesToJson(list));
-        QCOMPARE(read.messages, list);
+        const SavedList<StageMessage> read = savedListFromJson(savedStageMessages(), savedListToJson(savedStageMessages(), list));
+        QCOMPARE(read.items, list);
         QVERIFY(read.warnings.isEmpty());
         QVERIFY(read.error.isEmpty());
-        QVERIFY(stageMessagesFromJson(stageMessagesToJson({})).messages.isEmpty());
+        QVERIFY(savedListFromJson(savedStageMessages(), savedListToJson(savedStageMessages(), {})).items.isEmpty());
     }
 
     void badEntriesAreSkippedAndReported()
@@ -31,26 +31,26 @@ private slots:
         const QString json = QStringLiteral(R"([{"id":"%1","text":" Wrap up ","clearAfter":-5},
             {"id":"%1","text":"Twice"}, {"text":"No id"}, {"id":"%2","text":"   "}, 7,
             {"id":"%2","text":"Slow down"}])").arg(id, other);
-        const StageMessagesResult read = stageMessagesFromJson(json);
+        const SavedList<StageMessage> read = savedListFromJson(savedStageMessages(), json);
         QVERIFY(read.error.isEmpty());
-        QCOMPARE(read.messages.size(), 2);
-        QCOMPARE(read.messages[0].text, "Wrap up");
-        QCOMPARE(read.messages[0].clearAfter, 0);
-        QCOMPARE(read.messages[1].text, "Slow down");
+        QCOMPARE(read.items.size(), 2);
+        QCOMPARE(read.items[0].text, "Wrap up");
+        QCOMPARE(read.items[0].clearAfter, 0);
+        QCOMPARE(read.items[1].text, "Slow down");
         QCOMPARE(read.warnings.size(), 5);   // the bad time and four entries
         QCOMPARE(read.skipped.size(), 4);
         // These entries are written back unchanged, after the messages.
-        const StageMessagesResult again = stageMessagesFromJson(stageMessagesToJson(read.messages, read.skipped));
-        QCOMPARE(again.messages, read.messages);
+        const SavedList<StageMessage> again = savedListFromJson(savedStageMessages(), savedListToJson(savedStageMessages(), read.items, read.skipped));
+        QCOMPARE(again.items, read.items);
         QCOMPARE(again.skipped, read.skipped);
     }
 
     void unreadableTextIsAnError()
     {
         for (const char *json : {"", "nonsense", "{\"id\":1}"}) {
-            const StageMessagesResult read = stageMessagesFromJson(QString::fromLatin1(json));
+            const SavedList<StageMessage> read = savedListFromJson(savedStageMessages(), QString::fromLatin1(json));
             QVERIFY(!read.error.isEmpty());
-            QVERIFY(read.messages.isEmpty());
+            QVERIFY(read.items.isEmpty());
         }
     }
 

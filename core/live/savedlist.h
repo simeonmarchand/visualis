@@ -32,13 +32,19 @@ struct SavedList {
 template <typename T>
 struct SavedListKind {
     QString setting;   // the library setting that holds the list
-    QString one;       // "Stage message", which starts a warning
+    QString one;       // "stage message"
     QString many;      // "stage messages"
     QJsonObject (*toJson)(const T &);
     // Returns nothing for an entry that can't be used. `problem` says what was wrong with it, or
     // with a part of it that was changed.
     std::optional<T> (*fromJson)(const QJsonValue &, QString *problem);
 };
+
+// `text` with a capital, to start a line in a report.
+inline QString capitalized(const QString &text)
+{
+    return text.left(1).toUpper() + text.mid(1);
+}
 
 template <typename T>
 QString savedListToJson(const SavedListKind<T> &kind, const QList<T> &items, const QJsonArray &skipped = {})
@@ -71,7 +77,7 @@ SavedList<T> savedListFromJson(const SavedListKind<T> &kind, const QString &json
         }
         if (!problem.isEmpty())
             result.warnings << QStringLiteral("%1 %2%3: %4.")
-                                   .arg(kind.one, QString::number(i + 1),
+                                   .arg(capitalized(kind.one), QString::number(i + 1),
                                         item ? QString() : QStringLiteral(" was skipped"), problem);
         if (item) {
             seen.insert(item->id);

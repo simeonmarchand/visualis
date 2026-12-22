@@ -25,8 +25,9 @@ struct StageTimer {
     QUuid id;
     QString name;
     Kind kind = Kind::Countdown;
-    int seconds = 300;   // only a Countdown uses it
-    QTime until;         // local time in whole minutes; only an Until uses it
+    // What a kind doesn't use keeps its default, as it does when the timer is read back.
+    int seconds = 300;   // for a Countdown
+    QTime until;         // for an Until: local time, in whole minutes
     QJsonObject extra;   // stored fields this version doesn't use, so saving the list keeps them
 
     // Whether `other` counts the same way: the same kind, with the same duration or time of day.

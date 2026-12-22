@@ -51,14 +51,14 @@ public:
         // The saved stage messages (#373). show_stage_message picks from them.
         StageMessages *messages = qml->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
         live->stageMessage()->setSaved(messages->messages());
-        QObject::connect(messages, &StageMessages::messagesChanged, live,
+        QObject::connect(messages, &StageMessages::listChanged, live,
                          [live, messages] { live->stageMessage()->setSaved(messages->messages()); });
         QObject::connect(messages, &StageMessages::messageEdited, live->stageMessage(),
                          &visualis::StageMessageState::applyEdit);
         // The saved stage timers (#372). start_stage_timer picks from them.
         StageTimers *timers = qml->singletonInstance<StageTimers *>("Visualis.Ui", "StageTimers");
         live->stageTimer()->setSaved(timers->timers());
-        QObject::connect(timers, &StageTimers::timersChanged, live,
+        QObject::connect(timers, &StageTimers::listChanged, live,
                          [live, timers] { live->stageTimer()->setSaved(timers->timers()); });
         QObject::connect(timers, &StageTimers::timerEdited, live->stageTimer(), &visualis::StageTimerState::applyEdit);
         return live;

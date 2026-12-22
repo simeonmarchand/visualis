@@ -112,15 +112,15 @@ Manifest readManifest(const QString &folder)
     return {{}, manifest.value(u"counts").toObject()};
 }
 
-QString countOf(int n, const char *one, const char *many)
+QString countOf(int n, const QString &one, const QString &many)
 {
-    return QStringLiteral("%1 %2").arg(n).arg(QLatin1String(n == 1 ? one : many));
+    return QStringLiteral("%1 %2").arg(n).arg(n == 1 ? one : many);
 }
 
 // A problem line when the export holds fewer items of a kind than its manifest lists, as when a
 // copy of a finished export was cut short.
-void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *key, qsizetype found, const char *one,
-                const char *many)
+void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *key, qsizetype found, const QString &one,
+                const QString &many)
 {
     const int listed = counts.value(QLatin1String(key)).toInt();
     if (found >= listed)
@@ -135,11 +135,11 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
 // can't be read, and those the manifest counts that are missing.
 template <typename T>
 QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name, const SavedListKind<T> &kind,
-                       const QJsonObject &counts, const char *key, const char *one, const char *many)
+                       const QJsonObject &counts, const char *key)
 {
     const QString path = in.filePath(QLatin1String(name));
     if (!QFileInfo(path).isFile()) {
-        checkCount(r, counts, key, 0, one, many);
+        checkCount(r, counts, key, 0, kind.one, kind.many);
         return {};
     }
     const FileRead read = readFile(path, kMaxSavedListBytes);
@@ -150,7 +150,7 @@ QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name,
     for (const QString &w : list.warnings)
         r.problems << QStringLiteral("%1: %2").arg(QLatin1String(name), w);
     if (list.error.isEmpty())
-        checkCount(r, counts, key, list.items.size() + list.skipped.size(), one, many);
+        checkCount(r, counts, key, list.items.size() + list.skipped.size(), kind.one, kind.many);
     return list.items;
 }
 
@@ -214,10 +214,8 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
     }
 
     // Older exports have no stage messages (#373) or stage timers (#372), and don't count them.
-    out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages",
-                                      "stage message", "stage messages");
-    out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers",
-                                    "stage timer", "stage timers");
+    out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
+    out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
 
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
@@ -438,7 +436,7 @@ void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, co
 {
     const AddedToSavedList r = addToSavedList(library, kind, items);
     if (!r.error.isEmpty())
-        result.problems << QStringLiteral("%1s: %2").arg(kind.one, r.error);
+        result.problems << QStringLiteral("%1: %2").arg(capitalized(kind.many), r.error);
     result.imported.*count = r.added;
     result.alreadyThere.*count = r.alreadyThere;
 }

@@ -177,6 +177,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
+        live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
         live/stagetimers.h live/stagetimers.cpp
         live/plancomparison.h live/plancomparison.cpp

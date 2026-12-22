@@ -3,11 +3,9 @@
 #include "live/savedlist.h"
 
 #include <QDateTime>
-#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
-#include <QStringList>
 #include <QUuid>
 
 #include <optional>
@@ -62,19 +60,7 @@ QJsonObject stageMessageToJson(const StageMessage &message);
 // says what was wrong.
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem);
 
-// The saved list of stage messages, for savedlist.h.
+// The saved list of stage messages, for savedlist.h and savedliststore.h.
 const SavedListKind<StageMessage> &savedStageMessages();
-
-// The list as read. The fields are SavedList's.
-struct StageMessagesResult {
-    StageMessageList messages;
-    QJsonArray skipped;
-    QStringList warnings;
-    QString error;
-    bool operator==(const StageMessagesResult &) const = default;
-};
-// The array of messages stored in the library's settings and in a library export.
-QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped = {});
-StageMessagesResult stageMessagesFromJson(const QString &json);
 
 } // namespace visualis

@@ -212,12 +212,11 @@ private slots:
         QCOMPARE(o["until"].toString(), "10:30");
     }
 
-    void onlyItsOwnTimingCounts()
+    void aNameIsNoPartOfTheTiming()
     {
         StageTimer a = countdown(300), b = a;
         b.name = "Talk";
-        b.until = QTime(9, 0);
-        QVERIFY(a.sameTiming(b));   // a countdown ignores the time of day
+        QVERIFY(a.sameTiming(b));
         b.seconds = 301;
         QVERIFY(!a.sameTiming(b));
         b = a;
@@ -225,8 +224,6 @@ private slots:
         QVERIFY(!a.sameTiming(b));
         a = until(9, 0);
         b = a;
-        b.seconds = 1;
-        QVERIFY(a.sameTiming(b));
         b.until = QTime(9, 1);
         QVERIFY(!a.sameTiming(b));
     }

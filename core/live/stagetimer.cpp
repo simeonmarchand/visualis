@@ -54,8 +54,7 @@ QString stageTimerProblem(const StageTimer &timer)
 
 bool StageTimer::sameTiming(const StageTimer &other) const
 {
-    return kind == other.kind && (kind != Kind::Countdown || seconds == other.seconds)
-           && (kind != Kind::Until || until == other.until);
+    return kind == other.kind && seconds == other.seconds && until == other.until;
 }
 
 QJsonObject stageTimerToJson(const StageTimer &timer)
@@ -103,7 +102,7 @@ std::optional<StageTimer> stageTimerFromJson(const QJsonValue &json, QString *pr
 
 const SavedListKind<StageTimer> &savedStageTimers()
 {
-    static const SavedListKind<StageTimer> kind{QStringLiteral("stage_timers"), QStringLiteral("Stage timer"),
+    static const SavedListKind<StageTimer> kind{QStringLiteral("stage_timers"), QStringLiteral("stage timer"),
                                                 QStringLiteral("stage timers"), stageTimerToJson, stageTimerFromJson};
     return kind;
 }
