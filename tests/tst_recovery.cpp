@@ -529,6 +529,26 @@ private slots:
         QVERIFY(!readJournal(m_path).snapshot->heldContent);
     }
 
+    // Lyrics held under a media item still name their song after a crash (#378).
+    void heldLyricsComeBackWithTheirSong()
+    {
+        const Song song = sample();
+        const ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = song.title, .ref = song.id};
+        const QUuid service = QUuid::createUuid();
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(service, {liveItem(item, song, templateSet({}), {}), mediaItem(QUuid::createUuid())});
+            QVERIFY(live.goToItem(0) && live.goToItem(1));
+        }   // no finish(): crash
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.currentText(), QStringLiteral("Joy to the world"));
+        QCOMPARE(live.content().song, (LayerSong{song.id, service, song.title, {}, {}}));
+    }
+
     // #98: the background layer is an asset id in LiveState, so it comes back with the rest.
     void theBackgroundComesBackToo()
     {
@@ -584,7 +604,8 @@ private slots:
         const LiveItem media1 = mediaItem(asset1, QStringLiteral("Motion 1"));
         const LiveItem media2 = mediaItem(asset2, QString());   // untitled media item
         const QUuid service = QUuid::createUuid();
-        const Content expected = *songLive.slides[2].content;
+        Content expected = *songLive.slides[2].content;
+        expected.song = LayerSong{songLive.song.id, service, songLive.song.title, {}, {}};
 
         {
             LiveState live;
@@ -675,7 +696,8 @@ private slots:
         const QUuid asset = QUuid::createUuid();
         const LiveItem media = mediaItem(asset, QStringLiteral("Motion"));
         const QUuid service = QUuid::createUuid();
-        const Content expected = *songLive.slides[1].content;
+        Content expected = *songLive.slides[1].content;
+        expected.song = LayerSong{songLive.song.id, service, songLive.song.title, {}, {}};
 
         {
             LiveState live;

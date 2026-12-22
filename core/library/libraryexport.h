@@ -7,7 +7,7 @@
 
 namespace visualis {
 
-// Exports the whole library as plain files (#352, plan 5.9), so a church's data never depends on
+// Exports the library as plain files (#352, plan 5.9), so a church's data never depends on
 // this app's database. A restore puts a backup (backup.h) back in place of the library. An export
 // is readable on its own, and importing it (#540) adds its items to any library. In the chosen
 // folder, the export is one folder, "Visualis Library <yyyy-MM-dd HHmmss>":
@@ -26,6 +26,9 @@ namespace visualis {
 //                                 in the library's media/. Thumbnails are left out, because
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
+//
+// The export doesn't include the song usage entries yet (#378, #565, live/songusagestore.h). A backup
+// does.
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {

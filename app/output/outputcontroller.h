@@ -100,6 +100,8 @@ public:
     QVariantList roles() const;
     QVariantMap assignments() const;
     QStringList onDisplay() const;
+    // True when the output is on a display and not turned off, so the audience or the stage sees it.
+    bool isShowing(const QString &role) const { return m_placements.value(role).isPlaced() && !m_turnedOff.contains(role); }
     QStringList chosen() const;
     QVariantMap status() const { return m_status; }
     bool settling() const { return m_settle.isSettling(); }

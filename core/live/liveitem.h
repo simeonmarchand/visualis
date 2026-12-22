@@ -49,6 +49,17 @@ public:
     bool operator==(const ContentRegion &) const = default;
 };
 
+// The song whose lyrics a live layer shows, with its details as they were when it went live (#378).
+struct LayerSong {
+    QUuid id;
+    QUuid service;   // the service it went live from; null for none
+    QString title;
+    QString authors;
+    QString ccliNumber;
+
+    bool operator==(const LayerSong &) const = default;
+};
+
 // A slide's text layer (GLOSSARY.md "Content layer"): every region of the item's template,
 // by region id, with the slide's text in "main", and its group's region text or a fixed-text
 // region's text in the others, which is the slide's own (#504) or else the template's. The
@@ -72,6 +83,9 @@ public:
     Transition transition;
     // Which outputs draw this content when it lives on the lower-third layer (#387).
     LowerThirdRoute route = LowerThirdRoute::Both;
+    // LiveState sets this on its text and lower-third layers when a song's slide fills them. A
+    // slide's own content never has it.
+    std::optional<LayerSong> song;
 
     bool operator==(const Content &) const = default;
 
