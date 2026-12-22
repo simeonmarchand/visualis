@@ -269,6 +269,9 @@ public:
     // the current song or the library refused its last edit. It also refuses if that busy save works
     // only now and changes the slides of the slide's group, because the tile is then out of date (#560).
     Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
+    // Why the last selectSlideOf refused, worded for the operator, or "" if it selected the slide. Read
+    // it right after that call.
+    Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
@@ -292,6 +295,9 @@ private:
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
+    // Tries once more to save a whole-song edit that a busy library holds. Returns false if that saved it
+    // and changed the slides of `group`, which Show listed as stored until then (#560).
+    bool retryKeepsSlides(const QUuid &group);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const visualis::BackgroundRef &background);
     // The church's group list, which gives new groups their colors (#429).
@@ -396,6 +402,7 @@ private:
     QUuid m_arrangement;
     QStringList m_warnings;
     QString m_error;
+    QString m_slideRefusal;   // slideRefusal()
     bool m_followsTemplates = false;   // connected to the library's templatesChanged
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;

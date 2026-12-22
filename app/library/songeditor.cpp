@@ -1505,50 +1505,60 @@ void SongEditor::setSlideTemplate(const QString &templateId)
 
 bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
 {
+    m_slideRefusal.clear();
     const QUuid id = QUuid::fromString(songId);
-    const auto refuse = [&](const QString &why) {
+    // `why` is for the log, and `reason` is what the operator reads.
+    const auto refuse = [&](const QString &why, const QString &reason) {
         qCWarning(lcSongEditor).noquote()
             << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);
+        m_slideRefusal = reason;
         return false;
     };
+    const QString changed = QStringLiteral("The song's slides have changed. Select the slide again.");
+    const QString busy = QStringLiteral("The library is in use by another program. Try again soon.");
     if (id.isNull() || id != m_song.id) {
         // This runs before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
-            return refuse(QStringLiteral("the song isn't in the library"));
+            return refuse(QStringLiteral("the song isn't in the library"), QStringLiteral("This song is no longer in the library."));
         if (!parseSlideKey(*song, slideKey))
-            return refuse(QStringLiteral("the song has no such slide"));
+            return refuse(QStringLiteral("the song has no such slide"), changed);
         followLibrary();
         // Unlike setSongId, this refuses while an edit is busy. It keeps any song that Edit is
         // waiting to open.
         if (!leaveSong())
-            return refuse(QStringLiteral("the library is busy"));
+            return refuse(QStringLiteral("the library is busy"), busy);
         showSong(song, {});
     } else {
-        if (!parseSlideKey(slideKey))
-            return refuse(QStringLiteral("the song has no such slide"));
+        const std::optional<SlideRef> slide = parseSlideKey(slideKey);
+        if (!slide)
+            return refuse(QStringLiteral("the song has no such slide"), changed);
         // While the library holds or refused an edit, the open song isn't the stored one the tile
         // showed.
         flush();
-        if (m_pending == Pending::SongBusy) {
-            SongLibrary *lib = library();
-            const std::optional<Song> shown = lib ? lib->loadSong(id) : std::nullopt;
-            save();   // one more try, as before leaving a song
-            // The operator chose from the slides stored until now, where the key may have named
-            // another slide (#560).
-            if (m_pending == Pending::None && !(shown && sameSlides(*shown, m_song, parseSlideKey(slideKey)->group)))
-                return refuse(QStringLiteral("an edit saved just now moved or changed the song's slides"));
-        }
+        if (!retryKeepsSlides(slide->group))
+            return refuse(QStringLiteral("an edit saved just now changed the slides of its group"), changed);
         if (holdsBusyEdit())
-            return refuse(QStringLiteral("the library is busy"));
+            return refuse(QStringLiteral("the library is busy"), busy);
         if (m_pending == Pending::SongRefused)
-            return refuse(QStringLiteral("the open song has edits that weren't saved"));
+            return refuse(QStringLiteral("the open song has edits that weren't saved"),
+                          QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
     }
     m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);
     selectRegion(kMainRegionId);   // the text Show mode shows, for the menu's text style items
     return true;
+}
+
+bool SongEditor::retryKeepsSlides(const QUuid &group)
+{
+    if (m_pending != Pending::SongBusy)
+        return true;
+    SongLibrary *lib = library();
+    const std::optional<Song> shown = lib ? lib->loadSong(m_song.id) : std::nullopt;
+    save();   // one more try, as before leaving a song
+    return m_pending != Pending::None || (shown && sameSlides(*shown, m_song, group));
 }
 
 bool SongEditor::setSelectedBackground(const BackgroundRef &background)

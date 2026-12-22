@@ -2921,8 +2921,10 @@ private slots:
         const QRegularExpression refused("slide .* of .* wasn't selected");
         QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->selectSlideOf(first, key));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
         QTest::ignoreMessage(QtWarningMsg, refused);
         QVERIFY(!m_editor->selectSlideOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("This song is no longer in the library."));
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
     }
@@ -3187,6 +3189,7 @@ private slots:
         QTRY_VERIFY2(m_editor->error().contains("characters"), qPrintable(m_editor->error()));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the open song has edits that weren't saved"));
         QVERIFY(!dropBackground(song, key, QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
         QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
     }
 
@@ -3206,18 +3209,23 @@ private slots:
             OtherProgram program(m_dir.filePath(QString::number(m_n)));
             QVERIFY(program.holdWriteLock());
             QCOMPARE(m_editor->duplicateSlide(first), second);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QVERIFY(!m_editor->selectSlideOf(id, second));
+            QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The library is in use by another program. Try again soon."));
             QVERIFY(program.releaseLock());
         }
         QCOMPARE(stored().slides, (QStringList{"One", "Two"}));
         QCOMPARE(saved.count(), 0);
 
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected: an edit saved just now moved"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected: an edit saved just now changed"));
         QVERIFY(!m_editor->selectSlideOf(id, second));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
         QCOMPARE(stored().slides, (QStringList{"One", "One", "Two"}));   // the held edit is saved
         QCOMPARE(saved.count(), 1);   // Show drops its pick on this
 
         const QString third = visualis::slideKey(stored().id, 2);
         QVERIFY(m_editor->selectSlideOf(id, third));
+        QCOMPARE(m_editor->slideRefusal(), QString());
         QCOMPARE(m_editor->selectedKeys(), QStringList{third});
     }
 

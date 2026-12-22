@@ -1739,7 +1739,8 @@ private slots:
             QTRY_VERIFY(menu->property("opened").toBool());
             QQuickItem *note = popupItem(menu, "showSlideMenuRefusal");
             QVERIFY(note && note->isVisible());
-            QVERIFY(note->property("text").toString().startsWith("Not saved yet"));
+            QCOMPARE(note->property("text").toString(), QStringLiteral("The library is in use by another program. Try again soon."));
+            QVERIFY(note->implicitWidth() <= note->width());   // the whole message shows
             QMetaObject::invokeMethod(menu, "close");
             QTRY_VERIFY(!menu->property("visible").toBool());
             QVERIFY(!tile(1)->property("isSelected").toBool());
@@ -1756,6 +1757,41 @@ private slots:
         QMetaObject::invokeMethod(menu, "close");
         QTRY_VERIFY(!menu->property("visible").toBool());
         QVERIFY(tile(2)->property("isSelected").toBool());
+    }
+
+    // The library is free again, but a right-click comes before the session's retry. The click saves the
+    // held edit, so the tile was out of date: the menu says to select again, and nothing is picked (#560).
+    void aRightClickThatSavesTheHeldEditPicksNoTile()
+    {
+        QQuickWindow *window = shortSongWindow(true);
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && session);
+        QQuickItem *tile = serviceTile(window, 0, 1);
+        const QString key = shortSongKey(1);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!session->duplicateSlide(shortSongKey(0)).isEmpty());
+            // Each try that finds the library busy puts the retry off further, up to 2 s, so it can't
+            // come before the click.
+            for (int i = 0; i < 4; ++i) {
+                QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+                QVERIFY(!session->selectSlideOf(session->songId(), key));
+            }
+        }
+        QCOMPARE(m_services->slidesFor(0).size(), 2);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: an edit saved just now"));
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(popupItem(menu, "showSlideMenuRefusal")->property("text").toString(),
+                 QStringLiteral("The song's slides have changed. Select the slide again."));
+        QVERIFY(!popupItem(menu, "showSlideMenuCopy")->isEnabled());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 3);
+        for (int i = 0; i < 3; ++i)
+            QVERIFY(!serviceTile(window, 0, i)->property("isSelected").toBool());
     }
 
     // A left click picks a disabled slide without asking the session (#557). A key that the session then
@@ -1785,7 +1821,16 @@ private slots:
             QMetaObject::invokeMethod(refused, "close");
             QTRY_VERIFY(!refused->property("visible").toBool());
 
+            // The Edit menu's keys say why too. The slide stays picked, as they don't use up the pick.
             QVERIFY(clickCentre(window, serviceTile(window, 0, 1)));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+            QTRY_VERIFY(refused->property("opened").toBool());
+            QCOMPARE(refused->property("title").toString(), QStringLiteral("Couldn't copy the slide"));
+            QCOMPARE(popupItem(refused, "showSlideRefusedText")->property("text").toString(),
+                     QStringLiteral("The library is in use by another program. Try again soon."));
+            QMetaObject::invokeMethod(refused, "close");
+            QTRY_VERIFY(!refused->property("visible").toBool());
             QVERIFY(serviceTile(window, 0, 1)->property("isSelected").toBool());
         }
         QTRY_COMPARE(m_services->slidesFor(0).size(), 3);
