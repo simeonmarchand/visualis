@@ -228,6 +228,74 @@ private slots:
         QCOMPARE(titleAt(0), QStringLiteral("Song 1"));
     }
 
+    // #558. The File menu's keys open their dialogs, from any mode. They do nothing while a dialog is
+    // open or Settings is in front. The menu items still work from Settings, as Import always has.
+    void theFileMenusKeysOpenTheirDialogs()
+    {
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        struct Item { const char *action; const char *dialog; Qt::Key key; Qt::KeyboardModifiers mods; };
+        const Qt::KeyboardModifiers cmd = Qt::ControlModifier;
+        const Item items[] = {
+            {"newServiceAction", "serviceNameDialog", Qt::Key_N, cmd},
+            {"newSongAction", "libraryPasteDialog", Qt::Key_N, cmd | Qt::ShiftModifier},
+            {"importPowerPointAction", "converterDialog", Qt::Key_I, cmd},
+            {"importFromPlanningCenterAction", "signInFirstDialog", Qt::Key_I, cmd | Qt::ShiftModifier},
+        };
+        const auto dialogOf = [&](const Item &i) { return window->findChild<QObject *>(i.dialog); };
+        const auto isOpen = [&](const Item &i) { return dialogOf(i)->property("visible").toBool(); };
+        const auto close = [&](const Item &i) {
+            return QMetaObject::invokeMethod(dialogOf(i), "close")
+                   && QTest::qWaitFor([&] { return !isOpen(i); });
+        };
+        for (const QString mode : {"show", "theme"}) {   // Theme mode hides the sidebar
+            QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode)));
+            for (const Item &i : items) {
+                QVERIFY2(dialogOf(i) && !isOpen(i), i.dialog);
+                QTest::keyClick(window, i.key, i.mods);
+                QTRY_VERIFY2(dialogOf(i)->property("opened").toBool(), i.dialog);
+                for (const Item &other : items) {
+                    QTest::keyClick(window, other.key, other.mods);
+                    QCOMPARE(isOpen(other), other.dialog == i.dialog);
+                }
+                QVERIFY(close(i));
+            }
+        }
+
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        for (const Item &i : items) {
+            QTest::keyClick(settings, i.key, i.mods);
+            QVERIFY2(!isOpen(i), i.dialog);
+        }
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("newSongAction"), "trigger"));
+        QTRY_VERIFY(isOpen(items[1]));
+    }
+
+    // #558. Edit mode hides the sidebar, so a song made there opens in Edit.
+    void aNewSongMadeInEditOpensThere()
+    {
+        QVERIFY(m_songs->createFromPaste("Before", "Verse 1\nZero\n"));
+        const QString before = m_songs->selectedId();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, before)));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session(window)->songId(), before);
+
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier | Qt::ShiftModifier);
+        auto *dialog = window->findChild<QObject *>("libraryPasteDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        dialog->findChild<QObject *>("pasteTitle")->setProperty("text", "Fresh");
+        dialog->findChild<QObject *>("pasteLyrics")->setProperty("text", "Verse 1\nOne\n");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(session(window)->title(), QStringLiteral("Fresh"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+    }
+
 private:
     // `songId` open through Main's editSong, in `mode`, and its `field` there.
     static QQuickItem *editIn(QQuickWindow *window, const QString &songId, const QString &mode, const QString &field)

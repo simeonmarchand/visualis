@@ -30,6 +30,7 @@ ColumnLayout {
 
     signal songPicked()   // as SongListPane's
     signal songDeleteAccepted(string songId)   // as SongListPane's
+    signal songCreated(string songId)          // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
     signal preserviceCheckRequested()          // as ServicePane's
 
@@ -183,6 +184,10 @@ ColumnLayout {
                 anchors.fill: parent
                 onSongPicked: leftRail.songPicked()
                 onSongDeleteAccepted: songId => leftRail.songDeleteAccepted(songId)
+                onSongCreated: songId => {
+                    leftRail.tab = "songs"   // File > New Song… works from any tab (#558)
+                    leftRail.songCreated(songId)
+                }
             }
         }
 
@@ -409,6 +414,14 @@ ColumnLayout {
     // Shows the live service in one click.
     function showLiveService() {
         leftRail.showService(LiveState.liveServiceId)
+    }
+
+    function newService() {
+        servicePane.newService()
+    }
+
+    function newSong() {
+        songList.newSong()
     }
 
     function importFromPlanningCenter() {

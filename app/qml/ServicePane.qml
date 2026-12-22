@@ -575,11 +575,13 @@ ColumnLayout {
         VMenuItem {
             objectName: "newServiceItem"
             text: "New service…"
+            shortcutText: "\u2318N"
             onTriggered: pane.newService()
         }
         VMenuItem {
             objectName: "newServiceImport"
             text: "Import from Planning Center…"
+            shortcutText: "\u21E7\u2318I"
             enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
             onTriggered: pane.importFromPlanningCenter()
         }
@@ -594,10 +596,11 @@ ColumnLayout {
             enabled: serviceMenu.serviceId !== "" && !serviceMenu.serviceIsOpen
             onTriggered: ServiceList.openService(serviceMenu.serviceId)
         }
-        VMenuItem { text: "New service…"; onTriggered: pane.newService() }
+        VMenuItem { text: "New service…"; shortcutText: "\u2318N"; onTriggered: pane.newService() }
         VMenuItem {
             objectName: "importFromPlanningCenter"
             text: "Import from Planning Center…"
+            shortcutText: "\u21E7\u2318I"
             enabled: SongLibrary.error === ""   // nowhere to keep the service, as for the +
             onTriggered: pane.importFromPlanningCenter()
         }

@@ -11,11 +11,15 @@ MenuBar {
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
 
-    // Whether File > Import can start now; Main turns it off while a dialog is up or the
-    // library couldn't open.
+    // Whether File's New and Import items can start now; Main turns them off while a dialog is up or
+    // the library couldn't open.
     property bool importEnabled: true
+    // Those items work from Settings, but their keys don't (#558).
+    readonly property bool _fileKeys: !settingsWindow.active
 
     signal aboutRequested()
+    signal newServiceRequested()
+    signal newSongRequested()
     signal importFromPlanningCenterRequested()
     signal importPowerPointRequested()
     signal exportLibraryRequested()
@@ -43,16 +47,33 @@ MenuBar {
 
     Menu {
         title: "&File"
+        Action {
+            objectName: "newServiceAction"
+            text: "New Service…"
+            shortcut: bar._fileKeys ? "Ctrl+N" : ""
+            enabled: bar.importEnabled
+            onTriggered: bar.newServiceRequested()
+        }
+        Action {
+            objectName: "newSongAction"
+            text: "New Song…"
+            shortcut: bar._fileKeys ? "Ctrl+Shift+N" : ""
+            enabled: bar.importEnabled
+            onTriggered: bar.newSongRequested()
+        }
+        MenuSeparator {}
         // Importing a plan is a weekly action, so it's here, not in Settings (#262).
         Action {
             objectName: "importFromPlanningCenterAction"
             text: "Import from Planning Center…"
+            shortcut: bar._fileKeys ? "Ctrl+Shift+I" : ""
             enabled: bar.importEnabled
             onTriggered: bar.importFromPlanningCenterRequested()
         }
         Action {
             objectName: "importPowerPointAction"
             text: "Import PowerPoint…"
+            shortcut: bar._fileKeys ? "Ctrl+I" : ""
             enabled: bar.importEnabled
             onTriggered: bar.importPowerPointRequested()
         }

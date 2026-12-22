@@ -299,10 +299,18 @@ ApplicationWindow {
         editHistory: root.dialogOpen ? null
             : root.mode === "theme" ? themeView.templateEditor
             : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
-        // Both open dialogs in this window: bring it forward first, or they open behind Settings.
+        // These open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
             root.bringForward()
             aboutDialog.open()
+        }
+        onNewServiceRequested: {
+            root.bringForward()
+            sidebar.newService()
+        }
+        onNewSongRequested: {
+            root.bringForward()
+            sidebar.newSong()
         }
         onImportFromPlanningCenterRequested: {
             root.bringForward()
@@ -506,6 +514,11 @@ ApplicationWindow {
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
                 onSongDeleteAccepted: songId => root.deleteSong(songId)
+                // Edit hides the sidebar, and Reflow opens what's picked in it, so a new song opens there.
+                onSongCreated: songId => {
+                    if (root.mode === "edit" || root.mode === "reflow")
+                        root.openSongIn(songId, root.mode)
+                }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
             }
