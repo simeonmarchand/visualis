@@ -1,6 +1,5 @@
 #include "rulerticks.h"
 
-#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -8,32 +7,29 @@ namespace {
 // The widest label, "-1000", is about 40 px wide and starts just after its tick.
 constexpr double kMinLabelGapPx = 60;
 
+struct LabelGap
+{
+    int multiple;   // of a power of ten
+    int perLabel;
+};
+constexpr LabelGap kLabelGaps[] = {{1, 10}, {2, 4}, {5, 5}};
+
 } // namespace
 
 RulerTicks RulerScale::ticks(double scale, double from, double to)
 {
+    // The search below ends only for a scale above 0.
     if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(from) || !std::isfinite(to) || from > to)
         return {};
 
-    // The labels are 1, 2 or 5 times a power of ten apart, and at least 10 so that every tick is on a
-    // whole reference pixel.
-    const double minGap = std::max(10.0, kMinLabelGapPx / scale);
-    const double decade = std::pow(10, std::floor(std::log10(minGap)));
-    RulerTicks ticks;
-    if (minGap <= decade) {
-        ticks.perLabel = 10;
-        ticks.step = decade / 10;
-    } else if (minGap <= 2 * decade) {
-        ticks.perLabel = 4;
-        ticks.step = decade / 2;
-    } else if (minGap <= 5 * decade) {
-        ticks.perLabel = 5;
-        ticks.step = decade;
-    } else {
-        ticks.perLabel = 10;
-        ticks.step = decade;
+    // It starts at 10, so every tick is on a whole reference pixel.
+    for (double decade = 10;; decade *= 10) {
+        for (const LabelGap &gap : kLabelGaps) {
+            if (gap.multiple * decade * scale < kMinLabelGapPx)
+                continue;
+            const double step = gap.multiple * decade / gap.perLabel;
+            const int first = int(std::ceil(from / step));
+            return {step, gap.perLabel, first, int(std::floor(to / step)) - first + 1};
+        }
     }
-    ticks.first = int(std::ceil(from / ticks.step));
-    ticks.count = int(std::floor(to / ticks.step)) - ticks.first + 1;
-    return ticks;
 }

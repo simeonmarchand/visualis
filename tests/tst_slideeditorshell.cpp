@@ -668,6 +668,29 @@ private slots:
         QTRY_VERIFY(lineUp("canvasRulerTop", "rulerTick_1200", boxAt(1, 0).x(), false));
         QTRY_VERIFY(lineUp("canvasRulerLeft", "rulerTick_200", boxAt(0, 0).y(), true));
         QTRY_VERIFY(lineUp("canvasRulerLeft", "rulerTick_600", boxAt(0, 1).y(), true));
+        for (const char *ruler : {"canvasRulerTop", "canvasRulerLeft"}) {
+            QQuickItem *label = findItem(findItem(m_shell, ruler), "rulerLabel_200");
+            QQuickItem *tick = findItem(findItem(m_shell, ruler), "rulerTick_200");
+            QVERIFY(label && tick);
+            QCOMPARE(label->property("text").toString(), QStringLiteral("200"));
+            // Just after its tick.
+            const QRectF text = label->mapRectToItem(tick, QRectF(0, 0, label->width(), label->height()));
+            const bool vertical = tick->width() > tick->height();
+            const double start = vertical ? text.top() : text.left();
+            QVERIFY2(start > 0 && start < 6, qPrintable(QString::number(start)));
+        }
+
+        // Each ruler marks the box's extent while the box is selected.
+        QQuickItem *acrossMark = findItem(findItem(m_shell, "canvasRulerTop"), "rulerBoxExtent");
+        QQuickItem *downMark = findItem(findItem(m_shell, "canvasRulerLeft"), "rulerBoxExtent");
+        QVERIFY(acrossMark && downMark);
+        QVERIFY(!acrossMark->isVisible() && !downMark->isVisible());
+        m_shell->setProperty("objectSelected", true);
+        QTRY_VERIFY(acrossMark->isVisible() && downMark->isVisible());
+        const auto sceneOf = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        const QRectF across = sceneOf(acrossMark), down = sceneOf(downMark);
+        QVERIFY(qAbs(across.left() - boxAt(0, 0).x()) <= 1 && qAbs(across.right() - boxAt(1, 0).x()) <= 1);
+        QVERIFY(qAbs(down.top() - boxAt(0, 0).y()) <= 1 && qAbs(down.bottom() - boxAt(0, 1).y()) <= 1);
     }
 
     // A zoomed box runs on under the rulers. A drag that starts on a ruler doesn't move it, and a

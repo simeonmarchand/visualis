@@ -109,16 +109,64 @@ Item {
             }
         }
 
-        Item {
+        // The rulers are beside the viewport and not over it, so they never cover the slide or take a
+        // press meant for it. The first cell fills the corner where they meet.
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            rowSpacing: 0
+            columnSpacing: 0
+
+            Rectangle {
+                Layout.row: 0
+                Layout.column: 0
+                // Not a fill, which would make this row and column share the viewport's space.
+                implicitWidth: leftRuler.implicitWidth
+                implicitHeight: topRuler.implicitHeight
+                visible: canvas.rulersVisible
+                color: Theme.bgWindow
+            }
+            CanvasRuler {
+                id: topRuler
+                objectName: "canvasRulerTop"
+                Layout.row: 0
+                Layout.column: 1
+                Layout.fillWidth: true
+                visible: canvas.rulersVisible
+                contentLength: stageViewport.contentWidth
+                contentOffset: stageViewport.contentX
+                slideStart: slideArtboard.x
+                slideLength: slideArtboard.width
+                refLength: canvas.refWidth
+                markVisible: canvas.frameSelected
+                markStart: canvas.frame.x
+                markLength: canvas.frame.width
+            }
+            CanvasRuler {
+                id: leftRuler
+                objectName: "canvasRulerLeft"
+                Layout.row: 1
+                Layout.column: 0
+                Layout.fillHeight: true
+                visible: canvas.rulersVisible
+                vertical: true
+                contentLength: stageViewport.contentHeight
+                contentOffset: stageViewport.contentY
+                slideStart: slideArtboard.y
+                slideLength: slideArtboard.height
+                refLength: canvas.refHeight
+                markVisible: canvas.frameSelected
+                markStart: canvas.frame.y
+                markLength: canvas.frame.height
+            }
 
             Flickable {
                 id: stageViewport
                 objectName: "canvasViewport"
-                anchors.fill: parent
-                anchors.leftMargin: canvas.rulersVisible ? leftRuler.width : 0
-                anchors.topMargin: canvas.rulersVisible ? topRuler.height : 0
+                Layout.row: 1
+                Layout.column: 1
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 contentWidth: Math.max(width, slideArtboard.width + canvas.margin * 2)
@@ -236,47 +284,6 @@ Item {
                         }
                     }
                 }
-            }
-
-            // The rulers are beside the viewport and not over it, so they never cover the slide or take
-            // a press meant for it.
-            CanvasRuler {
-                id: topRuler
-                objectName: "canvasRulerTop"
-                visible: canvas.rulersVisible
-                x: stageViewport.x
-                width: stageViewport.width
-                contentLength: stageViewport.contentWidth
-                contentOffset: stageViewport.contentX
-                slideStart: slideArtboard.x
-                slideLength: slideArtboard.width
-                refLength: canvas.refWidth
-                markVisible: canvas.frameSelected
-                markStart: canvas.frame.x
-                markLength: canvas.frame.width
-            }
-            CanvasRuler {
-                id: leftRuler
-                objectName: "canvasRulerLeft"
-                visible: canvas.rulersVisible
-                vertical: true
-                y: stageViewport.y
-                height: stageViewport.height
-                contentLength: stageViewport.contentHeight
-                contentOffset: stageViewport.contentY
-                slideStart: slideArtboard.y
-                slideLength: slideArtboard.height
-                refLength: canvas.refHeight
-                markVisible: canvas.frameSelected
-                markStart: canvas.frame.y
-                markLength: canvas.frame.height
-            }
-            // The corner where the rulers meet.
-            Rectangle {
-                visible: canvas.rulersVisible
-                width: leftRuler.width
-                height: topRuler.height
-                color: Theme.bgWindow
             }
         }
 
