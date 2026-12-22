@@ -582,6 +582,15 @@ private slots:
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, near);
         QVERIFY(!guideX->isVisible());
         QCOMPARE(m_session->draggedFrame, QRectF(0.1, 0.25, 0.8, 0.5));
+
+        // The same drag with Option held stays off the centre.
+        QTest::mousePress(m_window.get(), Qt::LeftButton, Qt::AltModifier, from);
+        QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::NoButton, Qt::AltModifier, from + (near - from) / 2);
+        QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::NoButton, Qt::AltModifier, near);
+        QTRY_VERIFY(box->property("dragging").toBool());
+        QVERIFY(!guideX->isVisible());
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, Qt::AltModifier, near);
+        QVERIFY(m_session->draggedFrame.x() > 0.1);
     }
 
     // Escape mid-drag puts the box back, and nothing reaches the session on release.
