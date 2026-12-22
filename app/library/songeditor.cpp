@@ -88,7 +88,7 @@ QString numberedLabel(const QString &label, const Song &song)
     return label;
 }
 
-// Whether `group` has the same slides, in the same places, in both copies of a song.
+// Returns whether `group` has the same slides in the same places in both copies of a song.
 bool sameSlides(const Song &a, const Song &b, const QUuid &group)
 {
     const Group *x = a.group(group);
@@ -1507,7 +1507,7 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
 {
     m_slideRefusal.clear();
     const QUuid id = QUuid::fromString(songId);
-    // `why` is for the log, and `reason` is what the operator reads.
+    // `why` goes to the log. The operator reads `reason`.
     const auto refuse = [&](const QString &why, const QString &reason) {
         qCWarning(lcSongEditor).noquote()
             << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);

@@ -22,8 +22,8 @@ Item {
     property string slideKey: ""
     property string groupId: ""
     property string slideText: ""
-    // Why the session refused to select this slide, or "". A refusal can leave the same key selected in
-    // an open song that differs from the stored one the tile shows.
+    // Why the session refused to select this slide, or "". After a refusal, the same key can still be
+    // selected in an open song that differs from the stored song the tile shows.
     property string refusal: ""
     readonly property bool selected: slideKey !== "" && refusal === ""
     // The groups the service item shows. Group can move the slide into any of them. A group with no
@@ -63,7 +63,7 @@ Item {
 
     // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
-    // The right-clicked slide becomes the one the keys act on, if the session took it (#560).
+    // If the session selected the right-clicked slide, the keys now act on that slide (#560).
     function openFor(slide: var) {
         root.show(slide)
         if (root.selected)
@@ -400,8 +400,8 @@ Item {
         }
     }
 
-    // Why a key or menu item did nothing. The session refused to select the slide, or it refused the
-    // Paste, Duplicate or Cut, such as for a song over its size limit.
+    // Why a key or menu item did nothing. Either the session refused to select the slide, or it refused
+    // the Paste, Duplicate or Cut, for example because the song is over its size limit.
     VDialog {
         id: refusedDialog
         objectName: "showSlideRefusedDialog"

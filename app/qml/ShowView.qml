@@ -136,8 +136,8 @@ Rectangle {
         }
     }
 
-    // Selects a slide in the session for the slide menu or a key. Returns why the session refused it, or
-    // "". A slide that isn't a song slide has no key, and there's nothing to select or refuse.
+    // Selects a slide in the session for the slide menu or a key. Returns why the session refused, or
+    // "". A slide that isn't a song slide has no key, so there is nothing to select and it returns "".
     function selectForMenu(songId: string, slideKey: string): string {
         return slideKey === "" || view.selectSlide(songId, slideKey) ? "" : view.session.slideRefusal()
     }

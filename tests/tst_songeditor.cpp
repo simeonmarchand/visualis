@@ -3193,9 +3193,9 @@ private slots:
         QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
     }
 
-    // While the library holds an edit that moves slides, Show lists the stored song, so a tile's key can
-    // name another slide in the edited one. If selecting the slide is what gets the edit saved, the
-    // operator chose from the old tiles, so the slide is refused (#560). The next try works.
+    // While the library holds an edit that moves slides, Show lists the stored song. A tile's key can then
+    // name another slide in the edited song. If selecting a slide saves the held edit, the operator chose
+    // from the old tiles, so the session refuses the slide (#560). The next try works.
     void aSlideIsRefusedWhenSelectingItSavesAnEditThatMovedIt()
     {
         QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"));
@@ -3229,8 +3229,8 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{third});
     }
 
-    // Show also drops its pick when the retry saves the held edit (#560). An edit that saves at once, or a
-    // style edit, which moves no slide, isn't signalled.
+    // Show also drops its pick when the retry saves the held edit (#560). There is no signal for an edit
+    // that saves at once, or for a style edit, which moves no slide.
     void aHeldSongEditIsSignalledOnceItSaves()
     {
         QSignalSpy saved(m_editor.get(), &SongEditor::heldEditSaved);

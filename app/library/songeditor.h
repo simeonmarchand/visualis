@@ -266,8 +266,8 @@ public:
     // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
     // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs
     // why and leaves Edit as it was when the song or slide doesn't exist, or while a busy save holds
-    // the current song or the library refused its last edit. It also refuses if that busy save works
-    // only now and changes the slides of the slide's group, because the tile is then out of date (#560).
+    // the current song or the library refused its last edit. It also refuses if this call saves the held
+    // edit and that changes the slides of the slide's group. The tile is then out of date (#560).
     Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
     // Why the last selectSlideOf refused, worded for the operator, or "" if it selected the slide. Read
     // it right after that call.
@@ -281,8 +281,8 @@ public:
 signals:
     void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
-    // The library took a whole-song edit that it had been too busy for or had refused. Until then Show
-    // listed the stored song, so a slide key it showed can now name another slide (#560).
+    // Emitted when the library saves a whole-song edit that it was too busy for or refused before. Show
+    // listed the stored song until then, so a slide key from Show can now name another slide (#560).
     void heldEditSaved();
     void historyChanged();
     void slideClipboardChanged();
@@ -295,8 +295,8 @@ private:
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
-    // Tries once more to save a whole-song edit that a busy library holds. Returns false if that saved it
-    // and changed the slides of `group`, which Show listed as stored until then (#560).
+    // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
+    // and that changed the slides of `group`. Show listed the stored slides until then (#560).
     bool retryKeepsSlides(const QUuid &group);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const visualis::BackgroundRef &background);

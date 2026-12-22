@@ -1710,9 +1710,9 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
     }
 
-    // While a busy library holds a new slide, Show still lists the stored song, so the session refuses a
-    // right-clicked slide. The menu says why, and the tile isn't picked. Once the edit saves, that key
-    // names the new slide, which mustn't become the picked one (#560).
+    // While a busy library holds an edit that adds a slide, Show still lists the stored song. The session
+    // refuses a right-clicked slide, the menu says why, and the tile isn't picked. Once the edit saves,
+    // that key names the new slide, which must not become the picked one (#560).
     void aRightClickTheBusyLibraryRefusesPicksNoTile_data()
     {
         QTest::addColumn<bool>("inService");
@@ -1750,7 +1750,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Delete);
         QVERIFY(!deleteDialog->property("visible").toBool());
 
-        // Now the session takes the slide, so it's picked and the menu has nothing to explain.
+        // Now the session selects the slide, so the tile is picked and the menu shows no reason.
         QVERIFY(clickCentre(window, tile(2), Qt::RightButton));
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(!popupItem(menu, "showSlideMenuRefusal")->isVisible());
@@ -1760,7 +1760,7 @@ private slots:
     }
 
     // The library is free again, but a right-click comes before the session's retry. The click saves the
-    // held edit, so the tile was out of date: the menu says to select again, and nothing is picked (#560).
+    // held edit, so the tile was out of date. The menu says to select again, and nothing is picked (#560).
     void aRightClickThatSavesTheHeldEditPicksNoTile()
     {
         QQuickWindow *window = shortSongWindow(true);
@@ -1773,8 +1773,8 @@ private slots:
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());
             QVERIFY(!session->duplicateSlide(shortSongKey(0)).isEmpty());
-            // Each try that finds the library busy puts the retry off further, up to 2 s, so it can't
-            // come before the click.
+            // Each try that finds the library busy lengthens the wait before the retry, up to 2 s.
+            // The retry therefore can't run before the click.
             for (int i = 0; i < 4; ++i) {
                 QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
                 QVERIFY(!session->selectSlideOf(session->songId(), key));
@@ -1794,9 +1794,9 @@ private slots:
             QVERIFY(!serviceTile(window, 0, i)->property("isSelected").toBool());
     }
 
-    // A left click picks a disabled slide without asking the session (#557). A key that the session then
-    // refuses says why, and the pick is dropped once the held edit saves, because the key then names the
-    // new slide (#560).
+    // A left click picks a disabled slide without asking the session (#557). If the session then refuses
+    // a key, Show says why. Show drops the pick once the held edit saves, because the slide's key then
+    // names the new slide (#560).
     void aDisabledSlidePickedWhileTheLibraryIsBusyIsDroppedOnceItSaves()
     {
         QQuickWindow *window = shortSongWindow(true);
@@ -1821,7 +1821,7 @@ private slots:
             QMetaObject::invokeMethod(refused, "close");
             QTRY_VERIFY(!refused->property("visible").toBool());
 
-            // The Edit menu's keys say why too. The slide stays picked, as they don't use up the pick.
+            // The Edit menu's keys say why too. They don't clear the pick, so the slide stays picked.
             QVERIFY(clickCentre(window, serviceTile(window, 0, 1)));
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
             QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
@@ -1909,8 +1909,8 @@ private slots:
     }
 
 private:
-    // The operator window showing a song with the slides One and Two, as a service's only item or as the
-    // library's selected song. The song is open in the session.
+    // The operator window shows a song with the slides One and Two, either as a service's only item or as
+    // the library's selected song. The song is open in the session.
     QQuickWindow *shortSongWindow(bool inService)
     {
         if (!m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"))
