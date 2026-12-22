@@ -1277,7 +1277,9 @@ private slots:
         QCOMPARE(box->y(), box->parentItem()->height() * 0.6);
 
         QVERIFY(m_songs->goLive(1));   // the output gets the same content
-        QCOMPARE(m_live->content(), m_songs->selectedSlides()[1].toMap()["content"].value<Content>());
+        Content shown = m_live->content();
+        shown.song.reset();   // only the live layer names its song (#378)
+        QCOMPARE(shown, m_songs->selectedSlides()[1].toMap()["content"].value<Content>());
     }
 
     // #93: an item that shows, but not as asked, is marked in the service list.

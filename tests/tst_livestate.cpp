@@ -2243,7 +2243,9 @@ private slots:
 
         // A content-carrying slide replaces any held content passed in.
         QVERIFY(live.restore(song, 2, false, {}, service, lyric));
-        QCOMPARE(live.content().regions, song.slides[2].content->regions);
+        Content shown = live.content();
+        shown.song.reset();   // only the live layer names its song (#378)
+        QCOMPARE(shown, *song.slides[2].content);
         QVERIFY(!live.heldContent());
         QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
 
