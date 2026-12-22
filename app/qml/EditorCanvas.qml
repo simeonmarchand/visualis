@@ -6,8 +6,9 @@ import Visualis.Ui
 
 // The canvas that both editors draw on (#554). Edit mode uses it in SlideCanvas, and Theme mode
 // uses it in TemplateCanvas. It has the problem band, the zoomable artboard and the status bar with
-// the box's position. The artboard has a checkerboard, a safe-area guide and a grid, and rulers run
-// along its top and left (#406). The editor supplies what's on the artboard and handles the keys.
+// the box's position. The artboard has a checkerboard, a safe-area guide and a grid. Rulers run
+// along the viewport's top and left (#406). The editor supplies the artboard's content and handles
+// the keys.
 Item {
     id: canvas
 
@@ -109,8 +110,8 @@ Item {
             }
         }
 
-        // The rulers are beside the viewport and not over it, so they never cover the slide or take a
-        // press meant for it. The first cell fills the corner where they meet.
+        // The rulers are beside the viewport, so they never cover the slide or take a press meant for it.
+        // The first cell fills the corner where they meet.
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -120,7 +121,8 @@ Item {
             Rectangle {
                 Layout.row: 0
                 Layout.column: 0
-                // Not a fill, which would make this row and column share the viewport's space.
+                // This doesn't use fill, because fill would make this row and column share the
+                // viewport's space.
                 implicitWidth: leftRuler.implicitWidth
                 implicitHeight: topRuler.implicitHeight
                 visible: canvas.rulersVisible

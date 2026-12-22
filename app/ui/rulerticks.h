@@ -3,8 +3,8 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
-// The ticks along one ruler of the slide canvas (#406), in the reference pixels that the canvas's
-// X/Y/W/H readout uses. Tick n is at n * step, and it has a label if n is a multiple of perLabel.
+// The ticks along one ruler of the slide canvas (#406), in the same reference pixels as the canvas's
+// X/Y/W/H readout. Tick n is at n * step. It has a label if n is a multiple of perLabel.
 struct RulerTicks
 {
     Q_GADGET
@@ -32,7 +32,8 @@ class RulerScale : public QObject
 public:
     using QObject::QObject;
 
-    // The ticks between `from` and `to` (reference pixels), when a reference pixel is `scale` screen
-    // pixels long. The spacing grows as the canvas zooms out, so the labels never run together.
+    // Returns the ticks between `from` and `to`, which are in reference pixels. `scale` is the length
+    // of a reference pixel in screen pixels. The spacing grows as the canvas zooms out, so labels
+    // never overlap.
     Q_INVOKABLE static RulerTicks ticks(double scale, double from, double to);
 };

@@ -18,11 +18,11 @@ constexpr LabelGap kLabelGaps[] = {{1, 10}, {2, 4}, {5, 5}};
 
 RulerTicks RulerScale::ticks(double scale, double from, double to)
 {
-    // The search below ends only for a scale above 0.
+    // The search below ends only if the scale is above 0.
     if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(from) || !std::isfinite(to) || from > to)
         return {};
 
-    // It starts at 10, so every tick is on a whole reference pixel.
+    // The search starts at 10, so every tick is on a whole reference pixel.
     for (double decade = 10;; decade *= 10) {
         for (const LabelGap &gap : kLabelGaps) {
             if (gap.multiple * decade * scale < kMinLabelGapPx)

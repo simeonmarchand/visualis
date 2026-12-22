@@ -2,15 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// A ruler along the top or left of EditorCanvas (#406). It is in the reference pixels of the canvas's
-// X/Y/W/H readout, with 0 at the slide's edge, and it runs on past the slide. It only shows things, so
-// it has no mouse handling.
+// A ruler along the top or left of EditorCanvas (#406). It uses the same reference pixels as the
+// canvas's X/Y/W/H readout. 0 is at the slide's edge, and the ruler continues past the slide. It is
+// display only, so it has no mouse handling.
 Item {
     id: ruler
 
     property bool vertical: false
-    // The canvas's content along this ruler, in screen pixels: its length, how far it is scrolled, and
-    // where the slide is in it.
+    // The canvas's content along this ruler, in screen pixels: its length, its scroll offset, and the
+    // slide's position in it.
     required property real contentLength
     required property real contentOffset
     required property real slideStart
@@ -33,7 +33,7 @@ Item {
     implicitHeight: thickness
     clip: true
 
-    // Where a reference pixel is in the content, in screen pixels.
+    // Converts a reference pixel to its position in the content, in screen pixels.
     function contentPosition(value: real): real {
         return Math.round(slideStart + value * slideScale)
     }
@@ -43,7 +43,8 @@ Item {
         color: Theme.bgWindow
     }
 
-    // It covers the whole content and moves with the scroll position, so scrolling creates no ticks.
+    // This item covers the whole content and moves with the scroll position, so scrolling creates no
+    // ticks.
     Item {
         x: ruler.vertical ? 0 : -ruler.contentOffset
         y: ruler.vertical ? -ruler.contentOffset : 0
@@ -66,7 +67,7 @@ Item {
             }
         }
 
-        // Separate from the ticks, because few ticks have a label.
+        // The labels are separate from the ticks because few ticks have a label.
         Repeater {
             model: ruler.lastLabel - ruler.firstLabel + 1
             delegate: Text {

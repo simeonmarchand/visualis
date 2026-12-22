@@ -606,8 +606,8 @@ private slots:
         QVERIFY(m_session->draggedFrame.x() > 0.1);
     }
 
-    // The rulers (#406) are on at first, and the status bar's button hides them and gives their space
-    // to the slide.
+    // The rulers (#406) are on by default. The status bar's button hides them and gives their space to
+    // the slide.
     void theRulerButtonHidesTheRulers()
     {
         QQuickItem *top = findItem(m_shell, "canvasRulerTop");
@@ -628,8 +628,8 @@ private slots:
         QTRY_COMPARE(viewport->size(), withRulers);
     }
 
-    // The rulers use the readout's units and origin, so a box's edges are at its X and Y on them, at
-    // any zoom and scroll position.
+    // The rulers use the readout's units and origin. At any zoom and scroll position, a box's left and
+    // top edges line up with its X and Y on the rulers.
     void theRulersLineUpWithTheBox_data()
     {
         QTest::addColumn<double>("zoom");
@@ -643,7 +643,8 @@ private slots:
     {
         QFETCH(double, zoom);
         QFETCH(QPointF, scroll);
-        // The label box is moved to X 200, Y 200, where both rulers have a tick at every zoom here.
+        // The test moves the label box to X 200, Y 200, where both rulers have a tick at every zoom
+        // used here.
         m_session->selectRegion(QStringLiteral("label"));
         m_session->placeRegion(QStringLiteral("label"), QRectF(200 / 1920.0, 200 / 1080.0, 1000 / 1920.0, 400 / 1080.0));
         QQuickItem *stage = findItem(m_shell, "editStagePreview");
@@ -673,7 +674,7 @@ private slots:
             QQuickItem *tick = findItem(findItem(m_shell, ruler), "rulerTick_200");
             QVERIFY(label && tick);
             QCOMPARE(label->property("text").toString(), QStringLiteral("200"));
-            // Just after its tick.
+            // The label starts just after its tick.
             const QRectF text = label->mapRectToItem(tick, QRectF(0, 0, label->width(), label->height()));
             const bool vertical = tick->width() > tick->height();
             const double start = vertical ? text.top() : text.left();
@@ -693,8 +694,8 @@ private slots:
         QVERIFY(qAbs(down.top() - boxAt(0, 0).y()) <= 1 && qAbs(down.bottom() - boxAt(0, 1).y()) <= 1);
     }
 
-    // A zoomed box runs on under the rulers. A drag that starts on a ruler doesn't move it, and a
-    // click there keeps the selection.
+    // A zoomed box continues under the rulers. A drag that starts on a ruler doesn't move the box, and a
+    // click on a ruler keeps the selection.
     void aPressOnARulerLeavesTheCanvasAlone()
     {
         QTRY_VERIFY(findItem(m_shell, "slideObject_main"));

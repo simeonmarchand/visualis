@@ -43,7 +43,7 @@ private slots:
         }
     }
 
-    // The ruler runs past the slide's edges, and 0 stays a labeled tick.
+    // The ruler continues past the slide's edges, and 0 is still a labeled tick.
     void theTicksCoverTheRangeAroundZero()
     {
         QCOMPARE(RulerScale::ticks(1, -28, 1948), (RulerTicks{10, 10, -2, 197}));   // -20 to 1940
