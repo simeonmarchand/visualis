@@ -408,7 +408,7 @@ private slots:
 
     // Delete removes the service item clicked, once (#557). It asks first when the item is live, as the
     // item's menu does, and it leaves the item alone while the items are off screen, the operator types
-    // or a dialog is open.
+    // or a dialog or menu is open.
     void theDeleteKeyRemovesTheServiceItemClicked()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -431,13 +431,15 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);   // out of the field
         QVERIFY(!filter->hasActiveFocus());
 
-        auto *other = window->findChild<QObject *>("deleteUnusedDialog");
-        QVERIFY(other && QMetaObject::invokeMethod(other, "open"));
-        QTRY_VERIFY(other->property("opened").toBool());
-        QTest::keyClick(window, Qt::Key_Delete);
-        QCOMPARE(count(), 5);
-        QVERIFY(QMetaObject::invokeMethod(other, "reject"));
-        QTRY_VERIFY(!other->property("visible").toBool());
+        for (const char *name : {"deleteUnusedDialog", "songImportMenu"}) {   // opened without a click
+            auto *popup = window->findChild<QObject *>(name);
+            QVERIFY2(popup && QMetaObject::invokeMethod(popup, "open"), name);
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTest::keyClick(window, Qt::Key_Delete);
+            QVERIFY2(count() == 5, name);
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+            QTRY_VERIFY(!popup->property("visible").toBool());
+        }
 
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(count(), 4);
