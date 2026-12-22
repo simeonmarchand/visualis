@@ -4,21 +4,21 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The right inspector's frame in both editors (#554): a tab bar, the open tab's content, a drawer
-// that opens above the footer, and the footer with the button back to Show mode. SlideInspector
-// and TemplateInspector fill it in and decide what each tab shows.
+// The right inspector's frame in both editors (#554). It has a tab bar, the open tab's content, a
+// drawer that opens above the footer, and the footer with the button back to Show mode.
+// SlideInspector and TemplateInspector supply the content and decide what each tab shows.
 Rectangle {
     id: frame
     color: Theme.bgPanel
 
-    // As VSegmentedControl's `model`.
+    // This has the same format as VSegmentedControl's `model`.
     property var tabs: []
     property int currentTab: 0
 
     default property alias content: contentSlot.data
     // The InspectorDrawer above the footer.
     property alias drawer: drawerSlot.data
-    // Left of the footer's Show button.
+    // Items that go to the left of the footer's Show button.
     property alias footerItems: footerSlot.data
 
     signal tabActivated(int index)

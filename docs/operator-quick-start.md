@@ -6,7 +6,7 @@ The slide keys work only in Show mode (⌘1), and only when you aren't typing in
 
 The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window's title bar before you press a key or the clicker.
 
-Edit and Theme modes never show the sidebar or the right rail with the preview and the clear buttons. Press ⌘1 to get back to Show mode. If the rail is hidden in Show mode, click the toolbar button whose tooltip says **Show Preview & Outputs**.
+Edit mode and Theme mode never show the sidebar or the right rail. The right rail holds the preview and the clear buttons. Press ⌘1 to return to Show mode. If the right rail is hidden in Show mode, click the toolbar button whose tooltip says **Show Preview & Outputs**.
 
 **Headers and items.** A service is a list of items, such as songs, readings, media and presentations. Headers are dividers that group the items, for example "Worship" or "Sermon". A header never shows on the audience or stage output, and Next skips over it. In the sidebar, click the arrow next to a header to hide or show the items under it. In the center, click the arrow on an item's title row to hide or show its slides.
 

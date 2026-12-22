@@ -17,7 +17,7 @@ Rectangle {
     property var regions: []
     property string selectedId
     property bool editable: true
-    // Whether a box can be hidden, as only a stage template's can.
+    // Whether a box can be hidden. Only a stage template's boxes can.
     property bool canHide: false
     property alias headerActions: header.actions
     // The longest name TemplateEditor saves.

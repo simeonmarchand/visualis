@@ -5,8 +5,9 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // A section header that expands or collapses its section. The Text tab uses it for Outline and
-// Shadow, the Box tab for Fill, Stroke and Shadow, and Theme mode's list for each kind of template
-// (#554). It marks a section that has an override. Buttons in `actions` work while it's collapsed.
+// Shadow. The Box tab uses it for Fill, Stroke and Shadow. Theme mode's list uses it for each kind
+// of template (#554). It marks a section that has an override. Buttons in `actions` work while the
+// section is collapsed.
 Rectangle {
     id: hdr
     required property string title
@@ -22,7 +23,7 @@ Rectangle {
     radius: Theme.radiusSm
     color: hdrHover.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
 
-    // Under the row, so the buttons in it get their own clicks.
+    // This is under the row, so the buttons in the row get their own clicks.
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
@@ -65,7 +66,7 @@ Rectangle {
             implicitWidth: actionsRow.implicitWidth
             Layout.fillHeight: true
 
-            // Keeps a click on a disabled button from reaching the header.
+            // This keeps a click on a disabled button from reaching the header.
             MouseArea { anchors.fill: parent }
             RowLayout {
                 id: actionsRow

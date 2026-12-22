@@ -4,9 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Theme mode's right inspector (#554): the Template tab for what the template has beyond its
-// boxes, the Box and Text tabs for the selected box, and the sample text in a drawer. All three
-// tabs always show, because a template always has a box selected.
+// Theme mode's right inspector (#554). The Template tab has the template's settings other than its
+// boxes. The Box and Text tabs are for the selected box, and the sample text is in a drawer. All
+// three tabs always show, because a template always has a box selected.
 InspectorFrame {
     id: inspector
     objectName: "templateInspector"
@@ -26,7 +26,7 @@ InspectorFrame {
     property string tab: "template"   // "template" | "box" | "text"
     property string _lastBoxTab: "text"
 
-    // Applies what's being typed, before the field it's in is hidden.
+    // Applies what the user is typing before its field is hidden.
     signal beforeMutate()
     signal boxPicked(string regionId)
     signal aspectLockToggled()
@@ -37,7 +37,8 @@ InspectorFrame {
             inspector._lastBoxTab = name
     }
 
-    // The tab for the box just picked: the open one, or the last one used if that's Template.
+    // The tab to show for the box just picked. It is the open tab, unless that's Template. Then it is
+    // the last one used of the other two.
     function showBoxTab() {
         if (inspector.tab === "template")
             inspector.tab = inspector._lastBoxTab
@@ -193,7 +194,7 @@ InspectorFrame {
                 }
             }
 
-            // #535: lower thirds are overlays on the live background, so they carry no background.
+            // A lower third is an overlay on the live background, so it has no background (#535).
             ColumnLayout {
                 visible: !inspector.stageKind && !inspector.lowerThirdKind
                 Layout.fillWidth: true
@@ -249,7 +250,7 @@ InspectorFrame {
                 }
             }
 
-            // A stage template cuts, so it has no transitions.
+            // A stage template changes with a cut, so it has no transitions.
             ColumnLayout {
                 visible: !inspector.stageKind
                 Layout.fillWidth: true
@@ -478,8 +479,8 @@ InspectorFrame {
                 regions: inspector.regions
                 regionId: inspector.editor.regionId
                 hasCopiedStyle: inspector.editor.hasCopiedStyle
-                // A stage template's boxes are picked in the Objects panel or on the canvas. The
-                // other kinds have this picker as well, as in Edit mode.
+                // The user picks a stage template's boxes in the Objects panel or on the canvas.
+                // The other kinds have this picker as well, as in Edit mode.
                 regionPickerVisible: !inspector.stageKind
                 colorNote: inspector.editor.regionOnPill
                            ? "Group labels take their text color from the group's color, and have no outline."

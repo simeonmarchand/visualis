@@ -2,11 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Theme mode: edit templates (#94, plan 5.4), laid out like Edit mode's slide editor (#554):
-// Left: the templates by kind, and the selected one's boxes (TemplateList).
+// Theme mode, where the user edits templates (#94, plan 5.4). It is laid out like Edit mode's slide
+// editor (#554):
+// Left: the templates by kind, and the selected template's boxes (TemplateList).
 // Center: the template at its output's shape, with the selected box's frame (TemplateCanvas).
 // Right: the Template, Box and Text tabs, and the sample text (TemplateInspector).
-// This view connects the panes to the editor and handles the keys. Every change saves on its own.
+// This view connects the panes to the editor and handles the keys. Every change saves automatically.
 Item {
     id: view
     objectName: "themeView"

@@ -4,8 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Theme mode's left pane (#554), laid out like Edit mode's SlideStrip: a collapsible section of
-// templates per kind, and the selected template's boxes pinned below in an Objects panel.
+// Theme mode's left pane (#554), laid out like Edit mode's SlideStrip. It has a collapsible section
+// of templates for each kind. The selected template's boxes are in an Objects panel, which stays at
+// the bottom.
 Rectangle {
     id: list
     objectName: "templateListPane"
@@ -14,7 +15,7 @@ Rectangle {
     required property TemplateEditor editor
     property var regions: []   // editor.regions, read once per change
 
-    // Applies what's being typed elsewhere. Comes before each change made here.
+    // Applies what the user is typing elsewhere. Each change made here calls this first.
     signal beforeMutate()
     signal templatePicked(string templateId)
     signal templateAdded()
@@ -72,10 +73,10 @@ Rectangle {
         }
     }
 
-    // One kind's templates under a header with New / Duplicate / Delete, which work while it's
-    // closed. Stage objects are named "stageTemplate…" and "…StageTemplateButton", and title,
-    // scripture and lower-third ones follow the same pattern. Lyrics ones are "template…" and
-    // "…TemplateButton".
+    // One kind's templates under a header with New, Duplicate and Delete buttons, which work while the
+    // section is closed. Stage objects are named "stageTemplate…" and "…StageTemplateButton". Title,
+    // scripture and lower-third objects follow the same pattern. Lyrics objects are named "template…"
+    // and "…TemplateButton".
     component TemplateSection: ColumnLayout {
         id: section
         required property string kind
@@ -249,8 +250,8 @@ Rectangle {
                 list.editor.regionHidden = hidden
             }
 
-            // Add, order and remove boxes (#397). The buttons don't take focus, so each one first
-            // commits a name being typed.
+            // These buttons add, order and remove boxes (#397). They don't take focus, so each one
+            // first commits a name being typed.
             headerActions: [
                 // A stage box can show any source. Any other kind's new box shows fixed text.
                 HeaderButton {

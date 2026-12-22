@@ -4,33 +4,33 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The canvas both editors draw on (#554): Edit mode's SlideCanvas and Theme mode's TemplateCanvas.
-// It has the problem band, the zoomable artboard with its checkerboard, safe-area guide and grid,
-// and the status bar with the box's position. The editor supplies what's on the artboard and
-// handles the keys.
+// The canvas that both editors draw on (#554). Edit mode uses it in SlideCanvas, and Theme mode
+// uses it in TemplateCanvas. It has the problem band, the zoomable artboard and the status bar with
+// the box's position. The artboard has a checkerboard, a safe-area guide and a grid. The editor
+// supplies what's on the artboard and handles the keys.
 Item {
     id: canvas
 
     property real aspect: 16 / 9
     property string problems: ""
-    // A plain remark under the problems, such as why nothing here can be changed.
+    // A note under the problems, such as why nothing here can be changed.
     property string note: ""
     property real safeAreaX: 0
     property real safeAreaY: 0
-    // The box the status bar describes, as fractions of the artboard, while one is selected.
+    // The selected box that the status bar describes, as fractions of the artboard.
     property rect frame
     property bool frameSelected: false
-    // The status bar's text with no box selected.
+    // The status bar's text when no box is selected.
     property string statusText: ""
     // False while a drag or a text edit needs the mouse, so the zoomed canvas doesn't pan.
     property bool panEnabled: true
 
-    // What the editor draws on the screen, under the guides and clipped to the screen's edge.
+    // What the editor draws on the screen. It is under the guides and clipped to the screen's edge.
     property alias screenItems: screenSlot.data
-    // What it draws over the screen. It isn't clipped, so handles at the edges stay whole.
+    // What the editor draws over the screen. It isn't clipped, so handles at the edges stay whole.
     default property alias overlayItems: overlaySlot.data
     readonly property alias artboard: slideArtboard
-    // The space around the artboard, in pixels, at any zoom.
+    // The space around the artboard, in pixels. It is the same at any zoom.
     readonly property int margin: 28
 
     property bool checkerboardVisible: true
@@ -39,7 +39,8 @@ Item {
     // 0 means Fit; positive values are exact zoom multipliers against refWidth x refHeight.
     property real zoomScale: 0
 
-    // A click on the artboard where nothing in the slots takes it, and one on the space around it.
+    // The first is a click on the artboard that nothing in the slots takes. The second is a click on
+    // the space around the artboard.
     signal artboardClicked()
     signal surroundClicked()
 
@@ -138,7 +139,7 @@ Item {
                     color: Theme.canvasBlack
                     border.width: 1
                     border.color: Theme.borderDefault
-                    // Keep clip on artboardContent so resize handles at canvas edges are never clipped.
+                    // The clip is on canvasArtboardContent, so it never cuts off resize handles at the canvas edges.
                     clip: false
 
                     Item {
@@ -251,7 +252,7 @@ Item {
                 anchors.rightMargin: Theme.sm
                 spacing: Theme.sm
 
-                // The selected box's geometry, or statusText with none selected.
+                // The selected box's geometry, or statusText when no box is selected.
                 Label {
                     objectName: "canvasGeometryReadout"
                     Layout.fillWidth: true

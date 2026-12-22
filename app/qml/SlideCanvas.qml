@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // Edit mode's center interactive WYSIWYG slide canvas (#178):
-// - EditorCanvas's zoomable artboard, guides and status bar, at the audience's aspect
+// - EditorCanvas's zoomable artboard, guides and status bar, at the audience's aspect ratio
 // - 8-handle direct drag & resize with Photoshop-style magnetic horizontal/vertical center snapping
 // - Double-click or Return starts inline WYSIWYG editing of the lyric, with Cmd+Return to split
 //   the slide, or of this slide's own text for a box added to the template (#504)

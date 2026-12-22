@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A panel that opens above the inspector's footer (#554): Slide Notes in Edit mode and the sample
-// text in Theme mode. Its owner opens it, and its own button closes it.
+// A panel that opens above the inspector's footer (#554). It holds Slide Notes in Edit mode and the
+// sample text in Theme mode. Its owner opens it, and its own button closes it.
 Rectangle {
     id: drawer
 
@@ -14,7 +14,7 @@ Rectangle {
     property bool titleItalic: false
     property string closeTooltip: "Close"
     default property alias content: contentSlot.data
-    // Between the title and the close button.
+    // Items that go between the title and the close button.
     property alias actions: actionsRow.data
 
     Layout.fillWidth: true

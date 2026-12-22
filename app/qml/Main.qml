@@ -37,7 +37,8 @@ ApplicationWindow {
         { name: "theme", label: "Theme", icon: "palette", view: themeView, fillsWindow: true }
     ]
 
-    // A mode with `fillsWindow` has three panes of its own, which need the sidebar's and the rail's room.
+    // A mode with `fillsWindow` has three panes of its own. They need the space that the sidebar and
+    // the rail take up.
     readonly property bool editorFillsWindow: modes.some(e => e.name === mode && e.fillsWindow === true)
 
     function viewFor(m: string): var {

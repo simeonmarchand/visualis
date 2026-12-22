@@ -37,7 +37,7 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // "lyrics", "scripture", "title" or "stage" (#161, #363, #509). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
     // The kinds whose sections are open in Theme mode's list (#554), named as in `kind`. Loading a
-    // template opens its kind. Kept while the editor lives and never saved.
+    // template opens its kind. This lasts as long as the editor does and is never saved.
     Q_PROPERTY(QStringList openKinds READ openKinds NOTIFY openKindsChanged)
     // One map {id, name, source, style, hidden, caption, ...} per region of the template, in the
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
@@ -197,7 +197,7 @@ public:
     // `regions`. A stage box is styled like Default's box for its source (#161). Other kinds take
     // only "fixed_text", a box in the main region's look that shows the same text on every slide
     // (#397). An unknown source, or one box too many, is refused with `warnings` saying why.
-    // Returns the new box's id, or "" if refused.
+    // Returns the new box's id, or "" if the editor refuses to add it.
     Q_INVOKABLE QString addRegion(const QString &source);
     // Removes the selected box and selects the one after it, or the one before if it was last.
     // A stage template's last box stays, with a warning, because a template that draws nothing

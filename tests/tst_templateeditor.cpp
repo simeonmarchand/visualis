@@ -1344,7 +1344,7 @@ private slots:
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(id)));
     }
 
-    // #554: Theme mode's list opens on the selected template's kind and keeps the others closed.
+    // Theme mode's list opens on the selected template's kind and keeps the others closed (#554).
     void selectingATemplateOpensItsKind()
     {
         QCOMPARE(m_editor->openKinds(), QStringList{"lyrics"});
@@ -1393,8 +1393,8 @@ private slots:
         QCOMPARE(m_editor->openKinds(), QStringList());
     }
 
-    // The template the editor falls back to is in view, whether its own was deleted or belonged
-    // to another library.
+    // The template the editor falls back to is in view. This holds whether the editor's own template
+    // was deleted or belonged to another library.
     void fallingBackToTheBuiltInOpensItsKind()
     {
         m_editor->create("Band", "stage");
@@ -3340,8 +3340,8 @@ private slots:
         QCOMPARE(editor->regionId(), QStringLiteral("next"));
     }
 
-    // #554: the three panes fit the window side by side, down to its smallest width, and every
-    // control fits its pane (#165). The sidebar and the outputs rail make room.
+    // The three panes fit the window side by side, down to its smallest width (#554). Every control
+    // fits its pane (#165). The sidebar and the outputs rail are hidden to make room.
     void theLayoutFitsBetween900And1280_data()
     {
         QTest::addColumn<int>("windowWidth");
@@ -3413,7 +3413,8 @@ private slots:
         }
     }
 
-    // #554: a header opens and closes its kind, New works while it's closed, and a row selects.
+    // A header opens and closes its kind (#554). New works while the kind is closed. A click on a row
+    // selects its template.
     void theTemplateListFoldsByKind()
     {
         QQuickWindow *window = themeMode();
@@ -3432,7 +3433,7 @@ private slots:
         QTRY_VERIFY(!rows->isVisible());
         QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
 
-        // A button that's off does nothing: the click doesn't reach the header under it.
+        // A disabled button does nothing, and the click doesn't reach the header under it.
         auto *remove = themeItem(window, "deleteTitleTemplateButton");
         QVERIFY(remove && !remove->isEnabled());   // a built-in is selected
         click(window, remove);
@@ -3444,8 +3445,10 @@ private slots:
         QVERIFY(themeItem(window, "titleTemplate_" + editor->templateId())->isVisible());
     }
 
-    // #554: the Template tab has the template's controls, and Box and Text the selected box's.
-    // Picking a box leaves the Template tab for the last of the other two; New goes back to it.
+    // The Template tab has the template's controls (#554). The Box and Text tabs have the selected
+    // box's controls.
+    // Picking a box while the Template tab is open switches to Box or Text, whichever was used last.
+    // New goes back to the Template tab.
     void eachInspectorTabShowsItsControls()
     {
         QQuickWindow *window = themeMode();
@@ -3478,8 +3481,8 @@ private slots:
         QCOMPARE(shown(), QStringList{"templateName"});
     }
 
-    // Adding a box opens the Box tab on it. A refused add leaves the tab alone, since the box
-    // selected is still the old one.
+    // Adding a box opens the Box tab on it. A refused add doesn't change the tab, since the old box is
+    // still selected.
     void onlyAnAddedBoxOpensTheBoxTab()
     {
         QQuickWindow *window = themeMode();
@@ -3527,7 +3530,7 @@ private slots:
         QVERIFY(window->findChild<QQuickItem *>("rightRail")->isVisible());
     }
 
-    // #554: zoomed in, the canvas pans, but a press on a box drags the box.
+    // The canvas pans when it's zoomed in, but a press on a box drags the box (#554).
     void aStageBoxDragsOnAZoomedCanvas()
     {
         QQuickWindow *window = themeMode();
@@ -3575,8 +3578,8 @@ private:
         return {};
     }
 
-    // Creates a template and lays the window out. The canvas moves when the built-in's note goes, so
-    // a test that takes positions on it needs this first.
+    // Creates a template and lays the window out. The canvas moves when the built-in template's note
+    // disappears, so a test that uses positions on the canvas must call this first.
     static void createLaidOut(QQuickWindow *window, TemplateEditor *editor, const QString &name,
                               const QString &kind = QStringLiteral("lyrics"))
     {
@@ -3609,7 +3612,7 @@ private:
         return input->property("text").toString() == text ? input : nullptr;
     }
 
-    // Opens the inspector tab at `index` in Theme mode: 0 Template, 1 Box, 2 Text.
+    // Opens the inspector tab at `index` in Theme mode. 0 is Template, 1 is Box and 2 is Text.
     static void openTab(QQuickWindow *window, int index)
     {
         QVERIFY(QMetaObject::invokeMethod(themeItem(window, QStringLiteral("inspectorTabs")), "activated", Q_ARG(int, index)));
@@ -3630,7 +3633,7 @@ private:
         return item;
     }
 
-    // Whether `upper` is drawn over `lower`: they compare where their ancestors are siblings.
+    // Whether `upper` is drawn over `lower`. This compares the two ancestors that are siblings.
     static bool drawnOver(QQuickItem *upper, QQuickItem *lower)
     {
         QList<QQuickItem *> above;

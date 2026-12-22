@@ -2,15 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Theme mode's canvas (#94, #554): the template through EditorCanvas, with the selected box's
-// frame over it. A stage template shows as the stage draws it (#161), with an outline and caption
-// per box: press one to select and drag it. ThemeView handles the keys.
+// Theme mode's canvas (#94, #554). It shows the template through EditorCanvas, with the selected
+// box's frame over it. A stage template shows as the stage draws it (#161), with an outline and a
+// caption for each box. Pressing a box selects it and starts a drag. ThemeView handles the keys.
 EditorCanvas {
     id: canvas
     objectName: "templateCanvas"
 
     required property TemplateEditor editor
-    // The editor's boxes, read once per change: each read of editor.regions builds the list anew.
+    // The editor's boxes, read once per change because each read of editor.regions builds a new list.
     property var regions: []
     // Whether a resize keeps the box's aspect ratio (#400). The Box tab shares this setting.
     property bool aspectLocked: false
@@ -39,9 +39,9 @@ EditorCanvas {
         objectName: "templatePreview"
         anchors.fill: parent
 
-        // A lyrics template shows the sample text over the template's background, else over the
-        // audience's current background, if any. It loads only while visible, so dragging a stage
-        // box doesn't render the lyrics preview on every move.
+        // A lyrics template shows the sample text over the template's background. If it has none,
+        // the text is over the audience's current background, if any. The preview loads only while
+        // it's visible, so dragging a stage box doesn't render it on every move.
         Loader {
             anchors.fill: parent
             active: !canvas.stageKind
@@ -58,8 +58,8 @@ EditorCanvas {
             }
         }
 
-        // A stage template as the stage draws it, with sample text. It leaves out a hidden box,
-        // whose outline and caption still show above.
+        // A stage template as the stage draws it, with sample text. It leaves out a hidden box, but
+        // that box's outline and caption still show above.
         Loader {
             anchors.fill: parent
             active: canvas.stageKind
@@ -89,9 +89,10 @@ EditorCanvas {
         }
     }
 
-    // Pressing a box selects it and drags it. Smaller boxes stack higher, so the smallest box under
-    // a press gets it and one inside another can still be picked. By count, not by `regions`, which
-    // is a new list after every edit: the delegates, and the press being dragged, stay.
+    // Pressing a box selects it and starts a drag. Smaller boxes stack higher, so a press goes to the
+    // smallest box under it, and a box inside another can still be picked. The model is the number of
+    // boxes and not `regions`, which is a new list after every edit. This keeps the delegates, and
+    // the press being dragged, across edits.
     Loader {
         anchors.fill: parent
         active: canvas.stageKind
@@ -124,13 +125,15 @@ EditorCanvas {
                         border.width: 1
                         opacity: box.hidden ? 0.5 : 1
                     }
-                    // The box's caption sits above the box, as in ProPresenter, on the editor's canvas
-                    // only (#522). It can overlap the box above or extend past the screen's edge.
+                    // The box's caption is above the box, as in ProPresenter, and shows only on the
+                    // editor's canvas (#522). It can overlap the box above or extend past the
+                    // screen's edge.
                     Text {
                         objectName: "stageCaption_" + box.region.id
                         x: 0
                         y: -height - 1
-                        // At least 80 px for a narrow box, but not past the space around the screen.
+                        // A narrow box's caption is at least 80 px wide, but it doesn't extend past
+                        // the space around the screen.
                         width: Math.max(box.width, Math.min(80, boxes.width + canvas.margin - box.x))
                         text: box.region.caption
                         color: box.selected ? Theme.accent : Theme.textSecondary
@@ -146,7 +149,7 @@ EditorCanvas {
                         preventStealing: true   // from the canvas, which pans while zoomed in
                         cursorShape: canvas.editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                         onPressed: mouse => {
-                            // Before the drag reads which box is selected.
+                            // This comes before the drag reads which box is selected.
                             canvas.boxPicked(box.region.id)
                             regionFrame.beginDrag(boxArea, mouse.x, mouse.y)
                         }
@@ -160,9 +163,9 @@ EditorCanvas {
         }
     }
 
-    // The selected box's frame: drag inside to move it, a handle to resize it. Its handles sit above
-    // a stage template's boxes; moving one is the boxes' own job, so a smaller box inside the
-    // selected one can still be pressed. The template changes once, on release.
+    // The selected box's frame. Dragging inside it moves the box, and dragging a handle resizes it.
+    // The handles are above a stage template's boxes. Those boxes handle their own moves, so a smaller
+    // box inside the selected one can still be pressed. The template changes once, on release.
     RegionFrameOverlay {
         id: regionFrame
         objectName: "regionFrame"
