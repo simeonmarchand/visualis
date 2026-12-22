@@ -1,18 +1,12 @@
 #pragma once
 
-#include "library/songlibrary.h"
 #include "library/templateeditor.h"
 #include "library/templatelibrary.h"
+#include "operatorharness.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QQmlApplicationEngine>
-#include <QQmlComponent>
-#include <QTemporaryDir>
 #include <QUuid>
-#include <QtTest>
-
-#include <memory>
 
 inline QString idText(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
 
@@ -31,44 +25,19 @@ inline QVariantMap map(const char *text) { return json(text).toVariantMap(); }
 
 constexpr int kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 
-// Shared by tst_templateeditor and tst_themeview: a new library per test, the engine and a
-// TemplateEditor that the engine made. A test class derives from it, calls QVERIFY(initHarness())
-// from init(), and calls resetHarness() from cleanup().
-class TemplateHarness : public QObject
+// Shared by tst_templateeditor and tst_themeview: the operator harness plus the template library. A
+// test class derives from it, calls QVERIFY(initTemplates()) from init(), and calls m_engine.reset()
+// from cleanup().
+class TemplateHarness : public OperatorHarness
 {
 protected:
-    [[nodiscard]] bool initHarness()
+    [[nodiscard]] bool initTemplates()
     {
-        if (!m_dir.isValid())
+        if (!initHarness())
             return false;
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
         m_templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
-        if (!m_songs || !m_templates || !m_songs->openLibrary(m_dir.filePath(QString::number(++m_n))))
-            return false;
-        QQmlComponent component(m_engine.get());
-        component.setData("import Visualis.Ui\nTemplateEditor {}", {});
-        m_editor.reset(qobject_cast<TemplateEditor *>(component.create()));
-        if (!m_editor)
-            qWarning("%s", qPrintable(component.errorString()));
-        return m_editor != nullptr;
+        return m_templates != nullptr;
     }
 
-    void resetHarness()
-    {
-        m_editor.reset();
-        m_engine.reset();
-    }
-
-    visualis::RegionStyle styleOf(const QString &id) const
-    {
-        return m_templates->templates().value(QUuid::fromString(id)).regions.value(0).style;
-    }
-
-    QTemporaryDir m_dir;
-    int m_n = 0;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    std::unique_ptr<TemplateEditor> m_editor;
-    SongLibrary *m_songs = nullptr;
     TemplateLibrary *m_templates = nullptr;
 };

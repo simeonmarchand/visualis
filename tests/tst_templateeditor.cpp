@@ -1,16 +1,16 @@
 #include "library/cclilicense.h"
 #include "library/library.h"
-#include "live/livestate.h"
 #include "template/templatejson.h"
 
 #include <QElapsedTimer>
+#include <QQmlComponent>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QtQml/qqmlextensionplugin.h>
 
+#include <memory>
 #include <thread>
 
-#include "otherprogram.h"
 #include "templateharness.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -37,10 +37,17 @@ class TemplateEditorTest : public TemplateHarness
 private slots:
     void init()
     {
-        QVERIFY(initHarness());
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(initTemplates());
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nTemplateEditor {}", {});
+        m_editor.reset(qobject_cast<TemplateEditor *>(component.create()));
+        QVERIFY2(m_editor, qPrintable(component.errorString()));
     }
-    void cleanup() { resetHarness(); }
+    void cleanup()
+    {
+        m_editor.reset();
+        m_engine.reset();
+    }
 
     void startsOnTheBuiltInWhichCanOnlyBeDuplicated()
     {
@@ -984,7 +991,7 @@ private slots:
         QTRY_COMPARE(regionStyleToJson(storedStyle()).value(key), wanted.value(key));
         // And from a fresh read of the library, not just the snapshot.
         const QString id = m_editor->templateId();
-        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(m_n))));
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(m_libraries))));
         QCOMPARE(regionStyleToJson(m_templates->templates().value(QUuid::fromString(id)).regions[0].style).value(key),
                  wanted.value(key));
     }
@@ -1752,7 +1759,7 @@ private:
     Template stored() const { return m_templates->templates().value(QUuid::fromString(m_editor->templateId())); }
     RegionStyle storedStyle() const { return stored().regions.value(0).style; }
 
-    LiveState *m_live = nullptr;
+    std::unique_ptr<TemplateEditor> m_editor;
 };
 
 QTEST_MAIN(TemplateEditorTest)
