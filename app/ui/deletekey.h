@@ -72,6 +72,8 @@ public:
     // Asks the picked row to delete itself if it's enabled and on screen. This clears the pick, so one
     // click allows one deletion.
     Q_INVOKABLE void press();
+    // Whether press() would find the picked row enabled and on screen now.
+    Q_INVOKABLE bool isOnScreen() const { return pickedTarget() != nullptr; }
 
 signals:
     void pickedChanged();
@@ -81,6 +83,7 @@ protected:
 
 private:
     void set(const QString &key, QQuickWindow *window);
+    DeleteTarget *pickedTarget() const;
 
     QString m_picked;
     QPointer<QQuickWindow> m_window;

@@ -39,16 +39,20 @@ Item {
     // Disable and Delete would take it off the screen, so they're off for it (#514). Reading
     // LiveState.slideKey first makes the binding follow LiveState's changes.
     readonly property bool live: LiveState.slideKey !== "" && LiveState.isOnAir(songId, slideKey)
-    // Whether Delete and Group would change what's on air: the slide on air, or an earlier one in
+    // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
     // its group, which renumbers it.
-    readonly property bool removalChangesAir: LiveState.slideKey !== ""
-        && LiveState.removingChangesAir(songId, slideKey)
+    readonly property bool removalChangesAir: !AirGuard.allows("cut", songId, slideKey)
     readonly property string removeTip: live ? "This slide is on screen now."
         : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
     // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
     // live slide's group renumbers the live slide.
-    readonly property bool pasteChangesAir: LiveState.slideKey !== ""
-        && LiveState.insertingAfterChangesAir(songId, slideKey)
+    readonly property bool pasteChangesAir: !AirGuard.allows("paste", songId, slideKey)
+    readonly property bool canRemove: ready && !removalChangesAir
+    readonly property bool canInsert: ready && !pasteChangesAir
+    // The start of the Delete and Cut messages. It names the slide by its first line, because a key can
+    // open them when no menu is open over the slide (#557).
+    readonly property string firstLine: root.slideText.trim().split("\n")[0]
+    readonly property string messageStart: firstLine !== "" ? "\"" + firstLine + "\" is" : "It's"
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
 
     // Saves Quick Edit's typing, for ShowView's commitPending.
@@ -67,8 +71,43 @@ Item {
     // is the same as for openFor.
     function askDelete(slide: var) {
         root.show(slide)
-        if (root.ready && !root.removalChangesAir)
+        if (root.canRemove)
             deleteDialog.open()
+    }
+
+    // Likewise runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). The slide
+    // stays picked, even though opening its song in the session clears the pick.
+    function run(command: string, slide: var) {
+        root.show(slide)
+        if (!root.ready)
+            return
+        root.pick(root.slideKey)
+        if (command === "cut" && root.canRemove)
+            cutDialog.open()
+        else if (command === "copy")
+            root.session.copySlide(root.slideKey)
+        else if (command === "paste" && root.canInsert && root.session.hasCopiedSlide)
+            root.paste()
+        else if (command === "duplicate" && root.canInsert)
+            root.showInserted(root.session.duplicateSlide(root.slideKey), "Couldn't duplicate the slide")
+    }
+
+    function paste() {
+        root.showInserted(root.session.pasteSlide(root.slideKey), "Couldn't paste the slide")
+    }
+
+    // Picks the new slide `key`, so a repeated Paste or Duplicate goes after it. `key` is "" if the
+    // session refused the slide. While a busy library holds the save, Show still lists the stored song,
+    // where `key` names another slide, so nothing is picked.
+    function showInserted(key: string, refusal: string) {
+        if (key === "")
+            refusedDialog.show(refusal)
+        else if (root.session.error === "")
+            root.pick(key)
+    }
+
+    function pick(key: string) {
+        DeleteKey.pickKey(SlidePicks.inShow(root.songId, key), root)
     }
 
     function show(slide: var) {
@@ -195,31 +234,31 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuCut"
             text: "Cut"
-            enabled: root.ready && !root.removalChangesAir
+            shortcutText: "\u2318X"
+            enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: cutDialog.open()
         }
         VMenuItem {
             objectName: "showSlideMenuCopy"
             text: "Copy"
+            shortcutText: "\u2318C"
             enabled: root.ready
             onTriggered: root.session.copySlide(root.slideKey)
         }
         VMenuItem {
             objectName: "showSlideMenuPaste"
             text: "Paste"
-            enabled: root.ready && root.session.hasCopiedSlide && !root.pasteChangesAir
+            shortcutText: "\u2318V"
+            enabled: root.canInsert && root.session.hasCopiedSlide
             toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's on screen now." : ""
-            onTriggered: {
-                if (root.session.pasteSlide(root.slideKey) === "")
-                    refusedDialog.show("Couldn't paste the slide")
-            }
+            onTriggered: root.paste()
         }
         VMenuItem {
             objectName: "showSlideMenuDelete"
             text: "Delete"
             shortcutText: "\u232B"
-            enabled: root.ready && !root.removalChangesAir
+            enabled: root.canRemove
             toolTip: root.removeTip
             onTriggered: deleteDialog.open()
         }
@@ -323,12 +362,9 @@ Item {
         id: deleteDialog
         objectName: "showSlideDeleteDialog"
         title: "Delete this slide?"
-        // Names the slide by its first line, because the Delete key opens this with no menu over the
-        // slide (#557).
-        readonly property string firstLine: root.slideText.trim().split("\n")[0]
-        message: (firstLine !== "" ? "\"" + firstLine + "\" is" : "It's") + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
+        message: root.messageStart + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {
-            if (root.ready && !root.removalChangesAir)
+            if (root.canRemove)
                 root.session.removeSlide(root.slideKey)
         }
     }
@@ -337,10 +373,10 @@ Item {
         id: cutDialog
         objectName: "showSlideCutDialog"
         title: "Cut this slide?"
-        message: "It's removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you right-click, and Undo in Edit puts it back."
+        message: root.messageStart + " removed from \"" + root.session.title + "\" in every service that uses the song. Paste puts it after the slide you select, and Undo in Edit puts it back."
         acceptText: "Cut"
         onAccepted: {
-            if (root.ready && !root.removalChangesAir && !root.session.cutSlide(root.slideKey))
+            if (root.canRemove && !root.session.cutSlide(root.slideKey))
                 refusedDialog.show("Couldn't cut the slide")
         }
     }

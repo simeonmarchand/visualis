@@ -50,6 +50,9 @@ public:
     // Returns the row that shows item `itemIndex`'s tile `tile`. It works like rowOf, but it counts
     // every tile, disabled or not.
     int rowOfTile(int itemIndex, int tile) const;
+    // The first place the grid lists a song slide, as {itemIndex, slide, row}. `slide` is as in
+    // SlidesRole. Collapsed items are skipped. The result is empty when no tile shows the slide.
+    Q_INVOKABLE QVariantMap findSlide(const QString &songId, const QString &slideKey) const;
     // The row of item `itemIndex`'s first slide, or of its header when the item has no slides or
     // is collapsed. Returns -1 when there's no such item.
     Q_INVOKABLE int firstRowOf(int itemIndex) const;

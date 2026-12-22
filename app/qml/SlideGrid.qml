@@ -36,6 +36,16 @@ Rectangle {
     signal editRequested(string songId)
     signal addRequested()
 
+    // Where the grid lists a song slide, as {slide, row}. The result is {} if the grid doesn't list it.
+    function findSlide(songId: string, slideKey: string): var {
+        const row = pane.songId === "" ? -1 : slides.findIndex(s => s.songId === songId && s.slideKey === slideKey)
+        return row >= 0 ? { slide: slides[row], row: row } : ({})
+    }
+
+    function showRow(row: int) {
+        grid.positionViewAtIndex(row, GridView.Contain)
+    }
+
     onSongIdChanged: {
         if (songId === "")
             arrangementsOpen = false
@@ -219,7 +229,7 @@ Rectangle {
                     DeleteTarget {
                         id: deleteTarget
                         anchors.fill: parent
-                        key: pane.songId !== "" ? "showSlide:" + tile.modelData.songId + "|" + tile.modelData.slideKey : ""
+                        key: pane.songId !== "" ? SlidePicks.inShow(tile.modelData.songId, tile.modelData.slideKey) : ""
                         onRequested: pane.slideDeleteRequested(tile.modelData, tile)
                     }
                 }
