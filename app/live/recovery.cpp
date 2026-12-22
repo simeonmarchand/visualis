@@ -38,8 +38,8 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             qCWarning(lcRecovery).noquote() << "journal:" << w;
     }
     LiveSnapshot s = found.snapshot.value_or(LiveSnapshot{});
-    if (s.stageMessage.clearsAt.isValid() && s.stageMessage.clearsAt <= QDateTime::currentDateTimeUtc())
-        s.stageMessage = {};   // its time ran out while Visualis was down
+    if (s.stageMessage.hasRunOut(QDateTime::currentDateTimeUtc()))
+        s.stageMessage = {};   // so a journal holding only that counts as empty
     if (!s.isEmpty()) {
         const qint64 ageSecs = s.savedAt.isValid() ? s.savedAt.secsTo(QDateTime::currentDateTimeUtc()) : -1;
         if (ageSecs < 0 || ageSecs > kMaxAgeHours * 3600) {
@@ -70,6 +70,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
+            // The rail that shows it may be hidden, so the banner says it came back.
             const bool message = live->stageMessage()->restore(s.stageMessage);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
@@ -79,26 +80,26 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             }
             restored = true;
             if (!refusal.isEmpty()) {
-                m_message = QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1")
-                                .arg(refusal);
+                m_message = QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2")
+                                .arg(refusal, message ? QStringLiteral(" The stage message is still up.") : QString());
                 qCWarning(lcRecovery).noquote() << "not restored:" << refusal;
             } else {
                 const QString slide = QStringLiteral("slide %1 of %2").arg(live->slideIndex() + 1).arg(live->slideCount());
                 const QString title = live->songTitle();
-                const QString where = live->hasSlide()
+                const bool onlyMessage = message && !live->hasSlide() && s.background.background.isNull()
+                                         && live->lowerThird().regions.isEmpty();
+                const QString where = onlyMessage ? QStringLiteral("the stage message")
+                    : live->hasSlide()
                     ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
                     : !live->background().background.isNull() ? QStringLiteral("the background")
                     : !live->lowerThird().regions.isEmpty() ? QStringLiteral("the lower third")
-                    : message && s.background.background.isNull() ? QStringLiteral("the stage message")
                                                             : QStringLiteral("no background (its file is missing)");
                 const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
                                       : live->cover() != LiveState::Cover::Logo ? QString()
                                       : live->logoSource().isEmpty()
                                           ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
                                           : QStringLiteral(", under the logo");
-                // The rail that shows the message may be hidden, so say it's still up.
-                const QString withMessage = message && where != QStringLiteral("the stage message")
-                    ? QStringLiteral(", with the stage message up") : QString();
+                const QString withMessage = message && !onlyMessage ? QStringLiteral(", with the stage message up") : QString();
                 m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2%3 as of %4.")
                                 .arg(where, covered, withMessage, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
                 qCInfo(lcRecovery).noquote() << "restored after a crash:" << where;

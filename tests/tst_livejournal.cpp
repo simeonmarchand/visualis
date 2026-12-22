@@ -73,7 +73,7 @@ private slots:
         QVERIFY(again.snapshot->warnings.isEmpty());
     }
 
-    // The stage message (#373), and a damaged one that must neither crash nor stay up for years.
+    // The stage message (#373), and a damaged one that must not overflow the timer.
     void theStageMessageReadsBack()
     {
         LiveSnapshot s;
@@ -88,8 +88,11 @@ private slots:
             return *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"stageMessage\":" + message + "}")
                         .snapshot;
         };
-        const LiveSnapshot huge = read("{\"text\":\"Wrap up\",\"clearAfter\":2000000000,\"clearsAt\":\"x\"}");
-        QCOMPARE(huge.stageMessage.message.clearAfter, kMaxStageMessageSeconds);
+        const LiveSnapshot huge = read("{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"text\":\"Wrap up\","
+                                       "\"clearAfter\":2000000000,\"clearsAt\":\"x\"}");
+        QCOMPARE(huge.stageMessage.message.text, "Wrap up");
+        QCOMPARE(huge.stageMessage.message.clearAfter, 0);
+        QCOMPARE(huge.warnings.size(), 1);
         QVERIFY(!huge.stageMessage.clearsAt.isValid());
         const LiveSnapshot unreadable = read("7");
         QVERIFY(unreadable.stageMessage.isNull());

@@ -1,8 +1,6 @@
 #include "live/stagemessage.h"
 
-#include <QJsonArray>
 #include <QJsonDocument>
-#include <QJsonObject>
 #include <QSet>
 
 namespace visualis {
@@ -15,12 +13,37 @@ std::optional<QString> stageMessageText(const QString &text)
     return trimmed;
 }
 
-QString stageMessagesToJson(const StageMessageList &list)
+QJsonObject stageMessageToJson(const StageMessage &message)
+{
+    return {{"id", message.id.toString(QUuid::WithoutBraces)}, {"text", message.text}, {"clearAfter", message.clearAfter}};
+}
+
+std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem)
+{
+    const QJsonObject o = json.toObject();
+    const QUuid id = QUuid::fromString(o.value("id").toString());
+    const std::optional<QString> text = stageMessageText(o.value("text").toString());
+    if (id.isNull() || !text) {
+        *problem = id.isNull() ? QStringLiteral("it has no id") : QStringLiteral("its text is empty or too long");
+        return std::nullopt;
+    }
+    const QJsonValue time = o.value("clearAfter");
+    int clearAfter = time.toInt(-1);
+    if (clearAfter < 0 || clearAfter > kMaxStageMessageSeconds) {
+        if (!time.isUndefined())
+            *problem = QStringLiteral("its clear time can't be used, so it stays until it's cleared");
+        clearAfter = 0;
+    }
+    return StageMessage{id, *text, clearAfter};
+}
+
+QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped)
 {
     QJsonArray array;
     for (const StageMessage &m : list)
-        array.append(QJsonObject{{"id", m.id.toString(QUuid::WithoutBraces)}, {"text", m.text},
-                                 {"clearAfter", m.clearAfter}});
+        array.append(stageMessageToJson(m));
+    for (const QJsonValue &v : skipped)
+        array.append(v);
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
@@ -29,33 +52,27 @@ StageMessagesResult stageMessagesFromJson(const QString &json)
     StageMessagesResult result;
     const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
     if (!doc.isArray()) {
-        result.error = QStringLiteral("The stage messages couldn't be read.");
+        result.error = QStringLiteral("The saved stage messages couldn't be read.");
         return result;
     }
     QSet<QUuid> seen;
-    int n = 0;
-    for (const QJsonValue &v : doc.array()) {
-        ++n;
-        const QJsonObject o = v.toObject();
-        const QUuid id = QUuid::fromString(o.value("id").toString());
-        const std::optional<QString> text = stageMessageText(o.value("text").toString());
-        if (id.isNull() || !text || seen.contains(id)) {
-            result.warnings << QStringLiteral("Skipped stage message %1: %2.")
-                                   .arg(n)
-                                   .arg(id.isNull() ? QStringLiteral("it has no id")
-                                        : !text     ? QStringLiteral("its text is empty or too long")
-                                                    : QStringLiteral("its id is used twice"));
-            continue;
+    const QJsonArray entries = doc.array();
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        QString problem;
+        std::optional<StageMessage> m = stageMessageFromJson(entries[i], &problem);
+        if (m && seen.contains(m->id)) {
+            problem = QStringLiteral("its id is used twice");
+            m.reset();
         }
-        seen.insert(id);
-        const QJsonValue time = o.value("clearAfter");
-        int clearAfter = time.toInt(-1);
-        if (clearAfter < 0 || clearAfter > kMaxStageMessageSeconds) {
-            if (!time.isUndefined())
-                result.warnings << QStringLiteral("Stage message \"%1\": dropped its clear time.").arg(*text);
-            clearAfter = 0;
+        if (!problem.isEmpty())
+            result.warnings << QStringLiteral("Stage message %1%2: %3.")
+                                   .arg(QString::number(i + 1), m ? QString() : QStringLiteral(" was skipped"), problem);
+        if (m) {
+            seen.insert(m->id);
+            result.messages << *m;
+        } else {
+            result.skipped.append(entries[i]);
         }
-        result.messages << StageMessage{id, *text, clearAfter};
     }
     return result;
 }

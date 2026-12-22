@@ -1,7 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "library/libraryfiles.h"
-#include "live/stagemessage.h"
+#include "live/stagemessagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -137,16 +137,14 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    if (const QString stored = library.setting(kStageMessagesSetting); !stored.isEmpty()) {
-        const StageMessagesResult read = stageMessagesFromJson(stored);
-        if (!read.error.isEmpty())
-            result.problems << read.error;
-        result.problems << read.warnings;
-        result.stageMessages = int(read.messages.size());
-        if (!read.messages.isEmpty()
-            && !writeSynced(out.filePath(kStageMessages), stageMessagesToJson(read.messages).toUtf8()))
-            return fail(QStringLiteral("couldn't write the stage messages"));
-    }
+    const StageMessagesResult messages = loadStageMessages(library);
+    if (!messages.error.isEmpty())
+        result.problems << messages.error;
+    result.problems << messages.warnings;
+    result.stageMessages = int(messages.messages.size());
+    if (!messages.messages.isEmpty()
+        && !writeSynced(out.filePath(kStageMessages), stageMessagesToJson(messages.messages).toUtf8()))
+        return fail(QStringLiteral("couldn't write the stage messages"));
 
     // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;

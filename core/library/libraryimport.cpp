@@ -2,6 +2,7 @@
 #include "library/library.h"
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
+#include "live/stagemessagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -193,14 +194,14 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
     if (const QString list = in.filePath(kStageMessages); QFileInfo(list).isFile()) {
         const FileRead read = readFile(list, kMaxStageMessagesBytes);
         const StageMessagesResult messages = read.error.isEmpty() ? stageMessagesFromJson(QString::fromUtf8(read.bytes))
-                                                                  : StageMessagesResult{{}, {}, read.error};
+                                                                  : StageMessagesResult{{}, {}, {}, read.error};
         if (!messages.error.isEmpty())
             r.problems << QStringLiteral("%1: %2").arg(kStageMessages, messages.error);
         for (const QString &w : messages.warnings)
             r.problems << QStringLiteral("%1: %2").arg(kStageMessages, w);
         out.stageMessages = messages.messages;
         if (messages.error.isEmpty())
-            checkCount(r, manifest.counts, "stageMessages", messages.messages.size() + messages.warnings.size(),
+            checkCount(r, manifest.counts, "stageMessages", messages.messages.size() + messages.skipped.size(),
                        "stage message", "stage messages");
     } else {
         checkCount(r, manifest.counts, "stageMessages", 0, "stage message", "stage messages");
@@ -420,30 +421,11 @@ void LibraryImportWriter::State::writeService(Service service)
 // The list is one setting, so it's one write.
 void LibraryImportWriter::State::writeStageMessages(const StageMessageList &messages)
 {
-    const QString stored = library.setting(kStageMessagesSetting);
-    const StageMessagesResult own = stored.isEmpty() ? StageMessagesResult{} : stageMessagesFromJson(stored);
-    if (!own.error.isEmpty()) {
-        result.problems << QStringLiteral("Stage messages: the library's own list couldn't be read, so none were added");
-        return;
-    }
-    StageMessageList all = own.messages;
-    int added = 0;
-    for (const StageMessage &m : messages) {
-        if (std::any_of(own.messages.cbegin(), own.messages.cend(), [&m](const StageMessage &o) { return o.id == m.id; })) {
-            ++result.alreadyThere.stageMessages;
-        } else {
-            all << m;
-            ++added;
-        }
-    }
-    if (added == 0)
-        return;
-    if (const Library::WriteNow w = library.setSetting(kStageMessagesSetting, stageMessagesToJson(all)); !w.ok()) {
-        result.problems << QStringLiteral("Stage messages: %1")
-                               .arg(w.busy() ? QStringLiteral("the library is in use by another program") : w.error);
-        return;
-    }
-    result.imported.stageMessages = added;
+    const AddedStageMessages r = addStageMessages(library, messages);
+    if (!r.error.isEmpty())
+        result.problems << QStringLiteral("Stage messages: %1").arg(r.error);
+    result.imported.stageMessages = r.added;
+    result.alreadyThere.stageMessages = r.alreadyThere;
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)

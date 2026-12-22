@@ -1,10 +1,12 @@
 #include "live/stagemessages.h"
 
-#include "library/library.h"
 #include "library/songlibrary.h"
+#include "live/stagemessagestore.h"
 
 #include <QLoggingCategory>
 #include <QQmlEngine>
+
+#include <algorithm>
 
 using namespace visualis;
 
@@ -37,31 +39,37 @@ Library *StageMessages::library() const
 void StageMessages::sync()
 {
     const Library *lib = library();
-    const QString stored = lib ? lib->setting(kStageMessagesSetting) : QString();
-    if (stored == m_stored)
+    const StageMessagesResult saved = lib ? loadStageMessages(*lib) : StageMessagesResult{};
+    if (saved == m_saved)
         return;
-    const StageMessagesResult read = stored.isEmpty() ? StageMessagesResult{} : stageMessagesFromJson(stored);
-    if (!read.error.isEmpty())
-        qCWarning(lcStageMessages).noquote() << read.error;
-    for (const QString &w : read.warnings)
+    if (!saved.error.isEmpty())
+        qCWarning(lcStageMessages).noquote() << saved.error;
+    for (const QString &w : saved.warnings)
         qCWarning(lcStageMessages).noquote() << w;
+    show(saved);
+}
+
+void StageMessages::show(const StageMessagesResult &saved)
+{
+    const QString before = report();
     beginResetModel();
-    m_stored = stored;
-    m_messages = read.messages;
+    m_saved = saved;
     endResetModel();
     emit messagesChanged();
+    if (report() != before)
+        emit reportChanged();
 }
 
 int StageMessages::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : int(m_messages.size());
+    return parent.isValid() ? 0 : int(m_saved.messages.size());
 }
 
 QVariant StageMessages::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_messages.size())
+    if (!index.isValid() || index.row() >= m_saved.messages.size())
         return {};
-    const StageMessage &m = m_messages[index.row()];
+    const StageMessage &m = m_saved.messages[index.row()];
     switch (role) {
     case IdRole: return m.id.toString(QUuid::WithoutBraces);
     case TextRole: return m.text;
@@ -73,16 +81,6 @@ QVariant StageMessages::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> StageMessages::roleNames() const
 {
     return {{IdRole, "messageId"}, {TextRole, "text"}, {ClearAfterRole, "clearAfter"}};
-}
-
-qsizetype StageMessages::indexOf(const QString &id) const
-{
-    const QUuid wanted = QUuid::fromString(id);
-    for (qsizetype i = 0; i < m_messages.size(); ++i) {
-        if (m_messages[i].id == wanted)
-            return i;
-    }
-    return -1;
 }
 
 void StageMessages::setReport(const QString &why)
@@ -99,95 +97,87 @@ bool StageMessages::refuse(const QString &why)
     return false;
 }
 
-bool StageMessages::save(const StageMessageList &next)
+qsizetype StageMessages::find(const QString &id)
+{
+    sync();
+    const QUuid wanted = QUuid::fromString(id);
+    const StageMessageList &list = messages();
+    const auto found = std::find_if(list.cbegin(), list.cend(), [&wanted](const StageMessage &m) { return m.id == wanted; });
+    if (found != list.cend())
+        return found - list.cbegin();
+    refuse(tr("That stage message is no longer in the list."));
+    return -1;
+}
+
+std::optional<QString> StageMessages::usableText(const QString &text)
+{
+    const std::optional<QString> usable = stageMessageText(text);
+    if (!usable)
+        refuse(tr("A stage message needs text, up to %1 characters.").arg(kMaxStageMessageLength));
+    return usable;
+}
+
+bool StageMessages::commit(const StageMessageList &next)
 {
     Library *lib = library();
     if (!lib)
         return refuse(tr("The library isn't open, so stage messages can't be changed."));
-    const QString json = stageMessagesToJson(next);
-    if (const Library::WriteNow w = lib->setSetting(kStageMessagesSetting, json); !w.ok()) {
+    if (const Library::WriteNow w = saveStageMessages(*lib, m_saved, next); !w.ok()) {
         return refuse(w.busy() ? tr("Couldn't save the stage messages: the library is in use by another program. "
                                     "Try again.")
                                : tr("Couldn't save the stage messages: %1").arg(w.error));
     }
-    m_stored = json;
     setReport({});
+    StageMessagesResult saved = m_saved;
+    saved.messages = next;
+    show(saved);
     return true;
 }
 
 bool StageMessages::add(const QString &text, int clearAfter)
 {
     sync();
-    const std::optional<QString> stored = stageMessageText(text);
-    if (!stored)
-        return refuse(tr("A stage message needs text, up to %1 characters.").arg(kMaxStageMessageLength));
-    StageMessageList next = m_messages;
-    next << StageMessage{QUuid::createUuid(), *stored, std::clamp(clearAfter, 0, kMaxStageMessageSeconds)};
-    if (!save(next))
+    const std::optional<QString> usable = usableText(text);
+    if (!usable)
         return false;
-    beginInsertRows({}, rowCount(), rowCount());
-    m_messages = next;
-    endInsertRows();
-    emit messagesChanged();
-    return true;
+    StageMessageList next = messages();
+    next << StageMessage{QUuid::createUuid(), *usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds)};
+    return commit(next);
 }
 
 bool StageMessages::edit(const QString &id, const QString &text, int clearAfter)
 {
-    sync();
-    const qsizetype row = indexOf(id);
-    if (row < 0)
-        return refuse(tr("That stage message is no longer in the list."));
-    const std::optional<QString> stored = stageMessageText(text);
-    if (!stored)
-        return refuse(tr("A stage message needs text, up to %1 characters.").arg(kMaxStageMessageLength));
-    StageMessageList next = m_messages;
-    next[row].text = *stored;
-    next[row].clearAfter = std::clamp(clearAfter, 0, kMaxStageMessageSeconds);
-    if (!save(next))
+    const qsizetype row = find(id);
+    const std::optional<QString> usable = row < 0 ? std::nullopt : usableText(text);
+    if (!usable)
         return false;
-    m_messages = next;
-    emit dataChanged(index(int(row)), index(int(row)));
-    emit messagesChanged();
-    return true;
+    StageMessageList next = messages();
+    next[row].text = *usable;
+    next[row].clearAfter = std::clamp(clearAfter, 0, kMaxStageMessageSeconds);
+    return commit(next);
 }
 
 bool StageMessages::move(const QString &id, int by)
 {
-    sync();
-    const qsizetype from = indexOf(id);
+    const qsizetype from = find(id);
     if (from < 0)
-        return refuse(tr("That stage message is no longer in the list."));
-    const qsizetype to = from + (by < 0 ? -1 : 1);
-    if (by == 0 || to < 0 || to >= m_messages.size())
-        return true;
-    StageMessageList next = m_messages;
-    next.move(from, to);
-    if (!save(next))
         return false;
-    // Qt takes the row the moved one goes before.
-    beginMoveRows({}, int(from), int(from), {}, int(to > from ? to + 1 : to));
-    m_messages = next;
-    endMoveRows();
-    emit messagesChanged();
-    return true;
+    const qsizetype to = from + (by < 0 ? -1 : 1);
+    if (by == 0 || to < 0 || to >= messages().size())
+        return true;
+    StageMessageList next = messages();
+    next.move(from, to);
+    return commit(next);
 }
 
 bool StageMessages::remove(const QString &id)
 {
-    sync();
-    const qsizetype row = indexOf(id);
+    const qsizetype row = find(id);
     if (row < 0)
-        return refuse(tr("That stage message is no longer in the list."));
-    StageMessageList next = m_messages;
-    next.removeAt(row);
-    if (!save(next))
         return false;
-    beginRemoveRows({}, int(row), int(row));
-    m_messages = next;
-    endRemoveRows();
-    emit messagesChanged();
-    return true;
+    StageMessageList next = messages();
+    next.removeAt(row);
+    return commit(next);
 }
 
 QString StageMessages::timeText(int seconds)

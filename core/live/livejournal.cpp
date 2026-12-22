@@ -12,7 +12,6 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
-#include <algorithm>
 #include <cmath>
 
 namespace visualis {
@@ -253,11 +252,9 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
     else if (s.cover == LiveState::Cover::Logo)
         o["cover"] = "logo";
     if (!s.stageMessage.isNull()) {
-        const LiveStageMessage &m = s.stageMessage;
-        QJsonObject message{{"id", m.message.id.toString(QUuid::WithoutBraces)}, {"text", m.message.text},
-                            {"clearAfter", m.message.clearAfter}};
-        if (m.clearsAt.isValid())
-            message["clearsAt"] = m.clearsAt.toUTC().toString(Qt::ISODateWithMs);
+        QJsonObject message = stageMessageToJson(s.stageMessage.message);
+        if (s.stageMessage.clearsAt.isValid())
+            message["clearsAt"] = s.stageMessage.clearsAt.toUTC().toString(Qt::ISODateWithMs);
         o["stageMessage"] = message;
     }
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
@@ -319,12 +316,12 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         }
     }
     if (o.contains("stageMessage")) {
-        const QJsonObject m = o.value("stageMessage").toObject();
-        s.stageMessage = {{QUuid::fromString(m.value("id").toString()), m.value("text").toString(),
-                           std::clamp(m.value("clearAfter").toInt(), 0, kMaxStageMessageSeconds)},
-                          QDateTime::fromString(m.value("clearsAt").toString(), Qt::ISODateWithMs)};
-        if (s.stageMessage.isNull())
-            s.warnings << QStringLiteral("the stage message couldn't be read");
+        const QJsonValue stored = o.value("stageMessage");
+        QString problem;
+        if (const std::optional<StageMessage> m = stageMessageFromJson(stored, &problem))
+            s.stageMessage = {*m, QDateTime::fromString(stored["clearsAt"].toString(), Qt::ISODateWithMs)};
+        if (!problem.isEmpty())
+            s.warnings << QStringLiteral("the stage message: %1").arg(problem);
     }
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};

@@ -38,6 +38,11 @@ private slots:
         QCOMPARE(read.messages[0].clearAfter, 0);
         QCOMPARE(read.messages[1].text, "Slow down");
         QCOMPARE(read.warnings.size(), 5);   // the bad time and four entries
+        QCOMPARE(read.skipped.size(), 4);
+        // Written back as they were, after the messages.
+        const StageMessagesResult again = stageMessagesFromJson(stageMessagesToJson(read.messages, read.skipped));
+        QCOMPARE(again.messages, read.messages);
+        QCOMPARE(again.skipped, read.skipped);
     }
 
     void unreadableTextIsAnError()

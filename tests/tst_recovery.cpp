@@ -968,6 +968,24 @@ private slots:
         QCOMPARE(live.cover(), LiveState::Cover::Black);
     }
 
+    // The stage message (#373) comes back even when the live song can't, and the banner says so,
+    // since the rail that shows it may be hidden.
+    void aRefusedJournalSaysTheStageMessageCameBack()
+    {
+        LiveSnapshot big;
+        big.song = repeated(500, 1000);
+        big.stageMessage = {{QUuid::createUuid(), "Wrap up", 0}, {}};
+        big.savedAt = QDateTime::currentDateTimeUtc();
+        QVERIFY(writeJournal(m_path, big));
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
+        QVERIFY2(recovery.message().contains("wasn't restored") && recovery.message().contains("stage message"),
+                 qPrintable(recovery.message()));
+    }
+
     // #360: a logo whose file is missing comes back drawn black, and the notice says so.
     void aCoverWithAMissingLogoSaysItShowsBlack()
     {

@@ -40,6 +40,7 @@ qt_add_library(visualis_core STATIC
     live/livestate.h live/livestate.cpp
     live/stagemessage.h live/stagemessage.cpp
     live/stagemessagestate.h live/stagemessagestate.cpp
+    live/stagemessagestore.h live/stagemessagestore.cpp
     live/commands.h live/commands.cpp
     live/livejournal.h live/livejournal.cpp
     live/preflight.h live/preflight.cpp

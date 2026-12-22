@@ -54,18 +54,12 @@ void StageMessageState::clear()
 
 bool StageMessageState::restore(const LiveStageMessage &message)
 {
-    if (message.isNull())
+    if (message.isNull() || message.hasRunOut(QDateTime::currentDateTimeUtc()))
         return false;
     LiveStageMessage restored = message;
     const QDateTime latest = clearsAtFromNow(message.message);
-    if (!latest.isValid() || !restored.clearsAt.isValid()) {
-        restored.clearsAt = latest;
-    } else {
-        if (restored.clearsAt <= QDateTime::currentDateTimeUtc())
-            return false;
-        // The Mac's clock may have gone back since the journal was written.
-        restored.clearsAt = std::min(restored.clearsAt, latest);
-    }
+    // Never longer than its own time: the Mac's clock may have gone back since the journal was written.
+    restored.clearsAt = latest.isValid() && restored.clearsAt.isValid() ? std::min(restored.clearsAt, latest) : latest;
     put(restored);
     return true;
 }

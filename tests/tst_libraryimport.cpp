@@ -227,6 +227,38 @@ private slots:
                  (StageMessageList{wrapUp, slower}));
     }
 
+    void stageMessagesAreNotAddedToAListThatCantBeRead()
+    {
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kStageMessagesSetting,
+                                         stageMessagesToJson({{QUuid::createUuid(), "Wrap up", 0}})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        TestLibrary to;
+        QVERIFY(to.library->setSetting(kStageMessagesSetting, "damaged").ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QCOMPARE(r.imported.stageMessages, 0);
+        QCOMPARE(r.problems.size(), 1);
+        QCOMPARE(to.library->setting(kStageMessagesSetting), "damaged");
+    }
+
+    // A dropped clear time isn't a lost message, so it mustn't hide one that is missing.
+    void aMissingStageMessageIsReportedBesideABadTime()
+    {
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kStageMessagesSetting,
+                                         stageMessagesToJson({{QUuid::createUuid(), "Wrap up", 0},
+                                                              {QUuid::createUuid(), "Slower", 0}})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        writeFile(folder + "/stage-messages.json",
+                  "[{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"text\":\"Wrap up\",\"clearAfter\":-1}]");
+        TestLibrary to;
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QCOMPARE(r.imported.stageMessages, 1);
+        QVERIFY2(r.problems.join('\n').contains("lists 2 stage messages"), qPrintable(r.problems.join('\n')));
+    }
+
     void badStageMessagesInAnExportAreReported()
     {
         TestLibrary from;
