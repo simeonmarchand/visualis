@@ -2,6 +2,7 @@
 #include "library/libraryfiles.h"
 #include "library/library.h"
 #include "live/stagemessage.h"
+#include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -199,14 +200,34 @@ private slots:
         QVERIFY(!QFile::exists(none.folder + "/stage-messages.json"));
 
         const StageMessageList messages{{QUuid::createUuid(), "Wrap up", 0}, {QUuid::createUuid(), "Slower", 30}};
-        QVERIFY(lib.library->setSetting(kStageMessagesSetting, stageMessagesToJson(messages)).ok());
+        QVERIFY(lib.library->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), messages)).ok());
         QTemporaryDir second;
         const LibraryExportResult result = lib.exportTo(second.path());
         QVERIFY2(result.ok(), qPrintable(result.error));
         QVERIFY(result.problems.isEmpty());
         QCOMPARE(result.stageMessages, 2);
-        QCOMPARE(stageMessagesFromJson(QString::fromUtf8(readAll(result.folder + "/stage-messages.json"))).messages,
+        QCOMPARE(savedListFromJson(savedStageMessages(), QString::fromUtf8(readAll(result.folder + "/stage-messages.json"))).items,
                  messages);
+    }
+
+    void stageTimersAreWrittenInOneFile()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QVERIFY(!QFile::exists(none.folder + "/stage-timers.json"));
+
+        const SavedListKind<StageTimer> &kind = savedStageTimers();
+        const QList<StageTimer> timers{{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 1800, {}, {}},
+                                       {QUuid::createUuid(), "Service", StageTimer::Kind::Until, 300, QTime(10, 30), {}}};
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, timers)).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY(result.problems.isEmpty());
+        QCOMPARE(result.stageTimers, 2);
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/stage-timers.json"))).items, timers);
     }
 
     void presentationsAreWrittenWithTheirSlides()

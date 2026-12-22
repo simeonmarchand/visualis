@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "live/stagemessagestate.h"
+#include "live/stagetimerstate.h"
 #include "media/mediaresolve.h"
 #include "song/grouplist.h"
 
@@ -17,8 +18,8 @@ namespace visualis {
 // window changes it through the commands below; audience and stage windows only read it,
 // so a reopened output window re-renders from here and loses nothing.
 //
-// Every change emits changed(), except that the operator's transitions and the stage message have
-// their own signals. Outputs redraw the whole state instead of tracking deltas.
+// Every change emits changed(), except that the operator's transitions, the stage message and the
+// stage timer have their own signals. Outputs redraw the whole state instead of tracking deltas.
 // It takes finished LiveItems (liveitem.h) and never sees templates (#93).
 class LiveState : public QObject
 {
@@ -105,6 +106,8 @@ class LiveState : public QObject
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
     // The stage message (#373), which has its own changed().
     Q_PROPERTY(visualis::StageMessageState *stageMessage READ stageMessage CONSTANT)
+    // The stage timer (#372), which has its own changed().
+    Q_PROPERTY(visualis::StageTimerState *stageTimer READ stageTimer CONSTANT)
 
 public:
     enum class Cover { None, Black, Logo };
@@ -253,6 +256,8 @@ public:
 
     // The stage message (#373). It's separate from the layers.
     StageMessageState *stageMessage() const { return m_stageMessage; }
+    // The stage timer (#372). It's separate from the layers too.
+    StageTimerState *stageTimer() const { return m_stageTimer; }
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
@@ -486,6 +491,7 @@ private:
     QUrl m_logoSource;
     QString m_logoAlert;
     StageMessageState *const m_stageMessage;
+    StageTimerState *const m_stageTimer;
 };
 
 } // namespace visualis

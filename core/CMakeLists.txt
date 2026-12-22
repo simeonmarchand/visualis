@@ -38,9 +38,11 @@ qt_add_library(visualis_core STATIC
     template/templatestore.h template/templatestore.cpp
     live/liveitem.h live/liveitem.cpp
     live/livestate.h live/livestate.cpp
+    live/savedlist.h live/savedliststore.h
     live/stagemessage.h live/stagemessage.cpp
     live/stagemessagestate.h live/stagemessagestate.cpp
-    live/stagemessagestore.h live/stagemessagestore.cpp
+    live/stagetimer.h live/stagetimer.cpp
+    live/stagetimerstate.h live/stagetimerstate.cpp
     live/songusage.h live/songusage.cpp
     live/songusagereport.h live/songusagereport.cpp
     live/songusagestore.h live/songusagestore.cpp

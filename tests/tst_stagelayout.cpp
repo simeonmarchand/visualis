@@ -183,6 +183,25 @@ private slots:
         QVERIFY(!layout.showsMessages());
     }
 
+    // The same for the timer (#372), whose box is separate.
+    void showsTimersOnlyWithAVisibleTimerBox()
+    {
+        StageLayout layout(m_templates.get());
+        QVERIFY(layout.shows(RegionSource::Timer));   // Default has one
+        Template band = saveStageTemplate();
+        layout.choose(idText(band.id));
+        band.regions << newStageRegion(RegionSource::Message);
+        QVERIFY(m_templates->save(band).ok);
+        QVERIFY(!layout.shows(RegionSource::Timer));
+        band.regions << newStageRegion(RegionSource::Timer);
+        QVERIFY(m_templates->save(band).ok);
+        QVERIFY(layout.shows(RegionSource::Timer));
+        band.regions.last().hidden = true;
+        QVERIFY(m_templates->save(band).ok);
+        QVERIFY(!layout.shows(RegionSource::Timer));
+        QVERIFY(layout.showsMessages());
+    }
+
 private:
     // A stage template saved to the open library, with one region for the next slide.
     Template saveStageTemplate()

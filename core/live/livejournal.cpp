@@ -272,6 +272,13 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
             message["clearsAt"] = s.stageMessage.clearsAt.toUTC().toString(Qt::ISODateWithMs);
         o["stageMessage"] = message;
     }
+    if (!s.stageTimer.isNull()) {
+        QJsonObject timer = stageTimerToJson(s.stageTimer.timer);
+        timer["mark"] = s.stageTimer.mark.toUTC().toString(Qt::ISODateWithMs);
+        if (s.stageTimer.pausedMs)
+            timer["pausedMs"] = *s.stageTimer.pausedMs;
+        o["stageTimer"] = timer;
+    }
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -337,6 +344,21 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             s.stageMessage = {{m->id, m->text, m->clearAfter, {}}, QDateTime::fromString(stored["clearsAt"].toString(), Qt::ISODateWithMs)};
         if (!problem.isEmpty())
             s.warnings << QStringLiteral("the stage message: %1").arg(problem);
+    }
+    if (o.contains("stageTimer")) {
+        const QJsonValue stored = o.value("stageTimer");
+        QString problem;
+        const std::optional<StageTimer> timer = stageTimerFromJson(stored, &problem);
+        const QDateTime mark = QDateTime::fromString(stored["mark"].toString(), Qt::ISODateWithMs);
+        const QJsonValue paused = stored["pausedMs"];
+        if (problem.isEmpty() && (!mark.isValid() || !(paused.isUndefined() || paused.isDouble())))
+            problem = QStringLiteral("the time it had reached can't be read");
+        if (problem.isEmpty()) {
+            s.stageTimer = {*timer, mark, paused.isDouble() ? std::optional(paused.toInteger()) : std::nullopt};
+            s.stageTimer.timer.extra = {};
+        } else {
+            s.warnings << QStringLiteral("the stage timer: %1").arg(problem);
+        }
     }
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};

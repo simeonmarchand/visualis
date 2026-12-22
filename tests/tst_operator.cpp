@@ -4821,6 +4821,8 @@ private slots:
         const int rows = mappings->rowCount();
         const QString second = keyOf(1);
         const QString third = keyOf(2);
+        const auto firstKeyAt = [&] { return findItem(pane, "mappingKey0")->mapToScene(QPointF()); };
+        const QPointF top = firstKeyAt();
 
         QQuickItem *row = findItem(pane, "mappingRow1");
         QVERIFY(row);
@@ -4837,6 +4839,8 @@ private slots:
         QTest::keyClick(settings, Qt::Key_Backspace);
         QCOMPARE(mappings->rowCount(), rows - 2);
         QCOMPARE(keyOf(0), third);
+        // The rows move up when the list is next laid out. Until then a click can hit the wrong one.
+        QTRY_VERIFY(!findItem(pane, "mappingRow-1") && firstKeyAt() == top);
 
         // Once it has its key, Backspace to correct that key must not remove the mapping.
         click(settings, findItem(pane, "mappingKey0"));
@@ -4921,15 +4925,16 @@ private slots:
         QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
         QQuickItem *command = findItem(pane, "mappingCommand" + r);
         QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
-        // Every command except Show Stage Message, since Settings can't pick a message (#373).
-        QCOMPARE(command->property("count").toInt(), commandNames().size() - 1);
+        // Every command except Show Stage Message (#373) and Start Stage Timer (#372), since Settings
+        // can't pick a message or a timer.
+        QCOMPARE(command->property("count").toInt(), commandNames().size() - 2);
 
         // Other rows don't offer Go to Song Slide either, since Settings can't pick a slide.
         click(settings, findItem(pane, "addKeyMapping"));
         const QString added = QString::number(mappings->rowCount() - 1);
         QQuickItem *other = nullptr;
         QTRY_VERIFY((other = findItem(pane, "mappingCommand" + added)));
-        QCOMPARE(other->property("count").toInt(), commandNames().size() - 2);
+        QCOMPARE(other->property("count").toInt(), commandNames().size() - 3);
         QCOMPARE(other->property("currentText").toString(), "Next Slide");
         settings->close();
     }

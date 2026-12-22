@@ -9,7 +9,7 @@ Rectangle {
     id: strip
     objectName: "stageMessageStrip"
 
-    readonly property bool reaches: StageMessageStatus.problem === ""
+    readonly property bool reaches: StageStatus.messageProblem === ""
     property int secondsLeft: 0
 
     visible: LiveState.stageMessage.text !== ""
@@ -48,7 +48,7 @@ Rectangle {
             Text {
                 objectName: "stageMessageStripStatus"
                 Layout.fillWidth: true
-                text: (strip.reaches ? "Message on stage" : "Not on stage: " + StageMessageStatus.problem)
+                text: (strip.reaches ? "Message on stage" : "Not on stage: " + StageStatus.messageProblem)
                       + (strip.secondsLeft > 0 ? ", clears in " + strip.secondsLeft + " s" : "")
                 font: Theme.fontCaption
                 color: strip.reaches ? Theme.next : Theme.warning

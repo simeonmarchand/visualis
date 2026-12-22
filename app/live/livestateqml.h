@@ -6,6 +6,7 @@
 #include "library/songlibrary.h"
 #include "live/livestate.h"
 #include "live/stagemessages.h"
+#include "live/stagetimers.h"
 
 #include <QFont>
 #include <QPointer>
@@ -50,10 +51,16 @@ public:
         // The saved stage messages (#373). show_stage_message picks from them.
         StageMessages *messages = qml->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
         live->stageMessage()->setSaved(messages->messages());
-        QObject::connect(messages, &StageMessages::messagesChanged, live,
+        QObject::connect(messages, &StageMessages::listChanged, live,
                          [live, messages] { live->stageMessage()->setSaved(messages->messages()); });
         QObject::connect(messages, &StageMessages::messageEdited, live->stageMessage(),
                          &visualis::StageMessageState::applyEdit);
+        // The saved stage timers (#372). start_stage_timer picks from them.
+        StageTimers *timers = qml->singletonInstance<StageTimers *>("Visualis.Ui", "StageTimers");
+        live->stageTimer()->setSaved(timers->timers());
+        QObject::connect(timers, &StageTimers::listChanged, live,
+                         [live, timers] { live->stageTimer()->setSaved(timers->timers()); });
+        QObject::connect(timers, &StageTimers::timerEdited, live->stageTimer(), &visualis::StageTimerState::applyEdit);
         return live;
     }
 };
@@ -64,6 +71,21 @@ struct StageMessageStateForeign
     Q_GADGET
     QML_FOREIGN(visualis::StageMessageState)
     QML_ANONYMOUS
+};
+
+// The types of LiveState.stageTimer and its `live` (#372), so QML can call live.text(now).
+struct StageTimerStateForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::StageTimerState)
+    QML_ANONYMOUS
+};
+
+struct LiveStageTimerForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::LiveStageTimer)
+    QML_VALUE_TYPE(stageTimer)
 };
 
 // The content layer's value types (#93), so outputs and previews can bind to

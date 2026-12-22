@@ -32,7 +32,7 @@ namespace visualis {
 //   "regions": [{
 //     "id": "main", "name": "Lyrics",
 //     "source": "current_slide",   // what a stage region shows: current_slide|next_slide|item_title|
-//                                  // group_name|clock|notes|message|next_slide_notes|
+//                                  // group_name|clock|timer|notes|message|next_slide_notes|
 //                                  // next_slide_group|next_arrangement_group|fixed_text; absent is
 //                                  // current_slide
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},

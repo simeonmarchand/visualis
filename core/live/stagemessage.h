@@ -1,11 +1,11 @@
 #pragma once
 
+#include "live/savedlist.h"
+
 #include <QDateTime>
-#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QString>
-#include <QStringList>
 #include <QUuid>
 
 #include <optional>
@@ -13,7 +13,8 @@
 namespace visualis {
 
 // One message in the library's saved list (#373), such as "Wrap up". The operator shows it on the
-// stage from the right rail. In the text, "{clock}" stands for the time (ClockFormat::fillIn).
+// stage from the right rail. In the text, "{clock}" stands for the time and
+// "{timer}" for the stage timer (fillInStageMessage).
 struct StageMessage {
     QUuid id;
     QString text;
@@ -54,23 +55,20 @@ inline constexpr int kMaxStageMessageSeconds = 24 * 60 * 60;
 // kMaxStageMessageLength.
 std::optional<QString> stageMessageText(const QString &text);
 
+// The message's text as the stage shows it. Each "{clock}", in either case, becomes `clock`, the time
+// in the box's format. Each "{timer}" becomes `timer`, the stage timer's text (#372), or "--:--" when
+// `timer` is empty.
+QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer);
+// Whether the text has a "{timer}". A Message box that shows such a text shows the stage timer too.
+bool showsStageTimer(const QString &text);
+
 // One message as {"id", "text", "clearAfter"} plus its `extra`. The crash journal uses this format too.
 QJsonObject stageMessageToJson(const StageMessage &message);
 // Returns nothing when the message has no usable id or text. A bad time reads as 0. `problem`
 // says what was wrong.
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem);
 
-struct StageMessagesResult {
-    StageMessageList messages;
-    // The entries that couldn't be read, or that repeat an earlier entry's id, as stored.
-    // stageMessagesToJson writes them back, so an edit never loses them.
-    QJsonArray skipped;
-    QStringList warnings;   // what was skipped or changed
-    QString error;          // set when the text isn't a JSON array; the rest is then empty
-    bool operator==(const StageMessagesResult &) const = default;
-};
-// The array of messages stored in the library's settings and in a library export.
-QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped = {});
-StageMessagesResult stageMessagesFromJson(const QString &json);
+// The saved list of stage messages, for savedlist.h and savedliststore.h.
+const SavedListKind<StageMessage> &savedStageMessages();
 
 } // namespace visualis

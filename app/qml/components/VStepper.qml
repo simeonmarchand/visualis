@@ -12,25 +12,34 @@ Rectangle {
     property real from: 0
     property real to: 100
     property real stepSize: 1
+    // The limits for a typed number, when it can mean more than the buttons reach, such as 90 seconds
+    // or hour 14.
+    property real typedFrom: from
+    property real typedTo: to
     property int decimals: 0
+    // Pads with leading zeros to this many characters, as the minutes in 10:05 need.
+    property int minimumDigits: 1
     property string suffix: ""
     property bool editable: true
     property int buttonFocusPolicy: Qt.NoFocus
 
     signal valueEdited(real value)
+    // The number taken differs from the text typed: it was past a limit, or not a plain number. Comes
+    // after valueEdited, if that is emitted.
+    signal typedTextChanged(string typed)
 
     readonly property real _epsilon: Math.pow(10, -(Math.max(0, decimals) + 3))
     readonly property bool canDecrement: value > from + _epsilon
     readonly property bool canIncrement: value < to - _epsilon
 
-    function clampAndRound(rawValue: real): real {
-        const clamped = Math.max(from, Math.min(to, rawValue))
+    function clampAndRound(rawValue: real, low: real, high: real): real {
+        const clamped = Math.max(low, Math.min(high, rawValue))
         const factor = Math.pow(10, Math.max(0, decimals))
         return Math.round(clamped * factor) / factor
     }
 
     function formattedValue(): string {
-        return value.toFixed(Math.max(0, decimals)) + suffix
+        return value.toFixed(Math.max(0, decimals)).padStart(minimumDigits, "0") + suffix
     }
 
     function _rebindDisplay(): void {
@@ -39,7 +48,7 @@ Rectangle {
 
     function stepBy(delta: real): void {
         _rebindDisplay()
-        const next = clampAndRound(value + delta)
+        const next = clampAndRound(value + delta, from, to)
         if (Math.abs(next - value) > _epsilon)
             valueEdited(next)
     }
@@ -47,11 +56,15 @@ Rectangle {
     function commitText(rawText: string): void {
         const parsed = parseFloat(rawText)
         _rebindDisplay()
-        if (isNaN(parsed))
-            return
-        const next = clampAndRound(parsed)
+        const next = isNaN(parsed) ? value : clampAndRound(parsed, typedFrom, typedTo)
         if (Math.abs(next - value) > _epsilon)
             valueEdited(next)
+        const typed = rawText.trim()
+        const unit = suffix.trim()
+        const number = unit !== "" && typed.endsWith(unit) ? typed.slice(0, -unit.length).trim() : typed
+        // Number("") is 0, so an empty field needs its own check.
+        if (number === "" || !(Math.abs(Number(number) - next) <= _epsilon))
+            typedTextChanged(typed)
     }
 
     component StepButton: AbstractButton {

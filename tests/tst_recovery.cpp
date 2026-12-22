@@ -1008,6 +1008,100 @@ private slots:
                  qPrintable(recovery.message()));
     }
 
+    // The stage timer (#372) includes the time the app was closed.
+    void afterACrashTheStageTimerIsStillRunning()
+    {
+        const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 600, {}, {}};
+        LiveStageTimer running;
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.stageTimer()->setSaved({sermon});
+            live.show(libraryItem(sample()), 1);
+            QVERIFY(live.stageTimer()->start(sermon.id));
+            running = live.stageTimer()->live();
+        }   // no finish(): the process died
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.slideIndex(), 1);
+            QCOMPARE(live.stageTimer()->live(), running);
+            QVERIFY2(recovery.message().contains(", with the stage timer up"), qPrintable(recovery.message()));
+            QVERIFY(live.stageTimer()->pause());
+        }   // and died again, paused
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QVERIFY(live.stageTimer()->isPaused());
+            live.stageTimer()->clear();
+        }   // and again, cleared
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QVERIFY(live.stageTimer()->live().isNull());
+        QVERIFY(!recovery.message().contains("stage timer"));
+        // A normal quit removes it.
+        live.stageTimer()->setSaved({sermon});
+        live.stageTimer()->start(sermon.id);
+        recovery.finish();
+        QVERIFY(!QFile::exists(m_path));
+        live.stageTimer()->pause();
+        QVERIFY(!QFile::exists(m_path));
+    }
+
+    void theBannerNamesTheStageThingsThatCameBack_data()
+    {
+        QTest::addColumn<bool>("message");
+        QTest::addColumn<bool>("timer");
+        QTest::addColumn<QString>("alone");
+        QTest::addColumn<QString>("refused");
+        QTest::newRow("message") << true << false << "Back on the stage message as of" << " The stage message is still up.";
+        QTest::newRow("timer") << false << true << "Back on the stage timer as of" << " The stage timer is still up.";
+        QTest::newRow("both") << true << true << "Back on the stage message and timer as of"
+                              << " The stage message and timer are still up.";
+    }
+    void theBannerNamesTheStageThingsThatCameBack()
+    {
+        QFETCH(bool, message);
+        QFETCH(bool, timer);
+        LiveSnapshot s;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        if (message)
+            s.stageMessage = {{QUuid::createUuid(), "Wrap up", 0}, {}};
+        if (timer)
+            s.stageTimer = {{QUuid::createUuid(), "Worship", StageTimer::Kind::CountUp, 300, {}, {}}, s.savedAt, {}};
+        for (const char *expected : {"alone", "refused"}) {
+            QVERIFY(writeJournal(m_path, s));
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QFETCH(QString, alone);
+            QFETCH(QString, refused);
+            const QString text = expected == QByteArray("alone") ? alone : refused;
+            QVERIFY2(recovery.message().contains(text), qPrintable(recovery.message()));
+            QCOMPARE(live.stageTimer()->live().isNull(), !timer);
+            s.song = repeated(500, 1000);   // next, with a song too big to bring back
+        }
+    }
+
+    // A timer that can't be correct isn't put on the stage. If the journal has nothing else in it,
+    // there is nothing to restore.
+    void aStageTimerFarFromItsTimeStaysDown()
+    {
+        LiveSnapshot s;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        s.stageTimer = {{QUuid::createUuid(), "Worship", StageTimer::Kind::CountUp, 300, {}, {}}, s.savedAt.addDays(-2), {}};
+        QVERIFY(writeJournal(m_path, s));
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(!recovery.start(m_path, &live));
+        QVERIFY(live.stageTimer()->live().isNull());
+        QVERIFY(recovery.message().isEmpty());
+    }
+
     // #360: a logo whose file is missing comes back drawn black, and the notice says so.
     void aCoverWithAMissingLogoSaysItShowsBlack()
     {

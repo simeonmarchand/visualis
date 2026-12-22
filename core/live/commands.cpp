@@ -70,6 +70,14 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.stageMessage()->clear();
         return true;
     }
+    if (name == "start_stage_timer")
+        return live.stageTimer()->start(QUuid::fromString(arg.toString()));
+    if (name == "pause_stage_timer")
+        return live.stageTimer()->isPaused() ? live.stageTimer()->resume() : live.stageTimer()->pause();
+    if (name == "restart_stage_timer")
+        return live.stageTimer()->restart();
+    if (name == "clear_stage_timer")
+        return live.stageTimer()->clear();
     if (name == "black")
         return live.goToBlack();
     if (name == "logo")
@@ -104,6 +112,10 @@ constexpr CommandInfo kCommands[] = {
     {"clear_all", "Clear All", CommandArgument::None},
     {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage},
     {"clear_stage_message", "Clear Stage Message", CommandArgument::None},
+    {"start_stage_timer", "Start Stage Timer", CommandArgument::StageTimer},
+    {"pause_stage_timer", "Pause/Resume Stage Timer", CommandArgument::None},
+    {"restart_stage_timer", "Restart Stage Timer", CommandArgument::None},
+    {"clear_stage_timer", "Clear Stage Timer", CommandArgument::None},
     {"black", "Black", CommandArgument::None},
     {"logo", "Logo", CommandArgument::None},
 };
@@ -154,7 +166,7 @@ CommandArgument commandArgument(const QString &name)
 
 bool settingsCanSet(CommandArgument kind)
 {
-    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage;
+    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage && kind != CommandArgument::StageTimer;
 }
 
 QString commandTitle(const QString &name)
@@ -171,7 +183,8 @@ QString commandText(const QString &name, const QVariant &arg)
     switch (commandArgument(name)) {
     case CommandArgument::None:
     case CommandArgument::SongSlide:   // only the app can name the song and slide
-    case CommandArgument::StageMessage:   // and the message
+    case CommandArgument::StageMessage:   // the message
+    case CommandArgument::StageTimer:     // and the timer
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

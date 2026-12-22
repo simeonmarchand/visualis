@@ -212,6 +212,24 @@ ColumnLayout {
     }
 
     SettingsCard {
+        title: "Stage Timers"
+        iconName: "clock"
+        headerExtra: VIconButton {
+            objectName: "addStageTimer"
+            iconName: "plus"
+            tooltipText: "New stage timer"
+            focusPolicy: Qt.NoFocus
+            enabled: SongLibrary.error === ""
+            onClicked: stageTimerList.addTimer()
+        }
+
+        StageTimerList {
+            id: stageTimerList
+            Layout.fillWidth: true
+        }
+    }
+
+    SettingsCard {
         title: "Stage Messages"
         iconName: "edit-stage"
         headerExtra: VIconButton {
