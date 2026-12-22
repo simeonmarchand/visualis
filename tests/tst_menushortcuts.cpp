@@ -148,8 +148,9 @@ private slots:
         }
     }
 
-    // #558. No key changes the outputs by itself. In Edit, Cut is disabled if removing the slide would
-    // change what's on air. Paste and Duplicate are disabled if adding the new slide would.
+    // #558. No key changes the slide on air. In Edit, Cut is disabled if removing the slide would change
+    // it. Paste and Duplicate are disabled if adding the new slide would. The stage display's next slide
+    // can still change, as it does for Delete.
     void theSlideKeysLeaveTheSlideOnAirAlone()
     {
         QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n\nThree\n");
@@ -341,6 +342,30 @@ private slots:
         press(window, Qt::Key_V);
         QVERIFY(editor->flush());
         QTRY_VERIFY(count() > before);
+    }
+
+    // While the library is busy, Show still lists the stored song, where the new slide's key names the
+    // slide after it. So nothing is picked until the operator clicks again.
+    void aDuplicateTheLibraryHoldsPicksNothingInShow()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"));
+        const QString songId = m_songs->selectedId();
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songId));
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(pickTile(window, 0, 0));
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            press(window, Qt::Key_D);
+            QCOMPARE(texts(session(window)), (QStringList{"One", "One", "Two"}));   // held, to be saved later
+            QCOMPARE(m_services->slidesFor(0).size(), 2);
+            QVERIFY(!serviceTile(window, 0, 1)->property("isSelected").toBool());
+            QVERIFY(!allows(window, "copyAction"));
+        }
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 3);
     }
 
     // On macOS the menu bar isn't in the window, so its items can change what Show lists without a click.

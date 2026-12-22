@@ -97,11 +97,12 @@ Item {
     }
 
     // Picks the new slide `key`, so a repeated Paste or Duplicate goes after it. `key` is "" if the
-    // session refused the slide.
+    // session refused the slide. While a busy library holds the save, Show still lists the stored song,
+    // where `key` names another slide, so nothing is picked.
     function showInserted(key: string, refusal: string) {
         if (key === "")
             refusedDialog.show(refusal)
-        else
+        else if (root.session.error === "")
             root.pick(key)
     }
 
