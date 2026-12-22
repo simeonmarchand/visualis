@@ -467,6 +467,10 @@ ApplicationWindow {
             rightRailAvailable: !root.editorFillsWindow
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
+            onEditStageRequested: {
+                root.setMode("theme")
+                themeView.editStage()
+            }
             onOutputsRequested: settings.bringToFront("Displays")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()

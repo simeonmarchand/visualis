@@ -42,6 +42,14 @@ Item {
         editor.templateId = templateId
     }
 
+    // Edit Stage… (#559) selects the template that the stage output draws now and shows it in the list.
+    function editStage() {
+        pick(StageLayout.drawnId)
+        boxKeysTarget = ""   // pick() keeps the box if the template was already selected
+        editor.setKindOpen("stage", true)   // likewise, its section may be closed
+        templateList.showStageSelection()
+    }
+
     // The box the user last picked, as "templateId|regionId". The Delete key acts only on that
     // box (#553), not on one the editor selected: the first box a template opens with, the next
     // box after a removal, or another box an undo selects. pick() and removeBox() clear it, since
@@ -114,6 +122,7 @@ Item {
         anchors.fill: parent
 
         leftPane: TemplateList {
+            id: templateList
             anchors.fill: parent
             editor: view.templateEditor
             regions: view.regions

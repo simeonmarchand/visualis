@@ -26,6 +26,29 @@ Rectangle {
     signal boxAdded()
     signal boxRemoveRequested()
 
+    // Scrolls the list to the selected stage template's row and shows as much of the section above
+    // it as fits. It waits for the next frame's layout, because the pane has no height, or an old
+    // one, when Theme mode has only just opened.
+    function showStageSelection() {
+        scrollsToStage = true
+        list.Window.window.update()
+    }
+
+    property bool scrollsToStage: false
+    Connections {
+        target: list.Window.window
+        enabled: list.scrollsToStage
+        function onAfterAnimating() {   // after the layouts, before the frame is drawn
+            list.scrollsToStage = false
+            const row = stageSection.selectedRow()
+            if (!row)
+                return
+            const rowBottom = row.mapToItem(sectionsColumn, 0, row.height).y
+            const top = Math.max(stageSection.y, rowBottom - sectionsScroll.height)
+            sectionsScroll.contentY = Math.max(0, Math.min(top, sectionsColumn.implicitHeight - sectionsScroll.height))
+        }
+    }
+
     function addBox(source: string) {
         if (list.editor.addRegion(source) !== "")
             list.boxAdded()
@@ -93,6 +116,10 @@ Rectangle {
         readonly property string infix: kind === "lyrics" ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
         readonly property string prefix: infix === "" ? "template" : infix.charAt(0).toLowerCase() + infix.slice(1) + "Template"
 
+        function selectedRow(): Item {
+            return rows.itemAt(entries.findIndex(e => e.id === list.editor.templateId))
+        }
+
         Layout.fillWidth: true
         spacing: 0
 
@@ -140,6 +167,7 @@ Rectangle {
             visible: section.open
             spacing: 0
             Repeater {
+                id: rows
                 model: section.entries
                 delegate: TemplateRow {
                     id: templateRow
@@ -229,6 +257,7 @@ Rectangle {
                     deleteNote: "Items using it fall back to their default template instead."
                 }
                 TemplateSection {
+                    id: stageSection
                     kind: "stage"
                     title: "Stage"
                     iconName: "monitor"
