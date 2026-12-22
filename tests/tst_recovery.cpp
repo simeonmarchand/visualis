@@ -171,10 +171,10 @@ private slots:
             LiveState live;
             Recovery recovery;
             recovery.start(m_path, &live);
-            live.setStageMessages({wrapUp});
+            live.stageMessage()->setSaved({wrapUp});
             live.show(libraryItem(sample()), 1);
-            live.showStageMessage(wrapUp.id);
-            clearsAt = live.liveStageMessage().clearsAt;
+            live.stageMessage()->show(wrapUp.id);
+            clearsAt = live.stageMessage()->live().clearsAt;
         }   // no finish(): the process died
 
         {
@@ -182,16 +182,16 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.slideIndex(), 1);
-            QCOMPARE(live.liveStageMessage().message, wrapUp);
-            QCOMPARE(live.liveStageMessage().clearsAt, clearsAt);
+            QCOMPARE(live.stageMessage()->live().message, wrapUp);
+            QCOMPARE(live.stageMessage()->live().clearsAt, clearsAt);
             QVERIFY2(recovery.message().contains("stage message"), qPrintable(recovery.message()));
-            live.clearStageMessage();
+            live.stageMessage()->clear();
         }   // and died again with the message cleared
 
         LiveState live;
         Recovery recovery;
         QVERIFY(recovery.start(m_path, &live));
-        QVERIFY(live.stageMessage().isEmpty());
+        QVERIFY(live.stageMessage()->text().isEmpty());
         QVERIFY(!recovery.message().contains("stage message"));
     }
 
@@ -202,15 +202,15 @@ private slots:
             LiveState live;
             Recovery recovery;
             recovery.start(m_path, &live);
-            live.setStageMessages({wrapUp});
-            live.showStageMessage(wrapUp.id);
+            live.stageMessage()->setSaved({wrapUp});
+            live.stageMessage()->show(wrapUp.id);
         }   // no finish(): the process died
         {
             LiveState live;
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
-            QCOMPARE(live.stageMessage(), "Wrap up");
-            QVERIFY(!live.liveStageMessage().clearsAt.isValid());
+            QCOMPARE(live.stageMessage()->text(), "Wrap up");
+            QVERIFY(!live.stageMessage()->live().clearsAt.isValid());
             QVERIFY2(recovery.message().contains("Back on the stage message"), qPrintable(recovery.message()));
         }
 
@@ -221,7 +221,7 @@ private slots:
         LiveState live;
         Recovery recovery;
         QVERIFY(!recovery.start(m_path, &live));   // nothing left to come back to
-        QVERIFY(live.stageMessage().isEmpty());
+        QVERIFY(live.stageMessage()->text().isEmpty());
         QVERIFY(recovery.message().isEmpty());
     }
 

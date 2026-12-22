@@ -741,20 +741,20 @@ private slots:
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
         const StageMessage slower{QUuid::createUuid(), "Slower", 0};
         LiveState live;
-        live.setStageMessages({wrapUp, slower});
+        live.stageMessage()->setSaved({wrapUp, slower});
         live.show(libraryItem(arranged()), 2);
         const Content content = live.content();
         const Content next = live.nextContent();
         QSignalSpy changed(&live, &LiveState::changed);
-        QSignalSpy messageChanged(&live, &LiveState::stageMessageChanged);
+        QSignalSpy messageChanged(live.stageMessage(), &StageMessageState::changed);
 
-        QVERIFY(live.stageMessage().isEmpty());
+        QVERIFY(live.stageMessage()->text().isEmpty());
         QVERIFY(runCommand(live, "show_stage_message", wrapUp.id.toString(QUuid::WithoutBraces)));
-        QCOMPARE(live.stageMessage(), "Wrap up");
-        QCOMPARE(live.stageMessageId(), wrapUp.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
+        QCOMPARE(live.stageMessage()->messageId(), wrapUp.id.toString(QUuid::WithoutBraces));
         QCOMPARE(messageChanged.size(), 1);
         QVERIFY(runCommand(live, "show_stage_message", slower.id.toString(QUuid::WithoutBraces)));
-        QCOMPARE(live.stageMessage(), "Slower");   // one at a time
+        QCOMPARE(live.stageMessage()->text(), "Slower");   // one at a time
 
         // The layers the audience and livestream outputs draw are as they were.
         QCOMPARE(live.content(), content);
@@ -765,8 +765,8 @@ private slots:
         QCOMPARE(live.cover(), LiveState::Cover::None);
 
         QVERIFY(runCommand(live, "clear_stage_message"));
-        QVERIFY(live.stageMessage().isEmpty());
-        QVERIFY(live.stageMessageId().isEmpty());
+        QVERIFY(live.stageMessage()->text().isEmpty());
+        QVERIFY(live.stageMessage()->messageId().isEmpty());
         QCOMPARE(messageChanged.size(), 3);
         QVERIFY(runCommand(live, "clear_stage_message"));   // none up: like clear_text, still true
         QCOMPARE(messageChanged.size(), 3);
@@ -778,12 +778,12 @@ private slots:
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
         LiveState live;
-        live.setStageMessages({wrapUp});
-        QVERIFY(live.showStageMessage(wrapUp.id));
+        live.stageMessage()->setSaved({wrapUp});
+        QVERIFY(live.stageMessage()->show(wrapUp.id));
         QVERIFY(!runCommand(live, "show_stage_message"));
         QVERIFY(!runCommand(live, "show_stage_message", "x"));
-        QVERIFY(!live.showStageMessage(QUuid::createUuid()));
-        QCOMPARE(live.stageMessage(), "Wrap up");   // still up
+        QVERIFY(!live.stageMessage()->show(QUuid::createUuid()));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");   // still up
     }
 
     // Clear All, black and the logo act on the audience output, and the stage keeps its text
@@ -793,89 +793,19 @@ private slots:
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
         LiveState live;
         live.setLogo(QUuid::createUuid());
-        live.setStageMessages({wrapUp});
+        live.stageMessage()->setSaved({wrapUp});
         const LiveItem a = libraryItem(arranged());
         live.show(a, 0);
-        live.showStageMessage(wrapUp.id);
+        live.stageMessage()->show(wrapUp.id);
         for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "clear_all", "black",
                                     "logo", "next_slide", "prev_slide"}) {
             QVERIFY2(runCommand(live, command), command);
-            QCOMPARE(live.stageMessage(), "Wrap up");
+            QCOMPARE(live.stageMessage()->text(), "Wrap up");
         }
         live.setService(QUuid::createUuid(), {a});
         live.clearService();
         live.show(a, 1);
-        QCOMPARE(live.stageMessage(), "Wrap up");
-    }
-
-    void aStageMessageClearsItselfAfterItsTime()
-    {
-        const StageMessage brief{QUuid::createUuid(), "Slower", 1};
-        const StageMessage stays{QUuid::createUuid(), "Wrap up", 0};
-        LiveState live;
-        live.setStageMessages({brief, stays});
-        live.showStageMessage(brief.id);
-        const QDateTime clearsAt = live.liveStageMessage().clearsAt;
-        const qint64 left = QDateTime::currentDateTimeUtc().msecsTo(clearsAt);
-        QVERIFY(left > 0 && left <= 1000);
-        QTRY_VERIFY(live.stageMessage().isEmpty());
-        QVERIFY(QDateTime::currentDateTimeUtc() >= clearsAt.addMSecs(-50));
-
-        // The next message doesn't inherit the last one's time.
-        live.showStageMessage(brief.id);
-        live.showStageMessage(stays.id);
-        QVERIFY(!live.liveStageMessage().clearsAt.isValid());
-        QTest::qWait(1200);
-        QCOMPARE(live.stageMessage(), "Wrap up");
-    }
-
-    // An edit to the message that's up reaches the stage, as an edit to the live song does.
-    // Deleting it leaves it up, as deleting the live song does.
-    void editsToTheMessageThatIsUpReachTheStage()
-    {
-        StageMessage m{QUuid::createUuid(), "Wrap up", 0};
-        LiveState live;
-        live.setStageMessages({m});
-        live.showStageMessage(m.id);
-        QSignalSpy messageChanged(&live, &LiveState::stageMessageChanged);
-        live.setStageMessages({StageMessage{QUuid::createUuid(), "Slower", 0}, m});
-        QCOMPARE(messageChanged.size(), 0);   // its own entry didn't change
-
-        m.text = "Wrap up now";
-        live.setStageMessages({m});
-        QCOMPARE(live.stageMessage(), "Wrap up now");
-        QVERIFY(!live.liveStageMessage().clearsAt.isValid());
-        m.clearAfter = 60;
-        live.setStageMessages({m});
-        const QDateTime clearsAt = live.liveStageMessage().clearsAt;
-        QVERIFY(clearsAt > QDateTime::currentDateTimeUtc().addSecs(50));   // counts from the change
-        m.text = "Wrap up";
-        live.setStageMessages({m});
-        QCOMPARE(live.liveStageMessage().clearsAt, clearsAt);   // new text keeps the time it had
-        QCOMPARE(messageChanged.size(), 3);
-
-        live.setStageMessages({});
-        QCOMPARE(live.stageMessage(), "Wrap up");
-        live.clearStageMessage();
-        QVERIFY(live.stageMessage().isEmpty());
-    }
-
-    void aRestoredStageMessageKeepsTheTimeItHadLeft()
-    {
-        const QDateTime now = QDateTime::currentDateTimeUtc();
-        const StageMessage m{QUuid::createUuid(), "Wrap up", 60};
-        LiveState live;
-        QVERIFY(!live.restoreStageMessage({}));
-        QVERIFY(!live.restoreStageMessage({m, now.addSecs(-1)}));   // its time ran out
-        QVERIFY(live.stageMessage().isEmpty());
-        QVERIFY(live.restoreStageMessage({m, now.addSecs(20)}));
-        QCOMPARE(live.stageMessage(), "Wrap up");
-        QCOMPARE(live.liveStageMessage().clearsAt, now.addSecs(20));
-        // The Mac's clock went back: never longer than its own time.
-        QVERIFY(live.restoreStageMessage({m, now.addSecs(9000)}));
-        QVERIFY(live.liveStageMessage().clearsAt <= QDateTime::currentDateTimeUtc().addSecs(60));
-        QVERIFY(live.restoreStageMessage({m, now.addMSecs(300)}));
-        QTRY_VERIFY(live.stageMessage().isEmpty());
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
     }
 
     // A slide's hot key (#532) runs goto_song_slide with [song id, slide key].

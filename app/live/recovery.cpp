@@ -70,7 +70,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
-            const bool message = live->restoreStageMessage(s.stageMessage);
+            const bool message = live->stageMessage()->restore(s.stageMessage);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).
@@ -108,7 +108,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
     }
 
     connect(live, &LiveState::changed, this, &Recovery::write);
-    connect(live, &LiveState::stageMessageChanged, this, &Recovery::write);
+    connect(live->stageMessage(), &StageMessageState::changed, this, &Recovery::write);
     connect(qApp, &QCoreApplication::aboutToQuit, this, &Recovery::finish);
     write();
     return restored;
@@ -144,7 +144,7 @@ void Recovery::write()
     s.heldLowerThird = m_live->heldLowerThird();
     s.lowerThirdCleared = m_live->lowerThirdCleared();
     s.cover = m_live->cover();
-    s.stageMessage = m_live->liveStageMessage();
+    s.stageMessage = m_live->stageMessage()->live();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {
@@ -161,8 +161,10 @@ void Recovery::write()
 
 void Recovery::finish()
 {
-    if (m_live)
+    if (m_live) {
         disconnect(m_live, nullptr, this, nullptr);
+        disconnect(m_live->stageMessage(), nullptr, this, nullptr);
+    }
     if (!m_path.isEmpty())
         QFile::remove(m_path);
 }

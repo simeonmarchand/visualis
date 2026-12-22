@@ -756,8 +756,8 @@ private slots:
         QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
 
         const StageMessage message{QUuid::createUuid(), "Wrap up, it's {clock}", 0};
-        m_live->setStageMessages({message});
-        QVERIFY(m_live->showStageMessage(message.id));
+        m_live->stageMessage()->setSaved({message});
+        QVERIFY(m_live->stageMessage()->show(message.id));
         // Both sides are read again on each try, so a second changing during the check doesn't fail it.
         const auto expected = [] {
             return QStringLiteral("Wrap up, it's ") + formatClock(QTime::currentTime(), ClockFormat{}, QLocale());
@@ -768,7 +768,7 @@ private slots:
         QVERIFY(!anyTextContains(audience->contentItem(), "Wrap up"));
         QVERIFY(!anyTextContains(livestream->contentItem(), "Wrap up"));
 
-        m_live->clearStageMessage();
+        m_live->stageMessage()->clear();
         QTRY_COMPARE(text(stage, "stageText_message"), QString());
         QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
     }

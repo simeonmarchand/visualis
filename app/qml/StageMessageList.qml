@@ -86,7 +86,7 @@ ColumnLayout {
             required property int clearAfter
             // `text` is AbstractButton's own property, which the model's role sets.
             required text
-            readonly property bool up: LiveState.stageMessageId === messageId
+            readonly property bool up: LiveState.stageMessage.messageId === messageId
 
             objectName: "stageMessage" + index
             Layout.fillWidth: true

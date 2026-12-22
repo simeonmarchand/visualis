@@ -1,13 +1,11 @@
 #pragma once
 
 #include "live/liveitem.h"
-#include "live/stagemessage.h"
+#include "live/stagemessagestate.h"
 #include "media/mediaresolve.h"
 #include "song/grouplist.h"
 
-#include <QDateTime>
 #include <QObject>
-#include <QTimer>
 #include <QUrl>
 
 #include <optional>
@@ -19,8 +17,8 @@ namespace visualis {
 // window changes it through the commands below; audience and stage windows only read it,
 // so a reopened output window re-renders from here and loses nothing.
 //
-// Every change emits changed(), except to the operator's transitions and the stage message, which
-// have their own signals. Outputs redraw the whole state instead of tracking deltas.
+// Every change emits changed(), except that the operator's transitions and the stage message have
+// their own signals. Outputs redraw the whole state instead of tracking deltas.
 // It takes finished LiveItems (liveitem.h) and never sees templates (#93).
 class LiveState : public QObject
 {
@@ -105,11 +103,8 @@ class LiveState : public QObject
     // slides, and ms is the length the transition will have once set.
     Q_PROPERTY(QVariantMap operatorTransitions READ operatorTransitionsMap NOTIFY operatorTransitionsChanged)
     Q_PROPERTY(int maxTransitionMs READ maxTransitionMs CONSTANT)
-    // The stage message up now (#373): its text, its id in the saved list, and when it clears
-    // itself. Empty or invalid for none.
-    Q_PROPERTY(QString stageMessage READ stageMessage NOTIFY stageMessageChanged)
-    Q_PROPERTY(QString stageMessageId READ stageMessageId NOTIFY stageMessageChanged)
-    Q_PROPERTY(QDateTime stageMessageClearsAt READ stageMessageClearsAt NOTIFY stageMessageChanged)
+    // The stage message (#373), which has its own changed().
+    Q_PROPERTY(visualis::StageMessageState *stageMessage READ stageMessage CONSTANT)
 
 public:
     enum class Cover { None, Black, Logo };
@@ -256,26 +251,8 @@ public:
     QVariantMap operatorTransitionsMap() const;
     static int maxTransitionMs();
 
-    // The stage message (#373), a line to the people on stage such as "Wrap up". Only stage
-    // templates' Message boxes draw it. It isn't part of the layers the audience and livestream
-    // outputs draw, so clearing or covering those leaves it up, and so do slides and services.
-    // Changes to it emit only stageMessageChanged.
-    //
-    // The library's saved list, which the app passes in. An edit to the message that's up
-    // reaches the stage, and a new clear time counts from the edit. A message removed from the
-    // list stays up until it's cleared.
-    void setStageMessages(const StageMessageList &saved);
-    // Puts up a message from the list in place of any other. Showing the one that's up starts its
-    // clear time again. Returns false and changes nothing for an id that isn't in the list.
-    bool showStageMessage(const QUuid &id);
-    void clearStageMessage();
-    // Puts back the crash journal's message for the time it had left. Returns false and changes
-    // nothing when it's null or its time has run out.
-    bool restoreStageMessage(const LiveStageMessage &message);
-    const LiveStageMessage &liveStageMessage() const { return m_stageMessage; }
-    QString stageMessage() const { return m_stageMessage.message.text; }
-    QString stageMessageId() const { return braceless(m_stageMessage.message.id); }
-    QDateTime stageMessageClearsAt() const { return m_stageMessage.clearsAt; }
+    // The stage message (#373), apart from the layers.
+    StageMessageState *stageMessage() const { return m_stageMessage; }
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
@@ -414,7 +391,6 @@ public:
 signals:
     void changed();
     void operatorTransitionsChanged();
-    void stageMessageChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
 
@@ -481,8 +457,6 @@ private:
     // Checks the logo's file and sets logoSource, or logoAlert when it fails. Doesn't emit
     // changed(); returns whether either changed.
     bool refreshLogo();
-    // Puts `message` up and starts the timer for its clearsAt.
-    void putStageMessage(const LiveStageMessage &message);
     static QString braceless(const QUuid &id) { return id.isNull() ? QString() : id.toString(QUuid::WithoutBraces); }
 
     LiveItem m_live;   // its id is the service item's, null for a library song
@@ -509,9 +483,7 @@ private:
     QUuid m_logo;
     QUrl m_logoSource;
     QString m_logoAlert;
-    StageMessageList m_stageMessages;   // the saved list
-    LiveStageMessage m_stageMessage;
-    QTimer m_stageMessageTimer;   // runs out at m_stageMessage.clearsAt
+    StageMessageState *const m_stageMessage;
 };
 
 } // namespace visualis

@@ -1,10 +1,13 @@
 #include "live/stagemessage.h"
+#include "live/stagemessagestate.h"
 
+#include <QSignalSpy>
 #include <QTest>
 
 using namespace visualis;
 
-// The saved list of stage messages (#373), as stored in the library and in an export.
+// Stage messages (#373): the saved list, as stored in the library and in an export, and the message
+// that's up.
 class StageMessageTest : public QObject
 {
     Q_OBJECT
@@ -52,6 +55,76 @@ private slots:
         QVERIFY(!stageMessageText(" \n"));
         QVERIFY(stageMessageText(QString(kMaxStageMessageLength, 'x')));
         QVERIFY(!stageMessageText(QString(kMaxStageMessageLength + 1, 'x')));
+    }
+
+    void aStageMessageClearsItselfAfterItsTime()
+    {
+        const StageMessage brief{QUuid::createUuid(), "Slower", 1};
+        const StageMessage stays{QUuid::createUuid(), "Wrap up", 0};
+        StageMessageState state;
+        state.setSaved({brief, stays});
+        state.show(brief.id);
+        const QDateTime clearsAt = state.live().clearsAt;
+        const qint64 left = QDateTime::currentDateTimeUtc().msecsTo(clearsAt);
+        QVERIFY(left > 0 && left <= 1000);
+        QTRY_VERIFY(state.text().isEmpty());
+        QVERIFY(QDateTime::currentDateTimeUtc() >= clearsAt.addMSecs(-50));
+
+        // The next message doesn't inherit the last one's time.
+        state.show(brief.id);
+        state.show(stays.id);
+        QVERIFY(!state.live().clearsAt.isValid());
+        QTest::qWait(1200);
+        QCOMPARE(state.text(), "Wrap up");
+    }
+
+    // An edit to the message that's up reaches the stage, as an edit to the live song does.
+    // Deleting it leaves it up, as deleting the live song does.
+    void editsToTheMessageThatIsUpReachTheStage()
+    {
+        StageMessage m{QUuid::createUuid(), "Wrap up", 0};
+        StageMessageState state;
+        state.setSaved({m});
+        state.show(m.id);
+        QSignalSpy messageChanged(&state, &StageMessageState::changed);
+        state.setSaved({StageMessage{QUuid::createUuid(), "Slower", 0}, m});
+        QCOMPARE(messageChanged.size(), 0);   // its own entry didn't change
+
+        m.text = "Wrap up now";
+        state.setSaved({m});
+        QCOMPARE(state.text(), "Wrap up now");
+        QVERIFY(!state.live().clearsAt.isValid());
+        m.clearAfter = 60;
+        state.setSaved({m});
+        const QDateTime clearsAt = state.live().clearsAt;
+        QVERIFY(clearsAt > QDateTime::currentDateTimeUtc().addSecs(50));   // counts from the change
+        m.text = "Wrap up";
+        state.setSaved({m});
+        QCOMPARE(state.live().clearsAt, clearsAt);   // new text keeps the time it had
+        QCOMPARE(messageChanged.size(), 3);
+
+        state.setSaved({});
+        QCOMPARE(state.text(), "Wrap up");
+        state.clear();
+        QVERIFY(state.text().isEmpty());
+    }
+
+    void aRestoredStageMessageKeepsTheTimeItHadLeft()
+    {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const StageMessage m{QUuid::createUuid(), "Wrap up", 60};
+        StageMessageState state;
+        QVERIFY(!state.restore({}));
+        QVERIFY(!state.restore({m, now.addSecs(-1)}));   // its time ran out
+        QVERIFY(state.text().isEmpty());
+        QVERIFY(state.restore({m, now.addSecs(20)}));
+        QCOMPARE(state.text(), "Wrap up");
+        QCOMPARE(state.live().clearsAt, now.addSecs(20));
+        // The Mac's clock went back: never longer than its own time.
+        QVERIFY(state.restore({m, now.addSecs(9000)}));
+        QVERIFY(state.live().clearsAt <= QDateTime::currentDateTimeUtc().addSecs(60));
+        QVERIFY(state.restore({m, now.addMSecs(300)}));
+        QTRY_VERIFY(state.text().isEmpty());
     }
 };
 

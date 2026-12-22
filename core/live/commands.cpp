@@ -65,9 +65,9 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         return true;
     }
     if (name == "show_stage_message")
-        return live.showStageMessage(QUuid::fromString(arg.toString()));
+        return live.stageMessage()->show(QUuid::fromString(arg.toString()));
     if (name == "clear_stage_message") {
-        live.clearStageMessage();
+        live.stageMessage()->clear();
         return true;
     }
     if (name == "black")

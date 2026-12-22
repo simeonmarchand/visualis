@@ -49,11 +49,19 @@ public:
                          [live, logo] { live->setLogo(QUuid::fromString(logo->assetId())); });
         // The saved stage messages (#373), which show_stage_message picks from.
         StageMessages *messages = qml->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
-        live->setStageMessages(messages->messages());
+        live->stageMessage()->setSaved(messages->messages());
         QObject::connect(messages, &StageMessages::messagesChanged, live,
-                         [live, messages] { live->setStageMessages(messages->messages()); });
+                         [live, messages] { live->stageMessage()->setSaved(messages->messages()); });
         return live;
     }
+};
+
+// LiveState.stageMessage's type (#373), so QML can bind to its text.
+struct StageMessageStateForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::StageMessageState)
+    QML_ANONYMOUS
 };
 
 // The content layer's value types (#93), so outputs and previews can bind to

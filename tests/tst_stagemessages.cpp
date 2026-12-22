@@ -99,11 +99,11 @@ private slots:
     void theListReachesTheLiveState()
     {
         QVERIFY(m_messages->add("Wrap up", 0));
-        QVERIFY(m_live->showStageMessage(m_messages->messages()[0].id));
+        QVERIFY(m_live->stageMessage()->show(m_messages->messages()[0].id));
         QVERIFY(m_messages->edit(id(0), "Wrap up now", 0));
-        QCOMPARE(m_live->stageMessage(), "Wrap up now");
+        QCOMPARE(m_live->stageMessage()->text(), "Wrap up now");
         QVERIFY(m_messages->remove(id(0)));
-        QCOMPARE(m_live->stageMessage(), "Wrap up now");   // up until it's cleared
+        QCOMPARE(m_live->stageMessage()->text(), "Wrap up now");   // up until it's cleared
     }
 
     void clearTimesReadAsWords()
@@ -126,7 +126,7 @@ private slots:
         QVERIFY(!strip->isVisible());
 
         click(window, "stageMessage1");
-        QTRY_COMPARE(m_live->stageMessage(), "Slower");
+        QTRY_COMPARE(m_live->stageMessage()->text(), "Slower");
         QTRY_VERIFY(strip->isVisible());
         QCOMPARE(item(window, "stageMessageStripText")->property("text").toString(), "Slower");
         QVERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("clears in"));
@@ -136,10 +136,10 @@ private slots:
         // The live keys still work after a click in the rail.
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(m_live->slideIndex(), 1);
-        QCOMPARE(m_live->stageMessage(), "Slower");
+        QCOMPARE(m_live->stageMessage()->text(), "Slower");
 
         click(window, "clearStageMessage");
-        QTRY_VERIFY(m_live->stageMessage().isEmpty());
+        QTRY_VERIFY(m_live->stageMessage()->text().isEmpty());
         QTRY_VERIFY(!strip->isVisible());
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(m_live->slideIndex(), 2);
@@ -165,7 +165,7 @@ private slots:
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(texts(), QStringList{"c b.l{clock}"});
         QTRY_VERIFY(!dialogOpen(window));
-        QVERIFY(m_live->stageMessage().isEmpty());   // saving doesn't show it
+        QVERIFY(m_live->stageMessage()->text().isEmpty());   // saving doesn't show it
         QTest::keyClick(window, Qt::Key_Right);
         QTRY_COMPARE(m_live->slideIndex(), 1);
     }
@@ -226,7 +226,7 @@ private slots:
 
         QVERIFY(pickFromMenu(window, 0, "stageMessageDelete"));
         QTRY_COMPARE(texts(), QStringList{"Slow down"});
-        QVERIFY(m_live->stageMessage().isEmpty());
+        QVERIFY(m_live->stageMessage()->text().isEmpty());
     }
 
     void theRailWarnsWhenTheStageLayoutHasNoMessageBox()
@@ -247,7 +247,7 @@ private slots:
         QVERIFY(warning->property("text").toString().contains("Band"));
 
         click(window, "stageMessage0");
-        QTRY_COMPARE(m_live->stageMessage(), "Wrap up");
+        QTRY_COMPARE(m_live->stageMessage()->text(), "Wrap up");
         QTRY_VERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("no Message box"));
         QCOMPARE(item(window, "stageMessageUp0")->property("text").toString(), "Not showing");
     }

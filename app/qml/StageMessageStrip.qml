@@ -13,19 +13,19 @@ Rectangle {
     readonly property bool reaches: StageLayout.showsMessages && !stageOff
     property int secondsLeft: 0
 
-    visible: LiveState.stageMessage !== ""
+    visible: LiveState.stageMessage.text !== ""
     implicitHeight: row.implicitHeight + Theme.sm * 2
     color: reaches ? Theme.nextMuted : Theme.warningMuted
 
     function updateLeft() {
-        const at = LiveState.stageMessageClearsAt.getTime()
+        const at = LiveState.stageMessage.clearsAt.getTime()
         secondsLeft = isNaN(at) ? 0 : Math.max(0, Math.ceil((at - Date.now()) / 1000))
     }
     Component.onCompleted: updateLeft()
 
     Connections {
-        target: LiveState
-        function onStageMessageChanged() { strip.updateLeft() }
+        target: LiveState.stageMessage
+        function onChanged() { strip.updateLeft() }
     }
     Timer {
         interval: 250
@@ -60,7 +60,7 @@ Rectangle {
             Text {
                 objectName: "stageMessageStripText"
                 Layout.fillWidth: true
-                text: LiveState.stageMessage
+                text: LiveState.stageMessage.text
                 textFormat: Text.PlainText
                 font: Theme.fontBody
                 color: Theme.textPrimary
