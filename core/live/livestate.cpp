@@ -370,13 +370,25 @@ void LiveState::takeContent()
 {
     const LiveSlide *s = currentLiveSlide();
     m_content = s ? contentAfter(*s) : Content{};
+    if (s && s->content)
+        m_content.song = layerSong();
+}
+
+std::optional<LayerSong> LiveState::layerSong() const
+{
+    const Song &song = m_live.song;
+    if (song.id.isNull() || (m_live.source && m_live.source->kind != ServiceItem::Kind::Song))
+        return std::nullopt;
+    return LayerSong{song.id, m_liveService, song.title, song.credits.authors, song.credits.ccliNumber};
 }
 
 void LiveState::takeLowerThird()
 {
     const LiveSlide *s = currentLiveSlide();
-    if (s && s->lowerThird)
+    if (s && s->lowerThird) {
         m_lowerThird = *s->lowerThird;
+        m_lowerThird.song = layerSong();
+    }
 }
 
 Content LiveState::contentAfter(const LiveSlide &s) const

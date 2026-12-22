@@ -2243,7 +2243,7 @@ private slots:
 
         // A content-carrying slide replaces any held content passed in.
         QVERIFY(live.restore(song, 2, false, {}, service, lyric));
-        QCOMPARE(live.content(), *song.slides[2].content);
+        QCOMPARE(live.content().regions, song.slides[2].content->regions);
         QVERIFY(!live.heldContent());
         QCOMPARE(live.currentText(), QStringLiteral("Let earth receive her King"));
 
@@ -2581,6 +2581,48 @@ private slots:
                                  LiveState::Cover::None, false, *lt1.slides[0].lowerThird, true));
         QVERIFY(!restored.hasLowerThird());
         QVERIFY(restored.lowerThirdCleared());
+    }
+
+    // Each layer names the song it shows, for the usage report (#378), also under a media item.
+    void eachLayerNamesItsSong()
+    {
+        Song joy = sample();
+        joy.id = QUuid::createUuid();
+        joy.credits.authors = "Isaac Watts";
+        joy.credits.ccliNumber = "24016";
+        ServiceItem lower = songItem(joy);
+        lower.overrides = {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}};
+        const ServiceItem media{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Media, .title = "Clouds",
+                                .ref = QUuid::createUuid()};
+        // A reading expands into a Song too, but it isn't one.
+        const ServiceItem reading{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture, .title = "Psalm 98"};
+        const QUuid service = QUuid::createUuid();
+        const auto render = [](const ServiceItem &item, const std::optional<Song> &song = {}) {
+            return liveItem(item, song, templateSet({}), {});
+        };
+        const LayerSong fromService{joy.id, service, joy.title, "Isaac Watts", "24016"};
+
+        LiveState live;
+        live.setService(service, {render(songItem(joy), joy), render(media), render(textItem("Welcome", "Hello")),
+                                  render(lower, joy), render(reading, joy)});
+        QVERIFY(!live.content().song);
+        live.goToItem(0, 1);
+        QCOMPARE(live.content().song, fromService);
+        live.goToItem(1);
+        QCOMPARE(live.content().song, fromService);
+        live.goToItem(2);
+        QVERIFY(!live.content().song);
+        live.goToItem(3, 1);
+        QVERIFY(!live.content().song);
+        QCOMPARE(live.lowerThird().song, fromService);
+        live.goToItem(4, 1);
+        QVERIFY(!live.content().song);
+
+        joy.title = "Joy";   // an edit while it's up
+        live.show(libraryItem(joy), 1);
+        joy.title = "Joy!";
+        QVERIFY(live.update(libraryItem(joy)));
+        QCOMPARE(live.content().song, (LayerSong{joy.id, {}, "Joy!", "Isaac Watts", "24016"}));
     }
 };
 

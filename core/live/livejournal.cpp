@@ -41,6 +41,13 @@ QJsonObject contentToJson(const Content &content)
         o["image"] = content.image;
     if (content.route != LowerThirdRoute::Both)
         o["route"] = lowerThirdRouteName(content.route);
+    if (const std::optional<LayerSong> &song = content.song) {
+        o["song"] = QJsonObject{{"id", song->id.toString(QUuid::WithoutBraces)},
+                                {"service", song->service.toString(QUuid::WithoutBraces)},
+                                {"title", song->title},
+                                {"authors", song->authors},
+                                {"ccliNumber", song->ccliNumber}};
+    }
     return o;
 }
 
@@ -152,6 +159,14 @@ std::optional<Content> contentFromJson(const QJsonValue &value, QStringList *war
             content.route = *parsed;
         else
             warn(QStringLiteral("held content route isn't valid; showing on both outputs"));
+    }
+    if (o.contains("song")) {
+        const QJsonObject song = o.value("song").toObject();
+        if (const QUuid id = QUuid::fromString(song.value("id").toString()); !id.isNull())
+            content.song = LayerSong{id, QUuid::fromString(song.value("service").toString()), song.value("title").toString(),
+                                     song.value("authors").toString(), song.value("ccliNumber").toString()};
+        else
+            warn(QStringLiteral("held content's song isn't valid; it won't count in the usage report"));
     }
     return content;
 }
