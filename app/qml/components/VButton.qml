@@ -14,6 +14,9 @@ Button {
     property bool compact: false
     // Shows only the icon. `text` becomes the tooltip and is still the accessible name.
     property bool iconOnly: false
+    // Marks a toggle that is on, as VIconButton's `active` does. The label stays textPrimary, which
+    // is readable on the tint.
+    property bool active: false
 
     readonly property bool isPrimary: variant === "primary"
     readonly property bool isGhost: variant === "ghost"
@@ -24,6 +27,8 @@ Button {
         // unreadable on a colored fill.
         if (!control.enabled && (isPrimary || isDanger))
             return Theme.bgSurface
+        if (active)
+            return control.down ? Theme.bgSurfacePressed : Theme.accentMuted
         if (isPrimary) {
             if (control.down)
                 return Theme.accentPressed
@@ -47,6 +52,8 @@ Button {
     readonly property color strokeColor: {
         if (control.visualFocus)
             return isPrimary || isDanger ? Theme.textOnAccent : Theme.accent
+        if (active)
+            return control.hovered ? Theme.accent : "transparent"
         if (isPrimary || isDanger)
             return control.enabled ? "transparent" : Theme.borderDefault
         if (isGhost)
@@ -57,6 +64,8 @@ Button {
     readonly property color foregroundColor: {
         if (!control.enabled)
             return Theme.textTertiary
+        if (active)
+            return Theme.textPrimary
         if (isPrimary || isDanger)
             return Theme.textOnAccent
         if (isGhost)

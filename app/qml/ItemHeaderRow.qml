@@ -126,7 +126,8 @@ Item {
                     visible: header.songId !== ""
                     text: "Arrangements"
                     iconOnly: header.narrow
-                    variant: header.arrangementsOpen ? "primary" : "ghost"
+                    variant: "ghost"
+                    active: header.arrangementsOpen
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus
@@ -163,7 +164,7 @@ Item {
                     tooltipText: "Header settings"
                     focusPolicy: Qt.NoFocus
                     restIconColor: header.textOnFill
-                    hoverFillColor: Theme.bgSurfacePressed
+                    hoverFillColor: Theme.bgSurface   // not the bar's shade, nor a pressed button's
                     onClicked: header.settingsRequested(header.itemId, settingsButton)
                 }
             }

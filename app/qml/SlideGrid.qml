@@ -116,7 +116,8 @@ Rectangle {
                 VButton {
                     objectName: "libraryArrangementsToggle"
                     text: "Arrangements"
-                    variant: pane.arrangementsOpen ? "primary" : "ghost"
+                    variant: "ghost"
+                    active: pane.arrangementsOpen
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus

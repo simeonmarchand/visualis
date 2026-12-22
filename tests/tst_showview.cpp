@@ -593,6 +593,18 @@ private slots:
         QQuickItem *missing = item(window, "gridHeaderMissing1");
         const double contrast = contrastRatio(missing->property("foregroundColor").value<QColor>(), over(color(missing), color(bar)));
         QVERIFY2(contrast >= 4.5, qPrintable(QStringLiteral("missing: %1").arg(contrast)));
+        // The open Arrangements button, under the pointer after the click and then at rest.
+        QQuickItem *button = item(window, "gridArrangements1");
+        click(window, button);
+        for (const bool hovered : {true, false}) {
+            if (!hovered)
+                QTest::mouseMove(window, sceneRect(item(window, "gridHeaderTitle1")).center().toPoint());
+            QTRY_COMPARE(button->property("hovered").toBool(), hovered);
+            const QColor fill = over(button->property("fillColor").value<QColor>(), color(bar));
+            QVERIFY(fill != color(bar));
+            const double ratio = contrastRatio(button->property("foregroundColor").value<QColor>(), fill);
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("Arrangements, hovered %1: %2").arg(hovered).arg(ratio)));
+        }
         QMetaObject::invokeMethod(item(window, "serviceGrid"), "reveal", Q_ARG(int, 2), Q_ARG(int, -1));
         QQuickItem *divider = item(window, "gridHeaderFill2");   // Offering
         QVERIFY(divider->isVisible());
