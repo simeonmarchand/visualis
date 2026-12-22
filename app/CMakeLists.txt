@@ -164,6 +164,7 @@ qt_add_qml_module(visualis_ui
         output/latencyprobe.h output/latencyprobe.cpp
         output/previewlayout.h output/previewlayout.cpp
         output/stagelayout.h output/stagelayout.cpp
+        output/stagemessagestatus.h output/stagemessagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp

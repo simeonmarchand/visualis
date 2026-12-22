@@ -7,10 +7,10 @@ import Visualis.Ui
 // between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
 // output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
 // it sample text. StageRegions supplies some content itself: the clock, in each clock box's format
-// (#394), the time in place of {clock} in a stage message (#373), and a fixed-text box's text (#395). It draws the template's background color behind
-// the boxes (#395). A picture box shows a slide image or the audience mirror (#392). It draws the
-// Component that `imageViews` gives for its source, at the audience's shape. With no Component, it
-// shows its text, as the editor does.
+// (#394), the time in place of {clock} in a stage message (#373), and a fixed-text box's text
+// (#395). It draws the template's background color behind the boxes (#395). A picture box shows a
+// slide image or the audience mirror (#392). It draws the Component that `imageViews` gives for its
+// source, at the audience's shape. With no Component, it shows its text, as the editor does.
 Item {
     id: root
 

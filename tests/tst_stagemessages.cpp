@@ -96,6 +96,36 @@ private slots:
         QCOMPARE(texts(), (QStringList{"Wrap up", "Imported", "Slower"}));
     }
 
+    // An unreadable list stays as stored, for a later version or a person to read, and the rail
+    // says why it can't be changed.
+    void anUnreadableListIsNeverOverwritten()
+    {
+        const QString folder = m_songs->library()->folder();
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, "[{\"text\": \"Wrap up").ok());
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QVERIFY(m_songs->openLibrary(folder));
+        QVERIFY(!m_messages->report().isEmpty());
+        QVERIFY(!m_messages->add("Slower", 0));
+        QVERIFY(m_messages->report().contains("couldn't be read"));
+        m_messages->clearReport();
+        QVERIFY(!m_messages->report().isEmpty());   // still true, so still shown
+        QCOMPARE(m_songs->library()->setting(kStageMessagesSetting), "[{\"text\": \"Wrap up");
+    }
+
+    // Entries this version can't read, such as a newer version's, are written back with every edit.
+    void anEditKeepsTheEntriesThatCouldNotBeRead()
+    {
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, QStringLiteral(
+            R"([{"id":"%1","text":"Wrap up"},{"id":"%2","countdown":{"to":"10:30"}},"odd"])")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), QUuid::createUuid().toString(QUuid::WithoutBraces))).ok());
+        QVERIFY(m_messages->add("Slower", 0));
+        QCOMPARE(texts(), (QStringList{"Wrap up", "Slower"}));
+        QVERIFY(m_messages->remove(id(0)));
+        const QString stored = m_songs->library()->setting(kStageMessagesSetting);
+        QVERIFY2(stored.contains("countdown") && stored.contains("odd"), qPrintable(stored));
+        QCOMPARE(texts(), QStringList{"Slower"});
+    }
+
     void theListReachesTheLiveState()
     {
         QVERIFY(m_messages->add("Wrap up", 0));
@@ -130,6 +160,9 @@ private slots:
         QTRY_VERIFY(strip->isVisible());
         QCOMPARE(item(window, "stageMessageStripText")->property("text").toString(), "Slower");
         QVERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("clears in"));
+        // The tests have no stage display, so the rail mustn't claim the message is on stage.
+        QCOMPARE(item(window, "stageMessageUp1")->property("text").toString(), "Not showing");
+        QVERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("no stage display"));
         QVERIFY(item(window, "stageMessageUp1")->isVisible());
         QVERIFY(!item(window, "stageMessageUp0")->isVisible());
 

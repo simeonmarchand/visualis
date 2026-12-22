@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The right rail: the live output preview, the layer clear controls, the live background,
-// stage layout switcher (#396), stage messages (#373), and Templates…. The displays are in Settings (#261).
+// stage layout switcher (#396), stage messages (#373), and Templates…. The displays are in Settings
+// (#261).
 Rectangle {
     id: rightRail
     objectName: "rightRail"

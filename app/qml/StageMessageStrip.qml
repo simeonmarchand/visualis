@@ -9,8 +9,7 @@ Rectangle {
     id: strip
     objectName: "stageMessageStrip"
 
-    readonly property bool stageOff: OutputController.turnedOff.includes("stage")
-    readonly property bool reaches: StageLayout.showsMessages && !stageOff
+    readonly property bool reaches: StageMessageStatus.problem === ""
     property int secondsLeft: 0
 
     visible: LiveState.stageMessage.text !== ""
@@ -50,8 +49,7 @@ Rectangle {
             Text {
                 objectName: "stageMessageStripStatus"
                 Layout.fillWidth: true
-                text: (!StageLayout.showsMessages ? "Not on stage: no Message box"
-                       : strip.stageOff ? "Not on stage: the stage output is off" : "Message on stage")
+                text: (strip.reaches ? "Message on stage" : "Not on stage: " + StageMessageStatus.problem)
                       + (strip.secondsLeft > 0 ? ", clears in " + strip.secondsLeft + " s" : "")
                 font: Theme.fontCaption
                 color: strip.reaches ? Theme.next : Theme.warning

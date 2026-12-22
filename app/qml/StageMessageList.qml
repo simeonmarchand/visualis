@@ -125,8 +125,8 @@ ColumnLayout {
                 VBadge {
                     objectName: "stageMessageUp" + row.index
                     visible: row.up
-                    text: StageLayout.showsMessages ? "On stage" : "Not showing"
-                    tone: StageLayout.showsMessages ? "next" : "warning"
+                    text: StageMessageStatus.problem === "" ? "On stage" : "Not showing"
+                    tone: StageMessageStatus.problem === "" ? "next" : "warning"
                     showDot: true
                 }
 
