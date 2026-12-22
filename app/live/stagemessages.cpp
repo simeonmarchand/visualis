@@ -49,6 +49,21 @@ void StageMessages::sync()
     show(saved);
 }
 
+bool StageMessages::refresh()
+{
+    const Library *lib = library();
+    if (!lib)
+        return refuse(tr("The library isn't open, so stage messages can't be changed."));
+    const StageMessagesResult saved = loadStageMessages(*lib);
+    if (!saved.error.isEmpty()) {
+        qCWarning(lcStageMessages).noquote() << saved.error;
+        return refuse(saved.error);
+    }
+    if (saved != m_saved)
+        show(saved);
+    return true;
+}
+
 void StageMessages::show(const StageMessagesResult &saved)
 {
     const QString before = report();
@@ -99,7 +114,8 @@ bool StageMessages::refuse(const QString &why)
 
 qsizetype StageMessages::find(const QString &id)
 {
-    sync();
+    if (!refresh())
+        return -1;
     const QUuid wanted = QUuid::fromString(id);
     const StageMessageList &list = messages();
     const auto found = std::find_if(list.cbegin(), list.cend(), [&wanted](const StageMessage &m) { return m.id == wanted; });
@@ -119,10 +135,8 @@ std::optional<QString> StageMessages::usableText(const QString &text)
 
 bool StageMessages::commit(const StageMessageList &next)
 {
-    Library *lib = library();
-    if (!lib)
-        return refuse(tr("The library isn't open, so stage messages can't be changed."));
-    if (const Library::WriteNow w = saveStageMessages(*lib, m_saved, next); !w.ok()) {
+    // Every edit starts with refresh() or find(), so the library is open.
+    if (const Library::WriteNow w = saveStageMessages(*library(), m_saved, next); !w.ok()) {
         return refuse(w.busy() ? tr("Couldn't save the stage messages: the library is in use by another program. "
                                     "Try again.")
                                : tr("Couldn't save the stage messages: %1").arg(w.error));
@@ -136,12 +150,11 @@ bool StageMessages::commit(const StageMessageList &next)
 
 bool StageMessages::add(const QString &text, int clearAfter)
 {
-    sync();
-    const std::optional<QString> usable = usableText(text);
+    const std::optional<QString> usable = refresh() ? usableText(text) : std::nullopt;
     if (!usable)
         return false;
     StageMessageList next = messages();
-    next << StageMessage{QUuid::createUuid(), *usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds)};
+    next << StageMessage{QUuid::createUuid(), *usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds), {}};
     return commit(next);
 }
 
@@ -152,9 +165,11 @@ bool StageMessages::edit(const QString &id, const QString &text, int clearAfter)
     if (!usable)
         return false;
     StageMessageList next = messages();
-    next[row].text = *usable;
-    next[row].clearAfter = std::clamp(clearAfter, 0, kMaxStageMessageSeconds);
-    return commit(next);
+    next[row].edit(*usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds));
+    if (!commit(next))
+        return false;
+    emit messageEdited(next[row]);
+    return true;
 }
 
 bool StageMessages::move(const QString &id, int by)

@@ -6,8 +6,10 @@ namespace visualis {
 
 StageMessagesResult loadStageMessages(const Library &library)
 {
-    const QString stored = library.setting(kStageMessagesSetting);
-    return stored.isEmpty() ? StageMessagesResult{} : stageMessagesFromJson(stored);
+    const Library::SettingRead stored = library.readSetting(kStageMessagesSetting);
+    if (!stored.error.isEmpty())
+        return {{}, {}, {}, QStringLiteral("The saved stage messages couldn't be read: %1").arg(stored.error)};
+    return stored.value.isEmpty() ? StageMessagesResult{} : stageMessagesFromJson(stored.value);
 }
 
 Library::WriteNow saveStageMessages(Library &library, const StageMessagesResult &loaded, const StageMessageList &messages)

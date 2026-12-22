@@ -17,8 +17,7 @@ Rectangle {
     color: reaches ? Theme.nextMuted : Theme.warningMuted
 
     function updateLeft() {
-        const at = LiveState.stageMessage.clearsAt.getTime()
-        secondsLeft = isNaN(at) ? 0 : Math.max(0, Math.ceil((at - Date.now()) / 1000))
+        secondsLeft = LiveState.stageMessage.secondsLeft()
     }
     Component.onCompleted: updateLeft()
 

@@ -92,22 +92,25 @@ private slots:
         state.setSaved({m});
         state.show(m.id);
         QSignalSpy messageChanged(&state, &StageMessageState::changed);
-        state.setSaved({StageMessage{QUuid::createUuid(), "Slower", 0}, m});
-        QCOMPARE(messageChanged.size(), 0);   // its own entry didn't change
+        state.applyEdit({QUuid::createUuid(), "Slower", 30, {}});
+        state.applyEdit(m);
+        QCOMPARE(messageChanged.size(), 0);   // another message, and no change
 
         m.text = "Wrap up now";
-        state.setSaved({m});
+        state.applyEdit(m);
         QCOMPARE(state.text(), "Wrap up now");
-        QVERIFY(!state.live().clearsAt.isValid());
+        QCOMPARE(state.secondsLeft(), 0);
         m.clearAfter = 60;
-        state.setSaved({m});
+        state.applyEdit(m);
         const QDateTime clearsAt = state.live().clearsAt;
         QVERIFY(clearsAt > QDateTime::currentDateTimeUtc().addSecs(50));   // counts from the change
         m.text = "Wrap up";
-        state.setSaved({m});
+        state.applyEdit(m);
         QCOMPARE(state.live().clearsAt, clearsAt);   // new text keeps the time it had
         QCOMPARE(messageChanged.size(), 3);
 
+        // The saved list alone changes nothing, whether it drops the message or holds other wording.
+        state.setSaved({StageMessage{m.id, "Older wording", 5, {}}});
         state.setSaved({});
         QCOMPARE(state.text(), "Wrap up");
         state.clear();
@@ -125,11 +128,13 @@ private slots:
         QVERIFY(state.restore({m, now.addSecs(20)}));
         QCOMPARE(state.text(), "Wrap up");
         QCOMPARE(state.live().clearsAt, now.addSecs(20));
+        QVERIFY2(state.secondsLeft() > 10 && state.secondsLeft() <= 20, qPrintable(QString::number(state.secondsLeft())));
         // The Mac's clock went back. The time left is never longer than the message's clear time.
         QVERIFY(state.restore({m, now.addSecs(9000)}));
         QVERIFY(state.live().clearsAt <= QDateTime::currentDateTimeUtc().addSecs(60));
         QVERIFY(state.restore({m, now.addMSecs(300)}));
         QTRY_VERIFY(state.text().isEmpty());
+        QCOMPARE(state.secondsLeft(), 0);
     }
 };
 

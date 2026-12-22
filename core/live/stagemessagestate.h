@@ -14,19 +14,21 @@ namespace visualis {
 class StageMessageState : public QObject
 {
     Q_OBJECT
-    // The text of the message that's up, its id in the saved list, and when it clears itself. These
-    // are empty or invalid when there is none.
+    // The text of the message that's up and its id in the saved list. Both are empty when there is
+    // none.
     Q_PROPERTY(QString text READ text NOTIFY changed)
     Q_PROPERTY(QString messageId READ messageId NOTIFY changed)
-    Q_PROPERTY(QDateTime clearsAt READ clearsAt NOTIFY changed)
 
 public:
     explicit StageMessageState(QObject *parent = nullptr);
 
-    // The library's saved list, which the app passes in. An edit to the message that's up
-    // reaches the stage, and a new clear time counts from the edit. A message removed from the
-    // list stays up until it's cleared.
-    void setSaved(const StageMessageList &saved);
+    // The library's saved list, which show() picks from. Setting it never changes the message
+    // that's up, because it's also set when another library opens, or this one is restored, and
+    // that library can hold the same message with other wording.
+    void setSaved(const StageMessageList &saved) { m_saved = saved; }
+    // The operator edited `message`. If it's up, the edit reaches the stage. A new clear time
+    // counts from the edit, and new text keeps the time it had left.
+    void applyEdit(const StageMessage &message);
     // Puts up a message from the list in place of any other. Showing the one that's already up
     // restarts its clear time. Returns false and changes nothing for an id that isn't in the list.
     bool show(const QUuid &id);
@@ -38,17 +40,19 @@ public:
     const LiveStageMessage &live() const { return m_live; }
     QString text() const { return m_live.message.text; }
     QString messageId() const { return m_live.isNull() ? QString() : m_live.message.id.toString(QUuid::WithoutBraces); }
-    QDateTime clearsAt() const { return m_live.clearsAt; }
+    // The seconds until the message clears itself, rounded up, or 0 when it doesn't. This comes from
+    // the timer that clears it, which a change to the Mac's clock doesn't move.
+    Q_INVOKABLE int secondsLeft() const;
 
 signals:
     void changed();
 
 private:
     // Puts `message` up and starts the timer for its clearsAt.
-    void put(const LiveStageMessage &message);
+    void put(LiveStageMessage message);
 
     StageMessageList m_saved;
-    LiveStageMessage m_live;
+    LiveStageMessage m_live;   // without the message's `extra`, which only the saved list needs
     QTimer m_timer;   // runs out at m_live.clearsAt
 };
 

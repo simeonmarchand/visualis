@@ -111,6 +111,13 @@ public:
     // Library-wide settings (plan 5.9): church name, CCLI number, defaults. Writes commit at
     // once without waiting on another program's lock and report busy/error via WriteNow.
     QString setting(const QString &key, const QString &fallback = {}) const;
+    // As setting(), but tells a read that failed from a setting that isn't there. Code that writes
+    // back what it read needs this, or a failed read would make it save over the real value.
+    struct SettingRead {
+        QString value;   // empty when the setting isn't there
+        QString error;   // the driver's text when the read failed
+    };
+    SettingRead readSetting(const QString &key) const;
     WriteNow setSetting(const QString &key, const QString &value);
 
     // A transaction on the library's connection that rolls back unless commit() is called, so

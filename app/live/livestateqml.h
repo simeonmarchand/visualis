@@ -52,6 +52,8 @@ public:
         live->stageMessage()->setSaved(messages->messages());
         QObject::connect(messages, &StageMessages::messagesChanged, live,
                          [live, messages] { live->stageMessage()->setSaved(messages->messages()); });
+        QObject::connect(messages, &StageMessages::messageEdited, live->stageMessage(),
+                         &visualis::StageMessageState::applyEdit);
         return live;
     }
 };

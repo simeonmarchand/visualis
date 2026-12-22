@@ -18,6 +18,12 @@ struct StageMessage {
     QUuid id;
     QString text;
     int clearAfter = 0;   // seconds until it clears itself, or 0 to stay until the operator clears it
+    // What this version doesn't use from the stored entry, so saving the list keeps it: fields it
+    // doesn't know, and a "clearAfter" it can't use.
+    QJsonObject extra;
+
+    // Changes the text and clear time, dropping a stored clear time this version couldn't use.
+    void edit(const QString &newText, int newClearAfter);
 
     bool operator==(const StageMessage &) const = default;
 };
@@ -47,10 +53,10 @@ inline constexpr int kMaxStageMessageSeconds = 24 * 60 * 60;
 // kMaxStageMessageLength.
 std::optional<QString> stageMessageText(const QString &text);
 
-// One message as {"id", "text", "clearAfter"}. The crash journal uses this format too.
+// One message as {"id", "text", "clearAfter"} plus its `extra`. The crash journal uses this format too.
 QJsonObject stageMessageToJson(const StageMessage &message);
-// Returns nothing when the message has no usable id or text. A bad time becomes 0. `problem` says
-// what was wrong.
+// Returns nothing when the message has no usable id or text. A bad time reads as 0. `problem`
+// says what was wrong.
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem);
 
 struct StageMessagesResult {

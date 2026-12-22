@@ -62,12 +62,16 @@ public:
 
 signals:
     void messagesChanged();
+    // The operator edited `message` here. Another library's version of it isn't an edit.
+    void messageEdited(const visualis::StageMessage &message);
     void reportChanged();
 
 private:
-    // Reads the list again if the library's copy differs from the one shown. That happens when
-    // another library is open or an import added messages.
+    // Shows the open library's list, or why it can't be read.
     void sync();
+    // Before an edit, picks up messages that an import or another program added. When the read fails,
+    // refuses the edit, returns false and keeps the list as shown.
+    bool refresh();
     // The row of the message with this id. If there is none, refuses the edit and returns -1.
     qsizetype find(const QString &id);
     std::optional<QString> usableText(const QString &text);

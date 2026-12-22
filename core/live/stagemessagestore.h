@@ -8,7 +8,7 @@ namespace visualis {
 // The library's saved list of stage messages (#373), stored as one library setting. The app's list,
 // the export and the import all read and write it here, so they treat a damaged list alike.
 
-// Returns an empty list when nothing is saved.
+// Returns an empty list when nothing is saved, and an error when the read fails.
 StageMessagesResult loadStageMessages(const Library &library);
 
 // Replaces the messages in `loaded` with `messages` and saves them, along with the entries that

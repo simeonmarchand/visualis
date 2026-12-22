@@ -22,18 +22,21 @@ StageMessageState::StageMessageState(QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &StageMessageState::clear);
 }
 
-void StageMessageState::setSaved(const StageMessageList &saved)
+void StageMessageState::applyEdit(const StageMessage &message)
 {
-    m_saved = saved;
-    if (m_live.isNull())
+    if (m_live.isNull() || message.id != m_live.message.id)
         return;
-    const auto found = std::find_if(saved.cbegin(), saved.cend(),
-                                    [this](const StageMessage &m) { return m.id == m_live.message.id; });
-    if (found == saved.cend() || *found == m_live.message)
-        return;
-    const QDateTime clearsAt = found->clearAfter == m_live.message.clearAfter ? m_live.clearsAt
-                                                                             : clearsAtFromNow(*found);
-    put({*found, clearsAt});
+    if (message.clearAfter != m_live.message.clearAfter) {
+        put({message, clearsAtFromNow(message)});
+    } else if (message.text != m_live.message.text) {
+        m_live.message.text = message.text;
+        emit changed();
+    }
+}
+
+int StageMessageState::secondsLeft() const
+{
+    return m_timer.isActive() ? (m_timer.remainingTime() + 999) / 1000 : 0;
 }
 
 bool StageMessageState::show(const QUuid &id)
@@ -65,8 +68,9 @@ bool StageMessageState::restore(const LiveStageMessage &message)
     return true;
 }
 
-void StageMessageState::put(const LiveStageMessage &message)
+void StageMessageState::put(LiveStageMessage message)
 {
+    message.message.extra = {};
     m_timer.stop();
     if (message.clearsAt.isValid())
         m_timer.start(std::max<qint64>(0, QDateTime::currentDateTimeUtc().msecsTo(message.clearsAt)));

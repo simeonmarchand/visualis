@@ -13,28 +13,42 @@ std::optional<QString> stageMessageText(const QString &text)
     return trimmed;
 }
 
+void StageMessage::edit(const QString &newText, int newClearAfter)
+{
+    text = newText;
+    clearAfter = newClearAfter;
+    extra.remove("clearAfter");
+}
+
 QJsonObject stageMessageToJson(const StageMessage &message)
 {
-    return {{"id", message.id.toString(QUuid::WithoutBraces)}, {"text", message.text}, {"clearAfter", message.clearAfter}};
+    QJsonObject o = message.extra;
+    o["id"] = message.id.toString(QUuid::WithoutBraces);
+    o["text"] = message.text;
+    if (!o.contains("clearAfter"))
+        o["clearAfter"] = message.clearAfter;
+    return o;
 }
 
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem)
 {
-    const QJsonObject o = json.toObject();
+    QJsonObject o = json.toObject();
     const QUuid id = QUuid::fromString(o.value("id").toString());
     const std::optional<QString> text = stageMessageText(o.value("text").toString());
     if (id.isNull() || !text) {
         *problem = id.isNull() ? QStringLiteral("it has no id") : QStringLiteral("its text is empty or too long");
         return std::nullopt;
     }
-    const QJsonValue time = o.value("clearAfter");
-    int clearAfter = time.toInt(-1);
+    int clearAfter = o.value("clearAfter").toInt(o.contains("clearAfter") ? -1 : 0);
     if (clearAfter < 0 || clearAfter > kMaxStageMessageSeconds) {
-        if (!time.isUndefined())
-            *problem = QStringLiteral("its clear time can't be used, so it stays until it's cleared");
+        *problem = QStringLiteral("its clear time can't be used, so it stays until it's cleared");
         clearAfter = 0;
+    } else {
+        o.remove("clearAfter");
     }
-    return StageMessage{id, *text, clearAfter};
+    o.remove("id");
+    o.remove("text");
+    return StageMessage{id, *text, clearAfter, o};
 }
 
 QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped)

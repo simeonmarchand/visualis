@@ -319,7 +319,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         const QJsonValue stored = o.value("stageMessage");
         QString problem;
         if (const std::optional<StageMessage> m = stageMessageFromJson(stored, &problem))
-            s.stageMessage = {*m, QDateTime::fromString(stored["clearsAt"].toString(), Qt::ISODateWithMs)};
+            s.stageMessage = {{m->id, m->text, m->clearAfter, {}}, QDateTime::fromString(stored["clearsAt"].toString(), Qt::ISODateWithMs)};
         if (!problem.isEmpty())
             s.warnings << QStringLiteral("the stage message: %1").arg(problem);
     }

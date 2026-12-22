@@ -2,10 +2,13 @@
 #include "library/libraryimport.h"
 #include "library/templatelibrary.h"
 #include "live/stagemessages.h"
+#include "live/stagemessagestore.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
 
+#include <QJsonDocument>
 #include <QSignalSpy>
+#include <QSqlQuery>
 
 using namespace visualis;
 
@@ -124,6 +127,68 @@ private slots:
         const QString stored = m_songs->library()->setting(kStageMessagesSetting);
         QVERIFY2(stored.contains("countdown") && stored.contains("odd"), qPrintable(stored));
         QCOMPARE(texts(), QStringList{"Slower"});
+    }
+
+    // Fields from a newer version, and a clear time this version can't use, are written back when
+    // another message is edited. An edit to the message itself replaces its clear time.
+    void anEditKeepsTheFieldsThisVersionDoesntKnow()
+    {
+        const QString stored = QStringLiteral(
+            R"([{"id":"%1","text":"Wrap up","clearAfter":-7,"timer":{"to":"10:30"}},{"id":"%2","text":"Slower"}])")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces), QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stored).ok());
+        QVERIFY(m_messages->add("Louder", 0));
+        QVERIFY(m_messages->edit(id(1), "Slow down", 30));
+        const auto first = [this] {
+            return QJsonDocument::fromJson(m_songs->library()->setting(kStageMessagesSetting).toUtf8())[0].toObject();
+        };
+        QCOMPARE(first()["timer"].toObject()["to"].toString(), "10:30");
+        QCOMPARE(first()["clearAfter"].toInt(), -7);
+
+        QVERIFY(m_messages->edit(id(0), "Wrap up now", 60));
+        QCOMPARE(first()["text"].toString(), "Wrap up now");
+        QCOMPARE(first()["clearAfter"].toInt(), 60);
+        QCOMPARE(first()["timer"].toObject()["to"].toString(), "10:30");
+    }
+
+    // Another library, such as a restored backup, can hold the same message with older wording.
+    // Opening it mustn't change what the people on stage read.
+    void openingAnotherLibraryLeavesTheMessageThatIsUp()
+    {
+        QVERIFY(m_messages->add("Wrap up now", 0));
+        StageMessage older = m_messages->messages()[0];
+        older.text = "Wrap up";
+        older.clearAfter = 60;
+        QVERIFY(m_live->stageMessage()->show(older.id));
+        QSignalSpy changed(m_live->stageMessage(), &StageMessageState::changed);
+
+        const QString first = m_songs->library()->folder(), copy = m_dir.filePath(QString::number(++m_libraries));
+        QVERIFY(m_songs->openLibrary(copy));
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stageMessagesToJson({older})).ok());
+        QVERIFY(m_songs->openLibrary(first));
+        QVERIFY(m_songs->openLibrary(copy));
+        QCOMPARE(texts(), QStringList{"Wrap up"});
+        QCOMPARE(m_live->stageMessage()->text(), "Wrap up now");
+        QVERIFY(!m_live->stageMessage()->live().clearsAt.isValid());
+        QCOMPARE(changed.size(), 0);
+    }
+
+    // A read that fails isn't an empty list, so the edit is refused and the list stays as it was.
+    void aFailedReadRefusesTheEdit()
+    {
+        QVERIFY(m_messages->add("Wrap up", 0));
+        OtherProgram other(m_songs->library()->folder());
+        QSqlQuery q(other.database());
+        QVERIFY(q.exec("ALTER TABLE setting RENAME TO setting_away"));
+        QVERIFY(!m_messages->add("Slower", 0));
+        QVERIFY2(m_messages->report().contains("couldn't be read"), qPrintable(m_messages->report()));
+        QCOMPARE(texts(), QStringList{"Wrap up"});
+        QVERIFY(!loadStageMessages(*m_songs->library()).error.isEmpty());
+
+        QVERIFY(q.exec("ALTER TABLE setting_away RENAME TO setting"));
+        QVERIFY(m_messages->add("Slower", 0));
+        QCOMPARE(texts(), (QStringList{"Wrap up", "Slower"}));
+        QVERIFY(m_messages->report().isEmpty());
     }
 
     void theListReachesTheLiveState()

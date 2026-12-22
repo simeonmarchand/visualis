@@ -454,6 +454,20 @@ QString Library::setting(const QString &key, const QString &fallback) const
     return q.exec() && q.next() ? q.value(0).toString() : fallback;
 }
 
+Library::SettingRead Library::readSetting(const QString &key) const
+{
+    QSqlQuery q(database());
+    // prepare() fails, not exec(), when the table can't be read.
+    if (!q.prepare("SELECT value FROM setting WHERE key = ?"))
+        return {{}, q.lastError().text()};
+    q.addBindValue(key);
+    if (!q.exec())
+        return {{}, q.lastError().text()};
+    if (q.next())
+        return {q.value(0).toString(), {}};
+    return {{}, q.lastError().isValid() ? q.lastError().text() : QString()};
+}
+
 Library::WriteNow Library::setSetting(const QString &key, const QString &value)
 {
     QSqlDatabase db = database();
