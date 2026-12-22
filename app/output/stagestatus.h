@@ -12,7 +12,7 @@ class QJSEngine;
 class QQmlEngine;
 class StageLayout;
 
-// Whether a stage message (#373) or the stage timer (#372) that's up reaches the people on stage.
+// Whether the people on stage can see the stage message (#373) or stage timer (#372) that's up.
 // The rail's lists and strips all read this, so they always agree.
 class StageStatus : public QObject
 {
@@ -23,8 +23,8 @@ class StageStatus : public QObject
     // it does.
     Q_PROPERTY(QString messageProblem READ messageProblem NOTIFY changed)
     Q_PROPERTY(QString timerProblem READ timerProblem NOTIFY changed)
-    // Whether the stage layout has a box that shows the timer: a Timer box, or a Message box while
-    // the message that's up has {timer} in its text.
+    // Whether the stage layout has a box that shows the timer. That is a Timer box, or a Message box
+    // while the message that's up has {timer} in its text.
     Q_PROPERTY(bool timerHasBox READ timerHasBox NOTIFY changed)
 
 public:
@@ -40,7 +40,7 @@ signals:
     void changed();
 
 private:
-    // Why nothing in the layout reaches the stage, or `noBox` when the layout has no box for it.
+    // Why the stage shows nothing from the layout, or `noBox` when the layout has no box for it.
     QString problem(bool hasBox, const QString &noBox) const;
 
     QPointer<StageLayout> m_layout;

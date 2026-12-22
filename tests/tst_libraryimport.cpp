@@ -281,8 +281,8 @@ private slots:
         QCOMPARE(problemsAfterImport().size(), 1);
     }
 
-    // Stage timers (#372) import as the messages do. An export from before them has neither the file
-    // nor the count.
+    // Stage timers (#372) import as the messages do. An export from before stage timers has neither the
+    // file nor the count.
     void stageTimersTheLibraryLacksAreAdded()
     {
         const SavedListKind<StageTimer> &kind = savedStageTimers();

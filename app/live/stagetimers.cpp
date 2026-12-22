@@ -59,7 +59,7 @@ std::optional<StageTimer> StageTimers::edited(StageTimer timer, const QString &n
     }
     timer.name = *usableName;
     timer.kind = *usableKind;
-    // What this kind doesn't use isn't saved, so it goes back to its default here too.
+    // The fields this kind doesn't use aren't saved, so they return to their defaults here too.
     timer.seconds = timer.kind == StageTimer::Kind::Countdown ? seconds : StageTimer{}.seconds;
     timer.until = timer.kind == StageTimer::Kind::Until && minuteOfDay >= 0 ? QTime(minuteOfDay / 60, minuteOfDay % 60)
                                                                             : QTime();

@@ -35,8 +35,8 @@ namespace {
 
 using namespace exportfiles;
 
-// Writes a saved list, such as the stage messages, to `path`, or no file when it's empty. Sets
-// `count` to the entries written. Returns false when the file couldn't be written.
+// Writes a saved list, such as the stage messages, to `path`. Writes no file when the list is empty.
+// Sets `count` to the number of entries written. Returns false when it couldn't write the file.
 template <typename T>
 bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
                     QStringList &problems)

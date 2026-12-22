@@ -11,9 +11,9 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h) as the right rail shows and edits it: the stage
-// messages (#373) or the stage timers (#372). It reloads when another library opens. This is the
-// part QML sees. SavedListModelOf holds the items.
+// One of the library's saved lists (savedlist.h), as the right rail shows and edits it. The list is
+// the stage messages (#373) or the stage timers (#372). It reloads when another library opens. QML
+// sees only this class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
 // An edit that can't be made or saved changes nothing, returns false, and puts the reason in
@@ -31,7 +31,7 @@ class SavedListModel : public QAbstractListModel
 public:
     QString report() const { return m_report.isEmpty() ? readError() : m_report; }
 
-    // The item's roles by name, or nothing when it's no longer in the list.
+    // The item's roles by name, or nothing when the item is no longer in the list.
     Q_INVOKABLE QVariantMap fields(const QString &id) const;
     // Moves the item up (-1) or down (1). Does nothing at either end.
     Q_INVOKABLE virtual bool move(const QString &id, int by) = 0;
@@ -62,11 +62,11 @@ private:
     QString m_report;
 };
 
-// Holds the items. A subclass adds its roles, and its own add() and edit(), which start with
+// Holds the items. A subclass adds its roles and its own add() and edit(). Both start with
 // refresh() or find() and end with commit().
 // QML's type information can't follow a template base class, and would lose `count`, `report` and the
-// edits. So a subclass names SavedListModel as its base when moc reads it. That's the nearest base
-// with a Q_OBJECT, so what moc generates is right.
+// edits. So a subclass names SavedListModel as its base when moc reads it. SavedListModel is the
+// nearest base with a Q_OBJECT, so the code moc generates is correct.
 template <typename T>
 class SavedListModelOf : public SavedListModel
 {

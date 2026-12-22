@@ -35,12 +35,12 @@ struct SavedListKind {
     QString one;       // "stage message"
     QString many;      // "stage messages"
     QJsonObject (*toJson)(const T &);
-    // Returns nothing for an entry that can't be used. `problem` says what was wrong with it, or
-    // with a part of it that was changed.
+    // Returns nothing for an entry that can't be used. `problem` says what was wrong with the entry,
+    // or with a part of it that was changed.
     std::optional<T> (*fromJson)(const QJsonValue &, QString *problem);
 };
 
-// `text` with a capital, to start a line in a report.
+// `text` with a capital first letter, to start a line in a report.
 inline QString capitalized(const QString &text)
 {
     return text.left(1).toUpper() + text.mid(1);

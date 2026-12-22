@@ -5,9 +5,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// One row of a StageList: a saved message (#373) or timer (#372). The caller puts what the row shows
-// inside it. The row adds the badge for the item that's up and the "…" button, and a right-click
-// opens the same menu. It never takes the keyboard focus, so the live keys keep working.
+// One row of a StageList, for a saved message (#373) or timer (#372). The caller puts the row's
+// content inside it. The row adds the badge for the item that's up and the "…" button. A right-click
+// opens the same menu. The row never takes the keyboard focus, so the live keys keep working.
 AbstractButton {
     id: row
 
@@ -16,7 +16,7 @@ AbstractButton {
     required property string itemId
     // Whether this item is up.
     property bool up: false
-    // Why an item that's up doesn't reach the stage, or "" when it does.
+    // Why the stage doesn't show an item that's up, or "" when it does.
     property string problem: ""
     property string upText: "On stage"
     property string upTone: "next"

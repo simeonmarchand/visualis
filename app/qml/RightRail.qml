@@ -370,7 +370,7 @@ Rectangle {
         }
 
         // These are below the scrolling part, so starting a timer or showing a message doesn't move the
-        // row just clicked.
+        // row the operator just clicked.
         StageTimerStrip {
             Layout.fillWidth: true
         }

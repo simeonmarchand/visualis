@@ -33,7 +33,7 @@ Item {
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
     property bool textCleared
 
-    // The stage timer's text (#372), for the Timer boxes and {timer}, and whether it's counting.
+    // The stage timer's text (#372), for the Timer boxes and {timer}, and whether the timer is counting.
     property string timerText
     property bool timerCounting
 
@@ -50,7 +50,7 @@ Item {
     }
 
     Timer {
-        // Fast enough while a timer counts that it never skips a second.
+        // While a timer counts, this runs often enough that the text never skips a second.
         interval: root.timerCounting ? 100 : 500
         running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.now = new Date()

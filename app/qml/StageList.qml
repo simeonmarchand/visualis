@@ -5,15 +5,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A saved list in the right rail: the stage messages (#373) or the stage timers (#372). It has a
-// StageRow for each item, the menu that edits, moves and deletes one, and the notes above and below.
+// A saved list in the right rail, either the stage messages (#373) or the stage timers (#372). It has
+// a StageRow for each item, a menu that edits, moves and deletes an item, and notes above and below.
 // Nothing here takes the keyboard focus, so the live keys keep working after a click.
 ColumnLayout {
     id: root
     spacing: Theme.xs
 
     required property SavedListModel model
-    // What the object names here start with, such as "stageTimer".
+    // The prefix of the object names here, such as "stageTimer".
     required property string itemName
     // The StageRow for one item. The model's roles set its required properties.
     property alias delegate: rows.delegate
@@ -22,7 +22,7 @@ ColumnLayout {
     // Why the stage layout can't show the items, or "" when it can. This shows before an item is up,
     // so the operator finds out before the sermon.
     property string layoutProblem: ""
-    // The dialog shows its own errors, so the report hides while it's open.
+    // The dialog shows its own errors, so the report hides while the dialog is open.
     property bool dialogOpen: false
 
     signal editRequested(string id)

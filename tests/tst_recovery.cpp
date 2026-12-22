@@ -986,7 +986,7 @@ private slots:
                  qPrintable(recovery.message()));
     }
 
-    // The stage timer (#372) counted on while the app was gone.
+    // The stage timer (#372) includes the time the app was closed.
     void afterACrashTheStageTimerIsStillRunning()
     {
         const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 600, {}, {}};
@@ -1021,7 +1021,7 @@ private slots:
         QVERIFY(recovery.start(m_path, &live));
         QVERIFY(live.stageTimer()->live().isNull());
         QVERIFY(!recovery.message().contains("stage timer"));
-        // A normal quit drops it.
+        // A normal quit removes it.
         live.stageTimer()->setSaved({sermon});
         live.stageTimer()->start(sermon.id);
         recovery.finish();
@@ -1065,8 +1065,8 @@ private slots:
         }
     }
 
-    // A timer that can't be right isn't put on the stage, and a journal with nothing else in it
-    // leaves nothing to come back to.
+    // A timer that can't be correct isn't put on the stage. If the journal has nothing else in it,
+    // there is nothing to restore.
     void aStageTimerFarFromItsTimeStaysDown()
     {
         LiveSnapshot s;

@@ -773,8 +773,8 @@ private slots:
         QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
     }
 
-    // The stage timer (#372) appears in the stage's Timer box, and in a message with {timer}, and on
-    // no other output.
+    // The stage timer (#372) appears in the stage's Timer box and in a message with {timer}. It appears
+    // on no other output.
     void aStageTimerShowsOnTheStageOnly()
     {
         openLibrary();
@@ -790,7 +790,7 @@ private slots:
         QVERIFY(m_live->stageMessage()->show(message.id));
         QTRY_COMPARE(text(stage, "stageText_message"), QStringLiteral("Left: --:--"));
 
-        // Paused, so its text can't change during the checks.
+        // The timer is paused, so its text can't change during the checks.
         const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 754, {}, {}};
         const QDateTime now = QDateTime::currentDateTime();
         QVERIFY(m_live->stageTimer()->restore(startStageTimer(sermon, now).paused(now)));
@@ -800,7 +800,7 @@ private slots:
         QVERIFY(!anyTextContains(audience->contentItem(), "12:34"));
         QVERIFY(!anyTextContains(livestream->contentItem(), "12:34"));
 
-        // It counts from the Mac's clock: a timer that passed zero 15 seconds ago.
+        // The timer counts from the Mac's clock, and passed zero 15 seconds ago.
         QVERIFY(m_live->stageTimer()->restore(startStageTimer(sermon, QDateTime::currentDateTime().addSecs(-769))));
         QTRY_VERIFY(text(stage, "stageText_timer").startsWith("-0:1"));
 

@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// What the stage timer that's up reads now (#372), as the stage shows it. Empty when there is none.
+// The current text of the stage timer that's up (#372), as the stage shows it. Empty when none is up.
 Text {
     id: reading
 

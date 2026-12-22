@@ -39,8 +39,8 @@ struct Running {
 
 } // namespace
 
-// Tests for the stage timers (#372): the saved timer, and what a running one reads. Every test
-// passes in the time, so none waits for a timer to count.
+// Tests for the stage timers (#372). They cover the saved timer and the reading of a running one.
+// Every test passes in the time, so none waits for a timer to count.
 class StageTimerTest : public QObject
 {
     Q_OBJECT
@@ -125,11 +125,11 @@ private slots:
             QCOMPARE(resumed.text(later.addSecs(20)), timer.kind == StageTimer::Kind::CountUp ? "2:00" : "3:00");
             QCOMPARE(resumed.resumed(later.addSecs(20)), resumed);
         }
-        // Past zero too.
+        // This works past zero too.
         const LiveStageTimer over = startStageTimer(countdown(60), now).paused(now.addSecs(75));
         QCOMPARE(over.text(later), "-0:15");
         QCOMPARE(over.resumed(later).text(later.addSecs(5)), "-0:20");
-        // The end of a timer that counts to a time of day is a real time.
+        // A timer that counts to a time of day has a fixed end.
         const LiveStageTimer service = startStageTimer(until(10, 30), now);
         QVERIFY(!service.canPause());
         QCOMPARE(service.paused(now), service);
@@ -228,7 +228,7 @@ private slots:
         QVERIFY(!a.sameTiming(b));
     }
 
-    // What's up now. The clock is the test's own.
+    // The timer that's up now. The test sets the clock.
 
     void startingATimerReplacesTheOneThatIsUp()
     {
@@ -307,7 +307,7 @@ private slots:
         r.state.applyEdit(sermon, true);
         QCOMPARE(r.text(), "10:00");
         QCOMPARE(r.changed.size(), 2);
-        // Deleted, it can still be restarted.
+        // The operator can still restart a timer that was deleted from the list.
         r.now = r.now.addSecs(5);
         QVERIFY(r.state.restart());
         QCOMPARE(r.text(), "10:00");

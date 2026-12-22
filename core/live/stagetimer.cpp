@@ -170,7 +170,7 @@ LiveStageTimer startStageTimer(const StageTimer &timer, const QDateTime &now)
         live.mark = live.mark.addSecs(timer.seconds);
     if (timer.kind != StageTimer::Kind::Until)
         return live;
-    // Yesterday's time matters just after midnight.
+    // Just after midnight, the last time may be yesterday's.
     for (const int day : {-1, 0, 1}) {
         const QDateTime end(now.date().addDays(day), timer.until, now.timeRepresentation());
         live.mark = end.toUTC();

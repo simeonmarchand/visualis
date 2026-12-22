@@ -259,8 +259,8 @@ protected:
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
     // Waits up to 2 seconds until a layout has placed its rows, named `name`0 to `name``count - 1`.
-    // Any change to the model rebuilds the rows, and until the layout runs they lie on top of each
-    // other, so a click meant for one row can land on another.
+    // Any change to the model rebuilds the rows. Until the layout runs, the rows overlap, so a click
+    // meant for one row can hit another.
     [[nodiscard]] static bool waitForRows(QQuickWindow *window, const QString &name, int count)
     {
         return QTest::qWaitFor([&] {

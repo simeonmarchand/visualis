@@ -47,7 +47,7 @@ private slots:
         QVERIFY(m_timers->remove(id(1)));
         QVERIFY(m_timers->report().isEmpty());
 
-        // Another library has its own list. This list comes back when its library opens again.
+        // Another library has its own list. This list shows again when its library is reopened.
         const QList<StageTimer> saved = m_timers->timers();
         QCOMPARE(saved.size(), 2);
         const QString folder = m_songs->library()->folder();
@@ -105,7 +105,7 @@ private slots:
         QVERIFY2(stored.contains("sunset") && stored.contains("Dusk") && stored.contains("red"), qPrintable(stored));
     }
 
-    // An edit here reaches the timer that's up. Another library's version of it doesn't.
+    // An edit here changes the timer that's up. Another library's version of the timer doesn't.
     void theListReachesTheLiveState()
     {
         QVERIFY(m_timers->add("Sermon", "countdown", 1800, -1));
@@ -122,7 +122,7 @@ private slots:
         QCOMPARE(rows(), QStringList{"Older, 1:00"});
         QCOMPARE(m_running->live(), started);
 
-        // A new name alone doesn't bring this library's duration with it.
+        // Changing only the name doesn't apply this library's duration to the timer that's up.
         QVERIFY(m_timers->edit(id(0), "Talk", "countdown", 60, -1));
         QCOMPARE(m_running->name(), "Talk");
         QCOMPARE(m_running->live().mark, started.mark);
@@ -194,7 +194,7 @@ private slots:
         QVERIFY(!m_live->textCleared());
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
-        // A number that's still being typed is saved too.
+        // A number that the operator is still typing is saved too.
         type(window, "stageTimerMinutes", "12");
         type(window, "stageTimerSeconds", "30");
         click(window, "stageTimerSave");
@@ -271,7 +271,7 @@ private slots:
     }
 
     // Without a Timer box, the stage still shows the timer in a message with {timer}. The tests have no
-    // stage display, so a timer that has a box fails on that instead.
+    // stage display, so for a timer that has a box, the rail gives that as the reason instead.
     void aTimerInAMessageReachesTheStage()
     {
         auto *status = m_engine->singletonInstance<StageStatus *>("Visualis.Ui", "StageStatus");
@@ -316,7 +316,7 @@ private slots:
         QTRY_VERIFY(textOf(window, "stageTimerStripStatus").contains("no Timer box"));
         QCOMPARE(textOf(window, "stageTimerUp0"), "Not showing");
 
-        // A message with {timer} shows it after all.
+        // A message with {timer} does show the timer.
         const StageMessage left{QUuid::createUuid(), "{timer} left", 0};
         m_live->stageMessage()->setSaved({left});
         QVERIFY(m_live->stageMessage()->show(left.id));
@@ -324,8 +324,8 @@ private slots:
         QTRY_VERIFY(textOf(window, "stageTimerStripStatus").contains("no stage display"));
     }
 
-    // In the smallest window, the strips of a timer and a message that are up both stay inside it,
-    // with their buttons in reach.
+    // When a timer and a message are both up in the smallest window, both strips stay inside it and
+    // their buttons can be clicked.
     void bothStripsFitInTheSmallestWindow()
     {
         QVERIFY(m_timers->add("A long name for a timer that has to be cut short", "countdown", 7200, -1));
@@ -351,7 +351,7 @@ private slots:
     }
 
 private:
-    // Default without its Timer box, saved in the open library as "Band".
+    // The Default layout without its Timer box, saved in the open library as "Band".
     Template bandWithoutTimerBox()
     {
         Template band = builtInStageTemplate();

@@ -121,7 +121,7 @@ private slots:
         const LiveSnapshot unreadable = read(",\"stageTimer\":7");
         QVERIFY(unreadable.stageTimer.isNull());
         QCOMPARE(unreadable.warnings.size(), 1);
-        // Without its mark it can't say what it read, so it's reported, not started again.
+        // Without the timer's mark, its reading is unknown, so it's reported and not started again.
         const LiveSnapshot noMark = read(",\"stageTimer\":{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\","
                                          "\"name\":\"Sermon\",\"kind\":\"count_up\",\"mark\":\"x\"}");
         QVERIFY(noMark.stageTimer.isNull());

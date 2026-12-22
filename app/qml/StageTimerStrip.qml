@@ -3,8 +3,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The stage timer that's up (#372), with its controls, at the bottom of the right rail. Like
-// StageMessageStrip, it's always visible, and it shows a timer that was deleted from the list while
-// it was up. It's kept short, because both strips can show in the smallest window.
+// StageMessageStrip, it's always visible. It still shows a timer that was deleted from the list while
+// it was up. The strip is short, because both strips can show in the smallest window.
 Rectangle {
     id: strip
     objectName: "stageTimerStrip"

@@ -15,7 +15,7 @@ std::optional<QString> stageMessageText(const QString &text)
 QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer)
 {
     static const QRegularExpression token(QStringLiteral("\\{(clock|timer)\\}"), QRegularExpression::CaseInsensitiveOption);
-    // One pass, so text that was filled in is never filled in again.
+    // This makes one pass, so it never fills in text that it already filled in.
     QString out;
     qsizetype from = 0;
     for (const QRegularExpressionMatch &m : token.globalMatch(text)) {

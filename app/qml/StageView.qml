@@ -45,7 +45,7 @@ StageRegions {
         audience_output: audienceImage
     })
 
-    // An old `now` would show a timer that just started with too much time left.
+    // With an old `now`, a timer that just started would show too much time left.
     Connections {
         target: LiveState.stageTimer
         function onChanged() { root.now = new Date() }

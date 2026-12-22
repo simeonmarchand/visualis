@@ -42,7 +42,7 @@ public:
     // A clear time as the operator reads it, such as "30 seconds" or "1 min 30 s".
     Q_INVOKABLE static QString timeText(int seconds);
 
-    // fillInStageMessage, for QML.
+    // Calls fillInStageMessage, for QML.
     Q_INVOKABLE static QString fillIn(const QString &text, const QString &clock, const QString &timer)
     {
         return visualis::fillInStageMessage(text, clock, timer);

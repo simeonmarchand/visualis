@@ -16,9 +16,9 @@ Q_LOGGING_CATEGORY(lcRecovery, "visualis.recovery")
 
 namespace {
 
-// What the operator reads after `s` was restored into `live`. `message` and `timer` say whether the
-// stage message (#373) and the stage timer (#372) came back. The rail that shows them may be hidden,
-// so the banner names them. `refusal` is why the live item didn't come back, or "".
+// The text the operator reads after `s` was restored into `live`. `message` and `timer` say whether
+// the stage message (#373) and the stage timer (#372) were restored. The banner names them because
+// the rail that shows them may be hidden. `refusal` is why the live item wasn't restored, or "".
 QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool message, bool timer, const QString &refusal)
 {
     const QString onStage = message && timer ? QStringLiteral("the stage message and timer")

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Adds a stage timer (#372), or edits the one whose id openFor() gets. If a save fails, the dialog
-// stays open with what was entered and says why.
+// stays open with what the operator entered and says why.
 VDialog {
     id: dialog
     objectName: "stageTimerDialog"

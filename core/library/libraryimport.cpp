@@ -132,7 +132,7 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
 }
 
 // The saved list in the export's file `name`, such as the stage messages. Reports the entries that
-// can't be read, and those the manifest counts that are missing.
+// can't be read, and the entries that the manifest counts but the file lacks.
 template <typename T>
 QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name, const SavedListKind<T> &kind,
                        const QJsonObject &counts, const char *key)

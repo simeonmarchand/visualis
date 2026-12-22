@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The saved stage timers in the right rail (#372). Clicking a timer starts it on the stage, in place
-// of any other. StageTimerStrip pauses, restarts and clears the one that's up.
+// The saved stage timers in the right rail (#372). Clicking a timer starts it on the stage and
+// replaces any other. StageTimerStrip pauses, restarts and clears the timer that's up.
 StageList {
     id: root
 
@@ -37,7 +37,7 @@ StageList {
         upText: LiveState.stageTimer.paused ? "Paused" : "On stage"
         upTone: LiveState.stageTimer.paused ? "neutral" : "next"
         text: name
-        // The timer that's up keeps going, so a double-click can't restart it.
+        // Clicking the timer that's up does nothing, so a double-click can't restart it.
         onClicked: if (!up) Commands.run("start_stage_timer", timerId)
 
         ColumnLayout {

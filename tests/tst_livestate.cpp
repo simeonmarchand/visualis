@@ -848,7 +848,7 @@ private slots:
         QVERIFY(!live.hasLowerThird());
     }
 
-    // As with a stage message, what the operator does to the audience output leaves the timer alone.
+    // As with a stage message, what the operator does to the audience output doesn't affect the timer.
     void aStageTimerRunsUntilItsOwnClear()
     {
         const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 300, {}, {}};

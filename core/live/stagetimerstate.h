@@ -8,13 +8,13 @@
 
 namespace visualis {
 
-// The stage timer that's up (#372). Only the Timer boxes in stage templates draw it, and {timer} in
-// a stage message. Like the stage message (stagemessagestate.h), LiveState owns it but keeps it
-// separate from the layers that the audience and livestream outputs draw, so clears, covers, slides
-// and service changes leave it alone. Changes to it emit only its own changed().
+// The stage timer that's up (#372). Only the Timer boxes in stage templates and {timer} in a stage
+// message show it. Like the stage message (stagemessagestate.h), LiveState owns it but keeps it
+// separate from the layers that the audience and livestream outputs draw. So clears, covers, slides
+// and service changes don't affect it. Changes to it emit only its own changed().
 //
-// Nothing here counts, and nothing happens when a timer reaches zero. Whoever draws the timer asks
-// `live` for its text at that moment.
+// Nothing here counts, and nothing happens when a timer reaches zero. The code that draws the timer
+// asks `live` for its text at that moment.
 class StageTimerState : public QObject
 {
     Q_OBJECT
@@ -24,7 +24,7 @@ class StageTimerState : public QObject
     Q_PROPERTY(QString name READ name NOTIFY changed)
     Q_PROPERTY(bool paused READ isPaused NOTIFY changed)
     Q_PROPERTY(bool canPause READ canPause NOTIFY changed)
-    // Whether the text changes by itself, so what draws it has to keep up.
+    // Whether the text changes by itself, so the code that draws it has to keep redrawing.
     Q_PROPERTY(bool counting READ isCounting NOTIFY changed)
 
 public:
@@ -33,13 +33,13 @@ public:
     // The library's saved list, which start() picks from. Setting it never changes the timer that's
     // up, for the reason StageMessageState::setSaved gives.
     void setSaved(const QList<StageTimer> &saved) { m_saved = saved; }
-    // The operator edited `timer`. If it's up, its new name reaches the stage. With `newTiming`, it
-    // also starts again from the edit.
+    // The operator edited `timer`. If it's up, the stage gets its new name. With `newTiming`, it also
+    // starts again with the edited timing.
     void applyEdit(const StageTimer &timer, bool newTiming);
 
     // Each of these returns false and changes nothing when there is nothing to do.
 
-    // Starts a timer from the list in place of any other. The timer that's already up keeps going,
+    // Starts a timer from the list and replaces any other. Does nothing to a timer that's already up,
     // so a second click can't restart it.
     bool start(const QUuid &id);
     bool pause();
@@ -47,7 +47,7 @@ public:
     // Starts the timer that's up again from its beginning, even if it was paused.
     bool restart();
     bool clear();
-    // Puts the crash journal's timer back up. It counted on while the app was gone. Refuses a timer
+    // Puts the crash journal's timer back up. The time the app was closed counts too. Refuses a timer
     // that is more than a day from its mark.
     bool restore(const LiveStageTimer &timer);
 

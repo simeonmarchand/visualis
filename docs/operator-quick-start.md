@@ -99,12 +99,12 @@ A stage timer shows the people on stage how much time is left, or how long somet
 
 - To save a timer, click **+**, type a name and choose how it counts. **Count down** starts from a length, such as 30 minutes. **Until a time** counts down to a time of day, such as 10:00 AM. **Count up** starts from 0:00.
 - To start a timer, click it. It replaces any timer that's already up. Past zero, a countdown keeps going and shows how far over it is, such as `-0:15`.
-- To pause, restart or clear the timer, use the buttons at the bottom of the rail. A timer that counts to a time of day can't pause. The timer keeps running through Clear All, black, the logo, a new slide or a change of service.
+- To pause, restart or clear the timer, use the buttons at the bottom of the rail. You can't pause a timer that counts down to a time of day. Clear All, black, the logo, a new slide or a change of service doesn't stop the timer.
 - To edit, move or delete a timer, click **…** next to it, or right-click it. If you change how a running timer counts, it starts again. If you delete a timer that's up, it stays up until you clear it.
 
-A timer that counts to a time of day uses today's time if you start it up to an hour late, so a 10:00 timer started at 10:02 reads `-2:00`. After that, it counts to the same time tomorrow.
+You can start a timer that counts down to a time of day up to an hour late, and it still uses today's time. For example, a 10:00 timer started at 10:02 reads `-2:00`. If you start it more than an hour late, it counts down to the same time tomorrow.
 
-The timer shows in the stage template's Timer box. The built-in Default template has one, next to the clock. Your own templates don't have one until you add it in **Edit Stage…**. The rail tells you when the timer doesn't reach the stage, and why.
+The timer shows in the stage template's Timer box. The built-in Default template has a Timer box next to the clock. Your own templates don't have one until you add it in **Edit Stage…**. If the timer doesn't reach the stage, the rail tells you why.
 
 ## When something goes wrong
 
@@ -127,7 +127,7 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. A stage timer comes back too, and counts the time Visualis was closed. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or timer is still up.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. If a stage timer was up, it comes back too, and it counts the time Visualis was closed. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or timer is still up.
 3. Check the preview, then click **OK** on the banner and carry on.
 
 If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message or timer come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
