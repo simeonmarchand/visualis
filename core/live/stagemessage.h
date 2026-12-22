@@ -13,7 +13,8 @@
 namespace visualis {
 
 // One message in the library's saved list (#373), such as "Wrap up". The operator shows it on the
-// stage from the right rail. In the text, "{clock}" stands for the time (ClockFormat::fillIn).
+// stage from the right rail. In the text, "{clock}" stands for the time and
+// "{timer}" for the stage timer (fillInStageMessage).
 struct StageMessage {
     QUuid id;
     QString text;
@@ -53,6 +54,11 @@ inline constexpr int kMaxStageMessageSeconds = 24 * 60 * 60;
 // The text as stored, which is trimmed. Returns nothing when the text is empty or longer than
 // kMaxStageMessageLength.
 std::optional<QString> stageMessageText(const QString &text);
+
+// The message's text as the stage shows it. Each "{clock}", in either case, becomes `clock`, the time
+// in the box's format. Each "{timer}" becomes `timer`, the stage timer's text (#372), or "--:--" when
+// that's empty.
+QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer);
 
 // One message as {"id", "text", "clearAfter"} plus its `extra`. The crash journal uses this format too.
 QJsonObject stageMessageToJson(const StageMessage &message);

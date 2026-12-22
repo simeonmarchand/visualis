@@ -62,6 +62,18 @@ private slots:
         QVERIFY(!stageMessageText(QString(kMaxStageMessageLength + 1, 'x')));
     }
 
+    void tokensShowTheClockAndTheTimer()
+    {
+        QCOMPARE(fillInStageMessage("Wrap up", "9:05", {}), "Wrap up");
+        QCOMPARE(fillInStageMessage("It's {clock}: done by {Clock}?", "9:05", {}), "It's 9:05: done by 9:05?");
+        QCOMPARE(fillInStageMessage("{song} {clock", "9:05", {}), "{song} {clock");   // left as typed
+        QCOMPARE(fillInStageMessage("{timer} left, {TIMER}!", "9:05", "4:59"), "4:59 left, 4:59!");
+        QCOMPARE(fillInStageMessage("{timer} left at {clock}", "9:05", "-0:01"), "-0:01 left at 9:05");
+        QCOMPARE(fillInStageMessage("{timer} left", "9:05", {}), "--:-- left");
+        // Filled-in text isn't filled in again.
+        QCOMPARE(fillInStageMessage("{timer}{clock}", "9:05", "{clock}"), "{clock}9:05");
+    }
+
     void aStageMessageClearsItselfAfterItsTime()
     {
         const StageMessage brief{QUuid::createUuid(), "Slower", 1};

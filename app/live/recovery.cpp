@@ -14,6 +14,55 @@ using namespace visualis;
 
 Q_LOGGING_CATEGORY(lcRecovery, "visualis.recovery")
 
+namespace {
+
+// What the operator reads after `s` was restored into `live`. `message` and `timer` say whether the
+// stage message (#373) and the stage timer (#372) came back. The rail that shows them may be hidden,
+// so the banner names them. `refusal` is why the live item didn't come back, or "".
+QString recoveryBanner(const LiveState &live, const LiveSnapshot &s, bool message, bool timer, const QString &refusal)
+{
+    const QString onStage = message && timer ? QStringLiteral("the stage message and timer")
+                          : message          ? QStringLiteral("the stage message")
+                          : timer            ? QStringLiteral("the stage timer")
+                                             : QString();
+    if (!refusal.isEmpty()) {
+        const QString stillUp = message && timer ? QStringLiteral(" The stage message and timer are still up.")
+                              : message          ? QStringLiteral(" The stage message is still up.")
+                              : timer            ? QStringLiteral(" The stage timer is still up.")
+                                                 : QString();
+        return QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2")
+            .arg(refusal, stillUp);
+    }
+
+    const bool onlyStage = !onStage.isEmpty() && !live.hasSlide() && s.background.background.isNull()
+                           && live.lowerThird().regions.isEmpty();
+    QString where;
+    if (onlyStage) {
+        where = onStage;
+    } else if (live.hasSlide()) {
+        const QString slide = QStringLiteral("slide %1 of %2").arg(live.slideIndex() + 1).arg(live.slideCount());
+        where = live.songTitle().isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(live.songTitle(), slide);
+    } else if (!live.background().background.isNull()) {
+        where = QStringLiteral("the background");
+    } else if (!live.lowerThird().regions.isEmpty()) {
+        where = QStringLiteral("the lower third");
+    } else {
+        where = QStringLiteral("no background (its file is missing)");
+    }
+
+    if (live.cover() == LiveState::Cover::Black)
+        where += QStringLiteral(", under black");
+    else if (live.cover() == LiveState::Cover::Logo)
+        where += live.logoSource().isEmpty() ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
+                                             : QStringLiteral(", under the logo");
+    if (!onStage.isEmpty() && !onlyStage)
+        where += QStringLiteral(", with %1 up").arg(onStage);
+    return QStringLiteral("Visualis didn't quit normally last time. Back on %1 as of %2.")
+        .arg(where, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
+}
+
+} // namespace
+
 QString Recovery::defaultJournalPath()
 {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath("live-journal.json");
@@ -74,15 +123,8 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
-            // The rail that shows these may be hidden, so the banner says what came back.
-            QStringList stageParts;
-            if (live->stageMessage()->restore(s.stageMessage))
-                stageParts << QStringLiteral("message");
-            if (live->stageTimer()->restore(s.stageTimer))
-                stageParts << QStringLiteral("timer");
-            // "stage message", "stage timer" or "stage message and timer"; "" when neither did.
-            const QString onStage = stageParts.isEmpty() ? QString()
-                                                         : QStringLiteral("stage ") + stageParts.join(QStringLiteral(" and "));
+            const bool message = live->stageMessage()->restore(s.stageMessage);
+            const bool timer = live->stageTimer()->restore(s.stageTimer);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).
@@ -90,34 +132,11 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     live->goToBlack();
             }
             restored = true;
-            if (!refusal.isEmpty()) {
-                m_message = QStringLiteral("Visualis didn't quit normally last time, and what was live wasn't restored: %1%2")
-                                .arg(refusal, onStage.isEmpty() ? QString()
-                                              : QStringLiteral(" The %1 %2 still up.")
-                                                    .arg(onStage, stageParts.size() > 1 ? QStringLiteral("are") : QStringLiteral("is")));
-                qCWarning(lcRecovery).noquote() << "not restored:" << refusal;
-            } else {
-                const QString slide = QStringLiteral("slide %1 of %2").arg(live->slideIndex() + 1).arg(live->slideCount());
-                const QString title = live->songTitle();
-                const bool onlyStage = !onStage.isEmpty() && !live->hasSlide() && s.background.background.isNull()
-                                       && live->lowerThird().regions.isEmpty();
-                const QString where = onlyStage ? QStringLiteral("the ") + onStage
-                    : live->hasSlide()
-                    ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
-                    : !live->background().background.isNull() ? QStringLiteral("the background")
-                    : !live->lowerThird().regions.isEmpty() ? QStringLiteral("the lower third")
-                                                            : QStringLiteral("no background (its file is missing)");
-                const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
-                                      : live->cover() != LiveState::Cover::Logo ? QString()
-                                      : live->logoSource().isEmpty()
-                                          ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
-                                          : QStringLiteral(", under the logo");
-                const QString withStage = onStage.isEmpty() || onlyStage ? QString()
-                                                                        : QStringLiteral(", with the %1 up").arg(onStage);
-                m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2%3 as of %4.")
-                                .arg(where, covered, withStage, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
-                qCInfo(lcRecovery).noquote() << "restored after a crash:" << where;
-            }
+            m_message = recoveryBanner(*live, s, message, timer, refusal);
+            if (refusal.isEmpty())
+                qCInfo(lcRecovery).noquote() << m_message;
+            else
+                qCWarning(lcRecovery).noquote() << m_message;
             emit messageChanged();
         }
     }

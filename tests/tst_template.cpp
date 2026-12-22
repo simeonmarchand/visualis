@@ -1226,28 +1226,6 @@ private slots:
         QVERIFY2(garbled.problem.contains("\"not-an-id\" isn't a template id"), qPrintable(garbled.problem));
     }
 
-    // {clock} in a stage message shows the time in the Message box's own format (#373).
-    void aMessagesClockTokenShowsTheTime()
-    {
-        const QDateTime now(QDate(2026, 12, 20), QTime(9, 5, 7));
-        const ClockFormat format{false, false, false};
-        QCOMPARE(format.fillIn("Wrap up", now, {}), "Wrap up");
-        QCOMPARE(format.fillIn("It's {clock}: done by {Clock}?", now, {}), "It's 9:05: done by 9:05?");
-        QCOMPARE(format.fillIn("{song} {clock", now, {}), "{song} {clock");   // left as typed
-    }
-
-    // {timer} shows the stage timer that's up (#372).
-    void aMessagesTimerTokenShowsTheTimer()
-    {
-        const QDateTime now(QDate(2026, 12, 20), QTime(9, 5, 7));
-        const ClockFormat format{false, false, false};
-        QCOMPARE(format.fillIn("{timer} left, {TIMER}!", now, "4:59"), "4:59 left, 4:59!");
-        QCOMPARE(format.fillIn("{timer} left at {clock}", now, "-0:01"), "-0:01 left at 9:05");
-        QCOMPARE(format.fillIn("{timer} left", now, {}), "--:-- left");
-        // Filled-in text isn't filled in again.
-        QCOMPARE(format.fillIn("{timer}{clock}", now, "{clock}"), "{clock}9:05");
-    }
-
     void aMessageBoxKeepsItsClockFormat()
     {
         Template t = builtInStageTemplate();

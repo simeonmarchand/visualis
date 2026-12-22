@@ -155,7 +155,7 @@ Item {
                         : region.source === "timer" ? root.timerText
                         : region.source === "fixed_text" ? region.fixedText
                         : region.source === "message"
-                          ? region.clockFormat.fillIn(root.texts.message ?? "", root.now, root.timerText)
+                          ? StageMessages.fillIn(root.texts.message ?? "", region.clockFormat.format(root.now), root.timerText)
                         : root.texts[region.source] ?? ""
                     opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment

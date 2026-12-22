@@ -215,9 +215,6 @@ public:
 
     // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
     Q_INVOKABLE QString format(const QDateTime &now) const;
-    // A stage message's text (#373) with each "{clock}", in either case, replaced by format(now),
-    // and each "{timer}" by `timer`, the stage timer's text (#372), or by "--:--" when it's empty.
-    Q_INVOKABLE QString fillIn(const QString &text, const QDateTime &now, const QString &timer) const;
 };
 
 // `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight

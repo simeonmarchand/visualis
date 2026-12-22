@@ -1,5 +1,7 @@
 #include "live/stagemessage.h"
 
+#include <QRegularExpression>
+
 namespace visualis {
 
 std::optional<QString> stageMessageText(const QString &text)
@@ -8,6 +10,23 @@ std::optional<QString> stageMessageText(const QString &text)
     if (trimmed.isEmpty() || trimmed.size() > kMaxStageMessageLength)
         return std::nullopt;
     return trimmed;
+}
+
+QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer)
+{
+    static const QRegularExpression token(QStringLiteral("\\{(clock|timer)\\}"), QRegularExpression::CaseInsensitiveOption);
+    // One pass, so text that was filled in is never filled in again.
+    QString out;
+    qsizetype from = 0;
+    for (const QRegularExpressionMatch &m : token.globalMatch(text)) {
+        out += QStringView(text).sliced(from, m.capturedStart() - from);
+        if (m.capturedView(1).compare(u"clock", Qt::CaseInsensitive) == 0)
+            out += clock;
+        else
+            out += timer.isEmpty() ? QStringLiteral("--:--") : timer;
+        from = m.capturedEnd();
+    }
+    return out + QStringView(text).sliced(from);
 }
 
 bool StageMessage::edit(const QString &newText, int newClearAfter)
