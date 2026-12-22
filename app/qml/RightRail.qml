@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The right rail: the live output preview, the layer clear controls, the live background,
-// stage layout switcher (#396), stage messages (#373), and Templates…. The displays are in Settings
+// stage layout switcher (#396), stage timers (#372), stage messages (#373), and Templates…. The displays are in Settings
 // (#261).
 Rectangle {
     id: rightRail
@@ -369,7 +369,11 @@ Rectangle {
             }
         }
 
-        // This is below the scrolling part, so showing a message doesn't move the row just clicked.
+        // These are below the scrolling part, so starting a timer or showing a message doesn't move the
+        // row just clicked.
+        StageTimerStrip {
+            Layout.fillWidth: true
+        }
         StageMessageStrip {
             Layout.fillWidth: true
         }

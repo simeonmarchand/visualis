@@ -3,6 +3,7 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/stagemessage.h"
+#include "live/stagetimer.h"
 #include "service/service.h"
 #include "song/song.h"
 #include "template/template.h"
@@ -53,6 +54,8 @@ struct LiveSnapshot
     LiveState::Cover cover = LiveState::Cover::None;
     // The stage message (#373). Older journals don't have it.
     LiveStageMessage stageMessage;
+    // The stage timer (#372). Older journals don't have it.
+    LiveStageTimer stageTimer;
     // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
     // the caller logs them.
     QStringList warnings;
@@ -60,7 +63,8 @@ struct LiveSnapshot
 
     bool isEmpty() const
     {
-        return !song && !serviceItem && background.background.isNull() && !heldLowerThird && stageMessage.isNull();
+        return !song && !serviceItem && background.background.isNull() && !heldLowerThird && stageMessage.isNull()
+               && stageTimer.isNull();
     }
 };
 

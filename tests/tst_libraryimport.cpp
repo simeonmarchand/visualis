@@ -3,6 +3,7 @@
 #include "library/library.h"
 #include "otherprogram.h"
 #include "live/stagemessage.h"
+#include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -273,6 +274,57 @@ private slots:
             return r.imported.stageMessages == 0 ? r.problems : QStringList();
         };
         writeFile(file, "[{\"text\":\"No id\"}]");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        writeFile(file, "not json");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        QVERIFY(QFile::remove(file));   // the manifest still lists one
+        QCOMPARE(problemsAfterImport().size(), 1);
+    }
+
+    // Stage timers (#372) import as the messages do. An export from before them has neither the file
+    // nor the count.
+    void stageTimersTheLibraryLacksAreAdded()
+    {
+        const SavedListKind<StageTimer> &kind = savedStageTimers();
+        const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 1800, {}, {}};
+        const StageTimer worship{QUuid::createUuid(), "Worship", StageTimer::Kind::CountUp, 300, {}, {}};
+        TestLibrary from;
+        QTemporaryDir before;
+        const QString older = from.exportTo(before.path());
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {sermon, worship})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        StageTimer edited = sermon;
+        edited.seconds = 2400;
+        TestLibrary to;
+        QVERIFY(to.library->setSetting(kind.setting, savedListToJson(kind, {edited})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.stageTimers, 1);
+        QCOMPARE(r.alreadyThere.stageTimers, 1);
+        QCOMPARE(savedListFromJson(kind, to.library->setting(kind.setting)).items, (QList<StageTimer>{edited, worship}));
+
+        const LibraryImportResult none = importLibrary(older, *to.library);
+        QVERIFY2(none.ok() && none.problems.isEmpty(), qPrintable(none.error + none.problems.join('\n')));
+        QCOMPARE(none.imported.stageTimers, 0);
+    }
+
+    void badStageTimersInAnExportAreReported()
+    {
+        const SavedListKind<StageTimer> &kind = savedStageTimers();
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {{QUuid::createUuid(), "Worship",
+                                         StageTimer::Kind::CountUp, 300, {}, {}}})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/stage-timers.json";
+        const auto problemsAfterImport = [&folder] {
+            TestLibrary to;
+            const LibraryImportResult r = importLibrary(folder, *to.library);
+            return r.imported.stageTimers == 0 ? r.problems : QStringList();
+        };
+        writeFile(file, "[{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"name\":\"A\",\"kind\":\"sunset\"}]");
         QCOMPARE(problemsAfterImport().size(), 1);
         writeFile(file, "not json");
         QCOMPARE(problemsAfterImport().size(), 1);

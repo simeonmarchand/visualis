@@ -44,6 +44,13 @@ VDialog {
             accept()
     }
 
+    // Replaces the selected text, or adds at the cursor.
+    function insert(token: string) {
+        messageField.remove(messageField.selectionStart, messageField.selectionEnd)
+        messageField.insert(messageField.cursorPosition, token)
+        messageField.forceActiveFocus()
+    }
+
     onRejected: StageMessages.clearReport()
 
     contentItem: ColumnLayout {
@@ -94,15 +101,25 @@ VDialog {
                 iconName: "clock"
                 variant: "secondary"
                 focusPolicy: Qt.NoFocus   // keep the cursor in the text
-                onClicked: {
-                    messageField.remove(messageField.selectionStart, messageField.selectionEnd)
-                    messageField.insert(messageField.cursorPosition, "{clock}")
-                    messageField.forceActiveFocus()
-                }
+                onClicked: dialog.insert("{clock}")
 
                 VTooltip {
                     visible: clockButton.hovered
                     text: "Insert {clock}, which shows the time on the stage"
+                }
+            }
+
+            VButton {
+                id: timerButton
+                objectName: "stageMessageInsertTimer"
+                text: "Timer"
+                variant: "secondary"
+                focusPolicy: Qt.NoFocus
+                onClicked: dialog.insert("{timer}")
+
+                VTooltip {
+                    visible: timerButton.hovered
+                    text: "Insert {timer}, which shows the stage timer that's running"
                 }
             }
         }

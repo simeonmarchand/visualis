@@ -68,6 +68,10 @@ qt_add_qml_module(visualis_ui
         qml/StageMessageList.qml
         qml/StageMessageDialog.qml
         qml/StageMessageStrip.qml
+        qml/StageTimerList.qml
+        qml/StageTimerDialog.qml
+        qml/StageTimerStrip.qml
+        qml/StageTimerReading.qml
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml
         qml/AboutDialog.qml
@@ -165,7 +169,7 @@ qt_add_qml_module(visualis_ui
         output/latencyprobe.h output/latencyprobe.cpp
         output/previewlayout.h output/previewlayout.cpp
         output/stagelayout.h output/stagelayout.cpp
-        output/stagemessagestatus.h output/stagemessagestatus.cpp
+        output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
@@ -174,6 +178,7 @@ qt_add_qml_module(visualis_ui
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
         live/stagemessages.h live/stagemessages.cpp
+        live/stagetimers.h live/stagetimers.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp

@@ -268,12 +268,14 @@ private slots:
         QCOMPARE(field->property("text").toString(), "c b.l");
         click(window, "stageMessageInsertClock");
         QCOMPARE(field->property("text").toString(), "c b.l{clock}");
+        click(window, "stageMessageInsertTimer");
+        QCOMPARE(field->property("text").toString(), "c b.l{clock}{timer}");
         QCOMPARE(m_live->slideIndex(), 0);
         QVERIFY(!m_live->textCleared());
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(texts(), QStringList{"c b.l{clock}"});
+        QTRY_COMPARE(texts(), QStringList{"c b.l{clock}{timer}"});
         QTRY_VERIFY(!dialogOpen(window));
         QVERIFY(m_live->stageMessage()->text().isEmpty());   // saving doesn't show it
         QTest::keyClick(window, Qt::Key_Right);

@@ -32,6 +32,7 @@ StageRegions {
         next_slide_group: LiveState.nextSlideGroupColor,
         next_arrangement_group: LiveState.nextArrangementGroupColor
     })
+    timer: LiveState.stageTimer.live
     hasSlide: LiveState.hasSlide
     textCleared: LiveState.textCleared
     slideAspect: OutputController.audienceAspect

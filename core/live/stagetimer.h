@@ -40,6 +40,9 @@ inline constexpr int kMaxStageTimerSeconds = 24 * 60 * 60;
 // The name as stored, which is trimmed. Returns nothing when it's empty or longer than
 // kMaxStageTimerNameLength.
 std::optional<QString> stageTimerName(const QString &name);
+// "countdown", "until" or "count_up", as stored. Nothing for a name this version doesn't know.
+QString stageTimerKindName(StageTimer::Kind kind);
+std::optional<StageTimer::Kind> stageTimerKindFromName(const QString &name);
 // What's wrong with the timer's duration or time of day, or "" when it can run.
 QString stageTimerProblem(const StageTimer &timer);
 
@@ -74,6 +77,9 @@ public:
     qint64 reading(const QDateTime &now) const;
     // The reading as the stage shows it, or "" when no timer is up.
     Q_INVOKABLE QString text(const QDateTime &now) const;
+
+    // Whether a timer from a crash journal can be right: its reading is a day or less.
+    bool canRestore(const QDateTime &now) const;
 
     // This timer paused at `now`, or going on from its reading at `now`. The timer itself when
     // there is nothing to change.

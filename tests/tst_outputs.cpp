@@ -773,6 +773,42 @@ private slots:
         QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
     }
 
+    // The stage timer (#372) appears in the stage's Timer box, and in a message with {timer}, and on
+    // no other output.
+    void aStageTimerShowsOnTheStageOnly()
+    {
+        openLibrary();
+        QQuickWindow *stage = output("stage");
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        QTRY_VERIFY(findItem(stage, "stageText_timer"));
+        QCOMPARE(text(stage, "stageText_timer"), QString());
+        QVERIFY(!findItem(stage, "stageFill_timer")->isVisible());
+
+        const StageMessage message{QUuid::createUuid(), "Left: {timer}", 0};
+        m_live->stageMessage()->setSaved({message});
+        QVERIFY(m_live->stageMessage()->show(message.id));
+        QTRY_COMPARE(text(stage, "stageText_message"), QStringLiteral("Left: --:--"));
+
+        // Paused, so its text can't change during the checks.
+        const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 754, {}, {}};
+        const QDateTime now = QDateTime::currentDateTime();
+        QVERIFY(m_live->stageTimer()->restore(startStageTimer(sermon, now).paused(now)));
+        QTRY_COMPARE(text(stage, "stageText_timer"), QStringLiteral("12:34"));
+        QTRY_COMPARE(text(stage, "stageText_message"), QStringLiteral("Left: 12:34"));
+        QVERIFY(findItem(stage, "stageFill_timer")->isVisible());
+        QVERIFY(!anyTextContains(audience->contentItem(), "12:34"));
+        QVERIFY(!anyTextContains(livestream->contentItem(), "12:34"));
+
+        // It counts from the Mac's clock: a timer that passed zero 15 seconds ago.
+        QVERIFY(m_live->stageTimer()->restore(startStageTimer(sermon, QDateTime::currentDateTime().addSecs(-769))));
+        QTRY_VERIFY(text(stage, "stageText_timer").startsWith("-0:1"));
+
+        QVERIFY(m_live->stageTimer()->clear());
+        QTRY_COMPARE(text(stage, "stageText_timer"), QString());
+        QVERIFY(!findItem(stage, "stageFill_timer")->isVisible());
+    }
+
     // The stage draws its template's background color and a fixed-text box's text (#395), and
     // Default stays black.
     void stageDrawsItsBackgroundAndFixedText()

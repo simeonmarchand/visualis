@@ -29,6 +29,20 @@ std::optional<QString> stageTimerName(const QString &name)
     return trimmed;
 }
 
+QString stageTimerKindName(StageTimer::Kind kind)
+{
+    const auto found = std::find_if(std::cbegin(kKindNames), std::cend(kKindNames),
+                                    [kind](const auto &k) { return k.first == kind; });
+    return QLatin1StringView(found->second);
+}
+
+std::optional<StageTimer::Kind> stageTimerKindFromName(const QString &name)
+{
+    const auto found = std::find_if(std::cbegin(kKindNames), std::cend(kKindNames),
+                                    [&name](const auto &k) { return name == QLatin1StringView(k.second); });
+    return found == std::cend(kKindNames) ? std::nullopt : std::optional(found->first);
+}
+
 QString stageTimerProblem(const StageTimer &timer)
 {
     if (timer.kind == StageTimer::Kind::Countdown && (timer.seconds < 1 || timer.seconds > kMaxStageTimerSeconds))
@@ -49,10 +63,7 @@ QJsonObject stageTimerToJson(const StageTimer &timer)
     QJsonObject o = timer.extra;
     o["id"] = timer.id.toString(QUuid::WithoutBraces);
     o["name"] = timer.name;
-    for (const auto &[kind, name] : kKindNames) {
-        if (kind == timer.kind)
-            o["kind"] = QLatin1StringView(name);
-    }
+    o["kind"] = stageTimerKindName(timer.kind);
     if (timer.kind == StageTimer::Kind::Countdown)
         o["seconds"] = timer.seconds;
     else if (timer.kind == StageTimer::Kind::Until)
@@ -67,19 +78,18 @@ std::optional<StageTimer> stageTimerFromJson(const QJsonValue &json, QString *pr
     timer.id = QUuid::fromString(o.take("id").toString());
     const std::optional<QString> name = stageTimerName(o.take("name").toString());
     const QString kindName = o.take("kind").toString();
-    const auto kind = std::find_if(std::cbegin(kKindNames), std::cend(kKindNames),
-                                   [&kindName](const auto &k) { return kindName == QLatin1StringView(k.second); });
+    const std::optional<StageTimer::Kind> kind = stageTimerKindFromName(kindName);
     if (timer.id.isNull())
         *problem = QStringLiteral("it has no id");
     else if (!name)
         *problem = QStringLiteral("its name is empty or too long");
-    else if (kind == std::cend(kKindNames))
+    else if (!kind)
         *problem = QStringLiteral("this version doesn't know its kind, \"%1\"").arg(kindName);
     if (!problem->isEmpty())
         return std::nullopt;
 
     timer.name = *name;
-    timer.kind = kind->first;
+    timer.kind = *kind;
     if (timer.kind == StageTimer::Kind::Countdown)
         timer.seconds = o.take("seconds").toInt();
     else if (timer.kind == StageTimer::Kind::Until)
@@ -124,6 +134,15 @@ qint64 LiveStageTimer::reading(const QDateTime &now) const
 QString LiveStageTimer::text(const QDateTime &now) const
 {
     return isNull() ? QString() : formatReading(reading(now), timer.kind != StageTimer::Kind::CountUp);
+}
+
+bool LiveStageTimer::canRestore(const QDateTime &now) const
+{
+    constexpr qint64 kDayMs = 24 * 60 * 60 * 1000;
+    if (isNull() || !mark.isValid())
+        return false;
+    const qint64 ms = reading(now);
+    return ms >= -kDayMs && ms <= kDayMs;
 }
 
 LiveStageTimer LiveStageTimer::paused(const QDateTime &now) const

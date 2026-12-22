@@ -187,6 +187,9 @@ private slots:
         QTest::newRow("song slide, negative index")
             << keyRow("X", "goto_song_slide", QVariantList{kSongSlide[0], "9b2d4e61-7c3a-4f58-8e19-a0b2c3d4e5f6/-1"}) << false;
         QTest::newRow("song slide, a third part") << keyRow("X", "goto_song_slide", kSongSlide + QVariantList{1}) << false;
+        QTest::newRow("stage timer") << keyRow("X", "start_stage_timer", "6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10") << true;
+        QTest::newRow("no stage timer") << keyRow("X", "start_stage_timer") << false;
+        QTest::newRow("pause the stage timer") << keyRow("X", "pause_stage_timer") << true;
         QTest::newRow("channel 17") << midiRow(Source::NoteOn, 17, 60, "black") << false;
         QTest::newRow("note 128") << midiRow(Source::NoteOn, 1, 128, "black") << false;
         QTest::newRow("pass on a key") << [] { Mapping m = keyRow("X", "goto_slide"); m.pass = Pass::Number; return m; }() << false;

@@ -13,6 +13,8 @@ Rectangle {
     property real to: 100
     property real stepSize: 1
     property int decimals: 0
+    // Pads with leading zeros to this many characters, as the minutes in 10:05 need.
+    property int minimumDigits: 1
     property string suffix: ""
     property bool editable: true
     property int buttonFocusPolicy: Qt.NoFocus
@@ -30,7 +32,7 @@ Rectangle {
     }
 
     function formattedValue(): string {
-        return value.toFixed(Math.max(0, decimals)) + suffix
+        return value.toFixed(Math.max(0, decimals)).padStart(minimumDigits, "0") + suffix
     }
 
     function _rebindDisplay(): void {

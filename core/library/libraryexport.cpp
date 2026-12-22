@@ -1,7 +1,9 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "library/libraryfiles.h"
-#include "live/stagemessagestore.h"
+#include "live/savedliststore.h"
+#include "live/stagemessage.h"
+#include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -32,6 +34,20 @@ namespace visualis {
 namespace {
 
 using namespace exportfiles;
+
+// Writes a saved list, such as the stage messages, to `path`, or no file when it's empty. Sets
+// `count` to the entries written. Returns false when the file couldn't be written.
+template <typename T>
+bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
+                    QStringList &problems)
+{
+    const SavedList<T> list = loadSavedList(library, kind);
+    if (!list.error.isEmpty())
+        problems << list.error;
+    problems << list.warnings;
+    count = int(list.items.size());
+    return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
+}
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
 // how many were written. Each item that wasn't written goes into `problems` as
@@ -137,14 +153,10 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
-    const StageMessagesResult messages = loadStageMessages(library);
-    if (!messages.error.isEmpty())
-        result.problems << messages.error;
-    result.problems << messages.warnings;
-    result.stageMessages = int(messages.messages.size());
-    if (!messages.messages.isEmpty()
-        && !writeSynced(out.filePath(kStageMessages), stageMessagesToJson(messages.messages).toUtf8()))
+    if (!writeSavedList(library, savedStageMessages(), out.filePath(kStageMessages), result.stageMessages, result.problems))
         return fail(QStringLiteral("couldn't write the stage messages"));
+    if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
+        return fail(QStringLiteral("couldn't write the stage timers"));
 
     // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;
@@ -220,7 +232,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"templates", result.templates},
                                {"presentations", result.presentations},
                                {"media", int(assets.size())},
-                               {"stageMessages", result.stageMessages}}},
+                               {"stageMessages", result.stageMessages},
+                               {"stageTimers", result.stageTimers}}},
     };
     if (!writeSynced(out.filePath(kManifest), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the export's summary file"));

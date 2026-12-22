@@ -731,7 +731,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 18);
+        QCOMPARE(commandNames().size(), 22);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
@@ -806,6 +806,68 @@ private slots:
         live.clearService();
         live.show(a, 1);
         QCOMPARE(live.stageMessage()->text(), "Wrap up");
+    }
+
+    // Stage timers (#372).
+    void stageTimerCommandsChangeNothingElse()
+    {
+        const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 300, {}, {}};
+        QDateTime now(QDate(2026, 12, 20), QTime(10, 0));
+        LiveState live;
+        StageTimerState &timer = *live.stageTimer();
+        timer.setClock([&now] { return now; });
+        timer.setSaved({sermon});
+        live.show(libraryItem(arranged()), 2);
+        const Content content = live.content();
+        QSignalSpy changed(&live, &LiveState::changed);
+        QSignalSpy timerChanged(&timer, &StageTimerState::changed);
+
+        for (const char *command : {"start_stage_timer", "pause_stage_timer", "restart_stage_timer", "clear_stage_timer"})
+            QVERIFY2(!runCommand(live, command), command);   // nothing to do
+        QVERIFY(!runCommand(live, "start_stage_timer", "x"));
+        QCOMPARE(timerChanged.size(), 0);
+
+        QVERIFY(runCommand(live, "start_stage_timer", sermon.id.toString(QUuid::WithoutBraces)));
+        now = now.addSecs(60);
+        QCOMPARE(timer.live().text(now), "4:00");
+        QVERIFY(runCommand(live, "pause_stage_timer"));
+        now = now.addSecs(60);
+        QCOMPARE(timer.live().text(now), "4:00");
+        QVERIFY(runCommand(live, "pause_stage_timer"));   // and resumes
+        now = now.addSecs(60);
+        QCOMPARE(timer.live().text(now), "3:00");
+        QVERIFY(runCommand(live, "restart_stage_timer"));
+        QCOMPARE(timer.live().text(now), "5:00");
+        QVERIFY(runCommand(live, "clear_stage_timer"));
+        QCOMPARE(timer.live().text(now), "");
+        QCOMPARE(timerChanged.size(), 5);
+
+        // The audience and livestream outputs draw LiveState's layers, which haven't changed.
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(live.content(), content);
+        QVERIFY(!live.hasLowerThird());
+    }
+
+    // As with a stage message, what the operator does to the audience output leaves the timer alone.
+    void aStageTimerRunsUntilItsOwnClear()
+    {
+        const StageTimer sermon{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 300, {}, {}};
+        LiveState live;
+        live.setLogo(QUuid::createUuid());
+        live.stageTimer()->setSaved({sermon});
+        const LiveItem a = libraryItem(arranged());
+        live.show(a, 0);
+        QVERIFY(live.stageTimer()->start(sermon.id));
+        const LiveStageTimer running = live.stageTimer()->live();
+        for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "clear_all", "black",
+                                    "logo", "next_slide", "prev_slide", "clear_stage_message"}) {
+            QVERIFY2(runCommand(live, command), command);
+            QCOMPARE(live.stageTimer()->live(), running);
+        }
+        live.setService(QUuid::createUuid(), {a});
+        live.clearService();
+        live.show(a, 1);
+        QCOMPARE(live.stageTimer()->live(), running);
     }
 
     // A slide's hot key (#532) runs goto_song_slide with [song id, slide key].

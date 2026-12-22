@@ -2,7 +2,7 @@
 #include "library/library.h"
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
-#include "live/stagemessagestore.h"
+#include "live/savedliststore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -32,7 +32,7 @@ using namespace exportfiles;
 // far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
 constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
-constexpr qint64 kMaxStageMessagesBytes = 4 * 1024 * 1024;
+constexpr qint64 kMaxSavedListBytes = 4 * 1024 * 1024;
 
 struct FileRead {
     QByteArray bytes;
@@ -131,6 +131,29 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
                       .arg(QLatin1String(found == 1 ? "is" : "are"));
 }
 
+// The saved list in the export's file `name`, such as the stage messages. Reports the entries that
+// can't be read, and those the manifest counts that are missing.
+template <typename T>
+QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name, const SavedListKind<T> &kind,
+                       const QJsonObject &counts, const char *key, const char *one, const char *many)
+{
+    const QString path = in.filePath(QLatin1String(name));
+    if (!QFileInfo(path).isFile()) {
+        checkCount(r, counts, key, 0, one, many);
+        return {};
+    }
+    const FileRead read = readFile(path, kMaxSavedListBytes);
+    const SavedList<T> list = read.error.isEmpty() ? savedListFromJson(kind, QString::fromUtf8(read.bytes))
+                                                   : SavedList<T>{{}, {}, {}, read.error};
+    if (!list.error.isEmpty())
+        r.problems << QStringLiteral("%1: %2").arg(QLatin1String(name), list.error);
+    for (const QString &w : list.warnings)
+        r.problems << QStringLiteral("%1: %2").arg(QLatin1String(name), w);
+    if (list.error.isEmpty())
+        checkCount(r, counts, key, list.items.size() + list.skipped.size(), one, many);
+    return list.items;
+}
+
 } // namespace
 
 LibraryExportContents readLibraryExport(const QString &folder, const QString &mediaFolder, const std::atomic_bool *stop,
@@ -190,22 +213,11 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // Older exports have no stage messages (#373) and don't count them.
-    if (const QString list = in.filePath(kStageMessages); QFileInfo(list).isFile()) {
-        const FileRead read = readFile(list, kMaxStageMessagesBytes);
-        const StageMessagesResult messages = read.error.isEmpty() ? stageMessagesFromJson(QString::fromUtf8(read.bytes))
-                                                                  : StageMessagesResult{{}, {}, {}, read.error};
-        if (!messages.error.isEmpty())
-            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, messages.error);
-        for (const QString &w : messages.warnings)
-            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, w);
-        out.stageMessages = messages.messages;
-        if (messages.error.isEmpty())
-            checkCount(r, manifest.counts, "stageMessages", messages.messages.size() + messages.skipped.size(),
-                       "stage message", "stage messages");
-    } else {
-        checkCount(r, manifest.counts, "stageMessages", 0, "stage message", "stage messages");
-    }
+    // Older exports have no stage messages (#373) or stage timers (#372), and don't count them.
+    out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages",
+                                      "stage message", "stage messages");
+    out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers",
+                                    "stage timer", "stage timers");
 
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
@@ -300,7 +312,9 @@ struct LibraryImportWriter::State {
     void writeSong(ImportFile file);
     void writePresentation(Presentation presentation);
     void writeService(Service service);
-    void writeStageMessages(const StageMessageList &messages);
+    // Each saved list is one setting, so one write saves it.
+    template <typename T>
+    void writeSavedList(const SavedListKind<T> &kind, const QList<T> &items, int LibraryImportCounts::*count);
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -418,14 +432,15 @@ void LibraryImportWriter::State::writeService(Service service)
                                .arg(service.title, samePlan->title);
 }
 
-// The list is one setting, so one write saves it.
-void LibraryImportWriter::State::writeStageMessages(const StageMessageList &messages)
+template <typename T>
+void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, const QList<T> &items,
+                                                int LibraryImportCounts::*count)
 {
-    const AddedStageMessages r = addStageMessages(library, messages);
+    const AddedToSavedList r = addToSavedList(library, kind, items);
     if (!r.error.isEmpty())
-        result.problems << QStringLiteral("Stage messages: %1").arg(r.error);
-    result.imported.stageMessages = r.added;
-    result.alreadyThere.stageMessages = r.alreadyThere;
+        result.problems << QStringLiteral("%1s: %2").arg(kind.one, r.error);
+    result.imported.*count = r.added;
+    result.alreadyThere.*count = r.alreadyThere;
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
@@ -445,7 +460,13 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
     for (const Service &service : std::as_const(contents.services))
         s.jobs << [&s, service] { s.writeService(service); };
     if (!contents.stageMessages.isEmpty())
-        s.jobs << [&s, messages = contents.stageMessages] { s.writeStageMessages(messages); };
+        s.jobs << [&s, items = contents.stageMessages] {
+            s.writeSavedList(savedStageMessages(), items, &LibraryImportCounts::stageMessages);
+        };
+    if (!contents.stageTimers.isEmpty())
+        s.jobs << [&s, items = contents.stageTimers] {
+            s.writeSavedList(savedStageTimers(), items, &LibraryImportCounts::stageTimers);
+        };
 }
 
 LibraryImportWriter::~LibraryImportWriter() = default;

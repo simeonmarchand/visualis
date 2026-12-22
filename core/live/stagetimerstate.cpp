@@ -48,11 +48,7 @@ bool StageTimerState::clear()
 
 bool StageTimerState::restore(const LiveStageTimer &timer)
 {
-    constexpr qint64 kDayMs = 24 * 60 * 60 * 1000;
-    if (timer.isNull() || !timer.mark.isValid())
-        return false;
-    const qint64 reading = timer.reading(m_now());
-    if (reading > kDayMs || reading < -kDayMs)
+    if (!timer.canRestore(m_now()))
         return false;
     put(timer);
     return true;

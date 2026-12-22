@@ -161,7 +161,8 @@ public:
 // slide image sources draw a slide as the audience sees it, and AudienceOutput mirrors the
 // audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
 // (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws
-// nothing, so later sources such as a countdown or a service-item timer don't break older files.
+// nothing, so later sources such as a service-item timer don't break older files. Timer shows the stage
+// timer that's up (#372).
 // Files store sources by name, never by number, so the enum can be reordered. The editor's
 // menu lists sources in enum order.
 enum class RegionSource {
@@ -175,6 +176,7 @@ enum class RegionSource {
     NextSlideGroup,
     NextArrangementGroup,
     Clock,
+    Timer,
     Notes,
     NextSlideNotes,
     Message,
@@ -213,8 +215,9 @@ public:
 
     // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
     Q_INVOKABLE QString format(const QDateTime &now) const;
-    // A stage message's text (#373) with each "{clock}", in either case, replaced by format(now).
-    Q_INVOKABLE QString fillIn(QString text, const QDateTime &now) const;
+    // A stage message's text (#373) with each "{clock}", in either case, replaced by format(now),
+    // and each "{timer}" by `timer`, the stage timer's text (#372), or by "--:--" when it's empty.
+    Q_INVOKABLE QString fillIn(const QString &text, const QDateTime &now, const QString &timer) const;
 };
 
 // `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight

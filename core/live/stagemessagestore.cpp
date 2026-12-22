@@ -14,9 +14,4 @@ Library::WriteNow saveStageMessages(Library &library, const StageMessagesResult 
                          messages);
 }
 
-AddedStageMessages addStageMessages(Library &library, const StageMessageList &messages)
-{
-    return addToSavedList(library, savedStageMessages(), messages);
-}
-
 } // namespace visualis

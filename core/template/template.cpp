@@ -2,6 +2,7 @@
 #include "templatejson.h"
 
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTime>
 
 #include <algorithm>
@@ -44,6 +45,7 @@ constexpr SourceInfo kSources[] = {
     {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", SourceLook::Pill,
      false, RegionSource::GroupName},
     {RegionSource::Clock, "clock", "Clock", SourceLook::Line},
+    {RegionSource::Timer, "timer", "Timer", SourceLook::Line},
     {RegionSource::Notes, "notes", "Notes", SourceLook::Wrapped},
     {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", SourceLook::Wrapped},
     {RegionSource::Message, "message", "Message", SourceLook::Wrapped},
@@ -495,9 +497,21 @@ QString ClockFormat::format(const QDateTime &now) const
     return formatClock(now.time(), *this, QLocale());
 }
 
-QString ClockFormat::fillIn(QString text, const QDateTime &now) const
+QString ClockFormat::fillIn(const QString &text, const QDateTime &now, const QString &timer) const
 {
-    return text.replace(QStringLiteral("{clock}"), format(now), Qt::CaseInsensitive);
+    static const QRegularExpression token(QStringLiteral("\\{(clock|timer)\\}"), QRegularExpression::CaseInsensitiveOption);
+    // One pass, so text that was filled in is never filled in again.
+    QString out;
+    qsizetype from = 0;
+    for (const QRegularExpressionMatch &m : token.globalMatch(text)) {
+        out += QStringView(text).sliced(from, m.capturedStart() - from);
+        if (m.capturedView(1).compare(u"clock", Qt::CaseInsensitive) == 0)
+            out += format(now);
+        else
+            out += timer.isEmpty() ? QStringLiteral("--:--") : timer;
+        from = m.capturedEnd();
+    }
+    return out + QStringView(text).sliced(from);
 }
 
 QString creditSlidesName(CreditSlides slides)
@@ -663,6 +677,14 @@ Template builtInStageTemplate()
     region("clock", RegionSource::Clock, {0.81, 0.03, 1 - margin - 0.81, 0.0743}, 0.06, 0.04, 400, "#ffffff",
            HAlign::Right, VAlign::Center)
         ->fontFamily = QStringLiteral("Menlo");
+    // Draws nothing until the operator starts a stage timer (#372). Then its fill covers the end of
+    // a title long enough to reach it.
+    RegionStyle *timer = region("timer", RegionSource::Timer, {0.62, 0.03, 0.18, 0.0743}, 0.06, 0.04, 400, "#f2c94c",
+                                HAlign::Right, VAlign::Center);
+    timer->fontFamily = QStringLiteral("Menlo");
+    timer->fill.enabled = true;
+    timer->fill.color = QStringLiteral("#000000");
+    timer->fill.opacity = 1;
     region("current", RegionSource::CurrentSlide, {margin, 0.12537, width, 0.533333}, 0.10, 0.025, 600,
            "#ffffff", HAlign::Left, VAlign::Top);
     region("next", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,

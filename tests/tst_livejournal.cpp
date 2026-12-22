@@ -99,6 +99,40 @@ private slots:
         QCOMPARE(unreadable.warnings.size(), 1);
     }
 
+    // The stage timer (#372), running and paused, and one that can't be read.
+    void theStageTimerReadsBack()
+    {
+        const QDateTime mark(QDate(2026, 12, 20), QTime(10, 30, 0, 250), QTimeZone::UTC);
+        LiveSnapshot s;
+        s.stageTimer = {{QUuid::createUuid(), "Sermon", StageTimer::Kind::Countdown, 1800, {}, {}}, mark, {}};
+        QVERIFY(!s.isEmpty());
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->stageTimer, s.stageTimer);
+        s.stageTimer.pausedMs = -1250;
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->stageTimer, s.stageTimer);
+        s.stageTimer = {{QUuid::createUuid(), "Service", StageTimer::Kind::Until, 300, QTime(10, 30), {}}, mark, {}};
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->stageTimer, s.stageTimer);
+
+        const auto read = [](const QByteArray &fields) {
+            return *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1" + fields + "}").snapshot;
+        };
+        const LiveSnapshot older = read("");
+        QVERIFY(older.stageTimer.isNull());
+        QVERIFY(older.warnings.isEmpty());
+        const LiveSnapshot unreadable = read(",\"stageTimer\":7");
+        QVERIFY(unreadable.stageTimer.isNull());
+        QCOMPARE(unreadable.warnings.size(), 1);
+        // Without its mark it can't say what it read, so it's reported, not started again.
+        const LiveSnapshot noMark = read(",\"stageTimer\":{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\","
+                                         "\"name\":\"Sermon\",\"kind\":\"count_up\",\"mark\":\"x\"}");
+        QVERIFY(noMark.stageTimer.isNull());
+        QCOMPARE(noMark.warnings.size(), 1);
+        const LiveSnapshot badPause = read(",\"stageTimer\":{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\","
+                                           "\"name\":\"Sermon\",\"kind\":\"count_up\",\"pausedMs\":\"x\","
+                                           "\"mark\":\"2026-12-20T10:30:00.250Z\"}");
+        QVERIFY(badPause.stageTimer.isNull());
+        QCOMPARE(badPause.warnings.size(), 1);
+    }
+
     // #93: the live item's service item and template, so recovery can render it again.
     void roundTripsTheServiceItemAndTemplate()
     {

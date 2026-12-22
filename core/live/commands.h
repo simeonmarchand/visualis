@@ -27,10 +27,13 @@ class LiveState;
 //              true and flips a flag that has no effect there),
 //   mute_background (#506, see LiveState::toggleBackgroundMuted),
 //   show_stage_message (arg: the message's id in the saved list), clear_stage_message (#373),
+//   start_stage_timer (arg: the timer's id in the saved list), pause_stage_timer (pauses or resumes),
+//              restart_stage_timer, clear_stage_timer (#372, see StageTimerState),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
-// (the last slide's next_slide, or logo with no logo set).
+// (the last slide's next_slide, logo with no logo set, or a stage timer command
+// that changes nothing).
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
@@ -41,10 +44,10 @@ QVariant songSlideArgument(const SongSlideRef &slide);
 std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 
 // What a command's argument is, so Settings (#381) can offer the right field.
-enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage };
+enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage, StageTimer };
 CommandArgument commandArgument(const QString &name);
-// Whether Settings can fill in an argument of this kind. It can't pick a stage message (#373) or a
-// song's slide, which the slide's own menu sets (#532). The menu in Settings offers such a command
+// Whether Settings can fill in an argument of this kind. It can't pick a stage message (#373), a
+// stage timer (#372) or a song's slide, which the slide's own menu sets (#532). The menu in Settings offers such a command
 // only on a row that already has it.
 bool settingsCanSet(CommandArgument kind);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
