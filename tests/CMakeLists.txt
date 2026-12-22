@@ -227,6 +227,8 @@ visualis_add_test(tst_deckimporter Qt6::Multimedia Qt6::Quick visualis_ui visual
 target_include_directories(tst_deckimporter PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_templateeditor Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_templateeditor PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_themeview Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_themeview PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_pcoauth visualis_core)
 visualis_add_test(tst_planimport visualis_core)
 visualis_add_test(tst_reimport visualis_core)
