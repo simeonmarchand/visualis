@@ -117,6 +117,7 @@ qt_add_qml_module(visualis_ui
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml
         qml/TextStylePanel.qml
+        qml/CanvasRuler.qml
         qml/EditorCanvas.qml
         qml/EditorSplit.qml
         qml/InspectorDrawer.qml
@@ -230,6 +231,7 @@ qt_add_qml_module(visualis_ui
         midi/midicuelog.h midi/midicuelog.cpp
         input/inputmappings.h input/inputmappings.cpp
         ui/deletekey.h ui/deletekey.cpp
+        ui/rulerticks.h ui/rulerticks.cpp
         ui/secondclickfilter.h ui/secondclickfilter.cpp
         ui/servicegridsettings.h ui/servicegridsettings.cpp
         ui/slidepick.h ui/slidepick.cpp

@@ -2581,7 +2581,9 @@ private slots:
         QTest::mouseClick(main, Qt::LeftButton, {}, artboardCenter);
         QCOMPARE(windowEditor->selectedKeys().size(), 1);
 
-        const QPoint surroundPt = stage->mapToScene(QPointF(10, 10)).toPoint();
+        QQuickItem *viewport = findItem(stage, "canvasViewport");   // without the rulers
+        QVERIFY(viewport);
+        const QPoint surroundPt = viewport->mapToScene(QPointF(10, 10)).toPoint();
         QTest::mouseClick(main, Qt::LeftButton, {}, surroundPt);
         QTRY_VERIFY(windowEditor->selectedKeys().isEmpty());
         QVERIFY(!editView->property("objectSelected").toBool());

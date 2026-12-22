@@ -75,6 +75,16 @@ public:
         emit selectionChanged();
     }
 
+    void placeRegion(const QString &id, const QRectF &frame)
+    {
+        for (TextRegion &r : m_template.regions) {
+            if (r.id == id)
+                r.style.frame = frame;
+        }
+        emit changed();
+        emit selectionChanged();
+    }
+
     QString documentId() const override { return m_documentId; }
     bool loaded() const override { return true; }
     QString title() const override { return QStringLiteral("John 1:1"); }
@@ -594,6 +604,128 @@ private slots:
         QVERIFY(!guideX->isVisible());
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, Qt::AltModifier, near);
         QVERIFY(m_session->draggedFrame.x() > 0.1);
+    }
+
+    // The rulers (#406) are on by default. The status bar's button hides them and gives their space to
+    // the slide.
+    void theRulerButtonHidesTheRulers()
+    {
+        QQuickItem *top = findItem(m_shell, "canvasRulerTop");
+        QQuickItem *left = findItem(m_shell, "canvasRulerLeft");
+        QQuickItem *viewport = findItem(m_shell, "canvasViewport");
+        QQuickItem *toggle = findItem(m_shell, "canvasToggleRulers");
+        QVERIFY(top && left && viewport && toggle);
+        QTRY_VERIFY(top->isVisible() && left->isVisible());
+        const QSizeF withRulers = viewport->size();
+        const QSizeF rulers(left->width(), top->height());
+        QVERIFY(!rulers.isEmpty());
+
+        click(m_window.get(), toggle);
+        QTRY_VERIFY(!top->isVisible() && !left->isVisible());
+        QTRY_COMPARE(viewport->size(), withRulers + rulers);
+        click(m_window.get(), toggle);
+        QTRY_VERIFY(top->isVisible() && left->isVisible());
+        QTRY_COMPARE(viewport->size(), withRulers);
+    }
+
+    // The rulers use the readout's units and origin. At any zoom and scroll position, a box's left and
+    // top edges line up with its X and Y on the rulers.
+    void theRulersLineUpWithTheBox_data()
+    {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<QPointF>("scroll");
+        QTest::newRow("fit") << 0.0 << QPointF(0, 0);
+        QTest::newRow("100%") << 1.0 << QPointF(0, 0);
+        QTest::newRow("100%, scrolled") << 1.0 << QPointF(700, 500);
+    }
+
+    void theRulersLineUpWithTheBox()
+    {
+        QFETCH(double, zoom);
+        QFETCH(QPointF, scroll);
+        // The test moves the label box to X 200, Y 200, where both rulers have a tick at every zoom
+        // used here.
+        m_session->selectRegion(QStringLiteral("label"));
+        m_session->placeRegion(QStringLiteral("label"), QRectF(200 / 1920.0, 200 / 1080.0, 1000 / 1920.0, 400 / 1080.0));
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QQuickItem *viewport = findItem(m_shell, "canvasViewport");
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(stage && viewport && box);
+        stage->setProperty("zoomScale", zoom);
+        QTRY_COMPARE(viewport->property("interactive").toBool(), zoom > 0);
+        viewport->setProperty("contentX", scroll.x());
+        viewport->setProperty("contentY", scroll.y());
+
+        const auto lineUp = [&](const char *ruler, const char *tick, double boxEdge, bool vertical) {
+            QQuickItem *bar = findItem(m_shell, ruler);
+            QQuickItem *mark = bar ? findItem(bar, tick) : nullptr;
+            if (!mark)
+                return false;
+            const QPointF at = mark->mapToScene(QPointF(0, 0));
+            return qAbs((vertical ? at.y() : at.x()) - boxEdge) <= 1;
+        };
+        const auto boxAt = [&](double x, double y) { return box->mapToScene(QPointF(box->width() * x, box->height() * y)); };
+        QTRY_VERIFY(lineUp("canvasRulerTop", "rulerTick_200", boxAt(0, 0).x(), false));
+        QTRY_VERIFY(lineUp("canvasRulerTop", "rulerTick_1200", boxAt(1, 0).x(), false));
+        QTRY_VERIFY(lineUp("canvasRulerLeft", "rulerTick_200", boxAt(0, 0).y(), true));
+        QTRY_VERIFY(lineUp("canvasRulerLeft", "rulerTick_600", boxAt(0, 1).y(), true));
+        for (const char *ruler : {"canvasRulerTop", "canvasRulerLeft"}) {
+            QQuickItem *label = findItem(findItem(m_shell, ruler), "rulerLabel_200");
+            QQuickItem *tick = findItem(findItem(m_shell, ruler), "rulerTick_200");
+            QVERIFY(label && tick);
+            QCOMPARE(label->property("text").toString(), QStringLiteral("200"));
+            // The label starts just after its tick.
+            const QRectF text = label->mapRectToItem(tick, QRectF(0, 0, label->width(), label->height()));
+            const bool vertical = tick->width() > tick->height();
+            const double start = vertical ? text.top() : text.left();
+            QVERIFY2(start > 0 && start < 6, qPrintable(QString::number(start)));
+        }
+
+        // Each ruler marks the box's extent while the box is selected.
+        QQuickItem *acrossMark = findItem(findItem(m_shell, "canvasRulerTop"), "rulerBoxExtent");
+        QQuickItem *downMark = findItem(findItem(m_shell, "canvasRulerLeft"), "rulerBoxExtent");
+        QVERIFY(acrossMark && downMark);
+        QVERIFY(!acrossMark->isVisible() && !downMark->isVisible());
+        m_shell->setProperty("objectSelected", true);
+        QTRY_VERIFY(acrossMark->isVisible() && downMark->isVisible());
+        const auto sceneOf = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        const QRectF across = sceneOf(acrossMark), down = sceneOf(downMark);
+        QVERIFY(qAbs(across.left() - boxAt(0, 0).x()) <= 1 && qAbs(across.right() - boxAt(1, 0).x()) <= 1);
+        QVERIFY(qAbs(down.top() - boxAt(0, 0).y()) <= 1 && qAbs(down.bottom() - boxAt(0, 1).y()) <= 1);
+    }
+
+    // A zoomed box continues under the rulers. A drag that starts on a ruler doesn't move the box, and a
+    // click on a ruler keeps the selection.
+    void aPressOnARulerLeavesTheCanvasAlone()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QQuickItem *viewport = findItem(m_shell, "canvasViewport");
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(stage && viewport && box);
+        stage->setProperty("zoomScale", 1.0);
+        QTRY_VERIFY(viewport->property("interactive").toBool());
+        const QPointF scroll(400, 200);
+        viewport->setProperty("contentX", scroll.x());
+        viewport->setProperty("contentY", scroll.y());
+
+        for (const char *name : {"canvasRulerTop", "canvasRulerLeft"}) {
+            QQuickItem *ruler = findItem(m_shell, name);
+            QVERIFY(ruler);
+            const QPoint from = ruler->mapToScene(QPointF(ruler->width() / 2, ruler->height() / 2)).toPoint();
+            QVERIFY(box->contains(box->mapFromScene(from)));   // the box is under the ruler
+            QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+            for (int i = 1; i <= 4; ++i)
+                QTest::mouseMove(m_window.get(), from + QPoint(15, 15) * i);
+            QVERIFY(!stage->property("dragging").toBool());
+            QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(60, 60));
+            QTest::mouseClick(m_window.get(), Qt::LeftButton, {}, from);
+        }
+        QCOMPARE(m_session->framedRegions, QStringList());
+        QVERIFY(m_shell->property("objectSelected").toBool());
+        QCOMPARE(QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal()), scroll);
     }
 
     // Escape mid-drag puts the box back, and nothing reaches the session on release.
