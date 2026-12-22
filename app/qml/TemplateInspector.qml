@@ -378,13 +378,6 @@ InspectorFrame {
                         onActivated: inspector.editor.regionSource = currentValue
                     }
                 }
-                Label {
-                    Layout.fillWidth: true
-                    visible: inspector.editor.regionSource === "message"
-                    text: "The stage doesn't show messages yet."
-                    wrapMode: Text.WordWrap
-                    color: Theme.textSecondary
-                }
                 ColumnLayout {
                     Layout.fillWidth: true
                     // A Message box shows {clock} in this format (#373).
