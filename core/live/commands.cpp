@@ -152,6 +152,11 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
+bool settingsCanSet(CommandArgument kind)
+{
+    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage;
+}
+
 QString commandTitle(const QString &name)
 {
     const CommandInfo *c = findCommand(name);

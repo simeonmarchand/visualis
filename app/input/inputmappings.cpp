@@ -222,7 +222,8 @@ QVariantList InputMappings::commands() const
 {
     QVariantList list;
     for (const QString &name : commandNames())
-        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", argumentKind(name)}};
+        list << QVariantMap{{"name", name}, {"title", commandTitle(name)}, {"argument", argumentKind(name)},
+                            {"settable", settingsCanSet(commandArgument(name))}};
     return list;
 }
 

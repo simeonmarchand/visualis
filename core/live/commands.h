@@ -43,6 +43,10 @@ std::optional<SongSlideRef> songSlideRef(const QVariant &arg);
 // What a command's argument is, so Settings (#381) can offer the right field.
 enum class CommandArgument { None, SlideIndex, ItemIndex, GroupKey, SongSlide, StageMessage };
 CommandArgument commandArgument(const QString &name);
+// Whether Settings can fill in an argument of this kind. It can't pick a song's slide, which the
+// slide's own menu sets (#532), or a stage message (#373). Its menu offers such a command only on a
+// row that already has it.
+bool settingsCanSet(CommandArgument kind);
 // The command's name as the operator reads it, such as "Next Slide"; "" for an unknown name.
 QString commandTitle(const QString &name);
 // The command and its argument as the operator reads them, such as "Go to Slide 3". Slides
