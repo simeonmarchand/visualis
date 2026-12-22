@@ -2,6 +2,7 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/songusage.h"
+#include "live/songusagereport.h"
 #include "live/songusagestore.h"
 #include "otherprogram.h"
 #include "service/servicestore.h"
@@ -402,6 +403,62 @@ private slots:
         QVERIFY(!songUsedSince(*m_library, shown("Joy", service), kSunday.addSecs(60)));
         QVERIFY(!songUsedSince(*m_library, shown("Joy"), kSunday.addSecs(-60)));
         QVERIFY(!songUsedSince(*m_library, shown("Noel", service), kSunday.addSecs(-60)));
+    }
+
+    void theReportHasOneRowPerSongByTitle()
+    {
+        SongUsageEntry noel{usage("Noel", kSunday), {}};
+        SongUsageEntry first{usage("joy", kSunday), "Early"}, second{usage("joy", kSunday.addSecs(7200)), "Late"},
+            renamed{usage("joy", kSunday.addDays(7)), {}};
+        first.usage.song.ccliNumber = "24016";
+        renamed.usage.song.title = "Joy to the World";
+        renamed.usage.song.authors = "Isaac Watts";
+        const QList<SongUsageRow> rows = songUsageRows({first, noel, second, renamed});
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows[0].title, QString("Joy to the World"));   // its newest title
+        QCOMPARE(rows[0].authors, QString("Isaac Watts"));
+        QCOMPARE(rows[0].ccliNumber, QString("24016"));          // the newest entry that has one
+        QCOMPARE(rows[0].uses.size(), 3);
+        QCOMPARE(rows[0].uses[1].id, second.usage.id);
+        QCOMPARE(rows[0].uses[1].serviceTitle, QString("Late"));
+        QCOMPARE(rows[1].title, QString("Noel"));
+        QCOMPARE(rows[1].ccliNumber, QString());
+        QCOMPARE(usageDates(rows[0], [](const QDate &d) { return d.toString(Qt::ISODate); }),
+                 QStringList({"2026-12-20 (2)", "2026-12-27"}));
+    }
+
+    void theCsvListsEachSong()
+    {
+        SongUsageEntry joy{usage("Joy to the World", kSunday), {}};
+        joy.usage.song.authors = "Isaac Watts, G. F. Handel";
+        joy.usage.song.ccliNumber = "24016";
+        const SongUsageEntry noel{usage("The First \"Noël\"", kSunday), {}}, again{usage("The First \"Noël\"", kSunday.addDays(7)), {}};
+        QCOMPARE(QString::fromUtf8(songUsageCsv(songUsageRows({joy, noel, again}))),
+                 QString::fromUtf8("\xEF\xBB\xBF" "Title,Authors,CCLI song number,Times used,Dates\r\n"
+                                   "Joy to the World,\"Isaac Watts, G. F. Handel\",24016,1,2026-12-20\r\n"
+                                   "\"The First \"\"Noël\"\"\",,No CCLI number,2,2026-12-20; 2026-12-27\r\n"));
+    }
+
+    void aCsvFieldIsNeverAFormula_data()
+    {
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("field");
+        QTest::newRow("equals") << "=1+1" << "'=1+1";
+        QTest::newRow("plus") << "+Plus" << "'+Plus";
+        QTest::newRow("minus") << "-Minus" << "'-Minus";
+        QTest::newRow("at") << "@Home" << "'@Home";
+        QTest::newRow("tab") << "\t=1" << "'\t=1";
+        QTest::newRow("return") << "\r=1" << "\"'\r=1\"";
+        QTest::newRow("quoted") << "=HYPERLINK(\"x\",\"y\")" << "\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\"";
+        QTest::newRow("inside") << "A = B" << "A = B";
+        QTest::newRow("two lines") << "One\nTwo" << "\"One\nTwo\"";
+    }
+    void aCsvFieldIsNeverAFormula()
+    {
+        QFETCH(QString, title);
+        QFETCH(QString, field);
+        const QString csv = QString::fromUtf8(songUsageCsv(songUsageRows({{usage(title, kSunday), {}}})));
+        QCOMPARE(csv.section("\r\n", 1), field + ",,No CCLI number,1,2026-12-20\r\n");
     }
 
     void aClockSetBackAddsNoTime()
