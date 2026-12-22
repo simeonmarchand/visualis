@@ -8,6 +8,7 @@
 #include "service/servicestore.h"
 #include "song/songstore.h"
 
+#include <QTimeZone>
 #include <QtTest>
 
 using namespace visualis;
@@ -19,7 +20,7 @@ const QDateTime kSunday(QDate(2026, 12, 20), QTime(9, 0));
 ShownSong shown(const QString &title, const QUuid &service = {})
 {
     // The same title is the same song in every test.
-    return {.library = "/library", .service = service, .song = QUuid::createUuidV5(QUuid(), title), .title = title};
+    return {"/library", {.id = QUuid::createUuidV5(QUuid(), title), .service = service, .title = title}};
 }
 
 // A blank intro, then a verse.
@@ -48,30 +49,19 @@ ServiceItem songItem(const Song &s)
 
 SongUsage usage(const QString &title, const QDateTime &when, const QUuid &service = {})
 {
-    return {QUuid::createUuid(), when, when.date(), shown(title, service)};
+    const ShownSong s = shown(title, service);
+    return {QUuid::createUuid(), when, usageDay(when), s.library, s.song};
 }
 
 const QDate kFirst(2026, 1, 1), kLast(2026, 12, 31);
 
-// Follows a LiveState, as the app's recorder does.
-struct Audience
+QStringList readableTitles(const LiveState &live)
 {
-    LiveState live;
-    AudienceSongs songs;
-    QString library = "/library";
-
-    Audience()
-    {
-        QObject::connect(&live, &LiveState::changed, &live, [this] { songs.follow(live, library); });
-    }
-    QStringList titles() const
-    {
-        QStringList result;
-        for (const ShownSong &s : songs.readable(live))
-            result << s.title;
-        return result;
-    }
-};
+    QStringList result;
+    for (const LayerSong &s : readableSongs(live))
+        result << s.title;
+    return result;
+}
 
 QStringList titles(const QList<SongUsage> &used)
 {
@@ -170,72 +160,121 @@ private slots:
         QCOMPARE(titles(counter.update({}, kSunday.addSecs(3701))), {"Joy"});
     }
 
-    void aShowingPastMidnightBelongsToTheDayItBegan()
+    void aUsageDayRunsFromFourToFour_data()
     {
-        const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59, 55));
-        SongUsageCounter counter;
-        counter.update({shown("Silent Night")}, lateNight);
-        const QList<SongUsage> used = counter.update({shown("Silent Night")}, lateNight.addSecs(10));
-        QCOMPARE(used.size(), 1);
-        QCOMPARE(used[0].day, QDate(2026, 12, 24));
-        QCOMPARE(titles(counter.update({}, lateNight.addSecs(600))), {});
+        QTest::addColumn<QDateTime>("local");
+        QTest::addColumn<QDate>("day");
+        const auto at = [](int month, int day, int hour, int minute, const char *zone = "America/New_York") {
+            return QDateTime(QDate(2026, month, day), QTime(hour, minute), QTimeZone(zone));
+        };
+        QTest::newRow("evening") << at(12, 24, 23, 59) << QDate(2026, 12, 24);
+        QTest::newRow("after midnight") << at(12, 25, 0, 30) << QDate(2026, 12, 24);
+        QTest::newRow("03:59") << at(12, 25, 3, 59) << QDate(2026, 12, 24);
+        QTest::newRow("04:01") << at(12, 25, 4, 1) << QDate(2026, 12, 25);
+        // The clock goes from 2:00 to 3:00 on March 8, and from 2:00 back to 1:00 on November 1.
+        QTest::newRow("spring 03:59") << at(3, 8, 3, 59) << QDate(2026, 3, 7);
+        QTest::newRow("spring 04:01") << at(3, 8, 4, 1) << QDate(2026, 3, 8);
+        QTest::newRow("autumn 03:59") << at(11, 1, 3, 59) << QDate(2026, 10, 31);
+        QTest::newRow("autumn 04:01") << at(11, 1, 4, 1) << QDate(2026, 11, 1);
+    }
+    void aUsageDayRunsFromFourToFour()
+    {
+        QFETCH(QDateTime, local);
+        QVERIFY(local.isValid());
+        QTEST(usageDay(local), "day");
     }
 
-    void timeFromYesterdayDoesNotAddUpWithToday()
+    // A blank slide or Clear Text between verses, as midnight passes in a Christmas Eve service.
+    void aGapAcrossMidnightIsOneUse()
+    {
+        const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59));
+        SongUsageCounter counter;
+        counter.update({shown("Silent Night")}, lateNight);
+        QList<SongUsage> used = counter.update({}, lateNight.addSecs(58));
+        counter.update({shown("Silent Night")}, lateNight.addSecs(62));
+        used << counter.update({}, lateNight.addSecs(120));
+        QCOMPARE(used.size(), 2);
+        QVERIFY(addSongUsage(*m_library, used).ok());
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QCOMPARE(kept.entries.size(), 1);
+        QCOMPARE(kept.entries[0].usage.day, QDate(2026, 12, 24));
+    }
+
+    void timeOnEachSideOfMidnightAddsUp()
     {
         const QDateTime lateNight(QDate(2026, 12, 24), QTime(23, 59, 50));
         SongUsageCounter counter;
         counter.update({shown("Silent Night")}, lateNight);
         counter.update({}, lateNight.addSecs(6));
         counter.update({shown("Silent Night")}, lateNight.addSecs(60));
-        QCOMPARE(titles(counter.update({}, lateNight.addSecs(66))), {});
+        QCOMPARE(titles(counter.update({}, lateNight.addSecs(64))), {"Silent Night"});
+    }
+
+    void timeOnEachSideOfFourOClockDoesNot()
+    {
+        const QDateTime early(QDate(2026, 12, 25), QTime(3, 59, 50));
+        SongUsageCounter counter;
+        counter.update({shown("Silent Night")}, early);
+        counter.update({}, early.addSecs(6));
+        counter.update({shown("Silent Night")}, early.addSecs(70));
+        QCOMPARE(titles(counter.update({}, early.addSecs(76))), {});
+    }
+
+    void aShowingPastFourBelongsToTheDayItBegan()
+    {
+        const QDateTime early(QDate(2026, 12, 25), QTime(3, 59, 55));
+        SongUsageCounter counter;
+        counter.update({shown("Silent Night")}, early);
+        const QList<SongUsage> used = counter.update({shown("Silent Night")}, early.addSecs(10));
+        QCOMPARE(used.size(), 1);
+        QCOMPARE(used[0].day, QDate(2026, 12, 24));
+        QCOMPARE(titles(counter.update({}, early.addSecs(600))), {});
     }
 
     void aSongIsReadableWhileItsLyricsAreUp()
     {
-        Audience a;
-        QCOMPARE(a.titles(), {});
-        a.live.show(fromLibrary(song("Joy")), 0);
-        QCOMPARE(a.titles(), {});   // the blank intro
-        a.live.next();
-        QCOMPARE(a.titles(), {"Joy"});
-        const ShownSong s = a.songs.readable(a.live).first();
-        QCOMPARE(s.song, song("Joy").id);
+        LiveState live;
+        QCOMPARE(readableTitles(live), {});
+        live.show(fromLibrary(song("Joy")), 0);
+        QCOMPARE(readableTitles(live), {});   // the blank intro
+        live.next();
+        QCOMPARE(readableTitles(live), {"Joy"});
+        const LayerSong s = readableSongs(live).first();
+        QCOMPARE(s.id, song("Joy").id);
         QCOMPARE(s.authors, QString("Isaac Watts"));
         QCOMPARE(s.ccliNumber, QString("24016"));
-        QCOMPARE(s.library, QString("/library"));
         QVERIFY(s.service.isNull());
 
-        a.live.clearText();
-        QCOMPARE(a.titles(), {});
-        a.live.goToSlide(1);
-        QCOMPARE(a.titles(), {"Joy"});
-        a.live.goToBlack();
-        QCOMPARE(a.titles(), {});
-        a.live.goToBlack();
-        QCOMPARE(a.titles(), {"Joy"});
+        live.clearText();
+        QCOMPARE(readableTitles(live), {});
+        live.goToSlide(1);
+        QCOMPARE(readableTitles(live), {"Joy"});
+        live.goToBlack();
+        QCOMPARE(readableTitles(live), {});
+        live.goToBlack();
+        QCOMPARE(readableTitles(live), {"Joy"});
     }
 
     void aServiceSongNamesItsServiceAndOtherItemsAreNotSongs()
     {
         const Song joy = song("Joy");
         const QUuid service = QUuid::createUuid();
-        Audience a;
-        a.live.setService(service, {inService(songItem(joy), joy),
+        LiveState live;
+        live.setService(service, {inService(songItem(joy), joy),
                                     inService({.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Text,
                                                .title = "Welcome", .body = "Good morning"}),
                                     // A reading expands into a Song of its own.
                                     inService({.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Scripture,
                                                .title = "Psalm 98"}, song("Psalm 98"))});
-        a.live.goToItem(0, 1);
-        QCOMPARE(a.titles(), {"Joy"});
-        QCOMPARE(a.songs.readable(a.live).first().service, service);
-        a.live.goToItem(1);
-        QCOMPARE(a.live.currentText(), QString("Good morning"));
-        QCOMPARE(a.titles(), {});
-        a.live.goToItem(2, 1);
-        QCOMPARE(a.live.currentText(), QString("Joy to the world"));
-        QCOMPARE(a.titles(), {});
+        live.goToItem(0, 1);
+        QCOMPARE(readableTitles(live), {"Joy"});
+        QCOMPARE(readableSongs(live).first().service, service);
+        live.goToItem(1);
+        QCOMPARE(live.currentText(), QString("Good morning"));
+        QCOMPARE(readableTitles(live), {});
+        live.goToItem(2, 1);
+        QCOMPARE(live.currentText(), QString("Joy to the world"));
+        QCOMPARE(readableTitles(live), {});
     }
 
     // A media slide carries no text, so the song's lyrics stay up over it (plan 5.2).
@@ -243,15 +282,15 @@ private slots:
     {
         const Song joy = song("Joy");
         const QUuid service = QUuid::createUuid();
-        Audience a;
-        a.live.setService(service, {inService(songItem(joy), joy),
+        LiveState live;
+        live.setService(service, {inService(songItem(joy), joy),
                                     inService({.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Media,
                                                .title = "Clouds", .ref = QUuid::createUuid()})});
-        a.live.goToItem(0, 1);
-        a.live.goToItem(1);
-        QCOMPARE(a.titles(), {"Joy"});
-        a.live.clearText();
-        QCOMPARE(a.titles(), {});
+        live.goToItem(0, 1);
+        live.goToItem(1);
+        QCOMPARE(readableTitles(live), {"Joy"});
+        live.clearText();
+        QCOMPARE(readableTitles(live), {});
     }
 
     void aSongInALowerThirdCountsUnlessItGoesOnlyToTheLivestream_data()
@@ -272,26 +311,13 @@ private slots:
         const Song joy = song("Joy");
         ServiceItem item = songItem(joy);
         item.overrides = QJsonObject{{"template", bar.id.toString(QUuid::WithoutBraces)}};
-        Audience a;
-        a.live.setService(QUuid::createUuid(), {inService(item, joy, templateSet({bar}))});
-        a.live.goToItem(0, 1);
-        QVERIFY(!a.live.lowerThird().regions.isEmpty());
-        QCOMPARE(a.titles(), readable);
-        a.live.clearLowerThird();
-        QCOMPARE(a.titles(), {});
-    }
-
-    // Opening another library leaves the song up, and it still belongs to the first one.
-    void aSongKeepsTheLibraryItCameFrom()
-    {
-        Audience a;
-        a.live.show(fromLibrary(song("Joy")), 1);
-        a.library = "/other";
-        a.live.goToBlack();
-        a.live.goToBlack();
-        QCOMPARE(a.songs.readable(a.live).first().library, QString("/library"));
-        a.live.show(fromLibrary(song("Noel")), 1);
-        QCOMPARE(a.songs.readable(a.live).first().library, QString("/other"));
+        LiveState live;
+        live.setService(QUuid::createUuid(), {inService(item, joy, templateSet({bar}))});
+        live.goToItem(0, 1);
+        QVERIFY(!live.lowerThird().regions.isEmpty());
+        QCOMPARE(readableTitles(live), readable);
+        live.clearLowerThird();
+        QCOMPARE(readableTitles(live), {});
     }
 
     void theLibraryKeepsWhatWasShown()
@@ -308,7 +334,7 @@ private slots:
         QCOMPARE(e.usage.id, joy.id);
         QCOMPARE(e.usage.shownAt, kSunday);
         QCOMPARE(e.usage.day, kSunday.date());
-        QCOMPARE(e.usage.song.song, joy.song.song);
+        QCOMPARE(e.usage.song.id, joy.song.id);
         QCOMPARE(e.usage.song.title, QString("Joy"));
         QCOMPARE(e.usage.song.authors, QString("Isaac Watts"));
         QCOMPARE(e.usage.song.ccliNumber, QString("24016"));
@@ -360,7 +386,7 @@ private slots:
         sunday.title = "Sunday Morning";
         QVERIFY(services.save(sunday).ok);
         SongUsage u = usage("Joy", kSunday, sunday.id);
-        u.song.song = joy.id;
+        u.song.id = joy.id;
         QVERIFY(addSongUsage(*m_library, {u}).ok());
         QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].serviceTitle, QString("Sunday Morning"));
 
@@ -380,7 +406,7 @@ private slots:
         joy.credits.ccliNumber = "24016";
         QVERIFY(songs.saveAlone(joy, Library::Transaction::Lock::NowOrBusy).ok);
         SongUsage without = usage("Joy", kSunday), with = usage("Joy", kSunday.addDays(7));
-        without.song.song = with.song.song = joy.id;
+        without.song.id = with.song.id = joy.id;
         with.song.ccliNumber = "999";
         QVERIFY(addSongUsage(*m_library, {without, with}).ok());
         const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
@@ -394,21 +420,11 @@ private slots:
         QVERIFY(other.holdWriteLock());
         QElapsedTimer took;
         took.start();
-        const SongUsageWrite add = addSongUsage(*m_library, {usage("Joy", kSunday)});
-        const SongUsageWrite remove = removeSongUsage(*m_library, QUuid::createUuid());
+        const Library::WriteNow add = addSongUsage(*m_library, {usage("Joy", kSunday)});
+        const Library::WriteNow remove = removeSongUsage(*m_library, QUuid::createUuid());
         QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
-        QVERIFY(add.busy && !add.ok());
-        QVERIFY(remove.busy && !remove.ok());
-    }
-
-    void anEntrySinceATimeIsFound()
-    {
-        const QUuid service = QUuid::createUuid();
-        QVERIFY(addSongUsage(*m_library, {usage("Joy", kSunday, service)}).ok());
-        QVERIFY(songUsedSince(*m_library, shown("Joy", service), kSunday.addSecs(-60)));
-        QVERIFY(!songUsedSince(*m_library, shown("Joy", service), kSunday.addSecs(60)));
-        QVERIFY(!songUsedSince(*m_library, shown("Joy"), kSunday.addSecs(-60)));
-        QVERIFY(!songUsedSince(*m_library, shown("Noel", service), kSunday.addSecs(-60)));
+        QVERIFY(add.busy() && !add.ok());
+        QVERIFY(remove.busy() && !remove.ok());
     }
 
     void theReportHasOneRowPerSongByTitle()
@@ -425,7 +441,7 @@ private slots:
         QCOMPARE(rows[0].authors, QString("Isaac Watts"));
         QCOMPARE(rows[0].ccliNumber, QString("24016"));          // the newest entry that has one
         QCOMPARE(rows[0].uses.size(), 3);
-        QCOMPARE(rows[0].uses[1].id, second.usage.id);
+        QCOMPARE(rows[0].uses[1].usage.id, second.usage.id);
         QCOMPARE(rows[0].uses[1].serviceTitle, QString("Late"));
         QCOMPARE(rows[1].title, QString("Noel"));
         QCOMPARE(rows[1].ccliNumber, QString());

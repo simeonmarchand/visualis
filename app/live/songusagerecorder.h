@@ -27,11 +27,8 @@ class SongUsageRecorder : public QObject
     Q_OBJECT
 
 public:
-    // Make it after crash recovery. A song that's live by then was restored, so it isn't counted
-    // again when its entry is less than kRestoredHours old, even past midnight.
     SongUsageRecorder(SongLibrary *songs, visualis::LiveState *live,
                       int minimumMs = visualis::SongUsageCounter::kMinimumMs, QObject *parent = nullptr);
-    static constexpr int kRestoredHours = 12;   // as long as Recovery restores a journal
 
     // Counts only while the audience output is on a display and not turned off.
     void followOutputs(OutputController *outputs);
@@ -50,18 +47,17 @@ private:
     void count();
     // Saves the open library's pending entries, and tries again later if that fails.
     void save(visualis::Library::Transaction::Lock lock);
-    // Whether `used` is the showing that a crash interrupted, already recorded before it.
-    bool countedBeforeCrash(const visualis::SongUsage &used) const;
-    QString folder() const;
+    // Notes which library the songs in the live layers came from.
+    void noteLibraries();
 
     QPointer<SongLibrary> m_songs;
     QPointer<visualis::LiveState> m_live;
     std::function<QDateTime()> m_clock = [] { return QDateTime::currentDateTime(); };
-    visualis::AudienceSongs m_audience;
     visualis::SongUsageCounter m_counter;
     bool m_showing = false;
-    // The songs that were live at the start, each until it leaves the live layers.
-    QList<visualis::ShownSong> m_restored;
+    // The songs in the live layers, even while cleared. A song that stays up while another library
+    // opens still belongs to its own.
+    QList<visualis::ShownSong> m_layers;
     QList<visualis::SongUsage> m_pending;
     QString m_loggedError;   // so a failing retry logs once
     QTimer m_due;

@@ -143,7 +143,7 @@ private slots:
         QTRY_COMPARE(recorded(first), QStringList("Joy"));
     }
 
-    void aSongRestoredAfterMidnightIsNotCountedTwice()
+    void aSongRestoredAfterACrashIsNotCountedTwice()
     {
         makeSundayService();
         QVERIFY(m_services->goLive(0, 0));
@@ -152,16 +152,10 @@ private slots:
             before.wait(30);
             QCOMPARE(recorded(), {"Song 1"});
         }
-        // The app crashed. The next run starts with the song already live, on the next day.
+        // The app crashed. The next run starts after midnight, with the song already live.
         Recorder after(m_songs, m_live, QDateTime(QDate(2026, 12, 25), QTime(0, 2)));
         after.wait(20);
         QCOMPARE(recorded(), {"Song 1"});
-        // Another song, then this one again: that's a new showing on the new day.
-        QVERIFY(m_services->goLive(1, 0));
-        after.wait(20);
-        QVERIFY(m_services->goLive(0, 0));
-        after.wait(20);
-        QCOMPARE(recorded(), QStringList({"Song 1", "Song 2", "Song 1"}));
     }
 
     // On the real clock, with a short minimum: the recorder wakes itself.

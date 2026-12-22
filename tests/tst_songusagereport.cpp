@@ -18,12 +18,13 @@ class TestSongUsageReport : public OperatorHarness
         return m_engine->singletonInstance<SongUsageReport *>("Visualis.Ui", "SongUsageReport");
     }
 
-    // Records a use of `title` on `day` at 9:00, outside a service unless `service` is set.
-    void use(const QString &title, const QDate &day, const QString &number = {}, const QUuid &service = {})
+    // Records a use of `title` on `day` at 9:00 unless `time` is set, outside a service unless
+    // `service` is.
+    void use(const QString &title, const QDate &day, const QString &number = {}, const QUuid &service = {},
+             const QTime &time = {9, 0})
     {
-        const SongUsage u{QUuid::createUuid(), QDateTime(day, QTime(9, 0)), day,
-                          {.library = m_songs->folder(), .service = service,
-                           .song = QUuid::createUuidV5(QUuid(), title), .title = title, .ccliNumber = number}};
+        const SongUsage u{QUuid::createUuid(), QDateTime(day, time), usageDay(QDateTime(day, time)), m_songs->folder(),
+                          {.id = QUuid::createUuidV5(QUuid(), title), .service = service, .title = title, .ccliNumber = number}};
         if (!addSongUsage(*m_songs->library(), {u}).ok())
             qFatal("couldn't add a test entry");
     }
@@ -75,6 +76,26 @@ private slots:
         QVERIFY(entries[1].toMap().value("text").toString().endsWith("a deleted service"));
         QCOMPARE(song(1).value("ccliNumber").toString(), QString());
         QCOMPARE(report()->summary(), QString("2 songs, used 3 times. 1 has no CCLI number."));
+    }
+
+    void aUseAfterMidnightIsListedUnderItsServicesDay()
+    {
+        use("Silent Night", {2026, 12, 25}, {}, {}, {0, 30});
+        QVERIFY(report()->setRange("2026-12-24", "2026-12-24"));
+        QCOMPARE(song(0).value("dates").toString(), QString("Dec 24, 2026"));
+        const QString text = song(0).value("entries").toList().first().toMap().value("text").toString();
+        QVERIFY2(text.startsWith("Thu, Dec 24, 2026 (12:30") && text.contains("the next day)"), qPrintable(text));
+    }
+
+    // Main makes the dialog at launch, so the report waits until it opens.
+    void nothingIsReadBeforeTheReportOpens()
+    {
+        use("Joy", QDate::currentDate());
+        QVERIFY(report()->songs().isEmpty());
+        QVERIFY(m_songs->openLibrary(m_songs->folder()));
+        QVERIFY(report()->songs().isEmpty());
+        report()->reset();
+        QCOMPARE(report()->songs().size(), 1);
     }
 
     void aRangeThatCannotBeReadChangesNothing()

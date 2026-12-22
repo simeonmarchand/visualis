@@ -11,15 +11,38 @@ using namespace visualis;
 
 namespace {
 
-QString useText(const SongUse &use)
+// Such as "Sun, Dec 20, 2026, 9:04 AM · Sunday Morning". It names the usage day, so a song shown after
+// midnight reads "Thu, Dec 24, 2026 (12:30 AM the next day) · Christmas Eve".
+QString useText(const SongUsageEntry &use)
 {
-    const QDateTime local = use.shownAt.toLocalTime();
-    const QString when = SongUsageReport::tr("%1, %2").arg(local.toString(QStringLiteral("ddd, MMM d, yyyy")),
-                                                          QLocale().toString(local.time(), QLocale::ShortFormat));
-    const QString where = use.service.isNull()        ? SongUsageReport::tr("outside a service")
-                          : use.serviceTitle.isEmpty() ? SongUsageReport::tr("a deleted service")
-                                                       : use.serviceTitle;
+    const QDateTime local = use.usage.shownAt.toLocalTime();
+    const QString day = use.usage.day.toString(QStringLiteral("ddd, MMM d, yyyy"));
+    const QString time = QLocale().toString(local.time(), QLocale::ShortFormat);
+    const QString when = (local.date() > use.usage.day ? SongUsageReport::tr("%1 (%2 the next day)") : SongUsageReport::tr("%1, %2"))
+                             .arg(day, time);
+    const QString where = use.usage.song.service.isNull() ? SongUsageReport::tr("outside a service")
+                          : use.serviceTitle.isEmpty()    ? SongUsageReport::tr("a deleted service")
+                                                          : use.serviceTitle;
     return SongUsageReport::tr("%1 · %2").arg(when, where);
+}
+
+QVariantList songMaps(const QList<SongUsageRow> &rows)
+{
+    QVariantList list;
+    for (const SongUsageRow &row : rows) {
+        QVariantList entries;
+        for (const SongUsageEntry &use : row.uses)
+            entries << QVariantMap{{"id", use.usage.id.toString(QUuid::WithoutBraces)}, {"text", useText(use)}};
+        const QStringList dates = usageDates(row, [](const QDate &d) { return d.toString(QStringLiteral("MMM d, yyyy")); });
+        list << QVariantMap{{"songId", row.song.toString(QUuid::WithoutBraces)},
+                            {"title", row.title},
+                            {"authors", row.authors},
+                            {"ccliNumber", row.ccliNumber},
+                            {"uses", int(row.uses.size())},
+                            {"dates", dates.join(QStringLiteral("; "))},
+                            {"entries", entries}};
+    }
+    return list;
 }
 
 } // namespace
@@ -29,7 +52,6 @@ SongUsageReport::SongUsageReport(SongLibrary *songs, QObject *parent)
     , m_songs(songs)
 {
     connect(songs, &SongLibrary::libraryChanged, this, &SongUsageReport::load);
-    reset();
 }
 
 SongUsageReport *SongUsageReport::create(QQmlEngine *qml, QJSEngine *)
@@ -63,9 +85,12 @@ bool SongUsageReport::setRange(const QString &from, const QString &to)
 
 void SongUsageReport::load()
 {
+    if (!m_from.isValid())
+        return;   // the report hasn't been opened
     const Library *library = m_songs ? m_songs->library() : nullptr;
     const SongUsageList list = library ? songUsage(*library, m_from, m_to) : SongUsageList{};
     m_rows = songUsageRows(list.entries);
+    m_songList = songMaps(m_rows);
     setMessage(list.error.isEmpty() ? QString() : tr("The song usage couldn't be read: %1").arg(list.error));
     emit changed();
 }
@@ -77,8 +102,8 @@ bool SongUsageReport::remove(const QString &entryId)
         setMessage(tr("The library isn't open, so the entry can't be removed."));
         return false;
     }
-    if (const SongUsageWrite w = removeSongUsage(*library, QUuid::fromString(entryId)); !w.ok()) {
-        setMessage(w.busy ? tr("Couldn't remove the entry: the library is in use by another program. Try again.")
+    if (const Library::WriteNow w = removeSongUsage(*library, QUuid::fromString(entryId)); !w.ok()) {
+        setMessage(w.busy() ? tr("Couldn't remove the entry: the library is in use by another program. Try again.")
                           : tr("Couldn't remove the entry: %1").arg(w.error));
         return false;
     }
@@ -112,25 +137,6 @@ bool SongUsageReport::saveCsv(const QUrl &file)
     });
     setMessage({});
     return true;
-}
-
-QVariantList SongUsageReport::songs() const
-{
-    QVariantList list;
-    for (const SongUsageRow &row : m_rows) {
-        QVariantList entries;
-        for (const SongUse &use : row.uses)
-            entries << QVariantMap{{"id", use.id.toString(QUuid::WithoutBraces)}, {"text", useText(use)}};
-        const QStringList dates = usageDates(row, [](const QDate &d) { return d.toString(QStringLiteral("MMM d, yyyy")); });
-        list << QVariantMap{{"songId", row.song.toString(QUuid::WithoutBraces)},
-                            {"title", row.title},
-                            {"authors", row.authors},
-                            {"ccliNumber", row.ccliNumber},
-                            {"uses", int(row.uses.size())},
-                            {"dates", dates.join(QStringLiteral("; "))},
-                            {"entries", entries}};
-    }
-    return list;
 }
 
 QString SongUsageReport::summary() const

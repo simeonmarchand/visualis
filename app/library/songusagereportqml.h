@@ -42,7 +42,7 @@ public:
     static SongUsageReport *create(QQmlEngine *qml, QJSEngine *);
     static constexpr int kMonths = 6;
 
-    // Shows the last kMonths months.
+    // Shows the last kMonths months. Nothing is read from the library before the first call.
     Q_INVOKABLE void reset();
     // Returns false, changing nothing, with the reason in `problem`, when a day can't be read or
     // `from` is after `to`.
@@ -56,7 +56,7 @@ public:
 
     QString from() const { return m_from.toString(Qt::ISODate); }
     QString to() const { return m_to.toString(Qt::ISODate); }
-    QVariantList songs() const;
+    QVariantList songs() const { return m_songList; }
     QString summary() const;
     QString problem() const { return m_problem; }
     QString saved() const { return m_saved; }
@@ -74,6 +74,7 @@ private:
     QDate m_from;
     QDate m_to;
     QList<visualis::SongUsageRow> m_rows;
+    QVariantList m_songList;   // m_rows for QML, made once per load()
     QString m_problem;
     QString m_saved;
     std::unique_ptr<LibraryWorker> m_worker;   // writing the CSV; null when none

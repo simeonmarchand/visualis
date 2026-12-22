@@ -6,18 +6,12 @@
 namespace visualis {
 
 // The library's song usage entries (GLOSSARY.md "Song usage entry", #378). It keeps one per song,
-// service and local day, whatever happens to the song or the service later.
-
-struct SongUsageWrite {
-    QString error;       // for the operator; empty when it was saved
-    bool busy = false;   // NowOrBusy: another program holds the write lock; try again
-    bool ok() const { return error.isEmpty(); }
-};
+// service and usage day, whatever happens to the song or the service later.
 
 // Adds the entries the library doesn't have yet, all or none.
-SongUsageWrite addSongUsage(Library &library, const QList<SongUsage> &used,
-                            Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
-SongUsageWrite removeSongUsage(Library &library, const QUuid &id);
+Library::WriteNow addSongUsage(Library &library, const QList<SongUsage> &used,
+                               Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
+Library::WriteNow removeSongUsage(Library &library, const QUuid &id);
 
 struct SongUsageEntry {
     // As recorded, except that a song recorded without a CCLI number has the number that the library's
@@ -30,8 +24,5 @@ struct SongUsageList {
     QString error;                   // the driver's text when the read failed
 };
 SongUsageList songUsage(const Library &library, const QDate &from, const QDate &to);
-
-// Whether the song has an entry in the same service that came up at `since` or later, on any day.
-bool songUsedSince(const Library &library, const ShownSong &song, const QDateTime &since);
 
 } // namespace visualis

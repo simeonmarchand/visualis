@@ -10,59 +10,29 @@ namespace {
 
 bool hasMainText(const Content &content)
 {
-    return !content.regions.value(QStringLiteral("main")).text.trimmed().isEmpty();
+    return !content.regions.value(kMainRegionId).text.trimmed().isEmpty();
 }
 
 } // namespace
 
-std::optional<ShownSong> AudienceSongs::songOf(const LiveState &live, const std::optional<ShownSong> &before,
-                                               const QString &library)
+QList<LayerSong> readableSongs(const LiveState &live)
 {
-    const LiveItem &item = live.item();
-    if (item.song.id.isNull() || (item.source && item.source->kind != ServiceItem::Kind::Song))
-        return std::nullopt;
-    ShownSong song{library, live.liveServiceId(), item.song.id, item.song.title, item.song.credits.authors,
-                   item.song.credits.ccliNumber};
-    // A song that stays up while another library opens still belongs to its own.
-    if (before && before->song == song.song && before->service == song.service && !before->library.isEmpty())
-        song.library = before->library;
-    return song;
-}
-
-void AudienceSongs::follow(const LiveState &live, const QString &library)
-{
-    if (!live.hasSlide()) {
-        m_content.reset();   // with no slide the text layer empties, and the lower third stays
-        return;
-    }
-    const LiveSlide &slide = live.slides()[live.slideIndex()];
-    if (slide.content)
-        m_content = songOf(live, m_content, library);
-    if (slide.lowerThird)
-        m_lowerThird = songOf(live, m_lowerThird, library);
-}
-
-QList<ShownSong> AudienceSongs::readable(const LiveState &live) const
-{
-    QList<ShownSong> songs;
+    QList<LayerSong> songs;
     if (live.cover() != LiveState::Cover::None)
         return songs;
-    if (m_content && !live.textCleared() && hasMainText(live.content()))
-        songs << *m_content;
-    if (m_lowerThird && !live.lowerThirdCleared() && live.lowerThird().showsOnMain() && hasMainText(live.lowerThird())
-        && (songs.isEmpty() || !songs.first().sameAs(*m_lowerThird)))
-        songs << *m_lowerThird;
+    const Content content = live.content(), lowerThird = live.lowerThird();
+    if (content.song && !live.textCleared() && hasMainText(content))
+        songs << *content.song;
+    if (lowerThird.song && !live.lowerThirdCleared() && lowerThird.showsOnMain() && hasMainText(lowerThird)
+        && (songs.isEmpty() || !sameSong(songs.first(), *lowerThird.song)))
+        songs << *lowerThird.song;
     return songs;
 }
 
-QList<ShownSong> AudienceSongs::inLayers() const
+QDate usageDay(const QDateTime &local)
 {
-    QList<ShownSong> songs;
-    for (const std::optional<ShownSong> &song : {m_content, m_lowerThird}) {
-        if (song)
-            songs << *song;
-    }
-    return songs;
+    // By the clock on the wall, not by subtracting hours, which is off when daylight saving changes.
+    return local.time().hour() < 4 ? local.date().addDays(-1) : local.date();
 }
 
 QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const QDateTime &now)
@@ -77,14 +47,14 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
         s.ms += elapsed;
         if (s.ms >= m_minimumMs) {
             s.counted = true;
-            used << SongUsage{QUuid::createUuid(), s.began, s.began.date(), s.song};
+            used << SongUsage{QUuid::createUuid(), s.began, usageDay(s.began), s.song.library, s.song.song};
         }
     }
 
     QList<Showing> next;
     for (const ShownSong &song : shown) {
         const auto same = std::find_if(m_showings.begin(), m_showings.end(), [&](const Showing &s) {
-            return s.song.sameAs(song) && (s.up || s.began.date() == now.date());
+            return s.song.sameAs(song) && (s.up || usageDay(s.began) == usageDay(now));
         });
         Showing showing{song, now};
         if (same != m_showings.end()) {
@@ -97,7 +67,7 @@ QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const Q
     }
     for (Showing &s : m_showings) {
         s.up = false;
-        if (!s.counted && s.began.date() == now.date())
+        if (!s.counted && usageDay(s.began) == usageDay(now))
             next << s;
     }
     m_showings = next;

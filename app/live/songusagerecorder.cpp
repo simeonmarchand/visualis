@@ -29,8 +29,7 @@ SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int mi
     m_retry.setInterval(kRetryMs);
     connect(&m_due, &QTimer::timeout, this, &SongUsageRecorder::update);
     connect(&m_retry, &QTimer::timeout, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
-    m_audience.follow(*live, folder());
-    m_restored = m_audience.inLayers();
+    noteLibraries();
     connect(live, &LiveState::changed, this, &SongUsageRecorder::update);
     // Entries for a library that was closed, for example by a restore, go in when it opens again.
     connect(songs, &SongLibrary::libraryChanged, this, [this] { save(Library::Transaction::Lock::NowOrBusy); });
@@ -39,10 +38,7 @@ SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int mi
 
 void SongUsageRecorder::followOutputs(OutputController *outputs)
 {
-    const QString audience = QStringLiteral("audience");
-    const auto follow = [this, outputs, audience] {
-        setAudienceShowing(outputs->onDisplay().contains(audience) && !outputs->turnedOff().contains(audience));
-    };
+    const auto follow = [this, outputs] { setAudienceShowing(outputs->isShowing(QStringLiteral("audience"))); };
     connect(outputs, &OutputController::placementChanged, this, follow);
     connect(outputs, &OutputController::turnedOffChanged, this, follow);
     follow();
@@ -66,26 +62,34 @@ void SongUsageRecorder::count()
 {
     if (!m_live)
         return;
-    m_audience.follow(*m_live, folder());
-    const QList<SongUsage> used =
-        m_counter.update(m_showing ? m_audience.readable(*m_live) : QList<ShownSong>(), m_clock());
-    std::copy_if(used.cbegin(), used.cend(), std::back_inserter(m_pending),
-                 [this](const SongUsage &u) { return !countedBeforeCrash(u); });
-    const QList<ShownSong> live = m_audience.inLayers();
-    m_restored.removeIf([&live](const ShownSong &r) {
-        return std::none_of(live.cbegin(), live.cend(), [&r](const ShownSong &s) { return s.sameAs(r); });
-    });
+    noteLibraries();
+    QList<ShownSong> shown;
+    if (m_showing) {
+        for (const LayerSong &song : readableSongs(*m_live)) {
+            shown << *std::find_if(m_layers.cbegin(), m_layers.cend(),
+                                   [&song](const ShownSong &s) { return sameSong(s.song, song); });
+        }
+    }
+    m_pending << m_counter.update(shown, m_clock());
     if (const std::optional<int> ms = m_counter.msToNext())
         m_due.start(*ms);
     else
         m_due.stop();
 }
 
-bool SongUsageRecorder::countedBeforeCrash(const SongUsage &used) const
+void SongUsageRecorder::noteLibraries()
 {
     const Library *library = m_songs ? m_songs->library() : nullptr;
-    return library && std::any_of(m_restored.cbegin(), m_restored.cend(), [&used](const ShownSong &r) { return r.sameAs(used.song); })
-           && songUsedSince(*library, used.song, used.shownAt.addSecs(-kRestoredHours * 3600));
+    QList<ShownSong> layers;
+    for (const std::optional<LayerSong> &song : {m_live->content().song, m_live->lowerThird().song}) {
+        if (!song)
+            continue;
+        const auto before = std::find_if(m_layers.cbegin(), m_layers.cend(), [&song](const ShownSong &s) {
+            return sameSong(s.song, *song) && !s.library.isEmpty();
+        });
+        layers << ShownSong{before != m_layers.cend() ? before->library : library ? library->folder() : QString(), *song};
+    }
+    m_layers = layers;
 }
 
 void SongUsageRecorder::save(Library::Transaction::Lock lock)
@@ -93,12 +97,12 @@ void SongUsageRecorder::save(Library::Transaction::Lock lock)
     Library *library = m_songs ? m_songs->library() : nullptr;
     if (!library)
         return;
-    const auto belongs = [library](const SongUsage &u) { return u.song.library == library->folder(); };
+    const auto belongs = [library](const SongUsage &u) { return u.library == library->folder(); };
     QList<SongUsage> mine;
     std::copy_if(m_pending.cbegin(), m_pending.cend(), std::back_inserter(mine), belongs);
     if (mine.isEmpty())
         return;
-    const SongUsageWrite saved = addSongUsage(*library, mine, lock);
+    const Library::WriteNow saved = addSongUsage(*library, mine, lock);
     if (saved.ok()) {
         m_pending.removeIf(belongs);
         m_loggedError.clear();
@@ -128,10 +132,4 @@ void SongUsageRecorder::finish()
     qCWarning(lcSongUsage).noquote() << "these songs weren't saved for the usage report:" << lost.join(QStringLiteral(", "))
                                      << (m_loggedError.isEmpty() ? QStringLiteral("(their library isn't open)") : m_loggedError);
     m_pending.clear();
-}
-
-QString SongUsageRecorder::folder() const
-{
-    const Library *library = m_songs ? m_songs->library() : nullptr;
-    return library ? library->folder() : QString();
 }

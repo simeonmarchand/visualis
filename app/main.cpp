@@ -167,8 +167,7 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
-    // Records the songs shown, for the usage report (#378). It starts after the recovery above, so it
-    // can tell a restored song from a new one.
+    // Records the songs shown, for the usage report (#378).
     std::optional<SongUsageRecorder> usage;
     if (songs && live && outputs) {
         usage.emplace(songs, live);

@@ -322,7 +322,7 @@ Service { id, title, date, pco_plan_id?, pco_service_type_id?, last_imported_at 
                   ref_id?, pco_item_id?, arrangement_id?, overrides { template, background, slide edits },
                   import_snapshot (raw PCO fields for diffing) }
 
-SongUsage { id, shown_at, day (local), service_id?, song_id, title, authors, ccli_number? }
+SongUsage { id, shown_at, day (4:00 to 4:00 local), service_id?, song_id, title, authors, ccli_number? }
 ```
 
 **Groups.** A `Section` is what ProPresenter calls a group: a labeled, colored block of slides (Verse 1, Chorus, Bridge), and an arrangement is an ordered list of groups that may repeat one ("V1 C V2 C B C C"). Operators work in groups: the slide list shows each group's label and color, a group can be jumped to directly by key or MIDI cue ("go to Chorus", even when the arrangement doesn't have it next), and editing a group's lyrics changes every place the arrangement uses it. Imports map onto groups: ProPresenter groups and arrangements directly (7.4), Planning Center arrangement sections and sequences (5.3), and pasted lyrics by their section labels. Group names, colors, and hot keys come from one church-wide list (#429). Song credits (CCLI number, copyright) are optional; a church that doesn't use CCLI leaves them empty, and the credit line is a template setting (5.4).
