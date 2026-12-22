@@ -3,7 +3,11 @@
 #include "output/displaysettle.h"
 
 #include <QSignalSpy>
+#include <QThread>
+#include <QTimer>
 #include <QtTest>
+
+#include <optional>
 
 using namespace visualis;
 using namespace std::chrono_literals;
@@ -227,15 +231,22 @@ private slots:
         QSignalSpy settled(&settle, &DisplaySettle::settled);
         QSignalSpy settling(&settle, &DisplaySettle::settlingChanged);
 
-        // A flickering display: changes every 50 ms keep it settling.
+        // A flickering display: changes 30 ms apart, for longer than the quiet time. Sleeping runs no
+        // events, so the timer can't fire here even if a loaded machine stretches a sleep (#561).
         for (int i = 0; i < 5; ++i) {
             settle.changed();
-            QTest::qWait(50);
+            QThread::sleep(30ms);
         }
-        QVERIFY(settle.isSettling());
-        QCOMPARE(settled.count(), 0);
+
+        // Qt fires due timers in deadline order, however late it gets to them. The last change moves
+        // the settle deadline past this check's; without a restart, the settle would fire first.
+        std::optional<bool> stillSettling;
+        QTimer::singleShot(50ms, Qt::PreciseTimer, &settle,
+                           [&] { stillSettling = settle.isSettling() && settled.isEmpty(); });
+        settle.changed();
 
         QVERIFY(settled.wait(1000));
+        QCOMPARE(stillSettling, true);
         QCOMPARE(settled.count(), 1);
         QVERIFY(!settle.isSettling());
         QCOMPARE(settling.count(), 2);
