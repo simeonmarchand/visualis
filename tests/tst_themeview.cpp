@@ -24,12 +24,16 @@ class ThemeViewTest : public TemplateHarness
 
 private slots:
     void init() { QVERIFY(initHarness()); }
-    void cleanup() { resetHarness(); }
+    void cleanup()
+    {
+        m_window.reset();
+        resetHarness();
+    }
 
     // #362: the Credit line choice reaches the editor.
     void theCreditLineChoiceTurnsTheCreditOn()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -50,7 +54,7 @@ private slots:
     // #535: the Background button opens the shared picker, and its choice reaches the editor.
     void theBackgroundButtonSetsTheTemplatesBackground()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -108,7 +112,7 @@ private slots:
 
     void themeModeLoadsAndAFrameDragMovesTheRegion()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -166,7 +170,7 @@ private slots:
     {
         QFETCH(QString, handle);
         QFETCH(QRectF, expected);
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -204,7 +208,7 @@ private slots:
     // Dragged near the middle, the frame snaps to it with the guides showing; Option drags freely.
     void aThemeFrameDragSnapsToTheCentre()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -249,7 +253,7 @@ private slots:
     // reaches the editor. The TemplateEditor tests above cover what each control does.
     void themeModesStyleButtonsReachTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -285,7 +289,7 @@ private slots:
     // Stroke and Shadow sections edit the box's stroke and shadow (#400).
     void theThemeBoxLockStrokeAndShadowEditTheTemplate()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -309,7 +313,7 @@ private slots:
     // A built-in template can't be edited, but its look can be copied for a template that can.
     void aBuiltInsStyleCanBeCopiedInThemeMode()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -328,7 +332,7 @@ private slots:
 
     void themeModesStyleChoicesReachTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -373,7 +377,7 @@ private slots:
     // Escape mid-drag puts the frame back and leaves the template as it was.
     void escapeCancelsAThemeFrameDrag()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -410,7 +414,7 @@ private slots:
     // The lyrics preview draws only the main region, so dragging another one doesn't move it.
     void draggingAnotherLyricsRegionLeavesTheLyricsWhereTheyAre()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -442,7 +446,7 @@ private slots:
 
     void theSampleTextFieldKeepsItsPlaceWhateverItHolds()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *frame = themeItem(window, "sampleTextFrame");
@@ -625,7 +629,7 @@ private slots:
     // #363: the New, row, Duplicate and Delete controls in Theme mode's Title section call the editor.
     void theTitleSectionMakesPicksCopiesAndDeletesTitleTemplates()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *create = themeItem(window, "newTitleTemplateButton");
@@ -668,7 +672,7 @@ private slots:
     // the editor, and lower thirds hide the full-screen background controls.
     void theLowerThirdSectionMakesPicksCopiesAndDeletesLowerThirdTemplates()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *create = themeItem(window, "newLowerThirdTemplateButton");
@@ -718,7 +722,7 @@ private slots:
     // #509: the New, row, Duplicate and Delete controls in Theme mode's Scripture section call the editor.
     void theScriptureSectionMakesPicksCopiesAndDeletesScriptureTemplates()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *create = themeItem(window, "newScriptureTemplateButton");
@@ -872,7 +876,7 @@ private slots:
     // #265: the picked template's row has the sidebar's 2px accent bar, and a disabled row is muted.
     void thePickedTemplateRowHasTheAccentBar()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -895,7 +899,7 @@ private slots:
     // Picking another template in the list saves the edit and a name still being typed first.
     void pickingAnotherTemplateSavesTheEditFirst()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -926,7 +930,7 @@ private slots:
     // New and Duplicate save a name still being typed before they move to the new template.
     void duplicatingSavesTheNameBeingTyped()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -1031,7 +1035,7 @@ private slots:
     // per box, a click on a box selects it, and Add box adds one.
     void aStageTemplateIsEditedOnItsOwnCanvas()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1112,7 +1116,7 @@ private slots:
     // double-click renames it, and a drag moves it (#522).
     void theStageObjectsListReachesTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1184,7 +1188,7 @@ private slots:
     // In an Objects list long enough to scroll, a row drag still moves the box, not the list (#522).
     void aRowDragReordersALongObjectsList()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1218,7 +1222,7 @@ private slots:
     // those controls (#519).
     void aPillBoxShowsWhyItHasNoTextColor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1240,7 +1244,7 @@ private slots:
     // A stage template shows the safe area that the align buttons use, and the user can set it.
     void theStageCanvasShowsItsEdgesAndSafeArea()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1290,7 +1294,7 @@ private slots:
     // A stage box's source and clock controls stay hidden.
     void aLyricsTemplatesBoxControlsReachTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1522,7 +1526,7 @@ private slots:
     // preview's clock (#394).
     void theClockControlsReachTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1565,7 +1569,7 @@ private slots:
     // only for a fixed-text box, and the preview draws both (#395).
     void theBackgroundAndFixedTextControlsReachTheEditor()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1602,7 +1606,7 @@ private slots:
     // lands on the box it was typed for, and the next Enter can't apply it to the other box.
     void aValueBeingTypedStaysWithItsBox()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1622,7 +1626,7 @@ private slots:
     // A stage box and its text follow a drag before the template changes, once, on release (#200).
     void aStageBoxDragPreviewsUntilRelease()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1655,7 +1659,7 @@ private slots:
     // Choosing another box mid-drag cancels the drag: nothing moves on release.
     void choosingAnotherBoxMidDragCancelsIt()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1683,7 +1687,7 @@ private slots:
     // goes to the smallest box under it.
     void aBoxInsideTheSelectedOneCanBePicked()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1805,7 +1809,7 @@ private slots:
     // selects its template.
     void theTemplateListFoldsByKind()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *rows = themeItem(window, "titleTemplateList");
@@ -1839,7 +1843,7 @@ private slots:
     // New goes back to the Template tab.
     void eachInspectorTabShowsItsControls()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1873,7 +1877,7 @@ private slots:
     // still selected.
     void onlyAnAddedBoxOpensTheBoxTab()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
@@ -1897,7 +1901,7 @@ private slots:
     // Changing tabs applies a value being typed in the tab that hides.
     void aValueBeingTypedIsAppliedWhenItsTabCloses()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
@@ -1921,7 +1925,7 @@ private slots:
     // The canvas pans when it's zoomed in, but a press on a box drags the box (#554).
     void aStageBoxDragsOnAZoomedCanvas()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         auto *canvas = themeItem(window, "templateCanvas");
@@ -2038,6 +2042,28 @@ private:
         return view ? findItem(view, name) : nullptr;
     }
 
+    // ThemeView alone in a window, or null. It loads faster than the operator window. A test that
+    // needs the operator window's modes, keys, menus or close uses themeMode.
+    QQuickWindow *themeViewAlone()
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "Window {\n"
+                          "    id: win\n"
+                          "    width: 1280; height: 800; visible: true\n"
+                          "    DeleteShortcut { target: win }\n"
+                          "    ThemeView { anchors.fill: parent }\n"
+                          "}\n", {});
+        m_window.reset(qobject_cast<QQuickWindow *>(component.create()));
+        if (!m_window || !QTest::qWaitForWindowExposed(m_window.get())) {
+            qWarning("%s", qPrintable(component.errorString()));
+            return nullptr;
+        }
+        m_window->grabWindow();   // lays the panes out
+        return m_window.get();
+    }
+
     // The operator window in Theme mode, or null.
     QQuickWindow *themeMode()
     {
@@ -2049,6 +2075,8 @@ private:
         window->grabWindow();   // lays the panes out where the sidebar and the rail were
         return window->property("mode").toString() == QStringLiteral("theme") ? window : nullptr;
     }
+
+    std::unique_ptr<QQuickWindow> m_window;   // themeViewAlone's
 };
 
 QTEST_MAIN(ThemeViewTest)
