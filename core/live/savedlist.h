@@ -63,15 +63,15 @@ QString savedListToJson(const JsonListKind<T> &kind, const QList<T> &items, cons
     return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
 }
 
-template <typename T>
-SavedList<T> savedListFromJson(const JsonListKind<T> &kind, const QString &json)
+// Reads a list one entry at a time. Calls visit(index, stored, item, problem) for each entry, where
+// `item` is empty if the entry can't be used or repeats an earlier entry's id, and `problem` says what
+// was wrong, if anything. Returns false when `json` isn't an array.
+template <typename T, typename Visit>
+bool visitJsonList(const JsonListKind<T> &kind, const QByteArray &json, Visit visit)
 {
-    SavedList<T> result;
-    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-    if (!doc.isArray()) {
-        result.error = QStringLiteral("The saved %1 couldn't be read.").arg(kind.many);
-        return result;
-    }
+    const QJsonDocument doc = QJsonDocument::fromJson(json);
+    if (!doc.isArray())
+        return false;
     QSet<QUuid> seen;
     const QJsonArray entries = doc.array();
     for (qsizetype i = 0; i < entries.size(); ++i) {
@@ -81,17 +81,37 @@ SavedList<T> savedListFromJson(const JsonListKind<T> &kind, const QString &json)
             problem = QStringLiteral("its id is used twice");
             item.reset();
         }
-        if (!problem.isEmpty())
-            result.warnings << QStringLiteral("%1 %2%3: %4.")
-                                   .arg(capitalized(kind.one), QString::number(i + 1),
-                                        item ? QString() : QStringLiteral(" was skipped"), problem);
-        if (item) {
+        if (item)
             seen.insert(item->id);
-            result.items << *item;
-        } else {
-            result.skipped.append(entries[i]);
-        }
+        visit(i, entries[i], item, problem);
     }
+    return true;
+}
+
+// The report's line for a problem with the entry at `index`.
+template <typename T>
+QString entryProblem(const JsonListKind<T> &kind, qsizetype index, bool skipped, const QString &problem)
+{
+    return QStringLiteral("%1 %2%3: %4.")
+        .arg(capitalized(kind.one), QString::number(index + 1), skipped ? QStringLiteral(" was skipped") : QString(),
+             problem);
+}
+
+template <typename T>
+SavedList<T> savedListFromJson(const JsonListKind<T> &kind, const QString &json)
+{
+    SavedList<T> result;
+    const bool isList = visitJsonList(kind, json.toUtf8(), [&](qsizetype i, const QJsonValue &stored,
+                                                               const std::optional<T> &item, const QString &problem) {
+        if (!problem.isEmpty())
+            result.warnings << entryProblem(kind, i, !item, problem);
+        if (item)
+            result.items << *item;
+        else
+            result.skipped.append(stored);
+    });
+    if (!isList)
+        result.error = QStringLiteral("The saved %1 couldn't be read.").arg(kind.many);
     return result;
 }
 

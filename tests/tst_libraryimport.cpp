@@ -471,6 +471,8 @@ private slots:
         QTest::newRow("a day that isn't one") << "day" << QJsonValue("2026-02-30");
         QTest::newRow("no first time") << "shownAt" << QJsonValue();
         QTest::newRow("no last time") << "lastShownAt" << QJsonValue(5);
+        QTest::newRow("a first time before year 1 in UTC") << "shownAt" << QJsonValue("0001-01-01T00:00:00+14:00");
+        QTest::newRow("a last time after year 9999 in UTC") << "lastShownAt" << QJsonValue("9999-12-31T23:59:59-14:00");
         QTest::newRow("no title") << "title" << QJsonValue();
     }
     void damagedSongUsageEntriesAreReportedAndTheRestImported()
@@ -499,6 +501,40 @@ private slots:
         QCOMPARE(r.imported.songs, 1);
         QCOMPARE(r.imported.songUsage, 1);
         QCOMPARE(recorded(to), asJson({good}));
+    }
+
+    // A script or a damaged disk can spoil thousands of entries, so entries with the same problem share
+    // one line.
+    void songUsageEntriesWithTheSameProblemAreReportedTogether()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        QList<SongUsage> used;
+        for (int i = 0; i < 6; ++i)
+            used << usage(joy, QUuid::createUuid(), i);
+        QVERIFY(addSongUsage(*from.library, used).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/song-usage.json";
+        QJsonArray entries = QJsonDocument::fromJson(readAll(file)).array();
+        const auto edit = [&entries](int i, const QString &field, const QJsonValue &value) {
+            QJsonObject entry = entries[i].toObject();
+            entry[field] = value;
+            entries[i] = entry;
+        };
+        for (int i : {1, 3, 4})
+            edit(i, "ccliNumber", 24016);
+        for (int i : {2, 5})
+            edit(i, "id", "");
+        QVERIFY(writeFile(file, QJsonDocument(entries).toJson()));
+        TestLibrary to;
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QCOMPARE(r.problems,
+                 (QStringList{"song-usage.json: 3 song usage entries, such as entry 2: its CCLI number can't be read.",
+                              "song-usage.json: 2 song usage entries were skipped, such as entry 3: it has no id."}));
+        QCOMPARE(r.imported.songUsage, 4);
     }
 
     // This happens when someone edits the file by hand and types the number without quotes. The use

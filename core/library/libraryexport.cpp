@@ -40,7 +40,7 @@ using namespace exportfiles;
 // Sets `count` to the number of entries written. Returns false when it couldn't write the file.
 template <typename T>
 bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
-                    QStringList &problems)
+               QStringList &problems)
 {
     if (!list.error.isEmpty())
         problems << list.error;

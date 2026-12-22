@@ -24,6 +24,8 @@
 #include <QJsonObject>
 #include <QMap>
 
+#include <algorithm>
+
 namespace visualis {
 
 namespace {
@@ -138,20 +140,36 @@ void checkCount(LibraryImportResult &r, const QJsonObject &counts, const char *k
                       .arg(QLatin1String(found == 1 ? "is" : "are"));
 }
 
-// The list, such as the stage messages, in the export's file `name`. Reports the entries that
-// can't be read, and the entries that the manifest counts but the file lacks.
+// The bytes of a list's file `name` in the export. Returns nothing when the file can't be read, which
+// it reports, or isn't there, which it reports if the manifest counts entries.
 template <typename T>
-QList<T> readList(LibraryImportResult &r, const QDir &in, const char *name, const JsonListKind<T> &kind,
-                  const QJsonObject &counts, const char *key, qint64 maxBytes = kMaxSavedListBytes)
+std::optional<QByteArray> readListFile(LibraryImportResult &r, const QDir &in, const char *name,
+                                       const JsonListKind<T> &kind, const QJsonObject &counts, const char *key,
+                                       qint64 maxBytes)
 {
     const QString path = in.filePath(QLatin1String(name));
     if (!QFileInfo(path).isFile()) {
         checkCount(r, counts, key, 0, kind.one, kind.many);
-        return {};
+        return std::nullopt;
     }
-    const FileRead read = readFile(path, maxBytes);
-    const SavedList<T> list = read.error.isEmpty() ? savedListFromJson(kind, QString::fromUtf8(read.bytes))
-                                                   : SavedList<T>{{}, {}, {}, read.error};
+    FileRead read = readFile(path, maxBytes);
+    if (!read.error.isEmpty()) {
+        r.problems << QStringLiteral("%1: %2").arg(QLatin1String(name), read.error);
+        return std::nullopt;
+    }
+    return std::move(read.bytes);
+}
+
+// The saved list in the export's file `name`, such as the stage messages. Reports the entries that
+// can't be read, and the entries that the manifest counts but the file lacks.
+template <typename T>
+QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name, const SavedListKind<T> &kind,
+                       const QJsonObject &counts, const char *key)
+{
+    const std::optional<QByteArray> bytes = readListFile(r, in, name, kind, counts, key, kMaxSavedListBytes);
+    if (!bytes)
+        return {};
+    const SavedList<T> list = savedListFromJson(kind, QString::fromUtf8(*bytes));
     if (!list.error.isEmpty())
         r.problems << QStringLiteral("%1: %2").arg(QLatin1String(name), list.error);
     for (const QString &w : list.warnings)
@@ -159,6 +177,55 @@ QList<T> readList(LibraryImportResult &r, const QDir &in, const char *name, cons
     if (list.error.isEmpty())
         checkCount(r, counts, key, list.items.size() + list.skipped.size(), kind.one, kind.many);
     return list.items;
+}
+
+// The export's song usage entries. Reports what readSavedList does, but gives entries with the same
+// problem one line. A file this large can hold millions of bad entries, so it counts them as it reads
+// and keeps nothing else of them.
+QList<SongUsage> readSongUsage(LibraryImportResult &r, const QDir &in, const QJsonObject &counts)
+{
+    const JsonListKind<SongUsage> &kind = exportedSongUsage();
+    const std::optional<QByteArray> bytes = readListFile(r, in, kSongUsage, kind, counts, "songUsage", kMaxSongUsageBytes);
+    if (!bytes)
+        return {};
+    struct Group {
+        QString problem;
+        bool skipped;
+        qsizetype first;   // the index of the first entry with this problem
+        int count;
+    };
+    QList<Group> groups;   // a few at most, one for each problem songUsageFromJson can find
+    QList<SongUsage> items;
+    qsizetype found = 0;
+    const bool isList = visitJsonList(kind, *bytes, [&](qsizetype i, const QJsonValue &, const std::optional<SongUsage> &item,
+                                                        const QString &problem) {
+        ++found;
+        if (item)
+            items << *item;
+        if (problem.isEmpty())
+            return;
+        const auto same = std::find_if(groups.begin(), groups.end(), [&](const Group &g) {
+            return g.problem == problem && g.skipped == !item;
+        });
+        if (same == groups.end())
+            groups << Group{problem, !item, i, 1};
+        else
+            ++same->count;
+    });
+    if (!isList) {
+        r.problems << QStringLiteral("%1: The %2 couldn't be read.").arg(QLatin1String(kSongUsage), kind.many);
+        return {};
+    }
+    for (const Group &g : std::as_const(groups)) {
+        const QString line = g.count == 1 ? entryProblem(kind, g.first, g.skipped, g.problem)
+                                          : QStringLiteral("%1%2, such as entry %3: %4.")
+                                                .arg(countOf(g.count, kind.one, kind.many),
+                                                     g.skipped ? QStringLiteral(" were skipped") : QString(),
+                                                     QString::number(g.first + 1), g.problem);
+        r.problems << QStringLiteral("%1: %2").arg(QLatin1String(kSongUsage), line);
+    }
+    checkCount(r, counts, "songUsage", found, kind.one, kind.many);
+    return items;
 }
 
 } // namespace
@@ -222,9 +289,9 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
 
     // An older export has no stage messages (#373), stage timers (#372) or song usage entries
     // (#565), and has no counts for them.
-    out.stageMessages = readList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
-    out.stageTimers = readList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
-    out.songUsage = readList(r, in, kSongUsage, exportedSongUsage(), manifest.counts, "songUsage", kMaxSongUsageBytes);
+    out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
+    out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
+    out.songUsage = readSongUsage(r, in, manifest.counts);
 
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);

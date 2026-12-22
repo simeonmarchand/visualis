@@ -28,8 +28,17 @@ QJsonObject songUsageToJson(const SongUsage &u)
 
 std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *problem)
 {
+    const QUuid id = QUuid::fromString(json["id"].toString());
+    if (id.isNull()) {
+        *problem = QStringLiteral("it has no id");
+        return std::nullopt;
+    }
     const auto time = [&json](const char *key) {
         return QDateTime::fromString(json[QLatin1StringView(key)].toString(), Qt::ISODateWithMs).toUTC();
+    };
+    // A time outside these years can't be written as ISO text, which is how the library stores it.
+    const auto usable = [](const QDateTime &t) {
+        return t.isValid() && t.date().year() >= 1 && t.date().year() <= 9999;
     };
     // The entry is still usable when these fields can't be read.
     QStringList unread;
@@ -40,7 +49,7 @@ std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *prob
         return value.toString();
     };
     const QJsonValue service = json["serviceId"];   // "" for a song shown outside a service
-    const SongUsage u{.id = QUuid::fromString(json["id"].toString()),
+    const SongUsage u{.id = id,
                       .shownAt = time("shownAt"),
                       .lastShownAt = time("lastShownAt"),
                       .day = QDate::fromString(json["day"].toString(), Qt::ISODate),
@@ -50,14 +59,12 @@ std::optional<SongUsage> songUsageFromJson(const QJsonValue &json, QString *prob
                                .title = json["title"].toString(),
                                .authors = text("authors", QStringLiteral("authors")),
                                .ccliNumber = text("ccliNumber", QStringLiteral("CCLI number"))}};
-    if (u.id.isNull())
-        *problem = QStringLiteral("it has no id");
-    else if (u.song.id.isNull())
+    if (u.song.id.isNull())
         *problem = QStringLiteral("it doesn't say which song was used");
     else if (u.song.service.isNull() && service != QLatin1StringView(""))
         *problem = QStringLiteral("its service can't be read");
     // The last time is before the first if the computer's clock was set back in between.
-    else if (!u.day.isValid() || !u.shownAt.isValid() || !u.lastShownAt.isValid())
+    else if (!u.day.isValid() || !usable(u.shownAt) || !usable(u.lastShownAt))
         *problem = QStringLiteral("its day or times can't be read");
     else if (!json["title"].isString())
         *problem = QStringLiteral("it has no title");
