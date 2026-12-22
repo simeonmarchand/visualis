@@ -335,7 +335,7 @@ private slots:
         QVERIFY(!warning->isVisible());
 
         Template band = builtInStageTemplate();
-        band.id = {};
+        band.id = QUuid();   // {} is ambiguous on Windows, where a GUID also converts
         band.name = "Band";
         band.regions.removeIf([](const TextRegion &r) { return r.source == RegionSource::Message; });
         auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
