@@ -132,7 +132,7 @@
     {
       "name": "asan",
       "inherits": "tests-base",
-      "description": "Asan doesn't return freed memory to the OS here: it scans under an allocator lock, and on a loaded Mac a starved thread holding that lock stalled a test until the watchdog (#564)",
+      "description": "Asan doesn't return freed memory to the OS here: it scans under an allocator lock, and on a loaded Mac a starved thread holding that lock can stall a test (likely cause of #564)",
       "configurePreset": "asan",
       "environment": {
         "ASAN_OPTIONS": "allocator_release_to_os_interval_ms=-1:$penv{ASAN_OPTIONS}"
