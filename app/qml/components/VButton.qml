@@ -12,7 +12,7 @@ Button {
     property string iconName: ""
     property real iconSize: compact ? 14 : 16
     property bool compact: false
-    // Shows only the icon, with `text` as the tooltip and still as the accessible name.
+    // Shows only the icon. `text` becomes the tooltip and is still the accessible name.
     property bool iconOnly: false
 
     readonly property bool isPrimary: variant === "primary"

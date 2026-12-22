@@ -9,7 +9,7 @@ import Visualis.Ui
 Rectangle {
     id: view
     objectName: "showView"
-    // One shade behind the sidebar and the right rail, which are bgPanel (#568).
+    // The pane is one shade behind the sidebar and the right rail, which are bgPanel (#568).
     color: Theme.bgWindow
 
     // The view contract every mode's view keeps (#154).

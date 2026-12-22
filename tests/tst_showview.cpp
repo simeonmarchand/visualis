@@ -510,8 +510,8 @@ private slots:
         QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
     }
 
-    // The space between two items is wider than the space between one item's slides, in every view
-    // (#568). The first header sits at the top of the list, and headers with no slides between them
+    // In every view, the space between two items is wider than the space between one item's slides
+    // (#568). The first header is at the top of the list. Headers with no slides between them
     // stay close together.
     void itemsStandApart_data() { allViews(); }
     void itemsStandApart()
@@ -549,13 +549,13 @@ private slots:
     }
 
     // Show's pane is a different shade from the sidebar and the right rail, for a service and for a
-    // library song (#568). The tiles' corners take the pane's color, so no lighter corner shows.
+    // library song (#568). The tiles' corners use the pane's color, so no lighter corner shows.
     void thePaneStandsApartFromItsNeighbours()
     {
         QQuickWindow *window = serviceOperatorWindow();
         const auto color = [](QQuickItem *i, const char *name) { return i->property(name).value<QColor>(); };
         const QColor pane = color(item(window, "showView"), "color");
-        // The window's color at `dx` into an item, halfway down it.
+        // The window's color at `dx` into an item, halfway down the item.
         const auto grabbed = [window](QQuickItem *i, qreal dx) {
             return pixelAt(window->grabWindow(), i->mapToScene(QPointF(dx, i->height() / 2)));
         };
@@ -572,9 +572,9 @@ private slots:
         QTRY_COMPARE(grabbed(item(window, "slideTile0"), -3), pane);
     }
 
-    // An item's header is a filled bar whose texts have a contrast of 4.5:1 or more. Its fill isn't
-    // the pane's color or a service header's. A service header with no color has a bar too, one
-    // shade lighter than an item's, so it still stands out more (#568).
+    // An item's header is a filled bar whose texts have a contrast of at least 4.5:1. Its fill differs
+    // from the pane's color and from a service header's. A service header with no color also has a bar.
+    // That bar is one shade lighter than an item's, so it still stands out more (#568).
     void anItemsHeaderIsAReadableBar()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -623,8 +623,8 @@ private slots:
         QTRY_VERIFY(findItem(edit, "buttonLabel")->isVisible());
     }
 
-    // When the operator has scrolled an item's slides out of view and only the space under them still
-    // shows, the item whose header comes next keeps its place on a view switch (#568).
+    // The operator has scrolled an item's slides out of view, and only the space under them still
+    // shows. The item whose header comes next then keeps its place on a view switch (#568).
     void theSpaceBetweenItemsDoesntCountAsAPlace()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -634,7 +634,7 @@ private slots:
         QTRY_VERIFY(headerAtTop(grid, 8));
     }
 
-    // A collapsed item's header that's partly scrolled off still counts as the item at the top (#568).
+    // A collapsed item whose header is partly scrolled off still counts as the item at the top (#568).
     void aPartlyShownHeaderKeepsItsPlace()
     {
         QQuickWindow *window = longServiceWindow(12, 6);
@@ -646,8 +646,8 @@ private slots:
     }
 
     // The rows now have several heights: a header, a header with its Arrangements bar open, a slide row
-    // and an item's last slide row. At the smallest window size, a pick and the live slide still land
-    // in the right place past an open Arrangements bar and a collapsed item (#568).
+    // and an item's last slide row. At the smallest window size, a pick and the live slide still scroll
+    // to the right place past an open Arrangements bar and a collapsed item (#568).
     void rowsOfSeveralHeightsStillScrollToTheRightPlace_data() { allViews(); }
     void rowsOfSeveralHeightsStillScrollToTheRightPlace()
     {
@@ -2197,8 +2197,8 @@ private:
         return row;
     }
 
-    // Scrolls the service grid so the top of item `itemIndex`'s header is `y` px below the view's top.
-    // Returns whether it got there.
+    // Scrolls the service grid until the top of item `itemIndex`'s header is `y` px below the view's top.
+    // Returns whether the header reached that position.
     static bool scrollHeaderTo(QQuickItem *grid, int itemIndex, qreal y)
     {
         const int header = rowOf(grid, itemIndex, -1);
@@ -2260,8 +2260,8 @@ private:
 
     static QRectF sceneRect(QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
 
-    // The grabbed window's pixel under the scene point `at`, sampled at the pixel's centre so an item
-    // at a fractional x can't round a sample outside it.
+    // The grabbed window's pixel under the scene point `at`. It is sampled at the pixel's center, so
+    // rounding can't move a sample outside an item that is at a fractional x.
     static QColor pixelAt(const QImage &image, const QPointF &at)
     {
         const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();

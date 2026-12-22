@@ -37,10 +37,10 @@ Item {
     // more (#568).
     readonly property color barColor: isHeader ? (item.color || Theme.bgSurfaceHover) : Theme.bgSurface
     readonly property color textOnFill: isHeader && item.color ? Theme.textOn(barColor) : Theme.textSecondary
-    // On a narrow pane the buttons show only their icons, so the title still has room (#568).
+    // On a narrow pane the buttons show only their icons, which leaves room for the title (#568).
     readonly property bool narrow: width < 480
 
-    // The space keeps the bars of collapsed items apart.
+    // This space separates the bars of collapsed items.
     implicitHeight: headerCol.implicitHeight + Theme.xs
     height: implicitHeight
 
@@ -61,7 +61,7 @@ Item {
                 color: header.barColor
                 topLeftRadius: Theme.radiusSm
                 topRightRadius: Theme.radiusSm
-                // Square where the Arrangements bar joins it.
+                // The corners are square where the Arrangements bar joins the header.
                 bottomLeftRadius: serviceArrangementBar.open ? 0 : Theme.radiusSm
                 bottomRightRadius: bottomLeftRadius
             }
@@ -168,7 +168,7 @@ Item {
                 }
             }
 
-            // Parts the header from the open Arrangements bar, which has the same fill.
+            // This separates the header from the open Arrangements bar, which has the same fill.
             Rectangle {
                 visible: serviceArrangementBar.open
                 anchors.left: parent.left

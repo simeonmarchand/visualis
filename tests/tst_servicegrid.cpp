@@ -789,7 +789,7 @@ private:
         return grid.data(grid.index(row), grid.roleNames().key(role, -1));
     }
 
-    // The rows that hold the end of an item's slides.
+    // The rows that contain the end of an item's slides.
     static QList<int> lastRows(const ServiceGridModel &grid)
     {
         QList<int> out;

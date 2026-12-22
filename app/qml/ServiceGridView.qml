@@ -70,10 +70,10 @@ ListView {
     readonly property bool thumbnails: ServiceGridSettings.view === ServiceGridSettings.List
     required property color matte   // the color behind the list, for the tiles' corners
     readonly property int gutter: Theme.md
-    // The space between two slide rows: half above each row, half below.
+    // The space between two slide rows. Each row has half of it above and half below.
     readonly property int rowGap: gridView ? gutter : Theme.sm
     // The extra space under an item's last slide row (#568). It isn't above the next header, so a
-    // header scrolled to the top still has its bar there, and collapsed items don't get it.
+    // header scrolled to the top still has its bar there. Collapsed items don't get this space.
     readonly property int itemGap: Theme.lg
     readonly property int minTileWidth: ServiceGridSettings.tileWidth
     readonly property int columns: !gridView ? 1
@@ -93,7 +93,7 @@ ListView {
     function showRow(row: int, mode: int) {
         if (row < 0)
             return
-        // Rows differ in height: the list's length is a guess from the rows made so far, and
+        // Rows differ in height, so the list estimates its length from the rows made so far, and
         // a far row can land outside the view until the rows on the way exist. Once laid
         // out, a second pass puts it right.
         positionViewAtIndex(row, mode)
@@ -151,7 +151,7 @@ ListView {
     }
     // The item whose row is at the top of the view, or -1 when there are no rows. A layout pass
     // can leave contentY less than a pixel above a row's top (#503), so a row that shows less than
-    // a pixel doesn't count. Neither does a slide row that shows only the space under its slides (#568).
+    // a pixel doesn't count. A slide row that shows only the space under its slides doesn't either (#568).
     function topItem(): int {
         const row = indexAt(0, contentY + 1)
         const item = gridModel.itemIndexAt(row)

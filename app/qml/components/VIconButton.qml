@@ -15,7 +15,7 @@ AbstractButton {
     property string shortcutText: ""
     // The icon's color when the button isn't hovered or pressed, for a button on a colored fill (#412).
     property color restIconColor: Theme.textSecondary
-    // The fill on hover, for a button on a bar that already has the usual one (#568).
+    // The hover fill for a button on a bar that already has the usual hover fill (#568).
     property color hoverFillColor: Theme.bgSurfaceHover
 
     readonly property bool isActive: active || checked
