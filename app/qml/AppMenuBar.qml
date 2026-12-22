@@ -11,11 +11,23 @@ MenuBar {
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
 
-    // Whether File > Import can start now; Main turns it off while a dialog is up or the
-    // library couldn't open.
-    property bool importEnabled: true
+    // Whether the File items that add to or read the library are enabled. Main disables them while a
+    // dialog is open or if the library couldn't open.
+    property bool libraryActionsEnabled: true
+    // Those items work from Settings, but their keys don't (#558).
+    readonly property bool _fileKeys: !settingsWindow.active
+
+    // What the Edit menu acts on while the operator isn't typing (#558).
+    required property PickedSlide pickedSlide
+    property bool canDuplicateTemplate: false
+    property bool canSelectAllSlides: false
 
     signal aboutRequested()
+    signal slideCommandRequested(string command)   // on pickedSlide: "cut", "copy", "paste" or "duplicate"
+    signal duplicateTemplateRequested()
+    signal selectAllSlidesRequested()
+    signal newServiceRequested()
+    signal newSongRequested()
     signal importFromPlanningCenterRequested()
     signal importPowerPointRequested()
     signal exportLibraryRequested()
@@ -43,17 +55,34 @@ MenuBar {
 
     Menu {
         title: "&File"
+        Action {
+            objectName: "newServiceAction"
+            text: "New Service…"
+            shortcut: bar._fileKeys ? "Ctrl+N" : ""
+            enabled: bar.libraryActionsEnabled
+            onTriggered: bar.newServiceRequested()
+        }
+        Action {
+            objectName: "newSongAction"
+            text: "New Song…"
+            shortcut: bar._fileKeys ? "Ctrl+Shift+N" : ""
+            enabled: bar.libraryActionsEnabled
+            onTriggered: bar.newSongRequested()
+        }
+        MenuSeparator {}
         // Importing a plan is a weekly action, so it's here, not in Settings (#262).
         Action {
             objectName: "importFromPlanningCenterAction"
             text: "Import from Planning Center…"
-            enabled: bar.importEnabled
+            shortcut: bar._fileKeys ? "Ctrl+Shift+I" : ""
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.importFromPlanningCenterRequested()
         }
         Action {
             objectName: "importPowerPointAction"
             text: "Import PowerPoint…"
-            enabled: bar.importEnabled
+            shortcut: bar._fileKeys ? "Ctrl+I" : ""
+            enabled: bar.libraryActionsEnabled
             onTriggered: bar.importPowerPointRequested()
         }
         MenuSeparator {}
@@ -72,7 +101,7 @@ MenuBar {
         Action {
             objectName: "exportLibraryAction"
             text: "Export Library…"
-            enabled: bar.importEnabled && !LibraryExporter.running
+            enabled: bar.libraryActionsEnabled && !LibraryExporter.running
             onTriggered: bar.exportLibraryRequested()
         }
         // Adds an export's items to this library and replaces nothing (#540). Restoring a backup
@@ -80,7 +109,7 @@ MenuBar {
         Action {
             objectName: "importLibraryAction"
             text: "Import Library…"
-            enabled: bar.importEnabled && !LibraryImporter.running
+            enabled: bar.libraryActionsEnabled && !LibraryImporter.running
             onTriggered: bar.importLibraryRequested()
         }
         MenuSeparator {}
@@ -130,10 +159,42 @@ MenuBar {
             onTriggered: bar._redoTarget.redo()
         }
         MenuSeparator {}
-        Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.cut() }
-        Action { text: "Copy"; shortcut: StandardKey.Copy; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.copy() }
-        Action { text: "Paste"; shortcut: StandardKey.Paste; enabled: bar.focusedText?.canPaste ?? false; onTriggered: bar.focusedText.paste() }
-        Action { text: "Select All"; shortcut: StandardKey.SelectAll; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.selectAll() }
+        // These four act on the text while the operator types, and on slides otherwise (#558).
+        Action {
+            objectName: "cutAction"
+            text: "Cut"
+            shortcut: StandardKey.Cut
+            enabled: bar.focusedText !== null || bar.pickedSlide.canCut
+            onTriggered: bar.focusedText ? bar.focusedText.cut() : bar.slideCommandRequested("cut")
+        }
+        Action {
+            objectName: "copyAction"
+            text: "Copy"
+            shortcut: StandardKey.Copy
+            enabled: bar.focusedText !== null || bar.pickedSlide.canCopy
+            onTriggered: bar.focusedText ? bar.focusedText.copy() : bar.slideCommandRequested("copy")
+        }
+        Action {
+            objectName: "pasteAction"
+            text: "Paste"
+            shortcut: StandardKey.Paste
+            enabled: bar.focusedText?.canPaste ?? bar.pickedSlide.canPaste
+            onTriggered: bar.focusedText ? bar.focusedText.paste() : bar.slideCommandRequested("paste")
+        }
+        Action {
+            objectName: "duplicateAction"
+            text: "Duplicate"
+            shortcut: "Ctrl+D"
+            enabled: bar.focusedText === null && (bar.pickedSlide.canDuplicate || bar.canDuplicateTemplate)
+            onTriggered: bar.canDuplicateTemplate ? bar.duplicateTemplateRequested() : bar.slideCommandRequested("duplicate")
+        }
+        Action {
+            objectName: "selectAllAction"
+            text: "Select All"
+            shortcut: StandardKey.SelectAll
+            enabled: bar.focusedText !== null || bar.canSelectAllSlides
+            onTriggered: bar.focusedText ? bar.focusedText.selectAll() : bar.selectAllSlidesRequested()
+        }
     }
     Menu {
         title: "&Window"

@@ -124,6 +124,7 @@ public:
     // report line. Until this is set, the preflight doesn't search.
     void followMissingSearch(MissingMediaSearch *search);
 
+    // Creates and opens a service. When it returns false, `report` says why, for the New Service dialog.
     Q_INVOKABLE bool createService(const QString &title);
     Q_INVOKABLE bool openService(const QString &id);
     // Service-level edits act on the service they name, whether or not it is open (#466).

@@ -18,6 +18,12 @@ ColumnLayout {
     signal songPicked()
     // The operator pressed Delete on a song and confirmed it (#557).
     signal songDeleteAccepted(string songId)
+    // The operator made a song with New song…, which selected it.
+    signal songCreated(string songId)
+
+    function newSong() {
+        pasteDialog.open()
+    }
 
     // How many songs the library has, and how many of them the filter shows (#409).
     Label {
@@ -128,7 +134,7 @@ ColumnLayout {
             compact: true
             focusPolicy: Qt.NoFocus
             enabled: SongLibrary.error === ""
-            onClicked: pasteDialog.open()
+            onClicked: pane.newSong()
         }
         VButton {
             id: importButton
@@ -226,5 +232,6 @@ ColumnLayout {
     PasteSongDialog {
         id: pasteDialog
         objectName: "libraryPasteDialog"
+        onCreated: songId => pane.songCreated(songId)
     }
 }

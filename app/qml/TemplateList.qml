@@ -49,6 +49,13 @@ Rectangle {
         }
     }
 
+    // Called by the section headers' Duplicate button and the Edit menu's Duplicate (#558).
+    function duplicateTemplate() {
+        list.beforeMutate()
+        if (list.editor.duplicate() !== "")
+            list.templateAdded()
+    }
+
     function addBox(source: string) {
         if (list.editor.addRegion(source) !== "")
             list.boxAdded()
@@ -145,11 +152,7 @@ Rectangle {
                     iconName: "copy"
                     tooltipText: "Duplicate"
                     enabled: section.current
-                    onClicked: {
-                        list.beforeMutate()
-                        if (list.editor.duplicate() !== "")
-                            list.templateAdded()
-                    }
+                    onClicked: list.duplicateTemplate()
                 },
                 HeaderButton {
                     objectName: "delete" + section.infix + "TemplateButton"

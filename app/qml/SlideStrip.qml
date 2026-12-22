@@ -41,7 +41,7 @@ Rectangle {
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
     // deletion would change what's on air.
     function deleteSlide(slideKey: string) {
-        if (LiveState.removingChangesAir(strip.session.documentId, slideKey))
+        if (!AirGuard.allows("delete", strip.session.documentId, slideKey))
             deleteLiveDialog.ask(slideKey)
         else
             strip.removeSlide(slideKey)
@@ -50,6 +50,41 @@ Rectangle {
     function removeSlide(slideKey: string) {
         strip.beforeMutate()
         strip.session.removeSlide(slideKey)
+    }
+
+    // The section of the last clicked tile. Each section of a repeated group lists the group's slides.
+    property string pickedSection: ""
+
+    // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). A key gives no
+    // warning, so it never changes what's on air. The slide's menu can.
+    function run(command: string, slideKey: string) {
+        strip.beforeMutate()
+        if (!AirGuard.allows(command, strip.session.documentId, slideKey))
+            return
+        if (command === "cut")
+            strip.session.cutSlide(slideKey)
+        else if (command === "copy")
+            strip.session.copySlide(slideKey)
+        else if (command === "paste")
+            strip.pickNew(strip.session.pasteSlide(slideKey))
+        else if (command === "duplicate")
+            strip.duplicateSlide(slideKey)
+    }
+
+    function duplicateSlide(slideKey: string) {
+        strip.beforeMutate()
+        strip.pickNew(strip.session.duplicateSlide(slideKey))
+    }
+
+    // Picks the new slide, which the session has selected, and scrolls to it. A repeated Paste or
+    // Duplicate then goes after it. The key is "" if the session refused the slide.
+    function pickNew(slideKey: string) {
+        if (slideKey === "")
+            return
+        DeleteKey.pickKey(SlidePicks.inEdit(slideKey), strip)
+        const inSection = strip.slideRows.findIndex(r => r.slide.key === slideKey && r.sectionKey === strip.pickedSection)
+        slideList.positionViewAtIndex(inSection >= 0 ? inSection : strip.slideRows.findIndex(r => r.slide.key === slideKey),
+                                      ListView.Contain)
     }
 
     DeleteConfirm {
@@ -127,11 +162,9 @@ Rectangle {
         }
         VMenuItem {
             text: "Duplicate Selected Slide"
+            shortcutText: "\u2318D"
             enabled: strip.session.activeSlideKey !== ""
-            onTriggered: {
-                strip.beforeMutate()
-                strip.session.duplicateSlide(strip.session.activeSlideKey)
-            }
+            onTriggered: strip.duplicateSlide(strip.session.activeSlideKey)
         }
         VMenuSeparator {}
         VMenu {
@@ -170,11 +203,10 @@ Rectangle {
             }
         }
         VMenuItem {
+            objectName: "duplicateSlideItem"
             text: "Duplicate Slide"
-            onTriggered: {
-                strip.beforeMutate()
-                strip.session.duplicateSlide(slideContextMenu.targetKey)
-            }
+            shortcutText: "\u2318D"
+            onTriggered: strip.duplicateSlide(slideContextMenu.targetKey)
         }
         VMenuItem {
             objectName: "toggleSlideEnabledItem"
@@ -460,7 +492,7 @@ Rectangle {
                         DeleteTarget {
                             id: deleteTarget
                             anchors.fill: parent
-                            key: "slide:" + rowItem.slide.key
+                            key: SlidePicks.inEdit(rowItem.slide.key)
                             enabled: strip.session.slidesEditable && rowItem.isSelected
                             onRequested: strip.deleteSlide(rowItem.slide.key)
                         }
@@ -471,6 +503,7 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: mouse => {
                                 strip.beforeMutate()
+                                strip.pickedSection = rowItem.modelData.sectionKey
                                 if (mouse.button === Qt.RightButton && strip.session.slidesEditable) {
                                     if (!rowItem.isSelected)
                                         strip.session.selectSlide(rowItem.slide.key, false)

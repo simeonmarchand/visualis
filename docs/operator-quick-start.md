@@ -2,7 +2,7 @@
 
 This guide is for the volunteer running Visualis during a service. It covers the controls you need on a Sunday morning. Keys are for a Mac keyboard. ⌘ is Command, ⌥ is Option, and ⇧ is Shift.
 
-The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. Outside a text field, Esc is Clear All. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open.
+The slide keys work only in Show mode (⌘1), and only when you aren't typing in a text field. Press Esc once to leave a text field, and the keys control the slides again. Outside a text field, Esc is Clear All. The ⌘ keys work in every mode, even while you type, but not while a dialog or menu is open. The keys that act on a slide or a template are the exception. They're listed under All keys.
 
 The keys and the clicker work only while the main Visualis window is in front. After you use Settings, close it (⌘W) or click the main window's title bar before you press a key or the clicker.
 
@@ -136,6 +136,13 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
 | ⌘, | Settings |
+| ⌘N / ⇧⌘N | New service / new song |
+| ⌘I | Import a PowerPoint file. |
+| ⇧⌘I | Import from Planning Center. |
+| ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
+| ⌘X / ⌘C / ⌘V | Cut / copy / paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes. ⌘V pastes the slide after the selected one. |
+| ⌘D | Duplicate the selected slide in Show and Edit modes, or the selected template in Theme mode. This key doesn't work while you type. |
+| ⌘A | Select all. While you type, this key selects all the text. When you aren't typing, it selects all the slides in Edit mode. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
 | Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. This doesn't work while you type. |
 
@@ -146,4 +153,6 @@ Visualis asks you to confirm before it deletes anything, except:
 - a service item that isn't live
 - a slide in Edit mode, if deleting it doesn't change what's on screen
 
-In Show mode, clicking a slide takes it live, so the Delete key ignores that slide. To delete a slide there, right-click it and choose **Delete**. A disabled slide can't go live, so you can click it and press Delete.
+In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘V and ⌘D ignore that slide. To delete or copy a slide there, right-click it and choose **Delete** or **Copy**. A disabled slide can't go live, so you can click it and then press a key.
+
+In Edit mode, click a slide before you use ⌘X, ⌘C, ⌘V or ⌘D. They do nothing while several slides are selected. No key cuts, pastes or duplicates a slide where that would change the slide on screen.

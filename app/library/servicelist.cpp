@@ -339,8 +339,10 @@ QVariantList ServiceList::services() const
 
 bool ServiceList::createService(const QString &title)
 {
-    if (!m_store)
+    if (!m_store) {
+        setReport(tr("The service wasn't created: the library isn't open."));
         return false;
+    }
     Service s;
     s.title = title.trimmed();
     s.date = QDate::currentDate();
@@ -349,7 +351,11 @@ bool ServiceList::createService(const QString &title)
         return false;
     }
     emit servicesChanged();
-    return openService(braceless(s.id));
+    if (openService(braceless(s.id)))
+        return true;
+    setReport(tr("\"%1\" was created, but it couldn't be opened. Don't create it again: "
+                 "click Cancel, then open it from the Services list.").arg(s.title));
+    return false;
 }
 
 bool ServiceList::openService(const QString &id)

@@ -214,7 +214,12 @@ ListView {
 
     // The key of a slide's DeleteTarget, or "" for a slide that isn't a song slide.
     function deleteKeyOf(slide: var): string {
-        return slide && slide.slideKey !== "" ? "showSlide:" + slide.songId + "|" + slide.slideKey : ""
+        return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
+    }
+
+    // Where the grid lists a song slide, from ServiceGridModel::findSlide.
+    function findSlide(songId: string, slideKey: string): var {
+        return gridModel.findSlide(songId, slideKey)
     }
 
     // Returns whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item

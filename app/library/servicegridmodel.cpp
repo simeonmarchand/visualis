@@ -118,6 +118,23 @@ int ServiceGridModel::rowOf(int itemIndex, int liveIndex) const
     return -1;
 }
 
+QVariantMap ServiceGridModel::findSlide(const QString &songId, const QString &slideKey) const
+{
+    if (songId.isEmpty() || slideKey.isEmpty())
+        return {};
+    for (const Row &row : m_rows) {
+        if (row.firstSlide != 0)
+            continue;   // one row per item that isn't collapsed
+        const QVariantList &slides = m_shown.slides[row.item];
+        for (int tile = 0; tile < slides.size(); ++tile) {
+            const QVariantMap slide = slides[tile].toMap();
+            if (slide.value("songId").toString() == songId && slide.value("slideKey").toString() == slideKey)
+                return {{"itemIndex", row.item}, {"slide", slide}, {"row", rowOfTile(row.item, tile)}};
+        }
+    }
+    return {};
+}
+
 int ServiceGridModel::firstRowOf(int itemIndex) const
 {
     const int first = rowOfTile(itemIndex, 0);

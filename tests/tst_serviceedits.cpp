@@ -42,6 +42,21 @@ private slots:
     void init() { QVERIFY(initHarness()); }
     void cleanup() { m_engine.reset(); }
 
+    // Every failed createService says why, because the New Service dialog shows the report (#558). A
+    // service that saved but didn't open says it was created, so the operator doesn't make a second one.
+    void aFailedNewServiceSaysWhy()
+    {
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER gone AFTER INSERT ON service BEGIN DELETE FROM service WHERE id = NEW.id; END"));
+        QVERIFY(!m_services->createService("Easter"));
+        QVERIFY2(m_services->report().contains("\"Easter\" was created"), qPrintable(m_services->report()));
+        QVERIFY(q.exec("DROP TRIGGER gone"));
+
+        QVERIFY(!m_songs->openLibrary(QString()));
+        QVERIFY(!m_services->createService("Easter"));
+        QVERIFY2(m_services->report().contains("wasn't created"), qPrintable(m_services->report()));
+    }
+
     // Renaming, setting the default background and deleting a service that isn't open
     // change its stored copy.
     void serviceEditsActOnAServiceThatIsntOpen()

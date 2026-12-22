@@ -145,6 +145,7 @@ private slots:
             rows.list.setY(300);
         else
             rows.window.hide();
+        QCOMPARE(rows.key.isOnScreen(), deleted);
         rows.key.press();
         QCOMPARE(!rows.deleted.isEmpty(), deleted);
     }

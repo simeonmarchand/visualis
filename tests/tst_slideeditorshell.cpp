@@ -155,6 +155,9 @@ public:
     QString addSlide(const QString &, int) override { return {}; }
     QString addGroup(const QString &, const QString &) override { return {}; }
     QString duplicateSlide(const QString &) override { return {}; }
+    bool copySlide(const QString &) override { return false; }
+    bool cutSlide(const QString &) override { return false; }
+    QString pasteSlide(const QString &) override { return {}; }
     bool removeSlide(const QString &) override { return false; }
     bool setSlideText(const QString &, const QString &text) override
     {

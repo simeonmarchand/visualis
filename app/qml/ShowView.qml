@@ -118,6 +118,46 @@ Rectangle {
         }
     }
 
+    // Runs the Edit menu's command on a song slide that Show lists (#558). If the slide was scrolled out
+    // of view after it was picked, this scrolls it back first.
+    function runOnSlide(command: string, songId: string, slideKey: string) {
+        const found = view.findSlide(songId, slideKey)
+        if (found.slide === undefined)
+            return
+        const scroll = !DeleteKey.isOnScreen()
+        if (view.showsService) {
+            if (scroll)
+                serviceGrid.showRow(found.row, ListView.Contain)
+            slideMenu.run(command, serviceGrid.menuSlide(found.itemIndex, found.slide, null))
+        } else {
+            if (scroll)
+                slideGrid.showRow(found.row)
+            slideMenu.run(command, slideGrid.menuSlide(found.slide, null))
+        }
+    }
+
+    // Where Show lists a song slide. The result's `slide` is undefined if Show doesn't list it.
+    function findSlide(songId: string, slideKey: string): var {
+        return view.showsService ? serviceGrid.findSlide(songId, slideKey) : slideGrid.findSlide(songId, slideKey)
+    }
+
+    // The menu bar and imports can change what Show lists without a click in Show. This clears the pick
+    // if Show no longer lists the slide.
+    function dropStalePick() {
+        const pick = SlidePicks.read(DeleteKey.picked)
+        if (pick.songId !== "" && view.findSlide(pick.songId, pick.slideKey).slide === undefined)
+            DeleteKey.forget("showSlide")
+    }
+    Connections {
+        target: ServiceList
+        function onServiceChanged() { Qt.callLater(view.dropStalePick) }
+        function onSelectionChanged() { Qt.callLater(view.dropStalePick) }
+    }
+    Connections {
+        target: SongLibrary
+        function onSelectionChanged() { Qt.callLater(view.dropStalePick) }
+    }
+
     ShowSlideMenu {
         id: slideMenu
         session: view.session
