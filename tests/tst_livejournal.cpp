@@ -6,6 +6,7 @@
 
 #include <QJsonArray>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QtTest>
 
 #include <algorithm>
@@ -70,6 +71,29 @@ private slots:
         const SnapshotResult again = snapshotFromJson(snapshotToJson(capped));
         QVERIFY(again.snapshot);
         QVERIFY(again.snapshot->warnings.isEmpty());
+    }
+
+    // The stage message (#373), and a damaged one that must neither crash nor stay up for years.
+    void theStageMessageReadsBack()
+    {
+        LiveSnapshot s;
+        s.stageMessage = {{QUuid::createUuid(), "Wrap up", 90},
+                          QDateTime(QDate(2026, 12, 20), QTime(10, 30, 0, 250), QTimeZone::UTC)};
+        QVERIFY(!s.isEmpty());
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->stageMessage, s.stageMessage);
+        s.stageMessage = {{QUuid::createUuid(), "Slower", 0}, {}};
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->stageMessage, s.stageMessage);
+
+        const auto read = [](const QByteArray &message) {
+            return *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1,\"stageMessage\":" + message + "}")
+                        .snapshot;
+        };
+        const LiveSnapshot huge = read("{\"text\":\"Wrap up\",\"clearAfter\":2000000000,\"clearsAt\":\"x\"}");
+        QCOMPARE(huge.stageMessage.message.clearAfter, kMaxStageMessageSeconds);
+        QVERIFY(!huge.stageMessage.clearsAt.isValid());
+        const LiveSnapshot unreadable = read("7");
+        QVERIFY(unreadable.stageMessage.isNull());
+        QCOMPARE(unreadable.warnings.size(), 1);
     }
 
     // #93: the live item's service item and template, so recovery can render it again.

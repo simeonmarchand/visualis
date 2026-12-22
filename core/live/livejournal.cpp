@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QSaveFile>
 
+#include <algorithm>
 #include <cmath>
 
 namespace visualis {
@@ -320,7 +321,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     if (o.contains("stageMessage")) {
         const QJsonObject m = o.value("stageMessage").toObject();
         s.stageMessage = {{QUuid::fromString(m.value("id").toString()), m.value("text").toString(),
-                           m.value("clearAfter").toInt()},
+                           std::clamp(m.value("clearAfter").toInt(), 0, kMaxStageMessageSeconds)},
                           QDateTime::fromString(m.value("clearsAt").toString(), Qt::ISODateWithMs)};
         if (s.stageMessage.isNull())
             s.warnings << QStringLiteral("the stage message couldn't be read");
