@@ -1,7 +1,6 @@
 #include "live/stagemessage.h"
 
-#include <QJsonDocument>
-#include <QSet>
+#include <QRegularExpression>
 
 namespace visualis {
 
@@ -11,6 +10,28 @@ std::optional<QString> stageMessageText(const QString &text)
     if (trimmed.isEmpty() || trimmed.size() > kMaxStageMessageLength)
         return std::nullopt;
     return trimmed;
+}
+
+QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer)
+{
+    static const QRegularExpression token(QStringLiteral("\\{(clock|timer)\\}"), QRegularExpression::CaseInsensitiveOption);
+    // This makes one pass, so it never fills in text that it already filled in.
+    QString out;
+    qsizetype from = 0;
+    for (const QRegularExpressionMatch &m : token.globalMatch(text)) {
+        out += QStringView(text).sliced(from, m.capturedStart() - from);
+        if (m.capturedView(1).compare(u"clock", Qt::CaseInsensitive) == 0)
+            out += clock;
+        else
+            out += timer.isEmpty() ? QStringLiteral("--:--") : timer;
+        from = m.capturedEnd();
+    }
+    return out + QStringView(text).sliced(from);
+}
+
+bool showsStageTimer(const QString &text)
+{
+    return text.contains(QStringLiteral("{timer}"), Qt::CaseInsensitive);
 }
 
 bool StageMessage::edit(const QString &newText, int newClearAfter)
@@ -54,44 +75,12 @@ std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString
     return StageMessage{id, *text, clearAfter, o};
 }
 
-QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped)
+const SavedListKind<StageMessage> &savedStageMessages()
 {
-    QJsonArray array;
-    for (const StageMessage &m : list)
-        array.append(stageMessageToJson(m));
-    for (const QJsonValue &v : skipped)
-        array.append(v);
-    return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
-}
-
-StageMessagesResult stageMessagesFromJson(const QString &json)
-{
-    StageMessagesResult result;
-    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-    if (!doc.isArray()) {
-        result.error = QStringLiteral("The saved stage messages couldn't be read.");
-        return result;
-    }
-    QSet<QUuid> seen;
-    const QJsonArray entries = doc.array();
-    for (qsizetype i = 0; i < entries.size(); ++i) {
-        QString problem;
-        std::optional<StageMessage> m = stageMessageFromJson(entries[i], &problem);
-        if (m && seen.contains(m->id)) {
-            problem = QStringLiteral("its id is used twice");
-            m.reset();
-        }
-        if (!problem.isEmpty())
-            result.warnings << QStringLiteral("Stage message %1%2: %3.")
-                                   .arg(QString::number(i + 1), m ? QString() : QStringLiteral(" was skipped"), problem);
-        if (m) {
-            seen.insert(m->id);
-            result.messages << *m;
-        } else {
-            result.skipped.append(entries[i]);
-        }
-    }
-    return result;
+    static const SavedListKind<StageMessage> kind{kStageMessagesSetting, QStringLiteral("stage message"),
+                                                  QStringLiteral("stage messages"), stageMessageToJson,
+                                                  stageMessageFromJson};
+    return kind;
 }
 
 } // namespace visualis

@@ -131,6 +131,9 @@ QString argumentProblem(const Mapping &m)
     case CommandArgument::StageMessage:
         return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show Stage Message needs a message.")
                                                                  : QString();
+    case CommandArgument::StageTimer:
+        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Start Stage Timer needs a timer.")
+                                                                 : QString();
     }
     return {};
 }

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QUuid>
+
+#include <optional>
+
+namespace visualis {
+
+// The JSON for a list the operator saves in the library, such as the stage messages (#373) or the
+// stage timers (#372). A library export uses the same format. savedliststore.h loads and saves it.
+
+// The list as read.
+template <typename T>
+struct SavedList {
+    QList<T> items;
+    // The entries that couldn't be read, or that repeat an earlier entry's id, as stored.
+    // savedListToJson writes them back, so an edit never loses them.
+    QJsonArray skipped;
+    QStringList warnings;   // what was skipped or changed
+    QString error;          // set when the text isn't a JSON array; the rest is then empty
+    bool operator==(const SavedList &) const = default;
+};
+
+// One kind of saved list. T has a QUuid `id`.
+template <typename T>
+struct SavedListKind {
+    QString setting;   // the library setting that holds the list
+    QString one;       // "stage message"
+    QString many;      // "stage messages"
+    QJsonObject (*toJson)(const T &);
+    // Returns nothing for an entry that can't be used. `problem` says what was wrong with the entry,
+    // or with a part of it that was changed.
+    std::optional<T> (*fromJson)(const QJsonValue &, QString *problem);
+};
+
+// `text` with a capital first letter, to start a line in a report.
+inline QString capitalized(const QString &text)
+{
+    return text.left(1).toUpper() + text.mid(1);
+}
+
+template <typename T>
+QString savedListToJson(const SavedListKind<T> &kind, const QList<T> &items, const QJsonArray &skipped = {})
+{
+    QJsonArray array;
+    for (const T &item : items)
+        array.append(kind.toJson(item));
+    for (const QJsonValue &v : skipped)
+        array.append(v);
+    return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+}
+
+template <typename T>
+SavedList<T> savedListFromJson(const SavedListKind<T> &kind, const QString &json)
+{
+    SavedList<T> result;
+    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
+    if (!doc.isArray()) {
+        result.error = QStringLiteral("The saved %1 couldn't be read.").arg(kind.many);
+        return result;
+    }
+    QSet<QUuid> seen;
+    const QJsonArray entries = doc.array();
+    for (qsizetype i = 0; i < entries.size(); ++i) {
+        QString problem;
+        std::optional<T> item = kind.fromJson(entries[i], &problem);
+        if (item && seen.contains(item->id)) {
+            problem = QStringLiteral("its id is used twice");
+            item.reset();
+        }
+        if (!problem.isEmpty())
+            result.warnings << QStringLiteral("%1 %2%3: %4.")
+                                   .arg(capitalized(kind.one), QString::number(i + 1),
+                                        item ? QString() : QStringLiteral(" was skipped"), problem);
+        if (item) {
+            seen.insert(item->id);
+            result.items << *item;
+        } else {
+            result.skipped.append(entries[i]);
+        }
+    }
+    return result;
+}
+
+} // namespace visualis

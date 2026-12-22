@@ -2,7 +2,7 @@
 #include "library/libraryimport.h"
 #include "library/templatelibrary.h"
 #include "live/stagemessages.h"
-#include "live/stagemessagestore.h"
+#include "live/savedliststore.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
 
@@ -94,7 +94,7 @@ private slots:
         QVERIFY(m_messages->add("Wrap up", 0));
         StageMessageList stored = m_messages->messages();
         stored << StageMessage{QUuid::createUuid(), "Imported", 0};
-        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stageMessagesToJson(stored)).ok());
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), stored)).ok());
         QVERIFY(m_messages->add("Slower", 0));
         QCOMPARE(texts(), (QStringList{"Wrap up", "Imported", "Slower"}));
     }
@@ -169,7 +169,7 @@ private slots:
 
         const QString first = m_songs->library()->folder(), copy = m_dir.filePath(QString::number(++m_libraries));
         QVERIFY(m_songs->openLibrary(copy));
-        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, stageMessagesToJson({older})).ok());
+        QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, savedListToJson(savedStageMessages(), {older})).ok());
         QVERIFY(m_songs->openLibrary(first));
         QVERIFY(m_songs->openLibrary(copy));
         QCOMPARE(texts(), QStringList{"Wrap up"});
@@ -195,7 +195,7 @@ private slots:
         QVERIFY(!m_messages->add("Slower", 0));
         QVERIFY2(m_messages->report().contains("couldn't be read"), qPrintable(m_messages->report()));
         QCOMPARE(texts(), QStringList{"Wrap up"});
-        QVERIFY(!loadStageMessages(*m_songs->library()).error.isEmpty());
+        QVERIFY(!loadSavedList(*m_songs->library(), savedStageMessages()).error.isEmpty());
 
         QVERIFY(q.exec("ALTER TABLE setting_away RENAME TO setting"));
         QVERIFY(m_messages->add("Slower", 0));
@@ -268,12 +268,14 @@ private slots:
         QCOMPARE(field->property("text").toString(), "c b.l");
         click(window, "stageMessageInsertClock");
         QCOMPARE(field->property("text").toString(), "c b.l{clock}");
+        click(window, "stageMessageInsertTimer");
+        QCOMPARE(field->property("text").toString(), "c b.l{clock}{timer}");
         QCOMPARE(m_live->slideIndex(), 0);
         QVERIFY(!m_live->textCleared());
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(texts(), QStringList{"c b.l{clock}"});
+        QTRY_COMPARE(texts(), QStringList{"c b.l{clock}{timer}"});
         QTRY_VERIFY(!dialogOpen(window));
         QVERIFY(m_live->stageMessage()->text().isEmpty());   // saving doesn't show it
         QTest::keyClick(window, Qt::Key_Right);
@@ -380,18 +382,9 @@ private:
         QTest::qWait(0);
         return window;
     }
-    static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
-    // Opens the menu of message `row` and clicks its item `name`.
-    [[nodiscard]] static bool pickFromMenu(QQuickWindow *window, int row, const QString &name)
+    [[nodiscard]] bool pickFromMenu(QQuickWindow *window, int row, const QString &name) const
     {
-        click(window, QStringLiteral("stageMessageMore%1").arg(row));
-        if (!QTest::qWaitFor([&] { return dialogOpen(window); }))
-            return false;
-        click(window, name);
-        return QTest::qWaitFor([&] {
-            auto *menu = window->findChild<QObject *>("stageMessageMenu");
-            return !menu || !menu->property("visible").toBool();
-        });
+        return pickFromRowMenu(window, "stageMessage", m_messages->rowCount(), row, name);
     }
 
     StageMessages *m_messages = nullptr;

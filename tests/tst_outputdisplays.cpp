@@ -3,7 +3,7 @@
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 #include "output/stagelayout.h"
-#include "output/stagemessagestatus.h"
+#include "output/stagestatus.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -93,29 +93,33 @@ private slots:
         QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
     }
 
-    // The rail says a stage message is on stage only when the stage output shows it (#373).
-    void aStageMessageReachesTheStageOnlyWhenItsOutputShows()
+    // The rail says a stage message (#373) or timer (#372) is on stage only when the stage output shows it.
+    void aStageMessageOrTimerReachesTheStageOnlyWhenItsOutputShows()
     {
         saveChoice("stage", "Fake B");
         Outputs outputs;
-        StageLayout layout(nullptr);   // draws Default, which has a Message box
-        StageMessageStatus status(&layout, &outputs.controller);
-        QSignalSpy changed(&status, &StageMessageStatus::changed);
+        StageLayout layout(nullptr);   // draws Default, which has a Message and a Timer box
+        visualis::StageMessageState message;
+        StageStatus status(&layout, &outputs.controller, &message);
+        QSignalSpy changed(&status, &StageStatus::changed);
         QTRY_VERIFY(outputs.controller.onDisplay().contains("stage"));
-        QCOMPARE(status.problem(), QString());
+        QCOMPARE(status.messageProblem(), QString());
+        QCOMPARE(status.timerProblem(), QString());
 
         changed.clear();
         outputs.controller.setTurnedOff("stage", true);
         QVERIFY(changed.size() > 0);
-        QVERIFY2(status.problem().contains("off"), qPrintable(status.problem()));
+        QVERIFY2(status.messageProblem().contains("off"), qPrintable(status.messageProblem()));
+        QCOMPARE(status.timerProblem(), status.messageProblem());
         outputs.controller.setTurnedOff("stage", false);
-        QCOMPARE(status.problem(), QString());
+        QCOMPARE(status.messageProblem(), QString());
 
         changed.clear();
         // Reports the display as gone without removing it, because the offscreen platform can't unplug a display.
         emit qGuiApp->screenRemoved(screenNamed("Fake B"));
         QVERIFY(changed.size() > 0);
-        QVERIFY2(status.problem().contains("no stage display"), qPrintable(status.problem()));
+        QVERIFY2(status.messageProblem().contains("no stage display"), qPrintable(status.messageProblem()));
+        QCOMPARE(status.timerProblem(), status.messageProblem());
     }
 
     // The audience's chosen display is the operator's, so the audience output is on a stand-in

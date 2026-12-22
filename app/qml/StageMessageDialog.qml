@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a stage message (#373), or edits the one openFor() names. If a save fails, the dialog stays
+// Adds a stage message (#373), or edits the one whose id openFor() gets. If a save fails, the dialog stays
 // open with the typed text and says why.
 VDialog {
     id: dialog
@@ -26,12 +26,13 @@ VDialog {
         }))
     }
 
-    function openFor(id: string, text: string, seconds: int) {
+    function openFor(id: string) {
+        const saved = StageMessages.fields(id)
         messageId = id
-        clearAfter = seconds
+        clearAfter = saved.clearAfter ?? 0
         StageMessages.clearReport()
-        messageField.text = text
-        timeChoice.currentIndex = times.findIndex(t => t.seconds === seconds)
+        messageField.text = saved.text ?? ""
+        timeChoice.currentIndex = times.findIndex(t => t.seconds === clearAfter)
         open()
         messageField.selectAll()
         messageField.forceActiveFocus()
@@ -42,6 +43,13 @@ VDialog {
         if (messageId === "" ? StageMessages.add(messageField.text, seconds)
                              : StageMessages.edit(messageId, messageField.text, seconds))
             accept()
+    }
+
+    // Replaces the selected text, or adds at the cursor.
+    function insert(token: string) {
+        messageField.remove(messageField.selectionStart, messageField.selectionEnd)
+        messageField.insert(messageField.cursorPosition, token)
+        messageField.forceActiveFocus()
     }
 
     onRejected: StageMessages.clearReport()
@@ -94,15 +102,25 @@ VDialog {
                 iconName: "clock"
                 variant: "secondary"
                 focusPolicy: Qt.NoFocus   // keep the cursor in the text
-                onClicked: {
-                    messageField.remove(messageField.selectionStart, messageField.selectionEnd)
-                    messageField.insert(messageField.cursorPosition, "{clock}")
-                    messageField.forceActiveFocus()
-                }
+                onClicked: dialog.insert("{clock}")
 
                 VTooltip {
                     visible: clockButton.hovered
                     text: "Insert {clock}, which shows the time on the stage"
+                }
+            }
+
+            VButton {
+                id: timerButton
+                objectName: "stageMessageInsertTimer"
+                text: "Timer"
+                variant: "secondary"
+                focusPolicy: Qt.NoFocus
+                onClicked: dialog.insert("{timer}")
+
+                VTooltip {
+                    visible: timerButton.hovered
+                    text: "Insert {timer}, which shows the stage timer that's running"
                 }
             }
         }

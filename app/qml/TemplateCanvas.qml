@@ -83,6 +83,7 @@ EditorCanvas {
                     next_slide_image: "Next slide image",
                     audience_output: "Audience output"
                 })
+                timerText: "5:00"
                 hasSlide: true
                 frameOverrideRegionId: canvas.editor.regionId
                 frameOverride: regionFrame.dragging ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)

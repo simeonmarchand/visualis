@@ -279,7 +279,7 @@ private slots:
             {RegionSource::CurrentSlide, "current_slide"}, {RegionSource::NextSlide, "next_slide"},
             {RegionSource::ItemTitle, "item_title"},       {RegionSource::GroupName, "group_name"},
             {RegionSource::Clock, "clock"},                {RegionSource::Notes, "notes"},
-            {RegionSource::Message, "message"},
+            {RegionSource::Message, "message"},            {RegionSource::Timer, "timer"},
             {RegionSource::NextSlideNotes, "next_slide_notes"},
             {RegionSource::NextSlideGroup, "next_slide_group"},
             {RegionSource::NextArrangementGroup, "next_arrangement_group"},
@@ -1040,6 +1040,8 @@ private slots:
             {"group", RegionSource::GroupName, {0.016875, 0.03, 0.115, 0.0743}},
             {"title", RegionSource::ItemTitle, {0.140312, 0.03, 0.668229, 0.0743}},
             {"clock", RegionSource::Clock, {0.81, 0.03, 0.173125, 0.0743}},
+            // Covers the end of a long title while a timer is up (#372).
+            {"timer", RegionSource::Timer, {0.62, 0.03, 0.18, 0.0743}},
             {"current", RegionSource::CurrentSlide, {0.016875, 0.12537, 0.96625, 0.533333}},
             {"next", RegionSource::NextSlide, {0.016875, 0.703148, 0.96625, 0.266667}},
             // The Message box is last, so a message draws over the next slide (#373).
@@ -1222,16 +1224,6 @@ private slots:
         const TemplateChoice garbled = chooseStageTemplate(set, "not-an-id");
         QCOMPARE(garbled.tmpl, builtInStageTemplate());
         QVERIFY2(garbled.problem.contains("\"not-an-id\" isn't a template id"), qPrintable(garbled.problem));
-    }
-
-    // {clock} in a stage message shows the time in the Message box's own format (#373).
-    void aMessagesClockTokenShowsTheTime()
-    {
-        const QDateTime now(QDate(2026, 12, 20), QTime(9, 5, 7));
-        const ClockFormat format{false, false, false};
-        QCOMPARE(format.fillIn("Wrap up", now), "Wrap up");
-        QCOMPARE(format.fillIn("It's {clock}: done by {Clock}?", now), "It's 9:05: done by 9:05?");
-        QCOMPARE(format.fillIn("{timer} {clock", now), "{timer} {clock");   // left as typed
     }
 
     void aMessageBoxKeepsItsClockFormat()

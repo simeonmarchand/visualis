@@ -949,7 +949,7 @@ private slots:
         // that was double-clicked, not the one that moves into its row.
         m_editor->selectRegion("clock");
         m_editor->moveRegion(-1);
-        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "clock", "title", "current", "next", "message"}));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "clock", "title", "timer", "current", "next", "message"}));
         QQuickItem *clockRow = nullptr;
         QTRY_VERIFY((clockRow = themeItem("templateObject_clock")));
         QTest::mouseDClick(m_window, Qt::LeftButton, {}, clockRow->mapToScene(QPointF(20, clockRow->height() / 2)).toPoint());
@@ -957,7 +957,7 @@ private slots:
         for (const QChar c : QStringLiteral("Time"))
             QTest::keyClick(m_window, c.toLatin1());
         m_editor->undo();
-        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "title", "clock", "current", "next", "message"}));
+        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "title", "clock", "timer", "current", "next", "message"}));
         auto nameOf = [this](const QString &id) {
             for (const QVariant &r : m_editor->regions()) {
                 if (r.toMap().value("id") == id)
@@ -968,8 +968,8 @@ private slots:
         QTRY_COMPARE(nameOf("clock"), QStringLiteral("Time"));
         QCOMPARE(nameOf("title"), QStringLiteral("Song"));
 
-        // After a drag up one row, "current" no longer draws under the clock box.
-        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "title", "clock", "current", "next", "message"}));
+        // After a drag up one row, "current" no longer draws over the timer box.
+        QCOMPARE(regionIds(*m_editor), (QStringList{"group", "title", "clock", "timer", "current", "next", "message"}));
         QQuickItem *current = themeItem("templateObject_current");
         QVERIFY(current);
         const QPoint from = current->mapToScene(QPointF(30, current->height() / 2)).toPoint();
@@ -978,7 +978,7 @@ private slots:
         for (int i = 1; i <= 10; ++i)
             QTest::mouseMove(m_window, from + (to - from) * i / 10);
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, to);
-        QTRY_COMPARE(regionIds(*m_editor), (QStringList{"group", "title", "current", "clock", "next", "message"}));
+        QTRY_COMPARE(regionIds(*m_editor), (QStringList{"group", "title", "clock", "current", "timer", "next", "message"}));
         QCOMPARE(m_editor->regionId(), QStringLiteral("current"));
     }
 
@@ -989,7 +989,7 @@ private slots:
         m_editor->create("Band", "stage");
         for (int i = 0; i < 5; ++i)
             m_editor->addRegion("fixed_text");
-        QCOMPARE(m_editor->regions().size(), 11);
+        QCOMPARE(m_editor->regions().size(), builtInStageTemplate().regions.size() + 5);
         QQuickItem *list = nullptr;
         QTRY_VERIFY((list = themeItem("templateObjectsList")) && list->height() > 0);
         m_window->grabWindow();

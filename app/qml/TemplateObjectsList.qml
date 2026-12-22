@@ -36,7 +36,8 @@ Rectangle {
     // The icon for the source a box shows.
     function iconFor(source: string): string {
         switch (source) {
-        case "clock": return "clock"
+        case "clock":
+        case "timer": return "clock"
         case "current_slide_image":
         case "next_slide_image": return "image"
         case "audience_output": return "monitor"

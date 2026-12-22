@@ -34,6 +34,7 @@ QString argumentKind(const QString &command)
     case CommandArgument::GroupKey: return QStringLiteral("group");
     case CommandArgument::SongSlide: return QStringLiteral("song_slide");
     case CommandArgument::StageMessage: return QStringLiteral("stage_message");
+    case CommandArgument::StageTimer: return QStringLiteral("stage_timer");
     case CommandArgument::None: break;
     }
     return {};

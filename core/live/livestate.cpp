@@ -95,6 +95,7 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
 LiveState::LiveState(QObject *parent)
     : QObject(parent)
     , m_stageMessage(new StageMessageState(this))
+    , m_stageTimer(new StageTimerState(this))
 {
 }
 

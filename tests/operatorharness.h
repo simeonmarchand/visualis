@@ -258,6 +258,42 @@ protected:
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
+    // Waits up to 2 seconds until a layout has placed its rows, named `name`0 to `name``count - 1`.
+    // Any change to the model rebuilds the rows. Until the layout runs, the rows overlap, so a click
+    // meant for one row can hit another.
+    [[nodiscard]] static bool waitForRows(QQuickWindow *window, const QString &name, int count)
+    {
+        return QTest::qWaitFor([&] {
+            qreal bottom = 0;
+            for (int i = 0; i < count; ++i) {
+                const QQuickItem *row = findItem(window->contentItem(), name + QString::number(i));
+                if (!row || row->height() <= 0 || row->y() < bottom)
+                    return false;
+                bottom = row->y() + row->height();
+            }
+            return true;
+        }, 2000);
+    }
+
+    static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
+
+    // Opens the menu of row `row` in a rail list of `count` rows named `list`<N>, such as
+    // "stageTimer", and clicks its item `name`.
+    [[nodiscard]] static bool pickFromRowMenu(QQuickWindow *window, const QString &list, int count, int row,
+                                              const QString &name)
+    {
+        if (!waitForRows(window, list, count))
+            return false;
+        click(window, QStringLiteral("%1More%2").arg(list).arg(row));
+        if (!QTest::qWaitFor([&] { return dialogOpen(window); }))
+            return false;
+        click(window, name);
+        return QTest::qWaitFor([&] {
+            auto *menu = window->findChild<QObject *>(list + "Menu");
+            return !menu || !menu->property("visible").toBool();
+        });
+    }
+
     // Clicks item `index`'s row in the sidebar, as the operator does to pick it.
     [[nodiscard]] bool pickRow(QQuickWindow *window, int index)
     {
