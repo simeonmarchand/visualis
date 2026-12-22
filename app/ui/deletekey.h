@@ -15,8 +15,8 @@ class DeleteTarget : public QQuickItem
 {
     Q_OBJECT
     QML_ELEMENT
-    // "<kind>:<id>", such as "item:<uuid>". A row rebuilt for the same thing has the same key. Empty
-    // when the row has nothing to delete.
+    // "<kind>:<id>", such as "item:<uuid>". A row rebuilt for the same thing has the same key. The key
+    // is empty when the row has nothing to delete.
     Q_PROPERTY(QString key READ key WRITE setKey NOTIFY keyChanged)
     // Whether Delete would act on this row's thing, so the row can show it as selected.
     Q_PROPERTY(bool picked READ picked NOTIFY pickedChanged)
@@ -44,10 +44,10 @@ private:
     bool m_picked = false;
 };
 
-// What the Delete key acts on (#557): the last thing clicked, if it's a DeleteTarget. The lists
-// don't take focus (#24), so focus can't say. A list calls pick() when a click selects a row, and
-// any other mouse press in that window clears the pick. Main and SettingsWindow each have a
-// Shortcut that calls press().
+// What the Delete key acts on (#557), which is the last thing clicked if that is a DeleteTarget. The
+// lists don't take focus (#24), so focus can't be used to find it. A list calls pick() when a click
+// selects a row. Any other mouse press in that window clears the pick. Main and SettingsWindow each
+// have a DeleteShortcut that calls press().
 class DeleteKey : public QObject
 {
     Q_OBJECT
@@ -67,10 +67,10 @@ public:
     Q_INVOKABLE void pick(DeleteTarget *target);
     // Picks the row with this key in `in`'s window, for a list that's only now being shown.
     Q_INVOKABLE void pickKey(const QString &key, QQuickItem *in);
-    // Clears the pick if it's of this kind, for a list whose keys can come to mean other rows.
+    // Clears the pick if it's of this kind, for a list whose keys can later refer to other rows.
     Q_INVOKABLE void forget(const QString &kind);
-    // Asks the picked row to delete itself if it's enabled and on screen. This uses up the pick,
-    // so one click allows one deletion.
+    // Asks the picked row to delete itself if it's enabled and on screen. This clears the pick, so one
+    // click allows one deletion.
     Q_INVOKABLE void press();
 
 signals:

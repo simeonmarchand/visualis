@@ -200,7 +200,7 @@ private slots:
         QCOMPARE(session(window)->songId(), picked);
     }
 
-    // Reordering the service doesn't touch the live output, so Option+Up/Down also works in Reflow.
+    // Reordering the service doesn't change the live output, so Option+Up/Down also works in Reflow.
     // It's off in Edit and Theme, which hide the service (#554, #557).
     void serviceReorderKeysWorkOnlyWhereTheServiceShows()
     {

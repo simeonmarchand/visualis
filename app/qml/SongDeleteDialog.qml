@@ -1,7 +1,7 @@
 import Visualis.Ui
 
-// Asks before a song is deleted from the library. Edit's Delete song… and the Delete key on the
-// sidebar's song list (#557) use it.
+// Asks before deleting a song from the library. Used by Edit's Delete song… and by the Delete key
+// on the sidebar's song list (#557).
 DeleteConfirm {
     id: dialog
 

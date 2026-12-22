@@ -117,7 +117,7 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
-        // A picked row is known by its place, so it's forgotten when places can change.
+        // A picked row is identified by its place, so the pick is cleared when places can change.
         Connections {
             target: InputMappings
             function onRowsInserted() { DeleteKey.forget("mapping") }
@@ -150,9 +150,9 @@ ColumnLayout {
                 InputMappings.setRow(index, fields)
             }
 
-            // A click on the row, outside its controls, or on its key selects it for the Delete key
-            // (#557), which does what the row's trash button does. That holds while the key button
-            // waits for a key too, since Delete can't be mapped.
+            // A click on the row outside its controls, or on its key, selects it for the Delete key
+            // (#557). Delete then does what the row's trash button does. This also works while the
+            // key button waits for a key, because Delete can't be mapped.
             VListRowBackground {
                 anchors.fill: parent
                 selected: deleteTarget.picked

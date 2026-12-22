@@ -962,9 +962,9 @@ private slots:
         QVERIFY(!disabled->property("isCurrent").toBool());
     }
 
-    // Delete asks before it deletes a tile picked without going live: a disabled slide clicked, or a
-    // slide right-clicked (#557). It leaves a slide alone when a click took it live, or when its
-    // removal would change what's on air.
+    // Delete asks before it deletes a tile that was picked without going live (#557). A click on a
+    // disabled slide picks it that way, and so does a right-click on any slide. Delete leaves a slide
+    // alone when a click took it live, or when removing it would change what's on air.
     void theDeleteKeyDeletesATilePickedWithoutGoingLive_data() { rowViews(); }
     void theDeleteKeyDeletesATilePickedWithoutGoingLive()
     {
@@ -1649,7 +1649,8 @@ private slots:
         QCOMPARE(map(3).value("groupId").toString(), QString());
     }
 
-    // A slide's key is its place in its group, so once the slide is cut the key means the next slide (#557).
+    // A slide's key is its place in its group, so after the slide is cut, the key refers to the next
+    // slide (#557).
     void cuttingThePickedSlideLeavesTheDeleteKeyNothing()
     {
         QQuickWindow *window = serviceOperatorWindow();

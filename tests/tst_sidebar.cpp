@@ -406,9 +406,9 @@ private slots:
         QVERIFY(!button->isEnabled());
     }
 
-    // Delete removes the service item clicked, once (#557). It asks first when the item is live, as the
-    // item's menu does, and it leaves the item alone while the items are off screen, the operator types
-    // or a dialog or menu is open.
+    // Delete removes the clicked service item, once (#557). It asks first when the item is live, as the
+    // item's menu does. It leaves the item alone while the items are off screen, while the operator
+    // types, or while a dialog or menu is open.
     void theDeleteKeyRemovesTheServiceItemClicked()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -477,7 +477,7 @@ private slots:
         QVERIFY(!dialog->property("visible").toBool());
     }
 
-    // In each library list, Delete asks what the item's own Delete… asks (#557).
+    // In each library list, Delete asks the same question as the item's own Delete… (#557).
     void theDeleteKeyAsksBeforeDeletingFromTheLibrary()
     {
         storeDeck("Sermon");
@@ -512,8 +512,8 @@ private slots:
         QVERIFY(asks("librarySongDeleteDialog", song));
         QCOMPARE(m_songs->songs().size(), songs - 1);
 
-        // A click on a service opens it and shows its items, where Delete leaves the service alone.
-        // Back in the list, its row is the one selected.
+        // A click on a service opens it and shows its items. Delete leaves the service alone there.
+        // Back in the list, the service's row is the selected one.
         const qsizetype services = m_services->services().size();
         const QString title = m_services->openTitle();
         click(window, item(window, "servicesTab"));

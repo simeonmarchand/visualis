@@ -37,8 +37,8 @@ Rectangle {
             }
         }
     }
-    // The menu's Delete Slide and the Delete key (#557). It asks first only when that would change what's
-    // on air.
+    // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
+    // deletion would change what's on air.
     function deleteSlide(slideKey: string) {
         if (LiveState.removingChangesAir(strip.session.documentId, slideKey))
             deleteLiveDialog.ask(slideKey)

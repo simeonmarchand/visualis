@@ -122,7 +122,7 @@ ApplicationWindow {
             songSession.setSlideBackground(assetId)
     }
 
-    // The song the session holds is deleted through it, so the session drops the song's edits too.
+    // The session deletes the song it holds, so it drops that song's edits too.
     function deleteSong(songId: string) {
         if (songSession.songId === songId)
             songSession.deleteSong()
@@ -202,9 +202,9 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in Edit
-    // and Theme modes, where the service is off screen (#554, #557). In Theme mode, Option also turns
-    // off a box drag's snapping.
+    // Keys for the service (#51). Return takes the selected item live. Option+Up/Down moves it,
+    // except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme mode,
+    // Option also turns off snapping while a box is dragged.
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
@@ -223,7 +223,7 @@ ApplicationWindow {
         enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
-    // Theme mode deletes a template's box itself (#553): clicking a box leaves nothing picked here.
+    // Theme mode deletes a template's box itself (#553), so clicking a box leaves nothing picked here.
     DeleteShortcut { target: root }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
@@ -406,8 +406,8 @@ ApplicationWindow {
         id: songSession
         onEmptied: root.setMode("show")
     }
-    // A slide's key is its place in its group, so after an edit or an undo it can mean another slide
-    // (#557). "slide" is Edit's list, and "showSlide" is Show's tiles.
+    // A slide's key is its place in its group, so after an edit or an undo it can refer to another
+    // slide (#557). "slide" is for Edit's list, and "showSlide" is for Show's tiles.
     Connections {
         target: songSession
         function onLyricsReset() {

@@ -289,7 +289,8 @@ ColumnLayout {
                             onClicked: {
                                 leftRail.drilledIn = false
                                 // A click on a service leaves the list at once, so the Delete key can
-                                // act on that service only after coming back to its row (#557).
+                                // act on that service only after the operator comes back to its row
+                                // (#557).
                                 DeleteKey.pickKey("service:" + ServiceList.openId, leftRail)
                             }
                         }

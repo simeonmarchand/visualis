@@ -135,8 +135,8 @@ Rectangle {
                 enabled: SongLibrary.error === ""
                 onClicked: sources.serviceClicked(serviceRow.serviceId)
                 onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
-                // In `data`, because the default property puts children at the row's trailing end. The
-                // sidebar's Back button picks it (#557).
+                // This is in `data` because the default property puts children at the row's trailing
+                // end. The sidebar's Back button picks it (#557).
                 data: DeleteTarget {
                     anchors.fill: parent
                     key: "service:" + serviceRow.serviceId

@@ -5,8 +5,8 @@
 
 namespace {
 
-// Whether some of `item` shows: it's visible, and neither scrolled out of a clipping parent nor
-// outside the window.
+// Whether any part of `item` shows. It must be visible, not scrolled out of a clipping parent, and
+// not outside the window.
 bool isOnScreen(const QQuickItem &item)
 {
     const QQuickWindow *window = item.window();
@@ -17,7 +17,7 @@ bool isOnScreen(const QQuickItem &item)
         if (parent->clip())
             shown &= parent->mapRectToScene(parent->boundingRect());
     }
-    // A ListView can leave less than a pixel of a row that's scrolled away.
+    // A ListView can leave less than a pixel of a scrolled-away row in view.
     return shown.width() >= 1 && shown.height() >= 1;
 }
 
@@ -96,8 +96,8 @@ void DeleteKey::press()
 
 bool DeleteKey::eventFilter(QObject *watched, QEvent *event)
 {
-    // The window gets the press before its items do, so a row that picks itself on this click does so
-    // after the last pick is gone.
+    // The window gets the press before its items do, so the last pick is already cleared when a row
+    // picks itself on this click.
     if (watched == m_window && event->type() == QEvent::MouseButtonPress)
         set({}, nullptr);
     return false;

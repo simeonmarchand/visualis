@@ -193,8 +193,8 @@ ListView {
     }
 
     // `liveIndex` is -1 for a disabled slide, because a disabled slide can't go live (#533).
-    // A click that takes a slide live must not leave the Delete key on it (#557), so only a disabled
-    // slide's click picks the slide.
+    // After a click takes a slide live, the Delete key must not act on that slide (#557). So a left
+    // click picks a slide only if the slide is disabled.
     function tileClicked(itemIndex: int, liveIndex: int, target: DeleteTarget) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
         if (liveIndex < 0) {

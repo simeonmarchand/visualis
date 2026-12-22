@@ -135,7 +135,14 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
 | ⌘, | Settings |
-| ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. Doesn't work while you type, or in Edit or Theme mode. |
-| Delete (⌫) | Delete the last thing you clicked: a service item, a slide, a template or one of its boxes, a song, media, a presentation, or a service. In Settings, a mapping. Doesn't work while you type. |
+| ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
+| Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. This doesn't work while you type. |
 
-Delete asks first, except for a mapping, a template's box, or, while it isn't live, a service item or a slide in Edit mode. In Show mode, clicking a slide takes it live, so Delete ignores it. To delete a slide there, right-click it and choose **Delete**. A disabled slide can also be clicked and deleted, because it can't go live.
+Visualis asks you to confirm before it deletes anything, except:
+
+- a mapping
+- a template's box
+- a service item that isn't live
+- a slide in Edit mode, if deleting it doesn't change what's on screen
+
+In Show mode, clicking a slide takes it live, so the Delete key ignores that slide. To delete a slide there, right-click it and choose **Delete**. A disabled slide can't go live, so you can click it and press Delete.

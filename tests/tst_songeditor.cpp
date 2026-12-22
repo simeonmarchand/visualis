@@ -3180,7 +3180,7 @@ private slots:
     }
 
     // Delete deletes the slide clicked in the strip, and no other (#557). The key and the slide's menu
-    // both ask first only when that would change what's on air.
+    // both ask first only when the deletion would change what's on air.
     void theDeleteKeyDeletesTheSlideClicked()
     {
         QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n\nThree\n"));
@@ -3204,7 +3204,7 @@ private slots:
         QTest::keyClick(main, Qt::Key_Delete);   // nor was the slide selected next
         QCOMPARE(slides(), (QStringList{"One", "Three"}));
 
-        // Undo puts another slide where the one clicked was.
+        // Undo puts another slide in the place of the clicked one.
         QVERIFY(clickSlide(1));
         windowEditor->undo();
         QCOMPARE(slides(), all);

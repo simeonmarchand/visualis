@@ -150,7 +150,7 @@ ColumnLayout {
 
             HoverHandler { id: rowHover }
 
-            // Only while the item is still the selected one, which going live can change (#557).
+            // Only while the item is still selected, because going live can change the selection (#557).
             DeleteTarget {
                 id: deleteTarget
                 anchors.fill: parent
@@ -514,14 +514,15 @@ ColumnLayout {
         serviceMenu.popup()
     }
 
-    // For the menu's Delete… and for the Delete key on a service's row (#557).
+    // Used by the menu's Delete… and by the Delete key on a service's row (#557).
     function askDeleteService(serviceId: string, title: string) {
         deleteDialog.forServiceId = serviceId
         deleteDialog.forServiceTitle = title
         deleteDialog.open()
     }
 
-    // The menus' Remove from service and the Delete key (#557). It asks first only when the item is live.
+    // Used by the menus' Remove from service and by the Delete key (#557). It asks first only when the
+    // item is live.
     function removeItem(serviceId: string, itemId: string, title: string) {
         if (itemId === LiveState.itemId)
             removeLiveDialog.ask(serviceId, itemId, title)

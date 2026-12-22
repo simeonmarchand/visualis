@@ -63,8 +63,8 @@ Item {
         menu.popup()
     }
 
-    // The Delete key on a slide (#557), with the menu's own checks and confirmation. `slide` is as for
-    // openFor.
+    // Handles the Delete key on a slide (#557), with the menu's own checks and confirmation. `slide`
+    // is the same as for openFor.
     function askDelete(slide: var) {
         root.show(slide)
         if (root.ready && !root.removalChangesAir)
@@ -323,7 +323,8 @@ Item {
         id: deleteDialog
         objectName: "showSlideDeleteDialog"
         title: "Delete this slide?"
-        // Names the slide by its first line. The Delete key opens this with no menu over the slide (#557).
+        // Names the slide by its first line, because the Delete key opens this with no menu over the
+        // slide (#557).
         readonly property string firstLine: root.slideText.trim().split("\n")[0]
         message: (firstLine !== "" ? "\"" + firstLine + "\" is" : "It's") + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {

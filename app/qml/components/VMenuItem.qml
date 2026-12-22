@@ -16,7 +16,7 @@ MenuItem {
     readonly property bool hasSwatch: swatch.a > 0
     // Shown on hover, also while the item is disabled, so it can say why.
     property string toolTip: ""
-    // The key that does the same thing, shown at the right edge.
+    // The key that does the same thing as this item, shown at the right edge.
     property string shortcutText: ""
 
     // This width fits the whole label, so the VMenu can grow to show it.

@@ -3119,7 +3119,7 @@ private slots:
         QVERIFY(editor->regionRemovable());
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(regionIds(*editor), (QStringList{"text", "main"}));
-        // The template was picked, so the key asks about that instead (#557).
+        // The template was picked, so the key asks about the template instead (#557).
         auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
         QTRY_VERIFY(confirm->property("opened").toBool());
         QCOMPARE(confirm->property("title").toString(), QStringLiteral("Delete \"Ours\"?"));

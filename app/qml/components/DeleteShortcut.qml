@@ -1,9 +1,9 @@
 import QtQuick
 import Visualis.Ui
 
-// Delete, or Backspace, the Mac's delete key, deletes the last thing clicked in `target` if it can be
-// deleted (#557). DeleteKey decides what that is. The key works only while `target` is active, unlike
-// the live keys, and not while the operator types or a dialog or menu is open.
+// Delete, or Backspace, which is the Mac's delete key, deletes the last thing clicked in `target` if
+// it can be deleted (#557). DeleteKey decides what that thing is. Unlike the live keys, this key works
+// only while `target` is active. It does nothing while the operator types or a dialog or menu is open.
 Shortcut {
     required property Window target
     readonly property bool editingText: target.activeFocusItem instanceof TextInput

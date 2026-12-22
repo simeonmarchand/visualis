@@ -49,8 +49,8 @@ public:
 
 } // namespace
 
-// What the Delete key acts on (#557). The lists that use it have a smoke test each, in the tests
-// of the views they belong to.
+// Tests what the Delete key acts on (#557). Each list that uses the key has a smoke test in the tests
+// for its view.
 class DeleteKeyTest : public QObject
 {
     Q_OBJECT
@@ -96,7 +96,7 @@ private slots:
         }
     }
 
-    // The lists rebuild their rows on every change, so the pick outlives the row that made it.
+    // The lists rebuild their rows on every change, so the pick stays after the row that made it is gone.
     void aRebuiltRowKeepsThePick()
     {
         Rows rows;
@@ -149,7 +149,7 @@ private slots:
         QCOMPARE(!rows.deleted.isEmpty(), deleted);
     }
 
-    // A row's target is disabled while the row's own Delete command is.
+    // A row's target is disabled while the row's own Delete command is disabled.
     void aDisabledRowIsNotDeleted()
     {
         Rows rows;

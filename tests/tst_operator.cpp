@@ -4802,7 +4802,8 @@ private slots:
         settings->close();
     }
 
-    // Delete in Settings removes the mapping row clicked, by its blank space or by its key (#557).
+    // Delete in Settings removes the mapping row that was clicked, on its blank space or on its key
+    // (#557).
     void theDeleteKeyRemovesTheMappingClicked()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -4829,7 +4830,7 @@ private slots:
         QTest::keyClick(settings, Qt::Key_Delete);
         QCOMPARE(mappings->rowCount(), rows - 1);
 
-        // The key button is waiting for a key, which can't be Delete.
+        // The key button is waiting for a key, and Delete can't be that key.
         click(settings, findItem(pane, "mappingKey0"));
         QTest::keyClick(settings, Qt::Key_Backspace);
         QCOMPARE(mappings->rowCount(), rows - 2);
