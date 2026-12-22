@@ -27,15 +27,26 @@ Rectangle {
     signal boxRemoveRequested()
 
     // Scrolls the list to the selected stage template's row and shows as much of the section above
-    // it as fits.
+    // it as fits. It waits for the next frame's layout, because the pane has no height, or an old
+    // one, when Theme mode has only just opened.
     function showStageSelection() {
-        sectionsColumn.ensurePolished()   // lays out the section if it has just opened
-        const row = stageSection.selectedRow()
-        if (!row)
-            return
-        const rowBottom = row.mapToItem(sectionsColumn, 0, row.height).y
-        const top = Math.max(stageSection.y, rowBottom - sectionsScroll.height)
-        sectionsScroll.contentY = Math.max(0, Math.min(top, sectionsColumn.implicitHeight - sectionsScroll.height))
+        scrollsToStage = true
+        list.Window.window.update()
+    }
+
+    property bool scrollsToStage: false
+    Connections {
+        target: list.Window.window
+        enabled: list.scrollsToStage
+        function onAfterAnimating() {   // after the layouts, before the frame is drawn
+            list.scrollsToStage = false
+            const row = stageSection.selectedRow()
+            if (!row)
+                return
+            const rowBottom = row.mapToItem(sectionsColumn, 0, row.height).y
+            const top = Math.max(stageSection.y, rowBottom - sectionsScroll.height)
+            sectionsScroll.contentY = Math.max(0, Math.min(top, sectionsColumn.implicitHeight - sectionsScroll.height))
+        }
     }
 
     function addBox(source: string) {

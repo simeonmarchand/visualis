@@ -45,7 +45,8 @@ Item {
     // Edit Stage… (#559) selects the template that the stage output draws now and shows it in the list.
     function editStage() {
         pick(StageLayout.drawnId)
-        editor.setKindOpen("stage", true)   // still closed if the template was already selected
+        boxKeysTarget = ""   // pick() keeps the box if the template was already selected
+        editor.setKindOpen("stage", true)   // likewise, its section may be closed
         templateList.showStageSelection()
     }
 

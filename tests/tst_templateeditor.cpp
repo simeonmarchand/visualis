@@ -2323,6 +2323,46 @@ private slots:
         QTRY_VERIFY(inView(idText(builtInStageTemplateId())));
     }
 
+    // The list scrolls by the pane's height as it is now, not as it was when Theme mode last showed (#559).
+    void theEditStageButtonScrollsByThePanesHeightNow()
+    {
+        for (int i = 0; i < 25; ++i)
+            QVERIFY(!m_editor->create(QStringLiteral("Stage %1").arg(i, 2, 10, QChar('0')), "stage").isEmpty());
+        const auto stageId = [&](int i) { return m_templates->stageEntries().value(i).toMap().value("id").toString(); };
+        auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        const auto forget = qScopeGuard([stage] { stage->choose({}); });
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *button = findItem(window->contentItem(), "toolbarEditStageButton");
+        QVERIFY(button);
+        const auto inView = [&](const QString &name) {
+            QQuickItem *shown = themeItem(window, name);
+            return shown && shown->isVisible() && sceneRect(themeItem(window, "templateSections")).contains(sceneRect(shown));
+        };
+
+        // The first visit. The section's header fits above a row near the top of the list.
+        stage->choose(stageId(5));
+        click(window, button);
+        QTRY_VERIFY(inView("stageTemplate_" + stageId(5)));
+        QTRY_VERIFY(inView("stageTemplateHeader"));
+
+        // Already on that template, with the list scrolled away from it.
+        themeItem(window, "templateSections")->setProperty("contentY", 480);
+        QTRY_VERIFY(!inView("stageTemplate_" + stageId(5)));
+        click(window, button);
+        QTRY_VERIFY(inView("stageTemplate_" + stageId(5)));
+
+        // The window gets shorter while Theme mode is hidden.
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        window->resize(1100, 640);
+        QTRY_COMPARE(window->contentItem()->height(), 640.0);
+        window->grabWindow();
+        stage->choose(stageId(17));
+        click(window, button);
+        QTRY_VERIFY(inView("stageTemplate_" + stageId(17)));
+    }
+
     // The delete confirmation takes the keys, like any dialog.
     void theDeleteConfirmationTakesTheKeys()
     {
@@ -3073,6 +3113,29 @@ private slots:
 
         click(window, remove);
         QCOMPARE(regionIds(*editor), QStringList{"main"});
+    }
+
+    // Edit Stage… (#559) picks the template, not a box, even if it was selected already with a box the
+    // user picked earlier.
+    void theEditStageButtonDisarmsTheDeleteKey()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        const auto forget = qScopeGuard([stage] { stage->choose({}); });
+        stage->choose(editor->create("Band", "stage"));
+        editor->addRegion("clock");
+        const QStringList boxes = regionIds(*editor);
+        window->grabWindow();
+        click(window, themeItem(window, "regionFrame"));
+        QVERIFY(themeItem(window, "themeView")->property("boxArmed").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        click(window, findItem(window->contentItem(), "toolbarEditStageButton"));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(regionIds(*editor), boxes);
     }
 
     // Delete or Backspace on the canvas removes the selected box, as the trash button does (#553).

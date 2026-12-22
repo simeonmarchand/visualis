@@ -32,12 +32,13 @@ Rectangle {
 
     // As the window narrows, the toolbar gives up space in this order (#559):
     // 1. The app's name, when the title would otherwise be cut.
-    // 2. Some of the search field's width.
+    // 2. The title and some of the search field's width, together.
     // 3. The Templates… label.
     // 4. The Edit Stage… label.
     // A layout shrinks all its items at once, so keeping this order needs the sum below. It is the
     // width left for labels when both buttons show only their icons and the search field is at its
-    // narrowest.
+    // narrowest. With every pill off, a 900 px window has only 1 or 2 px to spare, so a new toolbar
+    // item needs a place in the sum and something else to give up space.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
     readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 3 * leftZone.spacing
