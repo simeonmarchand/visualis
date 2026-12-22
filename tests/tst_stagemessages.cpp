@@ -382,8 +382,10 @@ private:
     }
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
     // Opens the menu of message `row` and clicks its item `name`.
-    [[nodiscard]] static bool pickFromMenu(QQuickWindow *window, int row, const QString &name)
+    [[nodiscard]] bool pickFromMenu(QQuickWindow *window, int row, const QString &name) const
     {
+        if (!waitForRows(window, "stageMessage", m_messages->rowCount()))
+            return false;
         click(window, QStringLiteral("stageMessageMore%1").arg(row));
         if (!QTest::qWaitFor([&] { return dialogOpen(window); }))
             return false;
