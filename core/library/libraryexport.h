@@ -17,6 +17,8 @@ namespace visualis {
 //   services/*.visualis-service.json            servicejson.h
 //   templates/*.visualis-template.json          templatejson.h, only the library's own, not built-ins
 //   presentations/*.visualis-presentation.json  presentationjson.h
+//   stage-messages.json           the saved stage messages (#373), see live/stagemessage.h. Left out
+//                                 when there are none.
 //   media.json                    every media asset, see mediajson.h
 //   media/ab/<hash>.<ext>         the files that assets and presentation slides use, laid out as
 //                                 in the library's media/. Thumbnails are left out, because
@@ -29,6 +31,7 @@ inline constexpr char kManifest[] = "library.visualis-export.json";
 inline constexpr char kFormat[] = "visualis-library-export";
 inline constexpr int kVersion = 1;
 inline constexpr char kMediaList[] = "media.json";
+inline constexpr char kStageMessages[] = "stage-messages.json";
 inline constexpr char kMediaFolder[] = "media";
 inline constexpr char kSongs[] = "songs";
 inline constexpr char kServices[] = "services";
@@ -48,6 +51,7 @@ struct LibraryExportResult {
     int templates = 0;
     int presentations = 0;
     int media = 0;        // media assets exported with their files
+    int stageMessages = 0;
     // What couldn't be exported, one line each, for the operator. Everything else was exported.
     QStringList problems;
     bool ok() const { return error.isEmpty() && !cancelled; }

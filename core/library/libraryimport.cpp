@@ -2,6 +2,7 @@
 #include "library/library.h"
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
+#include "live/stagemessagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -31,6 +32,7 @@ using namespace exportfiles;
 // far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
 constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxStageMessagesBytes = 4 * 1024 * 1024;
 
 struct FileRead {
     QByteArray bytes;
@@ -188,6 +190,23 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
+    // Older exports have no stage messages (#373) and don't count them.
+    if (const QString list = in.filePath(kStageMessages); QFileInfo(list).isFile()) {
+        const FileRead read = readFile(list, kMaxStageMessagesBytes);
+        const StageMessagesResult messages = read.error.isEmpty() ? stageMessagesFromJson(QString::fromUtf8(read.bytes))
+                                                                  : StageMessagesResult{{}, {}, {}, read.error};
+        if (!messages.error.isEmpty())
+            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, messages.error);
+        for (const QString &w : messages.warnings)
+            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, w);
+        out.stageMessages = messages.messages;
+        if (messages.error.isEmpty())
+            checkCount(r, manifest.counts, "stageMessages", messages.messages.size() + messages.skipped.size(),
+                       "stage message", "stage messages");
+    } else {
+        checkCount(r, manifest.counts, "stageMessages", 0, "stage message", "stage messages");
+    }
+
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
     QList<MediaFile> files;
@@ -281,6 +300,7 @@ struct LibraryImportWriter::State {
     void writeSong(ImportFile file);
     void writePresentation(Presentation presentation);
     void writeService(Service service);
+    void writeStageMessages(const StageMessageList &messages);
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -398,6 +418,16 @@ void LibraryImportWriter::State::writeService(Service service)
                                .arg(service.title, samePlan->title);
 }
 
+// The list is one setting, so one write saves it.
+void LibraryImportWriter::State::writeStageMessages(const StageMessageList &messages)
+{
+    const AddedStageMessages r = addStageMessages(library, messages);
+    if (!r.error.isEmpty())
+        result.problems << QStringLiteral("Stage messages: %1").arg(r.error);
+    result.imported.stageMessages = r.added;
+    result.alreadyThere.stageMessages = r.alreadyThere;
+}
+
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
     : m_state(std::make_unique<State>(library, std::move(contents.result)))
 {
@@ -414,6 +444,8 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
         s.jobs << [&s, presentation] { s.writePresentation(presentation); };
     for (const Service &service : std::as_const(contents.services))
         s.jobs << [&s, service] { s.writeService(service); };
+    if (!contents.stageMessages.isEmpty())
+        s.jobs << [&s, messages = contents.stageMessages] { s.writeStageMessages(messages); };
 }
 
 LibraryImportWriter::~LibraryImportWriter() = default;

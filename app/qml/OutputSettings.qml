@@ -4,9 +4,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The live background, stage layout switcher (#396), and Templates…: what the rail keeps for
-// use during a service. Displays and Still scaling are set up once per room, in Settings (#261),
-// as are Planning Center and Bibles (#260).
+// The live background, stage layout switcher (#396), stage messages (#373), and Templates…. The rail
+// keeps these for use during a service. Displays and Still scaling are set up once per room, so they
+// are in Settings (#261), as are Planning Center and Bibles (#260).
 // The background alert is in the banners above the panes, so collapsing the rail never hides it.
 ColumnLayout {
     id: settings
@@ -208,6 +208,24 @@ ColumnLayout {
             color: Theme.warning
             font: Theme.fontCaption
             wrapMode: Text.WordWrap
+        }
+    }
+
+    SettingsCard {
+        title: "Stage Messages"
+        iconName: "edit-stage"
+        headerExtra: VIconButton {
+            objectName: "addStageMessage"
+            iconName: "plus"
+            tooltipText: "New stage message"
+            focusPolicy: Qt.NoFocus
+            enabled: SongLibrary.error === ""
+            onClicked: stageMessageList.addMessage()
+        }
+
+        StageMessageList {
+            id: stageMessageList
+            Layout.fillWidth: true
         }
     }
 }

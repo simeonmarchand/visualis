@@ -255,11 +255,10 @@ ColumnLayout {
                     }
                     VComboBox {
                         objectName: "mappingCommand" + row.index
-                        // Settings has no way to pick a song's slide, so the menu offers Go to Song
-                        // Slide only on a slide's hot key row (#532). The slide's menu in Show sets
-                        // that row.
-                        readonly property var choices: row.argumentKind === "song_slide" ? InputMappings.commands
-                            : InputMappings.commands.filter(c => c.argument !== "song_slide")
+                        // Leaves out the commands whose argument Settings can't set, such as Go to Song
+                        // Slide (#532). A row that already has one still offers it.
+                        readonly property var choices: InputMappings.commands.filter(
+                            c => c.settable || c.argument === row.argumentKind)
                         function shown(): int { return choices.findIndex(c => c.name === row.command) }
                         Layout.fillWidth: true
                         model: choices

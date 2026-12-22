@@ -731,8 +731,81 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 16);
+        QCOMPARE(commandNames().size(), 18);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
+    }
+
+    // Stage messages (#373).
+    void aStageMessageShowsAndClearsAndChangesNothingElse()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
+        const StageMessage slower{QUuid::createUuid(), "Slower", 0};
+        LiveState live;
+        live.stageMessage()->setSaved({wrapUp, slower});
+        live.show(libraryItem(arranged()), 2);
+        const Content content = live.content();
+        const Content next = live.nextContent();
+        QSignalSpy changed(&live, &LiveState::changed);
+        QSignalSpy messageChanged(live.stageMessage(), &StageMessageState::changed);
+
+        QVERIFY(live.stageMessage()->text().isEmpty());
+        QVERIFY(runCommand(live, "show_stage_message", wrapUp.id.toString(QUuid::WithoutBraces)));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
+        QCOMPARE(live.stageMessage()->messageId(), wrapUp.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(messageChanged.size(), 1);
+        QVERIFY(runCommand(live, "show_stage_message", slower.id.toString(QUuid::WithoutBraces)));
+        QCOMPARE(live.stageMessage()->text(), "Slower");   // one at a time
+
+        // The layers that the audience and livestream outputs draw haven't changed.
+        QCOMPARE(live.content(), content);
+        QCOMPARE(live.nextContent(), next);
+        QVERIFY(live.lowerThird().regions.isEmpty());
+        QVERIFY(!live.hasLowerThird());
+        QCOMPARE(live.slideIndex(), 2);
+        QCOMPARE(live.cover(), LiveState::Cover::None);
+
+        QVERIFY(runCommand(live, "clear_stage_message"));
+        QVERIFY(live.stageMessage()->text().isEmpty());
+        QVERIFY(live.stageMessage()->messageId().isEmpty());
+        QCOMPARE(messageChanged.size(), 3);
+        QVERIFY(runCommand(live, "clear_stage_message"));   // none up: like clear_text, still true
+        QCOMPARE(messageChanged.size(), 3);
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(live.content(), content);
+    }
+
+    void aStageMessageNotInTheListIsRefused()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
+        LiveState live;
+        live.stageMessage()->setSaved({wrapUp});
+        QVERIFY(live.stageMessage()->show(wrapUp.id));
+        QVERIFY(!runCommand(live, "show_stage_message"));
+        QVERIFY(!runCommand(live, "show_stage_message", "x"));
+        QVERIFY(!live.stageMessage()->show(QUuid::createUuid()));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");   // still up
+    }
+
+    // Clear All, black and the logo act on the audience output. The stage keeps its text during
+    // them, so it keeps its message too.
+    void aStageMessageStaysUntilItsOwnClear()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
+        LiveState live;
+        live.setLogo(QUuid::createUuid());
+        live.stageMessage()->setSaved({wrapUp});
+        const LiveItem a = libraryItem(arranged());
+        live.show(a, 0);
+        live.stageMessage()->show(wrapUp.id);
+        for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "clear_all", "black",
+                                    "logo", "next_slide", "prev_slide"}) {
+            QVERIFY2(runCommand(live, command), command);
+            QCOMPARE(live.stageMessage()->text(), "Wrap up");
+        }
+        live.setService(QUuid::createUuid(), {a});
+        live.clearService();
+        live.show(a, 1);
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
     }
 
     // A slide's hot key (#532) runs goto_song_slide with [song id, slide key].

@@ -2,6 +2,8 @@
 #include "library/librarylocation.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/stagelayout.h"
+#include "output/stagemessagestatus.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -89,6 +91,31 @@ private slots:
         QVERIFY(outputs.controller.onDisplay().contains("audience"));
         QVERIFY(outputs.audience.isVisible());
         QCOMPARE(outputs.audience.screen()->name(), QStringLiteral("Fake B"));
+    }
+
+    // The rail says a stage message is on stage only when the stage output shows it (#373).
+    void aStageMessageReachesTheStageOnlyWhenItsOutputShows()
+    {
+        saveChoice("stage", "Fake B");
+        Outputs outputs;
+        StageLayout layout(nullptr);   // draws Default, which has a Message box
+        StageMessageStatus status(&layout, &outputs.controller);
+        QSignalSpy changed(&status, &StageMessageStatus::changed);
+        QTRY_VERIFY(outputs.controller.onDisplay().contains("stage"));
+        QCOMPARE(status.problem(), QString());
+
+        changed.clear();
+        outputs.controller.setTurnedOff("stage", true);
+        QVERIFY(changed.size() > 0);
+        QVERIFY2(status.problem().contains("off"), qPrintable(status.problem()));
+        outputs.controller.setTurnedOff("stage", false);
+        QCOMPARE(status.problem(), QString());
+
+        changed.clear();
+        // Reports the display as gone without removing it, because the offscreen platform can't unplug a display.
+        emit qGuiApp->screenRemoved(screenNamed("Fake B"));
+        QVERIFY(changed.size() > 0);
+        QVERIFY2(status.problem().contains("no stage display"), qPrintable(status.problem()));
     }
 
     // The audience's chosen display is the operator's, so the audience output is on a stand-in

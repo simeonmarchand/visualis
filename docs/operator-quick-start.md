@@ -82,6 +82,17 @@ The stage output shows the musicians and the speaker what comes next. For exampl
 - To see a stage template in the operator window, pick it in the menu above the **Live Output** preview. This changes only the preview, not the stage output.
 - Black and the logo never cover the slides on the stage output. A box in the stage template that mirrors the audience output shows black or the logo, as the audience sees it.
 
+### Stage messages
+
+A stage message is a short note to the people on stage, such as "Wrap up". It shows only on the stage output, never on the audience or livestream output. The saved messages are at the bottom of the right rail, under **Stage Messages**.
+
+- To save a message, click **+** and type it. **Clock** adds `{clock}` to the text, which shows the time on the stage. **Clears** sets whether the message goes away after a set time or stays until you clear it.
+- To show a message, click it. It replaces any message that's already up. The list highlights the message that's up, and the bottom of the rail shows it too.
+- To clear the message, click **Clear** at the bottom of the rail. The message stays up through Clear All, black, the logo, a new slide or a change of service.
+- To edit, move or delete a message, click **…** next to it, or right-click it. If you edit a message that's up, the stage shows the change at once. If you delete a message that's up, it stays up until it clears, either when you clear it or when its set time runs out.
+
+The message shows in the stage template's Message box, which also sets the message's look and the clock's format. If the template has no Message box, or the box is hidden, the message doesn't show and the rail tells you why. The rail also says "Not on stage" while the stage output is off or has no display. The built-in Default template has a Message box. To add one to your own template, click **Edit Stage…** in the toolbar.
+
 ## When something goes wrong
 
 ### An output is black
@@ -103,10 +114,10 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. A banner starts with "Visualis didn't quit normally last time" and names the slide it reopened on.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message is still up.
 3. Check the preview, then click **OK** on the banner and carry on.
 
-If the banner says the live slide "wasn't restored", the slide stays off and only the background comes back. If black or the logo was on, the output comes back as black. Click the slide you need to take it live again.
+If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
 
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 

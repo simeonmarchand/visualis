@@ -6,9 +6,7 @@ import Visualis.Ui
 StageRegions {
     id: root
 
-    // What each source shows now. The message line isn't in LiveState yet (plan 3.3), so it
-    // shows nothing. Keep in step with stageDraws() in core/template/template.cpp, which falls
-    // back to Default when a template draws nothing.
+    // What each source shows now.
     // Not nextText === "", because a blank slide, such as an intro, is empty too.
     readonly property bool hasNext: LiveState.hasSlide && LiveState.nextSlideIndex >= 0
     readonly property string endText: !LiveState.hasSlide || root.hasNext ? ""
@@ -26,7 +24,8 @@ StageRegions {
         notes: LiveState.currentNotes,
         next_slide_notes: LiveState.nextSlideNotes,
         next_slide_group: LiveState.nextSlideGroupLabel,
-        next_arrangement_group: LiveState.nextArrangementGroupLabel
+        next_arrangement_group: LiveState.nextArrangementGroupLabel,
+        message: LiveState.stageMessage.text
     })
     groupColors: ({
         group_name: LiveState.groupColor,

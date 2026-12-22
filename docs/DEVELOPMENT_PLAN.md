@@ -116,7 +116,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 
 **Running a service**
 - Timers that count down from a duration, count to a time of day, or count up. The operator manages them from the right rail, and stage boxes show them. Also service-item timing, and a playing video's remaining time on stage (#372).
-- Stage messages such as "wrap up." The operator shows and clears them from a saved list in the right rail. A message can include a timer or the clock in its text, takes its look from a template, and can clear itself after a set time (#373). It shows in the stage template's Message box.
+- Stage messages such as "Wrap up" are done (#373). The operator shows and clears them from a saved list in the right rail. A message can include the clock in its text and can clear itself after a set time. The stage template's Message box sets its look. Two parts are still to come: a timer in the text (#372), and keys or MIDI cues that show a message.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
 - Song usage report for CCLI reporting (#378).
@@ -374,7 +374,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
   - The stage template sets the clock's format: 12 or 24 hours, AM/PM, and with or without seconds (#394).
   - A stage layout has its own background color, and a box can hold fixed text such as a "NEXT" label (#395).
   - The operator can switch the active stage display's layout from the right rail during a service (#396).
-  - Timers and stage messages fill the timer and message boxes later (3.3).
+  - The Message box shows the stage message the operator put up (#373). Clear All, black, the logo, new slides and service changes don't clear the message, because they act on the audience output. After a crash, the restart brings the message back for the time it had left. Timers will fill the timer box later (3.3, #372).
 - **Frame pacing:** outputs render on vsync. Transitions are GPU animations. Measure dropped frames in every benchmark.
 - **Mac specifics to verify:** fullscreen windows vs. borderless windows sized to the display, macOS Spaces/Mission Control behavior, and "Displays have separate Spaces" settings [Unverified; P1 tests both modes].
 

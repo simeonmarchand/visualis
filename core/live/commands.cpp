@@ -64,6 +64,12 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         live.clearAll();
         return true;
     }
+    if (name == "show_stage_message")
+        return live.stageMessage()->show(QUuid::fromString(arg.toString()));
+    if (name == "clear_stage_message") {
+        live.stageMessage()->clear();
+        return true;
+    }
     if (name == "black")
         return live.goToBlack();
     if (name == "logo")
@@ -96,6 +102,8 @@ constexpr CommandInfo kCommands[] = {
     {"play_pause_background", "Play/Pause Background", CommandArgument::None},
     {"mute_background", "Mute/Unmute Background", CommandArgument::None},
     {"clear_all", "Clear All", CommandArgument::None},
+    {"show_stage_message", "Show Stage Message", CommandArgument::StageMessage},
+    {"clear_stage_message", "Clear Stage Message", CommandArgument::None},
     {"black", "Black", CommandArgument::None},
     {"logo", "Logo", CommandArgument::None},
 };
@@ -144,6 +152,11 @@ CommandArgument commandArgument(const QString &name)
     return c ? c->argument : CommandArgument::None;
 }
 
+bool settingsCanSet(CommandArgument kind)
+{
+    return kind != CommandArgument::SongSlide && kind != CommandArgument::StageMessage;
+}
+
 QString commandTitle(const QString &name)
 {
     const CommandInfo *c = findCommand(name);
@@ -158,6 +171,7 @@ QString commandText(const QString &name, const QVariant &arg)
     switch (commandArgument(name)) {
     case CommandArgument::None:
     case CommandArgument::SongSlide:   // only the app can name the song and slide
+    case CommandArgument::StageMessage:   // and the message
         return title;
     case CommandArgument::SlideIndex: {
         // A missing or unreadable argument isn't shown, rather than read as slide 1.

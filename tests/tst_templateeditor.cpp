@@ -407,7 +407,7 @@ private slots:
         m_editor->create("Band", "stage");
         m_editor->selectRegion("next");
         m_editor->setRegionSource("notes");
-        QCOMPARE(m_editor->regions().last().toMap().value("source").toString(), QStringLiteral("notes"));
+        QCOMPARE(m_editor->regionSource(), QStringLiteral("notes"));
         m_editor->flush();
         QCOMPARE(stored().region("next")->source, RegionSource::Notes);
 
