@@ -1944,15 +1944,15 @@ private slots:
         const QPoint from = grip->mapToScene(QPointF(grip->width() / 2, grip->height() / 2)).toPoint();
         const QPoint to = from + QPoint(qRound(stage->width() * 0.05), qRound(stage->height() * 0.05));
         const QRectF before = QRectF(frame->position(), frame->size());
-        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        QSignalSpy edits(editor, &TemplateEditor::historyChanged);
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         for (int i = 1; i <= 5; ++i)
             QTest::mouseMove(window, from + (to - from) * i / 5);
         QTRY_VERIFY(frame->property("dragging").toBool());
         QVERIFY(QRectF(frame->position(), frame->size()) != before);   // the preview
-        QCOMPARE(changed.count(), 0);
+        QCOMPARE(edits.count(), 0);
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        QCOMPARE(changed.count(), 1);
+        QCOMPARE(edits.count(), 1);   // not templateChanged: the delayed save emits that too (#527)
 
         const QVariantMap f = editor->style()["frame"].toMap();
         const QRectF got(f["x"].toDouble(), f["y"].toDouble(), f["w"].toDouble(), f["h"].toDouble());
@@ -3294,20 +3294,19 @@ private slots:
         const qreal boxX = box->mapToScene(QPointF(0, 0)).x();
         const qreal textX = text->mapToScene(QPointF(0, 0)).x();
 
-        QSignalSpy changed(editor, &TemplateEditor::templateChanged);
+        QSignalSpy edits(editor, &TemplateEditor::historyChanged);
         const QPoint from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2)).toPoint();
         const QPoint to = from + QPoint(-int(canvas->width() / 10), 0);
         QTest::mousePress(window, Qt::LeftButton, {}, from);
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
-        changed.clear();   // the press selects the box
         for (int i = 1; i <= 5; ++i)
             QTest::mouseMove(window, from + (to - from) * i / 5);
         QTRY_VERIFY(box->mapToScene(QPointF(0, 0)).x() < boxX - 10);
         QVERIFY(text->mapToScene(QPointF(0, 0)).x() < textX - 10);
-        QCOMPARE(changed.count(), 0);
+        QCOMPARE(edits.count(), 0);
         QCOMPARE(frameOf(editor, "clock"), before);
         QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        QCOMPARE(changed.count(), 1);
+        QCOMPARE(edits.count(), 1);   // not templateChanged: the delayed save emits that too (#527)
         QVERIFY(qAbs(frameOf(editor, "clock").x() - (before.x() - 0.1)) < 0.01);
     }
 
