@@ -836,6 +836,18 @@ private slots:
         QCOMPARE(m_songs->report(), QStringLiteral("That song is no longer in the library."));
     }
 
+    // A restore closes the library while Edit still shows the song. A report left from before mustn't
+    // pass for the reason (#557).
+    void aClosedLibraryIsWhyTheSongWasntDeleted()
+    {
+        QVERIFY(m_songs->report().contains("Created"));
+        m_songs->closeLibrary();
+        QVERIFY(m_editor->loaded());
+        QVERIFY(!m_editor->deleteSong());
+        QCOMPARE(m_songs->report(), QStringLiteral("The song library isn't open."));
+        QCOMPARE(m_editor->error(), QStringLiteral("The song library isn't open."));
+    }
+
     // When a service item's song was deleted, Edit shows this reason instead of "No song selected".
     void aSongThatsGoneIsReported()
     {
