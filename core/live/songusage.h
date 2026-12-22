@@ -45,6 +45,8 @@ public:
     // The songs whose lyrics the audience output draws, each once, given that the output is on.
     // None while black or the logo covers it.
     QList<ShownSong> readable(const LiveState &live) const;
+    // The songs in the text and lower-third layers, even while cleared or covered.
+    QList<ShownSong> inLayers() const;
 
 private:
     static std::optional<ShownSong> songOf(const LiveState &live, const std::optional<ShownSong> &before,

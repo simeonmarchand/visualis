@@ -5,6 +5,7 @@
 #include "live/commandsqml.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
+#include "live/songusagerecorder.h"
 #include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
 #include "pco/planimporter.h"
@@ -20,6 +21,8 @@
 #include <QSettings>
 #include <QTranslator>
 #include <QtQml/qqmlextensionplugin.h>
+
+#include <optional>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -164,6 +167,14 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
+    // Records the songs shown, for the usage report (#378). It starts after the recovery above, so it
+    // can tell a restored song from a new one.
+    std::optional<SongUsageRecorder> usage;
+    if (songs && live && outputs) {
+        usage.emplace(songs, live);
+        usage->followOutputs(outputs);
+    }
+
     // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;
     // CoreMIDI starts up on its own thread.
     if (auto *midi = engine.singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"))

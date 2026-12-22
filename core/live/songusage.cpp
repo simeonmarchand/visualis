@@ -55,6 +55,16 @@ QList<ShownSong> AudienceSongs::readable(const LiveState &live) const
     return songs;
 }
 
+QList<ShownSong> AudienceSongs::inLayers() const
+{
+    QList<ShownSong> songs;
+    for (const std::optional<ShownSong> &song : {m_content, m_lowerThird}) {
+        if (song)
+            songs << *song;
+    }
+    return songs;
+}
+
 QList<SongUsage> SongUsageCounter::update(const QList<ShownSong> &shown, const QDateTime &now)
 {
     const qint64 elapsed = m_last.isValid() ? std::max<qint64>(0, m_last.msecsTo(now)) : 0;

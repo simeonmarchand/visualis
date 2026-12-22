@@ -1,5 +1,7 @@
 #include "operatorharness.h"
 #include "library/librarylocation.h"
+#include "live/songusagerecorder.h"
+#include "live/songusagestore.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 #include "output/stagelayout.h"
@@ -141,6 +143,38 @@ private slots:
         QVERIFY(!outputs.controller.onDisplay().contains("audience"));
         QCOMPARE(outputs.controller.assignments().value("audience").toString(), QString());
         QVERIFY(!outputs.audience.isVisible());
+    }
+
+    // A song counts as used only while the audience output is on its display and on (#378).
+    void songUsageFollowsTheAudienceOutput()
+    {
+        makeSongs({"Joy"});
+        m_songs->goLive(0);
+        Outputs outputs;
+        QTRY_VERIFY(outputs.controller.onDisplay().contains("audience"));
+        QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
+        SongUsageRecorder recorder(m_songs, m_live);
+        recorder.setClock([&now] { return now; });
+        const auto wait = [&](int seconds) {
+            now = now.addSecs(seconds);
+            recorder.update();
+        };
+        const auto recorded = [&] { return visualis::songUsage(*m_songs->library(), now.date(), now.date()).entries.size(); };
+
+        outputs.controller.setTurnedOff("audience", true);
+        recorder.followOutputs(&outputs.controller);
+        wait(20);
+        QCOMPARE(recorded(), 0);
+        outputs.controller.setTurnedOff("audience", false);
+        wait(6);
+        emit qGuiApp->screenRemoved(screenNamed("Fake B"));   // unplugged
+        wait(20);
+        QCOMPARE(recorded(), 0);
+
+        Outputs back;
+        recorder.followOutputs(&back.controller);
+        wait(4);
+        QCOMPARE(recorded(), 1);
     }
 
     // An unplugged display's output hides at once, without waiting for the displays to settle.
