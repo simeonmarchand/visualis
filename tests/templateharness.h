@@ -25,7 +25,7 @@ inline QVariantMap map(const char *text) { return json(text).toVariantMap(); }
 
 constexpr int kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
 
-// Shared by tst_templateeditor and tst_themeview: the operator harness plus the template library. A
+// The operator harness plus the template library, shared by tst_templateeditor and tst_themeview. A
 // test class derives from it, calls QVERIFY(initTemplates()) from init(), and calls m_engine.reset()
 // from cleanup().
 class TemplateHarness : public OperatorHarness

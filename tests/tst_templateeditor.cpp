@@ -29,7 +29,7 @@ QStringList names(const QVariantList &templates)
 
 } // namespace
 
-// Theme mode's window has its tests in tst_themeview.
+// tst_themeview tests Theme mode's window.
 class TemplateEditorTest : public TemplateHarness
 {
     Q_OBJECT

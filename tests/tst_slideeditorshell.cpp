@@ -583,7 +583,7 @@ private slots:
         QVERIFY(!guideX->isVisible());
         QCOMPARE(m_session->draggedFrame, QRectF(0.1, 0.25, 0.8, 0.5));
 
-        // The same drag with Option held stays off the centre.
+        // The same drag with Option held doesn't snap to the centre.
         QTest::mousePress(m_window.get(), Qt::LeftButton, Qt::AltModifier, from);
         QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::NoButton, Qt::AltModifier, from + (near - from) / 2);
         QTest::mouseEvent(QTest::MouseMove, m_window.get(), Qt::NoButton, Qt::AltModifier, near);

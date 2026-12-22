@@ -14,7 +14,7 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Theme mode's window. TemplateEditor's own behavior is tested in tst_templateeditor, with no window.
+// Tests Theme mode's window. tst_templateeditor tests TemplateEditor's own behavior, with no window.
 class ThemeViewTest : public TemplateHarness
 {
     Q_OBJECT
@@ -134,7 +134,7 @@ private slots:
         }
     }
 
-    // A handle resizes the frame. The frame follows the mouse without editing the template, which
+    // A handle resizes the frame. The frame follows the mouse during the drag, and the template
     // changes once, on release (#200). tst_slideeditorshell drags each of the overlay's handles.
     void aThemeHandleResizesTheFrame()
     {
@@ -171,8 +171,8 @@ private slots:
                  qPrintable(QStringLiteral("%1 %2 %3 %4").arg(got.x()).arg(got.y()).arg(got.width()).arg(got.height())));
     }
 
-    // Drags snap while the canvas shows its guides, and stop when they're off. tst_slideeditorshell
-    // covers the overlay's snapping.
+    // Drags snap while the canvas shows its guides, and don't snap when the guides are off.
+    // tst_slideeditorshell covers the overlay's snapping.
     void themeFrameDragsSnapWhileTheGuidesShow()
     {
         QVERIFY(openThemeView());
@@ -578,7 +578,7 @@ private slots:
         const QString made = m_editor->templateId();
         QVERIFY(!QUuid::fromString(made).isNull() && !m_editor->builtIn());
 
-        // The built-in's row is in this section and no other.
+        // The built-in template's row is in this section and no other.
         QQuickItem *builtIn = nullptr;
         for (const QString &other : {"template", "scriptureTemplate", "titleTemplate", "lowerThirdTemplate", "stageTemplate"}) {
             QQuickItem *row = themeItem(other + "_" + idText(builtInId));
@@ -607,8 +607,8 @@ private slots:
         QCOMPARE(m_editor->kind(), kind);
     }
 
-    // A lower third hides the full-screen background controls (#385). Its Show on combo sets the
-    // outputs it shows on (#387).
+    // A lower third hides the full-screen background controls (#385). Its "Show on" combo box sets
+    // the outputs it shows on (#387).
     void aLowerThirdHidesTheBackgroundAndPicksItsOutputs()
     {
         QVERIFY(openThemeView());
@@ -657,8 +657,8 @@ private slots:
         QCOMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
     }
 
-    // Quitting while the library stays busy destroys the engine, and the editor with it. The last save
-    // waits, then logs the loss.
+    // Quitting while the library stays busy destroys the engine and the editor. The last save
+    // waits, then logs that the edit was lost.
     void anEditThatCantBeSavedAtCloseIsLogged()
     {
         QVERIFY(openThemeMode());
@@ -668,7 +668,8 @@ private slots:
         m_editor->setStyle(map("{'color': '#ffcc00'}"));
         QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
         m_window->close();
-        // Not "the library isn't open", which would mean the library went before the editor.
+        // The log must not say "the library isn't open". That would mean the library was destroyed
+        // before the editor.
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ours.*not saved: .*database is locked"));
         m_engine.reset();
     }
@@ -1761,7 +1762,7 @@ private:
     // the operator window's modes, menus, app-wide keys or close uses openThemeMode.
     [[nodiscard]] bool openThemeView()
     {
-        // DeleteShortcut is there so the Delete key takes the same route as in the app.
+        // DeleteShortcut is here so the Delete key takes the same route as in the app.
         QQmlComponent component(m_engine.get());
         component.setData("import QtQuick\n"
                           "import Visualis.Ui\n"
@@ -1795,7 +1796,7 @@ private:
         return m_window->property("mode").toString() == QStringLiteral("theme");
     }
 
-    // Makes `window` active and the one the helpers act on.
+    // Makes `window` active. The helpers then act on it.
     [[nodiscard]] bool use(QQuickWindow *window)
     {
         m_window = window;
@@ -1815,7 +1816,7 @@ private:
         }
     }
 
-    // Whether the item `name` is all in view in the list of templates.
+    // Returns whether the item `name` is fully visible in the list of templates.
     bool inTemplateList(const QString &name) const
     {
         QQuickItem *shown = themeItem(name);
