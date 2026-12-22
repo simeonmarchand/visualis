@@ -1,5 +1,7 @@
 #pragma once
 
+#include "live/savedlist.h"
+
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -60,13 +62,15 @@ QJsonObject stageMessageToJson(const StageMessage &message);
 // says what was wrong.
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem);
 
+// The saved list of stage messages, for savedlist.h.
+const SavedListKind<StageMessage> &savedStageMessages();
+
+// The list as read. The fields are SavedList's.
 struct StageMessagesResult {
     StageMessageList messages;
-    // The entries that couldn't be read, or that repeat an earlier entry's id, as stored.
-    // stageMessagesToJson writes them back, so an edit never loses them.
     QJsonArray skipped;
-    QStringList warnings;   // what was skipped or changed
-    QString error;          // set when the text isn't a JSON array; the rest is then empty
+    QStringList warnings;
+    QString error;
     bool operator==(const StageMessagesResult &) const = default;
 };
 // The array of messages stored in the library's settings and in a library export.

@@ -1,8 +1,5 @@
 #include "live/stagemessage.h"
 
-#include <QJsonDocument>
-#include <QSet>
-
 namespace visualis {
 
 std::optional<QString> stageMessageText(const QString &text)
@@ -54,44 +51,23 @@ std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString
     return StageMessage{id, *text, clearAfter, o};
 }
 
+const SavedListKind<StageMessage> &savedStageMessages()
+{
+    static const SavedListKind<StageMessage> kind{kStageMessagesSetting, QStringLiteral("Stage message"),
+                                                  QStringLiteral("stage messages"), stageMessageToJson,
+                                                  stageMessageFromJson};
+    return kind;
+}
+
 QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped)
 {
-    QJsonArray array;
-    for (const StageMessage &m : list)
-        array.append(stageMessageToJson(m));
-    for (const QJsonValue &v : skipped)
-        array.append(v);
-    return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+    return savedListToJson(savedStageMessages(), list, skipped);
 }
 
 StageMessagesResult stageMessagesFromJson(const QString &json)
 {
-    StageMessagesResult result;
-    const QJsonDocument doc = QJsonDocument::fromJson(json.toUtf8());
-    if (!doc.isArray()) {
-        result.error = QStringLiteral("The saved stage messages couldn't be read.");
-        return result;
-    }
-    QSet<QUuid> seen;
-    const QJsonArray entries = doc.array();
-    for (qsizetype i = 0; i < entries.size(); ++i) {
-        QString problem;
-        std::optional<StageMessage> m = stageMessageFromJson(entries[i], &problem);
-        if (m && seen.contains(m->id)) {
-            problem = QStringLiteral("its id is used twice");
-            m.reset();
-        }
-        if (!problem.isEmpty())
-            result.warnings << QStringLiteral("Stage message %1%2: %3.")
-                                   .arg(QString::number(i + 1), m ? QString() : QStringLiteral(" was skipped"), problem);
-        if (m) {
-            seen.insert(m->id);
-            result.messages << *m;
-        } else {
-            result.skipped.append(entries[i]);
-        }
-    }
-    return result;
+    const SavedList<StageMessage> read = savedListFromJson(savedStageMessages(), json);
+    return {read.items, read.skipped, read.warnings, read.error};
 }
 
 } // namespace visualis
