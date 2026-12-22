@@ -86,12 +86,25 @@ The stage output shows the musicians and the speaker what comes next. For exampl
 
 A stage message is a short note to the people on stage, such as "Wrap up". It shows only on the stage output, never on the audience or livestream output. The saved messages are at the bottom of the right rail, under **Stage Messages**.
 
-- To save a message, click **+** and type it. **Clock** adds `{clock}` to the text, which shows the time on the stage. **Clears** sets whether the message goes away after a set time or stays until you clear it.
+- To save a message, click **+** and type it. **Clock** adds `{clock}` to the text, which shows the time on the stage. **Timer** adds `{timer}`, which shows the stage timer that's running, or `--:--` when there is none. **Clears** sets whether the message goes away after a set time or stays until you clear it.
 - To show a message, click it. It replaces any message that's already up. The list highlights the message that's up, and the bottom of the rail shows it too.
 - To clear the message, click **Clear** at the bottom of the rail. The message stays up through Clear All, black, the logo, a new slide or a change of service.
 - To edit, move or delete a message, click **…** next to it, or right-click it. If you edit a message that's up, the stage shows the change at once. If you delete a message that's up, it stays up until it clears, either when you clear it or when its set time runs out.
 
 The message shows in the stage template's Message box, which also sets the message's look and the clock's format. If the template has no Message box, or the box is hidden, the message doesn't show and the rail tells you why. The rail also says "Not on stage" while the stage output is off or has no display. The built-in Default template has a Message box. To add one to your own template, click **Edit Stage…** in the toolbar.
+
+### Stage timers
+
+A stage timer shows the people on stage how much time is left, or how long something has run. Like a stage message, it shows only on the stage output. The saved timers are in the right rail, under **Stage Timers**.
+
+- To save a timer, click **+**, type a name and choose how it counts. **Count down** starts from a length, such as 30 minutes. **Until a time** counts down to a time of day, such as 10:00 AM. **Count up** starts from 0:00.
+- To start a timer, click it. It replaces any timer that's already up. Past zero, a countdown keeps going and shows how far over it is, such as `-0:15`.
+- To pause, restart or clear the timer, use the buttons at the bottom of the rail. A timer that counts to a time of day can't pause. The timer keeps running through Clear All, black, the logo, a new slide or a change of service.
+- To edit, move or delete a timer, click **…** next to it, or right-click it. If you change how a running timer counts, it starts again. If you delete a timer that's up, it stays up until you clear it.
+
+A timer that counts to a time of day uses today's time if you start it up to an hour late, so a 10:00 timer started at 10:02 reads `-2:00`. After that, it counts to the same time tomorrow.
+
+The timer shows in the stage template's Timer box. The built-in Default template has one, next to the clock. Your own templates don't have one until you add it in **Edit Stage…**. The rail tells you when the timer doesn't reach the stage, and why.
 
 ## When something goes wrong
 
@@ -114,10 +127,10 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message is still up.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. A stage timer comes back too, and counts the time Visualis was closed. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or timer is still up.
 3. Check the preview, then click **OK** on the banner and carry on.
 
-If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
+If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message or timer come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
 
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 
