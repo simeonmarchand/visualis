@@ -229,6 +229,10 @@ visualis_add_test(tst_templateeditor Qt6::Quick visualis_ui visualis_uiplugin vi
 target_include_directories(tst_templateeditor PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_themeview Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_themeview PRIVATE ${CMAKE_SOURCE_DIR}/app)
+# As with tst_readings below, the window tests load the whole operator window. Under asan on a very
+# busy Mac, one ran past Qt Test's default 300 s watchdog without hanging (#483). Every build gets
+# 900 s, so Qt Test reports a real hang here only after 15 minutes.
+set_property(TEST tst_themeview APPEND PROPERTY ENVIRONMENT "QTEST_FUNCTION_TIMEOUT=900000")
 visualis_add_test(tst_pcoauth visualis_core)
 visualis_add_test(tst_planimport visualis_core)
 visualis_add_test(tst_reimport visualis_core)
