@@ -59,6 +59,8 @@ std::optional<QString> stageMessageText(const QString &text);
 // in the box's format. Each "{timer}" becomes `timer`, the stage timer's text (#372), or "--:--" when
 // that's empty.
 QString fillInStageMessage(const QString &text, const QString &clock, const QString &timer);
+// Whether the text has a "{timer}", so a Message box that shows it shows the stage timer too.
+bool showsStageTimer(const QString &text);
 
 // One message as {"id", "text", "clearAfter"} plus its `extra`. The crash journal uses this format too.
 QJsonObject stageMessageToJson(const StageMessage &message);

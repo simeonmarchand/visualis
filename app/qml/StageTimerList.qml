@@ -12,7 +12,7 @@ StageList {
     model: StageTimers
     itemName: "stageTimer"
     emptyText: "Save timers such as “Sermon, 30:00”, then click one to start it on the stage."
-    layoutProblem: StageLayout.showsTimers ? ""
+    layoutProblem: StageStatus.timerHasBox ? ""
                  : "The stage layout “" + StageLayout.name + "” has no visible Timer box, so timers don't show "
                    + "on the stage. Add one in Templates…, or choose another layout."
     dialogOpen: timerDialog.visible

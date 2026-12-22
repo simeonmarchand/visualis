@@ -3,6 +3,7 @@
 #include "live/stagetimers.h"
 #include "operatorharness.h"
 #include "output/stagelayout.h"
+#include "output/stagestatus.h"
 
 #include <QJsonDocument>
 #include <QSignalSpy>
@@ -269,6 +270,37 @@ private slots:
         QVERIFY(m_running->live().isNull());
     }
 
+    // Without a Timer box, the stage still shows the timer in a message with {timer}. The tests have no
+    // stage display, so a timer that has a box fails on that instead.
+    void aTimerInAMessageReachesTheStage()
+    {
+        auto *status = m_engine->singletonInstance<StageStatus *>("Visualis.Ui", "StageStatus");
+        const StageMessage plain{QUuid::createUuid(), "Wrap up", 0}, left{QUuid::createUuid(), "{Timer} left", 0};
+        m_live->stageMessage()->setSaved({plain, left});
+        QCOMPARE(status->timerProblem(), "no stage display");
+
+        Template band = bandWithoutTimerBox();
+        m_layout->choose(band.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(status->timerProblem(), "no Timer box");
+        QVERIFY(m_live->stageMessage()->show(plain.id));
+        QCOMPARE(status->timerProblem(), "no Timer box");
+        QSignalSpy changed(status, &StageStatus::changed);
+        QVERIFY(m_live->stageMessage()->show(left.id));
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(status->timerHasBox());
+        QCOMPARE(status->timerProblem(), "no stage display");
+
+        // A hidden Message box shows neither.
+        band.region("message")->hidden = true;
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(band).ok);
+        QCOMPARE(status->timerProblem(), "no Timer box");
+        band.region("message")->hidden = false;
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(band).ok);
+        QVERIFY(status->timerHasBox());
+        m_live->stageMessage()->clear();
+        QCOMPARE(status->timerProblem(), "no Timer box");
+    }
+
     void theRailWarnsWhenTheStageLayoutHasNoTimerBox()
     {
         QVERIFY(m_timers->add("Worship", "count_up", 0, -1));
@@ -276,18 +308,20 @@ private slots:
         QQuickItem *warning = item(window, "stageTimersNoBox");
         QVERIFY(!warning->isVisible());
 
-        Template band = builtInStageTemplate();
-        band.id = QUuid();   // {} is ambiguous on Windows, where a GUID also converts
-        band.name = "Band";
-        band.regions.removeIf([](const TextRegion &r) { return r.source == RegionSource::Timer; });
-        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
-        QVERIFY(templates->save(band).ok);
+        const Template band = bandWithoutTimerBox();
         m_layout->choose(band.id.toString(QUuid::WithoutBraces));
         QTRY_VERIFY(warning->isVisible());
         QVERIFY(warning->property("text").toString().contains("Band"));
         click(window, "stageTimer0");
         QTRY_VERIFY(textOf(window, "stageTimerStripStatus").contains("no Timer box"));
         QCOMPARE(textOf(window, "stageTimerUp0"), "Not showing");
+
+        // A message with {timer} shows it after all.
+        const StageMessage left{QUuid::createUuid(), "{timer} left", 0};
+        m_live->stageMessage()->setSaved({left});
+        QVERIFY(m_live->stageMessage()->show(left.id));
+        QTRY_VERIFY(!warning->isVisible());
+        QTRY_VERIFY(textOf(window, "stageTimerStripStatus").contains("no stage display"));
     }
 
     // In the smallest window, the strips of a timer and a message that are up both stay inside it,
@@ -317,6 +351,17 @@ private slots:
     }
 
 private:
+    // Default without its Timer box, saved in the open library as "Band".
+    Template bandWithoutTimerBox()
+    {
+        Template band = builtInStageTemplate();
+        band.id = QUuid();   // {} is ambiguous on Windows, where a GUID also converts
+        band.name = "Band";
+        band.regions.removeIf([](const TextRegion &r) { return r.source == RegionSource::Timer; });
+        if (!m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(band).ok)
+            qFatal("couldn't save the template");
+        return band;
+    }
     QVariant role(int row, int role) const { return m_timers->data(m_timers->index(row), role); }
     QString id(int row) const { return role(row, StageTimers::IdRole).toString(); }
     // Each timer as "name, timing".

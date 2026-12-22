@@ -1,6 +1,6 @@
 #pragma once
 
-#include "template/template.h"
+#include "live/stagemessagestate.h"
 
 #include <QObject>
 #include <QPointer>
@@ -23,20 +23,27 @@ class StageStatus : public QObject
     // it does.
     Q_PROPERTY(QString messageProblem READ messageProblem NOTIFY changed)
     Q_PROPERTY(QString timerProblem READ timerProblem NOTIFY changed)
+    // Whether the stage layout has a box that shows the timer: a Timer box, or a Message box while
+    // the message that's up has {timer} in its text.
+    Q_PROPERTY(bool timerHasBox READ timerHasBox NOTIFY changed)
 
 public:
-    StageStatus(StageLayout *layout, OutputController *outputs, QObject *parent = nullptr);
+    StageStatus(StageLayout *layout, OutputController *outputs, visualis::StageMessageState *message,
+                QObject *parent = nullptr);
     static StageStatus *create(QQmlEngine *qml, QJSEngine *);
 
     QString messageProblem() const;
     QString timerProblem() const;
+    bool timerHasBox() const;
 
 signals:
     void changed();
 
 private:
-    QString problem(visualis::RegionSource source, const QString &noBox) const;
+    // Why nothing in the layout reaches the stage, or `noBox` when the layout has no box for it.
+    QString problem(bool hasBox, const QString &noBox) const;
 
     QPointer<StageLayout> m_layout;
     QPointer<OutputController> m_outputs;
+    QPointer<visualis::StageMessageState> m_message;
 };

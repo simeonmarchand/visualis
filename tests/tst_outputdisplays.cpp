@@ -99,7 +99,8 @@ private slots:
         saveChoice("stage", "Fake B");
         Outputs outputs;
         StageLayout layout(nullptr);   // draws Default, which has a Message and a Timer box
-        StageStatus status(&layout, &outputs.controller);
+        visualis::StageMessageState message;
+        StageStatus status(&layout, &outputs.controller, &message);
         QSignalSpy changed(&status, &StageStatus::changed);
         QTRY_VERIFY(outputs.controller.onDisplay().contains("stage"));
         QCOMPARE(status.messageProblem(), QString());

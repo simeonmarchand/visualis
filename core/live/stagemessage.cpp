@@ -29,6 +29,11 @@ QString fillInStageMessage(const QString &text, const QString &clock, const QStr
     return out + QStringView(text).sliced(from);
 }
 
+bool showsStageTimer(const QString &text)
+{
+    return text.contains(QStringLiteral("{timer}"), Qt::CaseInsensitive);
+}
+
 bool StageMessage::edit(const QString &newText, int newClearAfter)
 {
     text = newText;

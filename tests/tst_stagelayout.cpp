@@ -187,18 +187,18 @@ private slots:
     void showsTimersOnlyWithAVisibleTimerBox()
     {
         StageLayout layout(m_templates.get());
-        QVERIFY(layout.showsTimers());   // Default has one
+        QVERIFY(layout.shows(RegionSource::Timer));   // Default has one
         Template band = saveStageTemplate();
         layout.choose(idText(band.id));
         band.regions << newStageRegion(RegionSource::Message);
         QVERIFY(m_templates->save(band).ok);
-        QVERIFY(!layout.showsTimers());
+        QVERIFY(!layout.shows(RegionSource::Timer));
         band.regions << newStageRegion(RegionSource::Timer);
         QVERIFY(m_templates->save(band).ok);
-        QVERIFY(layout.showsTimers());
+        QVERIFY(layout.shows(RegionSource::Timer));
         band.regions.last().hidden = true;
         QVERIFY(m_templates->save(band).ok);
-        QVERIFY(!layout.showsTimers());
+        QVERIFY(!layout.shows(RegionSource::Timer));
         QVERIFY(layout.showsMessages());
     }
 
