@@ -176,8 +176,8 @@ ApplicationWindow {
                                               || livestreamOutput.active
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
-    // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so unlike
-    // the live keys these don't work from an output.
+    // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
+    // keys don't work from an output. The live keys do.
     readonly property bool editCommandsEnabled: active && !dialogOpen
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
@@ -321,7 +321,7 @@ ApplicationWindow {
             DeleteKey.forget("slide")   // no one slide is the selected one any more
             songSession.selectAllSlides()
         }
-        // These open dialogs in this window: bring it forward first, or they open behind Settings.
+        // These open dialogs in this window. Raise it first, or they open behind Settings.
         onAboutRequested: {
             root.bringForward()
             aboutDialog.open()
@@ -537,7 +537,7 @@ ApplicationWindow {
                 onSongPicked: root.leaveReading()
                 onSongDeleteAccepted: songId => root.deleteSong(songId)
                 onServiceCreated: root.setMode("show")   // the other modes don't show it
-                // Edit hides the sidebar, and Reflow opens what's picked in it, so a new song opens there.
+                // Edit hides the sidebar, and Reflow opens the sidebar's picked song, so a new song opens there.
                 onSongCreated: songId => {
                     if (root.mode === "edit" || root.mode === "reflow")
                         root.openSongIn(songId, root.mode)

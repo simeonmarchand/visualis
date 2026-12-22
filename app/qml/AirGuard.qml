@@ -3,13 +3,13 @@ pragma Singleton
 import QtQuick
 import Visualis.Ui
 
-// The one rule for whether a slide command leaves what's on air alone (#514, #530, #558). The menus
-// bind their items to it, and a key's command asks it again just before it changes the song.
+// Decides whether a slide command would leave what's on air unchanged (#514, #530, #558). The menus
+// bind their items to it. A key's command checks it again just before changing the song.
 QtObject {
-    // `command` is "delete", "cut", "paste", "duplicate" or "copy", on slide `slideKey` of song `songId`.
-    // Paste and Duplicate insert a slide after that one.
+    // `command` is "delete", "cut", "paste", "duplicate" or "copy". It acts on slide `slideKey` of song
+    // `songId`. Paste and Duplicate insert a slide after that one.
     function allows(command: string, songId: string, slideKey: string): bool {
-        // Reading LiveState.slideKey makes a binding follow LiveState's changes.
+        // Reading LiveState.slideKey makes a binding update when LiveState changes.
         if (LiveState.slideKey === "")
             return true
         switch (command) {

@@ -137,12 +137,12 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘F | Search |
 | ⌘, | Settings |
 | ⌘N / ⇧⌘N | New service / new song |
-| ⌘I | Import PowerPoint |
-| ⇧⌘I | Import from Planning Center |
-| ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, this works on the song in Edit and Reflow modes and on the template in Theme mode. |
-| ⌘X / ⌘C / ⌘V | Cut, copy or paste the text while you type. When you aren't typing, they act on the selected slide in Show and Edit modes. The slide is pasted after the selected one. |
-| ⌘D | Duplicate the selected slide in Show or Edit mode, or the selected template in Theme mode. This doesn't work while you type. |
-| ⌘A | Select all the text while you type. When you aren't typing, it selects all the slides in Edit mode. |
+| ⌘I | Import a PowerPoint file. |
+| ⇧⌘I | Import from Planning Center. |
+| ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
+| ⌘X / ⌘C / ⌘V | Cut / copy / paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes. ⌘V pastes the slide after the selected one. |
+| ⌘D | Duplicate the selected slide in Show and Edit modes, or the selected template in Theme mode. This key doesn't work while you type. |
+| ⌘A | Select all. While you type, this key selects all the text. When you aren't typing, it selects all the slides in Edit mode. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
 | Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. This doesn't work while you type. |
 

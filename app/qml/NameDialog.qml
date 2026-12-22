@@ -21,8 +21,8 @@ VDialog {
     property var check: null
     readonly property var checked: check ? check(nameField.text) : ({ ok: true, message: "" })
 
-    // Why the last OK failed. A handler of `chosen` sets it, and the dialog then stays open with what was
-    // typed, as PasteSongDialog's does.
+    // Why the last OK failed. A handler of `chosen` sets it. The dialog then stays open and keeps the
+    // typed text, as PasteSongDialog does.
     property string problem: ""
 
     signal chosen(string name, string body)
@@ -42,7 +42,7 @@ VDialog {
         chosen(nameField.text, bodyArea.text)
     }
     onRejected: problem = ""
-    // Once it has finished closing: opening it while it closes does nothing.
+    // Runs after the dialog has finished closing, because opening it while it closes does nothing.
     onClosed: if (problem !== "") open()
 
     contentItem: ColumnLayout {

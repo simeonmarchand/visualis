@@ -2979,8 +2979,8 @@ private slots:
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
     }
 
-    // Select All in Edit (#558) selects the slides Edit lists, each once. The slide on the canvas stays
-    // the active one.
+    // Select All in Edit selects each slide that Edit lists, once (#558). The slide on the canvas stays
+    // active.
     void selectAllSelectsTheSlidesEditLists()
     {
         m_editor->selectSlide(slideKey(2), false);
@@ -2991,7 +2991,7 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), (QStringList{slideKey(2), slideKey(0), slideKey(1)}));
         QCOMPARE(m_editor->activeSlideKey(), slideKey(2));
 
-        // Without the chorus in the arrangement, its slide isn't listed, so it isn't selected.
+        // The arrangement no longer has the chorus, so its slide isn't listed or selected.
         const QString verse = slideKey(1);
         const QString chorus = slideKey(2);
         const QString arrangement = m_editor->addArrangement("Short");

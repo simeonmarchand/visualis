@@ -11,8 +11,8 @@ MenuBar {
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
 
-    // Whether File's items that add to or read the library can start now; Main turns them off while a
-    // dialog is up or the library couldn't open.
+    // Whether the File items that add to or read the library are enabled. Main disables them while a
+    // dialog is open or if the library couldn't open.
     property bool libraryActionsEnabled: true
     // Those items work from Settings, but their keys don't (#558).
     readonly property bool _fileKeys: !settingsWindow.active
@@ -159,7 +159,7 @@ MenuBar {
             onTriggered: bar._redoTarget.redo()
         }
         MenuSeparator {}
-        // While the operator types, these four act on the text. Otherwise they act on slides (#558).
+        // These four act on the text while the operator types, and on slides otherwise (#558).
         Action {
             objectName: "cutAction"
             text: "Cut"

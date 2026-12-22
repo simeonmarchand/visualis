@@ -4,7 +4,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-// The song slide that a DeleteKey pick names (#558). Its slideKey is "" when the pick is something else.
+// The song slide that a DeleteKey pick names (#558). Its slideKey is "" if the pick isn't a song slide.
 struct SlidePick
 {
     Q_GADGET
@@ -21,8 +21,8 @@ public:
     friend bool operator==(const SlidePick &, const SlidePick &) = default;
 };
 
-// Writes and reads the DeleteTarget keys of song slides. Their kinds, for DeleteKey::forget, are "slide"
-// in Edit and "showSlide" in Show.
+// Writes and reads the DeleteTarget keys of song slides. The kind passed to DeleteKey::forget is
+// "slide" in Edit and "showSlide" in Show.
 class SlidePicks : public QObject
 {
     Q_OBJECT
@@ -32,7 +32,7 @@ class SlidePicks : public QObject
 public:
     using QObject::QObject;
 
-    // Each returns "" for a slide with no key, which has nothing to pick.
+    // Each returns "" for a slide with no key, because that slide can't be picked.
     Q_INVOKABLE static QString inEdit(const QString &slideKey);
     Q_INVOKABLE static QString inShow(const QString &songId, const QString &slideKey);
     Q_INVOKABLE static SlidePick read(const QString &pick);

@@ -49,8 +49,8 @@ Item {
     readonly property bool pasteChangesAir: !AirGuard.allows("paste", songId, slideKey)
     readonly property bool canRemove: ready && !removalChangesAir
     readonly property bool canInsert: ready && !pasteChangesAir
-    // How the Delete and Cut messages start. They name the slide by its first line, because a key can
-    // open them with no menu over the slide (#557).
+    // The start of the Delete and Cut messages. It names the slide by its first line, because a key can
+    // open them when no menu is open over the slide (#557).
     readonly property string firstLine: root.slideText.trim().split("\n")[0]
     readonly property string messageStart: firstLine !== "" ? "\"" + firstLine + "\" is" : "It's"
     readonly property var ownGroup: ready ? session.groups.find(g => g.id === groupId) : undefined
@@ -75,8 +75,8 @@ Item {
             deleteDialog.open()
     }
 
-    // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558), likewise. The slide
-    // stays picked, although opening its song in the session forgets the pick.
+    // Likewise runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). The slide
+    // stays picked, even though opening its song in the session clears the pick.
     function run(command: string, slide: var) {
         root.show(slide)
         if (!root.ready)
@@ -96,8 +96,8 @@ Item {
         root.showInserted(root.session.pasteSlide(root.slideKey), "Couldn't paste the slide")
     }
 
-    // Picks the new slide `key`, so a repeated Paste or Duplicate goes after it. "" means the session
-    // refused it.
+    // Picks the new slide `key`, so a repeated Paste or Duplicate goes after it. `key` is "" if the
+    // session refused the slide.
     function showInserted(key: string, refusal: string) {
         if (key === "")
             refusedDialog.show(refusal)

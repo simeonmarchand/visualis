@@ -72,7 +72,7 @@ public:
     // Asks the picked row to delete itself if it's enabled and on screen. This clears the pick, so one
     // click allows one deletion.
     Q_INVOKABLE void press();
-    // Whether press() would find the picked row now, enabled and on screen.
+    // Whether press() would find the picked row enabled and on screen now.
     Q_INVOKABLE bool isOnScreen() const { return pickedTarget() != nullptr; }
 
 signals:

@@ -49,7 +49,7 @@ Rectangle {
         }
     }
 
-    // The section headers' Duplicate button and the Edit menu's Duplicate (#558).
+    // Called by the section headers' Duplicate button and the Edit menu's Duplicate (#558).
     function duplicateTemplate() {
         list.beforeMutate()
         if (list.editor.duplicate() !== "")

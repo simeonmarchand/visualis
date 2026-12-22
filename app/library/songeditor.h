@@ -240,7 +240,7 @@ public:
     // Selects the slide alone, or with `extend` adds it to the selection or takes it out.
     void selectSlide(const QString &key, bool extend) override;
     void clearSelection() override;
-    // Selects every slide the shown arrangement plays, each once (#558). The active slide stays active.
+    // Selects each slide that the shown arrangement plays, once (#558). The active slide doesn't change.
     Q_INVOKABLE void selectAllSlides();
     // Overrides one property of the selected region on every selected slide. If the value
     // isn't valid (alone, or with the rest of a slide's style), no slide changes and

@@ -57,7 +57,7 @@ Item {
     property string boxKeysTarget: ""
     readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
 
-    // The Edit menu's Duplicate (#558).
+    // Called by the Edit menu's Duplicate (#558).
     function duplicateTemplate() {
         templateList.duplicateTemplate()
     }

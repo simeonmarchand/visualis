@@ -109,7 +109,7 @@ private slots:
         QCOMPARE(grid.rowOf(0, m_live->slideIndex()), grid.rowOfTile(0, 2));
     }
 
-    // The Edit menu's keys find the picked slide's tile through this (#558), on screen or not.
+    // The Edit menu's keys use this to find the picked slide's tile, on screen or not (#558).
     void findSlideGivesTheFirstTileThatShowsASlide()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -127,7 +127,7 @@ private slots:
         QCOMPARE(found.value("slide").toMap().value("text").toString(), QStringLiteral("g3"));
         QCOMPARE(found.value("row").toInt(), grid.rowOfTile(1, 2));
 
-        // A collapsed item shows no tiles, so the next item's tile is the first.
+        // A collapsed item shows no tiles, so the first tile belongs to the next item.
         m_services->setCollapsed(m_services->items().value(1).toMap().value("id").toString(), true);
         QCOMPARE(grid.findSlide(songId, key).value("itemIndex").toInt(), 2);
         QVERIFY(grid.findSlide(songId, "none/0").isEmpty());

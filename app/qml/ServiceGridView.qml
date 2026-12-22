@@ -217,7 +217,7 @@ ListView {
         return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
     }
 
-    // Where the grid lists a song slide, as ServiceGridModel::findSlide says.
+    // Where the grid lists a song slide, from ServiceGridModel::findSlide.
     function findSlide(songId: string, slideKey: string): var {
         return gridModel.findSlide(songId, slideKey)
     }

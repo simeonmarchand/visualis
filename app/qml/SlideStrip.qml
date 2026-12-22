@@ -52,11 +52,11 @@ Rectangle {
         strip.session.removeSlide(slideKey)
     }
 
-    // The section of the tile clicked last. A repeated group's slides are listed in each of its sections.
+    // The section of the last clicked tile. Each section of a repeated group lists the group's slides.
     property string pickedSection: ""
 
-    // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). A key gives no warning,
-    // so unlike the slide's menu it never changes what's on air.
+    // Runs the Edit menu's "cut", "copy", "paste" or "duplicate" on a slide (#558). A key gives no
+    // warning, so it never changes what's on air. The slide's menu can.
     function run(command: string, slideKey: string) {
         strip.beforeMutate()
         if (!AirGuard.allows(command, strip.session.documentId, slideKey))
@@ -76,8 +76,8 @@ Rectangle {
         strip.pickNew(strip.session.duplicateSlide(slideKey))
     }
 
-    // Picks the new slide, which the session has selected, and scrolls to it, so a repeated Paste or
-    // Duplicate goes after it. The key is "" if the session refused the slide.
+    // Picks the new slide, which the session has selected, and scrolls to it. A repeated Paste or
+    // Duplicate then goes after it. The key is "" if the session refused the slide.
     function pickNew(slideKey: string) {
         if (slideKey === "")
             return

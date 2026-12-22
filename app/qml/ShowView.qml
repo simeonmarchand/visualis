@@ -118,8 +118,8 @@ Rectangle {
         }
     }
 
-    // Runs the Edit menu's command on a song slide that Show lists (#558). A slide scrolled away since it
-    // was picked comes back into view first.
+    // Runs the Edit menu's command on a song slide that Show lists (#558). If the slide was scrolled out
+    // of view after it was picked, this scrolls it back first.
     function runOnSlide(command: string, songId: string, slideKey: string) {
         const found = view.findSlide(songId, slideKey)
         if (found.slide === undefined)
@@ -136,13 +136,13 @@ Rectangle {
         }
     }
 
-    // Where Show lists a song slide. `slide` in the result is undefined when it doesn't.
+    // Where Show lists a song slide. The result's `slide` is undefined if Show doesn't list it.
     function findSlide(songId: string, slideKey: string): var {
         return view.showsService ? serviceGrid.findSlide(songId, slideKey) : slideGrid.findSlide(songId, slideKey)
     }
 
-    // The menu bar and imports can change what Show lists without a click in it, so a picked slide that
-    // it no longer lists is dropped.
+    // The menu bar and imports can change what Show lists without a click in Show. This clears the pick
+    // if Show no longer lists the slide.
     function dropStalePick() {
         const pick = SlidePicks.read(DeleteKey.picked)
         if (pick.songId !== "" && view.findSlide(pick.songId, pick.slideKey).slide === undefined)

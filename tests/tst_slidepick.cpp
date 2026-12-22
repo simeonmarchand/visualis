@@ -2,7 +2,7 @@
 
 #include <QtTest>
 
-// The Delete key's picks that name a song slide (#558).
+// Tests the Delete key's picks that name a song slide (#558).
 class SlidePickTest : public QObject
 {
     Q_OBJECT

@@ -36,7 +36,7 @@ Rectangle {
     signal editRequested(string songId)
     signal addRequested()
 
-    // Where the grid lists a song slide: {slide, row}, or {} when it doesn't.
+    // Where the grid lists a song slide, as {slide, row}. The result is {} if the grid doesn't list it.
     function findSlide(songId: string, slideKey: string): var {
         const row = pane.songId === "" ? -1 : slides.findIndex(s => s.songId === songId && s.slideKey === slideKey)
         return row >= 0 ? { slide: slides[row], row: row } : ({})
