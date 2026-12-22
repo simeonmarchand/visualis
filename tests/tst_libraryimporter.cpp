@@ -6,6 +6,7 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
+#include "live/songusagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -94,7 +95,7 @@ private slots:
     {
         allowForLowPriorityThreads();
 
-        // An export of another library with one song.
+        // An export of another library with one song and one use of it.
         const QString other = m_dir.filePath("other");
         std::unique_ptr<Library> library = Library::open(other).library;
         QVERIFY(library);
@@ -102,6 +103,9 @@ private slots:
         song.title = QStringLiteral("Imported Hymn");
         song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("line")}}};
         QVERIFY(SongStore(*library).saveAlone(song, Library::Transaction::Lock::Wait).ok);
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QVERIFY(addSongUsage(*library, {{QUuid::createUuid(), now, now, now.date(), {},
+                                         {.id = song.id, .title = song.title}}}).ok());
         QVERIFY(QDir().mkpath(m_dir.filePath("exports")));
         const LibraryExportResult exported = exportLibrary(library->databasePath(), library->mediaPath(),
                                                            m_dir.filePath("exports"), QDateTime::currentDateTimeUtc());
@@ -165,7 +169,8 @@ private slots:
 
         QCOMPARE(m_importer->status(), LibraryImporter::Status::Done);
         QCOMPARE(m_importer->report(), QStringLiteral("Added 1 song, 0 services, 0 templates, 0 presentations, "
-                                                      "0 media files, 0 stage messages and 0 stage timers to this library."));
+                                                      "0 media files, 0 stage messages, 0 stage timers and "
+                                                      "1 song usage entry to this library."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
         QVERIFY(!m_importer->hasProblems());
         QVERIFY(!m_importer->hasWarnings());
@@ -235,9 +240,10 @@ private slots:
 
         QCOMPARE(m_importer->report(),
                  QStringLiteral("Added 0 songs, 0 services, 0 templates, 0 presentations, 0 media files, "
-                                "0 stage messages and 0 stage timers to this library.\n"
+                                "0 stage messages, 0 stage timers and 0 song usage entries to this library.\n"
                                 "Already in this library, so left as they are: 1 song, 0 services, 0 templates, "
-                                "0 presentations, 0 media files, 0 stage messages and 0 stage timers."));
+                                "0 presentations, 0 media files, 0 stage messages, 0 stage timers and "
+                                "1 song usage entry."));
         QCOMPARE(titles(m_songs->songs()), QStringList{"Imported Hymn"});
     }
 
@@ -306,7 +312,7 @@ private slots:
 private:
     QTemporaryDir m_dir;
     int m_n = 0;
-    QUrl m_export;       // one song
+    QUrl m_export;       // one song and one use of it
     QUrl m_fullExport;   // a service, a template, a presentation and a media file
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     SongLibrary *m_songs = nullptr;

@@ -17,7 +17,7 @@ QString exportReport(const visualis::LibraryExportResult &r)
         return LibraryExporter::tr("The export was cancelled.");
     if (!r.ok())
         return LibraryExporter::tr("The export failed: %1").arg(r.error);
-    QString report = LibraryExporter::tr("Exported %1, %2, %3, %4, %5, %6 and %7.")
+    QString report = LibraryExporter::tr("Exported %1, %2, %3, %4, %5, %6, %7 and %8.")
                          .arg(countText(r.songs, LibraryExporter::tr("%1 song"), LibraryExporter::tr("%1 songs")),
                               countText(r.services, LibraryExporter::tr("%1 service"), LibraryExporter::tr("%1 services")),
                               countText(r.templates, LibraryExporter::tr("%1 template"), LibraryExporter::tr("%1 templates")),
@@ -25,7 +25,9 @@ QString exportReport(const visualis::LibraryExportResult &r)
                                         LibraryExporter::tr("%1 presentations")),
                               countText(r.media, LibraryExporter::tr("%1 media file"), LibraryExporter::tr("%1 media files")),
                               countText(r.stageMessages, LibraryExporter::tr("%1 stage message"), LibraryExporter::tr("%1 stage messages")),
-                              countText(r.stageTimers, LibraryExporter::tr("%1 stage timer"), LibraryExporter::tr("%1 stage timers")));
+                              countText(r.stageTimers, LibraryExporter::tr("%1 stage timer"), LibraryExporter::tr("%1 stage timers")),
+                              countText(r.songUsage, LibraryExporter::tr("%1 song usage entry"),
+                                        LibraryExporter::tr("%1 song usage entries")));
     if (!r.problems.isEmpty())
         report += u'\n' + LibraryExporter::tr("Some things weren't exported:") + u'\n' + r.problems.join(u'\n');
     return report;

@@ -115,7 +115,7 @@ If your church reports the songs it uses to CCLI, choose **File > Song Usage Rep
 - Click a song to see its uses. If it came up more than once that day in the same service, the use shows the first and last times, such as "8:15 AM, last at 10:20 AM". It still counts once.
 - To remove a use, click the trash button next to it. This removes the song for that whole day in that service. After a rehearsal, remove only the songs you didn't also show in the service. If you remove one before the service and then show it for 10 seconds, it counts again.
 - To save the list, click **Save as CSV…**. You can open the file in Numbers or Excel. It's a plain list for you to copy from, not a CCLI file format. Visualis doesn't send it anywhere.
-- Backups include these records, but File > Export Library… leaves them out. To move the records to another Mac, restore a backup there. Restoring replaces that Mac's library.
+- Backups and **File > Export Library…** include these records. To move them to another Mac, import the export there. If that Mac already has a record of a song for the same service and day, it keeps its own.
 
 ## When something goes wrong
 

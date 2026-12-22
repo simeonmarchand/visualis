@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/library.h"
+#include "live/savedliststore.h"
 #include "live/songusage.h"
 
 namespace visualis {
@@ -25,5 +26,11 @@ struct SongUsageList {
     QString error;                   // the driver's text when the read failed
 };
 SongUsageList songUsage(const Library &library, const QDate &from, const QDate &to);
+
+// Every entry exactly as recorded, oldest first, for a library export.
+SavedList<SongUsage> recordedSongUsage(const Library &library);
+// Adds entries from a library export. An entry the library already has for that song, service and
+// usage day stays as it is, unlike with addSongUsage. Doesn't wait on another program's lock.
+AddedToSavedList importSongUsage(Library &library, const QList<SongUsage> &entries);
 
 } // namespace visualis

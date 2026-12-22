@@ -3,6 +3,7 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "live/savedliststore.h"
+#include "live/songusagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -31,8 +32,10 @@ using namespace exportfiles;
 // Each file is a few KB, or a few hundred KB for a long deck's notes or a big media list. A file
 // far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
-constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
-constexpr qint64 kMaxSavedListBytes = 4 * 1024 * 1024;
+constexpr qint64 kMaxListBytes = 64 * 1024 * 1024;   // media.json, or decades of song usage entries
+
+// Song usage entries per write, so that years of them don't hold up the GUI thread.
+constexpr qsizetype kUsagePerWrite = 500;
 
 struct FileRead {
     QByteArray bytes;
@@ -142,7 +145,7 @@ QList<T> readSavedList(LibraryImportResult &r, const QDir &in, const char *name,
         checkCount(r, counts, key, 0, kind.one, kind.many);
         return {};
     }
-    const FileRead read = readFile(path, kMaxSavedListBytes);
+    const FileRead read = readFile(path, kMaxListBytes);
     const SavedList<T> list = read.error.isEmpty() ? savedListFromJson(kind, QString::fromUtf8(read.bytes))
                                                    : SavedList<T>{{}, {}, {}, read.error};
     if (!list.error.isEmpty())
@@ -169,7 +172,7 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
 
     QList<MediaAsset> assets;
     if (const QString list = in.filePath(kMediaList); QFileInfo(list).isFile()) {
-        const FileRead read = readFile(list, kMaxMediaListBytes);
+        const FileRead read = readFile(list, kMaxListBytes);
         MediaJsonResult media = read.error.isEmpty() ? mediaAssetsFromJson(read.bytes) : MediaJsonResult{{}, read.error, {}};
         if (!media.error.isEmpty())
             r.problems << QStringLiteral("The list of media, %1: %2. No media was imported.").arg(kMediaList, media.error);
@@ -213,9 +216,11 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // Older exports have no stage messages (#373) or stage timers (#372), and don't count them.
+    // Older exports have no stage messages (#373), stage timers (#372) or song usage entries (#565),
+    // and don't count them.
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
+    out.songUsage = readSavedList(r, in, kSongUsage, exportedSongUsage(), manifest.counts, "songUsage");
 
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
@@ -313,6 +318,9 @@ struct LibraryImportWriter::State {
     // Each saved list is one setting, so one write saves it.
     template <typename T>
     void writeSavedList(const SavedListKind<T> &kind, const QList<T> &items, int LibraryImportCounts::*count);
+    void writeSongUsage(const QList<SongUsage> &entries);
+    // Counts what one write of a list added, or reports why it added nothing.
+    void addToResult(const AddedToSavedList &r, const QString &many, int LibraryImportCounts::*count);
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -434,11 +442,22 @@ template <typename T>
 void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, const QList<T> &items,
                                                 int LibraryImportCounts::*count)
 {
-    const AddedToSavedList r = addToSavedList(library, kind, items);
-    if (!r.error.isEmpty())
-        result.problems << QStringLiteral("%1: %2").arg(capitalized(kind.many), r.error);
-    result.imported.*count = r.added;
-    result.alreadyThere.*count = r.alreadyThere;
+    addToResult(addToSavedList(library, kind, items), kind.many, count);
+}
+
+void LibraryImportWriter::State::writeSongUsage(const QList<SongUsage> &entries)
+{
+    addToResult(importSongUsage(library, entries), exportedSongUsage().many, &LibraryImportCounts::songUsage);
+}
+
+void LibraryImportWriter::State::addToResult(const AddedToSavedList &r, const QString &many, int LibraryImportCounts::*count)
+{
+    // Several writes of song usage entries can fail for the same reason, which is reported once.
+    if (const QString problem = QStringLiteral("%1: %2").arg(capitalized(many), r.error);
+        !r.error.isEmpty() && !result.problems.contains(problem))
+        result.problems << problem;
+    result.imported.*count += r.added;
+    result.alreadyThere.*count += r.alreadyThere;
 }
 
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
@@ -465,6 +484,8 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
         s.jobs << [&s, items = contents.stageTimers] {
             s.writeSavedList(savedStageTimers(), items, &LibraryImportCounts::stageTimers);
         };
+    for (qsizetype i = 0; i < contents.songUsage.size(); i += kUsagePerWrite)
+        s.jobs << [&s, entries = contents.songUsage.mid(i, kUsagePerWrite)] { s.writeSongUsage(entries); };
 }
 
 LibraryImportWriter::~LibraryImportWriter() = default;

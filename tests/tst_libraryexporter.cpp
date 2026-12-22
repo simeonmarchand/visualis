@@ -1,6 +1,7 @@
 #include "library/library.h"
 #include "library/libraryexporter.h"
 #include "library/songlibrary.h"
+#include "live/songusagestore.h"
 #include "song/songstore.h"
 
 #include <QDir>
@@ -60,6 +61,9 @@ private slots:
         song.title = QStringLiteral("Amazing Grace");
         song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("line")}}};
         QVERIFY(SongStore(*m_songs->library()).saveAlone(song, Library::Transaction::Lock::Wait).ok);
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QVERIFY(addSongUsage(*m_songs->library(), {{QUuid::createUuid(), now, now, now.date(), {},
+                                                    {.id = song.id, .title = song.title}}}).ok());
 
         QVERIFY(m_exporter->exportTo(QUrl::fromLocalFile(m_exports)));
         QVERIFY(m_exporter->running());
@@ -72,7 +76,7 @@ private slots:
         QVERIFY(QFileInfo::exists(m_exporter->folder() + "/songs/Amazing Grace.visualis-song.json"));
         QVERIFY2(m_exporter->report().startsWith(QStringLiteral("Exported 1 song, 0 services, 0 templates, "
                                                                 "0 presentations, 0 media files, "
-                                                                "0 stage messages and 0 stage timers.")),
+                                                                "0 stage messages, 0 stage timers and 1 song usage entry.")),
                  qPrintable(m_exporter->report()));
     }
 

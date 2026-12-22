@@ -2,6 +2,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "otherprogram.h"
+#include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
@@ -16,6 +17,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
@@ -141,6 +143,21 @@ struct TestLibrary {
     }
     bool hasMediaFile(const QString &file) const { return QFileInfo(library->mediaPath() + u'/' + file).isFile(); }
 };
+
+// A use of `song`, `minutes` after 9:00 on December 20, 2026.
+SongUsage usage(const Song &song, const QUuid &service = {}, int minutes = 0)
+{
+    const QDateTime at = QDateTime(QDate(2026, 12, 20), QTime(9, 0), QTimeZone::UTC).addSecs(60 * minutes);
+    return {QUuid::createUuid(), at, at, at.date(), {},
+            {.id = song.id, .service = service, .title = song.title, .authors = "Isaac Watts", .ccliNumber = "24016"}};
+}
+
+// The library's song usage entries as JSON, oldest first, to compare.
+QString recorded(const TestLibrary &lib)
+{
+    return savedListToJson(exportedSongUsage(), recordedSongUsage(*lib.library).items);
+}
+QString asJson(const QList<SongUsage> &entries) { return savedListToJson(exportedSongUsage(), entries); }
 
 // Changes the manifest of the export in `folder` with `edit`.
 void writeManifest(const QString &folder, const std::function<void(QJsonObject &)> &edit)
@@ -330,6 +347,214 @@ private slots:
         QCOMPARE(problemsAfterImport().size(), 1);
         QVERIFY(QFile::remove(file));   // the manifest still lists one
         QCOMPARE(problemsAfterImport().size(), 1);
+    }
+
+    // An entry (#378) keeps its song's and service's ids, which imported items keep too. It also comes
+    // over when the song or the service is gone.
+    void songUsageEntriesAreAddedOnce()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        const Service sunday = from.addService("Sunday", joy, {}, {});
+        Song deleted;
+        deleted.id = QUuid::createUuid();
+        deleted.title = "Noel";
+        QList<SongUsage> used{usage(joy, sunday.id), usage(joy, {}, 5), usage(deleted, QUuid::createUuid(), 10)};
+        used[1].lastShownAt = used[1].shownAt.addSecs(-1800);   // the computer's clock was set back in between
+        QVERIFY(addSongUsage(*from.library, used).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        TestLibrary to;
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.songUsage, 3);
+        QCOMPARE(r.alreadyThere.songUsage, 0);
+        QCOMPARE(recorded(to), asJson(used));
+        const SongUsageList report = songUsage(*to.library, QDate(2026, 12, 20), QDate(2026, 12, 20));
+        QCOMPARE(report.entries[0].serviceTitle, QString("Sunday"));
+
+        const LibraryImportResult again = importLibrary(folder, *to.library);
+        QVERIFY2(again.ok() && again.problems.isEmpty(), qPrintable(again.error + again.problems.join('\n')));
+        QCOMPARE(again.imported.songUsage, 0);
+        QCOMPARE(again.alreadyThere.songUsage, 3);
+        QCOMPARE(recorded(to), asJson(used));
+    }
+
+    // The library's own entry for a song, service and day stays exactly as it is, even when the
+    // export's has earlier or later times.
+    void aSongUsageEntryTheLibraryHasIsLeftAsItIs()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        SongUsage theirs = usage(joy);
+        theirs.lastShownAt = theirs.shownAt.addSecs(3 * 3600);
+        SongUsage nextDay = usage(joy);
+        nextDay.shownAt = nextDay.lastShownAt = theirs.shownAt.addDays(1);
+        nextDay.day = theirs.day.addDays(1);
+        QVERIFY(addSongUsage(*from.library, {theirs, nextDay}).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        TestLibrary to;
+        const SongUsage own = usage(joy, {}, 60);
+        QVERIFY(addSongUsage(*to.library, {own}).ok());
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QCOMPARE(r.imported.songUsage, 1);
+        QCOMPARE(r.alreadyThere.songUsage, 1);
+        QCOMPARE(recorded(to), asJson({own, nextDay}));
+    }
+
+    // A song or service that comes in beside one with the same title or Planning Center plan has its own
+    // id, so its uses are added beside the other one's, and only once.
+    void theUsesOfASecondCopyOfASongAreItsOwn()
+    {
+        TestLibrary from;
+        const Song theirSong = from.addSong("Silent Night");
+        Service theirService;
+        theirService.title = "Christmas Eve";
+        theirService.pcoPlanId = "123";
+        QVERIFY(ServiceStore(*from.library).save(theirService, Library::Transaction::Lock::Wait).ok);
+        const SongUsage theirs = usage(theirSong, theirService.id, 5);
+        QVERIFY(addSongUsage(*from.library, {theirs}).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        TestLibrary to;
+        const Song ownSong = to.addSong("Silent Night");
+        Service ownService;
+        ownService.title = "Christmas Eve";
+        ownService.pcoPlanId = "123";
+        QVERIFY(ServiceStore(*to.library).save(ownService, Library::Transaction::Lock::Wait).ok);
+        const SongUsage own = usage(ownSong, ownService.id);
+        QVERIFY(addSongUsage(*to.library, {own}).ok());
+
+        QCOMPARE(importLibrary(folder, *to.library).imported.songUsage, 1);
+        QCOMPARE(recorded(to), asJson({own, theirs}));
+        QCOMPARE(importLibrary(folder, *to.library).imported.songUsage, 0);
+        QCOMPARE(recorded(to), asJson({own, theirs}));
+    }
+
+    // An export from before #565 has neither the file nor the count.
+    void anExportWithoutSongUsageImportsAsBefore()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        writeManifest(folder, [](QJsonObject &manifest) {
+            QJsonObject counts = manifest["counts"].toObject();
+            counts.remove("songUsage");
+            manifest["counts"] = counts;
+        });
+        TestLibrary to;
+        const SongUsage own = usage(joy);
+        QVERIFY(addSongUsage(*to.library, {own}).ok());
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.songs, 1);
+        QCOMPARE(r.imported.songUsage, 0);
+        QCOMPARE(recorded(to), asJson({own}));
+    }
+
+    void damagedSongUsageEntriesAreReportedAndTheRestImported_data()
+    {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QJsonValue>("value");
+        QTest::newRow("no id") << "id" << QJsonValue();
+        QTest::newRow("no song") << "songId" << QJsonValue("");
+        QTest::newRow("a service id that isn't one") << "serviceId" << QJsonValue("sunday");
+        QTest::newRow("a day that isn't one") << "day" << QJsonValue("2026-02-30");
+        QTest::newRow("no first time") << "shownAt" << QJsonValue();
+        QTest::newRow("no last time") << "lastShownAt" << QJsonValue(5);
+        QTest::newRow("no title") << "title" << QJsonValue();
+    }
+    void damagedSongUsageEntriesAreReportedAndTheRestImported()
+    {
+        QFETCH(QString, field);
+        QFETCH(QJsonValue, value);
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        const SongUsage good = usage(joy, {}, 5);
+        QVERIFY(addSongUsage(*from.library, {usage(joy, QUuid::createUuid()), good}).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/song-usage.json";
+        QJsonArray entries = QJsonDocument::fromJson(readAll(file)).array();
+        QJsonObject damaged = entries[0].toObject();
+        damaged[field] = value;
+        entries[0] = damaged;
+        QVERIFY(writeFile(file, QJsonDocument(entries).toJson()));
+        TestLibrary to;
+
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+
+        QVERIFY(r.ok());
+        QCOMPARE(r.problems.size(), 1);
+        QVERIFY2(r.problems[0].startsWith("song-usage.json: Song usage entry 1 was skipped: "), qPrintable(r.problems[0]));
+        QCOMPARE(r.imported.songs, 1);
+        QCOMPARE(r.imported.songUsage, 1);
+        QCOMPARE(recorded(to), asJson({good}));
+    }
+
+    void aSongUsageFileThatCantBeReadIsReportedAndTheRestImported()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        QVERIFY(addSongUsage(*from.library, {usage(joy)}).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/song-usage.json";
+        const auto problemsAfterImport = [&folder] {
+            TestLibrary to;
+            const LibraryImportResult r = importLibrary(folder, *to.library);
+            return r.ok() && r.imported.songs == 1 && r.imported.songUsage == 0 ? r.problems : QStringList();
+        };
+        writeFile(file, "not json");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        writeFile(file, "{\"version\":2}");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        QVERIFY(QFile::remove(file));   // the manifest still lists one
+        QCOMPARE(problemsAfterImport().size(), 1);
+    }
+
+    // Years of entries are written in several steps, so the app can handle events in between. A step
+    // that another program blocks is reported, and importing again adds what's missing.
+    void manySongUsageEntriesAreWrittenInSteps()
+    {
+        TestLibrary from;
+        const Song joy = from.addSong("Joy to the World");
+        QList<SongUsage> used;
+        for (int day = 0; day < 1200; ++day) {
+            SongUsage u = usage(joy);
+            u.shownAt = u.lastShownAt = u.shownAt.addDays(day);
+            u.day = u.day.addDays(day);
+            used << u;
+        }
+        QVERIFY(addSongUsage(*from.library, used).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        TestLibrary to;
+        LibraryImportWriter writer(*to.library, readLibraryExport(folder, to.library->mediaPath()));
+        QVERIFY(writer.writeNext());   // the song
+        QVERIFY(writer.writeNext());
+        const int first = writer.result().imported.songUsage;
+        QVERIFY2(first > 0 && first < 1200, qPrintable(QString::number(first)));
+        OtherProgram other(to.library->folder());
+        QVERIFY(other.holdWriteLock());
+        while (writer.writeNext()) {
+        }
+        other.releaseLock();
+
+        QCOMPARE(writer.result().imported.songUsage, first);
+        QCOMPARE(writer.result().problems, QStringList{"Song usage entries: the library is in use by another program"});
+        const LibraryImportResult again = importLibrary(folder, *to.library);
+        QCOMPARE(again.imported.songUsage, 1200 - first);
+        QCOMPARE(again.alreadyThere.songUsage, first);
+        QCOMPARE(recorded(to), asJson(used));
     }
 
     void aFolderWithoutTheManifestIsRefusedAndNothingIsImported()
