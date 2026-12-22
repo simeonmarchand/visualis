@@ -107,6 +107,7 @@ qt_add_qml_module(visualis_ui
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
         qml/ExportLibraryDialog.qml
+        qml/SongUsageDialog.qml
         qml/ImportLibraryDialog.qml
         qml/FirstRunDialog.qml
         qml/MediaDeleteDialog.qml
@@ -185,6 +186,8 @@ qt_add_qml_module(visualis_ui
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
+        live/songusagerecorder.h live/songusagerecorder.cpp
+        live/awakeclock.h live/awakeclock.cpp
         live/applog.h live/applog.cpp
         live/reveallog.h
         pco/credentialstore.h pco/credentialstore.cpp
@@ -232,6 +235,7 @@ qt_add_qml_module(visualis_ui
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
         library/songeditor.h library/songeditor.cpp
+        library/songusagereportqml.h library/songusagereportqml.cpp
         library/servicelist.h library/servicelist.cpp
         library/templateeditor.cpp
         library/templateeditor.h

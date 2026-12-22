@@ -257,6 +257,7 @@ private slots:
         s.serviceItem = ServiceItem{QUuid::createUuid(), ServiceItem::Kind::Media, "Motion", QUuid::createUuid(),
                                     {}, {}, {}, {}, {}, {}, {}};
         s.slideIndex = 0;
+        held.song = LayerSong{QUuid::createUuid(), QUuid::createUuid(), "Joy", "Isaac Watts", "24016"};
         s.heldContent = held;
         s.savedAt = QDateTime::currentDateTimeUtc();
 
@@ -720,6 +721,30 @@ private slots:
         QVERIFY2(bad.snapshot, qPrintable(bad.error));
         QCOMPARE(bad.snapshot->warnings.size(), 1);
         QCOMPARE(bad.snapshot->heldLowerThird->route, LowerThirdRoute::Both);
+    }
+
+    // The held lyrics come back even when the journal doesn't name their song (#378), as in journals
+    // written before #378, or when the name can't be read.
+    void heldLyricsDoNotNeedTheirSong_data()
+    {
+        QTest::addColumn<QByteArray>("song");
+        QTest::addColumn<int>("warnings");
+        QTest::newRow("before #378") << QByteArray() << 0;
+        QTest::newRow("bad id") << QByteArrayLiteral(R"(,"song":{"id":"nonsense","title":"Joy"})") << 1;
+        QTest::newRow("not an object") << QByteArrayLiteral(R"(,"song":7)") << 1;
+    }
+    void heldLyricsDoNotNeedTheirSong()
+    {
+        QFETCH(QByteArray, song);
+        QFETCH(int, warnings);
+        const SnapshotResult r = snapshotFromJson(
+            QByteArrayLiteral(R"({"format":"visualis-live","version":1,"heldContent":{"regions":{"main":{"text":"Hello"}})")
+            + song + "}}");
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QVERIFY(r.snapshot->heldContent);
+        QCOMPARE(r.snapshot->heldContent->regions["main"].text, QStringLiteral("Hello"));
+        QVERIFY(!r.snapshot->heldContent->song);
+        QCOMPARE(r.snapshot->warnings.size(), warnings);
     }
 };
 

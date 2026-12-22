@@ -350,6 +350,10 @@ ApplicationWindow {
             root.bringForward()
             importLibraryFolderDialog.open()
         }
+        onSongUsageReportRequested: {
+            root.bringForward()
+            songUsageDialog.start()
+        }
     }
     SettingsWindow {
         id: settings
@@ -369,6 +373,10 @@ ApplicationWindow {
             if (LibraryExporter.exportTo(selectedFolder))
                 exportLibraryDialog.open()
         }
+    }
+    SongUsageDialog {
+        id: songUsageDialog
+        objectName: "songUsageDialog"
     }
     ExportLibraryDialog {
         id: exportLibraryDialog
