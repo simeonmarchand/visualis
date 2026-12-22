@@ -417,7 +417,7 @@ private slots:
         QVERIFY(store.save(operators).ok);
         for (const SongSummary &s : store.list()) {   // ...and the imported copy deleted
             if (s.id != operators.id)
-                QVERIFY(store.remove(s.id));
+                QVERIFY(store.remove(s.id).ok);
         }
         pro.startBatch();
         pro.add({"holy again.pro", fixture("Holy Holy Holy"), {}, {}, {}});

@@ -529,8 +529,13 @@ bool SongLibrary::createFromPaste(const QString &title, const QString &lyrics)
 
 bool SongLibrary::removeSong(const QString &id)
 {
-    if (!m_store || !m_store->remove(QUuid::fromString(id)))
+    if (!m_store)
         return false;
+    if (const SongStore::Result r = m_store->remove(QUuid::fromString(id)); !r.ok) {
+        setReport(r.busy ? QStringLiteral("The song wasn't deleted: the library is in use by another program. Try again.")
+                         : r.error);
+        return false;
+    }
     if (m_selected && m_selected->id == QUuid::fromString(id)) {
         m_selected.reset();
         emit selectionChanged();

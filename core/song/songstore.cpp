@@ -425,10 +425,17 @@ std::optional<Song> SongStore::load(const QUuid &id) const
     return s;
 }
 
-bool SongStore::remove(const QUuid &id)
+SongStore::Result SongStore::remove(const QUuid &id)
 {
-    int rows = 0;
-    return run(m_library.database(), "DELETE FROM song WHERE id = ?", {key(id)}, &rows).isEmpty() && rows > 0;
+    QSqlQuery q(m_library.database());
+    q.prepare("DELETE FROM song WHERE id = ?");
+    q.addBindValue(key(id));
+    const Library::WriteNow w = Library::writeNow(m_library.database(), q);
+    if (!w.ok())
+        return {false, w.busy() ? QStringLiteral("The library is in use by another program.") : w.error, w.busy()};
+    if (w.rowsAffected == 0)
+        return {false, QStringLiteral("That song is no longer in the library.")};
+    return {};
 }
 
 QList<SongSummary> SongStore::list() const
