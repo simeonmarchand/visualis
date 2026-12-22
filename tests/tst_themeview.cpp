@@ -315,7 +315,7 @@ private slots:
     // Escape mid-drag puts the frame back and leaves the template as it was.
     void escapeCancelsAThemeFrameDrag()
     {
-        QVERIFY(openThemeView());
+        QVERIFY(openThemeMode());   // Main has app-wide Esc shortcuts, which come first
         createLaidOut("Ours");
         QVERIFY(m_editor->flush());
         auto *frame = themeItem("regionFrame");
@@ -337,6 +337,7 @@ private slots:
         QVERIFY(fieldX->property("value").toDouble() < xBefore);   // the X field follows the drag
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(!frame->property("dragging").toBool());
+        QCOMPARE(m_window->property("mode").toString(), QStringLiteral("theme"));
         QCOMPARE(QRectF(frame->position(), frame->size()), before);
         QCOMPARE(fieldX->property("value").toDouble(), xBefore);
         QTest::mouseMove(m_window, to + QPoint(-10, 0));   // still held: stays cancelled
@@ -655,6 +656,22 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_window, "setMode", Q_ARG(QString, "show")));
         QCOMPARE(m_window->property("mode").toString(), QStringLiteral("show"));
         QCOMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
+    }
+
+    // The mode still changes while another program holds the library. The edit saves once the library
+    // is free. tst_templateeditor checks that the refused save doesn't wait.
+    void leavingThemeModeWorksWhileTheLibraryIsBusy()
+    {
+        QVERIFY(openThemeMode());
+        const QString id = m_editor->create("Ours");
+        OtherProgram other(m_songs->library()->folder());
+        QVERIFY(other.holdWriteLock());
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "setMode", Q_ARG(QString, "show")));
+        QCOMPARE(m_window->property("mode").toString(), QStringLiteral("show"));
+        QCOMPARE(styleOf(id).color, QStringLiteral("#ffffff"));
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
     }
 
     // Quitting while the library stays busy destroys the engine and the editor. The last save
