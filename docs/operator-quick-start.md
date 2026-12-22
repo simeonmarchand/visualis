@@ -99,7 +99,7 @@ A stage timer shows the people on stage how much time is left, or how long somet
 
 - To save a timer, click **+**, type a name and choose how it counts. **Count down** starts from a length, such as 30 minutes. **Until a time** counts down to a time of day, such as 10:00 AM. **Count up** starts from 0:00.
 - To start a timer, click it. It replaces any timer that's already up. Past zero, a countdown keeps going and shows how far over it is, such as `-0:15`.
-- To pause, restart or clear the timer, use the buttons at the bottom of the rail. You can't pause a timer that counts down to a time of day. Clear All, black, the logo, a new slide or a change of service doesn't stop the timer.
+- To pause, restart or clear the timer, use the buttons at the bottom of the rail. You can't pause or restart a timer that counts down to a time of day. Clear All, black, the logo, a new slide or a change of service doesn't stop the timer.
 - To edit, move or delete a timer, click **…** next to it, or right-click it. If you change how a running timer counts, it starts again. If you delete a timer that's up, it stays up until you clear it.
 
 You can start a timer that counts down to a time of day up to an hour late, and it still uses today's time. For example, a 10:00 timer started at 10:02 reads `-2:00`. If you start it more than an hour late, it counts down to the same time tomorrow.

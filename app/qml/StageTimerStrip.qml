@@ -63,7 +63,8 @@ Rectangle {
             VIconButton {
                 objectName: "restartStageTimer"
                 iconName: "rotate-ccw"
-                tooltipText: "Restart"
+                tooltipText: LiveState.stageTimer.canPause ? "Restart" : "A timer that counts to a time of day can't restart"
+                enabled: LiveState.stageTimer.canPause
                 focusPolicy: Qt.NoFocus
                 onClicked: Commands.run("restart_stage_timer")
             }

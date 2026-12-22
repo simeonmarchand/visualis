@@ -282,6 +282,13 @@ private slots:
         r.state.start(service.id);
         QVERIFY(!r.state.canPause());
         QVERIFY(!r.state.pause());
+        // Restarting it more than an hour late would jump to tomorrow, and there is no way back.
+        r.now = at("2026-12-20T11:35:00");
+        QCOMPARE(r.text(), "-1:05:00");
+        r.changed.clear();
+        QVERIFY(!r.state.restart());
+        QCOMPARE(r.text(), "-1:05:00");
+        QCOMPARE(r.changed.size(), 0);
     }
 
     // The saved list changes for reasons other than an edit, such as another library opening.
@@ -311,6 +318,22 @@ private slots:
         r.now = r.now.addSecs(5);
         QVERIFY(r.state.restart());
         QCOMPARE(r.text(), "10:00");
+    }
+
+    void aNewDurationStartsAPausedTimerCounting()
+    {
+        StageTimer sermon = countdown(300);
+        Running r({sermon});
+        r.state.start(sermon.id);
+        r.state.pause();
+        sermon.name = "Talk";
+        r.state.applyEdit(sermon, false);
+        QVERIFY(r.state.isPaused());   // a new name leaves it paused
+        sermon.seconds = 600;
+        r.state.applyEdit(sermon, true);
+        QVERIFY(!r.state.isPaused());
+        r.now = r.now.addSecs(10);
+        QCOMPARE(r.text(), "9:50");
     }
 
     void aRestoredTimerCountedOnMeanwhile()

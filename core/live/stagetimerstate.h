@@ -44,7 +44,9 @@ public:
     bool start(const QUuid &id);
     bool pause();
     bool resume();
-    // Starts the timer that's up again from its beginning, even if it was paused.
+    // Starts the timer that's up again from its beginning, even if it was paused. Not for a timer that
+    // counts to a time of day: it has no beginning, and more than an hour late it would jump to
+    // tomorrow.
     bool restart();
     bool clear();
     // Puts the crash journal's timer back up. The time the app was closed counts too. Refuses a timer

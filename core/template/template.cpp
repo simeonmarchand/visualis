@@ -660,7 +660,9 @@ Template builtInStageTemplate()
            HAlign::Right, VAlign::Center)
         ->fontFamily = QStringLiteral("Menlo");
     // Draws nothing until the operator starts a stage timer (#372). Then its fill covers the end of
-    // a title long enough to reach it.
+    // a title long enough to reach it. That end is the slide's position, such as "3 / 8", so a title
+    // over about 32 characters loses its position while a timer is up. Moving the title when a timer
+    // starts would be worse.
     RegionStyle *timer = region("timer", RegionSource::Timer, {0.62, 0.03, 0.18, 0.0743}, 0.06, 0.04, 400, "#f2c94c",
                                 HAlign::Right, VAlign::Center);
     timer->fontFamily = QStringLiteral("Menlo");

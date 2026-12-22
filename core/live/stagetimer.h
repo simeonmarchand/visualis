@@ -71,7 +71,8 @@ public:
 
     bool isNull() const { return timer.id.isNull(); }
     bool isPaused() const { return pausedMs.has_value(); }
-    // A timer that counts to a time of day can't pause, because the time of day it counts to is fixed.
+    // A timer that counts to a time of day can't pause or restart, because the time of day it counts to
+    // is fixed.
     bool canPause() const { return !isNull() && timer.kind != StageTimer::Kind::Until; }
 
     // The milliseconds left, negative past zero. For a count up, the milliseconds since it started.

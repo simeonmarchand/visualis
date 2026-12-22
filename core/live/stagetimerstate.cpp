@@ -35,7 +35,7 @@ bool StageTimerState::resume()
 
 bool StageTimerState::restart()
 {
-    if (m_live.isNull())
+    if (!canPause())
         return false;
     put(startStageTimer(m_live.timer, m_now()));
     return true;

@@ -170,6 +170,7 @@ private slots:
         click(window, "stageTimer1");
         QTRY_COMPARE(m_running->name(), "Service");
         QTRY_VERIFY(!item(window, "pauseStageTimer")->isEnabled());
+        QVERIFY(!item(window, "restartStageTimer")->isEnabled());
 
         // The live keys still work after clicks in the rail.
         QTest::keyClick(window, Qt::Key_Right);
