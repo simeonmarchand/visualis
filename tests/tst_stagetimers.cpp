@@ -235,6 +235,78 @@ private slots:
         QTRY_COMPARE(rows(), QStringList{"Service, counts up"});
     }
 
+    // Save is clicked while the number is still being typed. The timer gets the number the operator
+    // meant, or the dialog stays open and says what it changed. The next Save saves what it shows.
+    void aTypedNumberIsNeverChangedUnseen_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("typed");
+        QTest::addColumn<QString>("problem");   // "" when the first Save saves
+        QTest::addColumn<QString>("saved");     // "" when it can't be saved at all
+        const QString down = "stageTimerCountdown", until = "stageTimerUntil";
+        const QString minutes = "stageTimerMinutes", seconds = "stageTimerSeconds";
+        const QString hour = "stageTimerHour", minute = "stageTimerMinute";
+        // The dialog opens on 5 min 0 s, and on 10:00 AM.
+        QTest::newRow("minutes") << down << minutes << "12" << "" << "12:00";
+        QTest::newRow("90 seconds") << down << seconds << "90" << "" << "6:30";
+        QTest::newRow("24 hours") << down << minutes << "1440" << "" << "24:00:00";
+        QTest::newRow("over 24 hours") << down << minutes << "1441" << "24 hours" << "";
+        QTest::newRow("far over 24 hours") << down << seconds << "9999999" << "9999999" << "";
+        QTest::newRow("empty") << down << minutes << "" << "empty" << "5:00";
+        QTest::newRow("a time in the minutes") << down << minutes << "1:30" << "1:30" << "1:00";
+        QTest::newRow("a fraction") << down << minutes << "1.5" << "1.5" << "2:00";
+        QTest::newRow("negative") << down << seconds << "-5" << "-5" << "5:00";
+        QTest::newRow("2 PM as 14") << until << hour << "14" << "" << "until 2:00 PM";
+        QTest::newRow("midnight as 0") << until << hour << "0" << "" << "until 12:00 AM";
+        QTest::newRow("hour 25") << until << hour << "25" << "25" << "until 11:00 PM";
+        QTest::newRow("minute 75") << until << minute << "75" << "75" << "until 10:59 AM";
+        QTest::newRow("no minute") << until << minute << "" << "empty" << "until 10:00 AM";
+    }
+    void aTypedNumberIsNeverChangedUnseen()
+    {
+        QFETCH(QString, kind);
+        QFETCH(QString, field);
+        QFETCH(QString, typed);
+        QFETCH(QString, problem);
+        QFETCH(QString, saved);
+        QQuickWindow *window = railWindow();
+        openNewTimer(window, kind);
+        type(window, field, typed);
+        click(window, "stageTimerSave");
+        const QStringList expected = saved.isEmpty() ? QStringList() : QStringList{"Timer, " + saved};
+        if (!problem.isEmpty()) {
+            QTRY_VERIFY(item(window, "stageTimerProblem")->isVisible());
+            QVERIFY2(textOf(window, "stageTimerProblem").contains(problem), qPrintable(textOf(window, "stageTimerProblem")));
+            QVERIFY(dialogOpen(window));
+            QCOMPARE(rows(), QStringList());
+            window->grabWindow();   // lays out the dialog, because the callout moves the button
+            click(window, "stageTimerSave");
+        }
+        QTRY_COMPARE(rows(), expected);
+        QTRY_COMPARE(dialogOpen(window), saved.isEmpty());
+    }
+
+    void returnAndAmPmTakeTheNumberBeingTyped()
+    {
+        QQuickWindow *window = railWindow();
+        openNewTimer(window, "stageTimerUntil");
+        // Return in a number field takes the number and leaves the dialog open to show it.
+        type(window, "stageTimerHour", "14");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(findItem(item(window, "stageTimerHour"), "valueInput")->property("text").toString(), "2");
+        QCOMPARE(item(window, "stageTimerAmPm")->property("currentIndex").toInt(), 1);
+        QVERIFY(dialogOpen(window));
+        QCOMPARE(m_timers->rowCount(), 0);
+
+        // AM, clicked after 15, wins over the PM that 15 means.
+        type(window, "stageTimerHour", "15");
+        QMetaObject::invokeMethod(item(window, "stageTimerAmPm"), "activated", Q_ARG(int, 0));
+        item(window, "stageTimerField")->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(rows(), QStringList{"Timer, until 3:00 AM"});
+    }
+
     void aSaveThatFailsKeepsTheDialogOpenAndEscClosesIt()
     {
         QQuickWindow *window = railWindow();
@@ -382,12 +454,21 @@ private:
         QTest::qWait(0);
         return window;
     }
+    // Opens the dialog for a new timer named "Timer" that counts the way the button `kind` says.
+    static void openNewTimer(QQuickWindow *window, const QString &kind)
+    {
+        click(window, "addStageTimer");
+        QTRY_VERIFY(item(window, "stageTimerField")->hasActiveFocus());
+        item(window, "stageTimerField")->setProperty("text", "Timer");
+        click(window, kind);
+    }
     // Types over the number in the stepper `name`, and leaves the cursor there.
     static void type(QQuickWindow *window, const QString &name, const QString &digits)
     {
         QQuickItem *input = findItem(item(window, name), "valueInput");
         QVERIFY(input);
         input->forceActiveFocus();
+        QTest::keyClick(window, Qt::Key_Backspace);   // focus selected the old number
         for (const QChar c : digits)
             QTest::keyClick(window, c.toLatin1());
     }

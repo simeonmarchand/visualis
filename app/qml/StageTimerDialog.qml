@@ -19,6 +19,10 @@ VDialog {
     property int seconds: 0
     // An "until" timer's time, in minutes from midnight.
     property int minuteOfDay: 0
+    // Says that a typed number was changed, or "".
+    property string numberProblem: ""
+    onSecondsChanged: numberProblem = ""
+    onMinuteOfDayChanged: numberProblem = ""
 
     readonly property var kinds: [
         {value: "countdown", text: "Count down", objectName: "stageTimerCountdown"},
@@ -33,6 +37,7 @@ VDialog {
         kind = saved.kind ?? "countdown"
         seconds = saved.seconds ?? 300
         minuteOfDay = minute >= 0 ? minute : 10 * 60
+        numberProblem = ""
         StageTimers.clearReport()
         nameField.text = saved.name ?? ""
         open()
@@ -40,8 +45,18 @@ VDialog {
         nameField.forceActiveFocus()
     }
 
+    function reportTyped(typed: string) {
+        numberProblem = (typed === "" ? "A number was left empty." : "“" + typed + "” can't be used there.")
+                        + " Check the numbers, then save."
+    }
+
     function save() {
-        saveButton.forceActiveFocus()   // a number still being typed takes effect when its field loses focus
+        // A number still being typed takes effect when its field loses focus. If that changes it, the
+        // operator sees the number that would be saved before it is.
+        numberProblem = ""
+        saveButton.forceActiveFocus()
+        if (numberProblem !== "")
+            return
         if (timerId === "" ? StageTimers.add(nameField.text, kind, seconds, minuteOfDay)
                            : StageTimers.edit(timerId, nameField.text, kind, seconds, minuteOfDay))
             accept()
@@ -57,7 +72,7 @@ VDialog {
             Layout.fillWidth: true
             visible: text !== ""
             icon: "alert-triangle"
-            text: StageTimers.report
+            text: dialog.numberProblem !== "" ? dialog.numberProblem : StageTimers.report
         }
 
         TextField {
@@ -102,17 +117,21 @@ VDialog {
                 objectName: "stageTimerMinutes"
                 from: 0
                 to: 24 * 60
+                typedTo: 99999   // more than a day is refused with a reason, not cut to a day
                 suffix: " min"
                 value: Math.floor(dialog.seconds / 60)
                 onValueEdited: v => dialog.seconds = v * 60 + dialog.seconds % 60
+                onTypedTextChanged: typed => dialog.reportTyped(typed)
             }
             VStepper {
                 objectName: "stageTimerSeconds"
                 from: 0
                 to: 59
+                typedTo: 24 * 60 * 60   // 90 is 1 min 30 s
                 suffix: " s"
                 value: dialog.seconds % 60
                 onValueEdited: v => dialog.seconds = Math.floor(dialog.seconds / 60) * 60 + v
+                onTypedTextChanged: typed => dialog.reportTyped(typed)
             }
         }
 
@@ -123,17 +142,21 @@ VDialog {
 
             readonly property int hour: Math.floor(dialog.minuteOfDay / 60)
             readonly property bool afternoon: hour >= 12
-            // `hour12` is 1 to 12, where 12 comes first.
-            function setTime(hour12: int, minute: int, pm: bool) {
-                dialog.minuteOfDay = (hour12 % 12 + (pm ? 12 : 0)) * 60 + minute
+            // Only the hour's place in its half of the day counts, so 14 is 2 and 12 comes first.
+            function setTime(hour: int, minute: int, pm: bool) {
+                dialog.minuteOfDay = (hour % 12 + (pm ? 12 : 0)) * 60 + minute
             }
 
             VStepper {
                 objectName: "stageTimerHour"
                 from: 1
                 to: 12
+                // Typed on a 24-hour clock, 0 is midnight and 14 is 2 PM.
+                typedFrom: 0
+                typedTo: 23
                 value: timeOfDay.hour % 12 === 0 ? 12 : timeOfDay.hour % 12
-                onValueEdited: v => timeOfDay.setTime(v, dialog.minuteOfDay % 60, timeOfDay.afternoon)
+                onValueEdited: v => timeOfDay.setTime(v, dialog.minuteOfDay % 60, v > 12 || (v > 0 && timeOfDay.afternoon))
+                onTypedTextChanged: typed => dialog.reportTyped(typed)
             }
             Label {
                 text: ":"
@@ -146,13 +169,18 @@ VDialog {
                 to: 59
                 minimumDigits: 2
                 value: dialog.minuteOfDay % 60
-                onValueEdited: v => timeOfDay.setTime(timeOfDay.hour % 12, v, timeOfDay.afternoon)
+                onValueEdited: v => timeOfDay.setTime(timeOfDay.hour, v, timeOfDay.afternoon)
+                onTypedTextChanged: typed => dialog.reportTyped(typed)
             }
             VSegmentedControl {
+                id: amPm
                 objectName: "stageTimerAmPm"
                 model: ["AM", "PM"]
                 currentIndex: timeOfDay.afternoon ? 1 : 0
-                onActivated: index => timeOfDay.setTime(timeOfDay.hour % 12, dialog.minuteOfDay % 60, index === 1)
+                onActivated: index => {
+                    amPm.forceActiveFocus()   // takes an hour still being typed first, so this choice wins
+                    timeOfDay.setTime(timeOfDay.hour, dialog.minuteOfDay % 60, index === 1)
+                }
             }
         }
 
@@ -181,6 +209,8 @@ VDialog {
             text: "Save"
             variant: "primary"
             enabled: nameField.text.trim() !== ""
+            // A press here must not take the number being typed. save() does, so it sees any change.
+            focusPolicy: Qt.TabFocus
             onClicked: dialog.save()
         }
     }
