@@ -88,6 +88,7 @@ VDialog {
             }
 
             VButton {
+                id: clockButton
                 objectName: "stageMessageInsertClock"
                 text: "Clock"
                 iconName: "clock"
@@ -100,7 +101,7 @@ VDialog {
                 }
 
                 VTooltip {
-                    visible: parent.hovered
+                    visible: clockButton.hovered
                     text: "Insert {clock}, which shows the time on the stage"
                 }
             }
