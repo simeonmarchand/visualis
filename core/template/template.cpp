@@ -20,37 +20,34 @@ const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last
 const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
-// What each RegionSource is, in enum order. `stageDraws` says whether StageView draws it from
-// LiveState. LiveState doesn't carry the message line yet (plan 3.3), so a message region
-// draws nothing for now, the same as an unknown source. `dimsWhenCleared` is as in
+// What each RegionSource is, in enum order. `dimsWhenCleared` is as in
 // regionSourceDimsWhenCleared. A new box starts in the style of Default's box for `styleFrom`,
 // or for its own source when `styleFrom` is Unknown (newStageRegion).
 struct SourceInfo {
     RegionSource source;
     const char *name;
     const char *label;
-    bool stageDraws;
     SourceLook look;
     bool dimsWhenCleared = false;
     RegionSource styleFrom = RegionSource::Unknown;
 };
 constexpr SourceInfo kSources[] = {
-    {RegionSource::CurrentSlide, "current_slide", "Current slide", true, SourceLook::Wrapped, true},
-    {RegionSource::CurrentSlideImage, "current_slide_image", "Current slide image", true, SourceLook::Line, true},
-    {RegionSource::NextSlide, "next_slide", "Next slide", true, SourceLook::Wrapped},
-    {RegionSource::NextSlideImage, "next_slide_image", "Next slide image", true, SourceLook::Line},
-    {RegionSource::AudienceOutput, "audience_output", "Audience output", true, SourceLook::Line},
-    {RegionSource::ItemTitle, "item_title", "Title", true, SourceLook::Line},
-    {RegionSource::GroupName, "group_name", "Group", true, SourceLook::Pill},
-    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", true, SourceLook::Pill, false,
+    {RegionSource::CurrentSlide, "current_slide", "Current slide", SourceLook::Wrapped, true},
+    {RegionSource::CurrentSlideImage, "current_slide_image", "Current slide image", SourceLook::Line, true},
+    {RegionSource::NextSlide, "next_slide", "Next slide", SourceLook::Wrapped},
+    {RegionSource::NextSlideImage, "next_slide_image", "Next slide image", SourceLook::Line},
+    {RegionSource::AudienceOutput, "audience_output", "Audience output", SourceLook::Line},
+    {RegionSource::ItemTitle, "item_title", "Title", SourceLook::Line},
+    {RegionSource::GroupName, "group_name", "Group", SourceLook::Pill},
+    {RegionSource::NextSlideGroup, "next_slide_group", "Next slide group", SourceLook::Pill, false,
      RegionSource::GroupName},
-    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", true, SourceLook::Pill,
+    {RegionSource::NextArrangementGroup, "next_arrangement_group", "Next group in arrangement", SourceLook::Pill,
      false, RegionSource::GroupName},
-    {RegionSource::Clock, "clock", "Clock", true, SourceLook::Line},
-    {RegionSource::Notes, "notes", "Notes", true, SourceLook::Wrapped},
-    {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", true, SourceLook::Wrapped},
-    {RegionSource::Message, "message", "Message", false, SourceLook::Wrapped},
-    {RegionSource::FixedText, "fixed_text", "Fixed text", true, SourceLook::Wrapped, false, RegionSource::ItemTitle},
+    {RegionSource::Clock, "clock", "Clock", SourceLook::Line},
+    {RegionSource::Notes, "notes", "Notes", SourceLook::Wrapped},
+    {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", SourceLook::Wrapped},
+    {RegionSource::Message, "message", "Message", SourceLook::Wrapped},
+    {RegionSource::FixedText, "fixed_text", "Fixed text", SourceLook::Wrapped, false, RegionSource::ItemTitle},
 };
 
 constexpr bool inEnumOrder()
@@ -66,12 +63,6 @@ static_assert(inEnumOrder(), "kSources has one entry per RegionSource, in enum o
 const SourceInfo *sourceInfo(RegionSource source)
 {
     return source == RegionSource::Unknown ? nullptr : &kSources[int(source)];
-}
-
-bool stageDraws(RegionSource source)
-{
-    const SourceInfo *info = sourceInfo(source);
-    return info && info->stageDraws;
 }
 
 } // namespace
@@ -504,6 +495,11 @@ QString ClockFormat::format(const QDateTime &now) const
     return formatClock(now.time(), *this, QLocale());
 }
 
+QString ClockFormat::fillIn(QString text, const QDateTime &now) const
+{
+    return text.replace(QStringLiteral("{clock}"), format(now), Qt::CaseInsensitive);
+}
+
 QString creditSlidesName(CreditSlides slides)
 {
     return kCreditSlidesNames.value(int(slides));
@@ -671,6 +667,13 @@ Template builtInStageTemplate()
            "#ffffff", HAlign::Left, VAlign::Top);
     region("next", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
            "#e8b04a", HAlign::Left, VAlign::Top);
+    // Draws nothing until the operator shows a stage message (#373). Then it covers the end of the
+    // next slide, on a fill that no slide text has, so the people on stage notice it.
+    RegionStyle *message = region("message", RegionSource::Message, {margin, 0.8, width, 0.17}, 0.10, 0.03, 700,
+                                  "#ffffff", HAlign::Center, VAlign::Center);
+    message->fill.enabled = true;
+    message->fill.color = QStringLiteral("#b3261e");
+    message->fill.opacity = 1;
     return t;
 }
 
@@ -880,7 +883,7 @@ TemplateChoice chooseStageTemplate(const TemplateSet &templates, const QString &
     if (found->kind != TemplateKind::Stage)
         return fallBack(QStringLiteral("\"%1\" isn't a stage template").arg(found->name));
     if (std::none_of(found->regions.cbegin(), found->regions.cend(),
-                     [](const TextRegion &r) { return stageDraws(r.source); }))
+                     [](const TextRegion &r) { return r.source != RegionSource::Unknown; }))
         return fallBack(QStringLiteral("\"%1\" has nothing this version can draw").arg(found->name));
     return {*found, {}};
 }

@@ -1042,6 +1042,8 @@ private slots:
             {"clock", RegionSource::Clock, {0.81, 0.03, 0.173125, 0.0743}},
             {"current", RegionSource::CurrentSlide, {0.016875, 0.12537, 0.96625, 0.533333}},
             {"next", RegionSource::NextSlide, {0.016875, 0.703148, 0.96625, 0.266667}},
+            // Last, so a message draws over the next slide (#373).
+            {"message", RegionSource::Message, {0.016875, 0.8, 0.96625, 0.17}},
         };
         QCOMPARE(t.regions.size(), expected.size());
         for (qsizetype i = 0; i < expected.size(); ++i) {
@@ -1222,14 +1224,43 @@ private slots:
         QVERIFY2(garbled.problem.contains("\"not-an-id\" isn't a template id"), qPrintable(garbled.problem));
     }
 
-    // A stage template that would draw nothing (all its regions removed, a newer version's
-    // sources, or sources LiveState doesn't carry yet) would black out the stage.
+    // {clock} in a stage message shows the time in the Message box's own format (#373).
+    void aMessagesClockTokenShowsTheTime()
+    {
+        const QDateTime now(QDate(2026, 12, 20), QTime(9, 5, 7));
+        const ClockFormat format{false, false, false};
+        QCOMPARE(format.fillIn("Wrap up", now), "Wrap up");
+        QCOMPARE(format.fillIn("It's {clock}: done by {Clock}?", now), "It's 9:05: done by 9:05?");
+        QCOMPARE(format.fillIn("{timer} {clock", now), "{timer} {clock");   // left as typed
+    }
+
+    void aMessageBoxKeepsItsClockFormat()
+    {
+        Template t = builtInStageTemplate();
+        t.region("message")->clock = ClockFormat{true, false, false};
+        const TemplateJsonResult read = templateFromJson(templateToJson(t));
+        QVERIFY2(read.tmpl, qPrintable(read.error));
+        QCOMPARE(read.tmpl->region("message")->clock, t.region("message")->clock);
+    }
+
+    // The stage draws messages (#373), so a layout with only a Message box is one it can draw.
+    void aMessageOnlyStageTemplateIsDrawn()
+    {
+        Template t = builtInStageTemplate();
+        t.id = QUuid::createUuid();
+        t.regions = {newStageRegion(RegionSource::Message)};
+        const TemplateChoice choice = chooseStageTemplate(templateSet({t}), t.id.toString());
+        QCOMPARE(choice.tmpl, t);
+        QVERIFY(choice.problem.isEmpty());
+    }
+
+    // A stage template that would draw nothing (all its regions removed, or a newer version's
+    // sources) would black out the stage.
     void aStageTemplateWithNothingToDrawFallsBack_data()
     {
         QTest::addColumn<QList<RegionSource>>("sources");
         QTest::newRow("no regions") << QList<RegionSource>{};
         QTest::newRow("only an unknown source") << QList<RegionSource>{RegionSource::Unknown};
-        QTest::newRow("only message") << QList<RegionSource>{RegionSource::Message};
     }
     void aStageTemplateWithNothingToDrawFallsBack()
     {

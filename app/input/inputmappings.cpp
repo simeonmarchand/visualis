@@ -33,6 +33,7 @@ QString argumentKind(const QString &command)
     case CommandArgument::ItemIndex: return QStringLiteral("item");
     case CommandArgument::GroupKey: return QStringLiteral("group");
     case CommandArgument::SongSlide: return QStringLiteral("song_slide");
+    case CommandArgument::StageMessage: return QStringLiteral("stage_message");
     case CommandArgument::None: break;
     }
     return {};

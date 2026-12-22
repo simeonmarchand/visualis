@@ -31,6 +31,7 @@ using namespace exportfiles;
 // far bigger than that isn't an export file, and the import doesn't read it into memory.
 constexpr qint64 kMaxItemBytes = 4 * 1024 * 1024;
 constexpr qint64 kMaxMediaListBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxStageMessagesBytes = 4 * 1024 * 1024;
 
 struct FileRead {
     QByteArray bytes;
@@ -188,6 +189,23 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
+    // Older exports have no stage messages (#373) and don't count them.
+    if (const QString list = in.filePath(kStageMessages); QFileInfo(list).isFile()) {
+        const FileRead read = readFile(list, kMaxStageMessagesBytes);
+        const StageMessagesResult messages = read.error.isEmpty() ? stageMessagesFromJson(QString::fromUtf8(read.bytes))
+                                                                  : StageMessagesResult{{}, {}, read.error};
+        if (!messages.error.isEmpty())
+            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, messages.error);
+        for (const QString &w : messages.warnings)
+            r.problems << QStringLiteral("%1: %2").arg(kStageMessages, w);
+        out.stageMessages = messages.messages;
+        if (messages.error.isEmpty())
+            checkCount(r, manifest.counts, "stageMessages", messages.messages.size() + messages.warnings.size(),
+                       "stage message", "stage messages");
+    } else {
+        checkCount(r, manifest.counts, "stageMessages", 0, "stage message", "stage messages");
+    }
+
     // The files to copy, each file once, with the first item that uses it, for the report.
     const QString from = in.filePath(kMediaFolder);
     QList<MediaFile> files;
@@ -281,6 +299,7 @@ struct LibraryImportWriter::State {
     void writeSong(ImportFile file);
     void writePresentation(Presentation presentation);
     void writeService(Service service);
+    void writeStageMessages(const StageMessageList &messages);
 };
 
 void LibraryImportWriter::State::writeMedia(const MediaAsset &asset)
@@ -398,6 +417,35 @@ void LibraryImportWriter::State::writeService(Service service)
                                .arg(service.title, samePlan->title);
 }
 
+// The list is one setting, so it's one write.
+void LibraryImportWriter::State::writeStageMessages(const StageMessageList &messages)
+{
+    const QString stored = library.setting(kStageMessagesSetting);
+    const StageMessagesResult own = stored.isEmpty() ? StageMessagesResult{} : stageMessagesFromJson(stored);
+    if (!own.error.isEmpty()) {
+        result.problems << QStringLiteral("Stage messages: the library's own list couldn't be read, so none were added");
+        return;
+    }
+    StageMessageList all = own.messages;
+    int added = 0;
+    for (const StageMessage &m : messages) {
+        if (std::any_of(own.messages.cbegin(), own.messages.cend(), [&m](const StageMessage &o) { return o.id == m.id; })) {
+            ++result.alreadyThere.stageMessages;
+        } else {
+            all << m;
+            ++added;
+        }
+    }
+    if (added == 0)
+        return;
+    if (const Library::WriteNow w = library.setSetting(kStageMessagesSetting, stageMessagesToJson(all)); !w.ok()) {
+        result.problems << QStringLiteral("Stage messages: %1")
+                               .arg(w.busy() ? QStringLiteral("the library is in use by another program") : w.error);
+        return;
+    }
+    result.imported.stageMessages = added;
+}
+
 LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents contents)
     : m_state(std::make_unique<State>(library, std::move(contents.result)))
 {
@@ -414,6 +462,8 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
         s.jobs << [&s, presentation] { s.writePresentation(presentation); };
     for (const Service &service : std::as_const(contents.services))
         s.jobs << [&s, service] { s.writeService(service); };
+    if (!contents.stageMessages.isEmpty())
+        s.jobs << [&s, messages = contents.stageMessages] { s.writeStageMessages(messages); };
 }
 
 LibraryImportWriter::~LibraryImportWriter() = default;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/stagemessage.h"
 #include "media/mediaasset.h"
 #include "presentation/presentation.h"
 #include "service/service.h"
@@ -27,7 +28,7 @@ class Library;
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
 // LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
-// templates, songs, presentations, services.
+// templates, songs, presentations, services, and the stage messages together.
 
 struct LibraryImportCounts {
     int songs = 0;
@@ -35,6 +36,7 @@ struct LibraryImportCounts {
     int templates = 0;
     int presentations = 0;
     int media = 0;
+    int stageMessages = 0;
     bool operator==(const LibraryImportCounts &) const = default;
 };
 
@@ -64,6 +66,7 @@ struct LibraryExportContents {
     QList<ImportFile> songs;
     QList<Presentation> presentations;
     QList<Service> services;
+    StageMessageList stageMessages;
 };
 
 // Called on the worker for each media asset whose file the import put in the library's media

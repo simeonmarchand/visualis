@@ -251,6 +251,14 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["cover"] = "black";
     else if (s.cover == LiveState::Cover::Logo)
         o["cover"] = "logo";
+    if (!s.stageMessage.isNull()) {
+        const LiveStageMessage &m = s.stageMessage;
+        QJsonObject message{{"id", m.message.id.toString(QUuid::WithoutBraces)}, {"text", m.message.text},
+                            {"clearAfter", m.message.clearAfter}};
+        if (m.clearsAt.isValid())
+            message["clearsAt"] = m.clearsAt.toUTC().toString(Qt::ISODateWithMs);
+        o["stageMessage"] = message;
+    }
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -308,6 +316,14 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
             if (cover != QLatin1String("black"))
                 s.warnings << QStringLiteral("cover \"%1\" isn't known; restored as black").arg(cover);
         }
+    }
+    if (o.contains("stageMessage")) {
+        const QJsonObject m = o.value("stageMessage").toObject();
+        s.stageMessage = {{QUuid::fromString(m.value("id").toString()), m.value("text").toString(),
+                           m.value("clearAfter").toInt()},
+                          QDateTime::fromString(m.value("clearsAt").toString(), Qt::ISODateWithMs)};
+        if (s.stageMessage.isNull())
+            s.warnings << QStringLiteral("the stage message couldn't be read");
     }
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};

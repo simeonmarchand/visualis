@@ -2,6 +2,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "otherprogram.h"
+#include "live/stagemessage.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -196,6 +197,55 @@ private slots:
         QVERIFY(sv);
         QCOMPARE(sv->items, service.items);
         QCOMPARE(sv->defaultBackground, snowBg);
+    }
+
+    // Stage messages (#373): the ones the library lacks go after its own, which stay as they are.
+    void stageMessagesTheLibraryLacksAreAdded()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0}, slower{QUuid::createUuid(), "Slower", 30};
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kStageMessagesSetting, stageMessagesToJson({wrapUp, slower})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        StageMessage edited = wrapUp;
+        edited.text = "Wrap it up";
+        const StageMessage own{QUuid::createUuid(), "Louder", 0};
+        TestLibrary to;
+        QVERIFY(to.library->setSetting(kStageMessagesSetting, stageMessagesToJson({own, edited})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok(), qPrintable(r.error));
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join('\n')));
+        QCOMPARE(r.imported.stageMessages, 1);
+        QCOMPARE(r.alreadyThere.stageMessages, 1);
+        QCOMPARE(stageMessagesFromJson(to.library->setting(kStageMessagesSetting)).messages,
+                 (StageMessageList{own, edited, slower}));
+
+        TestLibrary empty;
+        QCOMPARE(importLibrary(folder, *empty.library).imported.stageMessages, 2);
+        QCOMPARE(stageMessagesFromJson(empty.library->setting(kStageMessagesSetting)).messages,
+                 (StageMessageList{wrapUp, slower}));
+    }
+
+    void badStageMessagesInAnExportAreReported()
+    {
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kStageMessagesSetting,
+                                         stageMessagesToJson({{QUuid::createUuid(), "Wrap up", 0}})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/stage-messages.json";
+        const auto problemsAfterImport = [&folder] {
+            TestLibrary to;
+            const LibraryImportResult r = importLibrary(folder, *to.library);
+            return r.imported.stageMessages == 0 ? r.problems : QStringList();
+        };
+        writeFile(file, "[{\"text\":\"No id\"}]");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        writeFile(file, "not json");
+        QCOMPARE(problemsAfterImport().size(), 1);
+        QVERIFY(QFile::remove(file));   // the manifest still lists one
+        QCOMPARE(problemsAfterImport().size(), 1);
     }
 
     void aFolderWithoutTheManifestIsRefusedAndNothingIsImported()

@@ -128,6 +128,9 @@ QString argumentProblem(const Mapping &m)
         return songSlideRef(m.argument) ? QString()
                                        : QStringLiteral("Go to Song Slide is set from the slide: right-click it in Show, "
                                                         "then choose Hot Key….");
+    case CommandArgument::StageMessage:
+        return QUuid::fromString(m.argument.toString()).isNull() ? QStringLiteral("Show Stage Message needs a message.")
+                                                                 : QString();
     }
     return {};
 }
@@ -254,8 +257,9 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // A song's slide has no default, since only the slide's own menu sets it.
-        if (!m.argument.isValid() && takes != CommandArgument::SongSlide)
+        // A song's slide has no default, since only the slide's own menu sets it. A stage message has
+        // none either, since only the library knows its messages.
+        if (!m.argument.isValid() && takes != CommandArgument::SongSlide && takes != CommandArgument::StageMessage)
             m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
     }
     return m;

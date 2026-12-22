@@ -14,6 +14,12 @@ namespace {
 
 Q_LOGGING_CATEGORY(lcLive, "visualis.live")
 
+// When a message shown now clears itself, or invalid for one that doesn't.
+QDateTime clearsAtFromNow(const StageMessage &message)
+{
+    return message.clearAfter > 0 ? QDateTime::currentDateTimeUtc().addSecs(message.clearAfter) : QDateTime();
+}
+
 QString liveItemKindName(const LiveItem &item)
 {
     if (!item.source)
@@ -95,6 +101,9 @@ int followLiveSlide(const QList<LiveSlide> &before, int index, const QList<LiveS
 LiveState::LiveState(QObject *parent)
     : QObject(parent)
 {
+    m_stageMessageTimer.setSingleShot(true);
+    m_stageMessageTimer.setTimerType(Qt::PreciseTimer);   // a coarse one could clear seconds early
+    connect(&m_stageMessageTimer, &QTimer::timeout, this, &LiveState::clearStageMessage);
 }
 
 bool LiveState::acceptable(const LiveItem &item)
@@ -723,6 +732,65 @@ void LiveState::clearAll()
         m_background.forceFade = false;
     m_background.cleared = true;
     emit changed();
+}
+
+void LiveState::setStageMessages(const StageMessageList &saved)
+{
+    m_stageMessages = saved;
+    if (m_stageMessage.isNull())
+        return;
+    const auto found = std::find_if(saved.cbegin(), saved.cend(),
+                                    [this](const StageMessage &m) { return m.id == m_stageMessage.message.id; });
+    if (found == saved.cend() || *found == m_stageMessage.message)
+        return;
+    const QDateTime clearsAt = found->clearAfter == m_stageMessage.message.clearAfter ? m_stageMessage.clearsAt
+                                                                                     : clearsAtFromNow(*found);
+    putStageMessage({*found, clearsAt});
+}
+
+bool LiveState::showStageMessage(const QUuid &id)
+{
+    const auto found = std::find_if(m_stageMessages.cbegin(), m_stageMessages.cend(),
+                                    [&id](const StageMessage &m) { return m.id == id; });
+    if (found == m_stageMessages.cend())
+        return false;
+    putStageMessage({*found, clearsAtFromNow(*found)});
+    return true;
+}
+
+void LiveState::clearStageMessage()
+{
+    if (!m_stageMessage.isNull())
+        putStageMessage({});
+}
+
+bool LiveState::restoreStageMessage(const LiveStageMessage &message)
+{
+    if (message.isNull())
+        return false;
+    LiveStageMessage restored = message;
+    const QDateTime latest = clearsAtFromNow(message.message);
+    if (!latest.isValid() || !restored.clearsAt.isValid()) {
+        restored.clearsAt = latest;
+    } else {
+        if (restored.clearsAt <= QDateTime::currentDateTimeUtc())
+            return false;
+        // The Mac's clock may have gone back since the journal was written.
+        restored.clearsAt = std::min(restored.clearsAt, latest);
+    }
+    putStageMessage(restored);
+    return true;
+}
+
+void LiveState::putStageMessage(const LiveStageMessage &message)
+{
+    m_stageMessageTimer.stop();
+    if (message.clearsAt.isValid())
+        m_stageMessageTimer.start(std::max<qint64>(0, QDateTime::currentDateTimeUtc().msecsTo(message.clearsAt)));
+    if (message == m_stageMessage)
+        return;
+    m_stageMessage = message;
+    emit stageMessageChanged();
 }
 
 bool LiveState::goToBlack()

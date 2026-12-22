@@ -37,8 +37,10 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
         for (const QString &w : found.snapshot->warnings)
             qCWarning(lcRecovery).noquote() << "journal:" << w;
     }
-    if (found.snapshot && !found.snapshot->isEmpty()) {
-        const LiveSnapshot &s = *found.snapshot;
+    LiveSnapshot s = found.snapshot.value_or(LiveSnapshot{});
+    if (s.stageMessage.clearsAt.isValid() && s.stageMessage.clearsAt <= QDateTime::currentDateTimeUtc())
+        s.stageMessage = {};   // its time ran out while Visualis was down
+    if (!s.isEmpty()) {
         const qint64 ageSecs = s.savedAt.isValid() ? s.savedAt.secsTo(QDateTime::currentDateTimeUtc()) : -1;
         if (ageSecs < 0 || ageSecs > kMaxAgeHours * 3600) {
             qCInfo(lcRecovery) << "journal from an earlier service, not restored; saved" << s.savedAt;
@@ -68,6 +70,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
+            const bool message = live->restoreStageMessage(s.stageMessage);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);
                 // What the cover hid stays hidden: black, which one press takes down (#360).
@@ -86,14 +89,18 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                     ? (title.isEmpty() ? slide : QStringLiteral("\"%1\", %2").arg(title, slide))
                     : !live->background().background.isNull() ? QStringLiteral("the background")
                     : !live->lowerThird().regions.isEmpty() ? QStringLiteral("the lower third")
+                    : message && s.background.background.isNull() ? QStringLiteral("the stage message")
                                                             : QStringLiteral("no background (its file is missing)");
                 const QString covered = live->cover() == LiveState::Cover::Black ? QStringLiteral(", under black")
                                       : live->cover() != LiveState::Cover::Logo ? QString()
                                       : live->logoSource().isEmpty()
                                           ? QStringLiteral(", under the logo (its file is missing, so it shows black)")
                                           : QStringLiteral(", under the logo");
-                m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2 as of %3.")
-                                .arg(where, covered, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
+                // The rail that shows the message may be hidden, so say it's still up.
+                const QString withMessage = message && where != QStringLiteral("the stage message")
+                    ? QStringLiteral(", with the stage message up") : QString();
+                m_message = QStringLiteral("Visualis didn't quit normally last time. Back on %1%2%3 as of %4.")
+                                .arg(where, covered, withMessage, s.savedAt.toLocalTime().toString("h:mm:ss AP"));
                 qCInfo(lcRecovery).noquote() << "restored after a crash:" << where;
             }
             emit messageChanged();
@@ -101,6 +108,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
     }
 
     connect(live, &LiveState::changed, this, &Recovery::write);
+    connect(live, &LiveState::stageMessageChanged, this, &Recovery::write);
     connect(qApp, &QCoreApplication::aboutToQuit, this, &Recovery::finish);
     write();
     return restored;
@@ -136,6 +144,7 @@ void Recovery::write()
     s.heldLowerThird = m_live->heldLowerThird();
     s.lowerThirdCleared = m_live->lowerThirdCleared();
     s.cover = m_live->cover();
+    s.stageMessage = m_live->liveStageMessage();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {
