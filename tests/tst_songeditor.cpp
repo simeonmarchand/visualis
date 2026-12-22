@@ -3190,6 +3190,60 @@ private slots:
         QCOMPARE(overrideBackground(storedOverride(0)).mediaAsset(), QUuid::fromString(asset));
     }
 
+    // While the library holds an edit that moves slides, Show lists the stored song, so a tile's key can
+    // name another slide in the edited one. If selecting the slide is what gets the edit saved, the
+    // operator chose from the old tiles, so the slide is refused (#560). The next try works.
+    void aSlideIsRefusedWhenSelectingItSavesAnEditThatMovedIt()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"));
+        const QString id = m_songs->selectedId();
+        m_editor->setSongId(id);
+        const auto stored = [&] { return m_songs->loadSong(QUuid::fromString(id))->groups[0]; };
+        const QString first = visualis::slideKey(stored().id, 0);
+        const QString second = visualis::slideKey(stored().id, 1);
+        QSignalSpy saved(m_editor.get(), &SongEditor::heldEditSaved);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            QCOMPARE(m_editor->duplicateSlide(first), second);
+            QVERIFY(program.releaseLock());
+        }
+        QCOMPARE(stored().slides, (QStringList{"One", "Two"}));
+        QCOMPARE(saved.count(), 0);
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected: an edit saved just now moved"));
+        QVERIFY(!m_editor->selectSlideOf(id, second));
+        QCOMPARE(stored().slides, (QStringList{"One", "One", "Two"}));   // the held edit is saved
+        QCOMPARE(saved.count(), 1);   // Show drops its pick on this
+
+        const QString third = visualis::slideKey(stored().id, 2);
+        QVERIFY(m_editor->selectSlideOf(id, third));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{third});
+    }
+
+    // Show also drops its pick when the retry saves the held edit (#560). An edit that saves at once, or a
+    // style edit, which moves no slide, isn't signalled.
+    void aHeldSongEditIsSignalledOnceItSaves()
+    {
+        QSignalSpy saved(m_editor.get(), &SongEditor::heldEditSaved);
+        m_editor->setTitle("Saved at once");
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            m_editor->selectSlide(slideKey(0), false);
+            m_editor->setSlideProperty("color", "#ffcc00");
+            QVERIFY(!m_editor->flush());
+        }
+        QVERIFY(m_editor->flush());
+        QCOMPARE(saved.count(), 0);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            QVERIFY(!m_editor->duplicateSlide(slideKey(0)).isEmpty());
+        }
+        QTRY_COMPARE(saved.count(), 1);
+    }
+
     // #493: the slide strip's '+' menu, its Add Group submenu, a slide's context menu and the
     // canvas zoom menu are VMenus. A click on their items still reaches the editor.
     void theSlideStripAddMenuReachesTheEditor()

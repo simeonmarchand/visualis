@@ -450,6 +450,10 @@ ApplicationWindow {
         function onLyricsReset() {
             root.forgetPickedSlide()
         }
+        // Show listed the stored song until now, so its pick can name another slide (#560).
+        function onHeldEditSaved() {
+            DeleteKey.forget("showSlide")
+        }
     }
     // A reading of the open service, for Edit and Reflow (#206).
     PassageEditor {

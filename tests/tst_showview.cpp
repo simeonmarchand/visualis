@@ -1710,6 +1710,89 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
     }
 
+    // While a busy library holds a new slide, Show still lists the stored song, so the session refuses a
+    // right-clicked slide. The menu says why, and the tile isn't picked. Once the edit saves, that key
+    // names the new slide, which mustn't become the picked one (#560).
+    void aRightClickTheBusyLibraryRefusesPicksNoTile_data()
+    {
+        QTest::addColumn<bool>("inService");
+        QTest::newRow("a service's tile") << true;
+        QTest::newRow("a library song's tile") << false;
+    }
+    void aRightClickTheBusyLibraryRefusesPicksNoTile()
+    {
+        QFETCH(bool, inService);
+        QQuickWindow *window = shortSongWindow(inService);
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *deleteDialog = window->findChild<QObject *>("showSlideDeleteDialog");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && deleteDialog && session);
+        const auto tile = [&](int i) {
+            return inService ? serviceTile(window, 0, i) : item(window, QStringLiteral("slideTile%1").arg(i));
+        };
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!session->duplicateSlide(shortSongKey(0)).isEmpty());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QVERIFY(clickCentre(window, tile(1), Qt::RightButton));
+            QTRY_VERIFY(menu->property("opened").toBool());
+            QQuickItem *note = popupItem(menu, "showSlideMenuRefusal");
+            QVERIFY(note && note->isVisible());
+            QVERIFY(note->property("text").toString().startsWith("Not saved yet"));
+            QMetaObject::invokeMethod(menu, "close");
+            QTRY_VERIFY(!menu->property("visible").toBool());
+            QVERIFY(!tile(1)->property("isSelected").toBool());
+        }
+        QTRY_COMPARE(m_songs->selectedSlides().size(), 3);
+        QVERIFY(!tile(1)->property("isSelected").toBool());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QVERIFY(!deleteDialog->property("visible").toBool());
+
+        // Now the session takes the slide, so it's picked and the menu has nothing to explain.
+        QVERIFY(clickCentre(window, tile(2), Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "showSlideMenuRefusal")->isVisible());
+        QMetaObject::invokeMethod(menu, "close");
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(tile(2)->property("isSelected").toBool());
+    }
+
+    // A left click picks a disabled slide without asking the session (#557). A key that the session then
+    // refuses says why, and the pick is dropped once the held edit saves, because the key then names the
+    // new slide (#560).
+    void aDisabledSlidePickedWhileTheLibraryIsBusyIsDroppedOnceItSaves()
+    {
+        QQuickWindow *window = shortSongWindow(true);
+        auto *deleteDialog = window->findChild<QObject *>("showSlideDeleteDialog");
+        auto *refused = window->findChild<QObject *>("showSlideRefusedDialog");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(deleteDialog && refused && session);
+        QVERIFY(session->selectSlideOf(session->songId(), shortSongKey(1)));
+        session->setSlideEnabled(false);
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), -1);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!session->duplicateSlide(shortSongKey(0)).isEmpty());
+            QVERIFY(clickCentre(window, serviceTile(window, 0, 1)));
+            QVERIFY(serviceTile(window, 0, 1)->property("isSelected").toBool());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QTest::keyClick(window, Qt::Key_Delete);
+            QTRY_VERIFY(refused->property("opened").toBool());
+            QVERIFY(!deleteDialog->property("visible").toBool());
+            QMetaObject::invokeMethod(refused, "close");
+            QTRY_VERIFY(!refused->property("visible").toBool());
+
+            QVERIFY(clickCentre(window, serviceTile(window, 0, 1)));
+            QVERIFY(serviceTile(window, 0, 1)->property("isSelected").toBool());
+        }
+        QTRY_COMPARE(m_services->slidesFor(0).size(), 3);
+        QVERIFY(!serviceTile(window, 0, 1)->property("isSelected").toBool());
+        QVERIFY(!m_live->hasSlide());
+    }
+
     // UI smoke test: right-clicking a library song's tile in Show mode opens ShowSlideMenu,
     // selects that slide in the session, and disables/re-enables it in place (#534).
     void rightClickingALibrarySongTileOpensTheSlideMenu()
@@ -1781,6 +1864,31 @@ private slots:
     }
 
 private:
+    // The operator window showing a song with the slides One and Two, as a service's only item or as the
+    // library's selected song. The song is open in the session.
+    QQuickWindow *shortSongWindow(bool inService)
+    {
+        if (!m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"))
+            qFatal("couldn't create the test song");
+        if (inService) {
+            if (!m_services->createService("Sunday") || !m_services->addSong(m_songs->selectedId()))
+                qFatal("couldn't create the test service");
+        } else {
+            m_services->showLibrarySong();
+        }
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        window->findChild<SongEditor *>()->setSongId(m_songs->selectedId());
+        return window;
+    }
+
+    QString shortSongKey(int slide) const
+    {
+        return slideKey(m_songs->loadSong(QUuid::fromString(m_songs->selectedId()))->groups[0].id, slide);
+    }
+
     // Picks the choice with `value` in a combo box, as the operator does.
     static void choose(QQuickItem *combo, const QString &value)
     {

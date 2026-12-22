@@ -88,6 +88,14 @@ QString numberedLabel(const QString &label, const Song &song)
     return label;
 }
 
+// Whether `group` has the same slides, in the same places, in both copies of a song.
+bool sameSlides(const Song &a, const Song &b, const QUuid &group)
+{
+    const Group *x = a.group(group);
+    const Group *y = b.group(group);
+    return x && y && x->slides == y->slides && x->slideOverrides == y->slideOverrides;
+}
+
 } // namespace
 
 SongEditor::SongEditor(QObject *parent)
@@ -231,6 +239,7 @@ void SongEditor::showSong(const std::optional<Song> &song, const QString &error)
 
 void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs)
 {
+    const bool held = m_pending == Pending::SongBusy || m_pending == Pending::SongRefused;
     SongLibrary *lib = library();
     // From the GUI thread, often mid-service: never wait on another program's lock.
     const SongStore::Result r = lib ? lib->saveSong(m_song)
@@ -249,6 +258,8 @@ void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRe
     if (m_pending == Pending::SongRefused)
         emit historyChanged();   // a refused edit, even one joining an earlier refusal, turns Undo on
     emit changed();
+    if (held && r.ok)
+        emit heldEditSaved();
 }
 
 void SongEditor::setPending(Pending next)
@@ -1520,8 +1531,15 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
         // While the library holds or refused an edit, the open song isn't the stored one the tile
         // showed.
         flush();
-        if (m_pending == Pending::SongBusy)
+        if (m_pending == Pending::SongBusy) {
+            SongLibrary *lib = library();
+            const std::optional<Song> shown = lib ? lib->loadSong(id) : std::nullopt;
             save();   // one more try, as before leaving a song
+            // The operator chose from the slides stored until now, where the key may have named
+            // another slide (#560).
+            if (m_pending == Pending::None && !(shown && sameSlides(*shown, m_song, parseSlideKey(slideKey)->group)))
+                return refuse(QStringLiteral("an edit saved just now moved or changed the song's slides"));
+        }
         if (holdsBusyEdit())
             return refuse(QStringLiteral("the library is busy"));
         if (m_pending == Pending::SongRefused)

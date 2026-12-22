@@ -25,6 +25,9 @@ Item {
     // Whether the view's selection of this slide worked. A refused one can leave the same key
     // selected in an open song that differs from the stored one the tile shows.
     property bool selected: false
+    // Why the session refused the slide, or "". A refusal with no error means the tile was out of date,
+    // which happens when a held edit saves just as the slide is chosen (#560).
+    property string refusal: ""
     // The groups the service item shows. Group can move the slide into any of them. A group with no
     // slides isn't in this list, so Group offers that group only in Edit.
     property var shownGroups: []
@@ -62,8 +65,11 @@ Item {
 
     // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
+    // The right-clicked slide becomes the one the keys act on, if the session took it (#560).
     function openFor(slide: var) {
         root.show(slide)
+        if (root.selected)
+            root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
         menu.popup()
     }
 
@@ -71,7 +77,9 @@ Item {
     // is the same as for openFor.
     function askDelete(slide: var) {
         root.show(slide)
-        if (root.canRemove)
+        if (root.refusal !== "")
+            refusedDialog.show("Couldn't delete the slide")
+        else if (root.canRemove)
             deleteDialog.open()
     }
 
@@ -79,6 +87,8 @@ Item {
     // stays picked, even though opening its song in the session clears the pick.
     function run(command: string, slide: var) {
         root.show(slide)
+        if (root.refusal !== "")
+            refusedDialog.show("Couldn't " + command + " the slide")
         if (!root.ready)
             return
         root.pick(root.slideKey)
@@ -116,6 +126,8 @@ Item {
         root.groupId = slide.groupId
         root.slideText = slide.text
         root.selected = slide.selected
+        root.refusal = slide.selected || slide.slideKey === "" ? ""
+            : root.session.error !== "" ? root.session.error : "The song's slides just changed. Select the slide again."
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
         root.source = slide.source
@@ -125,7 +137,16 @@ Item {
         id: menu
         objectName: "showSlideMenu"
         minimumWidth: 200
+        maximumWidth: 520   // fits the busy library's message
 
+        // Every item below is disabled then.
+        VMenuItem {
+            objectName: "showSlideMenuRefusal"
+            text: root.refusal
+            visible: root.refusal !== ""
+            height: visible ? implicitHeight : 0
+            enabled: false
+        }
         // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
         // slide of a service, the new text goes on air at once, as it does for an edit made in Edit.
         VMenuItem {
@@ -391,7 +412,8 @@ Item {
 
         function show(title: string) {
             refusedDialog.title = title
-            refusedText.text = root.session.error !== "" ? root.session.error : "The song didn't change."
+            refusedText.text = root.refusal !== "" ? root.refusal
+                : root.session.error !== "" ? root.session.error : "The song didn't change."
             refusedDialog.open()
         }
 

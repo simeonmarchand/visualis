@@ -266,7 +266,8 @@ public:
     // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
     // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs
     // why and leaves Edit as it was when the song or slide doesn't exist, or while a busy save holds
-    // the current song or the library refused its last edit.
+    // the current song or the library refused its last edit. It also refuses if that busy save works
+    // only now and changes the slides of the slide's group, because the tile is then out of date (#560).
     Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
@@ -277,6 +278,9 @@ public:
 signals:
     void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
+    // The library took a whole-song edit that it had been too busy for or had refused. Until then Show
+    // listed the stored song, so a slide key it showed can now name another slide (#560).
+    void heldEditSaved();
     void historyChanged();
     void slideClipboardChanged();
 
