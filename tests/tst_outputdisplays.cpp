@@ -316,6 +316,47 @@ private slots:
         QCOMPARE(picker->property("displayText").toString(), QStringLiteral("Choose a display"));
     }
 
+    // The toolbar at the window's smallest width with every pill showing at its widest (#559).
+    void theToolbarFitsTheSmallestWindow()
+    {
+        saveChoice("livestream", "Fake C");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        for (const QString &role : {"audience", "stage", "livestream"})
+            outputs->setTurnedOff(role, true);
+        QQuickItem *midi = item(window, "midiActivityLight");
+        const bool midiShown = midi->isVisible();   // hidden where the platform has no MIDI
+        if (midiShown)
+            click(window, midi);
+        for (const QString &name : {"toolbarTemplatesButton", "toolbarEditStageButton"})
+            QVERIFY2(findItem(item(window, name), "buttonLabel")->isVisible(), qPrintable(name));   // at the usual width
+        window->resize(window->minimumWidth(), window->minimumHeight());
+        QQuickItem *toolbar = item(window, "operatorToolbar");
+        QTRY_COMPARE(qRound(toolbar->width()), window->minimumWidth());
+        window->grabWindow();   // runs the layouts' polish
+
+        QStringList names{"modeShowButton", "modeEditButton", "modeReflowButton", "modeThemeButton",
+                          "toolbarTemplatesButton", "toolbarEditStageButton", "globalSearchField"};
+        if (midiShown)
+            names << "midiActivityLight";
+        names << "audienceOutputToggle" << "stageOutputToggle" << "livestreamOutputToggle"
+              << "outputDisplaySettings" << "toolbarClearAll" << "toggleRightRail";
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/toolbar-smallest.png");
+        qreal right = 0;
+        for (const QString &name : names) {
+            QQuickItem *control = item(window, name);
+            QVERIFY2(control && control->isVisible(), qPrintable(name));
+            const QRectF r = control->mapRectToItem(toolbar, QRectF(0, 0, control->width(), control->height()));
+            QVERIFY2(r.left() >= right && r.right() <= toolbar->width(),
+                     qPrintable(QStringLiteral("%1 at %2..%3, the one before ends at %4")
+                                    .arg(name).arg(r.left()).arg(r.right()).arg(right)));
+            QVERIFY2(r.width() >= control->implicitWidth() - 0.5 || name == "globalSearchField",
+                     qPrintable(QStringLiteral("%1 is cut to %2 of %3").arg(name).arg(r.width()).arg(control->implicitWidth())));
+            right = r.right();
+        }
+    }
+
     // On the Displays page (#386), the operator puts the livestream output on a display, sets how it
     // looks, and takes it off again with None. The toolbar's Livestream pill shows only while the
     // livestream output has a display.

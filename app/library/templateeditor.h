@@ -166,6 +166,11 @@ public:
     // Selects the built-in afterwards. Songs using it show with the built-in (#93).
     Q_INVOKABLE bool remove();
 
+    // Selects the template the stage output draws when its saved choice is `chosen`, as
+    // StageLayout.templateId, and opens the Stage section (#559). An edit that can't save keeps the
+    // current template selected, as select() does.
+    Q_INVOKABLE void selectStage(const QString &chosen);
+
     // Opens or closes `kind`'s section in the list. A name that isn't a kind changes nothing.
     Q_INVOKABLE void setKindOpen(const QString &kind, bool open);
 

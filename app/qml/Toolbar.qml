@@ -8,6 +8,7 @@ import Visualis.Ui
 // shows, the MIDI light, the output on/off pills, Clear All and the right rail toggle.
 Rectangle {
     id: toolbar
+    objectName: "operatorToolbar"
     Layout.fillWidth: true
     Layout.preferredHeight: 44
     color: Theme.bgWindow
@@ -22,11 +23,24 @@ Rectangle {
 
     signal modeRequested(string mode)
     signal templatesRequested()
+    signal editStageRequested()
     signal outputsRequested()
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
     signal showRequested()
+
+    // In a narrow window with every pill showing, the app's name and the button labels don't all fit
+    // (#559). The name goes first. Then the search field narrows, Templates… drops its label, and last
+    // Edit Stage… drops its own. `labelRoom` is the width left for labels with the search field at
+    // its narrowest. It adds up widths that don't depend on what's showing, so there's no binding loop.
+    readonly property real searchWidth: 220
+    readonly property real narrowSearchWidth: 104
+    readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing
+        - (rightZone.implicitWidth - searchWidth + narrowSearchWidth)
+        - (brandIcon.implicitWidth + modeButtons.implicitWidth + 3 * leftZone.spacing)
+        - (templatesButton.iconOnlyWidth + editStageButton.iconOnlyWidth)
+    readonly property real buttonLabels: templatesButton.labelSpace + editStageButton.labelSpace
 
     // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
     // pill has a fill and outline in `tone`. Outputs that are on or off and MIDI that's off use it.
@@ -136,6 +150,7 @@ Rectangle {
     }
 
     RowLayout {
+        id: zones
         anchors.fill: parent
         anchors.leftMargin: Theme.md
         anchors.rightMargin: Theme.md
@@ -143,9 +158,11 @@ Rectangle {
 
         // Left zone: subtle branding + quick actions
         RowLayout {
+            id: leftZone
             spacing: Theme.sm
 
             VIcon {
+                id: brandIcon
                 name: "layers"
                 size: 16
                 color: Theme.accent
@@ -153,57 +170,92 @@ Rectangle {
             }
 
             Text {
+                id: brandName
+                visible: toolbar.labelRoom >= toolbar.buttonLabels + implicitWidth + leftZone.spacing
+                                              + toolbar.searchWidth - toolbar.narrowSearchWidth
                 text: "Visualis"
                 font: Theme.fontBodyMedium
                 color: Theme.textPrimary
                 Layout.alignment: Qt.AlignVCenter
             }
 
-            Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 16
-                color: Theme.borderSubtle
-                Layout.alignment: Qt.AlignVCenter
-            }
+            RowLayout {
+                id: modeButtons
+                spacing: leftZone.spacing
 
-            Repeater {
-                model: toolbar.modes
-                delegate: VIconButton {
-                    required property var modelData
-                    required property int index
-                    objectName: "mode" + modelData.label + "Button"
-                    iconName: modelData.icon
-                    active: toolbar.mode === modelData.name
-                    enabled: modelData.view.available
-                    compact: true
-                    focusPolicy: Qt.NoFocus
-                    tooltipText: modelData.label
-                    shortcutText: "\u2318" + (index + 1)
-                    onClicked: toolbar.modeRequested(modelData.name)
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: Theme.borderSubtle
+                    Layout.alignment: Qt.AlignVCenter
+                }
+
+                Repeater {
+                    model: toolbar.modes
+                    delegate: VIconButton {
+                        required property var modelData
+                        required property int index
+                        objectName: "mode" + modelData.label + "Button"
+                        iconName: modelData.icon
+                        active: toolbar.mode === modelData.name
+                        enabled: modelData.view.available
+                        compact: true
+                        focusPolicy: Qt.NoFocus
+                        tooltipText: modelData.label
+                        shortcutText: "\u2318" + (index + 1)
+                        onClicked: toolbar.modeRequested(modelData.name)
+                    }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 16
+                    color: Theme.borderSubtle
+                    Layout.alignment: Qt.AlignVCenter
                 }
             }
 
-            Rectangle {
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 16
-                color: Theme.borderSubtle
-                Layout.alignment: Qt.AlignVCenter
-            }
-
             VButton {
+                id: templatesButton
                 objectName: "toolbarTemplatesButton"
                 text: "Templates…"
                 iconName: "palette"
                 variant: "ghost"
                 compact: true
+                iconOnly: toolbar.labelRoom < toolbar.buttonLabels
                 focusPolicy: Qt.NoFocus
                 onClicked: toolbar.templatesRequested()
+
+                VTooltip {
+                    visible: templatesButton.hovered && templatesButton.iconOnly
+                    text: templatesButton.text
+                }
+            }
+
+            // Opens the stage's template in Theme mode (#559). The Stage pill on the right is the one
+            // that turns the output off and on.
+            VButton {
+                id: editStageButton
+                objectName: "toolbarEditStageButton"
+                text: "Edit Stage…"
+                iconName: "monitor"
+                variant: "ghost"
+                compact: true
+                iconOnly: toolbar.labelRoom < labelSpace
+                focusPolicy: Qt.NoFocus
+                onClicked: toolbar.editStageRequested()
+
+                VTooltip {
+                    visible: editStageButton.hovered
+                    text: "Edit Stage… opens the template the stage output uses."
+                }
             }
         }
 
         // Center zone: active song/service title and subtitle
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0   // only what the other zones leave
             spacing: 0
 
             Text {
@@ -229,12 +281,16 @@ Rectangle {
 
         // Right zone: search, output status pill, quick clear all, right rail toggle
         RowLayout {
+            id: rightZone
             spacing: Theme.xs + 2
 
             VSearchField {
                 id: searchField
                 objectName: "globalSearchField"
-                Layout.preferredWidth: 220
+                Layout.fillWidth: true
+                Layout.minimumWidth: toolbar.narrowSearchWidth
+                Layout.preferredWidth: toolbar.searchWidth
+                Layout.maximumWidth: toolbar.searchWidth
                 placeholderText: "Search  \u2318F"
                 onTextChanged: GlobalSearch.query = text
                 onAccepted: searchPanel.activateCurrent()

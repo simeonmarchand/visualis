@@ -4,6 +4,7 @@
 #include "library/templateeditor.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
+#include "output/stagelayout.h"
 #include "template/templatejson.h"
 
 #include <QElapsedTimer>
@@ -1410,6 +1411,44 @@ private slots:
         QVERIFY(m_editor->openKinds().contains("title"));
     }
 
+    // Edit Stage… (#559) selects the template the stage output's saved choice draws.
+    void selectingTheStageGoesToTheTemplateItDraws()
+    {
+        const QString band = m_editor->create("Band", "stage");
+        m_editor->create("Another", "stage");
+        const QString lyrics = m_editor->create("Ours");
+        m_editor->selectStage(band);
+        QCOMPARE(m_editor->templateId(), band);
+
+        // With no choice, or one the stage can't draw, that's the built-in Default, the first in the list.
+        const QString builtIn = idText(builtInStageTemplateId());
+        QCOMPARE(m_templates->stageEntries().value(0).toMap().value("id").toString(), builtIn);
+        for (const QString &chosen : {QString(), idText(QUuid::createUuid()), lyrics}) {
+            m_editor->select(band);
+            m_editor->selectStage(chosen);
+            QCOMPARE(m_editor->templateId(), builtIn);
+        }
+    }
+
+    // Its section opens, even if the template was already selected and the user had closed the section.
+    void selectingTheStageOpensItsSection()
+    {
+        m_editor->selectStage({});
+        QVERIFY(m_editor->openKinds().contains("stage"));
+        m_editor->setKindOpen("stage", false);
+        m_editor->selectStage({});
+        QVERIFY(m_editor->openKinds().contains("stage"));
+    }
+
+    void selectingTheStageSavesAPendingEdit()
+    {
+        const QString ours = m_editor->create("Ours");
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        m_editor->selectStage({});
+        QCOMPARE(m_editor->templateId(), idText(builtInStageTemplateId()));
+        QCOMPARE(styleOf(ours).color, QStringLiteral("#ffcc00"));
+    }
+
     // Saved elsewhere while an edit here is pending: the edit isn't lost.
     void anotherTemplateSavedMeanwhileKeepsThePendingEdit()
     {
@@ -2280,6 +2319,43 @@ private slots:
         QVERIFY(rail);
         QVERIFY(QMetaObject::invokeMethod(rail, "templatesRequested"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+    }
+
+    // Edit Stage… (#559) opens Theme mode on the stage output's template, from Show and from another
+    // template in Theme mode. The list scrolls to it.
+    void theEditStageButtonOpensTheStageTemplate()
+    {
+        for (int i = 0; i < 25; ++i)
+            QVERIFY(!m_editor->create(QStringLiteral("Stage %1").arg(i, 2, 10, QChar('0')), "stage").isEmpty());
+        const QString last = m_editor->templateId();
+        auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        stage->choose(last);
+        const auto forget = qScopeGuard([stage] { stage->choose({}); });
+        m_engine->loadFromModule("Visualis.Ui", "Main");
+        auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *button = findItem(window->contentItem(), "toolbarEditStageButton");
+        QVERIFY(editor && button);
+        const auto inView = [&](const QString &id) {
+            QQuickItem *row = themeItem(window, "stageTemplate_" + id);
+            QQuickItem *list = themeItem(window, "templateSections");
+            return row && row->isVisible() && list->height() > 0 && sceneRect(list).contains(sceneRect(row));
+        };
+
+        click(window, button);
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+        QCOMPARE(editor->templateId(), last);
+        QTRY_VERIFY(inView(last));
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/edit-stage.png");
+
+        editor->select(idText(builtInLyricsTemplateId()));
+        editor->setKindOpen("stage", false);
+        stage->choose({});
+        click(window, button);
+        QCOMPARE(editor->templateId(), idText(builtInStageTemplateId()));
+        QTRY_VERIFY(inView(idText(builtInStageTemplateId())));
     }
 
     // The delete confirmation takes the keys, like any dialog.

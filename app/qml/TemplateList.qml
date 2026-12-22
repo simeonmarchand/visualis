@@ -26,6 +26,21 @@ Rectangle {
     signal boxAdded()
     signal boxRemoveRequested()
 
+    // Scrolls the sections to the selected template's row, with as much of the rest of its section
+    // as fits.
+    function showSelected() {
+        sectionsColumn.ensurePolished()   // lays out a section that has just opened
+        for (const section of sectionsColumn.children) {
+            const row = section.current === true ? section.selectedRow() : null
+            if (!row)
+                continue
+            const rowTop = row.mapToItem(sectionsColumn, 0, 0).y
+            const view = sectionsScroll.height
+            const top = Math.max(section.y, rowTop + row.height - view)
+            sectionsScroll.contentY = Math.max(0, Math.min(top, sectionsColumn.implicitHeight - view))
+        }
+    }
+
     function addBox(source: string) {
         if (list.editor.addRegion(source) !== "")
             list.boxAdded()
@@ -93,6 +108,15 @@ Rectangle {
         readonly property string infix: kind === "lyrics" ? "" : kind.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join("")
         readonly property string prefix: infix === "" ? "template" : infix.charAt(0).toLowerCase() + infix.slice(1) + "Template"
 
+        function selectedRow(): Item {
+            for (let i = 0; i < rows.count; ++i) {
+                const row = rows.itemAt(i) as TemplateRow
+                if (row.selected)
+                    return row
+            }
+            return null
+        }
+
         Layout.fillWidth: true
         spacing: 0
 
@@ -140,6 +164,7 @@ Rectangle {
             visible: section.open
             spacing: 0
             Repeater {
+                id: rows
                 model: section.entries
                 delegate: TemplateRow {
                     id: templateRow
