@@ -208,8 +208,8 @@ ListView {
     }
 
     function tileRightClicked(itemIndex: int, slide: var, source: Item, target: DeleteTarget) {
-        DeleteKey.pick(target)
         list.slideMenuRequested(itemIndex, slide, source)
+        DeleteKey.pick(target)   // last: opening the slide's song in the session forgets a picked slide
     }
 
     // The key of a slide's DeleteTarget, or "" for a slide that isn't a song slide.
@@ -417,7 +417,7 @@ ListView {
                             isCurrent: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.liveItem, list.liveSlide)
                             isNext: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.nextItem, list.nextSlide)
                             isSelected: (slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0)
-                                || (deleteTarget.key !== "" && DeleteKey.picked === deleteTarget.key)
+                                || deleteTarget.picked
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex, deleteTarget)
                             rightClickable: true
                             onRightClicked: list.tileRightClicked(slideRow.itemIndex, tile.slideData, tile, deleteTarget)
@@ -498,7 +498,7 @@ ListView {
                     isCurrent: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.liveItem, list.liveSlide)
                     isNext: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.nextItem, list.nextSlide)
                     isSelected: (slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0)
-                        || (slideDeleteTarget.key !== "" && DeleteKey.picked === slideDeleteTarget.key)
+                        || slideDeleteTarget.picked
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex, slideDeleteTarget)
                     onRightClicked: list.tileRightClicked(slideItem.itemIndex, slideItem.slideData, slideCard, slideDeleteTarget)
 

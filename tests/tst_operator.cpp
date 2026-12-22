@@ -265,9 +265,7 @@ private slots:
         QQuickWindow *window = loadOperatorWindow();
         QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
         QVERIFY(dialog);
-        dialog->setProperty("assetId", id);
-        dialog->setProperty("assetName", "Sunrise.png");
-        QVERIFY(QMetaObject::invokeMethod(dialog, "ask"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, id), Q_ARG(QString, "Sunrise.png")));
         QTRY_VERIFY(dialog->property("visible").toBool());
         const QString text = window->findChild<QObject *>("mediaDeleteText")->property("text").toString();
         QVERIFY2(text.contains("Easter Sunday"), qPrintable(text));

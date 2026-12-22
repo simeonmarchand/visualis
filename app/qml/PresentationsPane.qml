@@ -41,7 +41,7 @@ ColumnLayout {
             caption: modelData.title
             details: modelData.details
             // A click selects the tile only for the Delete key (#557).
-            highlight: DeleteKey.picked === deleteTarget.key ? Theme.accent : "transparent"
+            highlight: deleteTarget.picked ? Theme.accent : "transparent"
             overlays: VBadge {
                 objectName: "presentationUnused" + tile.index
                 anchors.left: parent.left
@@ -53,19 +53,11 @@ ColumnLayout {
                 filled: true
             }
 
-            function setDeleteDialog() {
-                deleteDialog.presentationId = modelData.id
-                deleteDialog.presentationTitle = modelData.title
-            }
-
             DeleteTarget {
                 id: deleteTarget
                 anchors.fill: parent
                 key: "presentation:" + tile.modelData.id
-                onRequested: {
-                    tile.setDeleteDialog()
-                    deleteDialog.ask()
-                }
+                onRequested: deleteDialog.ask(tile.modelData.id, tile.modelData.title)
             }
 
             PresentationDrag {
@@ -86,7 +78,7 @@ ColumnLayout {
                         return
                     }
                     tileMenu.presentationId = tile.modelData.id
-                    tile.setDeleteDialog()
+                    tileMenu.presentationTitle = tile.modelData.title
                     tileMenu.popup()
                 }
             }
@@ -136,6 +128,7 @@ ColumnLayout {
         id: tileMenu
         objectName: "presentationTileMenu"
         property string presentationId: ""
+        property string presentationTitle: ""
         VMenuItem {
             objectName: "addPresentationToService"
             text: tileMenu.addToServiceText
@@ -146,7 +139,7 @@ ColumnLayout {
             objectName: "deletePresentation"
             text: "Delete…"
             shortcutText: "\u232B"
-            onTriggered: deleteDialog.ask()
+            onTriggered: deleteDialog.ask(tileMenu.presentationId, tileMenu.presentationTitle)
         }
     }
 

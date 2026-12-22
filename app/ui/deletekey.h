@@ -6,6 +6,8 @@
 #include <QQuickWindow>
 #include <QtQml/qqmlregistration.h>
 
+class DeleteKey;
+
 // Marks a list row as something the Delete key can remove (#557). It draws nothing. Fill the row
 // with it, and run the row's own Delete command in onRequested. Disable it while that command is
 // disabled for the row.
@@ -16,19 +18,30 @@ class DeleteTarget : public QQuickItem
     // "<kind>:<id>", such as "item:<uuid>". A row rebuilt for the same thing has the same key. Empty
     // when the row has nothing to delete.
     Q_PROPERTY(QString key READ key WRITE setKey NOTIFY keyChanged)
+    // Whether Delete would act on this row's thing, so the row can show it as selected.
+    Q_PROPERTY(bool picked READ picked NOTIFY pickedChanged)
 
 public:
     using QQuickItem::QQuickItem;
 
     QString key() const { return m_key; }
     void setKey(const QString &key);
+    bool picked() const { return m_picked; }
 
 signals:
     void keyChanged();
+    void pickedChanged();
     void requested();   // Delete was pressed for this row
 
+protected:
+    void componentComplete() override;
+
 private:
+    void updatePicked();
+
     QString m_key;
+    QPointer<DeleteKey> m_deleteKey;   // the engine's; null outside QML
+    bool m_picked = false;
 };
 
 // What the Delete key acts on (#557): the last thing clicked, if it's a DeleteTarget. The lists

@@ -54,11 +54,7 @@ ColumnLayout {
                 id: deleteTarget
                 anchors.fill: parent
                 key: "song:" + row.modelData.id
-                onRequested: {
-                    deleteDialog.songId = row.modelData.id
-                    deleteDialog.songTitle = row.modelData.title
-                    deleteDialog.open()
-                }
+                onRequested: deleteDialog.ask(row.modelData.id, row.modelData.title)
             }
 
             // A click picks the song. A drag adds it to the service on drop (#263) and doesn't
@@ -223,7 +219,6 @@ ColumnLayout {
     SongDeleteDialog {
         id: deleteDialog
         objectName: "librarySongDeleteDialog"
-        property string songId: ""
         onAccepted: pane.songDeleteAccepted(songId)
     }
 

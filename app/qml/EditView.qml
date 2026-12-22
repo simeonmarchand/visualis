@@ -44,7 +44,6 @@ SongSessionView {
     SongDeleteDialog {
         id: confirmDelete
         objectName: "confirmDelete"
-        songTitle: view.session.title
         onAccepted: view.session.deleteSong()
     }
 
@@ -83,7 +82,7 @@ SongSessionView {
                     colorDialog.selectedColor = currentColor
                     colorDialog.open()
                 }
-                onDeleteSongRequested: confirmDelete.open()
+                onDeleteSongRequested: confirmDelete.ask(view.session.songId, view.session.title)
                 onThemeRequested: view.themeRequested()
             }
         }

@@ -3179,7 +3179,8 @@ private slots:
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
-    // Delete deletes the slide clicked in the strip, and no other (#557). A slide on air asks first.
+    // Delete deletes the slide clicked in the strip, and no other (#557). The key and the slide's menu
+    // both ask first only when that would change what's on air.
     void theDeleteKeyDeletesTheSlideClicked()
     {
         QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n\nThree\n"));
@@ -3214,12 +3215,33 @@ private slots:
         QVERIFY(dialog);
         QVERIFY(windowEditor->flush());
         QVERIFY(m_songs->goLive(1));
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        const auto deleteWithMenu = [&](int index) {
+            return QTest::qWaitFor([&] { return slideTileShown(strip, index); })
+                   && clickCentre(main, slideTile(strip, index), Qt::RightButton)
+                   && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && clickCentre(main, popupItem(menu, "deleteSlideItem"))
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        QVERIFY(deleteWithMenu(1));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(slides(), all);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
         QVERIFY(clickSlide(0));   // before the live slide, so deleting it renumbers that one
         QTest::keyClick(main, Qt::Key_Delete);
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(slides(), all);
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        m_live->clearAll();
+        QVERIFY(m_songs->goLive(0));
+        QVERIFY(deleteWithMenu(1));   // after the live slide: nothing on air changes
+        QCOMPARE(slides(), QStringList{"Two"});
+        QVERIFY(!dialog->property("visible").toBool());
     }
 
     // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act

@@ -13,7 +13,9 @@ DeleteConfirm {
     property string presentationTitle: ""
     property var users: []
 
-    function ask() {
+    function ask(id: string, title: string) {
+        presentationId = id
+        presentationTitle = title
         users = PresentationLibrary.usedBy(presentationId)
         open()
     }

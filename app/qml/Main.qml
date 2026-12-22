@@ -223,17 +223,8 @@ ApplicationWindow {
         enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
-    // Delete, or Backspace, the Mac's delete key, deletes the last thing clicked if it can be deleted
-    // (#557). DeleteKey decides what that is. Theme mode deletes a template's box itself (#553), and
-    // clicking a box leaves nothing picked here. The key works only while this window is active,
-    // unlike the live keys.
-    Shortcut {
-        sequences: ["Del", "Backspace"]
-        context: Qt.ApplicationShortcut
-        autoRepeat: false
-        enabled: root.active && root.keysEnabled && DeleteKey.window === root
-        onActivated: DeleteKey.press()
-    }
+    // Theme mode deletes a template's box itself (#553): clicking a box leaves nothing picked here.
+    DeleteShortcut { target: root }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
     // next Chorus and Shift+V to the next Verse.
@@ -414,6 +405,15 @@ ApplicationWindow {
     SongEditor {
         id: songSession
         onEmptied: root.setMode("show")
+    }
+    // A slide's key is its place in its group, so after an edit or an undo it can mean another slide
+    // (#557). "slide" is Edit's list, and "showSlide" is Show's tiles.
+    Connections {
+        target: songSession
+        function onLyricsReset() {
+            DeleteKey.forget("slide")
+            DeleteKey.forget("showSlide")
+        }
     }
     // A reading of the open service, for Edit and Reflow (#206).
     PassageEditor {

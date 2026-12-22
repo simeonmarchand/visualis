@@ -30,17 +30,7 @@ Rectangle {
         // Badges and buttons at the row's end.
         default property alias trailing: trailingRow.data
 
-        // Declared as a property because the row's children go to its trailing end.
-        readonly property DeleteTarget deleteTarget: DeleteTarget {
-            parent: sourceRow
-            anchors.fill: parent
-            key: sourceRow.deleteKey
-            onRequested: sourceRow.deleteRequested()
-        }
-        property string deleteKey: ""   // DeleteTarget's key
-
         signal rightClicked()
-        signal deleteRequested()
 
         // Out of the filter, so the keys drive the output again, as a click on a song does.
         onPressed: sources.forceActiveFocus()
@@ -143,13 +133,15 @@ Rectangle {
                 Accessible.description: modelData.imported ? "From Planning Center" : ""
                 current: isOpen
                 enabled: SongLibrary.error === ""
-                onClicked: {
-                    sources.serviceClicked(serviceRow.serviceId)
-                    DeleteKey.pick(serviceRow.deleteTarget)
-                }
+                onClicked: sources.serviceClicked(serviceRow.serviceId)
                 onRightClicked: sources.serviceMenuRequested(serviceRow.serviceId)
-                deleteKey: "service:" + serviceId
-                onDeleteRequested: sources.serviceDeleteRequested(serviceId, modelData.title)
+                // In `data`, because the default property puts children at the row's trailing end. The
+                // sidebar's Back button picks it (#557).
+                data: DeleteTarget {
+                    anchors.fill: parent
+                    key: "service:" + serviceRow.serviceId
+                    onRequested: sources.serviceDeleteRequested(serviceRow.serviceId, serviceRow.modelData.title)
+                }
 
                 VBadge {
                     visible: serviceRow.isLive

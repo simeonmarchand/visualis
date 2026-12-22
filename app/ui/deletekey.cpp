@@ -1,6 +1,7 @@
 #include "deletekey.h"
 
 #include <QEvent>
+#include <QQmlEngine>
 
 namespace {
 
@@ -41,6 +42,26 @@ void DeleteTarget::setKey(const QString &key)
         return;
     m_key = key;
     emit keyChanged();
+    updatePicked();
+}
+
+void DeleteTarget::componentComplete()
+{
+    QQuickItem::componentComplete();
+    if (QQmlEngine *engine = qmlEngine(this))
+        m_deleteKey = engine->singletonInstance<DeleteKey *>("Visualis.Ui", "DeleteKey");
+    if (m_deleteKey)
+        connect(m_deleteKey, &DeleteKey::pickedChanged, this, &DeleteTarget::updatePicked);
+    updatePicked();
+}
+
+void DeleteTarget::updatePicked()
+{
+    const bool picked = m_deleteKey && !m_key.isEmpty() && m_deleteKey->picked() == m_key;
+    if (picked == m_picked)
+        return;
+    m_picked = picked;
+    emit pickedChanged();
 }
 
 void DeleteKey::pick(DeleteTarget *target)

@@ -37,38 +37,31 @@ Rectangle {
             }
         }
     }
-    // A slide's key is its place in its group, so after an edit or an undo it can be another slide.
-    Connections {
-        target: strip.session
-        ignoreUnknownSignals: true   // a reading has no lyrics to edit
-        function onLyricsReset() {
-            DeleteKey.forget("slide")
-        }
+    // The menu's Delete Slide and the Delete key (#557). It asks first only when that would change what's
+    // on air.
+    function deleteSlide(slideKey: string) {
+        if (LiveState.removingChangesAir(strip.session.documentId, slideKey))
+            deleteLiveDialog.ask(slideKey)
+        else
+            strip.removeSlide(slideKey)
     }
 
-    function deleteSlide(slideKey: string) {
+    function removeSlide(slideKey: string) {
         strip.beforeMutate()
         strip.session.removeSlide(slideKey)
-    }
-
-    // The Delete key on a slide (#557). Unlike the menu's Delete Slide, it asks first when that would
-    // change what's on air.
-    function deleteByKey(slideKey: string) {
-        if (!LiveState.removingChangesAir(strip.session.documentId, slideKey)) {
-            strip.deleteSlide(slideKey)
-            return
-        }
-        deleteLiveDialog.slideKey = slideKey
-        deleteLiveDialog.open()
     }
 
     DeleteConfirm {
         id: deleteLiveDialog
         objectName: "deleteLiveSlideDialog"
         property string slideKey: ""
+        function ask(key: string) {
+            slideKey = key
+            open()
+        }
         title: "Delete this slide?"
         message: "Deleting it changes the slide that's on screen now. Undo brings it back."
-        onAccepted: strip.deleteSlide(slideKey)
+        onAccepted: strip.removeSlide(slideKey)
     }
 
     function isSectionCollapsed(sectionKey: string): bool {
@@ -193,6 +186,7 @@ Rectangle {
         }
         VMenuSeparator {}
         VMenuItem {
+            objectName: "deleteSlideItem"
             text: "Delete Slide"
             shortcutText: "\u232B"
             onTriggered: strip.deleteSlide(slideContextMenu.targetKey)
@@ -458,7 +452,7 @@ Rectangle {
                             anchors.fill: parent
                             key: "slide:" + rowItem.slide.key
                             enabled: strip.session.slidesEditable && rowItem.isSelected
-                            onRequested: strip.deleteByKey(rowItem.slide.key)
+                            onRequested: strip.deleteSlide(rowItem.slide.key)
                         }
 
                         MouseArea {

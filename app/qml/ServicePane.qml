@@ -156,7 +156,7 @@ ColumnLayout {
                 anchors.fill: parent
                 key: "item:" + row.modelData.id
                 enabled: row.isSelected
-                onRequested: pane.removeByKey(row.modelData)
+                onRequested: pane.removeItem(ServiceList.openId, row.modelData.id, row.modelData.title)
             }
 
             // Inset macOS-style rounded row backdrop.
@@ -521,16 +521,12 @@ ColumnLayout {
         deleteDialog.open()
     }
 
-    // The Delete key on an item (#557). Unlike the menu's Remove, it asks first when the item is live.
-    function removeByKey(item: var) {
-        if (item.id !== LiveState.itemId) {
-            ServiceList.removeItem(ServiceList.openId, item.id)
-            return
-        }
-        removeLiveDialog.serviceId = ServiceList.openId
-        removeLiveDialog.itemId = item.id
-        removeLiveDialog.itemTitle = item.title
-        removeLiveDialog.open()
+    // The menus' Remove from service and the Delete key (#557). It asks first only when the item is live.
+    function removeItem(serviceId: string, itemId: string, title: string) {
+        if (itemId === LiveState.itemId)
+            removeLiveDialog.ask(serviceId, itemId, title)
+        else
+            ServiceList.removeItem(serviceId, itemId)
     }
 
     function newService() {
@@ -923,7 +919,7 @@ ColumnLayout {
             text: "Remove from service"
             shortcutText: "\u232B"
             enabled: itemMenu.itemId !== ""
-            onTriggered: ServiceList.removeItem(itemMenu.serviceId, itemMenu.itemId)
+            onTriggered: pane.removeItem(itemMenu.serviceId, itemMenu.itemId, itemMenu.item?.title ?? "")
         }
     }
 
@@ -975,7 +971,7 @@ ColumnLayout {
             text: "Remove from service"
             shortcutText: "\u232B"
             enabled: resolveMenu.itemId !== ""
-            onTriggered: ServiceList.removeItem(resolveMenu.serviceId, resolveMenu.itemId)
+            onTriggered: pane.removeItem(resolveMenu.serviceId, resolveMenu.itemId, resolveMenu.item?.title ?? "")
         }
     }
 
@@ -1026,6 +1022,12 @@ ColumnLayout {
         property string serviceId: ""
         property string itemId: ""
         property string itemTitle: ""
+        function ask(service: string, item: string, name: string) {
+            serviceId = service
+            itemId = item
+            itemTitle = name
+            open()
+        }
         title: "Remove \"" + itemTitle + "\" from the service?"
         message: "It's live. What's on screen now stays."
         acceptText: "Remove"

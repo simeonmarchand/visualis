@@ -211,10 +211,10 @@ Rectangle {
                             DeleteKey.pick(deleteTarget)   // as ServiceGridView's tiles do
                     }
                     onRightClicked: {
-                        DeleteKey.pick(deleteTarget)
                         pane.slideMenuRequested(tile.modelData, tile)
+                        DeleteKey.pick(deleteTarget)   // last, as in ServiceGridView
                     }
-                    isSelected: deleteTarget.key !== "" && DeleteKey.picked === deleteTarget.key
+                    isSelected: deleteTarget.picked
 
                     DeleteTarget {
                         id: deleteTarget

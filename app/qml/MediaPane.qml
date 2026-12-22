@@ -68,11 +68,6 @@ ColumnLayout {
                 }
             }
 
-            function setDeleteDialog() {
-                deleteDialog.assetId = modelData.id
-                deleteDialog.assetName = modelData.name
-            }
-
             // Drags the tile into the service (#99). A drag that has started doesn't count as a
             // click, so dropping media on the service never takes it live.
             MediaDrag {
@@ -101,7 +96,7 @@ ColumnLayout {
                     tileMenu.mediaTitle = dragged.mediaTitle
                     tileMenu.isVideo = tile.modelData.kind === "video"
                     tileMenu.playOnce = tile.modelData.atEnd === "hold"
-                    tile.setDeleteDialog()
+                    tileMenu.assetName = tile.modelData.name
                     tileMenu.popup()
                 }
             }
@@ -109,10 +104,7 @@ ColumnLayout {
                 id: deleteTarget
                 anchors.fill: parent
                 key: "media:" + tile.modelData.id
-                onRequested: {
-                    tile.setDeleteDialog()
-                    deleteDialog.ask()
-                }
+                onRequested: deleteDialog.ask(tile.modelData.id, tile.modelData.name)
             }
         }
 
@@ -211,7 +203,8 @@ ColumnLayout {
         id: tileMenu
         objectName: "mediaTileMenu"
         property string assetId: ""
-        property string mediaTitle: ""
+        property string assetName: ""    // the file's name
+        property string mediaTitle: ""   // without its extension
         property bool isVideo: false
         property bool playOnce: false
         // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
@@ -237,7 +230,7 @@ ColumnLayout {
             text: "Delete…"
             shortcutText: "\u232B"
             inChoiceList: tileMenu.isVideo
-            onTriggered: deleteDialog.ask()
+            onTriggered: deleteDialog.ask(tileMenu.assetId, tileMenu.assetName)
         }
     }
 

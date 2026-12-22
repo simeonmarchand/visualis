@@ -21,6 +21,7 @@ Item {
     property string songId: ""
     property string slideKey: ""
     property string groupId: ""
+    property string slideText: ""
     // Whether the view's selection of this slide worked. A refused one can leave the same key
     // selected in an open song that differs from the stored one the tile shows.
     property bool selected: false
@@ -74,6 +75,7 @@ Item {
         root.songId = slide.songId
         root.slideKey = slide.slideKey
         root.groupId = slide.groupId
+        root.slideText = slide.text
         root.selected = slide.selected
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
@@ -321,7 +323,9 @@ Item {
         id: deleteDialog
         objectName: "showSlideDeleteDialog"
         title: "Delete this slide?"
-        message: "It's deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
+        // Names the slide by its first line. The Delete key opens this with no menu over the slide (#557).
+        readonly property string firstLine: root.slideText.trim().split("\n")[0]
+        message: (firstLine !== "" ? "\"" + firstLine + "\" is" : "It's") + " deleted from \"" + root.session.title + "\" in every service that uses the song. Undo in Edit brings it back."
         onAccepted: {
             if (root.ready && !root.removalChangesAir)
                 root.session.removeSlide(root.slideKey)

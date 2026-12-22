@@ -155,7 +155,7 @@ ColumnLayout {
             // waits for a key too, since Delete can't be mapped.
             VListRowBackground {
                 anchors.fill: parent
-                selected: DeleteKey.picked === deleteTarget.key
+                selected: deleteTarget.picked
             }
             DeleteTarget {
                 id: deleteTarget

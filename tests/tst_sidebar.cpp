@@ -406,8 +406,9 @@ private slots:
         QVERIFY(!button->isEnabled());
     }
 
-    // Delete removes the service item clicked, once (#557). It asks first when the item is live, and it
-    // leaves the item alone while the items are off screen or the operator types.
+    // Delete removes the service item clicked, once (#557). It asks first when the item is live, as the
+    // item's menu does, and it leaves the item alone while the items are off screen, the operator types
+    // or a dialog is open.
     void theDeleteKeyRemovesTheServiceItemClicked()
     {
         QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
@@ -430,6 +431,14 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);   // out of the field
         QVERIFY(!filter->hasActiveFocus());
 
+        auto *other = window->findChild<QObject *>("deleteUnusedDialog");
+        QVERIFY(other && QMetaObject::invokeMethod(other, "open"));
+        QTRY_VERIFY(other->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(count(), 5);
+        QVERIFY(QMetaObject::invokeMethod(other, "reject"));
+        QTRY_VERIFY(!other->property("visible").toBool());
+
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(count(), 4);
         QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Offering"));
@@ -444,8 +453,26 @@ private slots:
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(dialog->property("title").toString(), QStringLiteral("Remove \"Song 1\" from the service?"));
         QCOMPARE(count(), 4);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        auto *menu = window->findChild<QObject *>("itemMenu");
+        auto *remove = window->findChild<QObject *>("removeServiceItem");
+        const auto removeWithMenu = [&](const QString &row) {
+            rightClick(window, item(window, row));
+            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && QMetaObject::invokeMethod(remove, "triggered") && QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+        };
+        QVERIFY(removeWithMenu("serviceItem0"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(count(), 4);
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(count(), 3);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(removeWithMenu("serviceItem1"));
+        QCOMPARE(count(), 2);
+        QVERIFY(!dialog->property("visible").toBool());
     }
 
     // In each library list, Delete asks what the item's own Delete… asks (#557).
