@@ -173,6 +173,8 @@ visualis_add_test(tst_operatorharness Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_operatorharness PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_previewpicker Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_previewpicker PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_stagemessages Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_stagemessages PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_modes Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_modes PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_menushortcuts Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

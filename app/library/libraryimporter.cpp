@@ -15,12 +15,13 @@ namespace {
 
 QString countsText(const visualis::LibraryImportCounts &c)
 {
-    return LibraryImporter::tr("%1, %2, %3, %4 and %5")
+    return LibraryImporter::tr("%1, %2, %3, %4, %5 and %6")
         .arg(countText(c.songs, LibraryImporter::tr("%1 song"), LibraryImporter::tr("%1 songs")),
              countText(c.services, LibraryImporter::tr("%1 service"), LibraryImporter::tr("%1 services")),
              countText(c.templates, LibraryImporter::tr("%1 template"), LibraryImporter::tr("%1 templates")),
              countText(c.presentations, LibraryImporter::tr("%1 presentation"), LibraryImporter::tr("%1 presentations")),
-             countText(c.media, LibraryImporter::tr("%1 media file"), LibraryImporter::tr("%1 media files")));
+             countText(c.media, LibraryImporter::tr("%1 media file"), LibraryImporter::tr("%1 media files")),
+             countText(c.stageMessages, LibraryImporter::tr("%1 stage message"), LibraryImporter::tr("%1 stage messages")));
 }
 
 // `libraryChanged` says that opening another library, or restoring this one, ended the import.

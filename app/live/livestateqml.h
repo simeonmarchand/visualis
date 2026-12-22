@@ -5,6 +5,7 @@
 #include "library/medialibrary.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "live/stagemessages.h"
 
 #include <QFont>
 #include <QPointer>
@@ -46,6 +47,11 @@ public:
         live->setLogo(QUuid::fromString(logo->assetId()));
         QObject::connect(logo, &ChurchLogo::assetIdChanged, live,
                          [live, logo] { live->setLogo(QUuid::fromString(logo->assetId())); });
+        // The saved stage messages (#373), which show_stage_message picks from.
+        StageMessages *messages = qml->singletonInstance<StageMessages *>("Visualis.Ui", "StageMessages");
+        live->setStageMessages(messages->messages());
+        QObject::connect(messages, &StageMessages::messagesChanged, live,
+                         [live, messages] { live->setStageMessages(messages->messages()); });
         return live;
     }
 };

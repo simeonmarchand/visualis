@@ -65,6 +65,9 @@ qt_add_qml_module(visualis_ui
         qml/StageView.qml
         qml/SlideImage.qml
         qml/OutputSettings.qml
+        qml/StageMessageList.qml
+        qml/StageMessageDialog.qml
+        qml/StageMessageStrip.qml
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml
         qml/AboutDialog.qml
@@ -168,6 +171,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/commandsqml.h live/commandsqml.cpp
+        live/stagemessages.h live/stagemessages.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp

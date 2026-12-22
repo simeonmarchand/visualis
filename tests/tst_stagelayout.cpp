@@ -167,6 +167,22 @@ private slots:
         QVERIFY(layout.problem().isEmpty());
     }
 
+    // The rail warns when a message has no box to show in (#373).
+    void showsMessagesOnlyWithAVisibleMessageBox()
+    {
+        StageLayout layout(m_templates.get());
+        QVERIFY(layout.showsMessages());   // Default has one
+        Template band = saveStageTemplate();
+        layout.choose(idText(band.id));
+        QVERIFY(!layout.showsMessages());
+        band.regions << newStageRegion(RegionSource::Message);
+        QVERIFY(m_templates->save(band).ok);
+        QVERIFY(layout.showsMessages());
+        band.regions.last().hidden = true;
+        QVERIFY(m_templates->save(band).ok);
+        QVERIFY(!layout.showsMessages());
+    }
+
 private:
     // A stage template saved to the open library, with one region for the next slide.
     Template saveStageTemplate()

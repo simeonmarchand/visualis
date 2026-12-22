@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The right rail: the live output preview, the layer clear controls, the live background,
-// stage layout switcher (#396), and Templates…. The displays are in Settings (#261).
+// stage layout switcher (#396), stage messages (#373), and Templates…. The displays are in Settings (#261).
 Rectangle {
     id: rightRail
     objectName: "rightRail"
@@ -366,6 +366,11 @@ Rectangle {
                 width: Math.max(0, rightRailScroll.width - Theme.md * 2)
                 onTemplatesRequested: rightRail.templatesRequested()
             }
+        }
+
+        // Below the scrolling part, so showing a message doesn't move the row just clicked.
+        StageMessageStrip {
+            Layout.fillWidth: true
         }
     }
 }

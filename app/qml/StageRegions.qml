@@ -6,8 +6,8 @@ import Visualis.Ui
 // its own: each region shows its source in its frame and style, shrinking its text to fit
 // between minSize and maxSize, in a RegionBox with its fill and shadow, the same way the audience
 // output draws them (#390). StageView passes it LiveState, and the template editor (#161) passes
-// it sample text. StageRegions supplies two kinds of content itself: the clock, in each clock box's
-// format (#394), and a fixed-text box's text (#395). It draws the template's background color behind
+// it sample text. StageRegions supplies some content itself: the clock, in each clock box's format
+// (#394), the time in place of {clock} in a stage message (#373), and a fixed-text box's text (#395). It draws the template's background color behind
 // the boxes (#395). A picture box shows a slide image or the audience mirror (#392). It draws the
 // Component that `imageViews` gives for its source, at the audience's shape. With no Component, it
 // shows its text, as the editor does.
@@ -33,7 +33,7 @@ Item {
     // Cleared audience text stays here, dimmed, so singers don't lose their place.
     property bool textCleared
 
-    // The time the clock boxes show.
+    // The time the clock boxes and {clock} show.
     property date now: new Date()
     // Draws region frameOverrideRegionId at frameOverride instead of its own frame; an empty
     // rect is none.
@@ -144,6 +144,8 @@ Item {
                     anchors.rightMargin: region.pillPadding
                     text: region.source === "clock" ? region.clockFormat.format(root.now)
                         : region.source === "fixed_text" ? region.fixedText
+                        : region.source === "message"
+                          ? region.clockFormat.fillIn(root.texts.message ?? "", root.now)
                         : root.texts[region.source] ?? ""
                     opacity: box.contentOpacity
                     horizontalAlignment: region.textStyle.horizontalAlignment

@@ -744,6 +744,35 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
     }
 
+    // A stage message (#373) draws in the stage's Message box and on no other output.
+    void aStageMessageShowsOnTheStageOnly()
+    {
+        openLibrary();
+        QQuickWindow *stage = output("stage");
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        QTRY_VERIFY(findItem(stage, "stageText_message"));
+        QCOMPARE(text(stage, "stageText_message"), QString());
+        QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
+
+        const StageMessage message{QUuid::createUuid(), "Wrap up, it's {clock}", 0};
+        m_live->setStageMessages({message});
+        QVERIFY(m_live->showStageMessage(message.id));
+        // Both sides are read again on each try, so a second changing during the check doesn't fail it.
+        const auto expected = [] {
+            return QStringLiteral("Wrap up, it's ") + formatClock(QTime::currentTime(), ClockFormat{}, QLocale());
+        };
+        QTRY_COMPARE(text(stage, "stageText_message"), expected());
+        QVERIFY(findItem(stage, "stageFill_message")->isVisible());
+        QVERIFY(anyTextContains(stage->contentItem(), "Wrap up"));
+        QVERIFY(!anyTextContains(audience->contentItem(), "Wrap up"));
+        QVERIFY(!anyTextContains(livestream->contentItem(), "Wrap up"));
+
+        m_live->clearStageMessage();
+        QTRY_COMPARE(text(stage, "stageText_message"), QString());
+        QVERIFY(!findItem(stage, "stageFill_message")->isVisible());
+    }
+
     // The stage draws its template's background color and a fixed-text box's text (#395), and
     // Default stays black.
     void stageDrawsItsBackgroundAndFixedText()
@@ -1810,6 +1839,16 @@ private:
     {
         auto *i = findItem(w, name);
         return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
+    }
+
+    // Whether any item under `root`, shown or not, has `part` in its text.
+    static bool anyTextContains(QQuickItem *root, const QString &part)
+    {
+        if (root->property("text").toString().contains(part))
+            return true;
+        const QList<QQuickItem *> children = root->childItems();
+        return std::any_of(children.cbegin(), children.cend(),
+                           [&part](QQuickItem *child) { return anyTextContains(child, part); });
     }
 
     QQuickWindow *output(const QString &role, QVariantMap properties = {})

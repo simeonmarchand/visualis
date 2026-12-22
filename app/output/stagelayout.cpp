@@ -6,6 +6,8 @@
 #include <QQmlEngine>
 #include <QSettings>
 
+#include <algorithm>
+
 using namespace visualis;
 
 namespace {
@@ -49,6 +51,13 @@ StageLayout::StageLayout(TemplateLibrary *templates, QObject *parent)
 StageLayout *StageLayout::create(QQmlEngine *qml, QJSEngine *)
 {
     return new StageLayout(qml->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary"));
+}
+
+bool StageLayout::showsMessages() const
+{
+    return std::any_of(m_drawn.regions.cbegin(), m_drawn.regions.cend(), [](const TextRegion &r) {
+        return r.source == RegionSource::Message && !r.hidden;
+    });
 }
 
 void StageLayout::choose(const QString &templateId)

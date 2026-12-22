@@ -82,6 +82,17 @@ The stage output shows the musicians and the speaker what comes next. For exampl
 - To see a stage template in the operator window, pick it in the menu above the **Live Output** preview. This changes only the preview, not the stage output.
 - Black and the logo never cover the slides on the stage output. A box in the stage template that mirrors the audience output shows black or the logo, as the audience sees it.
 
+### Stage messages
+
+A stage message is a short note to the people on stage, such as "Wrap up". Only the stage output shows it, never the audience or livestream output. The saved messages are at the bottom of the right rail, under **Stage Messages**.
+
+- To save a message, click **+** and type it. **Clock** adds `{clock}` to the text, which shows the time on the stage. **Clears** sets whether the message goes away after a set time or stays until you clear it.
+- To show a message, click it. It replaces any message that's already up. The message that's up is highlighted in the list, and it also shows at the bottom of the rail.
+- To take it down, click **Clear** at the bottom of the rail. Clear All, black, the logo, a new slide and another service all leave it up.
+- To edit, move or delete a message, click **…** next to it, or right-click it. If the message is up, an edit shows on the stage at once. If you delete it, it stays up until you clear it.
+
+The message shows in the stage template's Message box, which also sets its look and the clock's format. If the stage template has no Message box, or the box is hidden, the rail says so and the message doesn't show. The built-in Default template has one. To add one to your own template, click **Edit Stage…** in the toolbar.
+
 ## When something goes wrong
 
 ### An output is black
@@ -103,7 +114,7 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. A banner starts with "Visualis didn't quit normally last time" and names the slide it reopened on.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. A stage message that was up comes back, unless its time has run out. A banner starts with "Visualis didn't quit normally last time" and names the slide it reopened on.
 3. Check the preview, then click **OK** on the banner and carry on.
 
 If the banner says the live slide "wasn't restored", the slide stays off and only the background comes back. If black or the logo was on, the output comes back as black. Click the slide you need to take it live again.
