@@ -202,8 +202,9 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in
-    // Theme mode, where the service is off screen and Option turns off a box drag's snapping (#554).
+    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in Edit
+    // and Theme modes, where the service is off screen (#554, #557). In Theme mode, Option also turns
+    // off a box drag's snapping.
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
@@ -213,13 +214,13 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+Up"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex > 0
+        enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex > 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
     }
     Shortcut {
         sequence: "Alt+Down"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex >= 0
+        enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
     // Delete, or Backspace, the Mac's delete key, deletes the last thing clicked if it can be deleted
