@@ -26,9 +26,10 @@ public:
     // that's up, because it's also set when another library opens, or this one is restored, and
     // that library can hold the same message with other wording.
     void setSaved(const StageMessageList &saved) { m_saved = saved; }
-    // The operator edited `message`. If it's up, the edit reaches the stage. A new clear time
-    // counts from the edit, and new text keeps the time it had left.
-    void applyEdit(const StageMessage &message);
+    // The operator edited `message`. If it's up, the edit reaches the stage. With `newClearTime`, its
+    // clear time counts from the edit. Without it, the message that's up keeps the time it had left,
+    // even if the saved one has another clear time because it came from another library.
+    void applyEdit(const StageMessage &message, bool newClearTime);
     // Puts up a message from the list in place of any other. Showing the one that's already up
     // restarts its clear time. Returns false and changes nothing for an id that isn't in the list.
     bool show(const QUuid &id);

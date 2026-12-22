@@ -13,11 +13,14 @@ std::optional<QString> stageMessageText(const QString &text)
     return trimmed;
 }
 
-void StageMessage::edit(const QString &newText, int newClearAfter)
+bool StageMessage::edit(const QString &newText, int newClearAfter)
 {
     text = newText;
+    if (newClearAfter == clearAfter)
+        return false;
     clearAfter = newClearAfter;
     extra.remove("clearAfter");
+    return true;
 }
 
 QJsonObject stageMessageToJson(const StageMessage &message)

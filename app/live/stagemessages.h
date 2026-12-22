@@ -62,8 +62,9 @@ public:
 
 signals:
     void messagesChanged();
-    // The operator edited `message` here. Another library's version of it isn't an edit.
-    void messageEdited(const visualis::StageMessage &message);
+    // The operator edited `message` here, and `newClearTime` says whether that changed its clear
+    // time. Another library's version of it isn't an edit.
+    void messageEdited(const visualis::StageMessage &message, bool newClearTime);
     void reportChanged();
 
 private:

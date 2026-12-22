@@ -92,20 +92,20 @@ private slots:
         state.setSaved({m});
         state.show(m.id);
         QSignalSpy messageChanged(&state, &StageMessageState::changed);
-        state.applyEdit({QUuid::createUuid(), "Slower", 30, {}});
-        state.applyEdit(m);
+        state.applyEdit({QUuid::createUuid(), "Slower", 30, {}}, true);
+        state.applyEdit(m, false);
         QCOMPARE(messageChanged.size(), 0);   // another message, and no change
 
         m.text = "Wrap up now";
-        state.applyEdit(m);
+        state.applyEdit(m, false);
         QCOMPARE(state.text(), "Wrap up now");
         QCOMPARE(state.secondsLeft(), 0);
         m.clearAfter = 60;
-        state.applyEdit(m);
+        state.applyEdit(m, true);
         const QDateTime clearsAt = state.live().clearsAt;
         QVERIFY(clearsAt > QDateTime::currentDateTimeUtc().addSecs(50));   // counts from the change
         m.text = "Wrap up";
-        state.applyEdit(m);
+        state.applyEdit(m, false);
         QCOMPARE(state.live().clearsAt, clearsAt);   // new text keeps the time it had
         QCOMPARE(messageChanged.size(), 3);
 

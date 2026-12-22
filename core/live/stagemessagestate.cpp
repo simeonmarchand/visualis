@@ -22,11 +22,11 @@ StageMessageState::StageMessageState(QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &StageMessageState::clear);
 }
 
-void StageMessageState::applyEdit(const StageMessage &message)
+void StageMessageState::applyEdit(const StageMessage &message, bool newClearTime)
 {
     if (m_live.isNull() || message.id != m_live.message.id)
         return;
-    if (message.clearAfter != m_live.message.clearAfter) {
+    if (newClearTime) {
         put({message, clearsAtFromNow(message)});
     } else if (message.text != m_live.message.text) {
         m_live.message.text = message.text;

@@ -165,10 +165,10 @@ bool StageMessages::edit(const QString &id, const QString &text, int clearAfter)
     if (!usable)
         return false;
     StageMessageList next = messages();
-    next[row].edit(*usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds));
+    const bool newClearTime = next[row].edit(*usable, std::clamp(clearAfter, 0, kMaxStageMessageSeconds));
     if (!commit(next))
         return false;
-    emit messageEdited(next[row]);
+    emit messageEdited(next[row], newClearTime);
     return true;
 }
 

@@ -130,7 +130,7 @@ private slots:
     }
 
     // Fields from a newer version, and a clear time this version can't use, are written back when
-    // another message is edited. An edit to the message itself replaces its clear time.
+    // any message is edited. Only a new clear time replaces the one it can't use.
     void anEditKeepsTheFieldsThisVersionDoesntKnow()
     {
         const QString stored = QStringLiteral(
@@ -143,6 +143,11 @@ private slots:
             return QJsonDocument::fromJson(m_songs->library()->setting(kStageMessagesSetting).toUtf8())[0].toObject();
         };
         QCOMPARE(first()["timer"].toObject()["to"].toString(), "10:30");
+        QCOMPARE(first()["clearAfter"].toInt(), -7);
+
+        // The dialog shows such a time as 0, so saving new text sends 0 back.
+        QVERIFY(m_messages->edit(id(0), "Wrap it up", 0));
+        QCOMPARE(first()["text"].toString(), "Wrap it up");
         QCOMPARE(first()["clearAfter"].toInt(), -7);
 
         QVERIFY(m_messages->edit(id(0), "Wrap up now", 60));
@@ -171,6 +176,13 @@ private slots:
         QCOMPARE(m_live->stageMessage()->text(), "Wrap up now");
         QVERIFY(!m_live->stageMessage()->live().clearsAt.isValid());
         QCOMPARE(changed.size(), 0);
+
+        // An edit here applies, but new wording alone doesn't bring this library's clear time with it.
+        QVERIFY(m_messages->edit(id(0), "Wrap it up", 60));
+        QCOMPARE(m_live->stageMessage()->text(), "Wrap it up");
+        QCOMPARE(m_live->stageMessage()->secondsLeft(), 0);
+        QVERIFY(m_messages->edit(id(0), "Wrap it up", 30));
+        QVERIFY(m_live->stageMessage()->secondsLeft() > 0);
     }
 
     // A read that fails isn't an empty list, so the edit is refused and the list stays as it was.

@@ -22,8 +22,9 @@ struct StageMessage {
     // doesn't know, and a "clearAfter" it can't use.
     QJsonObject extra;
 
-    // Changes the text and clear time, dropping a stored clear time this version couldn't use.
-    void edit(const QString &newText, int newClearAfter);
+    // Changes the text and clear time, and returns whether the clear time changed. A stored clear
+    // time this version can't use reads as 0, and stays stored until it's set to something else.
+    bool edit(const QString &newText, int newClearAfter);
 
     bool operator==(const StageMessage &) const = default;
 };
