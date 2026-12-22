@@ -1,6 +1,11 @@
+#include "library/library.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/songusage.h"
+#include "live/songusagestore.h"
+#include "otherprogram.h"
+#include "service/servicestore.h"
+#include "song/songstore.h"
 
 #include <QtTest>
 
@@ -40,6 +45,13 @@ ServiceItem songItem(const Song &s)
     return {.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = s.title, .ref = s.id};
 }
 
+SongUsage usage(const QString &title, const QDateTime &when, const QUuid &service = {})
+{
+    return {QUuid::createUuid(), when, when.date(), shown(title, service)};
+}
+
+const QDate kFirst(2026, 1, 1), kLast(2026, 12, 31);
+
 // Follows a LiveState, as the app's recorder does.
 struct Audience
 {
@@ -74,7 +86,18 @@ class TestSongUsage : public QObject
 {
     Q_OBJECT
 
+    QTemporaryDir m_dir;
+    std::unique_ptr<Library> m_library;
+
 private slots:
+    void init()
+    {
+        static int n = 0;
+        m_library = Library::open(m_dir.filePath(QString::number(++n))).library;
+        QVERIFY(m_library);
+    }
+    void cleanup() { m_library.reset(); }
+
     void aSongCountsOnceItHasShownForTenSeconds()
     {
         SongUsageCounter counter;
@@ -262,6 +285,123 @@ private slots:
         QCOMPARE(a.songs.readable(a.live).first().library, QString("/library"));
         a.live.show(fromLibrary(song("Noel")), 1);
         QCOMPARE(a.songs.readable(a.live).first().library, QString("/other"));
+    }
+
+    void theLibraryKeepsWhatWasShown()
+    {
+        SongUsage joy = usage("Joy", kSunday);
+        joy.song.authors = "Isaac Watts";
+        joy.song.ccliNumber = "24016";
+        QVERIFY(addSongUsage(*m_library, {joy, usage("Noel", kSunday.addSecs(300))}).ok());
+
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QVERIFY2(kept.error.isEmpty(), qPrintable(kept.error));
+        QCOMPARE(kept.entries.size(), 2);
+        const SongUsageEntry &e = kept.entries[0];
+        QCOMPARE(e.usage.id, joy.id);
+        QCOMPARE(e.usage.shownAt, kSunday);
+        QCOMPARE(e.usage.day, kSunday.date());
+        QCOMPARE(e.usage.song.song, joy.song.song);
+        QCOMPARE(e.usage.song.title, QString("Joy"));
+        QCOMPARE(e.usage.song.authors, QString("Isaac Watts"));
+        QCOMPARE(e.usage.song.ccliNumber, QString("24016"));
+        QCOMPARE(kept.entries[1].usage.song.title, QString("Noel"));
+    }
+
+    void aSongIsKeptOncePerServiceAndDay()
+    {
+        const QUuid early = QUuid::createUuid(), late = QUuid::createUuid();
+        const auto add = [&](const SongUsage &u) { return addSongUsage(*m_library, {u}).ok(); };
+        QVERIFY(add(usage("Joy", kSunday, early)));
+        QVERIFY(add(usage("Joy", kSunday.addSecs(600), early)));   // again, the same day
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries.size(), 1);
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].usage.shownAt, kSunday);
+        QVERIFY(add(usage("Joy", kSunday.addSecs(7200), late)));
+        QVERIFY(add(usage("Joy", kSunday.addDays(7), early)));
+        QVERIFY(add(usage("Joy", kSunday)));   // outside a service
+        QVERIFY(add(usage("Joy", kSunday)));
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries.size(), 4);
+    }
+
+    void aRangeIncludesBothItsDays()
+    {
+        for (int day : {0, 1, 2, 3})
+            QVERIFY(addSongUsage(*m_library, {usage(QString::number(day), kSunday.addDays(day))}).ok());
+        QList<SongUsage> found;
+        for (const SongUsageEntry &e : songUsage(*m_library, kSunday.date().addDays(1), kSunday.date().addDays(2)).entries)
+            found << e.usage;
+        QCOMPARE(titles(found), QStringList({"1", "2"}));
+    }
+
+    void aRemovedEntryIsGoneAndCanBeRecordedAgain()
+    {
+        const SongUsage rehearsal = usage("Joy", kSunday);
+        QVERIFY(addSongUsage(*m_library, {rehearsal, usage("Noel", kSunday)}).ok());
+        QVERIFY(removeSongUsage(*m_library, rehearsal.id).ok());
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries.size(), 1);
+        QVERIFY(addSongUsage(*m_library, {usage("Joy", kSunday.addSecs(3600))}).ok());
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries.size(), 2);
+    }
+
+    void aDeletedSongAndServiceStayInTheList()
+    {
+        SongStore songs(*m_library);
+        Song joy = song("Joy");
+        QVERIFY(songs.saveAlone(joy, Library::Transaction::Lock::NowOrBusy).ok);
+        ServiceStore services(*m_library);
+        Service sunday;
+        sunday.title = "Sunday Morning";
+        QVERIFY(services.save(sunday).ok);
+        SongUsage u = usage("Joy", kSunday, sunday.id);
+        u.song.song = joy.id;
+        QVERIFY(addSongUsage(*m_library, {u}).ok());
+        QCOMPARE(songUsage(*m_library, kFirst, kLast).entries[0].serviceTitle, QString("Sunday Morning"));
+
+        QSqlQuery q(m_library->database());
+        QVERIFY(q.exec("DELETE FROM song") && q.exec("DELETE FROM service"));
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QCOMPARE(kept.entries.size(), 1);
+        QCOMPARE(kept.entries[0].usage.song.title, QString("Joy"));
+        QCOMPARE(kept.entries[0].serviceTitle, QString());
+    }
+
+    // The operator looks the number up and types it into the song. Earlier entries then have it too.
+    void aMissingNumberComesFromTheSongInTheLibrary()
+    {
+        SongStore songs(*m_library);
+        Song joy = song("Joy");
+        joy.credits.ccliNumber = "24016";
+        QVERIFY(songs.saveAlone(joy, Library::Transaction::Lock::NowOrBusy).ok);
+        SongUsage without = usage("Joy", kSunday), with = usage("Joy", kSunday.addDays(7));
+        without.song.song = with.song.song = joy.id;
+        with.song.ccliNumber = "999";
+        QVERIFY(addSongUsage(*m_library, {without, with}).ok());
+        const SongUsageList kept = songUsage(*m_library, kFirst, kLast);
+        QCOMPARE(kept.entries[0].usage.song.ccliNumber, QString("24016"));
+        QCOMPARE(kept.entries[1].usage.song.ccliNumber, QString("999"));   // as it was
+    }
+
+    void aBusyLibraryIsReportedWithoutWaiting()
+    {
+        OtherProgram other(m_library->folder());
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer took;
+        took.start();
+        const SongUsageWrite add = addSongUsage(*m_library, {usage("Joy", kSunday)});
+        const SongUsageWrite remove = removeSongUsage(*m_library, QUuid::createUuid());
+        QVERIFY_DIDNT_WAIT_ON_LOCK(took.elapsed());
+        QVERIFY(add.busy && !add.ok());
+        QVERIFY(remove.busy && !remove.ok());
+    }
+
+    void anEntrySinceATimeIsFound()
+    {
+        const QUuid service = QUuid::createUuid();
+        QVERIFY(addSongUsage(*m_library, {usage("Joy", kSunday, service)}).ok());
+        QVERIFY(songUsedSince(*m_library, shown("Joy", service), kSunday.addSecs(-60)));
+        QVERIFY(!songUsedSince(*m_library, shown("Joy", service), kSunday.addSecs(60)));
+        QVERIFY(!songUsedSince(*m_library, shown("Joy"), kSunday.addSecs(-60)));
+        QVERIFY(!songUsedSince(*m_library, shown("Noel", service), kSunday.addSecs(-60)));
     }
 
     void aClockSetBackAddsNoTime()

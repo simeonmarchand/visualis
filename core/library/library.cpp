@@ -303,6 +303,14 @@ const std::vector<Migration> &Library::migrations()
         // this column existed loops. The column has no CHECK constraint, so #420 can add 'next'
         // without rebuilding the table.
         {16, {"ALTER TABLE media_asset ADD COLUMN end_action TEXT NOT NULL DEFAULT 'loop'"}},
+        // Which songs were shown (#378), one entry per song, service and local day. It has no foreign
+        // keys, and keeps the title and credits as they were, so an entry outlives its song and
+        // service. service_id is '' for a song shown outside a service.
+        {17, {"CREATE TABLE song_usage ("
+              " id TEXT PRIMARY KEY, shown_at TEXT NOT NULL, day TEXT NOT NULL,"
+              " service_id TEXT NOT NULL DEFAULT '', song_id TEXT NOT NULL, title TEXT NOT NULL,"
+              " authors TEXT NOT NULL DEFAULT '', ccli_number TEXT NOT NULL DEFAULT '',"
+              " UNIQUE (day, service_id, song_id))"}},
     };
     return all;
 }
