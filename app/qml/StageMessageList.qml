@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The saved stage messages in the right rail (#373). A click on a message shows it on the stage,
-// and its menu edits, moves and deletes it. StageMessageStrip shows which one is up and clears it.
+// The saved stage messages in the right rail (#373). Clicking a message shows it on the stage. Its
+// menu edits, moves and deletes it. StageMessageStrip shows which message is up and clears it.
 // Nothing here takes the keyboard focus, so the live keys keep working after a click.
 ColumnLayout {
     id: root
@@ -19,7 +19,7 @@ ColumnLayout {
     QtObject {
         readonly property StageMessageDialog dialog: StageMessageDialog { id: messageDialog }
 
-        // Acts on the message it opened for, by id, because the rows can change while it's open.
+        // Acts by id on the message it opened for, because the rows can change while it's open.
         readonly property VMenu menu: VMenu {
             id: messageMenu
             objectName: "stageMessageMenu"
@@ -64,7 +64,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
-    // Before a message is up, so the operator learns it here and not mid-sermon.
+    // This shows before a message is up, so the operator finds out before the sermon.
     Label {
         objectName: "stageMessagesNoBox"
         Layout.fillWidth: true
@@ -84,7 +84,7 @@ ColumnLayout {
             required property int index
             required property string messageId
             required property int clearAfter
-            // `text` is AbstractButton's own property, which the model's role sets.
+            // `text` is AbstractButton's own property. The model's role sets it.
             required text
             readonly property bool up: LiveState.stageMessage.messageId === messageId
 
@@ -161,7 +161,7 @@ ColumnLayout {
         }
     }
 
-    // Why a move or a delete wasn't saved. The dialog shows its own.
+    // Why a move or a delete wasn't saved. The dialog shows its own errors.
     Label {
         objectName: "stageMessagesReport"
         Layout.fillWidth: true

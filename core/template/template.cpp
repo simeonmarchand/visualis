@@ -668,7 +668,7 @@ Template builtInStageTemplate()
     region("next", RegionSource::NextSlide, {margin, 0.703148, width, 0.266667}, 0.07, 0.025, 600,
            "#e8b04a", HAlign::Left, VAlign::Top);
     // Draws nothing until the operator shows a stage message (#373). Then it covers the end of the
-    // next slide, on a fill that no slide text has, so the people on stage notice it.
+    // next slide. Its fill is one that no slide text has, so the people on stage notice it.
     RegionStyle *message = region("message", RegionSource::Message, {margin, 0.8, width, 0.17}, 0.10, 0.03, 700,
                                   "#ffffff", HAlign::Center, VAlign::Center);
     message->fill.enabled = true;

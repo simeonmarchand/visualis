@@ -756,7 +756,7 @@ private slots:
         QVERIFY(runCommand(live, "show_stage_message", slower.id.toString(QUuid::WithoutBraces)));
         QCOMPARE(live.stageMessage()->text(), "Slower");   // one at a time
 
-        // The layers the audience and livestream outputs draw are as they were.
+        // The layers that the audience and livestream outputs draw haven't changed.
         QCOMPARE(live.content(), content);
         QCOMPARE(live.nextContent(), next);
         QVERIFY(live.lowerThird().regions.isEmpty());
@@ -786,8 +786,8 @@ private slots:
         QCOMPARE(live.stageMessage()->text(), "Wrap up");   // still up
     }
 
-    // Clear All, black and the logo act on the audience output, and the stage keeps its text
-    // under them, so it keeps its message too.
+    // Clear All, black and the logo act on the audience output. The stage keeps its text during
+    // them, so it keeps its message too.
     void aStageMessageStaysUntilItsOwnClear()
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};

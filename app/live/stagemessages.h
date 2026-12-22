@@ -17,16 +17,17 @@ namespace visualis {
 class Library;
 }
 
-// The library's saved stage messages (#373), which the right rail lists and edits. LiveState holds
-// the message that's up, and livestateqml.h passes it this list. Follows the open library.
+// The library's saved stage messages (#373). The right rail lists and edits them. LiveState holds
+// the message that's up, and livestateqml.h passes it this list. The list reloads when another
+// library opens.
 class StageMessages : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(int count READ rowCount NOTIFY messagesChanged)
-    // Why the last edit failed, or why the saved list couldn't be read, for the rail to show.
-    // Empty after a successful edit.
+    // Why the last edit failed, or why the saved list couldn't be read. The rail shows it.
+    // It's empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
     Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
@@ -45,9 +46,10 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // Each edit names its message by id and is saved immediately, without waiting on another
-    // program's lock. An edit that can't be made or saved changes nothing, returns false, and puts
-    // the reason in `report`. So does any edit while the saved list can't be read. `clearAfter` is in seconds, 0 to stay until cleared.
+    // Each edit names its message by id. It saves immediately and doesn't wait on another program's
+    // lock. An edit that can't be made or saved changes nothing, returns false, and puts the reason
+    // in `report`. Every edit fails this way while the saved list can't be read. `clearAfter` is in
+    // seconds, and 0 means the message stays until cleared.
     Q_INVOKABLE bool add(const QString &text, int clearAfter);
     Q_INVOKABLE bool edit(const QString &id, const QString &text, int clearAfter);
     // Moves the message up (-1) or down (1). Does nothing at either end.
@@ -63,10 +65,10 @@ signals:
     void reportChanged();
 
 private:
-    // Reads the list again if the library's copy isn't the one shown: another library is open, or
-    // an import added messages.
+    // Reads the list again if the library's copy differs from the one shown. That happens when
+    // another library is open or an import added messages.
     void sync();
-    // The row of the message with this id, or -1 after refusing the edit.
+    // The row of the message with this id. If there is none, refuses the edit and returns -1.
     qsizetype find(const QString &id);
     std::optional<QString> usableText(const QString &text);
     // Saves `next` and shows it.

@@ -42,7 +42,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Solid color background**: a background that is one color. It is stored as `"#RRGGBB"` in every place where an asset id can name a background (#399). A solid color background is a value, not a media asset. It has no file, so it is never missing and never appears in the media library. `BackgroundRef` in `core/media/backgroundref.h` holds either a media asset id or a solid color.
 
-**Stage message**: a short note to the people on stage, such as "Wrap up" (#373). The library saves a list of them, and the operator shows one at a time from the right rail. It draws in the stage template's Message box and never on the audience or livestream output. `{clock}` in its text shows the time.
+**Stage message**: a short note to the people on stage, such as "Wrap up" (#373). The library saves a list of stage messages, and the operator shows one at a time from the right rail. The message appears in the stage template's Message box, never on the audience or livestream output. `{clock}` in the text shows the time.
 
 **Operator transition**: the transition that the operator sets for the text layer or the background layer in the bottom bar of Show mode (#414). While an operator transition is set, it replaces the slide and template transitions for everything that goes on or off that layer. The slide and template transitions do not change, so setting the layer back to Template restores them. An operator transition is not an override in the sense defined above. Nothing saves it, and the app starts with no operator transition set. `LiveState::setOperatorTransition` in `core/live/livestate.h` sets it.
 

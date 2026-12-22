@@ -5,15 +5,15 @@
 
 namespace visualis {
 
-// The library's saved list of stage messages (#373), one library setting. The app's list, the
-// export and the import all read and write it here, so they treat a damaged list alike.
+// The library's saved list of stage messages (#373), stored as one library setting. The app's list,
+// the export and the import all read and write it here, so they treat a damaged list alike.
 
-// An empty list when nothing is saved.
+// Returns an empty list when nothing is saved.
 StageMessagesResult loadStageMessages(const Library &library);
 
 // Replaces the messages in `loaded` with `messages` and saves them, along with the entries that
-// couldn't be read. Doesn't wait on another program's lock. Refuses, with an error, when `loaded`
-// couldn't be read at all, so a damaged list is never overwritten.
+// couldn't be read. Doesn't wait on another program's lock. Returns an error when `loaded` couldn't
+// be read at all, so a damaged list is never overwritten.
 Library::WriteNow saveStageMessages(Library &library, const StageMessagesResult &loaded, const StageMessageList &messages);
 
 struct AddedStageMessages {

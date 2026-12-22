@@ -70,7 +70,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
-            // The rail that shows it may be hidden, so the banner says it came back.
+            // The rail that shows the message may be hidden, so the banner says it came back.
             const bool message = live->stageMessage()->restore(s.stageMessage);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
                 live->restoreBackground(s.background);

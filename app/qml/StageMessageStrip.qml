@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The stage message that's up (#373), with its Clear button, at the bottom of the right rail. It's
-// outside the rail's scrolling part, so it always shows, and it also shows a message that was
+// outside the rail's scrolling part, so it's always visible. It also shows a message that was
 // deleted from the list while it was up.
 Rectangle {
     id: strip

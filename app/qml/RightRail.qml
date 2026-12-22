@@ -369,7 +369,7 @@ Rectangle {
             }
         }
 
-        // Below the scrolling part, so showing a message doesn't move the row just clicked.
+        // This is below the scrolling part, so showing a message doesn't move the row just clicked.
         StageMessageStrip {
             Layout.fillWidth: true
         }

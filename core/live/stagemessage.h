@@ -24,13 +24,13 @@ struct StageMessage {
 
 using StageMessageList = QList<StageMessage>;
 
-// The message on the stage now.
+// The message that's up.
 struct LiveStageMessage {
     StageMessage message;
     QDateTime clearsAt;   // UTC, or invalid when it doesn't clear itself
 
     bool isNull() const { return message.text.isEmpty(); }
-    // Whether it should have cleared itself by `now`.
+    // Whether the message should have cleared itself by `now`.
     bool hasRunOut(const QDateTime &now) const
     {
         return message.clearAfter > 0 && clearsAt.isValid() && clearsAt <= now;
@@ -43,12 +43,14 @@ inline const QString kStageMessagesSetting = QStringLiteral("stage_messages");
 inline constexpr int kMaxStageMessageLength = 500;
 inline constexpr int kMaxStageMessageSeconds = 24 * 60 * 60;
 
-// The text as stored: trimmed. Nothing when it's empty or over kMaxStageMessageLength.
+// The text as stored, which is trimmed. Returns nothing when the text is empty or longer than
+// kMaxStageMessageLength.
 std::optional<QString> stageMessageText(const QString &text);
 
-// One message: {"id", "text", "clearAfter"}. The crash journal uses it too.
+// One message as {"id", "text", "clearAfter"}. The crash journal uses this format too.
 QJsonObject stageMessageToJson(const StageMessage &message);
-// Nothing when it has no usable id or text. A bad time becomes 0. `problem` says what was wrong.
+// Returns nothing when the message has no usable id or text. A bad time becomes 0. `problem` says
+// what was wrong.
 std::optional<StageMessage> stageMessageFromJson(const QJsonValue &json, QString *problem);
 
 struct StageMessagesResult {
@@ -60,7 +62,7 @@ struct StageMessagesResult {
     QString error;          // set when the text isn't a JSON array; the rest is then empty
     bool operator==(const StageMessagesResult &) const = default;
 };
-// As stored in the library's settings and in a library export: an array of messages.
+// The array of messages stored in the library's settings and in a library export.
 QString stageMessagesToJson(const StageMessageList &list, const QJsonArray &skipped = {});
 StageMessagesResult stageMessagesFromJson(const QString &json);
 

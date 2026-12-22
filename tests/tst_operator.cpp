@@ -4919,7 +4919,7 @@ private slots:
         QCOMPARE(findItem(pane, "mappingKey" + r)->property("text").toString(), "1");
         QQuickItem *command = findItem(pane, "mappingCommand" + r);
         QCOMPARE(command->property("currentText").toString(), "Go to Song Slide");
-        // Every command but Show Stage Message, since Settings can't pick a message (#373).
+        // Every command except Show Stage Message, since Settings can't pick a message (#373).
         QCOMPARE(command->property("count").toInt(), commandNames().size() - 1);
 
         // Other rows don't offer Go to Song Slide either, since Settings can't pick a slide.

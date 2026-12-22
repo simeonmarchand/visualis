@@ -744,7 +744,7 @@ private slots:
         QTRY_COMPARE(text(stage, "stageText_clock"), formatClock(QTime::currentTime(), t.regions[0].clock, QLocale()));
     }
 
-    // A stage message (#373) draws in the stage's Message box and on no other output.
+    // A stage message (#373) appears in the stage's Message box and on no other output.
     void aStageMessageShowsOnTheStageOnly()
     {
         openLibrary();
@@ -758,7 +758,7 @@ private slots:
         const StageMessage message{QUuid::createUuid(), "Wrap up, it's {clock}", 0};
         m_live->stageMessage()->setSaved({message});
         QVERIFY(m_live->stageMessage()->show(message.id));
-        // Both sides are read again on each try, so a second changing during the check doesn't fail it.
+        // Each try reads both sides again, so the check still passes if the second changes during it.
         const auto expected = [] {
             return QStringLiteral("Wrap up, it's ") + formatClock(QTime::currentTime(), ClockFormat{}, QLocale());
         };

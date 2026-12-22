@@ -418,7 +418,7 @@ void LibraryImportWriter::State::writeService(Service service)
                                .arg(service.title, samePlan->title);
 }
 
-// The list is one setting, so it's one write.
+// The list is one setting, so one write saves it.
 void LibraryImportWriter::State::writeStageMessages(const StageMessageList &messages)
 {
     const AddedStageMessages r = addStageMessages(library, messages);

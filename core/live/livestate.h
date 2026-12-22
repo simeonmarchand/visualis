@@ -251,7 +251,7 @@ public:
     QVariantMap operatorTransitionsMap() const;
     static int maxTransitionMs();
 
-    // The stage message (#373), apart from the layers.
+    // The stage message (#373). It's separate from the layers.
     StageMessageState *stageMessage() const { return m_stageMessage; }
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one

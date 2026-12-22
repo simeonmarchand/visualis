@@ -167,7 +167,7 @@ private slots:
         QVERIFY(layout.problem().isEmpty());
     }
 
-    // The rail warns when a message has no box to show in (#373).
+    // The rail warns when the layout has no box to show a message in (#373).
     void showsMessagesOnlyWithAVisibleMessageBox()
     {
         StageLayout layout(m_templates.get());

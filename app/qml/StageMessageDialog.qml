@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a stage message (#373), or edits the one openFor() names. A save that fails leaves the
-// dialog open with the typed text and says why.
+// Adds a stage message (#373), or edits the one openFor() names. If a save fails, the dialog stays
+// open with the typed text and says why.
 VDialog {
     id: dialog
     objectName: "stageMessageDialog"

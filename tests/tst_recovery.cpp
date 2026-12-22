@@ -162,7 +162,7 @@ private slots:
         QVERIFY2(recovery.message().contains("black"), qPrintable(recovery.message()));
     }
 
-    // #373: the stage message comes back for the time it had left, and the operator is told.
+    // The stage message (#373) comes back for the time it had left, and the banner tells the operator.
     void afterACrashTheStageMessageComesBack()
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 600};
@@ -968,8 +968,8 @@ private slots:
         QCOMPARE(live.cover(), LiveState::Cover::Black);
     }
 
-    // The stage message (#373) comes back even when the live song can't, and the banner says so,
-    // since the rail that shows it may be hidden.
+    // The stage message (#373) comes back even when the live song can't. The banner says so, since
+    // the rail that shows the message may be hidden.
     void aRefusedJournalSaysTheStageMessageCameBack()
     {
         LiveSnapshot big;

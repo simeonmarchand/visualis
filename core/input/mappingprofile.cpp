@@ -257,7 +257,7 @@ Mapping fitted(Mapping m, const Mapping &before)
         // A slide number doesn't carry over as a group key or an item.
         if (takes != commandArgument(before.command) && m.argument == before.argument)
             m.argument = {};
-        // What Settings can't set has no default.
+        // A command whose argument Settings can't set has no default.
         if (!m.argument.isValid() && settingsCanSet(takes))
             m.argument = takes == CommandArgument::GroupKey ? QVariant(QStringLiteral("A")) : QVariant(0);
     }

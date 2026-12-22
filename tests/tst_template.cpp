@@ -1042,7 +1042,7 @@ private slots:
             {"clock", RegionSource::Clock, {0.81, 0.03, 0.173125, 0.0743}},
             {"current", RegionSource::CurrentSlide, {0.016875, 0.12537, 0.96625, 0.533333}},
             {"next", RegionSource::NextSlide, {0.016875, 0.703148, 0.96625, 0.266667}},
-            // Last, so a message draws over the next slide (#373).
+            // The Message box is last, so a message draws over the next slide (#373).
             {"message", RegionSource::Message, {0.016875, 0.8, 0.96625, 0.17}},
         };
         QCOMPARE(t.regions.size(), expected.size());
@@ -1243,7 +1243,7 @@ private slots:
         QCOMPARE(read.tmpl->region("message")->clock, t.region("message")->clock);
     }
 
-    // The stage draws messages (#373), so a layout with only a Message box is one it can draw.
+    // The stage draws messages (#373), so it can draw a layout with only a Message box.
     void aMessageOnlyStageTemplateIsDrawn()
     {
         Template t = builtInStageTemplate();
@@ -1254,8 +1254,8 @@ private slots:
         QVERIFY(choice.problem.isEmpty());
     }
 
-    // A stage template that would draw nothing (all its regions removed, or a newer version's
-    // sources) would black out the stage.
+    // A stage template that draws nothing would black out the stage. That happens when all its
+    // regions are removed, or when its sources come from a newer version.
     void aStageTemplateWithNothingToDrawFallsBack_data()
     {
         QTest::addColumn<QList<RegionSource>>("sources");

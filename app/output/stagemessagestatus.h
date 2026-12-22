@@ -11,13 +11,13 @@ class QQmlEngine;
 class StageLayout;
 
 // Whether a stage message that's up (#373) reaches the people on stage. The rail's list and strip
-// both read it, so they can't disagree.
+// both read this, so they always agree.
 class StageMessageStatus : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Why the stage doesn't show messages, as the end of "Not on stage: ...". Empty when it does.
+    // Why the stage doesn't show messages, worded to follow "Not on stage: ". Empty when it does.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
 public:

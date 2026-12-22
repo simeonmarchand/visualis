@@ -6,8 +6,8 @@
 
 using namespace visualis;
 
-// Stage messages (#373): the saved list, as stored in the library and in an export, and the message
-// that's up.
+// Tests for stage messages (#373). They cover the saved list, as stored in the library and in an
+// export, and the message that's up.
 class StageMessageTest : public QObject
 {
     Q_OBJECT
@@ -39,7 +39,7 @@ private slots:
         QCOMPARE(read.messages[1].text, "Slow down");
         QCOMPARE(read.warnings.size(), 5);   // the bad time and four entries
         QCOMPARE(read.skipped.size(), 4);
-        // Written back as they were, after the messages.
+        // These entries are written back unchanged, after the messages.
         const StageMessagesResult again = stageMessagesFromJson(stageMessagesToJson(read.messages, read.skipped));
         QCOMPARE(again.messages, read.messages);
         QCOMPARE(again.skipped, read.skipped);
@@ -84,7 +84,7 @@ private slots:
     }
 
     // An edit to the message that's up reaches the stage, as an edit to the live song does.
-    // Deleting it leaves it up, as deleting the live song does.
+    // Deleting the message leaves it up, as deleting the live song does.
     void editsToTheMessageThatIsUpReachTheStage()
     {
         StageMessage m{QUuid::createUuid(), "Wrap up", 0};
@@ -125,7 +125,7 @@ private slots:
         QVERIFY(state.restore({m, now.addSecs(20)}));
         QCOMPARE(state.text(), "Wrap up");
         QCOMPARE(state.live().clearsAt, now.addSecs(20));
-        // The Mac's clock went back: never longer than its own time.
+        // The Mac's clock went back. The time left is never longer than the message's clear time.
         QVERIFY(state.restore({m, now.addSecs(9000)}));
         QVERIFY(state.live().clearsAt <= QDateTime::currentDateTimeUtc().addSecs(60));
         QVERIFY(state.restore({m, now.addMSecs(300)}));

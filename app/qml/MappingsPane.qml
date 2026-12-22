@@ -256,7 +256,7 @@ ColumnLayout {
                     VComboBox {
                         objectName: "mappingCommand" + row.index
                         // Leaves out the commands whose argument Settings can't set, such as Go to Song
-                        // Slide (#532), except on a row that already has one.
+                        // Slide (#532). A row that already has one still offers it.
                         readonly property var choices: InputMappings.commands.filter(
                             c => c.settable || c.argument === row.argumentKind)
                         function shown(): int { return choices.findIndex(c => c.name === row.command) }

@@ -6,7 +6,7 @@ namespace visualis {
 
 namespace {
 
-// When a message shown now clears itself, or invalid for one that doesn't.
+// When a message shown now clears itself. Invalid for a message that doesn't clear itself.
 QDateTime clearsAtFromNow(const StageMessage &message)
 {
     return message.clearAfter > 0 ? QDateTime::currentDateTimeUtc().addSecs(message.clearAfter) : QDateTime();
@@ -58,7 +58,8 @@ bool StageMessageState::restore(const LiveStageMessage &message)
         return false;
     LiveStageMessage restored = message;
     const QDateTime latest = clearsAtFromNow(message.message);
-    // Never longer than its own time: the Mac's clock may have gone back since the journal was written.
+    // The time left is never longer than the message's own clear time. The Mac's clock may have
+    // gone back since the journal was written.
     restored.clearsAt = latest.isValid() && restored.clearsAt.isValid() ? std::min(restored.clearsAt, latest) : latest;
     put(restored);
     return true;

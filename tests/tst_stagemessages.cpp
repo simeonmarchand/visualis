@@ -9,8 +9,8 @@
 
 using namespace visualis;
 
-// The saved stage messages in the app (#373): the list the library stores, and the rail that
-// shows, clears and edits them.
+// Tests for the saved stage messages in the app (#373). They cover the list the library stores, and
+// the rail that shows, clears and edits the messages.
 class StageMessagesTest : public OperatorHarness
 {
     Q_OBJECT
@@ -50,7 +50,7 @@ private slots:
         QCOMPARE(texts(), (QStringList{"Louder", "Slow down"}));
         QVERIFY(m_messages->report().isEmpty());
 
-        // Another library has its own list, and this one comes back with its library.
+        // Another library has its own list. This list comes back when its library opens again.
         const StageMessageList saved = m_messages->messages();
         const QString folder = m_songs->library()->folder();
         QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
@@ -96,8 +96,8 @@ private slots:
         QCOMPARE(texts(), (QStringList{"Wrap up", "Imported", "Slower"}));
     }
 
-    // An unreadable list stays as stored, for a later version or a person to read, and the rail
-    // says why it can't be changed.
+    // An unreadable list stays as stored, so a later version or a person can read it. The rail says
+    // why the list can't be changed.
     void anUnreadableListIsNeverOverwritten()
     {
         const QString folder = m_songs->library()->folder();
@@ -112,7 +112,7 @@ private slots:
         QCOMPARE(m_songs->library()->setting(kStageMessagesSetting), "[{\"text\": \"Wrap up");
     }
 
-    // Entries this version can't read, such as a newer version's, are written back with every edit.
+    // Every edit writes back the entries this version can't read, such as a newer version's.
     void anEditKeepsTheEntriesThatCouldNotBeRead()
     {
         QVERIFY(m_songs->library()->setSetting(kStageMessagesSetting, QStringLiteral(
@@ -145,7 +145,7 @@ private slots:
         QCOMPARE(StageMessages::timeText(90), "1 min 30 s");
     }
 
-    // --- The rail: one smoke test per entry point.
+    // The rail has one smoke test per entry point.
 
     void clickingAMessageShowsItAndClearTakesItDown()
     {
@@ -160,7 +160,7 @@ private slots:
         QTRY_VERIFY(strip->isVisible());
         QCOMPARE(item(window, "stageMessageStripText")->property("text").toString(), "Slower");
         QVERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("clears in"));
-        // The tests have no stage display, so the rail mustn't claim the message is on stage.
+        // The tests have no stage display, so the rail mustn't say the message is on stage.
         QCOMPARE(item(window, "stageMessageUp1")->property("text").toString(), "Not showing");
         QVERIFY(item(window, "stageMessageStripStatus")->property("text").toString().contains("no stage display"));
         QVERIFY(item(window, "stageMessageUp1")->isVisible());
@@ -178,8 +178,8 @@ private slots:
         QTRY_COMPARE(m_live->slideIndex(), 2);
     }
 
-    // Typing a message mustn't step slides (Space), black out (.) or clear (c, b), and the live
-    // keys work again once the dialog closes (#24, #558).
+    // Typing a message mustn't step slides (Space), black out (.) or clear (c, b). The live keys
+    // work again once the dialog closes (#24, #558).
     void addingAMessageHoldsTheLiveKeysUntilItsSaved()
     {
         QQuickWindow *window = railWindow();
@@ -295,7 +295,7 @@ private:
     }
     QString id(int row) const { return m_messages->data(m_messages->index(row), StageMessages::IdRole).toString(); }
 
-    // The operator window with a 3-slide song live, tall enough for the whole rail.
+    // The operator window with a 3-slide song live. It's tall enough for the whole rail.
     QQuickWindow *railWindow()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -304,7 +304,7 @@ private:
         return window;
     }
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
-    // Opens message `row`'s menu and clicks its item `name`.
+    // Opens the menu of message `row` and clicks its item `name`.
     [[nodiscard]] static bool pickFromMenu(QQuickWindow *window, int row, const QString &name)
     {
         click(window, QStringLiteral("stageMessageMore%1").arg(row));

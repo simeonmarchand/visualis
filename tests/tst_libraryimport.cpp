@@ -199,7 +199,7 @@ private slots:
         QCOMPARE(sv->defaultBackground, snowBg);
     }
 
-    // Stage messages (#373): the ones the library lacks go after its own, which stay as they are.
+    // The stage messages (#373) that the library lacks go after its own, which don't change.
     void stageMessagesTheLibraryLacksAreAdded()
     {
         const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0}, slower{QUuid::createUuid(), "Slower", 30};
@@ -242,7 +242,7 @@ private slots:
         QCOMPARE(to.library->setting(kStageMessagesSetting), "damaged");
     }
 
-    // A dropped clear time isn't a lost message, so it mustn't hide one that is missing.
+    // A dropped clear time isn't a lost message, so it mustn't hide a message that is missing.
     void aMissingStageMessageIsReportedBesideABadTime()
     {
         TestLibrary from;
