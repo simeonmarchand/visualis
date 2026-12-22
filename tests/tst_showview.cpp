@@ -1,3 +1,4 @@
+#include "contrast.h"
 #include "operatorharness.h"
 #include "testbuild.h"
 #include "input/inputmappings.h"
@@ -294,6 +295,7 @@ private slots:
     void editOnAHeaderEditsItsSong()
     {
         QQuickWindow *window = serviceOperatorWindow();
+        QMetaObject::invokeMethod(item(window, "serviceGrid"), "reveal", Q_ARG(int, 2), Q_ARG(int, -1));
         QVERIFY(!item(window, "gridEdit2")->isVisible());   // the Offering header has no song
         click(window, item(window, "gridEdit1"));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("edit"));
@@ -354,7 +356,6 @@ private slots:
         QQuickItem *transitions = item(window, "operatorTransitions");
         QQuickItem *picker = item(window, "serviceViewPicker");
         QQuickItem *bar = item(window, "serviceBar");
-        const auto sceneRect = [](QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
         window->resize(window->minimumWidth(), window->height());
         QTRY_VERIFY(bar->property("stacked").toBool());
         QVERIFY(!sceneRect(transitions).intersects(sceneRect(picker)));
@@ -509,6 +510,181 @@ private slots:
         QVERIFY(!item(window, "serviceTile7_0")->property("isSelected").toBool());
     }
 
+    // In every view, the space between two items is wider than the space between one item's slides
+    // (#568). The first header is at the top of the list. Headers with no slides between them
+    // stay close together.
+    void itemsStandApart_data() { allViews(); }
+    void itemsStandApart()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = longServiceWindow(4, 5);
+        window->resize(window->width(), 1400);   // tall enough to show items 0 and 1 whole
+        QQuickItem *grid = item(window, "serviceGrid");
+        const auto rect = [&](const QString &name) {
+            QQuickItem *found = waitForPlacedNamed(grid, name);
+            return found ? found->mapRectToItem(grid, QRectF(0, 0, found->width(), found->height())) : QRectF();
+        };
+        const auto header = [&](int i) { return rect(QStringLiteral("gridHeaderFill%1").arg(i)); };
+        const auto slide = [&](int i) { return rect(QStringLiteral("%1%2_%3").arg(row).arg(0).arg(i)); };
+        QTRY_VERIFY(header(1).height() > 0);
+        QCOMPARE(header(0).top(), 0.0);
+
+        if (view != ServiceGridSettings::Grid) {   // a row fills the width, as a header does
+            QVERIFY(item(window, "gridHeaderFill0")->property("color").value<QColor>()
+                    != item(window, row + "0_0")->property("color").value<QColor>());
+        }
+
+        const int columns = grid->property("columns").toInt();
+        QVERIFY(columns < 5);   // so item 0 has a second row
+        const qreal betweenSlides = slide(columns).top() - slide(0).bottom();
+        const qreal betweenItems = header(1).top() - slide(4).bottom();
+        QVERIFY2(betweenItems >= 1.5 * betweenSlides,
+                 qPrintable(QStringLiteral("%1 px between items, %2 between slides").arg(betweenItems).arg(betweenSlides)));
+
+        m_services->setCollapsed(itemField(0, "id"), true);
+        QTRY_VERIFY(header(1).top() < header(0).bottom() + betweenSlides);
+        QVERIFY(header(1).top() > header(0).bottom());   // but not touching
+    }
+
+    // Show's pane is a different shade from the sidebar and the right rail, for a service and for a
+    // library song (#568). The tiles' corners use the pane's color, so no lighter corner shows.
+    void thePaneStandsApartFromItsNeighbours()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const auto color = [](QQuickItem *i, const char *name) { return i->property(name).value<QColor>(); };
+        const QColor pane = color(item(window, "showView"), "color");
+        // The window's color at `dx` into an item, halfway down the item.
+        const auto grabbed = [window](QQuickItem *i, qreal dx) {
+            return pixelAt(window->grabWindow(), i->mapToScene(QPointF(dx, i->height() / 2)));
+        };
+        QTRY_COMPARE(grabbed(item(window, "showView"), 2), pane);
+        QQuickItem *left = item(window, "sidebar");
+        const QColor sidebar = grabbed(left, left->width() - 3);
+        QVERIFY2(sidebar != pane, qPrintable(sidebar.name()));
+        QCOMPARE(color(item(window, "rightRail"), "color"), sidebar);
+        QCOMPARE(color(serviceTile(window, 0, 0), "matte"), pane);
+
+        m_services->showLibrarySong();
+        QTRY_VERIFY(item(window, "slideTile0")->isVisible());
+        QCOMPARE(color(item(window, "slideTile0"), "matte"), pane);
+        QTRY_COMPARE(grabbed(item(window, "slideTile0"), -3), pane);
+    }
+
+    // An item's header is a filled bar whose texts have a contrast of at least 4.5:1. Its fill differs
+    // from the pane's color and from a service header's. A service header with no color also has a bar.
+    // That bar is one shade lighter than an item's, so it still stands out more (#568).
+    void anItemsHeaderIsAReadableBar()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        const auto color = [](QQuickItem *i) { return i->property("color").value<QColor>(); };
+        QQuickItem *bar = item(window, "gridHeaderFill1");
+        QVERIFY(bar->isVisible());
+        QVERIFY(color(bar) != color(item(window, "showView")));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        for (const QVariant &entry : theme->property("headerColors").value<QJSValue>().toVariant().toList())
+            QVERIFY(color(bar) != entry.toMap().value("color").value<QColor>());
+        for (QQuickItem *text : {item(window, "gridHeaderTitle1"), findItem(item(window, "gridHeader1"), "slideCount")}) {
+            const double contrast = contrastRatio(color(text), color(bar));
+            QVERIFY2(contrast >= 4.5, qPrintable(QStringLiteral("%1: %2").arg(text->objectName()).arg(contrast)));
+        }
+        // "Not in library" shows only on an item whose song is gone, but its colors are always set.
+        QQuickItem *missing = item(window, "gridHeaderMissing1");
+        const double contrast = contrastRatio(missing->property("foregroundColor").value<QColor>(), over(color(missing), color(bar)));
+        QVERIFY2(contrast >= 4.5, qPrintable(QStringLiteral("missing: %1").arg(contrast)));
+        // The open Arrangements button, under the pointer after the click and then at rest.
+        QQuickItem *button = item(window, "gridArrangements1");
+        click(window, button);
+        for (const bool hovered : {true, false}) {
+            if (!hovered)
+                QTest::mouseMove(window, sceneRect(item(window, "gridHeaderTitle1")).center().toPoint());
+            QTRY_COMPARE(button->property("hovered").toBool(), hovered);
+            const QColor fill = over(button->property("fillColor").value<QColor>(), color(bar));
+            QVERIFY(fill != color(bar));
+            const double ratio = contrastRatio(button->property("foregroundColor").value<QColor>(), fill);
+            QVERIFY2(ratio >= 4.5, qPrintable(QStringLiteral("Arrangements, hovered %1: %2").arg(hovered).arg(ratio)));
+        }
+        QMetaObject::invokeMethod(item(window, "serviceGrid"), "reveal", Q_ARG(int, 2), Q_ARG(int, -1));
+        QQuickItem *divider = item(window, "gridHeaderFill2");   // Offering
+        QVERIFY(divider->isVisible());
+        QVERIFY(color(divider).lightness() > color(bar).lightness());
+        QVERIFY(contrastRatio(color(item(window, "gridHeaderTitle2")), color(divider)) >= 4.5);
+    }
+
+    // At the smallest window size, the live item's header still shows its title, and its buttons
+    // stay inside the bar (#568).
+    void aHeaderFitsTheSmallestWindow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->goLive(0, 0));
+        QQuickItem *bar = item(window, "gridHeaderFill0");
+        QQuickItem *title = item(window, "gridHeaderTitle0");
+        QQuickItem *edit = item(window, "gridEdit0");
+        window->resize(window->minimumSize());
+        QTRY_VERIFY(item(window, "serviceBar")->property("stacked").toBool());
+        QTRY_VERIFY2(title->width() >= 60, qPrintable(QString::number(title->width())));
+        QTRY_VERIFY(sceneRect(bar).contains(sceneRect(edit)));
+        QVERIFY(sceneRect(bar).contains(sceneRect(item(window, "gridArrangements0"))));
+        QVERIFY(!findItem(edit, "buttonLabel")->isVisible());
+        QCOMPARE(edit->property("text").toString(), QStringLiteral("Edit…"));   // still its accessible name
+        QTest::mouseMove(window, sceneRect(edit).center().toPoint());
+        QTRY_VERIFY(edit->findChild<QObject *>("buttonTooltip")->property("opened").toBool());
+
+        window->resize(1400, window->height());
+        QTRY_VERIFY(findItem(edit, "buttonLabel")->isVisible());
+    }
+
+    // The operator has scrolled an item's slides out of view, and only the space under them still
+    // shows. The item whose header comes next then keeps its place on a view switch (#568).
+    void theSpaceBetweenItemsDoesntCountAsAPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(scrollHeaderTo(grid, 8, 14));
+        click(window, item(window, "serviceViewText"));
+        QTRY_VERIFY(headerAtTop(grid, 8));
+    }
+
+    // A collapsed item whose header is partly scrolled off still counts as the item at the top (#568).
+    void aPartlyShownHeaderKeepsItsPlace()
+    {
+        QQuickWindow *window = longServiceWindow(12, 6);
+        QQuickItem *grid = item(window, "serviceGrid");
+        m_services->setCollapsed(itemField(8, "id"), true);
+        QVERIFY(scrollHeaderTo(grid, 8, -25));
+        click(window, item(window, "serviceViewText"));
+        QTRY_VERIFY(headerAtTop(grid, 8));
+    }
+
+    // The rows now have several heights: a header, a header with its Arrangements bar open, a slide row
+    // and an item's last slide row. At the smallest window size, a pick and the live slide still scroll
+    // to the right place past an open Arrangements bar and a collapsed item (#568).
+    void rowsOfSeveralHeightsStillScrollToTheRightPlace_data() { allViews(); }
+    void rowsOfSeveralHeightsStillScrollToTheRightPlace()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        QQuickWindow *window = longServiceWindow(12, 5);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        window->resize(window->minimumSize());
+        QTRY_VERIFY(item(window, "serviceBar")->property("stacked").toBool());
+        QQuickItem *grid = item(window, "serviceGrid");
+        grid->setProperty("openArrangementsItemId", itemField(3, "id"));
+        m_services->setCollapsed(itemField(5, "id"), true);
+
+        m_services->pick(7);
+        QTRY_VERIFY(firstSlideAtTop(grid, 7));
+        m_services->pick(3);
+        QTRY_VERIFY(firstSlideAtTop(grid, 3));
+        m_services->pick(5);
+        QTRY_VERIFY(headerAtTop(grid, 5));
+        QVERIFY(m_services->goLive(10, 4));
+        QTRY_VERIFY(shownIn(grid, row + "10_4"));
+        QVERIFY(m_services->goLive(2, 0));
+        QTRY_VERIFY(shownIn(grid, row + "2_0"));
+    }
+
     // The size control under the service resizes the grid's tiles and saves the size (#410).
     void theSizeControlResizesTheTiles()
     {
@@ -600,9 +776,10 @@ private slots:
         QFETCH(QString, row);
         gridSettings()->setView(ServiceGridSettings::View(view));
         QQuickWindow *window = serviceOperatorWindow();
+        window->resize(window->width(), 1400);   // tall enough to show items 0 to 2
         QVERIFY(item(window, "gridHeader2"));   // Offering
+        QTRY_COMPARE(shownTiles(window, 1, row), 3);
         QCOMPARE(shownTiles(window, 2, row), 0);
-        QCOMPARE(shownTiles(window, 1, row), 3);
         click(window, item(window, "gridCollapse1"));
         QTRY_COMPARE(shownTiles(window, 1, row), 0);
     }
@@ -807,12 +984,7 @@ private slots:
         if (view == ServiceGridSettings::List)
             QCOMPARE(matte, shown->property("color").value<QColor>());
 
-        // The image's pixel under the tile's point `at`, sampled at the pixel's centre so a tile at a
-        // fractional x can't round a sample outside it.
-        const auto pixel = [tile](const QImage &image, QPointF at) {
-            const QPointF p = (tile->mapToScene(at) + QPointF(0.5, 0.5)) * image.devicePixelRatio();
-            return image.pixelColor(int(p.x()), int(p.y()));
-        };
+        const auto pixel = [tile](const QImage &image, QPointF at) { return pixelAt(image, tile->mapToScene(at)); };
         const qreal bottom = tile->height() - 1;
         QImage image;
         QTRY_VERIFY((image = window->grabWindow(), pixel(image, {tile->width() / 2, bottom - 20}) == QColor(Qt::white)));
@@ -832,9 +1004,7 @@ private slots:
         // A point inside the preview's bottom-left corner, clear of the corner's curve and the text.
         const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
         QTest::qWait(200);   // a still would have loaded by now
-        const QImage image = window->grabWindow();
-        const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
-        QCOMPARE(image.pixelColor(int(p.x()), int(p.y())), QColor(Qt::black));
+        QCOMPARE(pixelAt(window->grabWindow(), at), QColor(Qt::black));
     }
 
     // A song item's tiles draw its own solid color background (#399) under the text.
@@ -846,11 +1016,7 @@ private slots:
         QQuickItem *tile = serviceTile(window, 0, 1);
         QTRY_VERIFY(findItem(tile, "slideColor")->isVisible());
         const QPointF at = tile->mapToScene({16.0, tile->height() - 16.0});
-        QTRY_VERIFY([&] {
-            const QImage image = window->grabWindow();
-            const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
-            return image.pixelColor(int(p.x()), int(p.y())) == QColor("#008000");
-        }());
+        QTRY_COMPARE(pixelAt(window->grabWindow(), at), QColor("#008000"));
     }
 
     // Media dragged from the media bin onto a song slide's tile becomes the background set on that
@@ -2043,6 +2209,22 @@ private:
         return row;
     }
 
+    // Scrolls the service grid until the top of item `itemIndex`'s header is `y` px below the view's top.
+    // Returns whether the header reached that position.
+    static bool scrollHeaderTo(QQuickItem *grid, int itemIndex, qreal y)
+    {
+        const int header = rowOf(grid, itemIndex, -1);
+        QMetaObject::invokeMethod(grid, "positionViewAtIndex", Q_ARG(int, header), Q_ARG(int, 0));   // ListView.Beginning
+        return QTest::qWaitFor([grid, header, y] {
+            QQuickItem *row = placedItem(grid, header);
+            if (!row)
+                return false;
+            grid->setProperty("contentY", row->y() - y);
+            row = placedItem(grid, header);   // the scroll can rebuild rows
+            return row && qAbs(row->mapToItem(grid, QPointF()).y() - y) < 1;
+        });
+    }
+
     // Whether the row showing slide `slide` of item `itemIndex` is the row at the top of the
     // service grid. A `slide` of -1 means the item's header. The test asks the grid for the row,
     // because a row waiting for reuse keeps its name.
@@ -2086,6 +2268,16 @@ private:
             for (int i = 0; i < 10; ++i)
                 send(dy * 3 / 4, Qt::ScrollMomentum);
         }
+    }
+
+    static QRectF sceneRect(QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
+
+    // The grabbed window's pixel under the scene point `at`. It is sampled at the pixel's center, so
+    // rounding can't move a sample outside an item that is at a fractional x.
+    static QColor pixelAt(const QImage &image, const QPointF &at)
+    {
+        const QPointF p = (at + QPointF(0.5, 0.5)) * image.devicePixelRatio();
+        return image.pixelColor(int(p.x()), int(p.y()));
     }
 
     // Whether the list has a row or tile named `name` on show: a recycled one may not exist.

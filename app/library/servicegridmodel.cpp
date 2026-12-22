@@ -190,6 +190,8 @@ QVariant ServiceGridModel::data(const QModelIndex &index, int role) const
         return row.firstSlide;
     case SlidesRole:
         return row.firstSlide < 0 ? QVariantList() : slides.mid(row.firstSlide, m_shown.columns);
+    case LastRowRole:
+        return row.firstSlide >= 0 && row.firstSlide + m_shown.columns >= slides.size();
     default:
         return {};
     }
@@ -199,5 +201,5 @@ QHash<int, QByteArray> ServiceGridModel::roleNames() const
 {
     return {{RowTypeRole, "rowType"},     {ItemIndexRole, "itemIndex"},   {ItemRole, "item"},
             {CollapsedRole, "collapsed"}, {SlideCountRole, "slideCount"}, {LiveSlideCountRole, "liveSlideCount"},
-            {FirstSlideRole, "firstSlide"}, {SlidesRole, "slides"}};
+            {FirstSlideRole, "firstSlide"}, {SlidesRole, "slides"},         {LastRowRole, "lastRow"}};
 }
