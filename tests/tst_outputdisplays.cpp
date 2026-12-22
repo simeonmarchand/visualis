@@ -316,9 +316,9 @@ private slots:
         QCOMPARE(picker->property("displayText").toString(), QStringLiteral("Choose a display"));
     }
 
-    // The toolbar with every pill showing at its widest (#559), from a wide window down to the
-    // smallest. Nothing leaves the window. The app's name goes before the title is cut, and the
-    // Edit Stage… label is the last to go.
+    // Shows every toolbar pill at its widest (#559) and narrows the window from wide to the smallest
+    // size. Every item stays inside the window. The toolbar hides the app's name before it cuts the
+    // title, and it hides the Edit Stage… label last.
     void theToolbarFitsDownToTheSmallestWindow()
     {
         saveChoice("livestream", "Fake C");

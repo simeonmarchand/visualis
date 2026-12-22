@@ -30,10 +30,14 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // What a narrow window drops, in order (#559): the app's name, once the title would be cut; some of
-    // the search field's width; the Templates… label; and last the Edit Stage… label. A layout shrinks
-    // all its items at once, so the order needs this sum: the width left for labels when both buttons
-    // show only their icons and the search field is at its narrowest.
+    // As the window narrows, the toolbar gives up space in this order (#559):
+    // 1. The app's name, when the title would otherwise be cut.
+    // 2. Some of the search field's width.
+    // 3. The Templates… label.
+    // 4. The Edit Stage… label.
+    // A layout shrinks all its items at once, so keeping this order needs the sum below. It is the
+    // width left for labels when both buttons show only their icons and the search field is at its
+    // narrowest.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
     readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 3 * leftZone.spacing
@@ -242,8 +246,8 @@ Rectangle {
                 }
             }
 
-            // Opens the stage's template in Theme mode (#559). The Stage pill on the right is the one
-            // that turns the output off and on.
+            // Opens the stage's template in Theme mode (#559). The Stage pill on the right turns the
+            // output on and off.
             VButton {
                 id: editStageButton
                 objectName: "toolbarEditStageButton"

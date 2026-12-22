@@ -26,7 +26,8 @@ Rectangle {
     signal boxAdded()
     signal boxRemoveRequested()
 
-    // Scrolls the list to the selected stage template's row, with as much of the section above it as fits.
+    // Scrolls the list to the selected stage template's row and shows as much of the section above
+    // it as fits.
     function showStageSelection() {
         sectionsColumn.ensurePolished()   // lays out the section if it has just opened
         const row = stageSection.selectedRow()

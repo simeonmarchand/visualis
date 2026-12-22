@@ -15,7 +15,7 @@ QtObject {
         "media-bin": "M 4 4 H 20 A 2 2 0 0 1 22 6 V 18 A 2 2 0 0 1 20 20 H 4 A 2 2 0 0 1 2 18 V 6 A 2 2 0 0 1 4 4 Z M 7 4 V 20 M 17 4 V 20 M 2 12 H 22 M 2 8 H 7 M 2 16 H 7 M 17 8 H 22 M 17 16 H 22",
 
         // Live & Output
-        // The monitor with a pencil over its corner.
+        // A monitor with a pencil over its corner.
         "edit-stage": "M 11 4 H 4 A 2 2 0 0 0 2 6 V 15 A 2 2 0 0 0 4 17 H 20 A 2 2 0 0 0 22 15 V 13 M 8 21 H 16 M 12 17 V 21 M 18.5 2.8 A 1.8 1.8 0 0 1 21.2 5.5 L 14.5 12 L 11 13 L 12 9.5 Z",
         "monitor": "M 4 3 H 20 A 2 2 0 0 1 22 5 V 15 A 2 2 0 0 1 20 17 H 4 A 2 2 0 0 1 2 15 V 5 A 2 2 0 0 1 4 3 Z M 8 21 H 16 M 12 17 V 21",
         "clear-all": "M 12 2 A 10 10 0 1 0 12 22 A 10 10 0 1 0 12 2 Z M 15 9 L 9 15 M 9 9 L 15 15",

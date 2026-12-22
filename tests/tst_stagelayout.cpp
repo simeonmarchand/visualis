@@ -91,8 +91,8 @@ private slots:
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
     }
 
-    // A saved choice of another kind of template draws Default too. Edit Stage… (#559) opens `drawnId`,
-    // so it never opens a lyrics template.
+    // If the saved choice is another kind of template, the stage also draws Default. Edit Stage… (#559)
+    // opens `drawnId`, so it never opens a lyrics template.
     void aChoiceThatIsNotAStageTemplateDrawsTheDefault()
     {
         Template lyrics = builtInLyricsTemplate();

@@ -2283,13 +2283,13 @@ private slots:
         QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
     }
 
-    // Edit Stage… (#559) opens Theme mode on the stage output's template, from Show and from another
-    // template in Theme mode. The list scrolls to it.
+    // Edit Stage… (#559) opens Theme mode on the stage output's template. It does this from Show and
+    // from another template in Theme mode. The list scrolls to the stage output's template.
     void theEditStageButtonOpensTheStageTemplate()
     {
         for (int i = 0; i < 25; ++i)
             QVERIFY(!m_editor->create(QStringLiteral("Stage %1").arg(i, 2, 10, QChar('0')), "stage").isEmpty());
-        // In the middle, where the end of the list can't bring it into view.
+        // The template is in the middle of the list, so scrolling to the end doesn't bring it into view.
         const QString chosen = m_templates->stageEntries().value(17).toMap().value("id").toString();
         auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
         stage->choose(chosen);
