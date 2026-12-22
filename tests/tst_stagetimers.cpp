@@ -224,7 +224,7 @@ private slots:
         QTRY_VERIFY(item(window, "stageTimerField")->hasActiveFocus());
         QCOMPARE(item(window, "stageTimerHour")->property("value").toInt(), 12);
         QCOMPARE(findItem(item(window, "stageTimerMinute"), "valueInput")->property("text").toString(), "05");
-        QMetaObject::invokeMethod(item(window, "stageTimerAmPm"), "activated", Q_ARG(int, 1));
+        click(window, "stageTimerPm");
         click(window, "stageTimerSave");
         QTRY_COMPARE(rows(), QStringList{"Service, until 12:05 PM"});
         QTRY_VERIFY(!dialogOpen(window));
@@ -302,10 +302,53 @@ private slots:
 
         // AM, clicked after 15, wins over the PM that 15 means.
         type(window, "stageTimerHour", "15");
-        QMetaObject::invokeMethod(item(window, "stageTimerAmPm"), "activated", Q_ARG(int, 0));
+        click(window, "stageTimerAm");
         item(window, "stageTimerField")->forceActiveFocus();
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(rows(), QStringList{"Timer, until 3:00 AM"});
+    }
+
+    // The warning about a number has to outlast the click that caused it.
+    void aBadNumberIsStillReportedAfterAmOrPm()
+    {
+        QQuickWindow *window = railWindow();
+        openNewTimer(window, "stageTimerUntil");
+        type(window, "stageTimerMinute", "75");
+        click(window, "stageTimerPm");
+        QCOMPARE(item(window, "stageTimerAmPm")->property("currentIndex").toInt(), 1);
+        QTRY_VERIFY(item(window, "stageTimerProblem")->isVisible());
+        QVERIFY(textOf(window, "stageTimerProblem").contains("75"));
+        QCOMPARE(findItem(item(window, "stageTimerMinute"), "valueInput")->property("text").toString(), "59");
+        QCOMPARE(rows(), QStringList());
+        window->grabWindow();   // lays out the dialog, because the callout moves the button
+        click(window, "stageTimerSave");
+        QTRY_COMPARE(rows(), QStringList{"Timer, until 10:59 PM"});
+    }
+
+    // Save must not stop over a number that isn't on screen any more.
+    void aBadNumberDoesntMatterToAnotherKindOfTimer()
+    {
+        QQuickWindow *window = railWindow();
+        openNewTimer(window, "stageTimerCountdown");
+        type(window, "stageTimerMinutes", "1:30");
+        click(window, "stageTimerCountUp");
+        window->grabWindow();
+        click(window, "stageTimerSave");
+        QTRY_COMPARE(rows(), QStringList{"Timer, counts up"});
+    }
+
+    void aChoiceFromTheKeyboardKeepsTheFocus()
+    {
+        QQuickWindow *window = railWindow();
+        openNewTimer(window, "stageTimerUntil");
+        for (const char *name : {"stageTimerPm", "stageTimerCountUp"}) {
+            QQuickItem *segment = item(window, name);
+            segment->forceActiveFocus(Qt::TabFocusReason);
+            QTest::keyClick(window, Qt::Key_Space);
+            QVERIFY2(segment->hasActiveFocus(), name);
+        }
+        click(window, "stageTimerSave");
+        QTRY_COMPARE(rows(), QStringList{"Timer, counts up"});
     }
 
     void aSaveThatFailsKeepsTheDialogOpenAndEscClosesIt()

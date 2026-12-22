@@ -65,7 +65,15 @@ VDialog {
     onRejected: StageTimers.clearReport()
 
     contentItem: ColumnLayout {
+        id: form
         spacing: Theme.md
+
+        // Takes a number still being typed before a click on another control acts. A choice made from
+        // the keyboard keeps its focus.
+        function finishTyping() {
+            if (Window.activeFocusItem instanceof TextInput)
+                nameField.forceActiveFocus()
+        }
 
         VCallout {
             objectName: "stageTimerProblem"
@@ -106,7 +114,11 @@ VDialog {
             Layout.fillWidth: true
             model: dialog.kinds
             currentIndex: dialog.kinds.findIndex(k => k.value === dialog.kind)
-            onActivated: index => dialog.kind = dialog.kinds[index].value
+            onActivated: index => {
+                form.finishTyping()
+                dialog.numberProblem = ""   // about a number this kind doesn't use
+                dialog.kind = dialog.kinds[index].value
+            }
         }
 
         RowLayout {
@@ -173,13 +185,14 @@ VDialog {
                 onTypedTextChanged: typed => dialog.reportTyped(typed)
             }
             VSegmentedControl {
-                id: amPm
                 objectName: "stageTimerAmPm"
-                model: ["AM", "PM"]
+                model: [{text: "AM", objectName: "stageTimerAm"}, {text: "PM", objectName: "stageTimerPm"}]
                 currentIndex: timeOfDay.afternoon ? 1 : 0
                 onActivated: index => {
-                    amPm.forceActiveFocus()   // takes an hour still being typed first, so this choice wins
+                    form.finishTyping()   // so this choice wins over an hour typed as 14
+                    const problem = dialog.numberProblem   // a new time would clear it
                     timeOfDay.setTime(timeOfDay.hour, dialog.minuteOfDay % 60, index === 1)
+                    dialog.numberProblem = problem
                 }
             }
         }
