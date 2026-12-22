@@ -207,11 +207,6 @@ ListView {
             ServiceList.goLive(itemIndex, liveIndex)
     }
 
-    function tileRightClicked(itemIndex: int, slide: var, source: Item, target: DeleteTarget) {
-        list.slideMenuRequested(itemIndex, slide, source)
-        DeleteKey.pick(target)   // last: opening the slide's song in the session forgets a picked slide
-    }
-
     // The key of a slide's DeleteTarget, or "" for a slide that isn't a song slide.
     function deleteKeyOf(slide: var): string {
         return SlidePicks.inShow(slide?.songId ?? "", slide?.slideKey ?? "")
@@ -425,7 +420,7 @@ ListView {
                                 || deleteTarget.picked
                             onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex, deleteTarget)
                             rightClickable: true
-                            onRightClicked: list.tileRightClicked(slideRow.itemIndex, tile.slideData, tile, deleteTarget)
+                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
 
                             DeleteTarget {
@@ -505,7 +500,7 @@ ListView {
                     isSelected: (slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0)
                         || slideDeleteTarget.picked
                     onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex, slideDeleteTarget)
-                    onRightClicked: list.tileRightClicked(slideItem.itemIndex, slideItem.slideData, slideCard, slideDeleteTarget)
+                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
 
                     DeleteTarget {
                         id: slideDeleteTarget

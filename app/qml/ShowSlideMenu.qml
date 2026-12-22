@@ -22,9 +22,10 @@ Item {
     property string slideKey: ""
     property string groupId: ""
     property string slideText: ""
-    // Whether the view's selection of this slide worked. A refused one can leave the same key
-    // selected in an open song that differs from the stored one the tile shows.
-    property bool selected: false
+    // Why the session refused to select this slide, or "". After a refusal, the same key can still be
+    // selected in an open song that differs from the stored song the tile shows.
+    property string refusal: ""
+    readonly property bool selected: slideKey !== "" && refusal === ""
     // The groups the service item shows. Group can move the slide into any of them. A group with no
     // slides isn't in this list, so Group offers that group only in Edit.
     property var shownGroups: []
@@ -62,8 +63,11 @@ Item {
 
     // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
+    // If the session selected the right-clicked slide, the keys now act on that slide (#560).
     function openFor(slide: var) {
         root.show(slide)
+        if (root.selected)
+            root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
         menu.popup()
     }
 
@@ -71,7 +75,9 @@ Item {
     // is the same as for openFor.
     function askDelete(slide: var) {
         root.show(slide)
-        if (root.canRemove)
+        if (root.refusal !== "")
+            refusedDialog.show("Couldn't delete the slide", root.refusal)
+        else if (root.canRemove)
             deleteDialog.open()
     }
 
@@ -79,6 +85,10 @@ Item {
     // stays picked, even though opening its song in the session clears the pick.
     function run(command: string, slide: var) {
         root.show(slide)
+        if (root.refusal !== "") {
+            refusedDialog.show("Couldn't " + command + " the slide", root.refusal)
+            return
+        }
         if (!root.ready)
             return
         root.pick(root.slideKey)
@@ -101,7 +111,7 @@ Item {
     // where `key` names another slide, so nothing is picked.
     function showInserted(key: string, refusal: string) {
         if (key === "")
-            refusedDialog.show(refusal)
+            refusedDialog.show(refusal, root.session.error)
         else if (root.session.error === "")
             root.pick(key)
     }
@@ -115,7 +125,7 @@ Item {
         root.slideKey = slide.slideKey
         root.groupId = slide.groupId
         root.slideText = slide.text
-        root.selected = slide.selected
+        root.refusal = slide.refusal
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
         root.source = slide.source
@@ -126,6 +136,15 @@ Item {
         objectName: "showSlideMenu"
         minimumWidth: 200
 
+        // Every item below is disabled then.
+        VMenuItem {
+            objectName: "showSlideMenuRefusal"
+            text: root.refusal
+            toolTip: root.refusal   // in full, if the menu is too narrow for it
+            visible: root.refusal !== ""
+            height: visible ? implicitHeight : 0
+            enabled: false
+        }
         // Edits the slide's text in a box over its tile, without leaving Show mode (#530). On the live
         // slide of a service, the new text goes on air at once, as it does for an edit made in Edit.
         VMenuItem {
@@ -377,11 +396,12 @@ Item {
         acceptText: "Cut"
         onAccepted: {
             if (root.canRemove && !root.session.cutSlide(root.slideKey))
-                refusedDialog.show("Couldn't cut the slide")
+                refusedDialog.show("Couldn't cut the slide", root.session.error)
         }
     }
 
-    // Why the session refused a Paste or Cut, such as a song over its size limit or a refused save.
+    // Why a key or menu item did nothing. Either the session refused to select the slide, or it refused
+    // the Paste, Duplicate or Cut, for example because the song is over its size limit.
     VDialog {
         id: refusedDialog
         objectName: "showSlideRefusedDialog"
@@ -389,14 +409,15 @@ Item {
         iconColor: Theme.danger
         preferredWidth: 380
 
-        function show(title: string) {
+        function show(title: string, reason: string) {
             refusedDialog.title = title
-            refusedText.text = root.session.error !== "" ? root.session.error : "The song didn't change."
+            refusedText.text = reason !== "" ? reason : "The song didn't change."
             refusedDialog.open()
         }
 
         contentItem: Label {
             id: refusedText
+            objectName: "showSlideRefusedText"
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap

@@ -266,8 +266,12 @@ public:
     // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
     // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs
     // why and leaves Edit as it was when the song or slide doesn't exist, or while a busy save holds
-    // the current song or the library refused its last edit.
+    // the current song or the library refused its last edit. It also refuses if this call saves the held
+    // edit and that changes the slides of the slide's group. The tile is then out of date (#560).
     Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
+    // Why the last selectSlideOf refused, worded for the operator, or "" if it selected the slide. Read
+    // it right after that call.
+    Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
@@ -277,6 +281,9 @@ public:
 signals:
     void emptied();   // the song was deleted and no other was picked meanwhile
     void lyricsReset();
+    // Emitted when the library saves a whole-song edit that it was too busy for or refused before. Show
+    // listed the stored song until then, so a slide key from Show can now name another slide (#560).
+    void heldEditSaved();
     void historyChanged();
     void slideClipboardChanged();
 
@@ -288,6 +295,10 @@ private:
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
+    // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
+    // and that changed the slides of `group`, or the song has no such group. Show listed the stored
+    // slides until then (#560).
+    bool retryKeepsSlides(const QUuid &group);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const visualis::BackgroundRef &background);
     // The church's group list, which gives new groups their colors (#429).
@@ -392,6 +403,7 @@ private:
     QUuid m_arrangement;
     QStringList m_warnings;
     QString m_error;
+    QString m_slideRefusal;   // slideRefusal()
     bool m_followsTemplates = false;   // connected to the library's templatesChanged
     QPointer<SongLibrary> m_library;   // for the last save, after the QML engine is gone
     QList<SlideRef> m_selected;
