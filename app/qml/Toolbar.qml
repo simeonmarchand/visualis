@@ -30,17 +30,28 @@ Rectangle {
     signal songEditRequested(string songId)
     signal showRequested()
 
-    // In a narrow window with every pill showing, the app's name and the button labels don't all fit
-    // (#559). The name goes first. Then the search field narrows, Templates… drops its label, and last
-    // Edit Stage… drops its own. `labelRoom` is the width left for labels with the search field at
-    // its narrowest. It adds up widths that don't depend on what's showing, so there's no binding loop.
+    // What a narrow window drops, in order (#559): the app's name, once the title would be cut; some of
+    // the search field's width; the Templates… label; and last the Edit Stage… label. A layout shrinks
+    // all its items at once, so the order needs this sum: the width left for labels when both buttons
+    // show only their icons and the search field is at its narrowest.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
-    readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing
+    readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 3 * leftZone.spacing
+        - brandIcon.implicitWidth - modeButtons.implicitWidth
+        - 2 * (editStageButton.iconSize + editStageButton.leftPadding + editStageButton.rightPadding)
         - (rightZone.implicitWidth - searchWidth + narrowSearchWidth)
-        - (brandIcon.implicitWidth + modeButtons.implicitWidth + 3 * leftZone.spacing)
-        - (templatesButton.iconOnlyWidth + editStageButton.iconOnlyWidth)
-    readonly property real buttonLabels: templatesButton.labelSpace + editStageButton.labelSpace
+    readonly property bool editStageLabelFits: labelRoom >= editStageLabel.room
+    readonly property bool templatesLabelFits: labelRoom >= editStageLabel.room + templatesLabel.room
+    readonly property bool brandNameFits: labelRoom >= editStageLabel.room + templatesLabel.room
+        + brandName.implicitWidth + leftZone.spacing
+        + searchWidth - narrowSearchWidth + titles.implicitWidth
+
+    component ButtonLabel: TextMetrics {
+        readonly property real room: Math.ceil(advanceWidth) + Theme.xs + 2   // with VButton's gap after the icon
+        font: Theme.fontBodyMedium
+    }
+    ButtonLabel { id: templatesLabel; text: "Templates…" }
+    ButtonLabel { id: editStageLabel; text: "Edit Stage…" }
 
     // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
     // pill has a fill and outline in `tone`. Outputs that are on or off and MIDI that's off use it.
@@ -171,8 +182,8 @@ Rectangle {
 
             Text {
                 id: brandName
-                visible: toolbar.labelRoom >= toolbar.buttonLabels + implicitWidth + leftZone.spacing
-                                              + toolbar.searchWidth - toolbar.narrowSearchWidth
+                objectName: "toolbarBrandName"
+                visible: toolbar.brandNameFits
                 text: "Visualis"
                 font: Theme.fontBodyMedium
                 color: Theme.textPrimary
@@ -218,17 +229,16 @@ Rectangle {
             VButton {
                 id: templatesButton
                 objectName: "toolbarTemplatesButton"
-                text: "Templates…"
+                text: toolbar.templatesLabelFits ? templatesLabel.text : ""
                 iconName: "palette"
                 variant: "ghost"
                 compact: true
-                iconOnly: toolbar.labelRoom < toolbar.buttonLabels
                 focusPolicy: Qt.NoFocus
                 onClicked: toolbar.templatesRequested()
 
                 VTooltip {
-                    visible: templatesButton.hovered && templatesButton.iconOnly
-                    text: templatesButton.text
+                    visible: templatesButton.hovered && !toolbar.templatesLabelFits
+                    text: templatesLabel.text
                 }
             }
 
@@ -237,11 +247,10 @@ Rectangle {
             VButton {
                 id: editStageButton
                 objectName: "toolbarEditStageButton"
-                text: "Edit Stage…"
-                iconName: "monitor"
+                text: toolbar.editStageLabelFits ? editStageLabel.text : ""
+                iconName: "edit-stage"
                 variant: "ghost"
                 compact: true
-                iconOnly: toolbar.labelRoom < labelSpace
                 focusPolicy: Qt.NoFocus
                 onClicked: toolbar.editStageRequested()
 
@@ -254,11 +263,12 @@ Rectangle {
 
         // Center zone: active song/service title and subtitle
         ColumnLayout {
+            id: titles
             Layout.fillWidth: true
-            Layout.preferredWidth: 0   // only what the other zones leave
             spacing: 0
 
             Text {
+                objectName: "toolbarTitle"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: toolbar.title

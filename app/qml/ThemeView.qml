@@ -42,14 +42,11 @@ Item {
         editor.templateId = templateId
     }
 
-    // The template the stage output uses now (#559), in view in the list.
+    // Edit Stage… (#559): selects the template the stage output draws now, in view in the list.
     function editStage() {
-        commitPending()
-        const before = editor.templateId
-        editor.selectStage(StageLayout.templateId)
-        if (editor.templateId !== before)
-            boxKeysTarget = ""
-        templateList.showSelected()
+        pick(StageLayout.drawnId)
+        editor.setKindOpen("stage", true)   // still closed if the template was already selected
+        templateList.showStageSelection()
     }
 
     // The box the user last picked, as "templateId|regionId". The Delete key acts only on that

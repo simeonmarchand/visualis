@@ -91,6 +91,21 @@ private slots:
         QVERIFY2(layout.problem().contains("isn't in the library"), qPrintable(layout.problem()));
     }
 
+    // A saved choice of another kind of template draws Default too. Edit Stage… (#559) opens `drawnId`,
+    // so it never opens a lyrics template.
+    void aChoiceThatIsNotAStageTemplateDrawsTheDefault()
+    {
+        Template lyrics = builtInLyricsTemplate();
+        lyrics.id = QUuid::createUuid();
+        lyrics.name = "Ours";
+        QVERIFY(m_templates->save(lyrics).ok);
+        StageLayout layout(m_templates.get());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("isn't a stage template"));
+        layout.choose(idText(lyrics.id));
+        QCOMPARE(layout.drawnId(), idText(builtInStageTemplateId()));
+        QVERIFY2(layout.problem().contains("isn't a stage template"), qPrintable(layout.problem()));
+    }
+
     // #161: an edit to the chosen template in the library redraws the stage. Removing the template
     // puts Default back, and the app says why. Saving it again draws it again.
     void followsTheLibrary()

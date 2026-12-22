@@ -1411,44 +1411,6 @@ private slots:
         QVERIFY(m_editor->openKinds().contains("title"));
     }
 
-    // Edit Stage… (#559) selects the template the stage output's saved choice draws.
-    void selectingTheStageGoesToTheTemplateItDraws()
-    {
-        const QString band = m_editor->create("Band", "stage");
-        m_editor->create("Another", "stage");
-        const QString lyrics = m_editor->create("Ours");
-        m_editor->selectStage(band);
-        QCOMPARE(m_editor->templateId(), band);
-
-        // With no choice, or one the stage can't draw, that's the built-in Default, the first in the list.
-        const QString builtIn = idText(builtInStageTemplateId());
-        QCOMPARE(m_templates->stageEntries().value(0).toMap().value("id").toString(), builtIn);
-        for (const QString &chosen : {QString(), idText(QUuid::createUuid()), lyrics}) {
-            m_editor->select(band);
-            m_editor->selectStage(chosen);
-            QCOMPARE(m_editor->templateId(), builtIn);
-        }
-    }
-
-    // Its section opens, even if the template was already selected and the user had closed the section.
-    void selectingTheStageOpensItsSection()
-    {
-        m_editor->selectStage({});
-        QVERIFY(m_editor->openKinds().contains("stage"));
-        m_editor->setKindOpen("stage", false);
-        m_editor->selectStage({});
-        QVERIFY(m_editor->openKinds().contains("stage"));
-    }
-
-    void selectingTheStageSavesAPendingEdit()
-    {
-        const QString ours = m_editor->create("Ours");
-        m_editor->setStyle(map("{'color': '#ffcc00'}"));
-        m_editor->selectStage({});
-        QCOMPARE(m_editor->templateId(), idText(builtInStageTemplateId()));
-        QCOMPARE(styleOf(ours).color, QStringLiteral("#ffcc00"));
-    }
-
     // Saved elsewhere while an edit here is pending: the edit isn't lost.
     void anotherTemplateSavedMeanwhileKeepsThePendingEdit()
     {
@@ -2327,9 +2289,10 @@ private slots:
     {
         for (int i = 0; i < 25; ++i)
             QVERIFY(!m_editor->create(QStringLiteral("Stage %1").arg(i, 2, 10, QChar('0')), "stage").isEmpty());
-        const QString last = m_editor->templateId();
+        // In the middle, where the end of the list can't bring it into view.
+        const QString chosen = m_templates->stageEntries().value(17).toMap().value("id").toString();
         auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
-        stage->choose(last);
+        stage->choose(chosen);
         const auto forget = qScopeGuard([stage] { stage->choose({}); });
         m_engine->loadFromModule("Visualis.Ui", "Main");
         auto *window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().value(0));
@@ -2343,10 +2306,12 @@ private slots:
             return row && row->isVisible() && list->height() > 0 && sceneRect(list).contains(sceneRect(row));
         };
 
+        window->resize(1100, 640);   // while Theme mode's panes are hidden
+        QTRY_COMPARE(window->contentItem()->height(), 640.0);
         click(window, button);
         QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
-        QCOMPARE(editor->templateId(), last);
-        QTRY_VERIFY(inView(last));
+        QCOMPARE(editor->templateId(), chosen);
+        QTRY_VERIFY(inView(chosen));
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
             window->grabWindow().save(dir + "/edit-stage.png");
 

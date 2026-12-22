@@ -12,11 +12,6 @@ Button {
     property string iconName: ""
     property real iconSize: compact ? 14 : 16
     property bool compact: false
-    // Shows only the icon, for a row with no room for the label (#559). Give the button a tooltip.
-    property bool iconOnly: false
-    // The button's width with only its icon, and how much its label adds. Neither depends on `iconOnly`.
-    readonly property real iconOnlyWidth: Math.max(implicitHeight, iconSize + leftPadding + rightPadding)
-    readonly property real labelSpace: label.implicitWidth + row.spacing
 
     readonly property bool isPrimary: variant === "primary"
     readonly property bool isGhost: variant === "ghost"
@@ -97,9 +92,8 @@ Button {
             }
 
             Text {
-                id: label
                 objectName: "buttonLabel"
-                visible: control.text !== "" && !control.iconOnly
+                visible: control.text !== ""
                 text: control.text
                 font: control.font
                 color: control.foregroundColor

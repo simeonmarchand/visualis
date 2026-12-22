@@ -78,7 +78,7 @@ The override applies to everything that goes live next on that layer. It replace
 The stage output shows the musicians and the speaker what comes next. For example, it can show the current and next slide, the speaker notes and a clock. The stage template sets what it shows.
 
 - To change the stage template, open Settings, choose Displays, and pick one under **Stage template**.
-- To edit the stage template in use, click **Edit Stage…** in the toolbar. It opens the template in Theme mode and doesn't turn the stage output on or off. In a narrow window the button may show only its screen icon. You can't edit a template marked "(built in)": click **Duplicate** next to **Stage** in the list, edit the copy, then pick the copy under **Stage template**. Edits to the template in use show on the stage output as you make them.
+- To edit the stage template in use, click **Edit Stage…** in the toolbar. It opens the template in Theme mode and doesn't turn the stage output on or off. In a narrow window the button may show only its icon, a screen with a pencil. You can't edit a template marked "(built in)": click **Duplicate** next to **Stage** in the list, edit the copy, then pick the copy under **Stage template**. Edits to the template in use show on the stage output as you make them.
 - To see a stage template in the operator window, pick it in the menu above the **Live Output** preview. This changes only the preview, not the stage output.
 - Black and the logo never cover the slides on the stage output. A box in the stage template that mirrors the audience output shows black or the logo, as the audience sees it.
 

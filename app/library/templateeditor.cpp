@@ -181,13 +181,6 @@ void TemplateEditor::select(const QString &id)
     load(m_library->templates().value(uuid));
 }
 
-void TemplateEditor::selectStage(const QString &chosen)
-{
-    if (m_library)
-        select(idText(chooseStageTemplate(m_library->templates(), chosen).tmpl.id));
-    setKindOpen(templateKindName(TemplateKind::Stage), true);   // select() leaves it closed if nothing changed
-}
-
 bool TemplateEditor::builtIn() const
 {
     return isBuiltInTemplate(m_tmpl.id);
