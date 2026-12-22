@@ -361,8 +361,10 @@ private slots:
         QCOMPARE(value(grid, 1, "itemIndex").toInt(), 0);
         QCOMPARE(value(grid, 5, "itemIndex").toInt(), 1);
         QCOMPARE(value(grid, 6, "item").toMap().value("kind").toString(), QStringLiteral("header"));
+        QCOMPARE(lastRows(grid), (QList<int>{3, 5}));
 
         grid.setColumns(3);
+        QCOMPARE(lastRows(grid), (QList<int>{2, 4}));
         QCOMPARE(layout(grid), (QStringList{"# Grace (5)", "0: g1|g2|g3", "3: g4|g5",
                                             "# Welcome (1)", "0: Good morning", "# Sermon (0)"}));
     }
@@ -785,6 +787,17 @@ private:
     static QVariant value(const ServiceGridModel &grid, int row, const QByteArray &role)
     {
         return grid.data(grid.index(row), grid.roleNames().key(role, -1));
+    }
+
+    // The rows that hold the end of an item's slides.
+    static QList<int> lastRows(const ServiceGridModel &grid)
+    {
+        QList<int> out;
+        for (int row = 0; row < grid.rowCount(); ++row) {
+            if (value(grid, row, "lastRow").toBool())
+                out << row;
+        }
+        return out;
     }
 
     // One line per row: "# Title (slides)" for a header, "first: text|text" for tiles.

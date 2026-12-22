@@ -23,6 +23,7 @@ public:
     // Every row has all of them. `rowType`: "header" or "slides"; `item`: the item's
     // ServiceList::items() entry; `firstSlide`: the item's tile index of the row's first tile (-1
     // on a header); `slides`: the row's tiles, as ServiceList::slidesFor (empty on a header);
+    // `lastRow`: whether the row's tiles are the item's last ones (false on a header);
     // `slideCount`: the item's tiles; `liveSlideCount`: those that can go live, not disabled (#533).
     enum Role {
         RowTypeRole = Qt::UserRole + 1,
@@ -33,6 +34,7 @@ public:
         LiveSlideCountRole,
         FirstSlideRole,
         SlidesRole,
+        LastRowRole,
     };
 
     explicit ServiceGridModel(QObject *parent = nullptr);

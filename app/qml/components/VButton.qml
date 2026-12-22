@@ -12,6 +12,8 @@ Button {
     property string iconName: ""
     property real iconSize: compact ? 14 : 16
     property bool compact: false
+    // Shows only the icon, with `text` as the tooltip and still as the accessible name.
+    property bool iconOnly: false
 
     readonly property bool isPrimary: variant === "primary"
     readonly property bool isGhost: variant === "ghost"
@@ -93,7 +95,7 @@ Button {
 
             Text {
                 objectName: "buttonLabel"
-                visible: control.text !== ""
+                visible: control.text !== "" && !control.iconOnly
                 text: control.text
                 font: control.font
                 color: control.foregroundColor
@@ -102,6 +104,16 @@ Button {
                 Layout.minimumWidth: 0
                 Layout.alignment: Qt.AlignVCenter
             }
+        }
+    }
+
+    Loader {
+        active: control.iconOnly
+        sourceComponent: VTooltip {
+            objectName: "buttonTooltip"
+            parent: control
+            visible: control.hovered
+            text: control.text
         }
     }
 

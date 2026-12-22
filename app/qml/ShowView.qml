@@ -277,6 +277,7 @@ Rectangle {
                 id: viewPicker
                 objectName: "serviceViewPicker"
                 compact: true
+                containerColor: Theme.bgRecessed   // its usual color is this bar's
                 // Not focusable, so the arrow keys keep stepping through slides after a click here.
                 segmentFocusPolicy: Qt.NoFocus
                 model: [

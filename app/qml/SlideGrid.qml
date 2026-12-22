@@ -10,7 +10,7 @@ import Visualis.Ui
 // color accent and label. Clicking a tile takes it live. The grid marks the live and next slides.
 Rectangle {
     id: pane
-    color: Theme.bgPanel
+    required color
     clip: true
 
     property string title: ""
@@ -60,11 +60,10 @@ Rectangle {
         spacing: 0
 
         // Presentation header strip (spec §6.3).
-        Rectangle {
+        Item {
             id: headerBar
             Layout.fillWidth: true
             Layout.preferredHeight: 38
-            color: pane.color
 
             RowLayout {
                 anchors.fill: parent
@@ -117,7 +116,7 @@ Rectangle {
                 VButton {
                     objectName: "libraryArrangementsToggle"
                     text: "Arrangements"
-                    variant: pane.arrangementsOpen ? "secondary" : "ghost"
+                    variant: pane.arrangementsOpen ? "primary" : "ghost"
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus

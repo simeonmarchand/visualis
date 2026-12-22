@@ -68,8 +68,10 @@ ListView {
     // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
     // has no thumbnail.
     readonly property bool thumbnails: ServiceGridSettings.view === ServiceGridSettings.List
-    property color matte: Theme.bgPanel   // the color behind the list, for the tiles' corners
+    required property color matte   // the color behind the list, for the tiles' corners
     readonly property int gutter: Theme.md
+    // The space between two slide rows: half above each row, half below.
+    readonly property int rowGap: gridView ? gutter : Theme.sm
     // The extra space under an item's last slide row (#568). It isn't above the next header, so a
     // header scrolled to the top still has its bar there, and collapsed items don't get it.
     readonly property int itemGap: Theme.lg
@@ -91,7 +93,7 @@ ListView {
     function showRow(row: int, mode: int) {
         if (row < 0)
             return
-        // Rows of two heights: the list's length is a guess from the rows made so far, and
+        // Rows differ in height: the list's length is a guess from the rows made so far, and
         // a far row can land outside the view until the rows on the way exist. Once laid
         // out, a second pass puts it right.
         positionViewAtIndex(row, mode)
@@ -148,10 +150,14 @@ ListView {
             restorePlace(top)
     }
     // The item whose row is at the top of the view, or -1 when there are no rows. A layout pass
-    // can leave contentY less than a pixel above a row's top (#503), and an item's last row can show
-    // only the space under its slides (#568). So a row that shows no more than that space doesn't count.
+    // can leave contentY less than a pixel above a row's top (#503), so a row that shows less than
+    // a pixel doesn't count. Neither does a slide row that shows only the space under its slides (#568).
     function topItem(): int {
-        return gridModel.itemIndexAt(indexAt(0, contentY + gutter / 2 + itemGap))
+        const row = indexAt(0, contentY + 1)
+        const item = gridModel.itemIndexAt(row)
+        if (row === gridModel.rowOf(item, -1))
+            return item   // a header, or no row
+        return gridModel.itemIndexAt(indexAt(0, contentY + rowGap / 2 + itemGap))
     }
     // The top item to put back, until the rows are remade; -2 when nothing is waiting. Changes
     // that come before then keep the first one's: the rows in view are still the old ones.
@@ -384,14 +390,13 @@ ListView {
                 required property int itemIndex
                 required property int firstSlide
                 required property var slides
-                required property int slideCount
-                readonly property bool lastRow: firstSlide + slides.length >= slideCount
+                required property bool lastRow
                 width: list.width - list.leftMargin - list.rightMargin
                 // 28px matches SlideTile's header.
-                height: Math.round(list.tileWidth * 9 / 16) + 28 + list.gutter + (lastRow ? list.itemGap : 0)
+                height: Math.round(list.tileWidth * 9 / 16) + 28 + list.rowGap + (lastRow ? list.itemGap : 0)
 
                 Row {
-                    y: list.gutter / 2
+                    y: list.rowGap / 2
                     spacing: list.gutter
 
                     // One tile per column, kept when the row is reused; a short last row
@@ -480,17 +485,17 @@ ListView {
                 required property int itemIndex
                 required property int firstSlide
                 required property var slides
-                required property int slideCount
+                required property bool lastRow
                 // One slide per row. The model makes a row only for a slide.
                 readonly property var slideData: slides[0]
                 readonly property int liveIndex: slideData.liveIndex   // as the grid's tile has it
                 width: list.width - list.leftMargin - list.rightMargin
-                height: slideCard.height + Theme.sm + (firstSlide === slideCount - 1 ? list.itemGap : 0)
+                height: slideCard.height + list.rowGap + (lastRow ? list.itemGap : 0)
 
                 ServiceSlideRow {
                     id: slideCard
                     objectName: (thumbnail ? "serviceListRow" : "serviceTextRow") + slideItem.itemIndex + "_" + slideItem.firstSlide
-                    y: Theme.sm / 2
+                    y: list.rowGap / 2
                     width: parent.width
                     height: implicitHeight
                     thumbnail: list.thumbnails

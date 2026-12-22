@@ -33,9 +33,10 @@ Item {
     readonly property bool isHeader: item.kind === "header"
     readonly property bool isReading: item.kind === "scripture"
     readonly property bool isText: item.kind === "text"
-    readonly property string fill: isHeader ? (item.color ?? "") : ""
-    readonly property bool filled: fill !== ""
-    readonly property color textOnFill: filled ? Theme.textOn(fill) : Theme.textSecondary
+    // A service header with no color is a shade lighter than an item's bar, so it still stands out
+    // more (#568).
+    readonly property color barColor: isHeader ? (item.color || Theme.bgSurfaceHover) : Theme.bgSurface
+    readonly property color textOnFill: isHeader && item.color ? Theme.textOn(barColor) : Theme.textSecondary
     // On a narrow pane the buttons show only their icons, so the title still has room (#568).
     readonly property bool narrow: width < 480
 
@@ -57,9 +58,7 @@ Item {
             Rectangle {
                 objectName: "gridHeaderFill" + header.itemIndex
                 anchors.fill: parent
-                // A service header with no color is a shade lighter than an item's bar, so it still
-                // stands out more (#568).
-                color: header.filled ? header.fill : header.isHeader ? Theme.bgSurfaceHover : Theme.bgSurface
+                color: header.barColor
                 topLeftRadius: Theme.radiusSm
                 topRightRadius: Theme.radiusSm
                 // Square where the Arrangements bar joins it.
@@ -100,6 +99,7 @@ Item {
                     objectName: "gridHeaderMissing" + header.itemIndex
                     visible: (header.item.missing ?? "") !== ""
                     tone: "danger"
+                    filled: true   // unfilled, its text is too faint on the bar
                     text: "Not in library"
                 }
                 VBadge {
@@ -122,26 +122,22 @@ Item {
                 }
 
                 VButton {
-                    id: arrangementsButton
                     objectName: "gridArrangements" + header.itemIndex
                     visible: header.songId !== ""
-                    text: header.narrow ? "" : "Arrangements"
-                    variant: header.arrangementsOpen ? "secondary" : "ghost"
+                    text: "Arrangements"
+                    iconOnly: header.narrow
+                    variant: header.arrangementsOpen ? "primary" : "ghost"
                     compact: true
                     iconName: "layers"
                     focusPolicy: Qt.NoFocus
                     onClicked: header.arrangementsToggled(header.itemId)
-                    VTooltip {
-                        visible: header.narrow && arrangementsButton.hovered
-                        text: "Arrangements"
-                    }
                 }
 
                 VButton {
-                    id: editButton
                     objectName: "gridEdit" + header.itemIndex
                     visible: header.songId !== "" || header.isReading || header.isText
-                    text: header.narrow ? "" : "Edit…"
+                    text: "Edit…"
+                    iconOnly: header.narrow
                     variant: "ghost"
                     compact: true
                     iconName: "edit"
@@ -153,10 +149,6 @@ Item {
                             header.textEditRequested(header.itemId)
                         else
                             header.editRequested(header.songId)
-                    }
-                    VTooltip {
-                        visible: header.narrow && editButton.hovered
-                        text: "Edit…"
                     }
                 }
 
@@ -171,6 +163,7 @@ Item {
                     tooltipText: "Header settings"
                     focusPolicy: Qt.NoFocus
                     restIconColor: header.textOnFill
+                    hoverFillColor: Theme.bgSurfacePressed
                     onClicked: header.settingsRequested(header.itemId, settingsButton)
                 }
             }
