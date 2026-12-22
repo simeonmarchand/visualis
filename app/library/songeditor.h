@@ -296,7 +296,8 @@ private:
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
     // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
-    // and that changed the slides of `group`. Show listed the stored slides until then (#560).
+    // and that changed the slides of `group`, or the song has no such group. Show listed the stored
+    // slides until then (#560).
     bool retryKeepsSlides(const QUuid &group);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const visualis::BackgroundRef &background);

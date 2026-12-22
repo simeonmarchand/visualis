@@ -1531,19 +1531,19 @@ bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
             return refuse(QStringLiteral("the library is busy"), busy);
         showSong(song, {});
     } else {
-        const std::optional<SlideRef> slide = parseSlideKey(slideKey);
-        if (!slide)
-            return refuse(QStringLiteral("the song has no such slide"), changed);
         // While the library holds or refused an edit, the open song isn't the stored one the tile
-        // showed.
+        // showed. That edit may have removed the slide, so a missing slide is reported last.
         flush();
-        if (!retryKeepsSlides(slide->group))
+        const std::optional<SlideRef> slide = parseSlideKey(slideKey);
+        if (!retryKeepsSlides(slide ? slide->group : QUuid()))
             return refuse(QStringLiteral("an edit saved just now changed the slides of its group"), changed);
         if (holdsBusyEdit())
             return refuse(QStringLiteral("the library is busy"), busy);
         if (m_pending == Pending::SongRefused)
             return refuse(QStringLiteral("the open song has edits that weren't saved"),
                           QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
+        if (!slide)
+            return refuse(QStringLiteral("the song has no such slide"), changed);
     }
     m_wantedSongId.reset();   // the operator's latest choice
     selectSlide(slideKey, false);

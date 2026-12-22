@@ -3229,6 +3229,43 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{third});
     }
 
+    // Show still lists a slide that an unsaved edit removed. The session says why the edit isn't saved,
+    // and selecting the slide retries a held save, as for the song's other slides (#560).
+    void aSlideAnUnsavedEditRemovedIsRefusedForThatEdit()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n"));
+        const QString id = m_songs->selectedId();
+        m_editor->setSongId(id);
+        const auto stored = [&] { return m_songs->loadSong(QUuid::fromString(id))->groups[0]; };
+        const QString removed = visualis::slideKey(stored().id, 1);
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            QVERIFY(m_editor->removeSlide(removed));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
+            QVERIFY(!m_editor->selectSlideOf(id, removed));
+            QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The library is in use by another program. Try again soon."));
+            QVERIFY(program.releaseLock());
+        }
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: an edit saved just now changed"));
+        QVERIFY(!m_editor->selectSlideOf(id, removed));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
+        QCOMPARE(stored().slides, QStringList{"One"});   // the held edit is saved
+
+        // With nothing left to save, the song just has no such slide.
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the song has no such slide"));
+        QVERIFY(!m_editor->selectSlideOf(id, removed));
+
+        // The library refuses an edit that removes the last slide and makes another one too long.
+        m_editor->undo();
+        QCOMPARE(stored().slides, (QStringList{"One", "Two"}));
+        m_editor->applyLyrics("Verse 1\n" + QString(songlimits::kCharactersPerSlide + 1, 'a'));
+        QCOMPARE(stored().slides, (QStringList{"One", "Two"}));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the open song has edits that weren't saved"));
+        QVERIFY(!m_editor->selectSlideOf(id, removed));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
+    }
+
     // Show also drops its pick when the retry saves the held edit (#560). There is no signal for an edit
     // that saves at once, or for a style edit, which moves no slide.
     void aHeldSongEditIsSignalledOnceItSaves()
