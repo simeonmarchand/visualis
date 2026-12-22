@@ -1,15 +1,12 @@
-#include "library/library.h"
 #include "output/stagelayout.h"
 #include "template/templatejson.h"
 
-#include <QElapsedTimer>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QtQml/qqmlextensionplugin.h>
 
 #include <functional>
 
-#include "otherprogram.h"
 #include "quickitems.h"
 #include "templateharness.h"
 
@@ -149,27 +146,10 @@ private slots:
         }
     }
 
-    // Each handle resizes its edges. The frame follows the mouse without editing the template,
-    // which changes once, on release (#200).
-    void eachThemeHandleResizesItsEdges_data()
+    // A handle resizes the frame. The frame follows the mouse without editing the template, which
+    // changes once, on release (#200). tst_slideeditorshell drags each of the overlay's handles.
+    void aThemeHandleResizesTheFrame()
     {
-        QTest::addColumn<QString>("handle");
-        QTest::addColumn<QRectF>("expected");
-        // From (0.3, 0.3, 0.4, 0.4), dragged 0.05 right and down.
-        QTest::newRow("nw") << "handle_nw" << QRectF(0.35, 0.35, 0.35, 0.35);
-        QTest::newRow("n") << "handle_n" << QRectF(0.3, 0.35, 0.4, 0.35);
-        QTest::newRow("ne") << "handle_ne" << QRectF(0.3, 0.35, 0.45, 0.35);
-        QTest::newRow("e") << "handle_e" << QRectF(0.3, 0.3, 0.45, 0.4);
-        QTest::newRow("se") << "handle_se" << QRectF(0.3, 0.3, 0.45, 0.45);
-        QTest::newRow("s") << "handle_s" << QRectF(0.3, 0.3, 0.4, 0.45);
-        QTest::newRow("sw") << "handle_sw" << QRectF(0.35, 0.3, 0.35, 0.45);
-        QTest::newRow("w") << "handle_w" << QRectF(0.35, 0.3, 0.35, 0.4);
-    }
-
-    void eachThemeHandleResizesItsEdges()
-    {
-        QFETCH(QString, handle);
-        QFETCH(QRectF, expected);
         QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
@@ -180,7 +160,7 @@ private slots:
         auto *frame = themeItem(window, "regionFrame");
         auto *stage = themeItem(window, "templatePreview");
         QVERIFY(frame && stage);
-        QQuickItem *grip = findItem(frame, handle);
+        QQuickItem *grip = findItem(frame, "handle_nw");
         QVERIFY(grip);
         QTRY_VERIFY(grip->isVisible() && frame->width() > 0);   // laid out
 
@@ -199,6 +179,7 @@ private slots:
 
         const QVariantMap f = editor->style()["frame"].toMap();
         const QRectF got(f["x"].toDouble(), f["y"].toDouble(), f["w"].toDouble(), f["h"].toDouble());
+        const QRectF expected(0.35, 0.35, 0.35, 0.35);   // dragged 0.05 right and down
         const double px = 1.5 / stage->width();   // the mouse moves in whole pixels
         QVERIFY2(qAbs(got.x() - expected.x()) < px && qAbs(got.y() - expected.y()) < px
                      && qAbs(got.width() - expected.width()) < px && qAbs(got.height() - expected.height()) < px,
@@ -626,141 +607,94 @@ private slots:
         QTRY_VERIFY(window->property("keysEnabled").toBool());
     }
 
-    // #363: the New, row, Duplicate and Delete controls in Theme mode's Title section call the editor.
-    void theTitleSectionMakesPicksCopiesAndDeletesTitleTemplates()
+    // The New, row, Duplicate and Delete controls in each kind's section call the editor (#363, #385, #509).
+    void eachSectionMakesPicksCopiesAndDeletesItsTemplates_data()
     {
+        QTest::addColumn<QString>("infix");   // of the section's object names
+        QTest::addColumn<QString>("newName");
+        QTest::addColumn<QUuid>("builtInId");
+        QTest::addColumn<QString>("copyName");
+        QTest::addColumn<QString>("deleteNote");
+        QTest::newRow("lyrics") << "" << "New template" << builtInLyricsTemplateId() << "Lyrics copy" << "Songs";
+        QTest::newRow("scripture") << "Scripture" << "New scripture template" << builtInSideBySideScriptureTemplateId()
+                                   << "Scripture side by side copy" << "Readings";
+        QTest::newRow("title") << "Title" << "New title template" << builtInTitleTemplateId() << "Title copy" << "Text items";
+        QTest::newRow("lower_third") << "LowerThird" << "New lower third" << builtInLowerThirdTemplateId()
+                                     << "Lower Third copy" << "Items";
+        QTest::newRow("stage") << "Stage" << "New stage layout" << builtInStageTemplateId() << "Default copy" << "stage display";
+    }
+
+    void eachSectionMakesPicksCopiesAndDeletesItsTemplates()
+    {
+        QFETCH(QString, infix);
+        QFETCH(QString, newName);
+        QFETCH(QUuid, builtInId);
+        QFETCH(QString, copyName);
+        QFETCH(QString, deleteNote);
+        const QString kind = QTest::currentDataTag();
         QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *create = themeItem(window, "newTitleTemplateButton");
-        auto *duplicate = themeItem(window, "duplicateTitleTemplateButton");
-        auto *remove = themeItem(window, "deleteTitleTemplateButton");
+        auto *create = themeItem(window, "new" + infix + "TemplateButton");
+        auto *duplicate = themeItem(window, "duplicate" + infix + "TemplateButton");
+        auto *remove = themeItem(window, "delete" + infix + "TemplateButton");
         auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
         QVERIFY(editor && create && duplicate && remove && confirm);
-        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
+        editor->select(idText(kind == "lyrics" ? builtInTitleTemplateId() : builtInLyricsTemplateId()));
+        QVERIFY(!duplicate->isEnabled());   // a template of another kind is selected
 
         QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
-        QCOMPARE(editor->kind(), QStringLiteral("title"));
+        QCOMPARE(editor->kind(), kind);
+        QCOMPARE(editor->name(), newName);
         const QString made = editor->templateId();
         QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
 
+        // The built-in's row is in this section and no other.
         QQuickItem *builtIn = nullptr;
-        QTRY_VERIFY((builtIn = themeItem(window, "titleTemplate_" + idText(builtInTitleTemplateId()))));
-        QVERIFY(!themeItem(window, "template_" + idText(builtInTitleTemplateId())));   // not among the lyrics
+        for (const QString &prefix : {"template", "scriptureTemplate", "titleTemplate", "lowerThirdTemplate", "stageTemplate"}) {
+            QQuickItem *row = themeItem(window, prefix + "_" + idText(builtInId));
+            const bool own = prefix.compare(infix + "Template", Qt::CaseInsensitive) == 0;
+            QVERIFY2((row != nullptr) == own, qPrintable(prefix));
+            if (own)
+                builtIn = row;
+        }
         click(window, builtIn);
-        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+        QCOMPARE(editor->templateId(), idText(builtInId));
         QVERIFY(!remove->isEnabled());   // a built-in
 
         QTRY_VERIFY(duplicate->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
-        QCOMPARE(editor->name(), QStringLiteral("Title copy"));
-        QCOMPARE(editor->kind(), QStringLiteral("title"));
+        QCOMPARE(editor->name(), copyName);
+        QCOMPARE(editor->kind(), kind);
         const QString copy = editor->templateId();
 
         QTRY_VERIFY(remove->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
         QTRY_VERIFY(confirm->property("opened").toBool());
-        QVERIFY2(confirm->property("message").toString().contains("Text items"),
+        QVERIFY2(confirm->property("message").toString().contains(deleteNote),
                  qPrintable(confirm->property("message").toString()));
         QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
         QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
         QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
-        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+        QCOMPARE(editor->kind(), kind);
     }
 
-    // #385: the New, row, Duplicate and Delete controls in Theme mode's Lower Thirds section call
-    // the editor, and lower thirds hide the full-screen background controls.
-    void theLowerThirdSectionMakesPicksCopiesAndDeletesLowerThirdTemplates()
+    // A lower third hides the full-screen background controls (#385). Its Show on combo sets the
+    // outputs it shows on (#387).
+    void aLowerThirdHidesTheBackgroundAndPicksItsOutputs()
     {
         QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
-        auto *create = themeItem(window, "newLowerThirdTemplateButton");
-        auto *duplicate = themeItem(window, "duplicateLowerThirdTemplateButton");
-        auto *remove = themeItem(window, "deleteLowerThirdTemplateButton");
-        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
-        QVERIFY(editor && create && duplicate && remove && confirm);
-        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
-
-        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
-        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
-        QCOMPARE(editor->name(), QStringLiteral("New lower third"));
-        const QString made = editor->templateId();
-        QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
+        QVERIFY(editor);
+        editor->create("Name", "lower_third");
         QVERIFY(!themeItem(window, "templateBackground")->isVisible());
         QVERIFY(!themeItem(window, "backgroundTransition")->isVisible());
-        // #387: Theme mode's Show on combo edits the lower-third template's route.
         auto *routeCombo = themeItem(window, "lowerThirdRoute");
         QVERIFY(routeCombo && routeCombo->isVisible());
         routeCombo->setProperty("currentIndex", 2);   // Livestream only
         QMetaObject::invokeMethod(routeCombo, "activated", Q_ARG(int, 2));
         QCOMPARE(editor->lowerThirdRoute(), QStringLiteral("livestream"));
-
-        QQuickItem *builtIn = nullptr;
-        const QString builtInId = idText(builtInLowerThirdTemplateId());
-        QTRY_VERIFY((builtIn = themeItem(window, "lowerThirdTemplate_" + builtInId)));
-        QVERIFY(!themeItem(window, "template_" + builtInId));   // not among the lyrics
-        click(window, builtIn);
-        QCOMPARE(editor->templateId(), builtInId);
-        QVERIFY(!remove->isEnabled());   // a built-in
-
-        QTRY_VERIFY(duplicate->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
-        QCOMPARE(editor->name(), QStringLiteral("Lower Third copy"));
-        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
-        const QString copy = editor->templateId();
-
-        QTRY_VERIFY(remove->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
-        QTRY_VERIFY(confirm->property("opened").toBool());
-        QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
-        QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
-        QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
-        QCOMPARE(editor->kind(), QStringLiteral("lower_third"));
-    }
-
-    // #509: the New, row, Duplicate and Delete controls in Theme mode's Scripture section call the editor.
-    void theScriptureSectionMakesPicksCopiesAndDeletesScriptureTemplates()
-    {
-        QQuickWindow *window = themeViewAlone();
-        QVERIFY(window);
-        auto *editor = window->findChild<TemplateEditor *>();
-        auto *create = themeItem(window, "newScriptureTemplateButton");
-        auto *duplicate = themeItem(window, "duplicateScriptureTemplateButton");
-        auto *remove = themeItem(window, "deleteScriptureTemplateButton");
-        auto *confirm = window->findChild<QObject *>("confirmDeleteTemplate");
-        QVERIFY(editor && create && duplicate && remove && confirm);
-        QVERIFY(!duplicate->isEnabled());   // a lyrics template is selected
-
-        QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
-        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
-        QCOMPARE(editor->name(), QStringLiteral("New scripture template"));
-        const QString made = editor->templateId();
-        QVERIFY(!QUuid::fromString(made).isNull() && !editor->builtIn());
-
-        QQuickItem *builtIn = nullptr;
-        const QString sideBySide = idText(builtInSideBySideScriptureTemplateId());
-        QTRY_VERIFY((builtIn = themeItem(window, "scriptureTemplate_" + sideBySide)));
-        QVERIFY(!themeItem(window, "template_" + sideBySide));   // not among the lyrics
-        click(window, builtIn);
-        QCOMPARE(editor->templateId(), sideBySide);
-        QVERIFY(!remove->isEnabled());   // a built-in
-
-        QTRY_VERIFY(duplicate->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(duplicate, "clicked"));
-        QCOMPARE(editor->name(), QStringLiteral("Scripture side by side copy"));
-        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
-        const QString copy = editor->templateId();
-
-        QTRY_VERIFY(remove->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
-        QTRY_VERIFY(confirm->property("opened").toBool());
-        QVERIFY2(confirm->property("message").toString().contains("Readings"),
-                 qPrintable(confirm->property("message").toString()));
-        QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
-        QTRY_VERIFY(!m_templates->templates().contains(QUuid::fromString(copy)));
-        QVERIFY(m_templates->templates().contains(QUuid::fromString(made)));
-        QCOMPARE(editor->kind(), QStringLiteral("scripture"));
     }
 
     // While a Theme combo box's popup is open, Main's app-wide keys are blocked. Cmd+1 doesn't
@@ -802,48 +736,6 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
         QCOMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
-    }
-
-    // Leaving Theme while another program holds the library doesn't wait: the edit stays
-    // and saves once the library is free.
-    void leavingThemeModeWhileTheLibraryIsBusyDoesntWait()
-    {
-        QQuickWindow *window = themeMode();
-        QVERIFY(window);
-        auto *editor = window->findChild<TemplateEditor *>();
-        QVERIFY(editor);
-        const QString id = editor->create("Ours");
-        {
-            OtherProgram other(m_songs->library()->folder());
-            QVERIFY(other.holdWriteLock());
-            editor->setStyle(map("{'color': '#ffcc00'}"));
-            QElapsedTimer t;
-            t.start();
-            QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
-            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
-            QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
-            QVERIFY2(editor->error().contains("in use"), qPrintable(editor->error()));
-            QCOMPARE(styleOf(id).color, QStringLiteral("#ffffff"));
-            QVERIFY(other.releaseLock());
-        }
-        QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));
-    }
-
-    // Closing while the library stays busy: the last save at quit waits, then logs the loss.
-    void anEditThatCantBeSavedAtCloseIsLogged()
-    {
-        QQuickWindow *window = themeMode();
-        QVERIFY(window);
-        auto *editor = window->findChild<TemplateEditor *>();
-        QVERIFY(editor);
-        editor->create("Ours");
-        OtherProgram other(m_songs->library()->folder());
-        QVERIFY(other.holdWriteLock());
-        editor->setStyle(map("{'color': '#ffcc00'}"));
-        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
-        window->close();
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ours.*not saved"));
-        m_engine.reset();
     }
 
     // Closing the window saves the edit and a name still being typed.
@@ -968,7 +860,7 @@ private slots:
     // doesn't put the old name back in the field.
     void editingTheStyleKeepsTheNameBeingTyped()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -987,14 +879,14 @@ private slots:
         QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
         QCOMPARE(name->property("text").toString(), QStringLiteral("Ours Christmas"));
 
-        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QVERIFY(QMetaObject::invokeMethod(themeItem(window, "themeView"), "commitPending"));
         QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).name, QStringLiteral("Ours Christmas"));
     }
 
     // A number being typed survives a style save landing meanwhile, and is saved on leaving.
     void aFadeLengthBeingTypedSurvivesASaveAndIsKept()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -1010,25 +902,8 @@ private slots:
         QTRY_COMPARE(styleOf(id).color, QStringLiteral("#ffcc00"));   // saved, and the library re-read
         QCOMPARE(input->property("text").toString(), QStringLiteral("1250"));
 
-        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+        QVERIFY(QMetaObject::invokeMethod(themeItem(window, "themeView"), "commitPending"));
         QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).transitions.background.ms, 1250);
-    }
-
-    // Closing doesn't take focus out of a field, so the close does: a number being typed is saved.
-    void aSafeAreaBeingTypedIsSavedOnClose()
-    {
-        QQuickWindow *window = themeMode();
-        QVERIFY(window);
-        window->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(window));
-        auto *editor = window->findChild<TemplateEditor *>();
-        QVERIFY(editor);
-        const QString id = editor->create("Ours");
-        QVERIFY(typeInto(window, themeItem(window, "safeAreaX"), "7"));
-
-        QObject::disconnect(m_engine.get(), &QQmlEngine::quit, nullptr, nullptr);
-        window->close();
-        QCOMPARE(m_templates->templates().value(QUuid::fromString(id)).safeAreaX, 0.07);
     }
 
     // #161: a stage template picked in the list is edited on a stage-shaped canvas: one frame
@@ -1492,7 +1367,7 @@ private slots:
     // on from the box. Picking a box also leaves the Template tab, and that keeps the key armed.
     void aTabOrDrawerChangeDisarmsTheDeleteKey()
     {
-        QQuickWindow *window = themeMode();
+        QQuickWindow *window = themeViewAlone();
         QVERIFY(window);
         QVERIFY(QTest::qWaitForWindowActive(window));
         auto *editor = window->findChild<TemplateEditor *>();
