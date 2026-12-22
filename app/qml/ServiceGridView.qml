@@ -31,6 +31,7 @@ ListView {
     // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
     // tile or row that Quick Edit opens over (#530).
     signal slideMenuRequested(int itemIndex, var slide, Item source)
+    signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -192,14 +193,28 @@ ListView {
     }
 
     // `liveIndex` is -1 for a disabled slide, because a disabled slide can't go live (#533).
-    function tileClicked(itemIndex: int, liveIndex: int) {
+    // A click that takes a slide live must not leave the Delete key on it (#557), so only a disabled
+    // slide's click picks the slide.
+    function tileClicked(itemIndex: int, liveIndex: int, target: DeleteTarget) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
-        if (liveIndex < 0)
+        if (liveIndex < 0) {
+            DeleteKey.pick(target)
             return
+        }
         if (itemIndex === liveItem)
             Commands.run("goto_slide", liveIndex)
         else
             ServiceList.goLive(itemIndex, liveIndex)
+    }
+
+    function tileRightClicked(itemIndex: int, slide: var, source: Item, target: DeleteTarget) {
+        DeleteKey.pick(target)
+        list.slideMenuRequested(itemIndex, slide, source)
+    }
+
+    // The key of a slide's DeleteTarget, or "" for a slide that isn't a song slide.
+    function deleteKeyOf(slide: var): string {
+        return slide && slide.slideKey !== "" ? "showSlide:" + slide.songId + "|" + slide.slideKey : ""
     }
 
     // Returns whether item `itemIndex`'s slide `liveIndex` is slide `markedSlide` of item
@@ -401,11 +416,19 @@ ListView {
                             dimmed: liveIndex < 0
                             isCurrent: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.liveItem, list.liveSlide)
                             isNext: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.nextItem, list.nextSlide)
-                            isSelected: slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0
-                            onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex)
+                            isSelected: (slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0)
+                                || (deleteTarget.key !== "" && DeleteKey.picked === deleteTarget.key)
+                            onClicked: list.tileClicked(slideRow.itemIndex, tile.liveIndex, deleteTarget)
                             rightClickable: true
-                            onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
+                            onRightClicked: list.tileRightClicked(slideRow.itemIndex, tile.slideData, tile, deleteTarget)
                             dropHighlighted: mediaDrop.containsDrag
+
+                            DeleteTarget {
+                                id: deleteTarget
+                                anchors.fill: parent
+                                key: list.deleteKeyOf(tile.slideData)
+                                onRequested: list.slideDeleteRequested(slideRow.itemIndex, tile.slideData, tile)
+                            }
 
                             // Accepts an image or video from the media bin as the background set on
                             // a song slide itself (#513). Other library items can't be backgrounds.
@@ -474,9 +497,17 @@ ListView {
                     dimmed: slideItem.liveIndex < 0
                     isCurrent: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.liveItem, list.liveSlide)
                     isNext: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.nextItem, list.nextSlide)
-                    isSelected: slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0
-                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex)
-                    onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
+                    isSelected: (slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0)
+                        || (slideDeleteTarget.key !== "" && DeleteKey.picked === slideDeleteTarget.key)
+                    onClicked: list.tileClicked(slideItem.itemIndex, slideItem.liveIndex, slideDeleteTarget)
+                    onRightClicked: list.tileRightClicked(slideItem.itemIndex, slideItem.slideData, slideCard, slideDeleteTarget)
+
+                    DeleteTarget {
+                        id: slideDeleteTarget
+                        anchors.fill: parent
+                        key: list.deleteKeyOf(slideItem.slideData)
+                        onRequested: list.slideDeleteRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
+                    }
                 }
             }
         }

@@ -137,6 +137,8 @@ private slots:
         QTest::addColumn<QString>("key");
         QTest::addColumn<bool>("allowed");
         QTest::newRow("Return goes live") << "Return" << false;
+        QTest::newRow("Delete deletes") << "Del" << false;
+        QTest::newRow("so does Backspace") << "Backspace" << false;
         QTest::newRow("Enter") << "Enter" << false;
         QTest::newRow("Cmd combos are the menus'") << "Ctrl+S" << false;
         QTest::newRow("Option+Up moves an item") << "Alt+Up" << false;

@@ -58,6 +58,19 @@ Item {
     // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
     // that isn't a song slide.
     function openFor(slide: var) {
+        root.show(slide)
+        menu.popup()
+    }
+
+    // The Delete key on a slide (#557), with the menu's own checks and confirmation. `slide` is as for
+    // openFor.
+    function askDelete(slide: var) {
+        root.show(slide)
+        if (root.ready && !root.removalChangesAir)
+            deleteDialog.open()
+    }
+
+    function show(slide: var) {
         root.songId = slide.songId
         root.slideKey = slide.slideKey
         root.groupId = slide.groupId
@@ -65,7 +78,6 @@ Item {
         root.shownGroups = slide.shownGroups
         root.itemBackground = slide.itemBackground
         root.source = slide.source
-        menu.popup()
     }
 
     VMenu {
@@ -204,6 +216,7 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuDelete"
             text: "Delete"
+            shortcutText: "\u232B"
             enabled: root.ready && !root.removalChangesAir
             toolTip: root.removeTip
             onTriggered: deleteDialog.open()

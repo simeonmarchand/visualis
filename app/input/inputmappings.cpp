@@ -73,6 +73,8 @@ QString InputMappings::reservedKeyProblem(const QString &key)
         return QStringLiteral("Keys with Cmd are kept for the menus.");
     if (mods == Qt::NoModifier && (k == Qt::Key_Return || k == Qt::Key_Enter))
         return QStringLiteral("Return takes the selected item live.");
+    if (mods == Qt::NoModifier && (k == Qt::Key_Delete || k == Qt::Key_Backspace))
+        return QStringLiteral("Delete removes what you clicked last.");
     if (mods == Qt::AltModifier && (k == Qt::Key_Up || k == Qt::Key_Down))
         return QStringLiteral("Option+Up and Option+Down move the selected item.");
     if (mods == Qt::ShiftModifier && k >= Qt::Key_A && k <= Qt::Key_Z)

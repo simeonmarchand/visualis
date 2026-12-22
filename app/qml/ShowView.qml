@@ -100,9 +100,12 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (itemIndex, slide, source) => {
+        onSlideMenuRequested: (itemIndex, slide, source) => slideMenu.openFor(menuSlide(itemIndex, slide, source))
+        onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
+
+        function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
-            slideMenu.openFor({
+            return {
                 songId: slide.songId,
                 slideKey: slide.slideKey,
                 groupId: slide.groupId,
@@ -110,7 +113,7 @@ Rectangle {
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
                 source: source
-            })
+            }
         }
     }
 
@@ -268,11 +271,15 @@ Rectangle {
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
         onSlideMenuRequested: (slide, source) => {
-            if (slideGrid.passage)
-                return
+            if (!slideGrid.passage)
+                slideMenu.openFor(menuSlide(slide, source))
+        }
+        onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
+
+        function menuSlide(slide: var, source: Item): var {
             const key = slide.slideKey ?? ""
             const id = slide.songId ?? ""
-            slideMenu.openFor({
+            return {
                 songId: id,
                 slideKey: key,
                 groupId: slide.groupId ?? "",
@@ -280,7 +287,7 @@ Rectangle {
                 shownGroups: slideGrid.slides.map(s => s.groupId ?? ""),
                 itemBackground: false,
                 source: source
-            })
+            }
         }
         onEditRequested: songId => view.editRequested(songId)
         onAddRequested: PassageLookup.addToService()

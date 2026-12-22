@@ -40,6 +40,8 @@ ColumnLayout {
             thumbnail: modelData.thumbnail
             caption: modelData.title
             details: modelData.details
+            // A click selects the tile only for the Delete key (#557).
+            highlight: DeleteKey.picked === deleteTarget.key ? Theme.accent : "transparent"
             overlays: VBadge {
                 objectName: "presentationUnused" + tile.index
                 anchors.left: parent.left
@@ -49,6 +51,21 @@ ColumnLayout {
                 text: "Unused"
                 tone: "neutral"
                 filled: true
+            }
+
+            function setDeleteDialog() {
+                deleteDialog.presentationId = modelData.id
+                deleteDialog.presentationTitle = modelData.title
+            }
+
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "presentation:" + tile.modelData.id
+                onRequested: {
+                    tile.setDeleteDialog()
+                    deleteDialog.ask()
+                }
             }
 
             PresentationDrag {
@@ -64,11 +81,12 @@ ColumnLayout {
                 Component.onDestruction: if (dragging) pane.dragging = false
                 onPressed: pane.forceActiveFocus()
                 onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton)
+                    if (mouse.button !== Qt.RightButton) {
+                        DeleteKey.pick(deleteTarget)
                         return
+                    }
                     tileMenu.presentationId = tile.modelData.id
-                    deleteDialog.presentationId = tile.modelData.id
-                    deleteDialog.presentationTitle = tile.modelData.title
+                    tile.setDeleteDialog()
                     tileMenu.popup()
                 }
             }
@@ -127,6 +145,7 @@ ColumnLayout {
         VMenuItem {
             objectName: "deletePresentation"
             text: "Delete…"
+            shortcutText: "\u232B"
             onTriggered: deleteDialog.ask()
         }
     }

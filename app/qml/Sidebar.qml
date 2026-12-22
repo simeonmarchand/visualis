@@ -29,6 +29,7 @@ ColumnLayout {
         && ServiceList.services.some(s => s.id === LiveState.liveServiceId)
 
     signal songPicked()   // as SongListPane's
+    signal songDeleteAccepted(string songId)   // as SongListPane's
     signal planningCenterSettingsRequested()   // as ServicePane's
     signal preserviceCheckRequested()          // as ServicePane's
 
@@ -181,6 +182,7 @@ ColumnLayout {
                 id: songList
                 anchors.fill: parent
                 onSongPicked: leftRail.songPicked()
+                onSongDeleteAccepted: songId => leftRail.songDeleteAccepted(songId)
             }
         }
 
@@ -247,6 +249,7 @@ ColumnLayout {
                     onServiceMenuRequested: serviceId => servicePane.popupServiceMenu(serviceId)
                     onNewServiceRequested: servicePane.popupNewServiceMenu()
                     onServiceClicked: serviceId => leftRail.showService(serviceId)
+                    onServiceDeleteRequested: (serviceId, title) => servicePane.askDeleteService(serviceId, title)
                 }
 
                 // A row's menu acts from this page, so what it did shows here too (#466). The
@@ -283,7 +286,12 @@ ColumnLayout {
                             focusPolicy: Qt.NoFocus
                             onPressed: leftRail.forceActiveFocus()
                             // The service stays open because "Add to service" adds to it.
-                            onClicked: leftRail.drilledIn = false
+                            onClicked: {
+                                leftRail.drilledIn = false
+                                // A click on a service leaves the list at once, so the Delete key can
+                                // act on that service only after coming back to its row (#557).
+                                DeleteKey.pickKey("service:" + ServiceList.openId, leftRail)
+                            }
                         }
 
                         Text {

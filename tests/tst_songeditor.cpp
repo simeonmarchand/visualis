@@ -3179,6 +3179,49 @@ private slots:
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
+    // Delete deletes the slide clicked in the strip, and no other (#557). A slide on air asks first.
+    void theDeleteKeyDeletesTheSlideClicked()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo\n\nThree\n"));
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QVERIFY(windowEditor && strip);
+        const auto slides = [&] { return strings(windowEditor->previewSlides(), "text"); };
+        const auto clickSlide = [&](int index) {
+            return QTest::qWaitFor([&] { return slideTileShown(strip, index); })
+                   && clickCentre(main, slideTile(strip, index));
+        };
+        const QStringList all{"One", "Two", "Three"};
+        QCOMPARE(slides(), all);
+        QTest::keyClick(main, Qt::Key_Delete);   // the slide open in the editor wasn't clicked
+        QCOMPARE(slides(), all);
+
+        QVERIFY(clickSlide(1));
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), (QStringList{"One", "Three"}));
+        QTest::keyClick(main, Qt::Key_Delete);   // nor was the slide selected next
+        QCOMPARE(slides(), (QStringList{"One", "Three"}));
+
+        // Undo puts another slide where the one clicked was.
+        QVERIFY(clickSlide(1));
+        windowEditor->undo();
+        QCOMPARE(slides(), all);
+        QTest::keyClick(main, Qt::Key_Delete);
+        QCOMPARE(slides(), all);
+
+        auto *dialog = strip->findChild<QObject *>("deleteLiveSlideDialog");
+        QVERIFY(dialog);
+        QVERIFY(windowEditor->flush());
+        QVERIFY(m_songs->goLive(1));
+        QVERIFY(clickSlide(0));   // before the live slide, so deleting it renumbers that one
+        QTest::keyClick(main, Qt::Key_Delete);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(slides(), all);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(slides(), (QStringList{"Two", "Three"}));
+    }
+
     // The zoom menu is a VMenu, so it also counts as an open menu. Main's app-wide keys don't act
     // while the zoom menu is open (#283).
     void theCanvasZoomMenuSetsTheZoomAndHoldsTheKeys()

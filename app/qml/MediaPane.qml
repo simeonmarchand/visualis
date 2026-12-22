@@ -68,6 +68,11 @@ ColumnLayout {
                 }
             }
 
+            function setDeleteDialog() {
+                deleteDialog.assetId = modelData.id
+                deleteDialog.assetName = modelData.name
+            }
+
             // Drags the tile into the service (#99). A drag that has started doesn't count as a
             // click, so dropping media on the service never takes it live.
             MediaDrag {
@@ -87,6 +92,7 @@ ColumnLayout {
                 onClicked: mouse => {
                     if (mouse.button !== Qt.RightButton) {
                         pane.selectedId = tile.modelData.id
+                        DeleteKey.pick(deleteTarget)
                         if (pane.clicksGoLive)
                             LiveState.pickBackground(tile.modelData.id)
                         return
@@ -95,9 +101,17 @@ ColumnLayout {
                     tileMenu.mediaTitle = dragged.mediaTitle
                     tileMenu.isVideo = tile.modelData.kind === "video"
                     tileMenu.playOnce = tile.modelData.atEnd === "hold"
-                    deleteDialog.assetId = tile.modelData.id
-                    deleteDialog.assetName = tile.modelData.name
+                    tile.setDeleteDialog()
                     tileMenu.popup()
+                }
+            }
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "media:" + tile.modelData.id
+                onRequested: {
+                    tile.setDeleteDialog()
+                    deleteDialog.ask()
                 }
             }
         }
@@ -219,7 +233,12 @@ ColumnLayout {
             chosen: tileMenu.playOnce
             onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
         }
-        VMenuItem { text: "Delete…"; inChoiceList: tileMenu.isVideo; onTriggered: deleteDialog.ask() }
+        VMenuItem {
+            text: "Delete…"
+            shortcutText: "\u232B"
+            inChoiceList: tileMenu.isVideo
+            onTriggered: deleteDialog.ask()
+        }
     }
 
     FileDialog {

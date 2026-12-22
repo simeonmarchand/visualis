@@ -4804,6 +4804,41 @@ private slots:
         settings->close();
     }
 
+    // Delete in Settings removes the mapping row clicked, by its blank space or by its key (#557).
+    void theDeleteKeyRemovesTheMappingClicked()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *stack = pane->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+        const auto keyOf = [&](int row) { return mappings->activeProfile().mappings.value(row).key; };
+        const int rows = mappings->rowCount();
+        const QString second = keyOf(1);
+        const QString third = keyOf(2);
+
+        QQuickItem *row = findItem(pane, "mappingRow1");
+        QVERIFY(row);
+        QTest::mouseClick(settings, Qt::LeftButton, {}, row->mapToScene(QPointF(3, row->height() / 2)).toPoint());
+        QTest::keyClick(settings, Qt::Key_Delete);
+        QCOMPARE(mappings->rowCount(), rows - 1);
+        QCOMPARE(keyOf(1), third);
+        QVERIFY(second != third);
+        QTest::keyClick(settings, Qt::Key_Delete);
+        QCOMPARE(mappings->rowCount(), rows - 1);
+
+        // The key button is waiting for a key, which can't be Delete.
+        click(settings, findItem(pane, "mappingKey0"));
+        QTest::keyClick(settings, Qt::Key_Backspace);
+        QCOMPARE(mappings->rowCount(), rows - 2);
+        QCOMPARE(keyOf(0), third);
+        settings->close();
+    }
+
     // #381: each control on a mapping row reaches InputMappings. InputMappings' own tests cover
     // what each edit does.
     void mappingRowControlsEditTheirRow()

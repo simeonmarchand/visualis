@@ -117,7 +117,15 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: ColumnLayout {
+        // A picked row is known by its place, so it's forgotten when places can change.
+        Connections {
+            target: InputMappings
+            function onRowsInserted() { DeleteKey.forget("mapping") }
+            function onRowsRemoved() { DeleteKey.forget("mapping") }
+            function onModelReset() { DeleteKey.forget("mapping") }
+        }
+
+        delegate: Item {
             id: row
             required property int index
             required property string source
@@ -134,7 +142,7 @@ ColumnLayout {
             readonly property bool isMidi: source !== "key"
             readonly property string argumentKind: InputMappings.commands[pane.commandIndex(command)]?.argument ?? ""
             width: ListView.view.width - Theme.md
-            spacing: Theme.xs
+            height: controls.implicitHeight + Theme.xs * 2
 
             // The model fits the rest of the row to the edit or refuses the edit, so a control may
             // not show what the operator picked. Each combo binds again to what the model has.
@@ -142,183 +150,216 @@ ColumnLayout {
                 InputMappings.setRow(index, fields)
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.sm
-
-                // A key row. Click it, then press the key. A second click cancels.
-                KeyCaptureButton {
-                    objectName: "mappingKey" + row.index
-                    visible: !row.isMidi
-                    Layout.preferredWidth: 150
-                    key: row.key
-                    onCaptured: key => row.set({ key: key })
-                }
-
-                // A MIDI row has the message, its channel, and its number.
-                VComboBox {
-                    objectName: "mappingSource" + row.index
-                    visible: row.isMidi
-                    Layout.preferredWidth: 150
-                    model: pane.sourceChoices
-                    textRole: "text"
-                    function shown(): int { return pane.sourceChoices.findIndex(c => c.value === row.source) }
-                    currentIndex: shown()
-                    onActivated: index => {
-                        row.set({ source: pane.sourceChoices[index].value })
-                        currentIndex = Qt.binding(() => shown())
-                    }
-                }
-                VComboBox {
-                    objectName: "mappingChannel" + row.index
-                    visible: row.isMidi
-                    Layout.preferredWidth: 120
-                    model: pane.channelChoices
-                    currentIndex: row.channel
-                    onActivated: index => {
-                        row.set({ channel: index })
-                        currentIndex = Qt.binding(() => row.channel)
-                    }
-                }
-                VStepper {
-                    objectName: "mappingNumber" + row.index
-                    visible: row.isMidi && !row.anyNumber
-                    Layout.preferredWidth: 90
-                    from: 0
-                    to: 127
-                    value: row.number
-                    onValueEdited: value => row.set({ number: value })
-                }
-                Label {
-                    visible: row.anyNumber
-                    text: row.source === "note_on" ? "Any note" : "Any program"
-                    font: Theme.fontBody
-                    color: Theme.textSecondary
-                }
-                // Fills in the message, channel and number from the next cue. A second click stops learn mode.
-                VButton {
-                    objectName: "mappingLearn" + row.index
-                    visible: row.isMidi
-                    readonly property bool learning: InputMappings.learningRow === row.index
-                    text: learning ? "Listening…" : "Learn"
-                    variant: learning ? "primary" : "secondary"
-                    onClicked: learning ? InputMappings.cancelLearn() : InputMappings.learn(row.index)
-                }
-
-                VIcon {
-                    name: "chevron-right"
-                    size: 14
-                    color: Theme.textTertiary
-                }
-                VComboBox {
-                    objectName: "mappingCommand" + row.index
-                    // Settings has no way to pick a song's slide, so the menu offers Go to Song
-                    // Slide only on a slide's hot key row (#532). The slide's menu in Show sets
-                    // that row.
-                    readonly property var choices: row.argumentKind === "song_slide" ? InputMappings.commands
-                        : InputMappings.commands.filter(c => c.argument !== "song_slide")
-                    function shown(): int { return choices.findIndex(c => c.name === row.command) }
-                    Layout.fillWidth: true
-                    model: choices
-                    textRole: "title"
-                    currentIndex: shown()
-                    onActivated: index => {
-                        row.set({ command: choices[index].name })
-                        currentIndex = Qt.binding(() => shown())
-                    }
-                }
-                VIconButton {
-                    objectName: "mappingRemove" + row.index
-                    iconName: "trash"
-                    tooltipText: "Remove this mapping"
-                    onClicked: InputMappings.removeRow(row.index)
+            // A click on the row, outside its controls, or on its key selects it for the Delete key
+            // (#557), which does what the row's trash button does. That holds while the key button
+            // waits for a key too, since Delete can't be mapped.
+            VListRowBackground {
+                anchors.fill: parent
+                selected: DeleteKey.picked === deleteTarget.key
+            }
+            DeleteTarget {
+                id: deleteTarget
+                anchors.fill: parent
+                key: "mapping:" + row.index
+                onRequested: InputMappings.removeRow(row.index)
+            }
+            MouseArea {
+                objectName: "mappingRow" + row.index
+                anchors.fill: parent
+                onClicked: {
+                    forceActiveFocus()   // out of a field, which would take the key
+                    DeleteKey.pick(deleteTarget)
                 }
             }
 
-            // The command's argument is a set slide, item or group, or for MIDI the number in the
-            // message.
-            RowLayout {
-                visible: row.argumentKind !== ""
-                Layout.fillWidth: true
-                Layout.leftMargin: 150 + Theme.sm
-                spacing: Theme.sm
+            ColumnLayout {
+                id: controls
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Theme.sm
+                anchors.rightMargin: Theme.sm
+                spacing: Theme.xs
 
-                VComboBox {
-                    id: passChoice
-                    objectName: "mappingPass" + row.index
-                    // The passes the row can use come from the model; this only names them.
-                    readonly property var choices: {
-                        const what = row.argumentKind === "slide" ? "slide" : "item"
-                        const from = row.source === "control_change" ? "the value" : row.source === "note_on" ? "the note" : "the program"
-                        const labels = {
-                            "": "Set " + what,
-                            "number": "The " + what + " is " + from,
-                            "item_and_slide": "The note is the item, the velocity the slide",
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.sm
+
+                    // A key row. Click it, then press the key. A second click cancels.
+                    KeyCaptureButton {
+                        objectName: "mappingKey" + row.index
+                        visible: !row.isMidi
+                        Layout.preferredWidth: 150
+                        key: row.key
+                        onClicked: DeleteKey.pick(deleteTarget)
+                        onCaptured: key => row.set({ key: key })
+                    }
+
+                    // A MIDI row has the message, its channel, and its number.
+                    VComboBox {
+                        objectName: "mappingSource" + row.index
+                        visible: row.isMidi
+                        Layout.preferredWidth: 150
+                        model: pane.sourceChoices
+                        textRole: "text"
+                        function shown(): int { return pane.sourceChoices.findIndex(c => c.value === row.source) }
+                        currentIndex: shown()
+                        onActivated: index => {
+                            row.set({ source: pane.sourceChoices[index].value })
+                            currentIndex = Qt.binding(() => shown())
                         }
-                        return row.passes.map(p => ({ value: p, text: labels[p] }))
                     }
-                    function shown(): int { return Math.max(0, choices.findIndex(c => c.value === row.pass)) }
-                    visible: row.passes.length > 1
-                    Layout.preferredWidth: 290
-                    model: choices
-                    textRole: "text"
-                    currentIndex: shown()
-                    onActivated: index => {
-                        row.set({ pass: choices[index].value })
-                        currentIndex = Qt.binding(() => shown())
+                    VComboBox {
+                        objectName: "mappingChannel" + row.index
+                        visible: row.isMidi
+                        Layout.preferredWidth: 120
+                        model: pane.channelChoices
+                        currentIndex: row.channel
+                        onActivated: index => {
+                            row.set({ channel: index })
+                            currentIndex = Qt.binding(() => row.channel)
+                        }
+                    }
+                    VStepper {
+                        objectName: "mappingNumber" + row.index
+                        visible: row.isMidi && !row.anyNumber
+                        Layout.preferredWidth: 90
+                        from: 0
+                        to: 127
+                        value: row.number
+                        onValueEdited: value => row.set({ number: value })
+                    }
+                    Label {
+                        visible: row.anyNumber
+                        text: row.source === "note_on" ? "Any note" : "Any program"
+                        font: Theme.fontBody
+                        color: Theme.textSecondary
+                    }
+                    // Fills in the message, channel and number from the next cue. A second click stops learn mode.
+                    VButton {
+                        objectName: "mappingLearn" + row.index
+                        visible: row.isMidi
+                        readonly property bool learning: InputMappings.learningRow === row.index
+                        text: learning ? "Listening…" : "Learn"
+                        variant: learning ? "primary" : "secondary"
+                        onClicked: learning ? InputMappings.cancelLearn() : InputMappings.learn(row.index)
+                    }
+
+                    VIcon {
+                        name: "chevron-right"
+                        size: 14
+                        color: Theme.textTertiary
+                    }
+                    VComboBox {
+                        objectName: "mappingCommand" + row.index
+                        // Settings has no way to pick a song's slide, so the menu offers Go to Song
+                        // Slide only on a slide's hot key row (#532). The slide's menu in Show sets
+                        // that row.
+                        readonly property var choices: row.argumentKind === "song_slide" ? InputMappings.commands
+                            : InputMappings.commands.filter(c => c.argument !== "song_slide")
+                        function shown(): int { return choices.findIndex(c => c.name === row.command) }
+                        Layout.fillWidth: true
+                        model: choices
+                        textRole: "title"
+                        currentIndex: shown()
+                        onActivated: index => {
+                            row.set({ command: choices[index].name })
+                            currentIndex = Qt.binding(() => shown())
+                        }
+                    }
+                    VIconButton {
+                        objectName: "mappingRemove" + row.index
+                        iconName: "trash"
+                        tooltipText: "Remove this mapping"
+                        onClicked: InputMappings.removeRow(row.index)
                     }
                 }
-                // Shown counting from 1, as the operator numbers slides and items.
-                VStepper {
-                    objectName: "mappingArgument" + row.index
-                    visible: row.pass === "" && (row.argumentKind === "slide" || row.argumentKind === "item")
-                    Layout.preferredWidth: 90
-                    from: 1
-                    to: 999
-                    value: (typeof row.argument === "number" ? row.argument : 0) + 1
-                    onValueEdited: value => row.set({ argument: value - 1 })
-                }
-                TextField {
-                    objectName: "mappingGroupKey" + row.index
-                    visible: row.argumentKind === "group"
-                    Layout.preferredWidth: 56
-                    horizontalAlignment: Text.AlignHCenter
-                    text: typeof row.argument === "string" ? row.argument : ""
-                    maximumLength: 1
-                    validator: RegularExpressionValidator {
-                        regularExpression: /[A-Za-z]/
-                    }
-                    onEditingFinished: {
-                        if (text.toUpperCase() !== row.argument)
-                            row.set({ argument: text.toUpperCase() })
-                        text = Qt.binding(() => typeof row.argument === "string" ? row.argument : "")
-                    }
-                }
-                // The slide's menu in Show sets a slide's hot key (#532), so this pane only names the slide.
-                Label {
-                    objectName: "mappingSlide" + row.index
-                    visible: row.argumentKind === "song_slide"
+
+                // The command's argument is a set slide, item or group, or for MIDI the number in the
+                // message.
+                RowLayout {
+                    visible: row.argumentKind !== ""
                     Layout.fillWidth: true
-                    text: row.slideText
-                    font: Theme.fontBody
-                    color: Theme.textSecondary
-                    elide: Text.ElideRight
-                }
-                VComboBox {
-                    objectName: "mappingCountFrom" + row.index
-                    visible: row.pass !== ""
-                    Layout.preferredWidth: 150
-                    // With item and slide this counts only the item: velocity 1 is the first slide.
-                    model: row.pass === "item_and_slide" ? ["Note 0 is item 1", "Note 1 is item 1"]
-                                                         : ["0 is the first", "1 is the first"]
-                    currentIndex: row.countFrom
-                    onActivated: index => {
-                        row.set({ countFrom: index })
-                        currentIndex = Qt.binding(() => row.countFrom)
+                    Layout.leftMargin: 150 + Theme.sm
+                    spacing: Theme.sm
+
+                    VComboBox {
+                        id: passChoice
+                        objectName: "mappingPass" + row.index
+                        // The passes the row can use come from the model; this only names them.
+                        readonly property var choices: {
+                            const what = row.argumentKind === "slide" ? "slide" : "item"
+                            const from = row.source === "control_change" ? "the value" : row.source === "note_on" ? "the note" : "the program"
+                            const labels = {
+                                "": "Set " + what,
+                                "number": "The " + what + " is " + from,
+                                "item_and_slide": "The note is the item, the velocity the slide",
+                            }
+                            return row.passes.map(p => ({ value: p, text: labels[p] }))
+                        }
+                        function shown(): int { return Math.max(0, choices.findIndex(c => c.value === row.pass)) }
+                        visible: row.passes.length > 1
+                        Layout.preferredWidth: 290
+                        model: choices
+                        textRole: "text"
+                        currentIndex: shown()
+                        onActivated: index => {
+                            row.set({ pass: choices[index].value })
+                            currentIndex = Qt.binding(() => shown())
+                        }
                     }
-                }
-                Item {
-                    Layout.fillWidth: true
+                    // Shown counting from 1, as the operator numbers slides and items.
+                    VStepper {
+                        objectName: "mappingArgument" + row.index
+                        visible: row.pass === "" && (row.argumentKind === "slide" || row.argumentKind === "item")
+                        Layout.preferredWidth: 90
+                        from: 1
+                        to: 999
+                        value: (typeof row.argument === "number" ? row.argument : 0) + 1
+                        onValueEdited: value => row.set({ argument: value - 1 })
+                    }
+                    TextField {
+                        objectName: "mappingGroupKey" + row.index
+                        visible: row.argumentKind === "group"
+                        Layout.preferredWidth: 56
+                        horizontalAlignment: Text.AlignHCenter
+                        text: typeof row.argument === "string" ? row.argument : ""
+                        maximumLength: 1
+                        validator: RegularExpressionValidator {
+                            regularExpression: /[A-Za-z]/
+                        }
+                        onEditingFinished: {
+                            if (text.toUpperCase() !== row.argument)
+                                row.set({ argument: text.toUpperCase() })
+                            text = Qt.binding(() => typeof row.argument === "string" ? row.argument : "")
+                        }
+                    }
+                    // The slide's menu in Show sets a slide's hot key (#532), so this pane only names the slide.
+                    Label {
+                        objectName: "mappingSlide" + row.index
+                        visible: row.argumentKind === "song_slide"
+                        Layout.fillWidth: true
+                        text: row.slideText
+                        font: Theme.fontBody
+                        color: Theme.textSecondary
+                        elide: Text.ElideRight
+                    }
+                    VComboBox {
+                        objectName: "mappingCountFrom" + row.index
+                        visible: row.pass !== ""
+                        Layout.preferredWidth: 150
+                        // With item and slide this counts only the item: velocity 1 is the first slide.
+                        model: row.pass === "item_and_slide" ? ["Note 0 is item 1", "Note 1 is item 1"]
+                                                             : ["0 is the first", "1 is the first"]
+                        currentIndex: row.countFrom
+                        onActivated: index => {
+                            row.set({ countFrom: index })
+                            currentIndex = Qt.binding(() => row.countFrom)
+                        }
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
                 }
             }
         }

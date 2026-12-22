@@ -41,11 +41,10 @@ SongSessionView {
         onAccepted: view.session.setGroupColor(groupId, selectedColor.toString())
     }
 
-    DeleteConfirm {
+    SongDeleteDialog {
         id: confirmDelete
         objectName: "confirmDelete"
-        title: "Delete \"" + view.session.title + "\"?"
-        message: "The song and its arrangements are removed from the library. What's on screen now stays."
+        songTitle: view.session.title
         onAccepted: view.session.deleteSong()
     }
 

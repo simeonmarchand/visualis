@@ -122,6 +122,14 @@ ApplicationWindow {
             songSession.setSlideBackground(assetId)
     }
 
+    // The song the session holds is deleted through it, so the session drops the song's edits too.
+    function deleteSong(songId: string) {
+        if (songSession.songId === songId)
+            songSession.deleteSong()
+        else
+            SongLibrary.removeSong(songId)
+    }
+
     // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
     // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
     // reading that Edit showed. Returns false and changes nothing if the session refused it.
@@ -213,6 +221,17 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
+    }
+    // Delete, or Backspace, the Mac's delete key, deletes the last thing clicked if it can be deleted
+    // (#557). DeleteKey decides what that is. Theme mode deletes a template's box itself (#553), and
+    // clicking a box leaves nothing picked here. The key works only while this window is active,
+    // unlike the live keys.
+    Shortcut {
+        sequences: ["Del", "Backspace"]
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+        enabled: root.active && root.keysEnabled && DeleteKey.window === root
+        onActivated: DeleteKey.press()
     }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
@@ -475,6 +494,7 @@ ApplicationWindow {
                 SplitView.maximumWidth: 420
                 // Even the song already selected: Edit and Reflow show it again, not the reading.
                 onSongPicked: root.leaveReading()
+                onSongDeleteAccepted: songId => root.deleteSong(songId)
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
             }

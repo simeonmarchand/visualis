@@ -84,6 +84,18 @@ Window {
         }
     }
 
+    // Delete or Backspace removes the mapping last clicked in the Mappings pane (#557), as Main's
+    // shortcut does for the operator window's lists.
+    Shortcut {
+        sequences: ["Del", "Backspace"]
+        context: Qt.WindowShortcut
+        autoRepeat: false
+        enabled: settingsWindow.active && OpenDialogs.count === 0 && DeleteKey.window === settingsWindow
+                 && !(settingsWindow.activeFocusItem instanceof TextInput)
+                 && !(settingsWindow.activeFocusItem instanceof TextEdit)
+        onActivated: DeleteKey.press()
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.lg
