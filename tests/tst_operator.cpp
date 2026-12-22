@@ -4819,6 +4819,8 @@ private slots:
         const int rows = mappings->rowCount();
         const QString second = keyOf(1);
         const QString third = keyOf(2);
+        const auto firstKeyAt = [&] { return findItem(pane, "mappingKey0")->mapToScene(QPointF()); };
+        const QPointF top = firstKeyAt();
 
         QQuickItem *row = findItem(pane, "mappingRow1");
         QVERIFY(row);
@@ -4835,6 +4837,8 @@ private slots:
         QTest::keyClick(settings, Qt::Key_Backspace);
         QCOMPARE(mappings->rowCount(), rows - 2);
         QCOMPARE(keyOf(0), third);
+        // The rows move up when the list is next laid out. Until then a click can hit the wrong one.
+        QTRY_VERIFY(!findItem(pane, "mappingRow-1") && firstKeyAt() == top);
 
         // Once it has its key, Backspace to correct that key must not remove the mapping.
         click(settings, findItem(pane, "mappingKey0"));
