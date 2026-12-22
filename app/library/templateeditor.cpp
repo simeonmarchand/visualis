@@ -151,6 +151,7 @@ void TemplateEditor::load(const Template &tmpl)
     m_tmpl = tmpl;
     m_regionId = m_tmpl.regions.value(0).id;
     resetHistory();
+    setKindOpen(kind(), true);
     emit templateChanged();
     emit nameChanged();
 }
@@ -183,6 +184,17 @@ void TemplateEditor::select(const QString &id)
 bool TemplateEditor::builtIn() const
 {
     return isBuiltInTemplate(m_tmpl.id);
+}
+
+void TemplateEditor::setKindOpen(const QString &kind, bool open)
+{
+    if (open == m_openKinds.contains(kind) || !templateKindFromName(kind))
+        return;
+    if (open)
+        m_openKinds.append(kind);
+    else
+        m_openKinds.removeOne(kind);
+    emit openKindsChanged();
 }
 
 QVariantList TemplateEditor::regions() const
@@ -528,10 +540,10 @@ void TemplateEditor::setLowerThirdRoute(const QString &route)
     edited();
 }
 
-void TemplateEditor::addRegion(const QString &source)
+QString TemplateEditor::addRegion(const QString &source)
 {
     if (!requireEditable())
-        return;
+        return {};
     const RegionSource src = regionSourceFromName(source);
     QString refused;
     if (src == RegionSource::Unknown)
@@ -542,7 +554,7 @@ void TemplateEditor::addRegion(const QString &source)
         refused = QStringLiteral("A template can have at most %1 boxes.").arg(templatelimits::kRegions);
     if (!refused.isEmpty()) {
         setProblems({refused}, {});
-        return;
+        return {};
     }
     TextRegion r = newRegion(m_tmpl, src);
     // "clock", then "clock2": an id no region has, and a name to match.
@@ -555,6 +567,7 @@ void TemplateEditor::addRegion(const QString &source)
     m_tmpl.regions << r;
     const QString regionBefore = std::exchange(m_regionId, r.id);
     edited({}, regionBefore);
+    return m_regionId;
 }
 
 void TemplateEditor::removeRegion()

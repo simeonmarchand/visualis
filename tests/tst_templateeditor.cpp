@@ -18,6 +18,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <functional>
 #include <thread>
 
 #include "otherprogram.h"
@@ -764,9 +765,9 @@ private slots:
 
         // Boxes can be added up to the same limit as a stage template's.
         while (m_editor->regions().size() < templatelimits::kRegions)
-            m_editor->addRegion("fixed_text");
+            QCOMPARE(m_editor->addRegion("fixed_text"), m_editor->regionId());
         QVERIFY(m_editor->warnings().isEmpty());
-        m_editor->addRegion("fixed_text");
+        QCOMPARE(m_editor->addRegion("fixed_text"), QString());   // refused
         QCOMPARE(m_editor->regions().size(), templatelimits::kRegions);
         QVERIFY(!m_editor->warnings().isEmpty());
     }
@@ -1344,6 +1345,71 @@ private slots:
         QVERIFY(!m_templates->templates().contains(QUuid::fromString(id)));
     }
 
+    // Theme mode's list opens on the selected template's kind and keeps the others closed (#554).
+    void selectingATemplateOpensItsKind()
+    {
+        QCOMPARE(m_editor->openKinds(), QStringList{"lyrics"});
+        const QString band = m_editor->create("Band", "stage");
+        QCOMPARE(m_editor->openKinds(), (QStringList{"lyrics", "stage"}));
+
+        m_editor->select(idText(builtInTitleTemplateId()));
+        QVERIFY(m_editor->openKinds().contains("title"));
+        m_editor->setKindOpen("stage", false);
+        m_editor->select(band);
+        QVERIFY(m_editor->openKinds().contains("stage"));
+        m_editor->setKindOpen("stage", false);
+        QVERIFY(!m_editor->duplicate().isEmpty());
+        QVERIFY(m_editor->openKinds().contains("stage"));
+    }
+
+    void aKindOpensAndClosesByHand()
+    {
+        QSignalSpy changed(m_editor.get(), &TemplateEditor::openKindsChanged);
+        m_editor->setKindOpen("scripture", true);
+        QCOMPARE(m_editor->openKinds(), (QStringList{"lyrics", "scripture"}));
+        m_editor->setKindOpen("scripture", true);   // already open
+        QCOMPARE(changed.count(), 1);
+        m_editor->setKindOpen("lyrics", false);
+        QCOMPARE(m_editor->openKinds(), QStringList{"scripture"});
+        QCOMPARE(changed.count(), 2);
+        m_editor->setKindOpen("lyrics", false);     // already closed
+        m_editor->setKindOpen("banner", true);      // not a kind
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(m_editor->openKinds(), QStringList{"scripture"});
+    }
+
+    // Working on the template doesn't open a kind the user closed.
+    void aKindClosedByHandStaysClosed()
+    {
+        m_editor->create("Ours");
+        m_editor->setKindOpen("lyrics", false);
+        m_editor->setStyle(map("{'color': '#ffcc00'}"));
+        QVERIFY(m_editor->flush());
+        m_editor->rename("Renamed");
+        QCOMPARE(m_editor->openKinds(), QStringList());
+        m_editor->undo();
+        m_editor->redo();
+        QCOMPARE(m_editor->openKinds(), QStringList());
+        m_templates->reload();
+        QCOMPARE(m_editor->openKinds(), QStringList());
+    }
+
+    // The template the editor falls back to is in view. This holds whether the editor's own template
+    // was deleted or belonged to another library.
+    void fallingBackToTheBuiltInOpensItsKind()
+    {
+        m_editor->create("Band", "stage");
+        m_editor->setKindOpen("stage", false);
+        QVERIFY(m_editor->remove());
+        QVERIFY(m_editor->openKinds().contains("stage"));
+
+        m_editor->create("Welcome", "title");
+        m_editor->setKindOpen("title", false);
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("another")));
+        QCOMPARE(m_editor->templateId(), idText(builtInTitleTemplateId()));
+        QVERIFY(m_editor->openKinds().contains("title"));
+    }
+
     // Saved elsewhere while an edit here is pending: the edit isn't lost.
     void anotherTemplateSavedMeanwhileKeepsThePendingEdit()
     {
@@ -1807,7 +1873,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
         QTRY_VERIFY(frame->width() > 0);
@@ -1834,6 +1900,7 @@ private slots:
         QCOMPARE(editor->transitions()["background"].toMap()["kind"].toString(), QStringLiteral("fade"));
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
+            editor->setStyle(map("{'shadow': {'enabled': false}}"));   // the offscreen renderer can't draw shadowed text
             QTest::qWait(300);
             window->grabWindow().save(dir + "/template-editor.png");
         }
@@ -1864,7 +1931,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         editor->dragFrame(QRectF(0.3, 0.3, 0.4, 0.4), kAllEdges, 0, 0);
         QVERIFY(editor->flush());
         auto *frame = themeItem(window, "regionFrame");
@@ -1902,7 +1969,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         editor->dragFrame(QRectF(0.1, 0.1, 0.4, 0.3), kAllEdges, 0, 0);
         auto *frame = themeItem(window, "regionFrame");
         auto *stage = themeItem(window, "templatePreview");
@@ -1949,6 +2016,7 @@ private slots:
         QVERIFY(editor);
         editor->create("Ours");
 
+        openTab(window, 2);
         click(window, themeItem(window, "copyStyleButton"));
         QVERIFY(editor->hasCopiedStyle());
         click(window, themeItem(window, "formatBoldButton"));
@@ -1963,6 +2031,7 @@ private slots:
         QVERIFY(!editor->style().value("italic").toBool());
         QCOMPARE(editor->style().value("weight").toInt(), 600);
 
+        openTab(window, 1);
         editor->setStyle(map("{'frame': {'x': 0.2, 'w': 0.4}}"));
         click(window, scrolledTo(window, themeItem(window, "alignBox_left")));
         QCOMPARE(editor->style().value("frame").toMap().value("x").toDouble(), editor->safeAreaX());
@@ -1984,6 +2053,7 @@ private slots:
         editor->create("Ours");
         editor->setStyle(map("{'frame': {'x': 0.2, 'y': 0.2, 'w': 0.4, 'h': 0.2}}"));
 
+        openTab(window, 1);
         click(window, scrolledTo(window, themeItem(window, "boxAspectLock")));
         QTRY_VERIFY(themeItem(window, "boxAspectLock")->property("active").toBool());
         QMetaObject::invokeMethod(themeItem(window, "boxStepper_w"), "valueEdited", Q_ARG(double, 960));   // of 1920
@@ -2011,6 +2081,7 @@ private slots:
         QVERIFY(!themeItem(window, "formatBoldButton")->isEnabled());
         QVERIFY(!themeItem(window, "boxStepper_x")->isEnabled());
         QVERIFY(!themeItem(window, "safeAreaX")->isEnabled());
+        openTab(window, 2);
         click(window, copy);
         QVERIFY(editor->hasCopiedStyle());
         QVERIFY(!themeItem(window, "pasteStyleButton")->isEnabled());   // nothing can be pasted onto it
@@ -2052,6 +2123,7 @@ private slots:
         QCOMPARE(editor->style().value("opacity").toDouble(), 0.4);
 
         // The letter spacing control is in a popup. Once the popup opens, the test finds it in the window's overlay.
+        openTab(window, 2);
         click(window, themeItem(window, "typographySettingsButton"));
         QQuickItem *spacing = nullptr;
         QTRY_VERIFY((spacing = findItem(window->contentItem(), "letterSpacingStepper")));
@@ -2066,7 +2138,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         QVERIFY(editor->flush());
         auto *frame = themeItem(window, "regionFrame");
         QVERIFY(frame);
@@ -2103,7 +2175,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Ours");
+        createLaidOut(window, editor, "Ours");
         QVERIFY(editor->flush());
         Template t = m_templates->templates().value(QUuid::fromString(editor->templateId()));
         TextRegion extra = t.regions[0];
@@ -2140,6 +2212,9 @@ private slots:
         auto *longLines = themeItem(window, "longLinesButton");
         auto *name = themeItem(window, "templateName");
         QVERIFY(editor && frame && scroll && sample && longLines && name);
+        QVERIFY(!frame->isVisible());   // the drawer starts closed
+        click(window, themeItem(window, "sampleTextToggle"));
+        QTRY_VERIFY(frame->isVisible());
         // A grab runs the layouts' polish, so every geometry read below is settled. The frame is
         // measured, not the text inside it, which moves when it scrolls.
         const auto place = [&] {
@@ -2148,8 +2223,7 @@ private slots:
         };
         const QRectF before = place();
         const qreal nameRight = name->mapToScene(QPointF(name->width(), 0)).x();
-        QVERIFY(before.width() > 0);
-        QVERIFY(before.left() > nameRight);
+        QVERIFY(before.width() > 100 && before.height() > 40);
 
         sample->setProperty("text", QString());
         QCOMPARE(place(), before);
@@ -2376,14 +2450,19 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         QQuickItem *view = findItem(window->contentItem(), QStringLiteral("themeView"));
         QVERIFY(view);
-        const QList<QQuickItem *> combos = visibleComboBoxes(view);
-        QVERIFY(combos.contains(themeItem(window, "fontFamily")));
-        QVERIFY(combos.contains(themeItem(window, "transitionKind")));
-
-        for (QQuickItem *combo : combos) {
-            const QString failure = popupHoldsModeKeys(window, combo->property("popup").value<QObject *>(), "theme");
-            QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
+        QList<QQuickItem *> seen;
+        for (int tab = 0; tab < 4; ++tab) {
+            if (tab == 3)   // a stage box's Box tab has a source to choose
+                window->findChild<TemplateEditor *>()->create("Band", "stage");
+            openTab(window, tab == 3 ? 1 : tab);
+            for (QQuickItem *combo : visibleComboBoxes(view)) {
+                const QString failure = popupHoldsModeKeys(window, combo->property("popup").value<QObject *>(), "theme");
+                QVERIFY2(failure.isEmpty(), qPrintable(itemName(combo) + ": " + failure));
+                seen << combo;
+            }
         }
+        for (const char *name : {"fontFamily", "transitionKind", "creditSlides", "regionSource"})
+            QVERIFY2(seen.contains(themeItem(window, name)), name);
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);   // works again once they close
         QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
     }
@@ -2677,7 +2756,7 @@ private slots:
 
         auto *add = themeItem(window, "addBox");
         QVERIFY(add);
-        QCOMPARE(add->property("text").toString(), QStringLiteral("Add box"));
+        QCOMPARE(add->property("tooltipText").toString(), QStringLiteral("Add box"));
         click(window, add);
         QQuickItem *notes = nullptr;
         QTRY_VERIFY((notes = findItem(window->contentItem(), "addStageBox_notes")) && notes->isVisible());
@@ -2700,7 +2779,7 @@ private slots:
         click(window, themeItem(window, "template_" + idText(builtInLyricsTemplateId())));
         QCOMPARE(editor->kind(), QStringLiteral("lyrics"));
         QTRY_VERIFY(!themeItem(window, "stageTemplatePreview"));
-        QVERIFY(themeItem(window, "safeAreaGuide"));
+        QVERIFY(themeItem(window, "canvasSafeAreaGuide"));
         QVERIFY(!themeItem(window, "regionSource")->isVisible());
 
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty()) {
@@ -2721,25 +2800,25 @@ private slots:
         QVERIFY(editor);
         editor->create("Band", "stage");
         QQuickItem *objects = nullptr;
-        QTRY_VERIFY((objects = themeItem(window, "stageObjects")) && objects->isVisible());
+        QTRY_VERIFY((objects = themeItem(window, "templateObjects")) && objects->isVisible());
 
         QQuickItem *title = nullptr;
-        QTRY_VERIFY((title = themeItem(window, "stageObject_title")));
+        QTRY_VERIFY((title = themeItem(window, "templateObject_title")));
         click(window, title);
         QCOMPARE(editor->regionId(), QStringLiteral("title"));
 
         // Once the box is hidden, the stage preview doesn't draw it, and its caption says it's hidden.
-        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        click(window, themeItem(window, "templateObjectVisibility_clock"));
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
         QTRY_VERIFY(!findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
         QVERIFY(themeItem(window, "stageCaption_clock")->property("text").toString().endsWith("hidden"));
-        click(window, themeItem(window, "stageObjectVisibility_clock"));
+        click(window, themeItem(window, "templateObjectVisibility_clock"));
         QTRY_VERIFY(findItem(themeItem(window, "stageTemplatePreview"), "stageText_clock"));
 
-        title = themeItem(window, "stageObject_title");
+        title = themeItem(window, "templateObject_title");
         QTest::mouseDClick(window, Qt::LeftButton, {}, title->mapToScene(QPointF(20, title->height() / 2)).toPoint());
         QQuickItem *rename = nullptr;
-        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_title")) && rename->hasActiveFocus());
+        QTRY_VERIFY((rename = themeItem(window, "templateObjectRename_title")) && rename->hasActiveFocus());
         for (const QChar c : QStringLiteral("Song"))
             QTest::keyClick(window, c.toLatin1());
         QTest::keyClick(window, Qt::Key_Return);
@@ -2752,9 +2831,9 @@ private slots:
         editor->moveRegion(-1);
         QCOMPARE(regionIds(*editor), (QStringList{"group", "clock", "title", "current", "next"}));
         QQuickItem *clockRow = nullptr;
-        QTRY_VERIFY((clockRow = themeItem(window, "stageObject_clock")));
+        QTRY_VERIFY((clockRow = themeItem(window, "templateObject_clock")));
         QTest::mouseDClick(window, Qt::LeftButton, {}, clockRow->mapToScene(QPointF(20, clockRow->height() / 2)).toPoint());
-        QTRY_VERIFY((rename = themeItem(window, "stageObjectRename_clock")) && rename->hasActiveFocus());
+        QTRY_VERIFY((rename = themeItem(window, "templateObjectRename_clock")) && rename->hasActiveFocus());
         for (const QChar c : QStringLiteral("Time"))
             QTest::keyClick(window, c.toLatin1());
         editor->undo();
@@ -2771,7 +2850,7 @@ private slots:
 
         // After a drag up one row, "current" no longer draws under the clock box.
         QCOMPARE(regionIds(*editor), (QStringList{"group", "title", "clock", "current", "next"}));
-        QQuickItem *current = themeItem(window, "stageObject_current");
+        QQuickItem *current = themeItem(window, "templateObject_current");
         QVERIFY(current);
         const QPoint from = current->mapToScene(QPointF(30, current->height() / 2)).toPoint();
         const QPoint to = from - QPoint(0, int(current->height()));
@@ -2796,13 +2875,13 @@ private slots:
             editor->addRegion("fixed_text");
         QCOMPARE(editor->regions().size(), 10);
         QQuickItem *list = nullptr;
-        QTRY_VERIFY((list = themeItem(window, "stageObjectsList")) && list->height() > 0);
+        QTRY_VERIFY((list = themeItem(window, "templateObjectsList")) && list->height() > 0);
         window->grabWindow();
         QVERIFY2(list->property("contentHeight").toReal() > list->height(), "the list doesn't scroll");
         QCOMPARE(list->property("contentY").toReal(), 0.0);
 
         const QStringList before = regionIds(*editor);
-        QQuickItem *title = themeItem(window, "stageObject_title");
+        QQuickItem *title = themeItem(window, "templateObject_title");
         QVERIFY(title);
         const QPoint from = title->mapToScene(QPointF(30, title->height() / 2)).toPoint();
         const QPoint to = from + QPoint(0, int(title->height()));
@@ -2825,6 +2904,7 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Band", "stage");
+        openTab(window, 2);
         editor->selectRegion("group");
         QQuickItem *note = nullptr;
         QTRY_VERIFY((note = themeItem(window, "textColorNote")) && note->isVisible());
@@ -2851,18 +2931,17 @@ private slots:
         editor->setStyle(map("{'frame': {'x': 0, 'y': 0}}"));
         QVERIFY(editor->warnings().isEmpty());
 
-        auto *pasteboard = themeItem(window, "templatePasteboard");
+        auto *pasteboard = themeItem(window, "canvasViewport");
         auto *screen = themeItem(window, "templatePreview");
         QQuickItem *handle = nullptr;
         QTRY_VERIFY((handle = findItem(themeItem(window, "regionFrame"), "handle_nw")));
-        auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
         window->grabWindow();
-        QVERIFY(!rect(screen).contains(rect(handle)));
-        QVERIFY(rect(pasteboard).contains(rect(handle)));
+        QVERIFY(!sceneRect(screen).contains(sceneRect(handle)));
+        QVERIFY(sceneRect(pasteboard).contains(sceneRect(handle)));
         auto *caption = themeItem(window, "stageCaption_group");
         QVERIFY(caption);
-        QVERIFY(rect(caption).bottom() <= rect(screen).top() + 0.5);
-        QVERIFY(rect(pasteboard).contains(rect(caption)));
+        QVERIFY(sceneRect(caption).bottom() <= sceneRect(screen).top() + 0.5);
+        QVERIFY(sceneRect(pasteboard).contains(sceneRect(caption)));
 
         // A hidden box's outline and caption draw over the stage's opaque background, and a press
         // where no shown box covers it selects it.
@@ -2872,24 +2951,15 @@ private slots:
         QQuickItem *clock = nullptr;
         QTRY_VERIFY((clock = themeItem(window, "stageBox_clock")) && clock->property("hidden").toBool());
         QQuickItem *preview = themeItem(window, "stageTemplatePreview");
-        QCOMPARE(clock->parentItem(), preview->parentItem());
-        const QList<QQuickItem *> boxSiblings = clock->parentItem()->childItems();
-        QVERIFY2(clock->z() > preview->z()
-                     || (clock->z() == preview->z() && boxSiblings.indexOf(clock) > boxSiblings.indexOf(preview)),
-                 "a hidden box is drawn under the stage preview");
+        QVERIFY2(drawnOver(clock, preview), "a hidden box is drawn under the stage preview");
         click(window, clock);
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
 
         // The guide draws on top of the stage's opaque background, not under it.
-        auto *guide = themeItem(window, "safeAreaGuide");
-        QQuickItem *drawn = themeItem(window, "stageTemplatePreview");
-        QVERIFY(guide && drawn);
-        while (drawn && drawn->parentItem() != guide->parentItem())
-            drawn = drawn->parentItem();
-        QVERIFY(drawn);
-        const QList<QQuickItem *> siblings = guide->parentItem()->childItems();
-        QVERIFY2(guide->z() > drawn->z() || (guide->z() == drawn->z() && siblings.indexOf(guide) > siblings.indexOf(drawn)),
-                 "the safe-area guide is drawn under the stage preview");
+        auto *guide = themeItem(window, "canvasSafeAreaGuide");
+        QVERIFY(guide && guide->isVisible());
+        QVERIFY2(drawnOver(guide, preview), "the safe-area guide is drawn under the stage preview");
+        openTab(window, 0);
         QQuickItem *sides = scrolledTo(window, themeItem(window, "safeAreaX"));
         QVERIFY(sides && sides->isVisible());
         QVERIFY(typeInto(window, sides, "5"));
@@ -2910,7 +2980,7 @@ private slots:
 
         QQuickItem *add = nullptr;
         QTRY_VERIFY((add = themeItem(window, "addBox")) && add->isVisible());
-        QCOMPARE(add->property("text").toString(), QStringLiteral("Add text box"));
+        QCOMPARE(add->property("tooltipText").toString(), QStringLiteral("Add text box"));
         QVERIFY(!themeItem(window, "regionSource")->isVisible());
         auto *remove = themeItem(window, "removeBox");
         QVERIFY(remove && !remove->isEnabled());   // "main" stays
@@ -2919,7 +2989,7 @@ private slots:
         QTRY_VERIFY(remove->isEnabled());
 
         auto *text = themeItem(window, "fixedText");
-        QTRY_VERIFY(text->isVisible());
+        QTRY_VERIFY(text->isVisible());   // adding a box opens the Box tab
         text->setProperty("text", "Sing along");
         QVERIFY(QMetaObject::invokeMethod(text, "textEdited"));
         QCOMPARE(editor->fixedText(), QStringLiteral("Sing along"));
@@ -2992,6 +3062,7 @@ private slots:
 
         editor->addRegion("fixed_text");
         QTRY_COMPARE(editor->regionId(), QStringLiteral("text"));
+        openTab(window, 1);
         auto *name = themeItem(window, "regionName");
         QVERIFY(name);
         QTRY_VERIFY(name->isVisible());
@@ -3003,6 +3074,7 @@ private slots:
         QCOMPARE(name->property("text").toString(), QStringLiteral("Tex"));
         QCOMPARE(regionIds(*editor), (QStringList{"main", "text"}));
         // When a focused control doesn't accept the key, the view receives it.
+        openTab(window, 2);
         auto *font = themeItem(window, "fontFamily");
         QVERIFY(font);
         font->forceActiveFocus();
@@ -3058,6 +3130,40 @@ private slots:
         QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 
+    // Changing tabs, or opening or closing the sample text, disarms the Delete key: the user has moved
+    // on from the box. Picking a box also leaves the Template tab, and that keeps the key armed.
+    void aTabOrDrawerChangeDisarmsTheDeleteKey()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->addRegion("fixed_text");
+        const QStringList both{"main", "text"};
+        QCOMPARE(regionIds(*editor), both);
+        auto *toggle = themeItem(window, "sampleTextToggle");
+        auto *inspector = themeItem(window, "templateInspector");
+        QVERIFY(toggle && inspector);
+
+        const auto pickThen = [&](const std::function<void()> &change) {
+            click(window, themeItem(window, "templateObject_text"));
+            change();
+            QTest::keyClick(window, Qt::Key_Delete);
+        };
+        pickThen([&] { openTab(window, 1); });
+        QCOMPARE(regionIds(*editor), both);
+        pickThen([&] { click(window, toggle); });   // opens the drawer
+        QCOMPARE(regionIds(*editor), both);
+        pickThen([&] { click(window, toggle); });   // closes it
+        QCOMPARE(regionIds(*editor), both);
+
+        openTab(window, 0);
+        pickThen([&] { QCOMPARE(inspector->property("tab").toString(), QStringLiteral("box")); });
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+    }
+
     // The clock format controls call the editor, show only for a clock box, and update the
     // preview's clock (#394).
     void theClockControlsReachTheEditor()
@@ -3067,6 +3173,7 @@ private slots:
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
         editor->create("Band", "stage");
+        openTab(window, 1);
         editor->selectRegion("title");
         QQuickItem *hours = nullptr;
         QTRY_VERIFY((hours = themeItem(window, "clockHoursChoice")));
@@ -3123,6 +3230,7 @@ private slots:
         QVERIFY(preview);
         QTRY_COMPARE(findItem(preview, "stageBackground")->property("color").value<QColor>(), QColor("#336699"));
 
+        openTab(window, 1);
         editor->selectRegion("title");
         QQuickItem *field = nullptr;
         QTRY_VERIFY((field = themeItem(window, "fixedText")));
@@ -3148,6 +3256,7 @@ private slots:
         editor->create("Band", "stage");
         QCOMPARE(editor->regionId(), QStringLiteral("group"));
         const QRectF nextBefore = frameOf(editor, "next");
+        openTab(window, 1);
         QVERIFY(typeInto(window, themeItem(window, "boxStepper_x"), "576"));   // 30% of 1920
         click(window, themeItem(window, "stageBox_next"));
         QCOMPARE(editor->regionId(), QStringLiteral("next"));
@@ -3163,7 +3272,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Band", "stage");
+        createLaidOut(window, editor, "Band", "stage");
         QQuickItem *box = nullptr;
         QTRY_VERIFY((box = themeItem(window, "stageBox_clock")) && box->width() > 0);
         QQuickItem *text = themeItem(window, "stageText_clock");
@@ -3197,7 +3306,7 @@ private slots:
         QVERIFY(window);
         auto *editor = window->findChild<TemplateEditor *>();
         QVERIFY(editor);
-        editor->create("Band", "stage");
+        createLaidOut(window, editor, "Band", "stage");
         QQuickItem *box = nullptr;
         QTRY_VERIFY((box = themeItem(window, "stageBox_next")) && box->width() > 0);
         auto *frame = themeItem(window, "regionFrame");
@@ -3266,84 +3375,220 @@ private slots:
         QCOMPARE(editor->regionId(), QStringLiteral("next"));
     }
 
-    // #165: at 1280 px the New / Duplicate / Delete row overflowed its column into the sample
-    // text label. Every control has to fit the space the view actually gets: the window less
-    // the sidebar and the outputs rail, which the operator can drag wider.
-    void theLayoutFitsBetween1150And1280_data()
+    // The three panes fit the window side by side, down to its smallest width (#554). Every control
+    // fits its pane (#165). The sidebar and the outputs rail are hidden to make room.
+    void theLayoutFitsBetween900And1280_data()
     {
         QTest::addColumn<int>("windowWidth");
-        QTest::addColumn<int>("widerSidebar");
-        QTest::newRow("1150") << 1150 << 0;
-        QTest::newRow("1200") << 1200 << 0;
-        QTest::newRow("1280") << 1280 << 0;
-        QTest::newRow("1280, sidebar dragged wider") << 1280 << 140;
+        QTest::newRow("900") << 900;
+        QTest::newRow("1150") << 1150;
+        QTest::newRow("1280") << 1280;
     }
 
-    void theLayoutFitsBetween1150And1280()
+    void theLayoutFitsBetween900And1280()
     {
         QFETCH(int, windowWidth);
-        QFETCH(int, widerSidebar);
         QQuickWindow *window = themeMode();
         QVERIFY(window);
         window->resize(windowWidth, 800);
         QTRY_COMPARE(window->width(), windowWidth);
+        auto *editor = window->findChild<TemplateEditor *>();
+        for (const QString &hidden : {"sidebar", "rightRail", "toggleRightRail"}) {
+            auto *item = window->findChild<QQuickItem *>(hidden);
+            QVERIFY2(item && !item->isVisible(), qPrintable(hidden));
+        }
         auto *view = window->findChild<QQuickItem *>("themeView");
-        auto *buttons = themeItem(window, "templateActions");
-        auto *list = themeItem(window, "templateList");
-        auto *label = themeItem(window, "sampleLabel");
-        auto *frame = themeItem(window, "sampleTextFrame");
-        auto *properties = themeItem(window, "regionProperties");
-        QVERIFY(view && buttons && list && label && frame && properties);
-        const auto rect = [](QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
-        auto *rail = window->findChild<QQuickItem *>("rightRail");
-        QVERIFY(rail);
+        auto *left = themeItem(window, "templateListPane");
+        auto *canvas = themeItem(window, "templateCanvas");
+        auto *right = themeItem(window, "templateInspector");
+        QVERIFY(editor && view && left && canvas && right);
+        editor->create("Ours");
         // The split view lays out on its own polish, after the window's resize arrives.
-        QTRY_VERIFY(qAbs(rect(rail).right() - windowWidth) < 1);
+        QTRY_COMPARE(qRound(sceneRect(view).width()), windowWidth);
         window->grabWindow();   // runs the layouts' polish
-        if (widerSidebar > 0) {
-            // The sidebar's splitter handle is just left of the view.
-            const qreal before = view->width();
-            const QPoint from(int(rect(view).left()) - 2, 400);
-            QTest::mousePress(window, Qt::LeftButton, {}, from);
-            for (int i = 1; i <= 10; ++i)
-                QTest::mouseMove(window, from + QPoint(widerSidebar * i / 10, 0));
-            QTest::mouseRelease(window, Qt::LeftButton, {}, from + QPoint(widerSidebar, 0));
-            window->grabWindow();
-            QVERIFY2(view->width() < before - widerSidebar / 2, qPrintable(QString::number(view->width())));
-        }
+        const auto placed = [&] {
+            return QStringLiteral("panes at %1..%2, %3..%4, %5..%6")
+                .arg(sceneRect(left).left()).arg(sceneRect(left).right()).arg(sceneRect(canvas).left())
+                .arg(sceneRect(canvas).right()).arg(sceneRect(right).left()).arg(sceneRect(right).right());
+        };
+        QVERIFY2(sceneRect(left).right() <= sceneRect(canvas).left() && sceneRect(canvas).right() <= sceneRect(right).left()
+                     && sceneRect(right).right() <= windowWidth + 0.5, qPrintable(placed()));
+        QVERIFY2(canvas->width() >= 380, qPrintable(placed()));
 
-        QVERIFY(rect(buttons).bottom() < rect(label).top());
-        QVERIFY(rect(buttons).bottom() < rect(frame).top());
-        QVERIFY(!rect(buttons).intersects(rect(label)));
-        QVERIFY(!rect(buttons).intersects(rect(frame)));
-        QVERIFY(rect(buttons).right() <= rect(list).right());   // it fits its column
-        QCOMPARE(list->width(), 200.0);   // the list isn't squeezed to make room
-        QVERIFY(rect(frame).width() > 100);
-
-        // The region's properties: inside their panel, and clear of each other.
-        // In the Theme inspector only: Edit mode has the same controls.
-        QList<QQuickItem *> fields;
-        for (const QString &name : {"safeAreaX", "safeAreaY", "boxStepper_x", "boxStepper_y", "boxStepper_w", "boxStepper_h",
-                                    "textHAlignControl", "textVAlignControl", "alignBox_left", "alignBox_bottom",
-                                    "copyStyleButton", "pasteStyleButton", "formatBoldButton", "typographySettingsButton",
-                                    "contentTransition", "backgroundTransition"})
-            fields << findItem(properties, name);
-        QVERIFY(!fields.contains(nullptr));
-        const QRectF panel = rect(properties);
-        QVERIFY(panel.right() <= rect(view).right() + 0.5);
-        for (QQuickItem *field : fields) {
-            const QRectF r = rect(field);
-            QVERIFY2(r.width() > 20 && r.left() >= panel.left() - 0.5 && r.right() <= panel.right() + 0.5,
-                     qPrintable(field->objectName() + QStringLiteral(" at %1..%2, the panel %3..%4")
-                                .arg(r.left()).arg(r.right()).arg(panel.left()).arg(panel.right())));
-            for (QQuickItem *other : fields) {
-                QVERIFY2(other == field || !r.intersects(rect(other)),
-                         qPrintable(field->objectName() + " overlaps " + other->objectName()));
+        const auto fits = [&](QQuickItem *pane, const QStringList &names) {
+            QList<QQuickItem *> items;
+            for (const QString &name : names)
+                items << findItem(pane, name);
+            for (qsizetype i = 0; i < items.size(); ++i) {
+                QVERIFY2(items[i], qPrintable(names[i]));
+                const QRectF r = sceneRect(items[i]), p = sceneRect(pane);
+                QVERIFY2(r.width() > 20 && r.left() >= p.left() - 0.5 && r.right() <= p.right() + 0.5,
+                         qPrintable(names[i] + QStringLiteral(" at %1..%2, the pane %3..%4")
+                                    .arg(r.left()).arg(r.right()).arg(p.left()).arg(p.right())));
+                for (qsizetype j = 0; j < i; ++j)
+                    QVERIFY2(!r.intersects(sceneRect(items[j])), qPrintable(names[i] + " overlaps " + names[j]));
             }
+        };
+        fits(left, {"newLowerThirdTemplateButton", "duplicateLowerThirdTemplateButton", "deleteLowerThirdTemplateButton",
+                    "addBox", "moveBoxUp", "moveBoxDown", "removeBox"});
+        const QList<QStringList> tabs{
+            {"templateName", "templateBackground", "safeAreaX", "safeAreaY", "contentTransition", "backgroundTransition", "creditSlides"},
+            {"regionName", "alignBox_left", "alignBox_bottom", "boxStepper_x", "boxStepper_y", "boxStepper_w", "boxStepper_h"},
+            {"copyStyleButton", "pasteStyleButton", "fontFamily", "formatBoldButton", "typographySettingsButton",
+             "textHAlignControl", "textVAlignControl"}};
+        const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
+        for (int tab = 0; tab < tabs.size(); ++tab) {
+            openTab(window, tab);
+            window->grabWindow();
+            fits(right, tabs[tab]);
+            if (QTest::currentTestFailed())
+                return;
+            if (!dir.isEmpty())
+                window->grabWindow().save(dir + QStringLiteral("/theme-mode-%1-tab%2.png").arg(windowWidth).arg(tab));
         }
+    }
 
-        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
-            window->grabWindow().save(dir + QStringLiteral("/theme-mode-%1-%2.png").arg(windowWidth).arg(widerSidebar));
+    // A header opens and closes its kind (#554). New works while the kind is closed. A click on a row
+    // selects its template.
+    void theTemplateListFoldsByKind()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *rows = themeItem(window, "titleTemplateList");
+        auto *header = themeItem(window, "titleTemplateHeader");
+        QVERIFY(editor && rows && header);
+        QVERIFY(themeItem(window, "templateList")->isVisible());   // the selected template's kind
+        QVERIFY(!rows->isVisible());
+        click(window, header);
+        QTRY_VERIFY(rows->isVisible());
+        click(window, themeItem(window, "titleTemplate_" + idText(builtInTitleTemplateId())));
+        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+        click(window, header);
+        QTRY_VERIFY(!rows->isVisible());
+        QCOMPARE(editor->templateId(), idText(builtInTitleTemplateId()));
+
+        // A disabled button does nothing, and the click doesn't reach the header under it.
+        auto *remove = themeItem(window, "deleteTitleTemplateButton");
+        QVERIFY(remove && !remove->isEnabled());   // a built-in is selected
+        click(window, remove);
+        QVERIFY(!editor->openKinds().contains("title"));
+
+        click(window, themeItem(window, "newTitleTemplateButton"));
+        QCOMPARE(editor->name(), QStringLiteral("New title template"));
+        QTRY_VERIFY(rows->isVisible());
+        QVERIFY(themeItem(window, "titleTemplate_" + editor->templateId())->isVisible());
+    }
+
+    // The Template tab has the template's controls (#554). The Box and Text tabs have the selected
+    // box's controls.
+    // Picking a box while the Template tab is open switches to Box or Text, whichever was used last.
+    // New goes back to the Template tab.
+    void eachInspectorTabShowsItsControls()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        const QStringList controls{"templateName", "regionName", "fontFamily"};
+        const auto shown = [&] {
+            window->grabWindow();
+            QStringList names;
+            for (const QString &name : controls) {
+                if (themeItem(window, name)->isVisible())
+                    names << name;
+            }
+            return names;
+        };
+        QCOMPARE(shown(), QStringList{"templateName"});
+
+        click(window, themeItem(window, "templateObject_main"));
+        QCOMPARE(shown(), QStringList{"fontFamily"});
+        QVERIFY(!themeItem(window, "templateObjectVisibility_main")->isVisible());   // only the stage hides boxes
+        openTab(window, 1);
+        QCOMPARE(shown(), QStringList{"regionName"});
+        openTab(window, 0);
+        QCOMPARE(shown(), QStringList{"templateName"});
+        click(window, themeItem(window, "regionFrame"));
+        QCOMPARE(shown(), QStringList{"regionName"});
+        click(window, themeItem(window, "newTemplateButton"));
+        QCOMPARE(shown(), QStringList{"templateName"});
+    }
+
+    // Adding a box opens the Box tab on it. A refused add doesn't change the tab, since the old box is
+    // still selected.
+    void onlyAnAddedBoxOpensTheBoxTab()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        while (editor->regions().size() < templatelimits::kRegions - 1)
+            editor->addRegion("fixed_text");
+        auto *inspector = themeItem(window, "templateInspector");
+        QVERIFY(inspector);
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("template"));
+        click(window, themeItem(window, "addBox"));
+        QCOMPARE(editor->regions().size(), templatelimits::kRegions);
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("box"));
+
+        openTab(window, 0);
+        click(window, themeItem(window, "addBox"));
+        QCOMPARE(editor->regions().size(), templatelimits::kRegions);
+        QVERIFY(!editor->warnings().isEmpty());
+        QCOMPARE(inspector->property("tab").toString(), QStringLiteral("template"));
+    }
+
+    // Changing tabs applies a value being typed in the tab that hides.
+    void aValueBeingTypedIsAppliedWhenItsTabCloses()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        QVERIFY(typeInto(window, themeItem(window, "safeAreaX"), "7"));
+        openTab(window, 2);
+        QCOMPARE(editor->safeAreaX(), 0.07);
+    }
+
+    void theInspectorsShowButtonReturnsToShow()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        click(window, themeItem(window, "editBackToShow"));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QTRY_VERIFY(window->findChild<QQuickItem *>("sidebar")->isVisible());
+        QVERIFY(window->findChild<QQuickItem *>("rightRail")->isVisible());
+    }
+
+    // The canvas pans when it's zoomed in, but a press on a box drags the box (#554).
+    void aStageBoxDragsOnAZoomedCanvas()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        auto *editor = window->findChild<TemplateEditor *>();
+        auto *canvas = themeItem(window, "templateCanvas");
+        auto *viewport = themeItem(window, "canvasViewport");
+        QVERIFY(editor && canvas && viewport);
+        editor->create("Band", "stage");
+        editor->selectRegion("next");
+        editor->setStyle(map("{'frame': {'x': 0.1, 'y': 0.1, 'w': 0.1, 'h': 0.1}}"));
+        canvas->setProperty("zoomScale", 1.0);
+        QTRY_VERIFY(viewport->property("interactive").toBool());
+        window->grabWindow();
+        const QPointF panned(viewport->property("contentX").toReal(), viewport->property("contentY").toReal());
+        const QPoint from = themeItem(window, "stageBox_next")->mapToScene(QPointF(60, 30)).toPoint();
+        QVERIFY(sceneRect(viewport).contains(from));
+        QTest::mousePress(window, Qt::LeftButton, Qt::AltModifier, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseEvent(QTest::MouseMove, window, Qt::NoButton, Qt::AltModifier, from + QPoint(96, 0) * i / 10);
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::AltModifier, from + QPoint(96, 0));
+        QVERIFY2(qAbs(frameOf(editor, "next").x() - 0.15) < 0.002, qPrintable(QString::number(frameOf(editor, "next").x())));
+        QCOMPARE(QPointF(viewport->property("contentX").toReal(), viewport->property("contentY").toReal()), panned);
     }
 
 private:
@@ -3366,6 +3611,15 @@ private:
                 return r.toMap().value("style").value<RegionStyle>().frame;
         }
         return {};
+    }
+
+    // Creates a template and lays the window out. The canvas moves when the built-in template's note
+    // disappears, so a test that uses positions on the canvas must call this first.
+    static void createLaidOut(QQuickWindow *window, TemplateEditor *editor, const QString &name,
+                              const QString &kind = QStringLiteral("lyrics"))
+    {
+        editor->create(name, kind);
+        window->grabWindow();
     }
 
     // Lays the window out first (grabWindow runs the layouts' polish), so a row just added is
@@ -3393,19 +3647,47 @@ private:
         return input->property("text").toString() == text ? input : nullptr;
     }
 
-    // Scrolls Theme mode's properties panel until `item` is at the top, or as far as the panel can scroll.
+    // Opens the inspector tab at `index` in Theme mode. 0 is Template, 1 is Box and 2 is Text.
+    static void openTab(QQuickWindow *window, int index)
+    {
+        QVERIFY(QMetaObject::invokeMethod(themeItem(window, QStringLiteral("inspectorTabs")), "activated", Q_ARG(int, index)));
+    }
+
+    // Scrolls `item`'s inspector tab until `item` is at the top, or as far as the tab can scroll.
     static QQuickItem *scrolledTo(QQuickWindow *window, QQuickItem *item)
     {
-        auto *scroll = themeItem(window, QStringLiteral("regionProperties"));
-        auto *flickable = scroll ? scroll->property("contentItem").value<QQuickItem *>() : nullptr;
+        QQuickItem *flickable = item;
+        while (flickable && !flickable->inherits("QQuickFlickable"))
+            flickable = flickable->parentItem();
         auto *content = flickable ? flickable->property("contentItem").value<QQuickItem *>() : nullptr;
-        if (!item || !content)
+        if (!content)
             return nullptr;
-        window->grabWindow();   // lays the panel out
+        window->grabWindow();   // lays the tab out
         const qreal bottom = std::max(0.0, flickable->property("contentHeight").toReal() - flickable->height());
         flickable->setProperty("contentY", std::clamp(item->mapToItem(content, QPointF(0, 0)).y(), 0.0, bottom));
         return item;
     }
+
+    // Whether `upper` is drawn over `lower`. This compares the two ancestors that are siblings.
+    static bool drawnOver(QQuickItem *upper, QQuickItem *lower)
+    {
+        QList<QQuickItem *> above;
+        for (QQuickItem *i = upper; i; i = i->parentItem())
+            above.prepend(i);
+        QList<QQuickItem *> below;
+        for (QQuickItem *i = lower; i; i = i->parentItem())
+            below.prepend(i);
+        qsizetype n = 0;
+        while (n < above.size() && n < below.size() && above[n] == below[n])
+            ++n;
+        if (n == 0 || n >= above.size() || n >= below.size())
+            return false;   // one holds the other, or they share nothing
+        const QList<QQuickItem *> siblings = above[n]->parentItem()->childItems();
+        return above[n]->z() > below[n]->z()
+            || (above[n]->z() == below[n]->z() && siblings.indexOf(above[n]) > siblings.indexOf(below[n]));
+    }
+
+    static QRectF sceneRect(QQuickItem *item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); }
 
     // An item of Theme mode's, by objectName. Searched from the view, not the window: Edit
     // mode has the same style controls and names.
@@ -3423,6 +3705,7 @@ private:
         if (!window || !QTest::qWaitForWindowExposed(window))
             return nullptr;
         QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme"));
+        window->grabWindow();   // lays the panes out where the sidebar and the rail were
         return window->property("mode").toString() == QStringLiteral("theme") ? window : nullptr;
     }
 

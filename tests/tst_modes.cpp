@@ -200,16 +200,28 @@ private slots:
         QCOMPARE(session(window)->songId(), picked);
     }
 
-    // Reordering the service doesn't touch the live output, and the service stays on screen
-    // in every mode, so Option+Up/Down works outside Show too.
-    void serviceReorderKeysWorkInEveryMode()
+    // Reordering the service doesn't touch the live output, so Option+Up/Down works outside Show
+    // too. Theme is the exception: the service is off screen there, and Option is also held while
+    // dragging a box to turn off snapping (#554).
+    void serviceReorderKeysWorkInEveryModeButTheme()
     {
         QQuickWindow *window = serviceOperatorWindow();
-        QVERIFY(makeAvailable(window, {"editView"}));
+        QVERIFY(makeAvailable(window, {"editView", "themeView"}));
         QVERIFY(setMode(window, "edit"));
         QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
         QCOMPARE(m_services->selectedIndex(), 1);
         QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Song 1"));
+
+        QVERIFY(setMode(window, "theme"));
+        QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier);
+        QCOMPARE(m_services->selectedIndex(), 1);
+        QCOMPARE(m_services->items().value(1).toMap().value("title").toString(), QStringLiteral("Song 1"));
+
+        QVERIFY(setMode(window, "show"));   // on again once the service is back
+        QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+        QCOMPARE(m_services->selectedIndex(), 0);
     }
 
 private:

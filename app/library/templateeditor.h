@@ -36,6 +36,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool builtIn READ builtIn NOTIFY templateChanged)
     // "lyrics", "scripture", "title" or "stage" (#161, #363, #509). Theme mode shows the editor for this kind.
     Q_PROPERTY(QString kind READ kind NOTIFY templateChanged)
+    // The kinds whose sections are open in Theme mode's list (#554), named as in `kind`. Loading a
+    // template opens its kind. This lasts as long as the editor does and is never saved.
+    Q_PROPERTY(QStringList openKinds READ openKinds NOTIFY openKindsChanged)
     // One map {id, name, source, style, hidden, caption, ...} per region of the template, in the
     // order stageRegionMap gives them, hidden boxes included. `source` is the source's name, such
     // as "current_slide", or "" for a source this version doesn't know. `style` is the RegionStyle
@@ -117,6 +120,7 @@ public:
     QString name() const { return m_tmpl.name; }
     bool builtIn() const;
     QString kind() const { return visualis::templateKindName(m_tmpl.kind); }
+    QStringList openKinds() const { return m_openKinds; }
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
@@ -162,6 +166,9 @@ public:
     // Selects the built-in afterwards. Songs using it show with the built-in (#93).
     Q_INVOKABLE bool remove();
 
+    // Opens or closes `kind`'s section in the list. A name that isn't a kind changes nothing.
+    Q_INVOKABLE void setKindOpen(const QString &kind, bool open);
+
     // Sets properties of the selected region, keyed as in `style`; nested objects key by key.
     // If any value isn't valid (alone, or with the rest of the style), none applies and
     // `warnings` says why.
@@ -190,7 +197,8 @@ public:
     // `regions`. A stage box is styled like Default's box for its source (#161). Other kinds take
     // only "fixed_text", a box in the main region's look that shows the same text on every slide
     // (#397). An unknown source, or one box too many, is refused with `warnings` saying why.
-    Q_INVOKABLE void addRegion(const QString &source);
+    // Returns the new box's id, or "" if the editor refuses to add it.
+    Q_INVOKABLE QString addRegion(const QString &source);
     // Removes the selected box and selects the one after it, or the one before if it was last.
     // A stage template's last box stays, with a warning, because a template that draws nothing
     // shows Default instead. Other kinds keep "main", the region songs draw their text in, with a
@@ -247,6 +255,7 @@ public:
 
 signals:
     void templateChanged();
+    void openKindsChanged();
     void nameChanged();            // another template, or the name saved or refused
     void regionNameChanged();      // another box, or its name saved or refused
     void sampleTextChanged();
@@ -288,6 +297,7 @@ private:
     QPointer<TemplateLibrary> m_library;
     QPointer<CcliLicense> m_license;   // the preview's credit line shows its number
     visualis::Template m_tmpl;
+    QStringList m_openKinds;
     QString m_regionId;
     QString m_shownRegionId;       // the box and its name as regionNameChanged last signalled them
     QString m_shownRegionName;

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 import Visualis.Ui
 
 // The slide editor (#177-#181) for any SlideSession: songs, and readings (#206), whose slides
@@ -53,7 +52,7 @@ FocusScope {
     // fields (the document panel's too), then saves.
     function commitPending() {
         stageCanvas.commitInlineEdit()
-        inspectorPane.applyPendingFields()
+        inspector.applyPendingFields()
         shell.session.flush()
     }
 
@@ -66,7 +65,7 @@ FocusScope {
         target: shell.session
         function onLeavingDocument() {
             stageCanvas.commitInlineEdit()
-            inspectorPane.applyPendingFields()
+            inspector.applyPendingFields()
         }
         // Another document is open: leavingDocument already applied the old one's typing,
         // so only the view state resets here (a write now would land in the new document).
@@ -87,22 +86,13 @@ FocusScope {
         objectName: "slideEditorBackgroundPicker"
     }
 
-    SplitView {
-        id: workspaceSplit
+    EditorSplit {
         anchors.fill: parent
         focus: true
-        orientation: Qt.Horizontal
-
-        handle: VSplitHandle {
-            splitOrientation: Qt.Horizontal
-        }
 
         // Pane 1: grouped slide strip + bottom Objects panel.
-        SlideStrip {
-            id: slideStrip
-            SplitView.preferredWidth: 224
-            SplitView.minimumWidth: 190
-            SplitView.maximumWidth: 320
+        leftPane: SlideStrip {
+            anchors.fill: parent
             session: shell.session
             aspect: shell.aspect
             activeSlide: shell.activeSlide
@@ -110,7 +100,7 @@ FocusScope {
             groupPresets: shell.groupPresets
             onBeforeMutate: {
                 stageCanvas.commitInlineEdit()
-                inspectorPane.applyPendingFields()
+                inspector.applyPendingFields()
             }
             onRegionPicked: id => {
                 if (shell.session.activeSlideKey === "")
@@ -121,7 +111,7 @@ FocusScope {
                 }
                 stageCanvas.commitInlineEdit()
                 if (shell.session.selectedKeys.length === 0) {
-                    inspectorPane.applyPendingFields()
+                    inspector.applyPendingFields()
                     shell.session.selectSlide(shell.session.activeSlideKey, false)
                 }
                 shell.session.regionId = id
@@ -135,11 +125,10 @@ FocusScope {
         }
 
         // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
-        SlideCanvas {
+        canvasPane: SlideCanvas {
             id: stageCanvas
+            anchors.fill: parent
             focus: true
-            SplitView.fillWidth: true
-            SplitView.minimumWidth: 380
             session: shell.session
             aspect: shell.aspect
             aspectLocked: shell.aspectLocked
@@ -148,14 +137,14 @@ FocusScope {
             objectSelected: shell.objectSelected
             problems: shell.problems
             emptyContent: shell.emptyContent
-            onBeforeMutate: inspectorPane.applyPendingFields()
+            onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
                 shell.session.regionId = regionId
                 shell.objectSelected = shell.session.slidesEditable
             }
             onObjectCleared: shell.objectSelected = false
             onSelectionCleared: {
-                inspectorPane.applyPendingFields()
+                inspector.applyPendingFields()
                 shell.session.clearSelection()
                 shell.objectSelected = false
             }
@@ -163,11 +152,9 @@ FocusScope {
         }
 
         // Pane 3: context-aware tabbed right inspector + pinned Show footer.
-        SlideInspector {
-            id: inspectorPane
-            SplitView.preferredWidth: 340
-            SplitView.minimumWidth: 300
-            SplitView.maximumWidth: 440
+        inspectorPane: SlideInspector {
+            id: inspector
+            anchors.fill: parent
             session: shell.session
             aspect: shell.aspect
             aspectLocked: shell.aspectLocked
@@ -178,12 +165,12 @@ FocusScope {
             documentTabObjectName: shell.documentTabObjectName
             onBeforeMutate: {
                 stageCanvas.commitInlineEdit()
-                inspectorPane.applyPendingFields()
+                inspector.applyPendingFields()
             }
             onBackgroundPickRequested: (currentId, onChosen) => backgroundPicker.pick(currentId, onChosen)
             onDoneRequested: {
                 stageCanvas.commitInlineEdit()
-                inspectorPane.applyPendingFields()
+                inspector.applyPendingFields()
                 shell.session.clearSelection()
                 shell.objectSelected = false
             }

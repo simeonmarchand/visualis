@@ -32,10 +32,14 @@ ApplicationWindow {
     property string mode: "show"
     readonly property var modes: [
         { name: "show", label: "Show", icon: "show", view: showView },
-        { name: "edit", label: "Edit", icon: "edit", view: editView },
+        { name: "edit", label: "Edit", icon: "edit", view: editView, fillsWindow: true },
         { name: "reflow", label: "Reflow", icon: "reflow", view: reflowView },
-        { name: "theme", label: "Theme", icon: "palette", view: themeView }
+        { name: "theme", label: "Theme", icon: "palette", view: themeView, fillsWindow: true }
     ]
+
+    // A mode with `fillsWindow` has three panes of its own. They need the space that the sidebar and
+    // the rail take up.
+    readonly property bool editorFillsWindow: modes.some(e => e.name === mode && e.fillsWindow === true)
 
     function viewFor(m: string): var {
         const entry = modes.find(e => e.name === m)
@@ -190,7 +194,8 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // The service (#51): Return takes the selected item live; Option+Up/Down moves it.
+    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in
+    // Theme mode, where the service is off screen and Option turns off a box drag's snapping (#554).
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
@@ -200,13 +205,13 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+Up"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && ServiceList.selectedIndex > 0
+        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex > 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
     }
     Shortcut {
         sequence: "Alt+Down"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && ServiceList.selectedIndex >= 0
+        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
@@ -433,6 +438,7 @@ ApplicationWindow {
             subtitle: showView.subtitle
             anyLive: root.anyLive
             rightRailVisible: root.rightRailVisible
+            rightRailAvailable: !root.editorFillsWindow
             onModeRequested: m => root.setMode(m)
             onTemplatesRequested: root.setMode("theme")
             onOutputsRequested: settings.bringToFront("Displays")
@@ -462,7 +468,7 @@ ApplicationWindow {
             Sidebar {
                 id: sidebar
                 objectName: "sidebar"
-                visible: root.mode !== "edit"
+                visible: !root.editorFillsWindow
                 mediaClicksGoLive: root.mode === "show"
                 SplitView.preferredWidth: 270
                 SplitView.minimumWidth: 220
@@ -507,12 +513,13 @@ ApplicationWindow {
                     // The audience's shape once it's on a display; until then the usual 16:9.
                     aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
                         ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    onShowRequested: root.setMode("show")
                 }
             }
 
             RightRail {
                 id: rightRail
-                visible: root.rightRailVisible && root.mode !== "edit"
+                visible: root.rightRailVisible && !root.editorFillsWindow
                 SplitView.preferredWidth: 300
                 SplitView.minimumWidth: 250
                 SplitView.maximumWidth: 420

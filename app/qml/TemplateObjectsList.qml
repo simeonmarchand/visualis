@@ -4,19 +4,22 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Theme mode's Objects list for a stage template (#522), built like Edit mode's. It has one row
-// per box in drawing order, and later rows draw on top. A click selects a box, a double-click
-// renames it, a drag moves it in the list, and the eye button hides it from the stage or shows
-// it again. The list holds no state. ThemeView passes in TemplateEditor's regions and makes each
-// change there.
+// Theme mode's Objects list (#522), built like Edit mode's. It has one row per box of the template
+// in drawing order, and later rows draw on top. A click selects a box, a double-click renames it,
+// and a drag moves it in the list. A stage template's rows also have an eye button, which hides the
+// box from the stage or shows it again. The list holds no state. TemplateList passes in
+// TemplateEditor's regions and makes each change there.
 Rectangle {
     id: list
-    objectName: "stageObjects"
+    objectName: "templateObjects"
 
     // TemplateEditor.regions, one {id, name, source, hidden, ...} map per box.
     property var regions: []
     property string selectedId
     property bool editable: true
+    // Whether a box can be hidden. Only a stage template's boxes can.
+    property bool canHide: false
+    property alias headerActions: header.actions
     // The longest name TemplateEditor saves.
     property int maxNameLength: 200
 
@@ -50,10 +53,13 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        VObjectsHeader { Layout.fillWidth: true }
+        VObjectsHeader {
+            id: header
+            Layout.fillWidth: true
+        }
 
         Label {
-            objectName: "stageObjectsAllHidden"
+            objectName: "templateObjectsAllHidden"
             Layout.fillWidth: true
             Layout.margins: Theme.sm
             visible: list.allHidden
@@ -64,7 +70,7 @@ Rectangle {
 
         ListView {
             id: rows
-            objectName: "stageObjectsList"
+            objectName: "templateObjectsList"
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -99,7 +105,7 @@ Rectangle {
                 // How far a drag has moved the row, in pixels.
                 property real dragDy: 0
 
-                objectName: "stageObject_" + region.id
+                objectName: "templateObject_" + region.id
                 width: rows.width
                 z: drag.active ? 1 : 0
                 transform: Translate { y: row.dragDy }
@@ -111,7 +117,7 @@ Rectangle {
                 trailing: [
                     TextField {
                         id: nameEdit
-                        objectName: "stageObjectRename_" + row.region.id
+                        objectName: "templateObjectRename_" + row.region.id
                         Layout.fillWidth: true
                         visible: row.renaming
                         font: Theme.fontBody
@@ -120,7 +126,8 @@ Rectangle {
                         Keys.onEscapePressed: row.renaming = false
                     },
                     VIconButton {
-                        objectName: "stageObjectVisibility_" + row.region.id
+                        objectName: "templateObjectVisibility_" + row.region.id
+                        visible: list.canHide
                         enabled: list.editable
                         iconName: row.region.hidden ? "eye-off" : "eye"
                         iconSize: 14

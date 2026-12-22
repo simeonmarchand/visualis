@@ -59,7 +59,6 @@ qt_add_qml_module(visualis_ui
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
         qml/StageDisplay.qml
-        qml/StageObjectsList.qml
         qml/StageRegions.qml
         qml/StageView.qml
         qml/SlideImage.qml
@@ -115,6 +114,10 @@ qt_add_qml_module(visualis_ui
         qml/CollapsibleHeader.qml
         qml/ShadowSection.qml
         qml/TextStylePanel.qml
+        qml/EditorCanvas.qml
+        qml/EditorSplit.qml
+        qml/InspectorDrawer.qml
+        qml/InspectorFrame.qml
         qml/SlideGrid.qml
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
@@ -141,6 +144,10 @@ qt_add_qml_module(visualis_ui
         qml/ShowView.qml
         qml/Sidebar.qml
         qml/SourceList.qml
+        qml/TemplateCanvas.qml
+        qml/TemplateInspector.qml
+        qml/TemplateList.qml
+        qml/TemplateObjectsList.qml
         qml/ThemeView.qml
         qml/Toolbar.qml
     SOURCES

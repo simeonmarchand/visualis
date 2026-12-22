@@ -8,11 +8,10 @@ import Visualis.Ui
 // - No text object selected -> [ <document> | Slide ] tabs; the document tab shows the
 //   `documentPanel` the editor supplies (Song for songs)
 // - Text object selected    -> [ Box  | Text  ] tabs
-// Plus a pinned bottom footer with quick return to Show mode.
-Rectangle {
+// InspectorFrame draws the tab bar and the footer.
+InspectorFrame {
     id: inspector
     objectName: "editInspector"
-    color: Theme.bgPanel
 
     required property SlideSession session
     property real aspect: 16 / 9
@@ -34,7 +33,6 @@ Rectangle {
     property bool boxShadowExpanded: false
     // Whether a box resize keeps its aspect ratio (#400). The canvas shares this setting.
     property bool aspectLocked: false
-    property bool notesExpanded: false
     property bool _syncingNotes: false
     property bool _notesDirty: false
     property string _trackedNotesSelection: ""
@@ -47,7 +45,6 @@ Rectangle {
     signal backgroundPickRequested(string currentId, var onChosen)
     signal doneRequested()
     signal aspectLockToggled()
-    signal showRequested()
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
     // selection returns to the document tab cleanly.
@@ -74,13 +71,6 @@ Rectangle {
             if (!notesField.activeFocus)
                 inspector.syncNotesField()
         }
-    }
-
-    onNotesExpandedChanged: {
-        if (notesExpanded)
-            syncNotesField()
-        else
-            commitSlideNotes()
     }
 
     function syncNotesField() {
@@ -110,505 +100,391 @@ Rectangle {
         color: Theme.textSecondary
     }
 
-    // Left hairline border
-    Rectangle {
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.left: parent.left
-        width: 1
-        color: Theme.borderSubtle
+    tabs: inspector.objectSelected
+        ? [{ text: "Box", value: "box" }, { text: "Text", value: "text" }]
+        : inspector.session.slidesEditable
+        ? [{ text: inspector.documentTabTitle, value: "document" }, { text: "Slide", value: "slide" }]
+        : [{ text: inspector.documentTabTitle, value: "document" }]   // a reading's slides are the Bible's
+    currentTab: inspector.objectSelected
+        ? (inspector.contextBTab === "box" ? 0 : 1)
+        : (inspector.contextATab === "document" ? 0 : 1)
+    onTabActivated: index => {
+        if (inspector.objectSelected) {
+            inspector.contextBTab = index === 0 ? "box" : "text"
+        } else if (index === 0) {
+            inspector.contextATab = "document"
+        } else {
+            inspector.beforeMutate()
+            if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "")
+                inspector.session.selectSlide(inspector.session.activeSlideKey, false)
+            if (inspector.session.selectedKeys.length > 0)
+                inspector.contextATab = "slide"
+        }
     }
 
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 1
-        spacing: 0
+    // Collapsible Slide Notes drawer (#180) feeding Stage Display RegionSource::Notes.
+    drawer: InspectorDrawer {
+        id: notesDrawer
+        objectName: "slideNotesDrawer"
+        title: inspector.session.slideNotesMixed ? "Slide Notes (mixed)" : "Slide Notes"
+        titleItalic: inspector.session.slideNotesMixed
+        closeTooltip: "Hide slide notes"
+        onExpandedChanged: {
+            if (expanded)
+                inspector.syncNotesField()
+            else
+                inspector.commitSlideNotes()
+        }
+        actions: Label {
+            visible: inspector.session.selectedKeys.length > 0
+            text: notesField.text.length + "/" + inspector.session.maxSlideNotesLength
+            font: Theme.fontMonoCaption
+            color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.warning : Theme.textTertiary
+        }
 
-        // Context-aware top tab bar: [ <document> | Slide ] or [ Box | Text ].
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 42
-            color: Theme.bgWindow
+        ScrollView {
+            anchors.fill: parent
+            clip: true
+            ScrollBar.vertical: VScrollBar {}
 
-            VSegmentedControl {
-                id: inspectorTabs
-                objectName: "inspectorTabs"
-                anchors.fill: parent
-                anchors.leftMargin: Theme.md
-                anchors.rightMargin: Theme.md
-                anchors.topMargin: Theme.xs + 2
-                anchors.bottomMargin: Theme.xs + 2
-                compact: true
-                segmentFocusPolicy: Qt.NoFocus
-                model: inspector.objectSelected
-                    ? [{ text: "Box", value: "box" }, { text: "Text", value: "text" }]
-                    : inspector.session.slidesEditable
-                    ? [{ text: inspector.documentTabTitle, value: "document" }, { text: "Slide", value: "slide" }]
-                    : [{ text: inspector.documentTabTitle, value: "document" }]   // a reading's slides are the Bible's
-                currentIndex: inspector.objectSelected
-                    ? (inspector.contextBTab === "box" ? 0 : 1)
-                    : (inspector.contextATab === "document" ? 0 : 1)
-                onActivated: idx => {
-                    if (inspector.objectSelected) {
-                        inspector.contextBTab = idx === 0 ? "box" : "text"
-                    } else if (idx === 0) {
-                        inspector.contextATab = "document"
-                    } else {
-                        inspector.beforeMutate()
-                        if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "")
-                            inspector.session.selectSlide(inspector.session.activeSlideKey, false)
-                        if (inspector.session.selectedKeys.length > 0)
-                            inspector.contextATab = "slide"
+            TextArea {
+                id: notesField
+                objectName: "slideNotesField"
+                wrapMode: TextArea.Wrap
+                enabled: inspector.session.selectedKeys.length > 0
+                placeholderText: inspector.session.selectedKeys.length > 0
+                                 ? "Stage display notes for selected slide…"
+                                 : "Select a slide to add stage notes"
+                font: Theme.fontBody
+                color: Theme.textPrimary
+                selectByMouse: true
+
+                onTextChanged: {
+                    if (inspector._syncingNotes)
+                        return
+                    const limit = inspector.session.maxSlideNotesLength
+                    if (text.length > limit) {
+                        const pos = Math.min(cursorPosition, limit)
+                        text = text.slice(0, limit)
+                        cursorPosition = pos
                     }
+                    inspector._notesDirty = true
+                }
+                onActiveFocusChanged: {
+                    if (!activeFocus)
+                        inspector.commitSlideNotes()
                 }
             }
+        }
+    }
 
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: Theme.borderSubtle
+    footerItems: [
+        VButton {
+            objectName: "slideNotesToggle"
+            visible: inspector.session.slidesEditable
+            text: "Slide Notes"
+            iconName: "file-text"
+            compact: true
+            variant: notesDrawer.expanded ? "primary" : "ghost"
+            onClicked: {
+                if (!notesDrawer.expanded) {
+                    if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "") {
+                        inspector.beforeMutate()
+                        inspector.session.selectSlide(inspector.session.activeSlideKey, false)
+                    }
+                } else {
+                    inspector.commitSlideNotes()
+                }
+                notesDrawer.expanded = !notesDrawer.expanded
+            }
+        },
+        Label {
+            Layout.fillWidth: true
+            text: inspector.session.selectedKeys.length > 0
+                  ? (inspector.session.selectedKeys.length === 1 ? "1 selected" : inspector.session.selectedKeys.length + " selected")
+                  : (inspector.session.previewSlides.length + (inspector.session.previewSlides.length === 1 ? " slide" : " slides"))
+            font: Theme.fontCaption
+            color: Theme.textTertiary
+            elide: Text.ElideRight
+        }
+    ]
+
+    // Context A1: the document tab (EditView's is the Song tab).
+    ScrollView {
+        objectName: inspector.documentTabObjectName
+        anchors.fill: parent
+        anchors.margins: Theme.md
+        visible: !inspector.objectSelected && inspector.contextATab === "document"
+        contentWidth: availableWidth
+        clip: true
+        ScrollBar.vertical: VScrollBar {}
+
+        Loader {
+            id: documentLoader
+            width: parent.width
+            sourceComponent: inspector.documentPanel
+        }
+    }
+
+    // Context A2: Slide tab (preserves objectName "slideStyle" for tst_songeditor).
+    ColumnLayout {
+        objectName: "slideStyle"
+        anchors.fill: parent
+        anchors.margins: Theme.md
+        visible: !inspector.objectSelected && inspector.contextATab === "slide" && inspector.session.selectedKeys.length > 0
+        spacing: Theme.sm
+
+        RowLayout {
+            Layout.fillWidth: true
+            SectionLabel {
+                Layout.fillWidth: true
+                text: inspector.session.selectedKeys.length === 1 ? "Slide overrides" : inspector.session.selectedKeys.length + " slides"
+            }
+            VButton {
+                objectName: "resetSlides"
+                text: "Reset all"
+                compact: true
+                enabled: inspector.session.slidesResettable
+                onClicked: inspector.session.resetSlides()
+            }
+            VButton {
+                text: "Done"
+                compact: true
+                variant: "primary"
+                onClicked: inspector.doneRequested()
             }
         }
 
-        // Tab content stack.
-        Item {
+        ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.vertical: VScrollBar {}
 
-            // Context A1: the document tab (EditView's is the Song tab).
-            ScrollView {
-                objectName: inspector.documentTabObjectName
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                visible: !inspector.objectSelected && inspector.contextATab === "document"
-                contentWidth: availableWidth
-                clip: true
-                ScrollBar.vertical: VScrollBar {}
-
-                Loader {
-                    id: documentLoader
-                    width: parent.width
-                    sourceComponent: inspector.documentPanel
-                }
-            }
-
-            // Context A2: Slide tab (preserves objectName "slideStyle" for tst_songeditor).
             ColumnLayout {
-                objectName: "slideStyle"
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                visible: !inspector.objectSelected && inspector.contextATab === "slide" && inspector.session.selectedKeys.length > 0
-                spacing: Theme.sm
+                width: parent.width
+                spacing: Theme.md
 
-                RowLayout {
+                // Slide metadata (#180): Enabled & per-slide Background override.
+                ColumnLayout {
                     Layout.fillWidth: true
-                    SectionLabel {
+                    spacing: Theme.sm
+
+                    VInspectorRow {
                         Layout.fillWidth: true
-                        text: inspector.session.selectedKeys.length === 1 ? "Slide overrides" : inspector.session.selectedKeys.length + " slides"
-                    }
-                    VButton {
-                        objectName: "resetSlides"
-                        text: "Reset all"
-                        compact: true
-                        enabled: inspector.session.slidesResettable
-                        onClicked: inspector.session.resetSlides()
-                    }
-                    VButton {
-                        text: "Done"
-                        compact: true
-                        variant: "primary"
-                        onClicked: inspector.doneRequested()
-                    }
-                }
+                        label: "Enabled"
+                        labelWidth: 74
+                        overridden: !inspector.session.slideEnabled
+                        mixed: inspector.session.slideEnabledMixed
+                        showReset: false
 
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    contentWidth: availableWidth
-                    clip: true
-                    ScrollBar.vertical: VScrollBar {}
-
-                    ColumnLayout {
-                        width: parent.width
-                        spacing: Theme.md
-
-                        // Slide metadata (#180): Enabled & per-slide Background override.
-                        ColumnLayout {
+                        VCheckBox {
+                            objectName: "slideEnabledCheck"
+                            checked: inspector.session.slideEnabled
+                            onClicked: inspector.session.setSlideEnabled(checked)
+                        }
+                        Label {
                             Layout.fillWidth: true
-                            spacing: Theme.sm
-
-                            VInspectorRow {
-                                Layout.fillWidth: true
-                                label: "Enabled"
-                                labelWidth: 74
-                                overridden: !inspector.session.slideEnabled
-                                mixed: inspector.session.slideEnabledMixed
-                                showReset: false
-
-                                VCheckBox {
-                                    objectName: "slideEnabledCheck"
-                                    checked: inspector.session.slideEnabled
-                                    onClicked: inspector.session.setSlideEnabled(checked)
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: inspector.session.slideEnabled ? "Shown in Show mode" : "Skipped in Show mode"
-                                    font: Theme.fontCaption
-                                    color: inspector.session.slideEnabled ? Theme.textTertiary : Theme.warning
-                                    elide: Text.ElideRight
-                                }
-                            }
-
-                            VInspectorRow {
-                                Layout.fillWidth: true
-                                label: "Background"
-                                labelWidth: 74
-                                overridden: inspector.session.slideBackgroundId !== ""
-                                mixed: inspector.session.slideBackgroundMixed
-                                resetObjectName: "reset_slideBackground"
-                                resetTooltip: "Clear slide background"
-                                onResetRequested: inspector.session.setSlideBackground("")
-
-                                VButton {
-                                    objectName: "slideBackgroundButton"
-                                    Layout.fillWidth: true
-                                    compact: true
-                                    iconName: "image"
-                                    text: inspector.session.slideBackgroundMixed
-                                          ? "Mixed backgrounds…"
-                                          : (inspector.session.slideBackgroundId !== "" ? "Background set ✓" : "Choose background…")
-                                    onClicked: inspector.backgroundPickRequested(
-                                        inspector.session.slideBackgroundId,
-                                        id => inspector.session.setSlideBackground(id))
-                                }
-                            }
+                            text: inspector.session.slideEnabled ? "Shown in Show mode" : "Skipped in Show mode"
+                            font: Theme.fontCaption
+                            color: inspector.session.slideEnabled ? Theme.textTertiary : Theme.warning
+                            elide: Text.ElideRight
                         }
+                    }
 
-                        TransitionControls {
-                            objectName: "slideTransition"
-                            label: "Transition"
-                            maxMs: inspector.session.maxTransitionMs
-                            transition: inspector.session.slideTransition
-                            overridden: inspector.session.slideTransitionOverridden
-                            mixed: inspector.session.slideTransitionMixed
-                            onEdited: change => inspector.session.setSlideTransition(change)
-                            onResetRequested: inspector.session.resetSlideTransition()
-                        }
+                    VInspectorRow {
+                        Layout.fillWidth: true
+                        label: "Background"
+                        labelWidth: 74
+                        overridden: inspector.session.slideBackgroundId !== ""
+                        mixed: inspector.session.slideBackgroundMixed
+                        resetObjectName: "reset_slideBackground"
+                        resetTooltip: "Clear slide background"
+                        onResetRequested: inspector.session.setSlideBackground("")
 
-                        TextStylePanel {
-                            id: slideTextPanel
+                        VButton {
+                            objectName: "slideBackgroundButton"
                             Layout.fillWidth: true
-                            style: inspector.session.slideStyle
-                            regions: inspector.session.regions
-                            regionId: inspector.session.regionId
-                            overridden: inspector.session.overriddenProperties
-                            mixed: inspector.session.mixedProperties
-                            hasCopiedStyle: inspector.session.hasCopiedStyle
-                            refHeight: inspector.refHeight
-                            outlineExpanded: inspector.outlineExpanded
-                            shadowExpanded: inspector.shadowExpanded
-                            onRegionChosen: id => {
-                                inspector.beforeMutate()
-                                inspector.session.regionId = id
-                            }
-                            onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
-                            onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                            onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
-                            onResetRequested: path => inspector.session.resetSlideProperty(path)
-                            onCopyStyleRequested: inspector.session.copySlideStyle()
-                            onPasteStyleRequested: inspector.session.pasteSlideStyle()
-                            onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
-                            onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
+                            compact: true
+                            iconName: "image"
+                            text: inspector.session.slideBackgroundMixed
+                                  ? "Mixed backgrounds…"
+                                  : (inspector.session.slideBackgroundId !== "" ? "Background set ✓" : "Choose background…")
+                            onClicked: inspector.backgroundPickRequested(
+                                inspector.session.slideBackgroundId,
+                                id => inspector.session.setSlideBackground(id))
                         }
                     }
                 }
-            }
 
-            // Context B1: Box tab (Quick Align + X/Y/W/H in reference px).
-            ColumnLayout {
-                objectName: "boxInspectorTab"
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                visible: inspector.objectSelected && inspector.contextBTab === "box"
-                spacing: Theme.sm
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    SectionLabel {
-                        Layout.fillWidth: true
-                        text: "Box layout"
-                    }
-                    VButton {
-                        text: "Done"
-                        compact: true
-                        variant: "primary"
-                        onClicked: inspector.doneRequested()
-                    }
+                TransitionControls {
+                    objectName: "slideTransition"
+                    label: "Transition"
+                    maxMs: inspector.session.maxTransitionMs
+                    transition: inspector.session.slideTransition
+                    overridden: inspector.session.slideTransitionOverridden
+                    mixed: inspector.session.slideTransitionMixed
+                    onEdited: change => inspector.session.setSlideTransition(change)
+                    onResetRequested: inspector.session.resetSlideTransition()
                 }
 
-                ScrollView {
+                TextStylePanel {
+                    id: slideTextPanel
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    contentWidth: availableWidth
-                    clip: true
-                    ScrollBar.vertical: VScrollBar {}
-
-                    BoxStylePanel {
-                        id: boxStylePanel
-                        width: parent.width
-                        style: inspector.session.slideStyle
-                        overridden: inspector.session.overriddenProperties
-                        mixed: inspector.session.mixedProperties
-                        refWidth: inspector.refWidth
-                        refHeight: inspector.refHeight
-                        fillExpanded: inspector.fillExpanded
-                        strokeExpanded: inspector.strokeExpanded
-                        shadowExpanded: inspector.boxShadowExpanded
-                        aspectLocked: inspector.aspectLocked
-                        onAlignRequested: edge => inspector.session.alignSelectedFrame(edge)
-                        onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
-                        onResetRequested: path => inspector.session.resetSlideProperty(path)
-                        onResetBoxRequested: inspector.session.resetSlideFrame()
-                        onFillToggled: inspector.fillExpanded = !inspector.fillExpanded
-                        onStrokeToggled: inspector.strokeExpanded = !inspector.strokeExpanded
-                        onShadowToggled: inspector.boxShadowExpanded = !inspector.boxShadowExpanded
-                        onAspectLockToggled: inspector.aspectLockToggled()
-                        onResizeRequested: (orientation, size) => inspector.session.resizeSelectedFrame(orientation, size, inspector.aspectLocked)
-                    }
-                }
-            }
-
-            // Context B2: Text tab (Copy/Paste Style, Font, Size, Color, Alignment, Outline, Shadow).
-            ColumnLayout {
-                objectName: "textInspectorTab"
-                anchors.fill: parent
-                anchors.margins: Theme.md
-                visible: inspector.objectSelected && inspector.contextBTab === "text"
-                spacing: Theme.sm
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    SectionLabel {
-                        Layout.fillWidth: true
-                        text: inspector.session.selectedKeys.length === 1 ? "Text style" : inspector.session.selectedKeys.length + " slides · Text"
-                    }
-                    VButton {
-                        objectName: "resetTextSlides"
-                        text: "Reset all"
-                        compact: true
-                        enabled: inspector.session.slidesResettable
-                        onClicked: inspector.session.resetSlides()
-                    }
-                    VButton {
-                        text: "Done"
-                        compact: true
-                        variant: "primary"
-                        onClicked: inspector.doneRequested()
-                    }
-                }
-
-                // This puts an added box with the slide's own text back on the template's text (#504).
-                VButton {
-                    objectName: "useTemplateText"
-                    Layout.fillWidth: true
-                    text: "Use template's text"
-                    compact: true
-                    visible: inspector.session.slideRegionTextOverridden
-                    onClicked: {
+                    style: inspector.session.slideStyle
+                    regions: inspector.session.regions
+                    regionId: inspector.session.regionId
+                    overridden: inspector.session.overriddenProperties
+                    mixed: inspector.session.mixedProperties
+                    hasCopiedStyle: inspector.session.hasCopiedStyle
+                    refHeight: inspector.refHeight
+                    outlineExpanded: inspector.outlineExpanded
+                    shadowExpanded: inspector.shadowExpanded
+                    onRegionChosen: id => {
                         inspector.beforeMutate()
-                        inspector.session.resetSlideRegionText()
+                        inspector.session.regionId = id
                     }
-                }
-
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    contentWidth: availableWidth
-                    clip: true
-                    ScrollBar.vertical: VScrollBar {}
-
-                    TextStylePanel {
-                        id: objectTextPanel
-                        width: parent.width
-                        style: inspector.session.slideStyle
-                        regions: inspector.session.regions
-                        regionId: inspector.session.regionId
-                        overridden: inspector.session.overriddenProperties
-                        mixed: inspector.session.mixedProperties
-                        hasCopiedStyle: inspector.session.hasCopiedStyle
-                        refHeight: inspector.refHeight
-                        outlineExpanded: inspector.outlineExpanded
-                        shadowExpanded: inspector.shadowExpanded
-                        onRegionChosen: id => {
-                            inspector.beforeMutate()
-                            inspector.session.regionId = id
-                        }
-                        onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
-                        onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                        onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
-                        onResetRequested: path => inspector.session.resetSlideProperty(path)
-                        onCopyStyleRequested: inspector.session.copySlideStyle()
-                        onPasteStyleRequested: inspector.session.pasteSlideStyle()
-                        onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
-                        onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
-                    }
+                    onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
+                    onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
+                    onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                    onResetRequested: path => inspector.session.resetSlideProperty(path)
+                    onCopyStyleRequested: inspector.session.copySlideStyle()
+                    onPasteStyleRequested: inspector.session.pasteSlideStyle()
+                    onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
+                    onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
                 }
             }
         }
+    }
 
-        // Collapsible Slide Notes drawer (#180) feeding Stage Display RegionSource::Notes.
-        Rectangle {
-            id: notesDrawer
-            objectName: "slideNotesDrawer"
+    // Context B1: Box tab (Quick Align + X/Y/W/H in reference px).
+    ColumnLayout {
+        objectName: "boxInspectorTab"
+        anchors.fill: parent
+        anchors.margins: Theme.md
+        visible: inspector.objectSelected && inspector.contextBTab === "box"
+        spacing: Theme.sm
+
+        RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: inspector.notesExpanded ? 132 : 0
-            visible: inspector.notesExpanded
-            color: Theme.bgWindow
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: 1
-                color: Theme.borderSubtle
+            SectionLabel {
+                Layout.fillWidth: true
+                text: "Box layout"
             }
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.topMargin: 1
-                anchors.leftMargin: Theme.md
-                anchors.rightMargin: Theme.sm
-                anchors.bottomMargin: Theme.sm
-                spacing: Theme.xs
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: Theme.xs
-                    spacing: Theme.xs
-
-                    Label {
-                        text: inspector.session.slideNotesMixed ? "Slide Notes (mixed)" : "Slide Notes"
-                        font.family: Theme.fontSection.family
-                        font.pixelSize: Theme.fontSection.pixelSize
-                        font.weight: Theme.fontSection.weight
-                        font.italic: inspector.session.slideNotesMixed
-                        color: Theme.textSecondary
-                        Layout.fillWidth: true
-                    }
-
-                    Label {
-                        visible: inspector.session.selectedKeys.length > 0
-                        text: notesField.text.length + "/" + inspector.session.maxSlideNotesLength
-                        font: Theme.fontMonoCaption
-                        color: notesField.text.length >= inspector.session.maxSlideNotesLength ? Theme.warning : Theme.textTertiary
-                    }
-
-                    VIconButton {
-                        iconName: "x"
-                        compact: true
-                        focusPolicy: Qt.NoFocus
-                        tooltipText: "Hide slide notes"
-                        onClicked: inspector.notesExpanded = false
-                    }
-                }
-
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    ScrollBar.vertical: VScrollBar {}
-
-                    TextArea {
-                        id: notesField
-                        objectName: "slideNotesField"
-                        wrapMode: TextArea.Wrap
-                        enabled: inspector.session.selectedKeys.length > 0
-                        placeholderText: inspector.session.selectedKeys.length > 0
-                                         ? "Stage display notes for selected slide…"
-                                         : "Select a slide to add stage notes"
-                        font: Theme.fontBody
-                        color: Theme.textPrimary
-                        selectByMouse: true
-
-                        onTextChanged: {
-                            if (inspector._syncingNotes)
-                                return
-                            const limit = inspector.session.maxSlideNotesLength
-                            if (text.length > limit) {
-                                const pos = Math.min(cursorPosition, limit)
-                                text = text.slice(0, limit)
-                                cursorPosition = pos
-                            }
-                            inspector._notesDirty = true
-                        }
-                        onActiveFocusChanged: {
-                            if (!activeFocus)
-                                inspector.commitSlideNotes()
-                        }
-                    }
-                }
+            VButton {
+                text: "Done"
+                compact: true
+                variant: "primary"
+                onClicked: inspector.doneRequested()
             }
         }
 
-        // Pinned bottom footer bar with Slide Notes drawer toggle and quick return to Show mode.
-        Rectangle {
+        ScrollView {
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
-            color: Theme.bgWindow
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.vertical: VScrollBar {}
 
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                height: 1
-                color: Theme.borderSubtle
+            BoxStylePanel {
+                id: boxStylePanel
+                width: parent.width
+                style: inspector.session.slideStyle
+                overridden: inspector.session.overriddenProperties
+                mixed: inspector.session.mixedProperties
+                refWidth: inspector.refWidth
+                refHeight: inspector.refHeight
+                fillExpanded: inspector.fillExpanded
+                strokeExpanded: inspector.strokeExpanded
+                shadowExpanded: inspector.boxShadowExpanded
+                aspectLocked: inspector.aspectLocked
+                onAlignRequested: edge => inspector.session.alignSelectedFrame(edge)
+                onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
+                onResetRequested: path => inspector.session.resetSlideProperty(path)
+                onResetBoxRequested: inspector.session.resetSlideFrame()
+                onFillToggled: inspector.fillExpanded = !inspector.fillExpanded
+                onStrokeToggled: inspector.strokeExpanded = !inspector.strokeExpanded
+                onShadowToggled: inspector.boxShadowExpanded = !inspector.boxShadowExpanded
+                onAspectLockToggled: inspector.aspectLockToggled()
+                onResizeRequested: (orientation, size) => inspector.session.resizeSelectedFrame(orientation, size, inspector.aspectLocked)
             }
+        }
+    }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.sm
-                anchors.rightMargin: Theme.sm
-                spacing: Theme.xs + 2
+    // Context B2: Text tab (Copy/Paste Style, Font, Size, Color, Alignment, Outline, Shadow).
+    ColumnLayout {
+        objectName: "textInspectorTab"
+        anchors.fill: parent
+        anchors.margins: Theme.md
+        visible: inspector.objectSelected && inspector.contextBTab === "text"
+        spacing: Theme.sm
 
-                VButton {
-                    objectName: "slideNotesToggle"
-                    visible: inspector.session.slidesEditable
-                    text: "Slide Notes"
-                    iconName: "file-text"
-                    compact: true
-                    variant: inspector.notesExpanded ? "primary" : "ghost"
-                    onClicked: {
-                        if (!inspector.notesExpanded) {
-                            if (inspector.session.selectedKeys.length === 0 && inspector.session.activeSlideKey !== "") {
-                                inspector.beforeMutate()
-                                inspector.session.selectSlide(inspector.session.activeSlideKey, false)
-                            }
-                        } else {
-                            inspector.commitSlideNotes()
-                        }
-                        inspector.notesExpanded = !inspector.notesExpanded
-                    }
+        RowLayout {
+            Layout.fillWidth: true
+            SectionLabel {
+                Layout.fillWidth: true
+                text: inspector.session.selectedKeys.length === 1 ? "Text style" : inspector.session.selectedKeys.length + " slides · Text"
+            }
+            VButton {
+                objectName: "resetTextSlides"
+                text: "Reset all"
+                compact: true
+                enabled: inspector.session.slidesResettable
+                onClicked: inspector.session.resetSlides()
+            }
+            VButton {
+                text: "Done"
+                compact: true
+                variant: "primary"
+                onClicked: inspector.doneRequested()
+            }
+        }
+
+        // This puts an added box with the slide's own text back on the template's text (#504).
+        VButton {
+            objectName: "useTemplateText"
+            Layout.fillWidth: true
+            text: "Use template's text"
+            compact: true
+            visible: inspector.session.slideRegionTextOverridden
+            onClicked: {
+                inspector.beforeMutate()
+                inspector.session.resetSlideRegionText()
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ScrollBar.vertical: VScrollBar {}
+
+            TextStylePanel {
+                id: objectTextPanel
+                width: parent.width
+                style: inspector.session.slideStyle
+                regions: inspector.session.regions
+                regionId: inspector.session.regionId
+                overridden: inspector.session.overriddenProperties
+                mixed: inspector.session.mixedProperties
+                hasCopiedStyle: inspector.session.hasCopiedStyle
+                refHeight: inspector.refHeight
+                outlineExpanded: inspector.outlineExpanded
+                shadowExpanded: inspector.shadowExpanded
+                onRegionChosen: id => {
+                    inspector.beforeMutate()
+                    inspector.session.regionId = id
                 }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: inspector.session.selectedKeys.length > 0
-                          ? (inspector.session.selectedKeys.length === 1 ? "1 selected" : inspector.session.selectedKeys.length + " selected")
-                          : (inspector.session.previewSlides.length + (inspector.session.previewSlides.length === 1 ? " slide" : " slides"))
-                    font: Theme.fontCaption
-                    color: Theme.textTertiary
-                    elide: Text.ElideRight
-                }
-
-                VButton {
-                    objectName: "editBackToShow"
-                    text: "Show"
-                    iconName: "show"
-                    compact: true
-                    onClicked: inspector.showRequested()
-                }
+                onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
+                onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
+                onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                onResetRequested: path => inspector.session.resetSlideProperty(path)
+                onCopyStyleRequested: inspector.session.copySlideStyle()
+                onPasteStyleRequested: inspector.session.pasteSlideStyle()
+                onOutlineToggled: inspector.outlineExpanded = !inspector.outlineExpanded
+                onShadowToggled: inspector.shadowExpanded = !inspector.shadowExpanded
             }
         }
     }
