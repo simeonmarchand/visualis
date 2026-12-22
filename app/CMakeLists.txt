@@ -65,6 +65,8 @@ qt_add_qml_module(visualis_ui
         qml/StageView.qml
         qml/SlideImage.qml
         qml/OutputSettings.qml
+        qml/StageList.qml
+        qml/StageRow.qml
         qml/StageMessageList.qml
         qml/StageMessageDialog.qml
         qml/StageMessageStrip.qml

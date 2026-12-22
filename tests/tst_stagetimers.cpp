@@ -337,7 +337,6 @@ private:
         QTest::qWait(0);
         return window;
     }
-    static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
     // Types over the number in the stepper `name`, and leaves the cursor there.
     static void type(QQuickWindow *window, const QString &name, const QString &digits)
     {
@@ -347,19 +346,9 @@ private:
         for (const QChar c : digits)
             QTest::keyClick(window, c.toLatin1());
     }
-    // Opens the menu of timer `row` and clicks its item `name`.
     [[nodiscard]] bool pickFromMenu(QQuickWindow *window, int row, const QString &name) const
     {
-        if (!waitForRows(window, "stageTimer", m_timers->rowCount()))
-            return false;
-        click(window, QStringLiteral("stageTimerMore%1").arg(row));
-        if (!QTest::qWaitFor([&] { return dialogOpen(window); }))
-            return false;
-        click(window, name);
-        return QTest::qWaitFor([&] {
-            auto *menu = window->findChild<QObject *>("stageTimerMenu");
-            return !menu || !menu->property("visible").toBool();
-        });
+        return pickFromRowMenu(window, "stageTimer", m_timers->rowCount(), row, name);
     }
 
     StageTimers *m_timers = nullptr;

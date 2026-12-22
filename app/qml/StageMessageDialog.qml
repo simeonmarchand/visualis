@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a stage message (#373), or edits the one openFor() names. If a save fails, the dialog stays
+// Adds a stage message (#373), or edits the one whose id openFor() gets. If a save fails, the dialog stays
 // open with the typed text and says why.
 VDialog {
     id: dialog
@@ -26,12 +26,13 @@ VDialog {
         }))
     }
 
-    function openFor(id: string, text: string, seconds: int) {
+    function openFor(id: string) {
+        const saved = StageMessages.fields(id)
         messageId = id
-        clearAfter = seconds
+        clearAfter = saved.clearAfter ?? 0
         StageMessages.clearReport()
-        messageField.text = text
-        timeChoice.currentIndex = times.findIndex(t => t.seconds === seconds)
+        messageField.text = saved.text ?? ""
+        timeChoice.currentIndex = times.findIndex(t => t.seconds === clearAfter)
         open()
         messageField.selectAll()
         messageField.forceActiveFocus()

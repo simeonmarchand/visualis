@@ -382,20 +382,9 @@ private:
         QTest::qWait(0);
         return window;
     }
-    static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
-    // Opens the menu of message `row` and clicks its item `name`.
     [[nodiscard]] bool pickFromMenu(QQuickWindow *window, int row, const QString &name) const
     {
-        if (!waitForRows(window, "stageMessage", m_messages->rowCount()))
-            return false;
-        click(window, QStringLiteral("stageMessageMore%1").arg(row));
-        if (!QTest::qWaitFor([&] { return dialogOpen(window); }))
-            return false;
-        click(window, name);
-        return QTest::qWaitFor([&] {
-            auto *menu = window->findChild<QObject *>("stageMessageMenu");
-            return !menu || !menu->property("visible").toBool();
-        });
+        return pickFromRowMenu(window, "stageMessage", m_messages->rowCount(), row, name);
     }
 
     StageMessages *m_messages = nullptr;

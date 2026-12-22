@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Adds a stage timer (#372), or edits the one openFor() names. If a save fails, the dialog stays open
-// with what was entered and says why.
+// Adds a stage timer (#372), or edits the one whose id openFor() gets. If a save fails, the dialog
+// stays open with what was entered and says why.
 VDialog {
     id: dialog
     objectName: "stageTimerDialog"
@@ -26,13 +26,15 @@ VDialog {
         {value: "count_up", text: "Count up", objectName: "stageTimerCountUp"}
     ]
 
-    function openFor(id: string, name: string, kindName: string, length: int, minute: int) {
+    function openFor(id: string) {
+        const saved = StageTimers.fields(id)
+        const minute = saved.minuteOfDay ?? -1
         timerId = id
-        kind = kindName
-        seconds = length
+        kind = saved.kind ?? "countdown"
+        seconds = saved.seconds ?? 300
         minuteOfDay = minute >= 0 ? minute : 10 * 60
         StageTimers.clearReport()
-        nameField.text = name
+        nameField.text = saved.name ?? ""
         open()
         nameField.selectAll()
         nameField.forceActiveFocus()
