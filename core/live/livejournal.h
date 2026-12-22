@@ -2,6 +2,7 @@
 
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "live/stagemessage.h"
 #include "service/service.h"
 #include "song/song.h"
 #include "template/template.h"
@@ -50,12 +51,17 @@ struct LiveSnapshot
     bool lowerThirdCleared = false;
     // Black or the logo over the outputs (#360). Older journals don't have it: none.
     LiveState::Cover cover = LiveState::Cover::None;
+    // The stage message (#373). Older journals don't have it.
+    LiveStageMessage stageMessage;
     // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
     // the caller logs them.
     QStringList warnings;
     QDateTime savedAt;          // UTC
 
-    bool isEmpty() const { return !song && !serviceItem && background.background.isNull() && !heldLowerThird; }
+    bool isEmpty() const
+    {
+        return !song && !serviceItem && background.background.isNull() && !heldLowerThird && stageMessage.isNull();
+    }
 };
 
 QByteArray snapshotToJson(const LiveSnapshot &snapshot);

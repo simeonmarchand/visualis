@@ -1,6 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
+#include "live/stagemessage.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
@@ -187,6 +188,25 @@ private slots:
         const TemplateJsonResult read = templateFromJson(readAll(result.folder + "/templates/Christmas Lyrics.visualis-template.json"));
         QVERIFY2(read.tmpl, qPrintable(read.error));
         QCOMPARE(read.tmpl->id, t.id);
+    }
+
+    void stageMessagesAreWrittenInOneFile()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QVERIFY(!QFile::exists(none.folder + "/stage-messages.json"));
+
+        const StageMessageList messages{{QUuid::createUuid(), "Wrap up", 0}, {QUuid::createUuid(), "Slower", 30}};
+        QVERIFY(lib.library->setSetting(kStageMessagesSetting, stageMessagesToJson(messages)).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY(result.problems.isEmpty());
+        QCOMPARE(result.stageMessages, 2);
+        QCOMPARE(stageMessagesFromJson(QString::fromUtf8(readAll(result.folder + "/stage-messages.json"))).messages,
+                 messages);
     }
 
     void presentationsAreWrittenWithTheirSlides()

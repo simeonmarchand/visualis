@@ -213,6 +213,8 @@ public:
 
     // `now` as formatClock draws it in the system's locale. StageRegions.qml calls this.
     Q_INVOKABLE QString format(const QDateTime &now) const;
+    // A stage message's text (#373) with each "{clock}", in either case, replaced by format(now).
+    Q_INVOKABLE QString fillIn(QString text, const QDateTime &now) const;
 };
 
 // `time` in `format`, in ASCII digits with ':' between the parts. A 12-hour clock shows midnight
@@ -228,7 +230,7 @@ struct TextRegion {
     RegionStyle style;
     QJsonObject extra;              // the region as read, so unknown keys survive a save
     RegionSource source = RegionSource::CurrentSlide;
-    ClockFormat clock;              // used when `source` is Clock
+    ClockFormat clock;              // used when `source` is Clock, and for {clock} in a Message box
     QString text;                   // what a FixedText box shows (#395)
     bool hidden = false;            // kept in the template but not drawn on the stage (#522)
 

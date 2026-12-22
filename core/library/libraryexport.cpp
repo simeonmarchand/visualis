@@ -1,6 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/library.h"
 #include "library/libraryfiles.h"
+#include "live/stagemessagestore.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
 #include "media/mediastore.h"
@@ -136,6 +137,15 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (stopped())
         return cancel();
 
+    const StageMessagesResult messages = loadStageMessages(library);
+    if (!messages.error.isEmpty())
+        result.problems << messages.error;
+    result.problems << messages.warnings;
+    result.stageMessages = int(messages.messages.size());
+    if (!messages.messages.isEmpty()
+        && !writeSynced(out.filePath(kStageMessages), stageMessagesToJson(messages.messages).toUtf8()))
+        return fail(QStringLiteral("couldn't write the stage messages"));
+
     // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;
     QHash<QString, QString> owner;
@@ -209,7 +219,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"services", result.services},
                                {"templates", result.templates},
                                {"presentations", result.presentations},
-                               {"media", int(assets.size())}}},
+                               {"media", int(assets.size())},
+                               {"stageMessages", result.stageMessages}}},
     };
     if (!writeSynced(out.filePath(kManifest), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the export's summary file"));

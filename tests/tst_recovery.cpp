@@ -162,6 +162,69 @@ private slots:
         QVERIFY2(recovery.message().contains("black"), qPrintable(recovery.message()));
     }
 
+    // The stage message (#373) comes back for the time it had left, and the banner tells the operator.
+    void afterACrashTheStageMessageComesBack()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 600};
+        QDateTime clearsAt;
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.stageMessage()->setSaved({wrapUp});
+            live.show(libraryItem(sample()), 1);
+            live.stageMessage()->show(wrapUp.id);
+            clearsAt = live.stageMessage()->live().clearsAt;
+        }   // no finish(): the process died
+
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.slideIndex(), 1);
+            QCOMPARE(live.stageMessage()->live().message, wrapUp);
+            QCOMPARE(live.stageMessage()->live().clearsAt, clearsAt);
+            QVERIFY2(recovery.message().contains("stage message"), qPrintable(recovery.message()));
+            live.stageMessage()->clear();
+        }   // and died again with the message cleared
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QVERIFY(live.stageMessage()->text().isEmpty());
+        QVERIFY(!recovery.message().contains("stage message"));
+    }
+
+    void aStageMessageAloneComesBackUnlessItsTimeRanOut()
+    {
+        const StageMessage wrapUp{QUuid::createUuid(), "Wrap up", 0};
+        {
+            LiveState live;
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.stageMessage()->setSaved({wrapUp});
+            live.stageMessage()->show(wrapUp.id);
+        }   // no finish(): the process died
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.stageMessage()->text(), "Wrap up");
+            QVERIFY(!live.stageMessage()->live().clearsAt.isValid());
+            QVERIFY2(recovery.message().contains("Back on the stage message"), qPrintable(recovery.message()));
+        }
+
+        LiveSnapshot ranOut;
+        ranOut.savedAt = QDateTime::currentDateTimeUtc();
+        ranOut.stageMessage = {{wrapUp.id, "Wrap up", 30}, ranOut.savedAt.addSecs(-1)};
+        QVERIFY(writeJournal(m_path, ranOut));
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(!recovery.start(m_path, &live));   // nothing left to come back to
+        QVERIFY(live.stageMessage()->text().isEmpty());
+        QVERIFY(recovery.message().isEmpty());
+    }
+
     // #51: a crash mid-service comes back to the same item and slide, and Next carries on
     // into the next item once the service is open again.
     void afterACrashMidServiceTheSameItemComesBack()
@@ -903,6 +966,24 @@ private slots:
         recovery.start(m_path, &live);
         QCOMPARE(live.background(), big.background);
         QCOMPARE(live.cover(), LiveState::Cover::Black);
+    }
+
+    // The stage message (#373) comes back even when the live song can't. The banner says so, since
+    // the rail that shows the message may be hidden.
+    void aRefusedJournalSaysTheStageMessageCameBack()
+    {
+        LiveSnapshot big;
+        big.song = repeated(500, 1000);
+        big.stageMessage = {{QUuid::createUuid(), "Wrap up", 0}, {}};
+        big.savedAt = QDateTime::currentDateTimeUtc();
+        QVERIFY(writeJournal(m_path, big));
+
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.stageMessage()->text(), "Wrap up");
+        QVERIFY2(recovery.message().contains("wasn't restored") && recovery.message().contains("stage message"),
+                 qPrintable(recovery.message()));
     }
 
     // #360: a logo whose file is missing comes back drawn black, and the notice says so.

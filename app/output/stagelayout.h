@@ -39,6 +39,8 @@ class StageLayout : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY changed)
     // What it draws behind them (#395), as "#rrggbb".
     Q_PROPERTY(QString backgroundColor READ backgroundColor NOTIFY changed)
+    // Whether the layout draws stage messages (#373). It needs a Message box that isn't hidden.
+    Q_PROPERTY(bool showsMessages READ showsMessages NOTIFY changed)
     // Why the chosen template isn't the one drawn, for the operator; "" when it is.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
@@ -54,6 +56,7 @@ public:
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
+    bool showsMessages() const;
     QString problem() const { return m_problem; }
 
 signals:
