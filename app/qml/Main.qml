@@ -299,6 +299,19 @@ ApplicationWindow {
         editHistory: root.dialogOpen ? null
             : root.mode === "theme" ? themeView.templateEditor
             : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
+        // As with importEnabled and editHistory, a dialog or menu turns these off (#558).
+        pickedSlide: PickedSlide {
+            session: songSession
+            active: root.active && !root.dialogOpen
+        }
+        canDuplicateTemplate: root.active && !root.dialogOpen && root.mode === "theme"
+        onDuplicateTemplateRequested: themeView.duplicateTemplate()
+        canSelectAllSlides: root.active && !root.dialogOpen && root.mode === "edit" && !root.editingReading
+                            && songSession.loaded
+        onSelectAllSlidesRequested: {
+            DeleteKey.forget("slide")   // no one slide is the selected one any more
+            songSession.selectAllSlides()
+        }
         // These open dialogs in this window: bring it forward first, or they open behind Settings.
         onAboutRequested: {
             root.bringForward()

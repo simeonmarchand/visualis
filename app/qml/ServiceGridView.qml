@@ -31,7 +31,8 @@ ListView {
     // ServiceList::slidesFor; its ids are "" for a slide that isn't a song slide. `source` is the
     // tile or row that Quick Edit opens over (#530).
     signal slideMenuRequested(int itemIndex, var slide, Item source)
-    signal slideDeleteRequested(int itemIndex, var slide, Item source)   // the Delete key (#557)
+    // The Delete key (#557) and the Edit menu (#558), for ShowSlideMenu.run.
+    signal slideCommandRequested(string command, int itemIndex, var slide, Item source)
 
     // Which service item currently has its inline Arrangements drawer expanded (#189).
     property string openArrangementsItemId: ""
@@ -427,7 +428,8 @@ ListView {
                                 id: deleteTarget
                                 anchors.fill: parent
                                 key: list.deleteKeyOf(tile.slideData)
-                                onRequested: list.slideDeleteRequested(slideRow.itemIndex, tile.slideData, tile)
+                                onRequested: list.slideCommandRequested("delete", slideRow.itemIndex, tile.slideData, tile)
+                                onCommandRequested: command => list.slideCommandRequested(command, slideRow.itemIndex, tile.slideData, tile)
                             }
 
                             // Accepts an image or video from the media bin as the background set on
@@ -506,7 +508,8 @@ ListView {
                         id: slideDeleteTarget
                         anchors.fill: parent
                         key: list.deleteKeyOf(slideItem.slideData)
-                        onRequested: list.slideDeleteRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
+                        onRequested: list.slideCommandRequested("delete", slideItem.itemIndex, slideItem.slideData, slideCard)
+                        onCommandRequested: command => list.slideCommandRequested(command, slideItem.itemIndex, slideItem.slideData, slideCard)
                     }
                 }
             }

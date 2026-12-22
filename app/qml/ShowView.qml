@@ -101,7 +101,7 @@ Rectangle {
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
         onSlideMenuRequested: (itemIndex, slide, source) => slideMenu.openFor(menuSlide(itemIndex, slide, source))
-        onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
+        onSlideCommandRequested: (command, itemIndex, slide, source) => slideMenu.run(command, menuSlide(itemIndex, slide, source))
 
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
@@ -275,7 +275,7 @@ Rectangle {
             if (!slideGrid.passage)
                 slideMenu.openFor(menuSlide(slide, source))
         }
-        onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
+        onSlideCommandRequested: (command, slide, source) => slideMenu.run(command, menuSlide(slide, source))
 
         function menuSlide(slide: var, source: Item): var {
             const key = slide.slideKey ?? ""

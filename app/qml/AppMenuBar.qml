@@ -17,7 +17,14 @@ MenuBar {
     // Those items work from Settings, but their keys don't (#558).
     readonly property bool _fileKeys: !settingsWindow.active
 
+    // What the Edit menu acts on while the operator isn't typing (#558).
+    required property PickedSlide pickedSlide
+    property bool canDuplicateTemplate: false
+    property bool canSelectAllSlides: false
+
     signal aboutRequested()
+    signal duplicateTemplateRequested()
+    signal selectAllSlidesRequested()
     signal newServiceRequested()
     signal newSongRequested()
     signal importFromPlanningCenterRequested()
@@ -151,10 +158,42 @@ MenuBar {
             onTriggered: bar._redoTarget.redo()
         }
         MenuSeparator {}
-        Action { text: "Cut"; shortcut: StandardKey.Cut; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.cut() }
-        Action { text: "Copy"; shortcut: StandardKey.Copy; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.copy() }
-        Action { text: "Paste"; shortcut: StandardKey.Paste; enabled: bar.focusedText?.canPaste ?? false; onTriggered: bar.focusedText.paste() }
-        Action { text: "Select All"; shortcut: StandardKey.SelectAll; enabled: bar.focusedText !== null; onTriggered: bar.focusedText.selectAll() }
+        // While the operator types, these four act on the text. Otherwise they act on slides (#558).
+        Action {
+            objectName: "cutAction"
+            text: "Cut"
+            shortcut: StandardKey.Cut
+            enabled: bar.focusedText !== null || bar.pickedSlide.canCut
+            onTriggered: bar.focusedText ? bar.focusedText.cut() : DeleteKey.run("cut")
+        }
+        Action {
+            objectName: "copyAction"
+            text: "Copy"
+            shortcut: StandardKey.Copy
+            enabled: bar.focusedText !== null || bar.pickedSlide.canCopy
+            onTriggered: bar.focusedText ? bar.focusedText.copy() : DeleteKey.run("copy")
+        }
+        Action {
+            objectName: "pasteAction"
+            text: "Paste"
+            shortcut: StandardKey.Paste
+            enabled: bar.focusedText?.canPaste ?? bar.pickedSlide.canPaste
+            onTriggered: bar.focusedText ? bar.focusedText.paste() : DeleteKey.run("paste")
+        }
+        Action {
+            objectName: "duplicateAction"
+            text: "Duplicate"
+            shortcut: "Ctrl+D"
+            enabled: bar.focusedText === null && (bar.pickedSlide.canDuplicate || bar.canDuplicateTemplate)
+            onTriggered: bar.canDuplicateTemplate ? bar.duplicateTemplateRequested() : DeleteKey.run("duplicate")
+        }
+        Action {
+            objectName: "selectAllAction"
+            text: "Select All"
+            shortcut: StandardKey.SelectAll
+            enabled: bar.focusedText !== null || bar.canSelectAllSlides
+            onTriggered: bar.focusedText ? bar.focusedText.selectAll() : bar.selectAllSlidesRequested()
+        }
     }
     Menu {
         title: "&Window"

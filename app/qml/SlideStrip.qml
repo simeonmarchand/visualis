@@ -52,6 +52,29 @@ Rectangle {
         strip.session.removeSlide(slideKey)
     }
 
+    // Runs the Edit menu's command on a slide (#558). PickedSlide has already checked that it leaves
+    // what's on air alone.
+    function run(command: string, slideKey: string) {
+        strip.beforeMutate()
+        if (command === "cut")
+            strip.session.cutSlide(slideKey)
+        else if (command === "copy")
+            strip.session.copySlide(slideKey)
+        else if (command === "paste")
+            strip.pickNew(strip.session.pasteSlide(slideKey))
+        else if (command === "duplicate")
+            strip.pickNew(strip.session.duplicateSlide(slideKey))
+    }
+
+    // Picks the new slide, which the session has selected, and scrolls to it, so a repeated Paste or
+    // Duplicate goes after it. The key is "" if the session refused the slide.
+    function pickNew(slideKey: string) {
+        if (slideKey === "")
+            return
+        DeleteKey.pickKey("slide:" + slideKey, strip)
+        slideList.positionViewAtIndex(strip.slideRows.findIndex(r => r.slide.key === slideKey), ListView.Contain)
+    }
+
     DeleteConfirm {
         id: deleteLiveDialog
         objectName: "deleteLiveSlideDialog"
@@ -127,6 +150,7 @@ Rectangle {
         }
         VMenuItem {
             text: "Duplicate Selected Slide"
+            shortcutText: "\u2318D"
             enabled: strip.session.activeSlideKey !== ""
             onTriggered: {
                 strip.beforeMutate()
@@ -171,6 +195,7 @@ Rectangle {
         }
         VMenuItem {
             text: "Duplicate Slide"
+            shortcutText: "\u2318D"
             onTriggered: {
                 strip.beforeMutate()
                 strip.session.duplicateSlide(slideContextMenu.targetKey)
@@ -463,6 +488,7 @@ Rectangle {
                             key: "slide:" + rowItem.slide.key
                             enabled: strip.session.slidesEditable && rowItem.isSelected
                             onRequested: strip.deleteSlide(rowItem.slide.key)
+                            onCommandRequested: command => strip.run(command, rowItem.slide.key)
                         }
 
                         MouseArea {

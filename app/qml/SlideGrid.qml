@@ -32,7 +32,8 @@ Rectangle {
 
     signal tileClicked(int index)
     signal slideMenuRequested(var slide, Item source)
-    signal slideDeleteRequested(var slide, Item source)   // the Delete key (#557)
+    // The Delete key (#557) and the Edit menu (#558), for ShowSlideMenu.run.
+    signal slideCommandRequested(string command, var slide, Item source)
     signal editRequested(string songId)
     signal addRequested()
 
@@ -220,7 +221,8 @@ Rectangle {
                         id: deleteTarget
                         anchors.fill: parent
                         key: pane.songId !== "" ? "showSlide:" + tile.modelData.songId + "|" + tile.modelData.slideKey : ""
-                        onRequested: pane.slideDeleteRequested(tile.modelData, tile)
+                        onRequested: pane.slideCommandRequested("delete", tile.modelData, tile)
+                        onCommandRequested: command => pane.slideCommandRequested(command, tile.modelData, tile)
                     }
                 }
             }

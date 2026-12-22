@@ -57,6 +57,11 @@ Item {
     property string boxKeysTarget: ""
     readonly property bool boxArmed: boxKeysTarget === editor.templateId + "|" + editor.regionId
 
+    // The Edit menu's Duplicate (#558).
+    function duplicateTemplate() {
+        templateList.duplicateTemplate()
+    }
+
     // Picking a box on the canvas or in a box list goes through here.
     function focusBoxes(regionId: string) {
         commitPending()
