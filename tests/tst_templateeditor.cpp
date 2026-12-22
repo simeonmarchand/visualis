@@ -18,6 +18,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <functional>
 #include <thread>
 
 #include "otherprogram.h"
@@ -3126,6 +3127,40 @@ private slots:
         click(window, frame);
         click(window, themeItem(window, "template_" + editor->templateId()));   // already open
         QTest::keyClick(window, Qt::Key_Delete);
+        QCOMPARE(regionIds(*editor), QStringList{"main"});
+    }
+
+    // Changing tabs, or opening or closing the sample text, disarms the Delete key: the user has moved
+    // on from the box. Picking a box also leaves the Template tab, and that keeps the key armed.
+    void aTabOrDrawerChangeDisarmsTheDeleteKey()
+    {
+        QQuickWindow *window = themeMode();
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *editor = window->findChild<TemplateEditor *>();
+        QVERIFY(editor);
+        editor->create("Ours");
+        editor->addRegion("fixed_text");
+        const QStringList both{"main", "text"};
+        QCOMPARE(regionIds(*editor), both);
+        auto *toggle = themeItem(window, "sampleTextToggle");
+        auto *inspector = themeItem(window, "templateInspector");
+        QVERIFY(toggle && inspector);
+
+        const auto pickThen = [&](const std::function<void()> &change) {
+            click(window, themeItem(window, "templateObject_text"));
+            change();
+            QTest::keyClick(window, Qt::Key_Delete);
+        };
+        pickThen([&] { openTab(window, 1); });
+        QCOMPARE(regionIds(*editor), both);
+        pickThen([&] { click(window, toggle); });   // opens the drawer
+        QCOMPARE(regionIds(*editor), both);
+        pickThen([&] { click(window, toggle); });   // closes it
+        QCOMPARE(regionIds(*editor), both);
+
+        openTab(window, 0);
+        pickThen([&] { QCOMPARE(inspector->property("tab").toString(), QStringLiteral("box")); });
         QCOMPARE(regionIds(*editor), QStringList{"main"});
     }
 

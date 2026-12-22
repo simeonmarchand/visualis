@@ -135,4 +135,4 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
 | ⌘, | Settings |
-| ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. Doesn't work while you type. |
+| ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. Doesn't work while you type or in Theme mode. |

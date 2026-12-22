@@ -150,7 +150,11 @@ Item {
             refHeight: canvas.refHeight
             aspectLocked: view.aspectLocked
             onAspectLockToggled: view.aspectLocked = !view.aspectLocked
-            onBeforeMutate: view.commitPending()
+            // The user opened another tab or the sample text, so Delete no longer means the box.
+            onBeforeMutate: {
+                view.commitPending()
+                view.boxKeysTarget = ""
+            }
             onBoxPicked: id => view.focusBoxes(id)
             onShowRequested: view.showRequested()
         }

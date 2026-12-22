@@ -194,7 +194,8 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // The service (#51): Return takes the selected item live; Option+Up/Down moves it.
+    // The service (#51): Return takes the selected item live; Option+Up/Down moves it, except in
+    // Theme mode, where the service is off screen and Option turns off a box drag's snapping (#554).
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
@@ -204,13 +205,13 @@ ApplicationWindow {
     Shortcut {
         sequence: "Alt+Up"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && ServiceList.selectedIndex > 0
+        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex > 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
     }
     Shortcut {
         sequence: "Alt+Down"
         context: Qt.ApplicationShortcut
-        enabled: root.keysEnabled && ServiceList.selectedIndex >= 0
+        enabled: root.keysEnabled && root.mode !== "theme" && ServiceList.selectedIndex >= 0
         onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
     }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
