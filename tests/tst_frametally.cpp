@@ -222,17 +222,39 @@ private slots:
         const auto r = o.video.take(o.now);
         QVERIFY(r);
         QCOMPARE(r->arrived, 25);
+        QCOMPARE(r->drawn, 24);   // the last one waits for the next frame
         QCOMPARE(r->dropped, 0);
     }
 
+    // A sync takes half a second while a 60 fps video plays on. The output drew at most one of those
+    // frames then, and it draws the newest one now.
+    void videoFramesThatPileUpDuringASyncAreDropped()
+    {
+        Output o;
+        o.video.syncStarting();
+        for (int i = 0; i < 30; ++i)
+            o.video.frameArrived(16'667);
+        o.wait(500);
+        o.video.synced();
+        o.video.frameShown(o.now);
+        o.draw(1, 500);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->arrived, 30);
+        QCOMPARE(r->drawn, 1);
+        QCOMPARE(r->dropped, 28);
+    }
+
     // The video is as steady as before, so the panel mustn't show a hitch. The frame that arrived during
-    // the sync asks for the next one, which comes on time.
+    // the sync asks for the next one, which comes on time. It counts once, although the panel's redraw
+    // shares the sync.
     void aVideoFrameThatArrivesDuringASyncIsNotAGap()
     {
         Output o;
         for (int i = 0; i < 25; ++i) {
             o.wait(i == 13 ? 30 : 40);
             if (i == 12) {
+                o.frames.expectOwnRedraw();
                 o.video.syncStarting();
                 o.video.frameArrived(40'000);
                 o.frames.synced();
@@ -248,6 +270,12 @@ private slots:
             }
         }
         QCOMPARE(o.videoGapMs(), 50.0);   // drawn 10 ms late, not a whole frame late
+        QCOMPARE(o.take().frames, 25);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->arrived, 25);
+        QCOMPARE(r->drawn, 25);
+        QCOMPARE(r->dropped, 0);
     }
 
     // The output draws nothing for a second while the decoder plays on. The frames count as dropped once

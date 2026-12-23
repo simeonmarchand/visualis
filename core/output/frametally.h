@@ -112,7 +112,7 @@ private:
 
     // Only the render thread uses these.
     qint64 m_arrivedAtSync = 0;   // m_arrived when the sync started
-    qint64 m_arrivedAtLastSync = 0;
+    qint64 m_arrivedAtLastSync = 0;   // the same for the sync before
     qint64 m_seen = 0;            // m_arrived when the last sync ended
     bool m_drawsNew = false;
 

@@ -67,9 +67,13 @@ FrameTally::Reading FrameTally::take(qint64 nowNs)
 bool VideoTally::synced()
 {
     // A frame that arrives during a sync may be drawn now or in the next frame, which it asks for. It
-    // counts as new then. Only the frames that arrived between two syncs are sure to have been replaced.
-    m_drawsNew = m_arrivedAtSync > std::exchange(m_arrivedAtLastSync, m_arrivedAtSync);
-    m_dropped += std::max<qint64>(m_arrivedAtSync - m_seen - 1, 0);
+    // counts as new then.
+    const qint64 last = std::exchange(m_arrivedAtLastSync, m_arrivedAtSync);
+    m_drawsNew = m_arrivedAtSync > last;
+    // Of the frames since the last sync started, this one draws the newest, and the last sync may have
+    // drawn one that arrived during it. The others were replaced.
+    const qint64 maybeDrawn = m_seen > last ? 1 : 0;
+    m_dropped += std::max<qint64>(m_arrivedAtSync - last - 1 - maybeDrawn, 0);
     m_seen = m_arrived.load();
     return m_drawsNew;
 }
