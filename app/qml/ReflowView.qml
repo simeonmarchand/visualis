@@ -19,42 +19,32 @@ SongSessionView {
     required property PassageEditor readingSession
     property bool showsReading: false
 
-    // HeldTyping saves the typing after a pause, or holds it while the song is live (#581).
-    function commitPending() {
-        HeldTyping.settle()
-        view.session.flush()
+    // Saves the typing after a pause, or holds it while the song is live (#581).
+    readonly property ReflowTyping typing: ReflowTyping {
+        session: view.session
+        onTextReset: {
+            view._settingText = true
+            lyricsArea.text = text()
+            view._settingText = false
+        }
     }
-
-    function applyTyping() {
-        if (HeldTyping.apply(view.session.songId))
-            HeldTyping.clearFieldUndo(lyricsArea.textDocument)
-    }
-
     property bool _settingText: false
-    function showText() {
-        _settingText = true
-        lyricsArea.text = HeldTyping.text()
-        _settingText = false
-    }
-    Component.onCompleted: {
-        HeldTyping.session = view.session
-        showText()   // the song may have opened before this view was made
-    }
-    Connections {
-        target: HeldTyping
-        function onTextReset() { view.showText() }
+
+    function commitPending() {
+        typing.settle()
+        view.session.flush()
     }
 
     // The next typing, on another slide or after the text loses focus, undoes on its own (#404). A key
     // of "" is text not yet applied, such as a new slide being typed: the pause applies it, and the step
     // ends when the key settles on that slide.
-    onCursorKeyChanged: if (cursorKey !== "") HeldTyping.endTypingStep()
+    onCursorKeyChanged: if (cursorKey !== "") view.typing.endTypingStep()
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         autoRepeat: false
         enabled: view.visible && !view.showsReading && OpenDialogs.count === 0
-        onActivated: view.applyTyping()
+        onActivated: view.typing.apply(lyricsArea.textDocument)
     }
 
     // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
@@ -97,29 +87,29 @@ SongSessionView {
                 objectName: "reflowOnScreenBar"
                 live: songLive.live
                 // While typing is held (#581), it says so instead. The LIVE marks still show.
-                text: HeldTyping.held ? HeldTyping.summary : live ? LiveMark.sentence : ""
-                warns: HeldTyping.held
-                detail: HeldTyping.message
+                text: view.typing.held ? view.typing.summary : live ? LiveMark.sentence : ""
+                warns: view.typing.held
+                detail: view.typing.message
                 Layout.fillWidth: true
                 Layout.maximumWidth: implicitWidth
             }
             VButton {
                 objectName: "discardTyping"
-                visible: HeldTyping.held
+                visible: view.typing.held
                 text: "Discard"
                 compact: true
                 focusPolicy: Qt.NoFocus
-                onClicked: HeldTyping.discard(view.session.songId)
+                onClicked: view.typing.discard()
             }
             VButton {
                 id: applyButton
                 objectName: "applyTyping"
-                visible: HeldTyping.held
+                visible: view.typing.held
                 text: "Apply"
                 variant: "primary"
                 compact: true
                 focusPolicy: Qt.NoFocus
-                onClicked: view.applyTyping()
+                onClicked: view.typing.apply(lyricsArea.textDocument)
                 VTooltip {
                     visible: applyButton.hovered
                     text: "Save, and show it to the audience (⌘Return)"
@@ -165,8 +155,8 @@ SongSessionView {
                         radius: Theme.radiusSm
                         border.color: lyricsArea.activeFocus ? Theme.accent : Theme.borderDefault
                     }
-                    onTextChanged: if (activeFocus && !view._settingText) HeldTyping.typed(text)
-                    onActiveFocusChanged: if (!activeFocus) HeldTyping.endTypingStep()
+                    onTextChanged: if (activeFocus && !view._settingText) view.typing.typed(text)
+                    onActiveFocusChanged: if (!activeFocus) view.typing.endTypingStep()
 
                     // The live slide's mark, beside the first line of its block (#578). It is drawn over the text,
                     // not inserted in it, so the text, the caret and the scroll position don't change.

@@ -315,8 +315,36 @@ private slots:
             clickPlaced(window, button);
         QTRY_VERIFY(!dialogOpen(window));
         QTRY_COMPARE(window->property("mode").toString(), mode);
-        QCOMPARE(typing()->held(), held);
+        QCOMPARE(heldTyping()->holds(session(window)->songId()), held);
         QCOMPARE(session(window)->lyrics().contains("xAmazing"), saved);
+    }
+
+    // Edit's question comes before anything switches, so Cancel leaves the other song open. A second try asks
+    // again about the picked song. Apply opens the song first, so that Undo in Edit can take it back.
+    void editAsksBeforeItSwitchesSongs()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString live = session(window)->songId();
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songNamed("Song 2")), Q_ARG(QString, "reflow"));
+        QTRY_VERIFY(session(window)->title() == "Song 2");
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        m_services->pick(0);   // the live song
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+            auto *dialog = window->findChild<QObject *>("heldTypingDialog");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QCOMPARE(session(window)->title(), QStringLiteral("Song 2"));
+            if (i == 0)
+                QTest::keyClick(window, Qt::Key_Escape);
+            else
+                clickPlaced(window, "dialogAccept");
+            QTRY_VERIFY(!dialogOpen(window));
+        }
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session(window)->songId(), live);
+        QVERIFY(session(window)->lyrics().contains("xAmazing"));
+        QVERIFY(session(window)->canUndo());
     }
 
     void aDeletedSongsTypingHasABanner()
@@ -369,7 +397,15 @@ private:
         if (!QTest::qWaitFor([&] { return item(window, "applyTyping")->isVisible(); }))
             qFatal("the typing isn't held");
     }
-    HeldTyping *typing() const { return m_engine->singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping"); }
+    QString songNamed(const QString &title) const
+    {
+        for (const QVariant &song : m_songs->songs()) {
+            if (song.toMap().value("title").toString() == title)
+                return song.toMap().value("id").toString();
+        }
+        qFatal("no song %s", qPrintable(title));
+    }
+    HeldTyping *heldTyping() const { return m_engine->singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping"); }
 
     // A song with Chorus played three times; Verse 3 has two slides. Open in Reflow.
     QQuickWindow *reflowWindow()

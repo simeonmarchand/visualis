@@ -86,6 +86,7 @@ While a song from the service is live, what you type in Reflow waits. The bar sa
 - When the song is no longer live, and when you quit, Visualis saves your typing.
 - **Song changed elsewhere** means someone changed the song's words after you started typing, for example with a Planning Center update. Visualis doesn't choose for you: **Apply** replaces the new words with yours, and **Discard** keeps them.
 - If the song is deleted, a message at the top of the window lets you copy your typing.
+- Before you restore a backup or change the library, apply or discard your typing. Until then, Visualis stops and names the song.
 
 A song that isn't live, or that you took live from the Songs list, saves as you type.
 

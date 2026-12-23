@@ -72,7 +72,9 @@ ApplicationWindow {
             return
         }
         if (target.kind === "song") {
+            heldTypingDialog.forPick = true   // takeEditTarget used up the pick
             openSongIn(target.id, m)
+            heldTypingDialog.forPick = heldTypingDialog.visible
             return
         }
         enterMode(m)
@@ -151,12 +153,16 @@ ApplicationWindow {
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
-        if (m === "edit" && mode === "edit" && heldTypingDialog.ask(songId))
-            return
+        if (m === "edit" && heldTypingDialog.ask(songId))
+            return   // before anything switches; it opens Edit once it's answered
+        openInSession(songId)
+        enterMode(m)
+    }
+
+    function openInSession(songId: string) {
         showEditing(songId)
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
-        enterMode(m)
     }
 
     readonly property bool textLive: LiveState.hasContent
@@ -334,7 +340,7 @@ ApplicationWindow {
             : root.mode === "theme" ? themeView.templateEditor
             : root.editingReading ? null
             : root.mode === "edit" ? songSession
-            : root.mode === "reflow" ? HeldTyping : null
+            : root.mode === "reflow" ? reflowView.typing : null
         pickedSlide: PickedSlide {
             id: editMenuSlide
             session: songSession
@@ -402,6 +408,10 @@ ApplicationWindow {
     HeldTypingDialog {
         id: heldTypingDialog
         objectName: "heldTypingDialog"
+        property bool forPick: false
+        onApplying: songId => root.openInSession(songId)
+        onRejected: if (forPick) ServiceList.pick(ServiceList.selectedIndex)   // so that Edit asks about it again
+        onClosed: forPick = false
         onSettled: songId => root.openSongIn(songId, "edit")
     }
     ConverterDialog {

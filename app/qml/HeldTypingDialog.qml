@@ -7,6 +7,8 @@ ConfirmDialog {
     id: dialog
 
     property string songId: ""
+    // Apply was chosen. Main opens the song in the session first, so that Apply is one of its undo steps.
+    signal applying(string songId)
     // The typing was applied or discarded, so Edit can open the song.
     signal settled(string songId)
 
@@ -16,11 +18,11 @@ ConfirmDialog {
 
     // Opens the question if song `id` has typing held. Returns false if there's nothing to ask.
     function ask(id: string): bool {
-        HeldTyping.settle()
+        HeldTyping.settleWanted()
         if (!HeldTyping.holds(id))
             return false
         songId = id
-        message = HeldTyping.messageFor(id) + " Edit shows the saved song, without them."
+        message = HeldTyping.messageFor(id) + " Edit shows the saved song, without your typing."
         open()
         return true
     }
@@ -32,6 +34,7 @@ ConfirmDialog {
     }
 
     onAccepted: {
+        applying(songId)
         HeldTyping.apply(songId)
         Qt.callLater(finish)
     }
