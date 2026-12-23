@@ -14,7 +14,6 @@ LibraryTile {
     property string playlistId: ""     // the open playlist; "" for All Media
     property bool isSelected: false
     property bool acceptsMoves: false  // another tile can be dropped here to take this place
-    property bool clickGoesLive: false // a click puts the file on screen, and the tooltip says so (#579)
     property bool stacked: false       // each line has one tile, so files are above and below each other
 
     readonly property alias dragging: dragged.dragging
@@ -30,7 +29,6 @@ LibraryTile {
     thumbnail: modelData.thumbnail
     caption: modelData.name
     details: modelData.details
-    clickHint: clickGoesLive ? "Click to put it on screen" : ""
     // Grey under black or the logo, as the live slide's border is (#577).
     highlight: isLive ? (LiveMark.covered ? Theme.offScreen : Theme.live) : isSelected ? Theme.accent : "transparent"
     overlays: Rectangle {

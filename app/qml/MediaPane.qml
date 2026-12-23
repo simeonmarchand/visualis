@@ -150,7 +150,7 @@ ColumnLayout {
             height: grid.cellHeight
             asRow: grid.listView
             stacked: grid.columns === 1
-            clickGoesLive: pane.clicksGoLive
+            clickHint: pane.clicksGoLive ? "Click to put it on screen" : ""
             playlistId: pane.playlistId
             isSelected: modelData.id === pane.selectedId
             acceptsMoves: pane.canReorder && pane.onTop

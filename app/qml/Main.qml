@@ -194,6 +194,14 @@ ApplicationWindow {
         root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
     }
 
+    // A key that acts once per press, however long it's held (#579, #587). Use it for every key that
+    // mustn't repeat, such as a toggle. A held key's repeats still arrive here and do nothing, so they
+    // don't reach anything else.
+    component PressShortcut: Shortcut {
+        context: Qt.ApplicationShortcut
+        autoRepeat: false
+    }
+
     // The live keys come from the mapping profile this computer uses (#381), which the Mappings
     // pane in Settings edits. The default profile has the keys Visualis always had. The arrows,
     // Space, Page Down and Page Up step, and clickers send Page Down and Page Up. C, B and Esc
@@ -204,7 +212,7 @@ ApplicationWindow {
             required property var modelData
             sequence: modelData.key
             context: Qt.ApplicationShortcut
-            autoRepeat: modelData.repeats   // a held key still arrives here, but does nothing (#579)
+            autoRepeat: modelData.repeats
             enabled: root.liveKeysEnabled
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
@@ -216,13 +224,12 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // Keys for the service (#51). Return takes the selected item live, unless it already is (#579). Option+Up/Down moves it,
-    // except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme mode,
-    // Option also turns off snapping while a box is dragged.
-    Shortcut {
+    // Keys for the service (#51). Return takes the selected item live, unless it already is (#579).
+    // Return held after it closes a dialog doesn't. Option+Up/Down moves the item, except in Edit and
+    // Theme modes, where the service is off screen (#554, #557). In Theme mode, Option also turns off
+    // snapping while a box is dragged.
+    PressShortcut {
         sequences: ["Return", "Enter"]
-        context: Qt.ApplicationShortcut
-        autoRepeat: false   // Return held after it closes a dialog mustn't take the item live (#579)
         enabled: root.liveKeysEnabled && ServiceList.inGrid
         onActivated: ServiceList.takeSelectedLive()
     }
@@ -248,15 +255,14 @@ ApplicationWindow {
     DeleteShortcut { target: root }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
-    // next Chorus and Shift+V to the next Verse.
+    // next Chorus and Shift+V to the next Verse. It doesn't repeat, or a held key would run on through
+    // the song's groups.
     Instantiator {
         model: 26
-        delegate: Shortcut {
+        delegate: PressShortcut {
             required property int index
             readonly property string letter: String.fromCharCode(65 + index)
             sequence: "Shift+" + letter
-            context: Qt.ApplicationShortcut
-            autoRepeat: false   // a held key would run on through the song's groups (#579)
             enabled: root.liveKeysEnabled
             onActivated: Commands.run("goto_group", letter)
         }
@@ -280,27 +286,20 @@ ApplicationWindow {
 
     // Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on (#422).
     // ProPresenter uses Cmd+1 and Cmd+2 for this, but here those keys switch modes.
-    // Held down, they and Cmd+Shift+L switch the output only once, so it doesn't flicker (#587).
-    Shortcut {
+    PressShortcut {
         sequence: "Ctrl+Shift+1"
-        context: Qt.ApplicationShortcut
-        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("audience")
     }
-    Shortcut {
+    PressShortcut {
         sequence: "Ctrl+Shift+2"
-        context: Qt.ApplicationShortcut
-        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("stage")
     }
     // Cmd+Shift+L turns the livestream output off and on (#386), once it has a display. Cmd+Shift+3 is
     // the macOS screenshot key, so it never reaches the app.
-    Shortcut {
+    PressShortcut {
         sequence: "Ctrl+Shift+L"
-        context: Qt.ApplicationShortcut
-        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
         onActivated: OutputController.toggle("livestream")
     }
