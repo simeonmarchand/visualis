@@ -479,6 +479,23 @@ private slots:
         QVERIFY(!tooltip().contains("Click"));
     }
 
+    // Black and the logo cover the background, so its tile isn't orange while one of them is on (#579).
+    void aCoverTurnsTheLiveFilesOutlineNeutral()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto outlineIs = [&](const char *color) {
+            return mediaTile(window, cross)->property("highlight").value<QColor>() == theme->property(color).value<QColor>();
+        };
+        click(window, mediaTile(window, cross));
+        QTRY_VERIFY(outlineIs("live"));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(outlineIs("offScreen"));
+        QVERIFY(m_live->goToBlack());
+        QTRY_VERIFY(outlineIs("live"));
+    }
+
     // A list row runs the same actions as a tile, and shows the details that a tile has in its tooltip.
     void aListRowTakesTheSameClicksAsATile()
     {

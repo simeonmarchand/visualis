@@ -31,7 +31,8 @@ LibraryTile {
     caption: modelData.name
     details: modelData.details
     clickHint: clickGoesLive ? "Click to put it on screen" : ""
-    highlight: isLive ? Theme.live : isSelected ? Theme.accent : "transparent"
+    // Grey under black or the logo, as the live slide's border is (#577).
+    highlight: isLive ? (LiveMark.covered ? Theme.offScreen : Theme.live) : isSelected ? Theme.accent : "transparent"
     overlays: Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom

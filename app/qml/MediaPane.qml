@@ -8,7 +8,7 @@ import Visualis.Ui
 // Shows the library's images and videos (#97) in a grid or a list (#575), filtered by the sidebar's
 // filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
 // Clicking a tile in Show mode puts it on the background layer (#164). The live tile has an
-// orange border and the selected tile has a blue border.
+// orange border, which is grey under black or the logo. The selected tile has a blue border.
 //
 // The button at the top opens a media playlist (#419). The grid then shows that playlist's files in
 // the playlist's order. Dragging a tile onto another tile moves the file to that place.
