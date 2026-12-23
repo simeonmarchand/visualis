@@ -248,6 +248,7 @@ private:
     // Stops slot n's sources and empties it.
     void retire(int n);
     BackgroundSlot slot(int n) const;
+    bool stillsFit() const { return m_fillMode == QLatin1String("fit"); }
     // True when slot n plays `source` and slot n is on screen.
     bool isShowing(int n, const BackgroundSource *source) const;
     // Returns the front slot's video source, or null if it has none.

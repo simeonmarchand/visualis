@@ -1609,6 +1609,7 @@ private slots:
         QVERIFY(!front().fit);
         show(tall, kCut);
         QVERIFY(front().fit);
+        QVERIFY(!back().fit);   // empty
 
         m_player->setFillMode("fit");
         QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), kCut));

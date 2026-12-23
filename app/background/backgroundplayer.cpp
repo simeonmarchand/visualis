@@ -707,7 +707,7 @@ bool BackgroundPlayer::fitsAsset(const QString &scaling, const QString &kind) co
 {
     return fits(scalingFromName(scaling).value_or(MediaAsset::Scaling::Default),
                 kind == kindName(MediaAsset::Kind::Image) ? MediaAsset::Kind::Image : MediaAsset::Kind::Video,
-                m_fillMode == QLatin1String("fit"));
+                stillsFit());
 }
 
 void BackgroundPlayer::reportShowing()
@@ -800,18 +800,15 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
     out.opacity = s.opacity;
     out.offset = s.offset;
     out.front = n == m_front;
-    const bool stillsFit = m_fillMode == QLatin1String("fit");
-    if (s.background.isNull()) {
-        out.fit = stillsFit;   // draws nothing, but is set like the still it may load next
+    if (s.background.isNull())
         return out;
-    }
     if (s.background.isColor()) {
         out.kind = QStringLiteral("color");
         out.color = s.background.color();
         return out;
     }
     out.kind = s.kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");
-    out.fit = fits(s.scaling, s.kind, stillsFit);
+    out.fit = fits(s.scaling, s.kind, stillsFit());
     const bool decoding = loading() && n != m_front;   // a still being decoded isn't drawn yet
     if (s.kind == MediaAsset::Kind::Image && !decoding)
         out.image = QUrl(QStringLiteral("image://background/%1/%2").arg(n).arg(s.imageGeneration));
