@@ -31,6 +31,7 @@ QVariantMap entry(const MediaPlaylist &playlist)
 
 MediaPlaylists::MediaPlaylists(SongLibrary *songs, MediaLibrary *media, QObject *parent)
     : SavedListModelOf(songs, savedMediaPlaylists(), parent)
+    , m_media(media)
 {
     // This is connected before any binding, so a binding reads the new revision.
     connect(this, &SavedListModel::listChanged, this, [this] { ++m_revision; });
@@ -195,4 +196,19 @@ void MediaPlaylists::forget(const QUuid &asset)
         playlist.media.removeAll(asset);
     if (next != items() && !commit(next))
         clearReport();
+}
+
+bool MediaPlaylists::importFiles(const QString &id, const QList<QUrl> &urls)
+{
+    const QString name = fields(id).value(QStringLiteral("name")).toString();
+    return m_media && m_media->importFiles(urls, [self = QPointer(this), id, name](const QList<QUuid> &files) {
+        QStringList assets;
+        for (const QUuid &file : files)
+            assets << text(file);
+        if (!self || self->addMedia(id, assets))
+            return QString();
+        const QString why = self->report();
+        self->clearReport();   // the import's report says it
+        return tr("The files are in All Media, but not in the playlist \"%1\": %2").arg(name, why);
+    });
 }

@@ -3,7 +3,11 @@
 #include "media/mediastore.h"
 #include "operatorharness.h"
 
+#include <QSemaphore>
 #include <QSignalSpy>
+#include <QThread>
+
+#include <atomic>
 
 using namespace visualis;
 
@@ -191,7 +195,98 @@ private slots:
         QCOMPARE(m_playlists->entriesWithout(files[0]), (QVariantList{QVariantMap{{"id", other}, {"name", "Other"}}}));
     }
 
+    // A folder's files are read in name order. A file the library already had, or that's in the folder
+    // twice, goes in once.
+    void anImportFillsThePlaylistInOrder()
+    {
+        const QStringList before = importStills({"z.png", "own.png"});
+        const QString loops = m_playlists->add("Loops", {before[0]});
+        QTemporaryDir in;
+        writeStill(in.filePath("a.png"), Qt::darkRed);
+        writeStill(in.filePath("b.png"), QColor::fromHsv(40, 255, 255));   // own.png's content
+        writeStill(in.filePath("c.png"), Qt::darkGreen);
+        writeStill(in.filePath("d.png"), Qt::darkRed);   // a.png's content
+        QFile bad(in.filePath("e.png"));
+        QVERIFY(bad.open(QIODevice::WriteOnly) && bad.write("not an image") > 0);
+        bad.close();
+        const int revision = m_playlists->revision();
+        QVERIFY(importInto(loops, in.path()));
+        QCOMPARE(names(loops), (QStringList{"z.png", "a.png", "own.png", "c.png"}));
+        QCOMPARE(m_playlists->revision(), revision + 1);   // added at once, so the grid rebuilds once
+        QVERIFY2(!media()->report().contains("playlist"), qPrintable(media()->report()));
+    }
+
+    void anImportWhosePlaylistWasDeletedSaysWhereTheFilesAre()
+    {
+        const QString loops = m_playlists->add("Loops");
+        QTemporaryDir in;
+        writeStill(in.filePath("a.png"), Qt::darkRed);
+        media()->setWorkerPause([] { QThread::msleep(200); });
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(m_playlists->importFiles(loops, {QUrl::fromLocalFile(in.path())}));
+        QVERIFY(m_playlists->remove(loops));
+        QVERIFY(finished.wait(10'000));
+        QCOMPARE(media()->assets().size(), 1);
+        QVERIFY2(media()->report().startsWith("Imported 1 files."), qPrintable(media()->report()));
+        QVERIFY2(media()->report().contains("in All Media, but not in the playlist \"Loops\""), qPrintable(media()->report()));
+        QVERIFY(m_playlists->report().isEmpty());   // the import's report says it
+    }
+
+    void aStoppedImportAddsWhatWasSaved()
+    {
+        const QString loops = m_playlists->add("Loops");
+        QTemporaryDir in;
+        writeStill(in.filePath("a.png"), Qt::darkRed);
+        writeStill(in.filePath("b.png"), Qt::darkGreen);
+        QSemaphore second;
+        std::atomic_int read = 0;
+        media()->setWorkerPause([&] {
+            if (++read == 2)
+                second.acquire();
+        });
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(m_playlists->importFiles(loops, {QUrl::fromLocalFile(in.path())}));
+        const bool saved = QTest::qWaitFor([&] { return media()->assets().size() == 1; }, 10'000);
+        media()->setAbandonAfter(0);   // the second file never finishes
+        media()->stopImport();
+        const bool ended = finished.wait(10'000);
+        second.release();
+        QVERIFY(saved && ended);
+        QCOMPARE(names(loops), QStringList{"a.png"});
+        QTest::qWait(50);   // the abandoned thread deletes itself
+    }
+
+    // Opening another library discards the rest of the import, so nothing goes into that library's lists.
+    void anImportEndedByOpeningAnotherLibraryFillsNothing()
+    {
+        const QString loops = m_playlists->add("Loops");
+        const QString saved = m_songs->library()->setting(savedMediaPlaylists().setting);
+        const QString other = m_dir.filePath(QString::number(++m_libraries));
+        QVERIFY(Library::open(other).library->setSetting(savedMediaPlaylists().setting, saved).ok());
+        QTemporaryDir in;
+        writeStill(in.filePath("a.png"), Qt::darkRed);
+        media()->setWorkerPause([] { QThread::msleep(200); });
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        QVERIFY(m_playlists->importFiles(loops, {QUrl::fromLocalFile(in.path())}));
+        QVERIFY(m_songs->openLibrary(other));
+        QVERIFY(finished.count() > 0 || finished.wait(10'000));
+        QVERIFY(m_playlists->mediaIn(loops).isEmpty());
+        QCOMPARE(m_playlists->entries().size(), 1);
+    }
+
 private:
+    static void writeStill(const QString &file, const QColor &color)
+    {
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(color);
+        if (!image.save(file))
+            qFatal("couldn't write %s", qPrintable(file));
+    }
+    bool importInto(const QString &playlist, const QString &folder)
+    {
+        QSignalSpy finished(media(), &MediaLibrary::importFinished);
+        return m_playlists->importFiles(playlist, {QUrl::fromLocalFile(folder)}) && finished.wait(10'000);
+    }
     QStringList importStills(const QStringList &fileNames)
     {
         QStringList ids;

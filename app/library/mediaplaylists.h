@@ -3,7 +3,12 @@
 #include "live/savedlistmodel.h"
 #include "media/mediaplaylist.h"
 
+#include <QList>
+#include <QPointer>
+#include <QUrl>
+
 #include <functional>
+#include <optional>
 
 class MediaLibrary;
 class QJSEngine;
@@ -53,6 +58,9 @@ public:
     Q_INVOKABLE bool removeMedia(const QString &id, const QString &asset);
     // Moves the file to position `to` among the playlist's files, or to the nearest end.
     Q_INVOKABLE bool moveMedia(const QString &id, const QString &asset, int to);
+    // Imports as MediaLibrary::importFiles() does, and then adds the files to the end of the playlist, also
+    // those the library already had. If they can't be added, the import's report says so.
+    Q_INVOKABLE bool importFiles(const QString &id, const QList<QUrl> &urls);
 
 private:
     // Takes a file that was deleted from the library out of every playlist.
@@ -64,5 +72,6 @@ private:
     // Saves an edit to one playlist. `edit` gets it without the files the library no longer has.
     bool change(qsizetype row, const std::function<void(visualis::MediaPlaylist &)> &edit);
 
+    QPointer<MediaLibrary> m_media;
     int m_revision = 0;
 };

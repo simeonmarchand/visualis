@@ -182,6 +182,8 @@ struct MediaLibrary::ImportRun {
     QList<MediaImportFile> pending;   // finished by the worker, not yet saved, in order
     bool waitingForLock = false;
     SongLibrary::ImportSummary summary;
+    QList<QUuid> assets;      // of the files now in the library, for `imported`
+    ImportedInto imported;
 };
 
 MediaLibrary::MediaLibrary(SongLibrary *songs, QObject *parent)
@@ -293,6 +295,7 @@ bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
     m_import->state = state;
     m_import->mediaFolder = mediaFolder;
     m_import->summary.noun = QStringLiteral("files");
+    m_import->imported = std::move(imported);
     connect(thread, &QThread::finished, this, [this] {
         m_import->threadDone = true;
         saveFinishedFiles();
@@ -377,6 +380,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         if (there.isFile() && there.size() == QFileInfo(f.partial).size()) {
             removePartials(f);
             summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
+            m_import->assets << existing->id;
             return true;
         }
         // A crash or power loss left the row without its whole file (#113). This copy has the
@@ -388,6 +392,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
             return true;
         }
         summary.imported << f.name;
+        m_import->assets << existing->id;
         summary.warnings << QStringLiteral("%1: replaced the library's missing or damaged copy of \"%2\"")
                                 .arg(f.name, existing->originalName);
         return true;
@@ -431,6 +436,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         // Another Visualis saved the same content first (the hash is unique): a skip.
         if (const std::optional<MediaAsset> existing = m_store->findByHash(asset.contentHash)) {
             summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
+            m_import->assets << existing->id;
             return true;
         }
         // Unlink only a file this import put there and no row uses. One that was already
@@ -445,6 +451,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         return true;
     }
     summary.imported << f.name;
+    m_import->assets << asset.id;
     for (const QString &w : std::as_const(f.warnings))
         summary.warnings << QStringLiteral("%1: %2").arg(f.name, w);
     return true;
@@ -488,6 +495,10 @@ void MediaLibrary::finishImport()
         summary.filesDone = run->state->done;
         summary.filesTotal = run->state->total;   // -1 if stopped before the files were counted
         summary.stopped = run->state->stop && (summary.filesTotal < 0 || summary.filesDone < summary.filesTotal);
+        if (run->imported && !run->assets.isEmpty()) {
+            if (const QString line = run->imported(run->assets); !line.isEmpty())
+                summary.warnings << line;
+        }
         setReport(SongLibrary::importReport(summary));
     }
     emit importingChanged();
