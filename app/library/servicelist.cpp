@@ -1542,7 +1542,14 @@ bool ServiceList::takeSelectedLive()
         return false;
     // This does the same as a click on the live slide's tile. LiveState has the item even if its song
     // was deleted.
-    return m_live->goToSlide(m_live->slideIndex());
+    if (!m_live->goToSlide(m_live->slideIndex()))
+        return false;
+    // The title and slide number only, as LiveState logs them (#355).
+    const QString title = m_live->songTitle().isEmpty() ? QStringLiteral("(untitled)") : m_live->songTitle();
+    qCInfo(lcServices).noquote() << QStringLiteral("live: \"%1\" (slide %2/%3), brought back by Return")
+                                        .arg(title, QString::number(m_live->slideIndex() + 1),
+                                             QString::number(m_live->slides().size()));
+    return true;
 }
 
 void ServiceList::syncLiveService()
