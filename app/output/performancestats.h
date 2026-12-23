@@ -16,6 +16,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 class QQuickWindow;
 
@@ -60,6 +61,7 @@ public:
     {
         std::function<qint64()> clock;   // monotonic nanoseconds, on any thread
         std::function<bool(const QQuickWindow &)> isExposed;
+        std::function<std::optional<quint64>()> videoMemory;   // in bytes
         QPointer<BackgroundPlayer> player;
     };
 
@@ -101,6 +103,6 @@ private:
     QStringList m_lines;
 };
 
-// The panel's text. `videoMoving` says that the output shows a playing video.
+// The panel's text. `videoMoving` says that the output shows a playing video. `videoMemory` is in bytes.
 QStringList performanceLines(QSize pixels, double refreshRate, const visualis::FrameTally::Reading &reading,
-                             bool videoMoving);
+                             bool videoMoving, std::optional<quint64> videoMemory);

@@ -1,6 +1,7 @@
 #include "output/performancestats.h"
 
 #include "output/outputcontroller.h"
+#include "output/platformdisplay.h"
 
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -39,17 +40,18 @@ QString displayLine(QSize pixels, double refreshRate)
 
 } // namespace
 
-QStringList performanceLines(QSize pixels, double refreshRate, const FrameTally::Reading &r, bool videoMoving)
+QStringList performanceLines(QSize pixels, double refreshRate, const FrameTally::Reading &r, bool videoMoving,
+                             std::optional<quint64> videoMemory)
 {
     QStringList lines{displayLine(pixels, refreshRate)};
     if (r.frames == 0 && !videoMoving) {
         // Qt draws only when something changes, so this is right for a still slide.
         lines << QStringLiteral("Idle: nothing is changing");
-        return lines;
+    } else {
+        lines << QStringLiteral("%1 drawn in the last second").arg(frames(r.frames));
+        if (r.longestGapMs > 0)
+            lines << QStringLiteral("Longest gap: %1 ms").arg(qRound(r.longestGapMs));
     }
-    lines << QStringLiteral("%1 drawn in the last second").arg(frames(r.frames));
-    if (r.longestGapMs > 0)
-        lines << QStringLiteral("Longest gap: %1 ms").arg(qRound(r.longestGapMs));
     if (videoMoving) {
         QString video = r.videoRate > 0 ? QStringLiteral("Video at %1 fps").arg(rate(r.videoRate)) : QStringLiteral("Video");
         video += QStringLiteral(": %1 arrived, %2 drawn").arg(frames(r.videoArrived)).arg(r.videoDrawn);
@@ -57,6 +59,8 @@ QStringList performanceLines(QSize pixels, double refreshRate, const FrameTally:
             video += QStringLiteral(", %1 dropped").arg(r.videoArrived - r.videoDrawn);
         lines << video;
     }
+    if (videoMemory)
+        lines << QStringLiteral("Video memory: %1 MB for all of Visualis").arg(qRound64(double(*videoMemory) / 1e6));
     return lines;
 }
 
@@ -71,7 +75,7 @@ void PerformanceStats::setOn(bool on)
 
 OutputMeter::OutputMeter(QObject *parent)
     : QObject(parent)
-    , m_backend{steadyNow, [](const QQuickWindow &window) { return window.isExposed(); }}
+    , m_backend{steadyNow, [](const QQuickWindow &window) { return window.isExposed(); }, videoMemoryInUse}
 {
 }
 
@@ -186,7 +190,8 @@ void OutputMeter::read()
         return;
     const double refreshRate = window->screen()->refreshRate();
     m_tally->setRefreshRate(refreshRate);
-    setLines(performanceLines(pixels(), refreshRate, m_tally->take(m_backend.clock()), m_hasVideo));
+    setLines(performanceLines(pixels(), refreshRate, m_tally->take(m_backend.clock()), m_hasVideo,
+                              m_backend.videoMemory()));
 }
 
 QSize OutputMeter::pixels() const

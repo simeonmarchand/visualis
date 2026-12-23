@@ -62,7 +62,8 @@ struct Output
     void turnOn()
     {
         meter = std::make_unique<OutputMeter>(
-            &picture, OutputMeter::Backend{[this] { return now; }, [this](const QQuickWindow &) { return exposed; }, &player});
+            &picture, OutputMeter::Backend{[this] { return now; }, [this](const QQuickWindow &) { return exposed; },
+                                           [] { return std::nullopt; }, &player});
     }
     void playVideo()
     {
@@ -162,15 +163,28 @@ private slots:
     {
         QFETCH(FrameTally::Reading, read);
         QFETCH(bool, video);
-        QTEST(performanceLines({1920, 1080}, 59.94, read, video).mid(1), "lines");
+        QTEST(performanceLines({1920, 1080}, 59.94, read, video, {}).mid(1), "lines");
     }
 
     void theFirstLineIsTheResolutionAndTheRefreshRate()
     {
-        const auto first = [](double hz) { return performanceLines({1920, 1080}, hz, {}, false).constFirst(); };
+        const auto first = [](double hz) { return performanceLines({1920, 1080}, hz, {}, false, {}).constFirst(); };
         QCOMPARE(first(60), QStringLiteral("1920 × 1080 at 60 Hz"));
         QCOMPARE(first(59.94), QStringLiteral("1920 × 1080 at 59.94 Hz"));
         QCOMPARE(first(0), QStringLiteral("1920 × 1080"));
+    }
+
+    // The outputs share the GPU, so the number is for the whole app.
+    void videoMemoryIsTheLastLineWhereTheSystemSays()
+    {
+        const auto last = [](std::optional<quint64> bytes, bool video) {
+            return performanceLines({1920, 1080}, 60, reading(30, 33, 30, 30, 30), video, bytes).constLast();
+        };
+        const QString expected = QStringLiteral("Video memory: 312 MB for all of Visualis");
+        QCOMPARE(last(312'400'000, true), expected);
+        QCOMPARE(last(312'400'000, false), expected);
+        QCOMPARE(performanceLines({1920, 1080}, 60, {}, false, 312'400'000).constLast(), expected);   // idle
+        QCOMPARE(last({}, false), QStringLiteral("Longest gap: 33 ms"));
     }
 
     void itMeasuresTheWindowThatDrawsThePicture()

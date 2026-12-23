@@ -107,7 +107,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
 - Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
 - More than one stage screen, each with its own layout switchable from the right rail (#510).
-- Done early: performance statistics on every output, in Settings under Displays (#425). They show the frames drawn, the longest gap between frames, and a video's frame rate and dropped frames.
+- Done early: performance statistics on every output, in Settings under Displays (#425). They show the frames drawn, the longest gap between frames, a video's frame rate and dropped frames, and the app's video memory.
 - Done early: a window on the operator screen that shows an output (#424). It is an extra view of the output. The operator opens it in Settings, under Displays.
 - Done early: test patterns for checking a projector's focus, color and edges, in Settings under Displays (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.

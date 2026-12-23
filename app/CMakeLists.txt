@@ -310,6 +310,7 @@ if(APPLE)
         "-framework CoreMIDI"
         "-framework CoreText"
         "-framework IOKit"
+        "-framework Metal"
         "-framework Security"
         "-framework VideoToolbox"
     )
