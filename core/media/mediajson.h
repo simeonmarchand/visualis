@@ -15,7 +15,8 @@ namespace visualis {
 // {"format": "visualis-media", "version": 1,
 //  "assets": [{"id": "…", "hash": "<sha-256>", "file": "ab/<sha-256>.mp4", "originalName": "Snow.mp4",
 //              "kind": "image"|"video", "width": 1920, "height": 1080, "durationMs": 61000,
-//              "frameRate": 29.97, "codec": "H.264", "endAction": "loop"|"hold", "created": "…"}]}
+//              "frameRate": 29.97, "codec": "H.264", "endAction": "loop"|"hold",
+//              "scaling": "default"|"fill"|"fit", "created": "…"}]}
 QByteArray mediaAssetsToJson(const QList<MediaAsset> &assets);
 
 struct MediaJsonResult {
