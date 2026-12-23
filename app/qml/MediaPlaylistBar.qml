@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The button above the media grid (#419). It names what the grid shows, which is All Media or the
-// open playlist. Its menu switches between them, and creates, renames and deletes playlists.
+// The button above the media grid (#419). Its label is the name of what the grid shows, either All
+// Media or the open playlist. Its menu switches between them, and creates, renames and deletes playlists.
 Button {
     id: bar
     objectName: "mediaPlaylistButton"
@@ -13,14 +13,14 @@ Button {
     property string playlistId: ""   // the open playlist; "" for All Media
     readonly property string playlistName: MediaPlaylists.entries.find(e => e.id === playlistId)?.name ?? ""
 
-    // Asks for a name and creates a playlist with these files. Without files, it opens the new playlist,
-    // so the operator can fill it.
+    // Asks for a name and creates a playlist with these files. When there are no files, it opens the new
+    // playlist so the operator can add some.
     function askNew(assets: var) {
         newDialog.assets = assets
         newDialog.open()
     }
 
-    // Why the last edit failed, for a dialog to show in place of the pane.
+    // The reason the last edit failed. A dialog shows it instead of the pane.
     function takeReport(): string {
         const why = MediaPlaylists.report
         MediaPlaylists.clearReport()
@@ -68,7 +68,7 @@ Button {
                 bar.playlistId = ""
         }
     }
-    // Another library can have the same playlist, from an export, so the list alone doesn't show the change.
+    // An export can put the same playlist in another library, so the list alone doesn't show the change.
     Connections {
         target: SongLibrary
         function onLibraryChanged() { bar.playlistId = "" }

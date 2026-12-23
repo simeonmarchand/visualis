@@ -462,8 +462,8 @@ protected:
         dragViaServicesTab(window, item(window, "mediaTile0"), end);
     }
 
-    // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
-    // because the media library dedups by content.
+    // Imports a one-color image as `title` and returns its asset id. Each call uses a new color,
+    // because the media library stores files with the same content only once.
     QString importImage(const QString &title)
     {
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
@@ -482,8 +482,8 @@ protected:
         qFatal("no imported asset %s", qPrintable(title));
     }
 
-    // The Media tab's tile for asset `id`, after showing the tab; fails when there's none
-    // within 2 s (the grid's delegates can come a frame after the tab shows).
+    // Shows the Media tab and returns its tile for asset `id`. Fails when there is no tile within 2 s.
+    // It waits because the grid can create its delegates a frame after the tab shows.
     static QQuickItem *mediaTile(QQuickWindow *window, const QString &id)
     {
         click(window, item(window, "mediaTab"));
@@ -516,7 +516,7 @@ protected:
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
     }
 
-    // Setting VISUALIS_SNAPSHOT_DIR saves a picture of the window there, for a person to check.
+    // When VISUALIS_SNAPSHOT_DIR is set, saves a picture of the window there for a person to check.
     static void snapshot(QQuickWindow *window, const QString &name)
     {
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())

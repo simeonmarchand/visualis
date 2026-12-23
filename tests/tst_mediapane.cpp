@@ -58,7 +58,7 @@ private slots:
         QVERIFY(giveName(newDialog, "Christmas"));
         QTRY_COMPARE(openPlaylistName(window), QStringLiteral("Christmas"));
 
-        // A name that's taken keeps the dialog open and says why.
+        // When the name is taken, the dialog stays open and says why.
         QVERIFY(pick("renameMediaPlaylist"));
         QTRY_COMPARE(dialog->findChild<QObject *>("nameField")->property("text").toString(), QStringLiteral("Christmas"));
         QVERIFY(giveName(dialog, "loops"));
@@ -125,8 +125,8 @@ private slots:
         QCOMPARE(openPlaylistName(window), QStringLiteral("All Media"));
     }
 
-    // In a playlist, the tile's menu also moves the file and takes it off the list. All Media's order
-    // is fixed, so its menu has none of these.
+    // In a playlist, the tile's menu also moves the file and removes it from the playlist. All Media's
+    // order is fixed, so its menu has none of these items.
     void aTilesMenuInAPlaylistMovesAndRemovesTheFile()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove"), lamb = importImage("Lamb");
@@ -174,7 +174,7 @@ private slots:
         media()->setSearch("");
     }
 
-    // #419: in a playlist, Delete takes the file off the list without asking. It never deletes the file.
+    // #419: in a playlist, Delete removes the file from the playlist without asking. It never deletes the file.
     void theDeleteKeyTakesAFileOffTheOpenPlaylist()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove");
@@ -192,7 +192,7 @@ private slots:
         QCOMPARE(media()->assets().size(), 2);
     }
 
-    // Deleting the file from the library still asks, and says which playlists it's in. That's no warning.
+    // Deleting the file from the library still asks, and names the playlists it's in without a warning.
     void deletingAFileFromTheLibraryNamesItsPlaylists()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove");
@@ -221,7 +221,7 @@ private slots:
         QVERIFY(!popupItem(dialog, "mediaDeletePlaylists")->isVisible());
     }
 
-    // An import in the media pane fills the open playlist.
+    // An import in the media pane adds the files to the open playlist.
     void importingWithAPlaylistOpenAddsTheFilesToIt()
     {
         const QString loops = playlists()->add("Loops");
@@ -242,7 +242,7 @@ private slots:
         QCOMPARE(openPlaylistName(window), QStringLiteral("Loops"));
     }
 
-    // Two libraries can have the same playlist, from an export. Its files can still differ.
+    // An export can put the same playlist in two libraries. The playlist's files can still differ.
     void openingAnotherLibraryShowsAllMedia()
     {
         const QString loops = playlists()->add("Loops");
@@ -269,7 +269,7 @@ private slots:
         QVERIFY(item(window, "mediaPlaylistReport")->property("text").toString().contains("in use by another program"));
     }
 
-    // Dragging a tile onto another puts it in that place. The grid keeps its scroll position.
+    // Dragging a tile onto another moves it to that place. The grid keeps its scroll position.
     void draggingATileReordersThePlaylist()
     {
         QStringList files;
@@ -308,7 +308,7 @@ private slots:
         QTest::qWait(50);
         QCOMPARE(grid->property("contentY").toReal(), scrolled);
 
-        // The filter hides files, so there's no telling which place the drop means.
+        // The filter hides files, so the position a drop refers to is ambiguous.
         media()->setSearch("still");
         QTRY_COMPARE(grid->property("contentY").toReal(), 0.0);   // it's another list now
         QVERIFY(!drag(0, 1));
@@ -337,7 +337,7 @@ private:
         return item(window, "mediaPlaylistButton")->property("text").toString();
     }
 
-    // The names of the files in the media grid, in order.
+    // Returns the names of the files in the media grid, in order.
     static QStringList shownMedia(QQuickWindow *window)
     {
         QStringList names;

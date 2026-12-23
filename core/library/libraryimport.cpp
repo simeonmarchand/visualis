@@ -529,7 +529,7 @@ void LibraryImportWriter::State::writeMediaPlaylists(QList<MediaPlaylist> playli
     const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
     const QList<MediaPlaylist> own = loadSavedList(library, savedMediaPlaylists()).items;
     for (MediaPlaylist &playlist : playlists) {
-        // Two of the export's assets can be one of the library's, and add() then takes it once.
+        // Two of the export's assets can match the same library asset. add() then adds it only once.
         for (const QUuid &id : std::exchange(playlist.media, {}))
             playlist.add(remapped(id));
         const qsizetype left = playlist.keepOnly(known);

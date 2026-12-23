@@ -12,7 +12,7 @@
 using namespace visualis;
 
 // Tests for the media playlists (#419) in the app: the edits the media pane makes, and importing
-// files into a playlist. tst_sidebar has the pane's own tests.
+// files into a playlist. tst_mediapane has the pane's own tests.
 class MediaPlaylistsTest : public LibraryHarness
 {
     Q_OBJECT
@@ -159,8 +159,8 @@ private slots:
         QVERIFY(m_playlists->mediaIn(other).isEmpty());
     }
 
-    // A deleted file's id stays in the stored playlist until the next edit to its files. Until then nothing
-    // shows or counts it.
+    // A deleted file's id stays in the stored playlist until the next edit to the playlist's files. Until
+    // then, nothing shows or counts it.
     void aDeletedFilesIdIsDroppedByTheNextEdit()
     {
         const QStringList files = importStills({"a.png", "b.png", "c.png"});
@@ -200,8 +200,8 @@ private slots:
         QCOMPARE(m_playlists->entriesWithout(files[0]), (QVariantList{QVariantMap{{"id", other}, {"name", "Other"}}}));
     }
 
-    // A folder's files are read in name order. A file the library already had, or that's in the folder
-    // twice, goes in once.
+    // The import reads a folder's files in name order. It adds a file once, even if the library already had
+    // it or the folder has it twice.
     void anImportFillsThePlaylistInOrder()
     {
         const QStringList before = importStills({"z.png", "own.png"});
@@ -279,7 +279,7 @@ private slots:
         QTest::qWait(50);   // the abandoned thread deletes itself
     }
 
-    // Opening another library discards the rest of the import, so nothing goes into that library's lists.
+    // Opening another library discards the rest of the import, so nothing is added to that library's playlists.
     void anImportEndedByOpeningAnotherLibraryFillsNothing()
     {
         const QString loops = m_playlists->add("Loops");
@@ -317,7 +317,7 @@ private:
             ids << importStill(name, QColor::fromHsv(int(ids.size()) * 40, 255, 255));   // one file per color
         return ids;
     }
-    // The files the pane shows for the playlist.
+    // Returns the files the pane shows for the playlist.
     QStringList names(const QString &playlist, const QString &search = {}) const
     {
         QStringList out;

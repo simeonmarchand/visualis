@@ -291,8 +291,8 @@ private slots:
         QCOMPARE(media->asset(cross).value("scaling"), QVariant("fit"));
     }
 
-    // The same drag still adds the file to the service. The playlist's grid stays shown beneath the
-    // service during the drag, and takes no drops there.
+    // The same drag still adds the file to the service. During the drag, the playlist's grid stays shown
+    // beneath the service and accepts no drops there.
     void aPlaylistTileDragsIntoTheService()
     {
         const QStringList files{importImage("Cross"), importImage("Dove")};

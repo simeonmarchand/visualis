@@ -255,7 +255,7 @@ private slots:
         QVERIFY(!QFile::exists(none.folder + "/slide-labels.json"));
     }
 
-    // Media playlists (#419) name files by id. A file that was deleted from the library is left out.
+    // Media playlists (#419) list files by id. The export leaves out a file deleted from the library.
     void mediaPlaylistsAreWrittenInOneFile()
     {
         const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();

@@ -96,7 +96,7 @@ QStringList MediaPlaylists::mediaIn(const QString &id) const
 
 std::optional<QSet<QUuid>> MediaPlaylists::knownFiles() const
 {
-    // Asks the library itself, because an import can have added files that MediaLibrary hasn't read yet.
+    // Asks the library itself, because an import can add files that MediaLibrary hasn't read yet.
     return MediaStore(*library()).ids();
 }
 

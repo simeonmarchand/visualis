@@ -103,8 +103,8 @@ protected:
     bool commit(const QList<T> &next);
     // Saves an edit to the item at `row`.
     bool change(qsizetype row, const std::function<void(T &)> &edit);
-    // Whether another item than the one at `exceptRow` has this name, ignoring case. For a list whose
-    // items have a `name` that menus show, where the operator couldn't tell two alike apart.
+    // Returns whether any item except the one at `exceptRow` has this name, ignoring case. Used for lists
+    // whose items have a `name` shown in menus, where the operator couldn't tell two equal names apart.
     bool hasName(const QString &name, qsizetype exceptRow = -1) const;
 
 private:

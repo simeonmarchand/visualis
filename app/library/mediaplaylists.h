@@ -14,8 +14,8 @@ class MediaLibrary;
 class QJSEngine;
 class QQmlEngine;
 
-// The library's media playlists (#419), which the media pane shows and edits. A playlist lists files
-// and doesn't own them, so no edit here deletes a file. MediaLibrary::assetsIn() gives the files to show.
+// The library's media playlists (#419). The media pane shows and edits them. A playlist only lists
+// files, so no edit here deletes a file. MediaLibrary::assetsIn() returns the files to show.
 class MediaPlaylists
 #ifdef Q_MOC_RUN
     : public SavedListModel   // see SavedListModelOf
@@ -26,7 +26,7 @@ class MediaPlaylists
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The playlists as {id, name}, for menus.
+    // Returns the playlists as {id, name}, for menus.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY listChanged)
 
 public:
@@ -41,12 +41,12 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // The playlists that don't have this file, as {id, name}.
+    // Returns the playlists that don't have this file, as {id, name}.
     Q_INVOKABLE QVariantList entriesWithout(const QString &asset) const;
-    // The names of the playlists that have this file.
+    // Returns the names of the playlists that have this file.
     Q_INVOKABLE QStringList namesWith(const QString &asset) const;
-    // The asset ids of the playlist's files, in order, or none when there's no such playlist. Leaves out
-    // files that were deleted from the library, so this also changes with MediaLibrary's `revision`.
+    // Returns the asset ids of the playlist's files, in order, or none when the playlist doesn't exist.
+    // Leaves out files deleted from the library, so the result also changes with MediaLibrary's `revision`.
     Q_INVOKABLE QStringList mediaIn(const QString &id) const;
 
     // Adds a playlist with these files at the end of the list. Returns its id, or "" when it couldn't
@@ -58,16 +58,16 @@ public:
     Q_INVOKABLE bool removeMedia(const QString &id, const QString &asset);
     // Moves the file to position `to` among the playlist's files, or to the nearest end.
     Q_INVOKABLE bool moveMedia(const QString &id, const QString &asset, int to);
-    // Imports as MediaLibrary::importFiles() does, and then adds the files to the end of the playlist, also
-    // those the library already had. If they can't be added, the import's report says so.
+    // Imports files the way MediaLibrary::importFiles() does, then adds them to the end of the playlist.
+    // That includes files the library already had. If they can't be added, the import's report says so.
     Q_INVOKABLE bool importFiles(const QString &id, const QList<QUrl> &urls);
 
 private:
-    // The library's asset ids, for MediaPlaylist::keepOnly().
+    // Returns the library's asset ids, for MediaPlaylist::keepOnly().
     std::optional<QSet<QUuid>> knownFiles() const;
-    // As addMedia(). Returns how many files it added, or nothing when the edit failed.
+    // Does the same as addMedia(). Returns how many files it added, or nothing when the edit failed.
     std::optional<qsizetype> addFiles(const QString &id, const QList<QUuid> &files);
-    // The name to save, or nothing, with the edit refused, when it can't be used.
+    // Returns the name to save. When the name can't be used, refuses the edit and returns nothing.
     std::optional<QString> usableName(const QString &name, qsizetype exceptRow = -1);
 
     QPointer<MediaLibrary> m_media;

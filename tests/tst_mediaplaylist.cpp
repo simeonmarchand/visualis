@@ -36,7 +36,7 @@ private slots:
         QVERIFY(load().warnings.isEmpty());
     }
 
-    // The stored format, which exports share. Fields from a newer version are kept.
+    // The stored format, which exports also use. Fields from a newer version are kept.
     void theStoredFormat()
     {
         const QString json = QStringLiteral(
@@ -107,7 +107,7 @@ private slots:
         QCOMPARE(playlist.media, (QList<QUuid>{c, m_a, m_b}));
     }
 
-    // A failed read of the library's files says nothing about which are gone.
+    // When reading the library's files fails, the result doesn't show which files are gone.
     void onlyFilesTheLibraryHasAreKept()
     {
         MediaPlaylist playlist{{}, {}, {m_b, m_a}, {}};

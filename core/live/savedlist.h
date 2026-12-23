@@ -15,7 +15,7 @@ namespace visualis {
 
 // The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372),
 // the slide labels (#405), the media playlists (#419) or the song usage entries (#378). The library also
-// saves all of these except the song usage entries in this format, each as one setting
+// saves each of these in this format as one setting, except the song usage entries
 // (savedliststore.h).
 
 // The list as read.

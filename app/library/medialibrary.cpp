@@ -185,7 +185,7 @@ struct MediaLibrary::ImportRun {
     QList<QUuid> assets;      // of the files now in the library, for `imported`
     ImportedInto imported;
 
-    // Record a file that is now in the library, under `asset`, or that was there already.
+    // Records a file that is in the library as `asset`, whether it was just added or already there.
     void fileImported(const MediaImportFile &file, const QUuid &asset)
     {
         summary.imported << file.name;

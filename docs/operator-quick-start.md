@@ -81,12 +81,12 @@ When a media item in the service goes live, it changes only the background. The 
 
 ### Media playlists
 
-A playlist collects the images and videos for one purpose, such as "Announcements", in the order you'll use them. A file can be in several playlists.
+A playlist holds the images and videos for one purpose, such as "Announcements", in the order you'll use them. A file can be in several playlists.
 
-- To open a playlist, click the button at the top of the media pane, which reads **All Media** at first, and pick one. The same menu creates, renames and deletes playlists. Deleting a playlist keeps its files.
-- To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, they go to its end.
-- To change the order, drag a file onto another one to put it in that place, or right-click it and choose **Move Earlier** or **Move Later**. This is off while the filter has text.
-- To take a file off the open playlist, click it and press Delete (⌫), or right-click it and choose **Remove from Playlist**. The file stays in the library. To delete it from the library, right-click it and choose **Delete from Library…**.
+- To open a playlist, click the button at the top of the media pane and pick one. The button reads **All Media** at first. The same menu creates, renames and deletes playlists. Deleting a playlist doesn't delete its files.
+- To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, the app adds them to the end of that playlist.
+- To change the order, drag a file onto another one to put it in that place. You can also right-click the file and choose **Move Earlier** or **Move Later**. You can't change the order while the filter has text.
+- To remove a file from the open playlist, click it and press Delete (⌫), or right-click it and choose **Remove from Playlist**. The file stays in the library. To delete it from the library, right-click it and choose **Delete from Library…**.
 
 ## Transitions
 
@@ -223,7 +223,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘A | Select all. While you type, ⌘A selects all the text. When you aren't typing, it selects all the slides in Edit mode, or the current item's slides in Show mode. In Show mode, press ⌘A again to select the slides of every song in the service. |
 | ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out of the selection. In Show mode, a ⌘-click doesn't take the slide live. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
-| Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In an open media playlist, it only takes the file off the playlist. In Settings, it can be a mapping. This doesn't work while you type. |
+| Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. In an open media playlist, Delete only removes the file from the playlist. Delete doesn't work while you type. |
 
 Visualis asks you to confirm before it deletes anything, except:
 

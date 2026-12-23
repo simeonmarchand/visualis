@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // A media tile's menu. It adds the file to the service (#99) or a playlist (#419), sets how it plays and
-// scales, and deletes it. In an open playlist it also moves the file and takes it off the playlist.
+// scales, and deletes it. In an open playlist it also moves the file and removes it from the playlist.
 ServiceMenu {
     id: tileMenu
     objectName: "mediaTileMenu"
@@ -42,7 +42,7 @@ ServiceMenu {
     }
 
     // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
-    // line up. The delegate is the submenus' item.
+    // line up. The submenus' items use the delegate.
     delegate: VMenuItem { inChoiceList: tileMenu.isVideo }
     VMenuItem {
         objectName: "addMediaToService"
@@ -66,7 +66,7 @@ ServiceMenu {
         chosen: tileMenu.file.atEnd === "hold"
         onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, chosen ? "loop" : "hold")
     }
-    // How the file is sized to the output (#420). The Default item says what it does for this file now.
+    // How the file is sized to the output (#420). The Default item says what it currently does for this file.
     VMenu {
         id: scalingMenu
         objectName: "mediaScaling"
@@ -109,7 +109,8 @@ ServiceMenu {
     }
     VMenuItem {
         objectName: "deleteMedia"
-        // Named in full below Remove from Playlist, so the two can't be mixed up.
+        // The label is written in full because the item is below Remove from Playlist, and the operator
+        // could confuse the two.
         text: tileMenu.inPlaylist ? "Delete from Library…" : "Delete…"
         shortcutText: tileMenu.inPlaylist ? "" : "\u232B"   // the key's action in this list
         inChoiceList: tileMenu.isVideo

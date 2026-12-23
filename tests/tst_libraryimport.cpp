@@ -363,7 +363,7 @@ private slots:
         QCOMPARE(importLibrary(folder, *fresh.library).imported.slideLabels, 0);
     }
 
-    // Media playlists (#419) import by id. The library's own version of a playlist stays.
+    // Media playlists (#419) import by id. If the library already has a playlist, it keeps its own version.
     void mediaPlaylistsTheLibraryLacksAreAdded()
     {
         const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
@@ -391,7 +391,7 @@ private slots:
         QCOMPARE(importLibrary(folder, *third.library).problems.size(), 1);
     }
 
-    // The library can have an exported file under its own id. The playlist then lists that one.
+    // The library can have an exported file under a different id. The playlist then lists the library's id.
     void anImportedPlaylistListsTheLibrarysOwnFiles()
     {
         const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();

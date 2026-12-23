@@ -594,7 +594,7 @@ private slots:
         MediaAsset a = asset("waves.mp4"), b = asset("Cross.png");
         QVERIFY(store.save(a).ok && store.save(b).ok);
         QCOMPARE(store.ids(), std::optional(QSet<QUuid>{a.id, b.id}));
-        // A read that fails isn't an empty library.
+        // A failed read doesn't mean the library is empty.
         QVERIFY(QSqlQuery(library->database()).exec("DROP TABLE media_asset"));
         QCOMPARE(store.ids(), std::nullopt);
     }

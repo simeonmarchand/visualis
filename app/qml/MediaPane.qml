@@ -10,8 +10,8 @@ import Visualis.Ui
 // Clicking a tile in Show mode puts it on the background layer (#164). The live tile has an
 // orange border and the selected tile has a blue border.
 //
-// The button at the top opens a media playlist (#419). The grid then shows that playlist's files in its
-// order, and dragging a tile onto another moves it there.
+// The button at the top opens a media playlist (#419). The grid then shows that playlist's files in
+// the playlist's order. Dragging a tile onto another tile moves the file to that place.
 ColumnLayout {
     id: pane
     spacing: Theme.sm
@@ -24,14 +24,14 @@ ColumnLayout {
     // (#263), because hiding the pane would cancel the drag.
     property bool dragging: false
     // False while the pane is shown only because one of its tiles is being dragged over another page.
-    // Its tiles then take no drops.
+    // The pane's tiles then accept no drops.
     property bool onTop: true
 
     property alias playlistId: playlistBar.playlistId   // "" for All Media
     readonly property bool inPlaylist: playlistId !== ""
     readonly property list<string> playlistMedia: MediaPlaylists.revision >= 0 && MediaLibrary.revision >= 0
                                                   ? MediaPlaylists.mediaIn(playlistId) : []
-    // The filter hides some of a playlist's files, so there's no telling which place a move means.
+    // The filter hides some of a playlist's files, so the position a move refers to is ambiguous.
     readonly property bool canReorder: inPlaylist && MediaLibrary.search === ""
 
     function moveInPlaylist(asset: string, to: int) {
@@ -45,7 +45,7 @@ ColumnLayout {
             MediaLibrary.importFiles(urls)
     }
 
-    // What the Delete key does to a tile. In a playlist it only takes the file off the list.
+    // What the Delete key does to a tile. In a playlist it only removes the file from the playlist.
     function removeTile(file: var) {
         if (inPlaylist)
             MediaPlaylists.removeMedia(playlistId, file.id)
@@ -59,8 +59,8 @@ ColumnLayout {
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         enabled: SongLibrary.error === ""
-        // Out of the filter, or focus goes back to it when the menu closes and the keys stop driving
-        // the output.
+        // Moves focus out of the filter. Otherwise focus returns to the filter when the menu closes, and
+        // the keys stop controlling the output.
         onPressed: pane.forceActiveFocus()
     }
 
@@ -77,8 +77,8 @@ ColumnLayout {
         boundsBehavior: Flickable.StopAtBounds
         cellWidth: Math.max(80, Math.floor(width / 2))
         cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 30
-        // A new model scrolls the grid to the top. That's right for another list, but after an edit to the
-        // list it shows, such as moving a file, the grid goes back to where it was.
+        // A new model scrolls the grid to the top, which is correct when the grid shows another list. After
+        // an edit to the current list, such as moving a file, the grid returns to its previous position.
         property string shownList: ""
         function showFiles() {
             const list = pane.playlistId + "\n" + MediaLibrary.search
@@ -155,12 +155,12 @@ ColumnLayout {
             DeleteTarget {
                 id: deleteTarget
                 anchors.fill: parent
-                // The key names the playlist too, so a click in one list never counts in another.
+                // The key includes the playlist, so a click in one list never counts in another.
                 key: pane.inPlaylist ? "playlistMedia:" + pane.playlistId + ":" + tile.modelData.id
                                      : "media:" + tile.modelData.id
                 onRequested: pane.removeTile(tile.modelData)
             }
-            // Takes another tile of the open playlist, to put it in this tile's place (#419).
+            // Accepts another tile of the open playlist and moves its file to this tile's place (#419).
             DropArea {
                 id: reorderDrop
                 objectName: "playlistReorderDrop"

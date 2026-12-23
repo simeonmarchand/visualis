@@ -2,16 +2,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The media tile menu's submenu that adds the file to a playlist (#419). It lists the playlists that
-// don't have the file yet, then New Playlist….
+// The submenu of the media tile menu that adds the file to a playlist (#419). It lists the playlists
+// that don't have the file yet, then New Playlist….
 VMenu {
     id: playlistsMenu
     title: "Add to Playlist"
     minimumWidth: 180
 
     property string assetId: ""
-    // Read once by listFor(). A binding would rebuild the items when the click adds the file, which
-    // would leave the menu open.
+    // listFor() reads this once. A binding would rebuild the items when the click adds the file, and the
+    // menu would stay open.
     property var entries: []
 
     signal newPlaylistRequested()
