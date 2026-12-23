@@ -173,7 +173,7 @@ FocusScope {
                 stageCanvas.commitInlineEdit()
                 inspector.applyPendingFields()
             }
-            onBackgroundPickRequested: (currentId, onChosen) => backgroundPicker.pick(currentId, onChosen)
+            onBackgroundPickRequested: (currentId, onChosen, mixed) => backgroundPicker.pick(currentId, onChosen, mixed)
             onDoneRequested: {
                 stageCanvas.commitInlineEdit()
                 inspector.applyPendingFields()

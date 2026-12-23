@@ -42,7 +42,7 @@ InspectorFrame {
     readonly property int refHeight: 1080
 
     signal beforeMutate()
-    signal backgroundPickRequested(string currentId, var onChosen)
+    signal backgroundPickRequested(string currentId, var onChosen, bool mixed)
     signal doneRequested()
     signal aspectLockToggled()
 
@@ -313,7 +313,8 @@ InspectorFrame {
                                   : (inspector.session.slideBackgroundId !== "" ? "Background set ✓" : "Choose background…")
                             onClicked: inspector.backgroundPickRequested(
                                 inspector.session.slideBackgroundId,
-                                id => inspector.session.setSlideBackground(id))
+                                id => inspector.session.setSlideBackground(id),
+                                inspector.session.slideBackgroundMixed)
                         }
                     }
                 }

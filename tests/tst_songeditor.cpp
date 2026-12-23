@@ -3719,6 +3719,28 @@ private slots:
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
+    // Selected slides with different backgrounds keep None on in Edit's picker, also when the first one has
+    // no background of its own (#567).
+    void thePickerOffersNoneWhenTheSelectedSlidesBackgroundsDiffer()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *button = findItem(view(main, "editView"), "slideBackgroundButton");
+        auto *picker = main->findChild<QObject *>("slideEditorBackgroundPicker");
+        QVERIFY(windowEditor && button && picker);
+        const auto key = [&](int i) { return windowEditor->previewSlides()[i].toMap().value("key").toString(); };
+        windowEditor->selectSlide(key(1), false);
+        windowEditor->setSlideBackground("#112233");
+        windowEditor->selectSlide(key(0), false);
+        windowEditor->selectSlide(key(1), true);
+        QVERIFY(windowEditor->slideBackgroundMixed());
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(picker->property("mixed").toBool());
+        QVERIFY(picker->findChild<QQuickItem *>("noBackground")->isEnabled());
+    }
+
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
     // & Fill, inline editor typography, Slide Enabled, Slide Background, and Slide Notes drawer.
     void editModeTypographyBoxFillAndSlideMetadataUi()
