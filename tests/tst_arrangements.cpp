@@ -471,6 +471,26 @@ private slots:
         QTRY_VERIFY(!question->property("visible").toBool());
         QCOMPARE(bar->property("activeArrangementName").toString(), name);
 
+        // The grid can reuse the row for another item while the question is open, so the question closes.
+        QVERIFY(askToDelete());
+        const QVariant itemId = bar->property("itemId");
+        bar->setProperty("itemId", QStringLiteral("another item"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        bar->setProperty("itemId", itemId);
+        QTRY_COMPARE(bar->property("activeArrangementName").toString(), name);
+
+        // Taking the live group's only step out asks first, as in Edit.
+        QVERIFY(m_services->goLive(0, 0));   // Verse 1
+        QTRY_VERIFY(findItem(bar, "removeStepButton_0"));
+        click(window, findItem(bar, "removeStepButton_0"));
+        QObject *removal = nullptr;
+        QTRY_VERIFY((removal = bar->findChild<QObject *>("arrangementRemoveStepDialog")) && removal->property("opened").toBool());
+        QVERIFY(removal->property("message").toString().endsWith("This can't be undone."));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!removal->property("visible").toBool());
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
+        m_live->clearAll();
+
         QVERIFY(askToDelete());
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));

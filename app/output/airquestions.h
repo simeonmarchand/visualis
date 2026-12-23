@@ -16,8 +16,9 @@ class TestPattern;
 
 // Decides what to ask the operator before quitting or turning the audience output off (#580). Something is
 // live while the audience, the stage or the livestream shows it, by the same rules as LiveMark and
-// TestPattern. After Clear All nothing is live, so there is no question. The dialogs are LiveQuestionDialogs.
-// Their text follows these properties while they're open. AirGuard decides about edits.
+// TestPattern. After Clear All, only a stage message or timer can still be live, and only quitting asks about
+// it. The dialogs are LiveQuestionDialogs, whose text follows these properties while they're open. AirGuard
+// decides about edits.
 class AirQuestions : public QObject
 {
     Q_OBJECT

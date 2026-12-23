@@ -37,7 +37,6 @@ ApplicationWindow {
         question: AirQuestions.quitTitle
         details: AirQuestions.quitMessage
         acceptText: "Quit"
-        onAboutToShow: root.bringForward()
         onAccepted: {
             AirQuestions.quitAnyway()
             root.close()
@@ -45,7 +44,10 @@ ApplicationWindow {
     }
     Connections {
         target: AirQuestions
-        function onQuitAsked() { quitDialog.open() }
+        function onQuitAsked() {
+            root.bringForward()   // even if the question is open already
+            quitDialog.open()
+        }
     }
     OutputOffDialog {
         id: outputOffDialog

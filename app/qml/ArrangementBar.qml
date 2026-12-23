@@ -64,6 +64,35 @@ Rectangle {
         }
     }
 
+    Loader {
+        id: removeStepDialog
+        active: false
+        sourceComponent: AirEditDialog {
+            objectName: "arrangementRemoveStepDialog"
+            undoNote: "This can't be undone."
+        }
+    }
+
+    // Asks first if this would take the live slide's group out of the order, as Edit does (#580).
+    function removeStep(index: int, groupId: string, label: string) {
+        removeStepDialog.active = true
+        const question = removeStepDialog.item as AirEditDialog
+        // Planning Center's order for the day goes live under the item's id.
+        const arrangementId = editor.activeIsCustom ? bar.itemId : editor.activeArrangementId
+        question.run("Remove \"" + label + "\" from the order?", "Remove",
+                     air => air.removingStep(bar.songId, arrangementId, groupId),
+                     () => {
+                         if (editor.sequence[index]?.groupId === groupId)
+                             editor.removeStep(index)
+                     })
+    }
+
+    // The whole-service grid can reuse this row for another item while a question is open, so it closes.
+    function closeQuestions() {
+        for (const loader of [deleteDialog, removeStepDialog])
+            (loader.item as ConfirmDialog)?.close()
+    }
+
     // Inline create / rename state ("" | "create" | "rename").
     property string nameMode: ""
 
@@ -124,6 +153,7 @@ Rectangle {
     }
 
     function resetTransientState() {
+        closeQuestions()
         cancelDrag()
         focusCancelTimer.stop()
         if (nameMode !== "") {
@@ -703,7 +733,7 @@ Rectangle {
                                         hoverEnabled: true
                                         preventStealing: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: editor.removeStep(stepChip.index)
+                                        onClicked: bar.removeStep(stepChip.index, stepChip.modelData.groupId, stepChip.modelData.label)
                                     }
                                 }
                             }

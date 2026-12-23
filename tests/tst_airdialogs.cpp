@@ -65,6 +65,20 @@ private slots:
         QVERIFY(!m_live->textCleared());
     }
 
+    // Asking to quit again brings the operator window back with the question, in case Settings covers it.
+    void quittingAgainShowsTheOpenQuestion()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *question = window->findChild<QObject *>("quitDialog");
+        QVERIFY(!window->close());
+        QTRY_VERIFY(question->property("opened").toBool());
+        window->showMinimized();
+        QTRY_COMPARE(window->visibility(), QWindow::Minimized);
+        QVERIFY(!window->close());
+        QTRY_VERIFY(window->visibility() != QWindow::Minimized);
+        QVERIFY(question->property("visible").toBool());
+    }
+
     // The live keys work while a question is open (#580), even if the operator was typing.
     void theLiveKeysWorkWhileAQuestionIsOpen()
     {

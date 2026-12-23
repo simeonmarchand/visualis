@@ -137,6 +137,21 @@ private slots:
         QVERIFY(!room.asks());
     }
 
+    // The song's lower third goes only to the livestream, so the audience question names what the audience sees.
+    void theAudienceQuestionNamesWhatTheAudienceSees()
+    {
+        Room room;
+        LiveItem item = taken(joy());
+        for (LiveSlide &s : item.slides) {
+            s.lowerThird = std::exchange(s.content, std::nullopt);
+            s.lowerThird->route = LowerThirdRoute::Livestream;
+        }
+        QVERIFY(room.live.pickBackground("#112233"));
+        QVERIFY(room.live.show(item));
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("A background is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+    }
+
     // Under black the audience sees nothing, but the stage still shows the slide.
     void blackHidesTheAudienceButNotTheStage()
     {
