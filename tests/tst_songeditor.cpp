@@ -186,6 +186,23 @@ private slots:
         QCOMPARE(m_editor->slideKeyAt(inserted, int(inserted.indexOf("new"))), QString());
     }
 
+    // Reflow marks the live slide's block where it starts (#578). A group's first slide starts at its header.
+    void slideStartFindsTheSlidesBlock()
+    {
+        const QString text = m_editor->lyrics();
+        const QStringList keys = strings(m_editor->groupSlides(), "key");
+        QCOMPARE(m_editor->slideStart(text, keys[0]), int(text.indexOf("[Intro]")));
+        QCOMPARE(m_editor->slideStart(text, keys[2]), int(text.indexOf("[Chorus]")));
+        for (const QString &key : keys)
+            QCOMPARE(m_editor->slideKeyAt(text, m_editor->slideStart(text, key)), key);
+        QCOMPARE(m_editor->slideStart(text, QString()), -1);
+        QCOMPARE(m_editor->slideStart(text, QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), -1);
+        QCOMPARE(m_editor->slideStart(QString(), keys[0]), -1);
+        // Lines typed above it, not applied yet, move it down.
+        const QString typed = QString(text).replace("[Intro]", "[Intro]\nnew line");
+        QCOMPARE(m_editor->slideStart(typed, keys[2]), int(typed.indexOf("[Chorus]")));
+    }
+
     void titleAndCreditsSave()
     {
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");

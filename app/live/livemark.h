@@ -26,6 +26,8 @@ class LiveMark : public QObject
     // Why the audience doesn't see the live slide, to end a sentence such as "Live, but cleared" (#578).
     // Empty while they see it.
     Q_PROPERTY(QString offScreenReason READ offScreenReason NOTIFY changed)
+    // What Edit and Reflow say about a document that's live: "On screen now", or "Live, but " and the reason.
+    Q_PROPERTY(QString sentence READ sentence NOTIFY changed)
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)
     // The mark for the whole output and its word, for the right rail. It counts everything that's on,
@@ -45,6 +47,7 @@ public:
     QString text() const;
     bool onScreen() const { return m_state == Live; }
     QString offScreenReason() const;
+    QString sentence() const;
     State outputState() const { return m_outputState; }
     QString outputText() const;
     bool covered() const { return m_state == Black || m_state == Logo; }

@@ -133,6 +133,53 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
+    // #578: the live slide's block has Show's mark, in the text and in the preview. The mark coming, changing
+    // and going never moves the text, the caret or the scroll place, and typing carries on.
+    void theLiveSlidesBlockIsMarked()
+    {
+        QQuickWindow *window = reflowWindow();
+        QQuickItem *text = lyricsText(window);
+        QQuickItem *mark = findItem(text, "reflowLive");
+        QQuickItem *bar = item(window, "reflowOnScreenBar");
+        QVERIFY(mark);
+        putCursorAt(window, "second verse");
+        QQuickItem *flickable = text->parentItem()->parentItem();
+        const auto place = [&] {
+            return QVariantList{text->mapToScene(QPointF()), text->width(), text->property("contentHeight"),
+                                text->property("cursorPosition"), text->property("cursorRectangle"),
+                                flickable->property("contentY"), text->hasActiveFocus()};
+        };
+        QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 2);
+        const QVariantList before = place();
+        QVERIFY(!mark->isVisible());
+        QVERIFY(!bar->isVisible());
+
+        // The song plays Verse 1, Chorus, Verse 2, Chorus, Verse 3's two slides, Chorus.
+        QVERIFY(m_songs->goLive(5));
+        QTRY_VERIFY(mark->isVisible());
+        QCOMPARE(mark->property("text").toString(), QStringLiteral("LIVE"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("On screen now"));
+        QVERIFY(bar->isVisible());
+        const int at = int(text->property("text").toString().indexOf("And its second slide"));
+        QRectF line;
+        QVERIFY(QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, line), Q_ARG(int, at)));
+        QVERIFY2(qAbs(mark->y() + mark->height() / 2 - line.center().y()) <= 1, "the mark isn't on the slide's first line");
+        QCOMPARE(place(), before);
+        QTRY_VERIFY(preview(window)->property("liveKey").toString() != QString());
+
+        m_live->clearText();
+        QTRY_COMPARE(mark->property("text").toString(), QStringLiteral("CLEARED"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("Live, but cleared"));
+        QCOMPARE(place(), before);
+
+        QTest::keyClick(window, 'x');
+        QVERIFY(text->property("text").toString().contains("xsecond verse"));
+        QVERIFY(m_songs->goLive(0));
+        QTRY_VERIFY(mark->y() < line.top());
+        QVERIFY(text->property("text").toString().contains("xsecond verse"));
+        QVERIFY(text->hasActiveFocus());
+    }
+
 private:
     // A song with Chorus played three times; Verse 3 has two slides. Open in Reflow.
     QQuickWindow *reflowWindow()

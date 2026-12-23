@@ -406,6 +406,29 @@ QString SongEditor::slideKeyAt(const QString &text, int position) const
     return slideKey(g.id, at.slide);
 }
 
+int SongEditor::slideStart(const QString &text, const QString &key) const
+{
+    if (key.isEmpty())
+        return -1;
+    for (int group = 0; group < m_song.groups.size(); ++group) {
+        const Group &g = m_song.groups[group];
+        for (int slide = 0; slide < g.slides.size(); ++slide) {
+            if (slideKey(g.id, slide) != key)
+                continue;
+            // Slides come in order in the text, so a binary search over its lines reads it only a few times.
+            QList<int> lines{0};
+            for (qsizetype at = text.indexOf(QLatin1Char('\n')); at >= 0; at = text.indexOf(QLatin1Char('\n'), at + 1))
+                lines << int(at + 1);
+            const auto start = std::partition_point(lines.cbegin(), lines.cend(), [&](int line) {
+                const LyricsPosition at = lyricsPositionAt(text, line);
+                return std::pair(at.group, at.slide) < std::pair(group, slide);
+            });
+            return start != lines.cend() && slideKeyAt(text, *start) == key ? *start : -1;
+        }
+    }
+    return -1;
+}
+
 QVariantList SongEditor::groups() const
 {
     QVariantList list;

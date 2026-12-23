@@ -265,8 +265,10 @@ private slots:
         const LiveMark mark(&live);
         QVERIFY(live.show(textItem("Welcome!")));
         QCOMPARE(mark.offScreenReason(), QString());
+        QCOMPARE(mark.sentence(), QStringLiteral("On screen now"));
         live.clearText();
         QCOMPARE(mark.offScreenReason(), QStringLiteral("cleared"));
+        QCOMPARE(mark.sentence(), QStringLiteral("Live, but cleared"));
         live.goToBlack();
         QCOMPARE(mark.offScreenReason(), QStringLiteral("black"));
         live.goToLogo();

@@ -50,6 +50,58 @@ private slots:
         QTRY_VERIFY(!themeItem("creditLine")->isVisible());
     }
 
+    // #578: Theme mode says when the template it shows is the live slide's, or the stage's.
+    void theNoteSaysTheTemplateIsInUse()
+    {
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        QQuickItem *note = nullptr;
+        QTRY_VERIFY((note = themeItem("canvasOnScreenBar")));
+        QVERIFY(m_songs->goLive(0));   // in the built-in
+        QVERIFY(!note->isVisible());
+
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));   // a library song takes its new template then
+        QTRY_VERIFY(note->isVisible());
+        QCOMPARE(note->property("text").toString(),
+                 QStringLiteral("Used on screen now. Changes show at once, except the background."));
+        m_live->goToBlack();
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used by the live slide, but black"));
+
+        auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        const QString stageId = m_editor->create("Our stage", "stage");
+        QTRY_VERIFY(!note->isVisible());
+        stage->choose(stageId);
+        QTRY_VERIFY(note->isVisible());
+        QCOMPARE(note->property("text").toString(), QStringLiteral("On the stage now. Changes show at once."));
+        m_editor->select(stage->drawnId() == stageId ? idText(builtInStageTemplateId()) : stageId);
+        QTRY_VERIFY(!note->isVisible());
+        stage->choose({});   // a built-in can't be changed, so the note doesn't talk about changes
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("On the stage now"));
+    }
+
+    // What the note promises. LiveState changes the background only when a slide goes live.
+    void anEditReachesTheLiveSlideAtOnceButABackgroundWaits()
+    {
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));
+        m_editor->setStyle({{"color", "#ff0000"}});
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_live->content().regions.value("main").style.color, QStringLiteral("#ff0000"));
+        QCOMPARE(m_live->backgroundId(), QString());
+        QVERIFY(m_live->next());
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
+    }
+
     // #535: the Background button opens the shared picker, and its choice reaches the editor.
     void theBackgroundButtonSetsTheTemplatesBackground()
     {

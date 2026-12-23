@@ -19,6 +19,12 @@ EditorCanvas {
     readonly property bool dragging: regionFrame.dragging
     readonly property rect dragFrame: regionFrame.dragFrame
 
+    // Whether the live slide, or the stage, draws with this template (#578).
+    readonly property bool onSlide: LiveTemplates.ids.includes(editor.templateId)
+    readonly property bool onStage: stageKind && StageLayout.drawnId === editor.templateId
+    // A built-in can't be changed, and a slide held back as it was (LiveState.heldBack) takes no changes.
+    readonly property bool changesShow: !editor.builtIn && (onStage || LiveState.heldBack === "")
+
     // A press on a box or its frame, before the drag starts.
     signal boxPicked(string regionId)
 
@@ -28,6 +34,14 @@ EditorCanvas {
 
     problems: [editor.error].concat(editor.warnings).filter(s => s !== "").join("\n")
     note: editor.builtIn ? "The built-in template can't be changed. Duplicate it to make one you can." : ""
+    // A new background waits for the next slide, because LiveState changes the background only when a slide
+    // goes live.
+    onScreenText: onStage ? "On the stage now" + (changesShow ? ". Changes show at once." : "")
+                : !onSlide ? ""
+                : !LiveMark.onScreen ? "Used by the live slide, but " + LiveMark.offScreenReason
+                : "Used on screen now"
+                  + (changesShow ? ". Changes show at once, except the background." : "")
+    onScreenLit: onStage || LiveMark.onScreen
     safeAreaX: editor.safeAreaX
     safeAreaY: editor.safeAreaY
     frame: regionFrame.dragFrame

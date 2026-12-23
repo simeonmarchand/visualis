@@ -11,6 +11,8 @@ GridView {
 
     required property var slides
     property string currentKey
+    // The live slide's key, or "". Its tile is marked as in Show (#578).
+    property string liveKey
     // Not currentIndex: the view resets that itself when the model changes.
     readonly property int pickedIndex: slides.findIndex(s => s.key === currentKey)
 
@@ -42,6 +44,7 @@ GridView {
         groupLabel: modelData.groupLabel
         groupColor: modelData.groupColor
         isSelected: modelData.key === preview.currentKey
+        isCurrent: preview.liveKey !== "" && modelData.key === preview.liveKey
         overrideCount: modelData.overrides
     }
 }

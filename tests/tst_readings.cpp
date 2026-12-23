@@ -561,6 +561,38 @@ private slots:
         QCOMPARE(item(window, "passageReference")->property("text").toString(), QStringLiteral("Rom 8:35"));
     }
 
+    // #578: a live reading's slide is marked in Edit's strip and in Reflow's verses.
+    void aLiveReadingIsMarkedInEditAndReflow()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-39")));
+        QQuickWindow *window = activeOperatorWindow();
+        QVERIFY(m_services->goLive(0, 1));
+        click(window, item(window, "gridEdit0"));
+        QQuickItem *shell = item(window, "readingEditorShell");
+        QTRY_VERIFY(shell->isVisible());
+        QTRY_VERIFY(findItem(shell, "canvasOnScreenBar")->isVisible());
+        QQuickItem *strip = findItem(shell, "editSlideList");
+        QTRY_VERIFY(placedItem(strip, 1) && findItem(placedItem(strip, 1), "stripLive")->isVisible());
+        QVERIFY(!findItem(placedItem(strip, 0), "stripLive")->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QTRY_VERIFY(item(window, "readingOnScreenBar")->isVisible());
+        QQuickItem *verses = item(window, "reflowVerses");
+        const QVariantList rows = verses->property("model").toList();
+        int marked = 0;
+        for (int i = 0; i < rows.size(); ++i) {
+            const QVariantMap verse = rows[i].toMap();
+            QQuickItem *placed = placedItem(verses, i);
+            if (!placed)
+                continue;   // below the fold
+            const bool isMarked = findItem(placed, "verseSlideLive")->isVisible();
+            QCOMPARE(isMarked, verse.value("startsSlide").toBool() && verse.value("slide").toInt() == 1);
+            marked += isMarked;
+        }
+        QCOMPARE(marked, 1);
+    }
+
     // Review #233: clicking the song already selected in the sidebar shows it again in
     // Reflow, in place of the reading; the selection doesn't change, so only the click says so.
     void pickingTheSelectedSongLeavesTheReading()

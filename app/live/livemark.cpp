@@ -101,6 +101,11 @@ QString LiveMark::offScreenReason() const
     return {};
 }
 
+QString LiveMark::sentence() const
+{
+    return onScreen() ? QStringLiteral("On screen now") : QStringLiteral("Live, but ") + offScreenReason();
+}
+
 QString LiveMark::outputText() const
 {
     return wordFor(m_outputState);
