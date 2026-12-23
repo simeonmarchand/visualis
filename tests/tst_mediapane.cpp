@@ -3,8 +3,13 @@
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediaplaylists.h"
+#include "ui/mediapanesettings.h"
 
+#include <QFontMetricsF>
 #include <QImage>
+#include <QPointer>
+#include <QQmlProperty>
+#include <QSettings>
 #include <QSignalSpy>
 
 #include <QtQml/qqmlextensionplugin.h>
@@ -13,14 +18,19 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Tests for the media pane's playlists (#419): each entry point, and dragging a tile within a
-// playlist. tst_mediaplaylists covers the edits, and tst_sidebar covers dragging into the service.
+// Tests for the media pane's playlists (#419) and its grid and list views (#575): each entry point,
+// and dragging a tile within a playlist. tst_mediaplaylists covers the edits, tst_mediapanesettings
+// covers the views' settings, and tst_sidebar covers dragging into the service.
 class MediaPaneTest : public OperatorHarness
 {
     Q_OBJECT
 
 private slots:
-    void init() { QVERIFY(initHarness()); }
+    void init()
+    {
+        QSettings().clear();   // a test's view and size don't carry over to the next
+        QVERIFY(initHarness());
+    }
     void cleanup() { m_engine.reset(); }
 
     // #419: the button above the media grid creates, opens, renames and deletes playlists.
@@ -269,12 +279,19 @@ private slots:
         QVERIFY(item(window, "mediaPlaylistReport")->property("text").toString().contains("in use by another program"));
     }
 
-    // Dragging a tile onto another moves it to that place. The grid keeps its scroll position.
+    // Dragging a tile or a row onto another moves it to that place. The pane keeps its scroll position.
+    void draggingATileReordersThePlaylist_data()
+    {
+        QTest::addColumn<MediaPaneSettings::View>("view");
+        QTest::newRow("grid") << MediaPaneSettings::Grid;
+        QTest::newRow("list") << MediaPaneSettings::List;
+    }
     void draggingATileReordersThePlaylist()
     {
-        QStringList files;
-        for (int i = 0; i < 24; ++i)
-            files << importStill(QStringLiteral("Still %1.png").arg(i, 2, 10, QLatin1Char('0')), QColor::fromHsv(i * 14, 255, 255));
+        QFETCH(MediaPaneSettings::View, view);
+        const bool list = view == MediaPaneSettings::List;
+        settings()->setView(view);
+        QStringList files = importStills(24);
         const QString loops = playlists()->add("Loops", files);
         QQuickWindow *window = serviceOperatorWindow();
         openPlaylist(window, loops);
@@ -287,14 +304,31 @@ private slots:
                 QTest::mouseMove(window, start + (end - start) * step / 10);
             QQuickItem *line = findItem(findMediaTile(window, files[to]), "playlistDropLine");
             const bool showsPlace = line && line->isVisible();
+            if (showsPlace) {
+                // It's between two rows in the list and between two neighbours in the grid. It's on the
+                // side of the tile where the file goes.
+                [&] {
+                    QCOMPARE(line->width() > line->height(), list);
+                    const QQuickItem *tile = line->parentItem();
+                    const qreal end = list ? line->y() + line->height() : line->x() + line->width();
+                    QCOMPARE(qFuzzyCompare(end, list ? tile->height() : tile->width()), to > from);
+                    QQuickItem *picture = nullptr;   // the one that follows the pointer
+                    forEachItem(window->contentItem(), [&](QQuickItem *item) {
+                        if (item->objectName() == "libraryDragPicture" && item->isVisible())
+                            picture = item;
+                    });
+                    QVERIFY(picture);
+                    QVERIFY(picture->contains(picture->mapFromScene(centre(tile))));
+                }();
+            }
             if (from == 0 && showsPlace)
-                snapshot(window, "media-playlist-drag");
+                snapshot(window, list ? "media-playlist-list-drag" : "media-playlist-drag");
             QTest::mouseRelease(window, Qt::LeftButton, {}, end);
             return showsPlace;
         };
 
-        QTest::qWait(qEnvironmentVariableIsSet("VISUALIS_SNAPSHOT_DIR") ? 500 : 0);   // for the thumbnails
-        snapshot(window, "media-playlist");
+        waitForPictures();
+        snapshot(window, list ? "media-playlist-list" : "media-playlist");
         QVERIFY(drag(0, 2));   // later: after the file it's dropped on
         files.move(0, 2);
         QTRY_COMPARE(playlists()->mediaIn(loops), files);
@@ -317,7 +351,251 @@ private slots:
         media()->setSearch("");
     }
 
+    // #575: The button switches the view and takes nothing live. The focus stays where it was, so the
+    // keys still control the output.
+    void theViewButtonSwitchesBetweenTheGridAndTheList()
+    {
+        importStills(24);
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QQuickItem *grid = item(window, "mediaGrid");
+        const QPointer<QQuickItem> focused = window->activeFocusItem();
+        QTRY_COMPARE(grid->property("columns").toInt(), 2);
+        QVERIFY(shown(window, "mediaZoomSlider"));
+        waitForPictures();
+        snapshot(window, "media-all-grid");
+
+        click(window, "mediaViewList");
+        QCOMPARE(settings()->view(), MediaPaneSettings::List);
+        QCOMPARE(grid->property("columns").toInt(), 1);
+        QVERIFY(!shown(window, "mediaZoomSlider"));   // the size is the grid's
+        QCOMPARE(m_live->backgroundId(), QString());
+        QCOMPARE(window->activeFocusItem(), focused.data());
+        waitForPictures();
+        snapshot(window, "media-all-list");
+
+        click(window, "mediaViewGrid");
+        QCOMPARE(settings()->view(), MediaPaneSettings::Grid);
+        QCOMPARE(grid->property("columns").toInt(), 2);
+        // The tile has its grid layout again. The picture is above the name and as wide as the tile.
+        const QQuickItem *picture = findItem(item(window, "mediaTile0"), "libraryTilePicture");
+        QCOMPARE(picture->width(), grid->property("cellWidth").toReal() - 8);
+        QCOMPARE(picture->height(), std::round(picture->width() * 9 / 16));
+    }
+
+    // The slider's steps move and scale the tiles. The tiles don't decode their pictures again.
+    void theSliderSetsTheThumbnailSize()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *grid = item(window, "mediaGrid");
+        const QPointer<QQuickItem> tile = mediaTile(window, cross);
+        const QPointer<QQuickItem> picture = findItem(tile, "libraryTilePicture");
+        QVERIFY(picture);
+        const QVariant decodedAt = picture->property("sourceSize");
+        const QPointer<QQuickItem> focused = window->activeFocusItem();
+
+        QQuickItem *slider = item(window, "mediaZoomSlider");
+        const QPoint end = slider->mapToScene(QPointF(slider->width() - 7, slider->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, {}, end);
+        QCOMPARE_GT(settings()->tileWidth(), 125);
+        QCOMPARE(tile->width(), grid->property("cellWidth").toReal());
+        QVERIFY(picture);
+        QCOMPARE(picture->property("sourceSize"), decodedAt);
+        QCOMPARE(window->activeFocusItem(), focused.data());
+
+        // The controls fit inside the pane's margins when the sidebar is at its minimum width, 220 px.
+        QCOMPARE_LE(item(window, "mediaViewControls")->implicitWidth(), 220 - 16);
+    }
+
+    // Every click on a size button changes the number of columns. The slider ends at the size that
+    // gives one column, because larger sizes would look the same.
+    void everySizeStepChangesTheColumns()
+    {
+        importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QQuickItem *grid = item(window, "mediaGrid"), *slider = item(window, "mediaZoomSlider");
+        QQuickItem *in = item(window, "mediaZoomIn"), *out = item(window, "mediaZoomOut");
+        const auto columns = [&] { return grid->property("columns").toInt(); };
+        QTRY_COMPARE(grid->width(), 262.0);   // the pane's usual width
+        QCOMPARE(slider->property("to").toInt(), 132);
+
+        QCOMPARE(columns(), 2);
+        click(window, in);
+        QCOMPARE(columns(), 1);
+        QCOMPARE(settings()->tileWidth(), 132);
+        QVERIFY(!in->isEnabled());
+        click(window, out);
+        QCOMPARE(columns(), 2);
+        click(window, out);
+        QCOMPARE(columns(), 3);
+        QVERIFY(!out->isEnabled());   // four columns would need tiles below the smallest size
+    }
+
+    // A size set in a wide pane is kept while the pane is narrower, and applies again once it's wide.
+    void aNarrowPaneKeepsTheSizeOfAWideOne()
+    {
+        settings()->setTileWidth(190);
+        importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QQuickItem *grid = item(window, "mediaGrid"), *slider = item(window, "mediaZoomSlider");
+        QTRY_COMPARE(grid->width(), 262.0);
+        QCOMPARE(slider->property("value").toInt(), 132);   // its end
+        QCOMPARE(settings()->tileWidth(), 190);
+
+        QQuickItem *sidebar = item(window, "sidebar");
+        while (sidebar && !QQmlProperty(sidebar, "SplitView.preferredWidth", qmlContext(window)).read().isValid())
+            sidebar = sidebar->parentItem();
+        QVERIFY(sidebar);
+        QVERIFY(QQmlProperty::write(sidebar, "SplitView.preferredWidth", 420, qmlContext(window)));
+        QTRY_COMPARE(grid->width(), 412.0);
+        QCOMPARE(slider->property("to").toInt(), 200);
+        QCOMPARE(slider->property("value").toInt(), 190);
+        QCOMPARE(settings()->tileWidth(), 190);
+
+        click(window, "mediaZoomOut");   // from the size in use, not from the slider's old end
+        QCOMPARE(grid->property("columns").toInt(), 3);
+    }
+
+    // A list row runs the same actions as a tile, and shows the details that a tile has in its tooltip.
+    void aListRowTakesTheSameClicksAsATile()
+    {
+        const QString longName = QStringLiteral("A very long name for a background loop that no narrow pane can show in one line.png");
+        const QString cross = importImage("Cross"), loop = importStill(longName);
+        settings()->setView(MediaPaneSettings::List);
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QVERIFY(menu);
+
+        QQuickItem *row = mediaTile(window, cross);
+        QCOMPARE(row->width(), item(window, "mediaGrid")->width());
+        QQuickItem *details = findItem(row, "libraryTileDetails");
+        QVERIFY(details && details->isVisible());
+        QCOMPARE(details->property("text").toString(), QStringLiteral("16 × 9"));
+        const QQuickItem *picture = findItem(row, "libraryTilePicture");
+        QCOMPARE(QSizeF(picture->width(), picture->height()), QSizeF(57, 32));   // small, beside the text
+        QVERIFY(details->mapToItem(row, QPointF()).x() > picture->mapToItem(row, QPointF(57, 0)).x());
+        QCOMPARE(row->property("tooltip").toString(), QString());   // the row shows everything
+        QCOMPARE(mediaTile(window, loop)->property("tooltip").toString(), longName);
+
+        rightClick(window, row);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("assetId").toString(), cross);
+        QCOMPARE(m_live->backgroundId(), QString());
+        QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        click(window, row);
+        QCOMPARE(m_live->backgroundId(), cross);
+        QVERIFY(row->property("isSelected").toBool());
+    }
+
+    // A name that looks like markup shows as it is, in the row and in the tooltip.
+    void aNameWithMarkupShowsAsWritten()
+    {
+        const QString name = QStringLiteral("Loop <b> blue background for the Easter service, wide crop.png");
+        const QString loop = importStill(name);
+        settings()->setView(MediaPaneSettings::List);
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *row = mediaTile(window, loop);
+        QCOMPARE(row->property("tooltip").toString(), name);
+        const QObject *tooltip = row->findChild<QObject *>("libraryTileTooltip");
+        QVERIFY(tooltip);
+        const auto *content = tooltip->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content && !content->childItems().isEmpty());
+        for (const QQuickItem *text : {findItem(row, "libraryTileCaption"), content->childItems().first()}) {
+            QVERIFY(text);
+            QCOMPARE(text->property("text").toString(), name);
+            // Markup would leave out the tag, and the text would be narrower.
+            const qreal written = QFontMetricsF(text->property("font").value<QFont>()).horizontalAdvance(name);
+            QCOMPARE_LT(std::abs(text->implicitWidth() - written), 3.0);
+        }
+    }
+
+    // When the tiles move, the selected file stays visible if it was visible before. Otherwise the
+    // file at the top stays visible.
+    void switchingTheViewKeepsTheSelectedFileInSight()
+    {
+        const QString loops = playlists()->add("Loops", importStills(48));
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));   // a click in Show takes it live
+        openPlaylist(window, loops);
+        QQuickItem *grid = item(window, "mediaGrid");
+        // findMediaTile searches from the first tile. The grid drops that tile when it's far out of view.
+        const auto tileAt = [&](int index) {
+            return findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(index));
+        };
+        const auto inSight = [&](int index) {
+            const QQuickItem *tile = tileAt(index);
+            if (!tile)
+                return false;
+            const QRectF shape = tile->mapRectToItem(grid, QRectF(0, 0, tile->width(), tile->height()));
+            return shape.top() > -1 && shape.bottom() < grid->height() + 1;
+        };
+        const auto scrollTo = [&](qreal y) { grid->setProperty("contentY", grid->property("originY").toReal() + y); };
+        QTRY_VERIFY(grid->property("contentHeight").toReal() > grid->height() * 2);
+        scrollTo(grid->property("cellHeight").toReal() * 14);
+        QTRY_VERIFY(inSight(31));
+        click(window, tileAt(31));
+        QVERIFY(tileAt(31)->property("isSelected").toBool());
+
+        click(window, "mediaViewList");
+        QTRY_VERIFY(inSight(31));
+        click(window, "mediaViewGrid");
+        QTRY_VERIFY(inSight(31));
+        click(window, "mediaZoomIn");
+        QCOMPARE(grid->property("columns").toInt(), 1);
+        QTRY_VERIFY(inSight(31));
+        click(window, "mediaZoomOut");
+        QCOMPARE(grid->property("columns").toInt(), 2);
+
+        scrollTo(0);
+        QTRY_VERIFY(inSight(0));
+        QVERIFY(!inSight(31));
+        scrollTo(grid->property("cellHeight").toReal() * 2);
+        click(window, "mediaViewList");
+        QTRY_VERIFY(inSight(4));   // it was at the top
+        QVERIFY(!inSight(3));
+        // The same applies far down the grid, where the grid has already dropped its first tiles.
+        for (const int row : {5, 9, 16}) {
+            click(window, "mediaViewGrid");
+            scrollTo(grid->property("cellHeight").toReal() * row);
+            click(window, "mediaViewList");
+            QTRY_VERIFY2(inSight(row * 2), qPrintable(QString::number(row)));
+            QVERIFY2(!inSight(row * 2 - 1), qPrintable(QString::number(row)));
+        }
+        const qreal scrolled = grid->property("contentY").toReal() + 10;
+        grid->setProperty("contentY", scrolled);
+        click(window, "mediaViewList");   // it's on already, so nothing moves
+        QCOMPARE(grid->property("contentY").toReal(), scrolled);
+        QCOMPARE(m_live->backgroundId(), QString());
+    }
+
 private:
+    MediaPaneSettings *settings() const
+    {
+        return m_engine->singletonInstance<MediaPaneSettings *>("Visualis.Ui", "MediaPaneSettings");
+    }
+
+    // Imports `count` one-color images, named "Still 00.png" and up, and returns their ids.
+    QStringList importStills(int count)
+    {
+        QStringList files;
+        for (int i = 0; i < count; ++i)
+            files << importStill(QStringLiteral("Still %1.png").arg(i, 2, 10, QLatin1Char('0')),
+                                 QColor::fromHsv(i * 7, 255, 255));
+        return files;
+    }
+
+    // Lets the thumbnails load when a person will look at the snapshots.
+    static void waitForPictures()
+    {
+        if (qEnvironmentVariableIsSet("VISUALIS_SNAPSHOT_DIR"))
+            QTest::qWait(500);
+    }
+
     static bool trigger(QObject *menu, const QString &entry)
     {
         QQuickItem *found = popupItem(menu, entry);

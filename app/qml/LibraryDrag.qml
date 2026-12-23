@@ -31,7 +31,9 @@ Item {
         drag.smoothed: false
         onPressed: mouse => {
             root.pressed()
-            ghost.Drag.hotSpot = Qt.point(mouse.x, mouse.y)
+            // A copy narrower than its row starts under the pointer, not at the row's left end.
+            ghost.x = mouse.x > ghost.width ? mouse.x - ghost.width / 2 : 0
+            ghost.Drag.hotSpot = Qt.point(mouse.x - ghost.x, mouse.y)
         }
         onReleased: {
             if (drag.active)
@@ -48,6 +50,7 @@ Item {
 
     Rectangle {
         id: ghost
+        objectName: "libraryDragPicture"
         width: root.width
         height: root.height
         visible: Drag.active

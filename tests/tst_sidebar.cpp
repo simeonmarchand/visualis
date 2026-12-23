@@ -43,7 +43,9 @@ private slots:
             click(window, item(window, tab));
             for (const auto &[otherTab, otherPage] : tabs)
                 QTRY_COMPARE(shown(window, otherPage), otherTab == tab);
-            QVERIFY2(item(window, page)->height() > 0.7 * column, qPrintable(page));
+            // The media tab also has rows for its kinds, playlists, views (#575) and import.
+            const qreal least = page == "mediaGrid" ? 0.65 : 0.7;
+            QVERIFY2(item(window, page)->height() > least * column, qPrintable(page));
         }
     }
 
