@@ -6,7 +6,6 @@
 #include <QQmlEngine>
 #include <QSet>
 
-
 using namespace visualis;
 
 namespace {

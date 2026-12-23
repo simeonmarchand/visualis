@@ -296,6 +296,23 @@ private slots:
                  QList<MediaPlaylist>{loops});
     }
 
+    // A newer version may have stored an entry in a form this one can't read. The export has it as stored,
+    // for that version to import, also when it's the only one.
+    void entriesThisVersionCantReadAreExportedAsStored()
+    {
+        const QByteArray newer = R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":[]},"name":"Newer"}])";
+        TestLibrary lib;
+        QVERIFY(lib.library->setSetting(savedMediaPlaylists().setting, newer).ok());
+        QVERIFY(lib.library->setSetting(savedSlideLabels().setting, R"([{"name":"No id"}])").ok());
+        QTemporaryDir out;
+        const LibraryExportResult result = lib.exportTo(out.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.mediaPlaylists, 0);
+        QCOMPARE(result.problems.size(), 2);
+        QCOMPARE(readAll(result.folder + "/media-playlists.json"), newer);
+        QCOMPARE(readAll(result.folder + "/slide-labels.json"), QByteArray(R"([{"name":"No id"}])"));
+    }
+
     // An entry is exported as it was recorded, even when its song and service are gone. The report
     // takes a missing CCLI number from the library's song, but the entry itself still has none.
     void songUsageEntriesAreWrittenInOneFileAsRecorded()

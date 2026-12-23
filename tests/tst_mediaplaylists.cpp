@@ -288,7 +288,8 @@ private slots:
         });
         QSignalSpy finished(media(), &MediaLibrary::importFinished);
         QVERIFY(m_playlists->importFiles(loops, {QUrl::fromLocalFile(in.path())}));
-        const bool saved = QTest::qWaitFor([&] { return media()->assets().size() == 1; }, 10'000);
+        // Stopping before the worker reads the second file would end it without the pause.
+        const bool saved = QTest::qWaitFor([&] { return media()->assets().size() == 1 && read == 2; }, 10'000);
         media()->setAbandonAfter(0);   // the second file never finishes
         media()->stopImport();
         const bool ended = finished.wait(10'000);

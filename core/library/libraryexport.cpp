@@ -38,8 +38,10 @@ namespace {
 
 using namespace exportfiles;
 
-// Writes a list, such as the stage messages, to `path`. Writes no file when the list is empty.
-// Sets `count` to the number of entries written. Returns false when it couldn't write the file.
+// Writes a list, such as the stage messages, to `path`. The entries that couldn't be read go after the
+// others, as stored, so a newer version can still import them. Writes no file when the list is empty.
+// Sets `count` to the number of entries that could be read. Returns false when it couldn't write the
+// file.
 template <typename T>
 bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
                QStringList &problems)
@@ -48,7 +50,8 @@ bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QStr
         problems << list.error;
     problems << list.warnings;
     count = int(list.items.size());
-    return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
+    return (list.items.isEmpty() && list.skipped.isEmpty())
+           || writeSynced(path, savedListToJson(kind, list.items, list.skipped).toUtf8());
 }
 
 // Does the same as writeList, for a list that the library saves as a setting.

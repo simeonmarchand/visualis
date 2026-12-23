@@ -411,6 +411,36 @@ private slots:
         QCOMPARE(r.warnings.size(), 1);
         QVERIFY2(r.warnings[0].contains("\"Announcements\"") && r.warnings[0].contains("both are kept"), qPrintable(r.warnings[0]));
         QVERIFY(importLibrary(folder, *to.library).warnings.isEmpty());   // it's there already
+
+        // Two in the export can have the same name too.
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {theirs, own})).ok());
+        QTemporaryDir second;
+        TestLibrary empty;
+        QCOMPARE(importLibrary(from.exportTo(second.path()), *empty.library).warnings.size(), 1);
+    }
+
+    // Adding the export's version would put it ahead of the library's own, and a newer version would then
+    // skip its own as a repeat.
+    void aPlaylistTheLibraryHasInANewerFormStaysAsItIs()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaPlaylist loops{QUuid("6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11"), "Loops", {}, {}};
+        const MediaPlaylist other{QUuid::createUuid(), "Other", {}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {loops, other})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const QString newer = R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":[]},"name":"Newer"}])";
+        QVERIFY(to.library->setSetting(kind.setting, newer).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QCOMPARE(r.imported.mediaPlaylists, 1);
+        QCOMPARE(r.problems.size(), 1);
+        QVERIFY2(r.problems[0].contains("\"Loops\""), qPrintable(r.problems[0]));
+        const SavedList<MediaPlaylist> saved = loadSavedList(*to.library, kind);
+        QCOMPARE(saved.items, QList<MediaPlaylist>{other});
+        QCOMPARE(saved.skipped, QJsonDocument::fromJson(newer.toUtf8()).array());
     }
 
     // The library can have an exported file under a different id. The playlist then lists the library's id.

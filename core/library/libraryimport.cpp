@@ -528,12 +528,25 @@ bool LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, co
 void LibraryImportWriter::State::writeMediaPlaylists(QList<MediaPlaylist> playlists)
 {
     const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
+    const SavedList<MediaPlaylist> own = loadSavedList(library, savedMediaPlaylists());
     QSet<QUuid> ownIds;
-    QSet<QString> ownNames;   // in one case, as the app compares them
-    for (const MediaPlaylist &own : loadSavedList(library, savedMediaPlaylists()).items) {
-        ownIds.insert(own.id);
-        ownNames.insert(own.name.toCaseFolded());
+    QSet<QString> names;   // of the library's playlists and those added, in one case, as the app compares them
+    for (const MediaPlaylist &playlist : own.items) {
+        ownIds.insert(playlist.id);
+        names.insert(playlist.name.toCaseFolded());
     }
+    // The library can have a playlist in a newer version's form. Adding the export's copy would put it
+    // first, and the newer version would then skip the library's own as a repeat.
+    QSet<QUuid> unreadable;
+    for (const QJsonValue &stored : own.skipped)
+        unreadable.insert(QUuid::fromString(stored["id"].toString()));
+    playlists.removeIf([&](const MediaPlaylist &playlist) {
+        if (ownIds.contains(playlist.id) || !unreadable.contains(playlist.id))
+            return false;
+        result.problems << QStringLiteral("Media playlist \"%1\": the library already has it in a form this version "
+                                          "can't read, so it wasn't imported").arg(playlist.name);
+        return true;
+    });
     QStringList sameName;
     for (MediaPlaylist &playlist : playlists) {
         for (QUuid &id : playlist.media)
@@ -547,7 +560,9 @@ void LibraryImportWriter::State::writeMediaPlaylists(QList<MediaPlaylist> playli
             result.problems << QStringLiteral("Media playlist \"%1\": %2 left out, because the import didn't add %3")
                                    .arg(playlist.name, left == 1 ? QStringLiteral("1 file was") : QStringLiteral("%1 files were").arg(left),
                                         left == 1 ? QStringLiteral("it") : QStringLiteral("them"));
-        if (ownNames.contains(playlist.name.toCaseFolded()))
+        if (const QString name = playlist.name.toCaseFolded(); !names.contains(name))
+            names.insert(name);
+        else
             sameName << QStringLiteral("Media playlist \"%1\": the library already has a playlist with this name; "
                                        "both are kept").arg(playlist.name);
     }
