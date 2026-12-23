@@ -680,6 +680,7 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
     return {
         {"id", a.id.toString(QUuid::WithoutBraces)},
         {"name", a.originalName},
+        {"title", QFileInfo(a.originalName).completeBaseName()},
         {"kind", kindName(a.kind)},
         {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},

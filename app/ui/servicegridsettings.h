@@ -30,7 +30,7 @@ public:
 
     explicit ServiceGridSettings(QObject *parent = nullptr);
 
-    View view() const { return m_view; }
+    View view() const { return m_view.value(); }
     // Ignores a number that isn't a View.
     void setView(View view);
     int tileWidth() const { return m_tileWidth.value(); }
@@ -45,6 +45,6 @@ signals:
     void tileWidthChanged();
 
 private:
-    View m_view;
+    ViewSetting<View> m_view;
     TileWidthSetting m_tileWidth;
 };

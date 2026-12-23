@@ -65,7 +65,6 @@ ColumnLayout {
     }
 
     RowLayout {
-        id: viewControls
         objectName: "mediaViewControls"
         Layout.alignment: Qt.AlignRight
         Layout.leftMargin: Theme.sm
@@ -73,12 +72,17 @@ ColumnLayout {
         spacing: Theme.sm
 
         ThumbnailSizeControl {
+            // The sizes at which the grid has one column more and one column fewer.
+            readonly property int forMoreColumns: Math.floor(grid.width / (grid.columns + 1))
+            readonly property int forFewerColumns: Math.floor(grid.width / grid.columns) + 1
             namePrefix: "media"
             visible: !grid.listView
             from: MediaPaneSettings.minTileWidth
-            to: MediaPaneSettings.maxTileWidth
-            step: 40   // each step changes the columns at the pane's usual width
-            value: MediaPaneSettings.tileWidth
+            // Sizes above the one that gives one column would all look the same.
+            to: Math.max(from, Math.min(MediaPaneSettings.maxTileWidth, Math.floor(grid.width / 2) + 1))
+            value: MediaPaneSettings.tileWidth   // can be above `to`, if it was set in a wider pane
+            smaller: forMoreColumns >= from ? forMoreColumns : value
+            larger: forFewerColumns <= to ? forFewerColumns : value
             onMoved: size => grid.keepPlace(() => MediaPaneSettings.tileWidth = size)
         }
         VSegmentedControl {
@@ -102,7 +106,7 @@ ColumnLayout {
         readonly property var files: !pane.inPlaylist ? MediaLibrary.assets
             : MediaLibrary.revision >= 0 ? MediaLibrary.assetsIn(pane.playlistMedia, MediaLibrary.search) : []
         readonly property bool listView: MediaPaneSettings.view === MediaPaneSettings.List
-        readonly property int columns: listView ? 1 : MediaPaneSettings.columnsFor(width, MediaPaneSettings.tileWidth)
+        readonly property int columns: listView ? 1 : Math.max(1, Math.floor(width / MediaPaneSettings.tileWidth))
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: Theme.xs
@@ -114,34 +118,28 @@ ColumnLayout {
         // A new model scrolls the grid to the top, which is correct when the grid shows another list. After
         // an edit to the current list, such as moving a file, the grid returns to its previous position.
         property string shownList: ""
-        // How far the grid is scrolled. When the columns change, the grid keeps its first loaded row in
-        // place and moves its origin instead, so contentY alone doesn't tell.
-        function scrolled(): real {
-            return contentY - originY
-        }
         function showFiles() {
             const list = pane.playlistId + "\n" + MediaLibrary.search
-            const y = list === shownList ? scrolled() : 0
+            // From originY, because the grid moves its origin when the columns change.
+            const y = list === shownList ? contentY - originY : 0
             shownList = list
             model = files
             forceLayout()
             contentY = originY + Math.max(0, Math.min(y, contentHeight - height))
         }
-        // Runs `change`, which can move the tiles, and scrolls so that one file stays where it was: the
-        // selected file if it's in sight, otherwise the one at the top.
+        // Runs `change`, which can move the tiles, and keeps one file in sight: the selected file if it
+        // was in sight, otherwise the one at the top.
         function keepPlace(change: var) {
-            const offsetOf = index => Math.floor(index / columns) * cellHeight - scrolled()
             const selected = files.findIndex(f => f.id === pane.selectedId)
-            const inSight = selected >= 0 && offsetOf(selected) > -cellHeight && offsetOf(selected) < height
-            const kept = inSight ? selected : Math.floor(scrolled() / cellHeight) * columns
-            const offset = offsetOf(kept)
-            const before = [cellWidth, cellHeight].join()
+            const tile = itemAtIndex(selected)
+            const inSight = tile !== null && tile.y + tile.height > contentY && tile.y < contentY + height
+            const kept = inSight ? selected : indexAt(0, contentY + 1)
+            const before = cellHeight   // it changes whenever the view or the columns do
             change()
-            if ([cellWidth, cellHeight].join() === before)
+            if (cellHeight === before)
                 return
             forceLayout()
-            contentY = originY + MediaPaneSettings.scrollToKeep(Math.floor(kept / columns) * cellHeight, cellHeight,
-                                                                offset, height, contentHeight)
+            positionViewAtIndex(kept, inSight ? GridView.Contain : GridView.Beginning)
         }
         onFilesChanged: showFiles()
         Component.onCompleted: showFiles()
@@ -164,7 +162,7 @@ ColumnLayout {
                 if (pane.clicksGoLive)
                     LiveState.pickBackground(modelData.id)
             }
-            onMenuRequested: title => tileMenu.popupFor(modelData, title, index)
+            onMenuRequested: tileMenu.popupFor(modelData, index)
             onRemoveRequested: pane.removeTile(modelData)
             // The move rebuilds the grid, so it waits until the drag has ended.
             onMoveRequested: (assetId, to) => Qt.callLater(pane.moveInPlaylist, assetId, to)

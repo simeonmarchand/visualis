@@ -21,7 +21,7 @@ LibraryTile {
 
     signal pressed()
     signal picked()   // a click, not a drag
-    signal menuRequested(string title)
+    signal menuRequested()
     signal removeRequested()   // the Delete key
     signal moveRequested(string assetId, int to)
 
@@ -56,7 +56,7 @@ LibraryTile {
         id: dragged
         anchors.fill: parent
         assetId: tile.modelData.id
-        mediaTitle: tile.modelData.name.replace(/\.[^.]*$/, "")   // the name without its extension
+        mediaTitle: tile.modelData.title
         thumbnail: tile.modelData.thumbnail
         kind: tile.modelData.kind
         place: tile.index
@@ -67,7 +67,7 @@ LibraryTile {
         onPressed: tile.pressed()
         onClicked: mouse => {
             if (mouse.button === Qt.RightButton) {
-                tile.menuRequested(dragged.mediaTitle)
+                tile.menuRequested()
                 return
             }
             DeleteKey.pick(deleteTarget)

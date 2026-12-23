@@ -182,6 +182,16 @@ private slots:
     }
 
     // #403: asset(id) finds a song's artwork even when the search filters it out.
+    void anAssetsTitleIsItsNameWithoutTheExtension()
+    {
+        QTemporaryDir in;
+        QImage image(64, 48, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(in.filePath("Waves v2.1 final.cut.png")));
+        QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Waves v2.1 final.cut.png"))}));
+        QCOMPARE(asset("Waves v2.1 final.cut.png").value("title").toString(), QStringLiteral("Waves v2.1 final.cut"));
+    }
+
     void assetIsFoundByIdOutsideTheSearch()
     {
         QTemporaryDir in;

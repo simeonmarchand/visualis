@@ -5,7 +5,7 @@
 #include <QtTest>
 
 // How Show mode's service grid is shown (#410). The app keeps the view and the minimum tile width
-// from one run to the next.
+// from one run to the next. tst_viewsetting covers the saving rules.
 class ServiceGridSettingsTest : public QObject
 {
     Q_OBJECT
@@ -20,6 +20,7 @@ private slots:
         QCOMPARE(settings.tileWidth(), 220);
     }
 
+    // The names in the settings file stay the same, so an update keeps the operator's choice.
     void theViewAndSizeComeBackNextRun()
     {
         {
@@ -27,53 +28,20 @@ private slots:
             settings.setView(ServiceGridSettings::Text);
             settings.setTileWidth(300);
         }
+        QCOMPARE(QSettings().value("show/service-view").toString(), QStringLiteral("Text"));
+        QCOMPARE(QSettings().value("show/service-tile-width").toInt(), 300);
         ServiceGridSettings next;
         QCOMPARE(next.view(), ServiceGridSettings::Text);
         QCOMPARE(next.tileWidth(), 300);
     }
 
-    // A drag sets the width many times a second. The width is saved once the operator stops
-    // dragging, without waiting for quit.
-    void aDraggedWidthIsSavedOnceItSettles()
-    {
-        ServiceGridSettings settings;
-        for (int width = 200; width <= 300; width += 10)
-            settings.setTileWidth(width);
-        QCOMPARE(settings.tileWidth(), 300);
-        QVERIFY(!QSettings().contains("show/service-tile-width"));
-        QTRY_COMPARE(QSettings().value("show/service-tile-width").toInt(), 300);
-    }
-
-    // The slider's range is the only valid range. A width outside it is clamped to the nearest end.
     void aWidthOutsideTheRangeIsHeldToIt()
     {
         ServiceGridSettings settings;
-        settings.setTileWidth(10);
+        settings.setTileWidth(1);
         QCOMPARE(settings.tileWidth(), 160);
         settings.setTileWidth(5000);
         QCOMPARE(settings.tileWidth(), 340);
-    }
-
-    // A hand-edited or older settings file never leaves the grid unusable.
-    void unreadableSettingsFallBackToTheGrid()
-    {
-        QSettings().setValue("show/service-view", "carousel");
-        QSettings().setValue("show/service-tile-width", "wide");
-        ServiceGridSettings settings;
-        QCOMPARE(settings.view(), ServiceGridSettings::Grid);
-        QCOMPARE(settings.tileWidth(), 220);
-
-        QSettings().setValue("show/service-tile-width", 9000);
-        QCOMPARE(ServiceGridSettings().tileWidth(), 340);
-    }
-
-    // QML can pass any number for an enum.
-    void aViewThatIsntOneIsIgnored()
-    {
-        ServiceGridSettings settings;
-        settings.setView(ServiceGridSettings::View(7));
-        QCOMPARE(settings.view(), ServiceGridSettings::Grid);
-        QVERIFY(!QSettings().contains("show/service-view"));
     }
 
     void onlyARealChangeSignals()
@@ -82,13 +50,13 @@ private slots:
         QSignalSpy view(&settings, &ServiceGridSettings::viewChanged);
         QSignalSpy width(&settings, &ServiceGridSettings::tileWidthChanged);
         settings.setView(ServiceGridSettings::Grid);
+        settings.setView(ServiceGridSettings::View(7));
         settings.setTileWidth(220);
-        settings.setTileWidth(100);
-        settings.setTileWidth(150);   // held to 160 again
-        QCOMPARE(view.count(), 0);
-        QCOMPARE(width.count(), 1);
+        QCOMPARE(view.count() + width.count(), 0);
         settings.setView(ServiceGridSettings::List);
+        settings.setTileWidth(300);
         QCOMPARE(view.count(), 1);
+        QCOMPARE(width.count(), 1);
     }
 };
 

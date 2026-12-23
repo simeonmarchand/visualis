@@ -12,7 +12,9 @@ RowLayout {
     required property int value
     required property int from
     required property int to
-    property int step: 30
+    // The sizes that the buttons go to. A button is off when its size is `value`.
+    property int smaller: Math.max(from, value - 30)
+    property int larger: Math.min(to, value + 30)
     // Names the parts for tests: <namePrefix>ZoomOut, <namePrefix>ZoomSlider, <namePrefix>ZoomIn.
     property string namePrefix: ""
 
@@ -30,8 +32,8 @@ RowLayout {
         objectName: control.namePrefix + "ZoomOut"
         iconName: "zoom-out"
         tooltipText: "Smaller thumbnails"
-        enabled: control.value > control.from
-        onClicked: control.moved(Math.max(control.from, control.value - control.step))
+        enabled: control.smaller < control.value
+        onClicked: control.moved(control.smaller)
     }
 
     VSlider {
@@ -43,6 +45,8 @@ RowLayout {
         from: control.from
         to: control.to
         value: control.value
+        // The slider holds a value above its end to its end, and would stay there when the end moves up.
+        onToChanged: value = Qt.binding(() => control.value)
         focusPolicy: Qt.NoFocus
         onMoved: control.moved(Math.round(slider.value))
 
@@ -56,7 +60,7 @@ RowLayout {
         objectName: control.namePrefix + "ZoomIn"
         iconName: "zoom-in"
         tooltipText: "Larger thumbnails"
-        enabled: control.value < control.to
-        onClicked: control.moved(Math.min(control.to, control.value + control.step))
+        enabled: control.larger > control.value
+        onClicked: control.moved(control.larger)
     }
 }

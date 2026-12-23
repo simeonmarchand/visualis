@@ -38,9 +38,9 @@ class MediaLibrary : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY assetsChanged)
-    // Returns the assets matching the search, sorted by name. Each map has id, name, kind,
-    // thumbnail, details, atEnd, and scaling. kind is "image" or "video", thumbnail is a file URL or
-    // empty, atEnd is "loop" or "hold", and scaling is "default", "fill" or "fit".
+    // Returns the assets matching the search, sorted by name. Each map has id, name, title,
+    // kind, thumbnail, details, atEnd, and scaling. title is the name without its extension, kind is
+    // "image" or "video", thumbnail is a file URL or empty, atEnd is "loop" or "hold", and scaling is "default", "fill" or "fit".
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.

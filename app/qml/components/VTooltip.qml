@@ -8,8 +8,6 @@ ToolTip {
     id: control
 
     property string shortcutText: ""
-    // Text wider than this wraps.
-    property real maxTextWidth: Number.POSITIVE_INFINITY
 
     delay: 450
     timeout: 5000
@@ -21,7 +19,7 @@ ToolTip {
         spacing: Theme.sm
 
         Text {
-            Layout.maximumWidth: control.maxTextWidth
+            Layout.maximumWidth: 320   // longer text wraps
             text: control.text
             wrapMode: Text.Wrap
             font: control.font

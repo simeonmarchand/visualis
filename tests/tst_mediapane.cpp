@@ -7,6 +7,7 @@
 
 #include <QImage>
 #include <QPointer>
+#include <QQmlProperty>
 #include <QSettings>
 #include <QSignalSpy>
 
@@ -375,6 +376,10 @@ private slots:
         click(window, "mediaViewGrid");
         QCOMPARE(settings()->view(), MediaPaneSettings::Grid);
         QCOMPARE(grid->property("columns").toInt(), 2);
+        // The tile is laid out as a tile again: the picture above the name, across the whole tile.
+        const QQuickItem *picture = findItem(item(window, "mediaTile0"), "libraryTilePicture");
+        QCOMPARE(picture->width(), grid->property("cellWidth").toReal() - 8);
+        QCOMPARE(picture->height(), std::round(picture->width() * 9 / 16));
     }
 
     // The slider's steps move and scale the tiles. They keep their pictures as decoded.
@@ -382,6 +387,7 @@ private slots:
     {
         const QString cross = importImage("Cross");
         QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *grid = item(window, "mediaGrid");
         const QPointer<QQuickItem> tile = mediaTile(window, cross);
         const QPointer<QQuickItem> picture = findItem(tile, "libraryTilePicture");
         QVERIFY(picture);
@@ -391,15 +397,65 @@ private slots:
         QQuickItem *slider = item(window, "mediaZoomSlider");
         const QPoint end = slider->mapToScene(QPointF(slider->width() - 7, slider->height() / 2)).toPoint();
         QTest::mouseClick(window, Qt::LeftButton, {}, end);
-        QCOMPARE_GT(settings()->tileWidth(), 180);
-        QCOMPARE(item(window, "mediaGrid")->property("columns").toInt(), 1);
-        QCOMPARE(tile->width(), item(window, "mediaGrid")->property("cellWidth").toReal());
+        QCOMPARE_GT(settings()->tileWidth(), 125);
+        QCOMPARE(tile->width(), grid->property("cellWidth").toReal());
         QVERIFY(picture);
         QCOMPARE(picture->property("sourceSize"), decodedAt);
         QCOMPARE(window->activeFocusItem(), focused.data());
 
         // The controls fit the sidebar at its narrowest, 220 px, inside the pane's margins.
         QCOMPARE_LE(item(window, "mediaViewControls")->implicitWidth(), 220 - 16);
+    }
+
+    // Every click on a size button changes how many columns there are, and the slider ends at the size
+    // that gives one column. So neither has a stretch that does nothing.
+    void everySizeStepChangesTheColumns()
+    {
+        importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QQuickItem *grid = item(window, "mediaGrid"), *slider = item(window, "mediaZoomSlider");
+        QQuickItem *in = item(window, "mediaZoomIn"), *out = item(window, "mediaZoomOut");
+        const auto columns = [&] { return grid->property("columns").toInt(); };
+        QTRY_COMPARE(grid->width(), 262.0);   // the pane's usual width
+        QCOMPARE(slider->property("to").toInt(), 132);
+
+        QCOMPARE(columns(), 2);
+        click(window, in);
+        QCOMPARE(columns(), 1);
+        QCOMPARE(settings()->tileWidth(), 132);
+        QVERIFY(!in->isEnabled());
+        click(window, out);
+        QCOMPARE(columns(), 2);
+        click(window, out);
+        QCOMPARE(columns(), 3);
+        QVERIFY(!out->isEnabled());   // four columns would need tiles below the smallest size
+    }
+
+    // A size set in a wide pane is kept while the pane is narrower, and counts again once it's wide.
+    void aNarrowPaneKeepsTheSizeOfAWideOne()
+    {
+        settings()->setTileWidth(190);
+        importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QQuickItem *grid = item(window, "mediaGrid"), *slider = item(window, "mediaZoomSlider");
+        QTRY_COMPARE(grid->width(), 262.0);
+        QCOMPARE(slider->property("value").toInt(), 132);   // its end
+        QCOMPARE(settings()->tileWidth(), 190);
+
+        QQuickItem *sidebar = item(window, "sidebar");
+        while (sidebar && !QQmlProperty(sidebar, "SplitView.preferredWidth", qmlContext(window)).read().isValid())
+            sidebar = sidebar->parentItem();
+        QVERIFY(sidebar);
+        QVERIFY(QQmlProperty::write(sidebar, "SplitView.preferredWidth", 420, qmlContext(window)));
+        QTRY_COMPARE(grid->width(), 412.0);
+        QCOMPARE(slider->property("to").toInt(), 200);
+        QCOMPARE(slider->property("value").toInt(), 190);
+        QCOMPARE(settings()->tileWidth(), 190);
+
+        click(window, "mediaZoomOut");   // from the size in use, not from the slider's old end
+        QCOMPARE(grid->property("columns").toInt(), 3);
     }
 
     // A list row runs the same actions as a tile, and shows the details a tile has in its tooltip.
@@ -417,6 +473,9 @@ private slots:
         QQuickItem *details = findItem(row, "libraryTileDetails");
         QVERIFY(details && details->isVisible());
         QCOMPARE(details->property("text").toString(), QStringLiteral("16 × 9"));
+        const QQuickItem *picture = findItem(row, "libraryTilePicture");
+        QCOMPARE(QSizeF(picture->width(), picture->height()), QSizeF(57, 32));   // small, beside the text
+        QVERIFY(details->mapToItem(row, QPointF()).x() > picture->mapToItem(row, QPointF(57, 0)).x());
         QCOMPARE(row->property("tooltip").toString(), QString());   // the row shows everything
         QCOMPARE(mediaTile(window, loop)->property("tooltip").toString(), longName);
 
@@ -476,6 +535,14 @@ private slots:
         click(window, "mediaViewList");
         QTRY_VERIFY(inSight(4));   // it was at the top
         QVERIFY(!inSight(3));
+        // Far down too, where the grid has long dropped its first tiles.
+        for (const int row : {5, 9, 16}) {
+            click(window, "mediaViewGrid");
+            scrollTo(grid->property("cellHeight").toReal() * row);
+            click(window, "mediaViewList");
+            QTRY_VERIFY2(inSight(row * 2), qPrintable(QString::number(row)));
+            QVERIFY2(!inSight(row * 2 - 1), qPrintable(QString::number(row)));
+        }
         const qreal scrolled = grid->property("contentY").toReal() + 10;
         grid->setProperty("contentY", scrolled);
         click(window, "mediaViewList");   // it's on already, so nothing moves

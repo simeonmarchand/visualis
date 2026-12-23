@@ -8,27 +8,40 @@
 // What the settings of a pane with a view picker and a thumbnail size share (#410, #575). They live
 // in QSettings, so they belong to this Mac and not to the library.
 
-// Reads a Q_ENUM value that saveEnum saved, or `fallback` when there is none that E still has.
+// Which of its views a pane shows. E is a Q_ENUM. The view is saved by name, so a person can read the
+// settings file and renumbering the enum doesn't change what's saved.
 template <typename E>
-E savedEnum(const QString &key, E fallback)
+class ViewSetting
 {
-    bool known = false;
-    const int value = QMetaEnum::fromType<E>().keyToValue(
-        QSettings().value(key).toString().toUtf8().constData(), &known);
-    return known ? E(value) : fallback;
-}
+public:
+    // Reads the saved view, or takes `usual` when there is none that E still has.
+    ViewSetting(const QString &key, E usual)
+        : m_key(key)
+        , m_value(usual)
+    {
+        bool known = false;
+        const int value = QMetaEnum::fromType<E>().keyToValue(
+            QSettings().value(m_key).toString().toUtf8().constData(), &known);
+        if (known)
+            m_value = E(value);
+    }
 
-// Saves a Q_ENUM value by name, so a person can read the settings file and renumbering the enum
-// doesn't change what's saved. Returns false, and saves nothing, for a number that isn't in E.
-template <typename E>
-bool saveEnum(const QString &key, E value)
-{
-    const char *name = QMetaEnum::fromType<E>().valueToKey(int(value));
-    if (!name)
-        return false;
-    QSettings().setValue(key, QString::fromLatin1(name));
-    return true;
-}
+    E value() const { return m_value; }
+    // Saves the view and returns whether it changed. Ignores a number that isn't in E.
+    bool set(E value)
+    {
+        const char *name = QMetaEnum::fromType<E>().valueToKey(int(value));
+        if (value == m_value || !name)
+            return false;
+        m_value = value;
+        QSettings().setValue(m_key, QString::fromLatin1(name));
+        return true;
+    }
+
+private:
+    const QString m_key;
+    E m_value;
+};
 
 // A grid's minimum tile width in px, held to [min, max]. A slider drag sets it many times a second,
 // so it's saved only after it stops changing for a moment, or when this is destroyed.

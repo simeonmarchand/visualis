@@ -24,15 +24,35 @@ Item {
     readonly property string tooltip: [captionLabel.truncated ? caption : "",
                                        !asRow || detailsLabel.truncated ? details : ""].filter(t => t !== "").join("\n")
 
+    // The row's layout. The tile's is below.
+    states: State {
+        when: tile.asRow
+        PropertyChanges {
+            card.anchors.topMargin: 1
+            card.anchors.bottomMargin: 1
+            frame.anchors.margins: 3
+            frame.height: card.height - 6
+            frame.width: Math.round(frame.height * 16 / 9)
+            captionLabel.anchors.leftMargin: Theme.sm
+            captionLabel.verticalAlignment: Text.AlignBottom
+            captionLabel.color: Theme.textPrimary
+        }
+        AnchorChanges {
+            target: frame
+            anchors.right: undefined
+        }
+        AnchorChanges {
+            target: captionLabel
+            anchors.left: frame.right
+            anchors.top: card.top
+            anchors.bottom: card.verticalCenter
+        }
+    }
+
     Rectangle {
         id: card
-        readonly property int inset: tile.asRow ? 3 : 0   // around the thumbnail
-        readonly property int textX: tile.asRow ? frame.x + frame.width + Theme.sm : Theme.xs + 2
         anchors.fill: parent
-        anchors.leftMargin: Theme.xs
-        anchors.rightMargin: Theme.xs
-        anchors.topMargin: tile.asRow ? 1 : Theme.xs
-        anchors.bottomMargin: tile.asRow ? 1 : Theme.xs
+        anchors.margins: Theme.xs
         radius: Theme.radiusSm
         color: tile.hovered ? Theme.bgSurfaceHover : Theme.bgSurface
         border.width: tile.highlight.a > 0 ? 2 : 1
@@ -49,10 +69,10 @@ Item {
 
         Rectangle {
             id: frame
-            x: card.inset
-            y: card.inset
-            width: tile.asRow ? Math.round(height * 16 / 9) : parent.width
-            height: tile.asRow ? parent.height - 2 * card.inset : Math.round(width * 9 / 16)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: Math.round(width * 9 / 16)
             color: Theme.canvasBlack
 
             Image {
@@ -67,25 +87,25 @@ Item {
 
         Label {
             id: captionLabel
-            x: card.textX
-            y: tile.asRow ? 0 : frame.height
-            width: parent.width - x - Theme.xs - 2
-            height: !tile.asRow ? parent.height - y : tile.details === "" ? parent.height : parent.height / 2
-            verticalAlignment: tile.asRow && tile.details !== "" ? Text.AlignBottom : Text.AlignVCenter
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: frame.bottom
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: Theme.xs + 2
+            anchors.rightMargin: Theme.xs + 2
+            verticalAlignment: Text.AlignVCenter
             text: tile.caption
             elide: Text.ElideMiddle
             font: Theme.fontCaption
-            color: tile.asRow || tile.hovered ? Theme.textPrimary : Theme.textSecondary
+            color: tile.hovered ? Theme.textPrimary : Theme.textSecondary
         }
         Label {
             id: detailsLabel
             objectName: "libraryTileDetails"
             visible: tile.asRow
-            x: card.textX
-            y: parent.height / 2
-            width: captionLabel.width
-            height: parent.height / 2
-            verticalAlignment: Text.AlignTop
+            anchors.left: captionLabel.left
+            anchors.right: captionLabel.right
+            anchors.top: parent.verticalCenter
             text: tile.details
             elide: Text.ElideRight
             font: Theme.fontCaption
@@ -96,7 +116,6 @@ Item {
     VTooltip {
         visible: tile.hovered && tile.tooltip !== ""
         text: tile.tooltip
-        maxTextWidth: 320
     }
     HoverHandler { id: hover }
 }

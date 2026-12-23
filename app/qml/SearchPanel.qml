@@ -156,7 +156,7 @@ Popup {
         else if (isScripture(row))
             ServiceList.addScripture(ServiceList.openId, row.data.query, -1)
         else if (row.group === "media")
-            ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.name.replace(/\.[^.]*$/, ""), -1)
+            ServiceList.addMedia(ServiceList.openId, row.data.id, row.data.title, -1)
     }
 
     // Open while the operator types in the field and it has something to search for, or while
