@@ -137,8 +137,7 @@ private slots:
     void theItemTimingRoundTrips()
     {
         LiveSnapshot s;
-        s.itemTiming = {QUuid::createUuid(), QUuid::createUuid(),
-                        QDateTime(QDate(2026, 12, 20), QTime(10, 30, 0, 250), QTimeZone::UTC), 300};
+        s.itemTiming = {QUuid::createUuid(), QDateTime(QDate(2026, 12, 20), QTime(10, 30, 0, 250), QTimeZone::UTC), 300};
         QVERIFY(s.isEmpty());   // on its own it's nothing to come back to
         QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->itemTiming, s.itemTiming);
         s.itemTiming.plannedSeconds = 0;
@@ -150,9 +149,8 @@ private slots:
         const LiveSnapshot older = read("");
         QVERIFY(older.itemTiming.isNull());
         QVERIFY(older.warnings.isEmpty());
-        const QByteArray ids = "\"service\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\","
-                               "\"item\":\"0d9a7c52-6a0e-4f0b-8a49-5e4a0f7b1c22\"";
-        for (const QByteArray &bad : {QByteArray("7"), "{" + ids + "}", "{" + ids + ",\"startedAt\":\"x\"}",
+        const QByteArray item = "\"item\":\"0d9a7c52-6a0e-4f0b-8a49-5e4a0f7b1c22\"";
+        for (const QByteArray &bad : {QByteArray("7"), "{" + item + "}", "{" + item + ",\"startedAt\":\"x\"}",
                                       QByteArray("{\"startedAt\":\"2026-12-20T10:30:00.250Z\"}")}) {
             const LiveSnapshot unreadable = read(",\"itemTiming\":" + bad);
             QVERIFY2(unreadable.itemTiming.isNull(), bad.constData());

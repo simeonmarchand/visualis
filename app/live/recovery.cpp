@@ -124,7 +124,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
             }
             disconnect(onRefused);
             if (refusal.isEmpty() && !s.itemTiming.isNull() && !live->restoreItemTiming(s.itemTiming))
-                qCWarning(lcRecovery) << "the journal's service item time is more than a day old; not restored";
+                qCWarning(lcRecovery) << "the journal's service item time isn't from the last day; not restored";
             const bool message = live->stageMessage()->restore(s.stageMessage);
             const bool timer = live->stageTimer()->restore(s.stageTimer);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't

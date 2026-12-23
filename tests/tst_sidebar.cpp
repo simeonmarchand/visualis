@@ -626,7 +626,7 @@ private slots:
         QObject *entry = window->findChild<QObject *>("itemPlannedLength");
         QObject *dialog = window->findChild<QObject *>("plannedLengthDialog");
         QVERIFY(menu && entry && dialog);
-        const auto planned = [this] { return m_services->items()[0].toMap().value("plannedSeconds").toInt(); };
+        const auto planned = [this] { return m_services->items()[0].toMap().value("ownPlannedSeconds").toInt(); };
         const auto open = [&] {
             rightClick(window, item(window, "serviceItem0"));
             return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })

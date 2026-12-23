@@ -22,7 +22,6 @@ struct LiveItemTiming {
     Q_GADGET
 
 public:
-    QUuid service;
     QUuid item;
     QDateTime startedAt;      // UTC
     int plannedSeconds = 0;   // 0 for none
@@ -41,11 +40,12 @@ public:
 class ItemClock
 {
 public:
-    // `item` of `service` went live at `now`. Going back to an item less than a minute after leaving
-    // it carries its time on, with the time away counted.
-    void enter(const QUuid &service, const ServiceItem &item, const QDateTime &now);
-    // The running item's planned length changed. Does nothing when no item is running.
-    void setPlanned(int seconds);
+    // `item` went live at `now`. Going back to an item less than a minute after leaving it carries
+    // its time on, with the time away counted. The items gone back over lose their time, so an
+    // accidental Next doesn't count.
+    void enter(const ServiceItem &item, const QDateTime &now);
+    // Takes `item`'s planned length if its time is the one running.
+    void updatePlanned(const ServiceItem &item);
     // Puts back a crash journal's timing.
     void restore(const LiveItemTiming &timing);
 

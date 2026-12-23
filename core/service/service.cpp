@@ -13,6 +13,11 @@ constexpr std::array<std::pair<K, const char *>, 7> kNames{{
 }};
 } // namespace
 
+std::optional<int> validPlannedSeconds(int seconds)
+{
+    return seconds >= 1 && seconds <= kMaxPlannedSeconds ? std::optional(seconds) : std::nullopt;
+}
+
 QString kindName(ServiceItem::Kind kind)
 {
     for (const auto &[k, name] : kNames) {

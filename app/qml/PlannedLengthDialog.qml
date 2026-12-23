@@ -16,9 +16,9 @@ VDialog {
     property string serviceId: ""
     // The item's ServiceList.items entry when the dialog opened.
     property var item: null
-    readonly property bool imported: (item?.importedSeconds ?? 0) > 0
+    readonly property bool imported: (item?.importedLength ?? "") !== ""
     // The length in effect when the dialog opened.
-    readonly property int current: item?.plannedSeconds || item?.importedSeconds || 0
+    readonly property int current: item?.plannedSeconds ?? 0
     property int seconds: 0
     // Why a typed number was changed, or why the save failed. "" for neither.
     property string problem: ""
@@ -32,9 +32,8 @@ VDialog {
         open()
     }
 
-    function reportTyped(typed: string) {
-        problem = (typed === "" ? "A number was left empty." : "“" + typed + "” can't be used there.")
-                  + " Check the numbers, then save."
+    function reportTyped(typedProblem: string) {
+        problem = typedProblem + " Check the numbers, then save."
     }
 
     function save() {
@@ -79,29 +78,12 @@ VDialog {
             elide: Text.ElideRight
         }
 
-        RowLayout {
-            spacing: Theme.sm
-
-            VStepper {
-                objectName: "plannedLengthMinutes"
-                from: 0
-                to: 24 * 60
-                typedTo: 99999   // more than a day is refused with a reason, not cut to a day
-                suffix: " min"
-                value: Math.floor(dialog.seconds / 60)
-                onValueEdited: v => dialog.seconds = v * 60 + dialog.seconds % 60
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
-            }
-            VStepper {
-                objectName: "plannedLengthSeconds"
-                from: 0
-                to: 59
-                typedTo: 24 * 60 * 60   // 90 is 1 min 30 s
-                suffix: " s"
-                value: dialog.seconds % 60
-                onValueEdited: v => dialog.seconds = Math.floor(dialog.seconds / 60) * 60 + v
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
-            }
+        VLengthField {
+            minutesName: "plannedLengthMinutes"
+            secondsName: "plannedLengthSeconds"
+            seconds: dialog.seconds
+            onSecondsEdited: s => dialog.seconds = s
+            onTypedTextChanged: problem => dialog.reportTyped(problem)
         }
 
         RowLayout {
@@ -119,7 +101,7 @@ VDialog {
                 objectName: "plannedLengthReset"
                 text: dialog.imported ? "Use Planning Center's" : "No planned length"
                 variant: "secondary"
-                enabled: (dialog.item?.plannedSeconds ?? 0) > 0
+                enabled: (dialog.item?.ownPlannedSeconds ?? 0) > 0
                 onClicked: dialog.store(0)
             }
         }

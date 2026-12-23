@@ -2718,7 +2718,6 @@ private slots:
         TimedService t;
         QVERIFY(t.live.itemTiming().isNull());
         QVERIFY(t.live.next());   // the first song
-        QCOMPARE(t.live.itemTiming().service, t.id);
         QCOMPARE(t.live.itemTiming().item, t.items[1].id());
         QCOMPARE(t.textAfter(10), QStringLiteral("0:10 / 5:00"));
         t.live.goToItem(3, 6);   // at its last slide
@@ -2817,7 +2816,7 @@ private slots:
     void aJournalsItemTimeIsRestoredWhenItCanBeRight()
     {
         TimedService t;
-        const LiveItemTiming timing{t.id, t.items[1].id(), t.now.addSecs(-190), 300};
+        const LiveItemTiming timing{t.items[1].id(), t.now.addSecs(-190), 300};
         QSignalSpy changed(&t.live, &LiveState::changed);
         LiveItemTiming old = timing;
         old.startedAt = t.now.addDays(-2);

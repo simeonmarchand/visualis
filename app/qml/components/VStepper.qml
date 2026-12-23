@@ -24,9 +24,9 @@ Rectangle {
     property int buttonFocusPolicy: Qt.NoFocus
 
     signal valueEdited(real value)
-    // The number taken differs from the text typed: it was past a limit, or not a plain number. Comes
-    // after valueEdited, if that is emitted.
-    signal typedTextChanged(string typed)
+    // The number taken differs from the text typed: it was past a limit, or not a plain number.
+    // `problem` says so, for the operator. Comes after valueEdited, if that is emitted.
+    signal typedTextChanged(string problem)
 
     readonly property real _epsilon: Math.pow(10, -(Math.max(0, decimals) + 3))
     readonly property bool canDecrement: value > from + _epsilon
@@ -64,7 +64,7 @@ Rectangle {
         const number = unit !== "" && typed.endsWith(unit) ? typed.slice(0, -unit.length).trim() : typed
         // Number("") is 0, so an empty field needs its own check.
         if (number === "" || !(Math.abs(Number(number) - next) <= _epsilon))
-            typedTextChanged(typed)
+            typedTextChanged(typed === "" ? "A number was left empty." : "“" + typed + "” can't be used there.")
     }
 
     component StepButton: AbstractButton {

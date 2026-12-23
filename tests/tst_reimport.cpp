@@ -104,14 +104,14 @@ private slots:
         welcome.lengthSeconds = 120;
         sermon.lengthSeconds = 1800;
         Service mine = local({welcome, sermon});
-        overrides::setPlannedSeconds(mine.items[1].overrides, 1500);
+        overrides::setOwnPlannedSeconds(mine.items[1].overrides, 1500);
         welcome.lengthSeconds = 180;
         sermon.lengthSeconds = 2100;
         const ReimportResult r = mergeReimport(mine, import({welcome, sermon}));
         QCOMPARE(plannedSeconds(r.service.items[0]), 180);
         QCOMPARE(plannedSeconds(r.service.items[1]), 1500);
         ServiceItem followsPlan = r.service.items[1];
-        overrides::setPlannedSeconds(followsPlan.overrides, std::nullopt);
+        overrides::setOwnPlannedSeconds(followsPlan.overrides, std::nullopt);
         QCOMPARE(plannedSeconds(followsPlan), 2100);
     }
 

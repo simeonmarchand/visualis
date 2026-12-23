@@ -1092,7 +1092,7 @@ private slots:
         LiveSnapshot s;
         s.savedAt = QDateTime::currentDateTimeUtc();
         s.song = repeated(500, 1000);   // too big to bring back
-        s.itemTiming = {QUuid::createUuid(), QUuid::createUuid(), s.savedAt.addSecs(-60), 300};
+        s.itemTiming = {QUuid::createUuid(), s.savedAt.addSecs(-60), 300};
         QVERIFY(writeJournal(m_path, s));
         LiveState live;
         Recovery recovery;

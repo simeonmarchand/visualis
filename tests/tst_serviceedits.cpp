@@ -666,8 +666,8 @@ private slots:
         QVERIFY(m_services->openService(sunday));
         const auto row = [&](const char *field) { return m_services->items()[0].toMap().value(field); };
         const auto planned = [&] { return m_live->itemTiming().plannedSeconds; };
-        QCOMPARE(row("plannedSeconds").toInt(), 0);
-        QCOMPARE(row("importedSeconds").toInt(), 300);
+        QCOMPARE(row("plannedSeconds").toInt(), 300);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 0);
         QCOMPARE(row("importedLength").toString(), QStringLiteral("5:00"));
 
         QVERIFY(m_services->goLive(0));
@@ -675,7 +675,8 @@ private slots:
         QCOMPARE(planned(), 300);
         QVERIFY(m_services->setItemPlannedLength(sunday, welcome, 240));
         QCOMPARE(row("plannedSeconds").toInt(), 240);
-        QCOMPARE(row("importedSeconds").toInt(), 300);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 240);
+        QCOMPARE(row("importedLength").toString(), QStringLiteral("5:00"));
         QCOMPARE(plannedSeconds(store.load(QUuid::fromString(sunday))->items[0]), 240);
         QCOMPARE(planned(), 240);
         QCOMPARE(m_live->slideIndex(), 0);
@@ -690,7 +691,8 @@ private slots:
         QCOMPARE(planned(), 240);
 
         QVERIFY(m_services->setItemPlannedLength(sunday, welcome, 0));   // back to Planning Center's
-        QCOMPARE(row("plannedSeconds").toInt(), 0);
+        QCOMPARE(row("plannedSeconds").toInt(), 300);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 0);
         QCOMPARE(planned(), 300);
     }
 

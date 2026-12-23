@@ -296,17 +296,16 @@ private slots:
         QCOMPARE(styled.shadow, builtInLyricsTemplate().region("main")->style.shadow);
     }
 
-    // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
     // #562: the operator's planned length for a service item, in whole seconds.
     void aPlannedLengthIsSetReadAndReset()
     {
         QJsonObject o = parse("{'template': 'x', 'future': 1}");
         const QJsonObject original = o;
-        QCOMPARE(overrides::plannedSeconds(o), std::nullopt);
-        overrides::setPlannedSeconds(o, 300);
+        QCOMPARE(overrides::ownPlannedSeconds(o), std::nullopt);
+        overrides::setOwnPlannedSeconds(o, 300);
         QCOMPARE(o, parse("{'template': 'x', 'future': 1, 'plannedSeconds': 300}"));
-        QCOMPARE(overrides::plannedSeconds(o), 300);
-        overrides::setPlannedSeconds(o, std::nullopt);
+        QCOMPARE(overrides::ownPlannedSeconds(o), 300);
+        overrides::setOwnPlannedSeconds(o, std::nullopt);
         QCOMPARE(o, original);
     }
 
@@ -315,10 +314,10 @@ private slots:
         for (const char *bad : {"0", "-5", "86401", "1.5", "'300'", "null", "true"}) {
             const QJsonObject o = parse(qPrintable(QStringLiteral("{'plannedSeconds': %1}").arg(QLatin1String(bad))));
             QVERIFY2(o.contains("plannedSeconds"), bad);
-            QVERIFY2(!overrides::plannedSeconds(o), bad);
+            QVERIFY2(!overrides::ownPlannedSeconds(o), bad);
         }
-        QCOMPARE(overrides::plannedSeconds(parse("{'plannedSeconds': 1}")), 1);
-        QCOMPARE(overrides::plannedSeconds(parse("{'plannedSeconds': 86400}")), 86400);
+        QCOMPARE(overrides::ownPlannedSeconds(parse("{'plannedSeconds': 1}")), 1);
+        QCOMPARE(overrides::ownPlannedSeconds(parse("{'plannedSeconds': 86400}")), 86400);
     }
 
     // It isn't style, so "Reset all" leaves it.
@@ -329,6 +328,7 @@ private slots:
         QCOMPARE(o, parse("{'plannedSeconds': 300}"));
     }
 
+    // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
     void slideEnabledAndNotesMetadata()
     {
         QJsonObject o;

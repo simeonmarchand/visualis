@@ -21,11 +21,10 @@ ServiceItem lasting(int seconds) { return imported({{"lengthSeconds", seconds}})
 
 // A clock for one service, whose time of day the test sets in seconds from the start.
 struct Running {
-    void enter(const ServiceItem &item, int atSeconds) { clock.enter(service, item, at(atSeconds)); }
+    void enter(const ServiceItem &item, int atSeconds) { clock.enter(item, at(atSeconds)); }
     QString text(int atSeconds) const { return clock.running().text(at(atSeconds)); }
     static QDateTime at(int seconds) { return QDateTime(QDate(2026, 12, 20), QTime(10, 0), QTimeZone::UTC).addSecs(seconds); }
 
-    QUuid service = QUuid::createUuid();
     ItemClock clock;
 };
 
@@ -41,9 +40,9 @@ private slots:
     {
         ServiceItem it = imported({{"lengthSeconds", 300}});
         QCOMPARE(plannedSeconds(it), 300);
-        overrides::setPlannedSeconds(it.overrides, 240);
+        overrides::setOwnPlannedSeconds(it.overrides, 240);
         QCOMPARE(plannedSeconds(it), 240);
-        overrides::setPlannedSeconds(it.overrides, std::nullopt);
+        overrides::setOwnPlannedSeconds(it.overrides, std::nullopt);
         QCOMPARE(plannedSeconds(it), 300);
     }
 
@@ -136,10 +135,14 @@ private slots:
         ServiceItem a = lasting(300);
         Running r;
         r.enter(a, 0);
-        overrides::setPlannedSeconds(a.overrides, 240);
+        overrides::setOwnPlannedSeconds(a.overrides, 240);
         r.enter(a, 90);
         QCOMPARE(r.text(100), QStringLiteral("1:40 / 4:00"));
-        r.clock.setPlanned(0);
+        a.overrides = {};
+        a.importSnapshot = {};
+        r.clock.updatePlanned(a);
+        QCOMPARE(r.text(100), QStringLiteral("1:40"));
+        r.clock.updatePlanned(lasting(60));   // another item's length
         QCOMPARE(r.text(100), QStringLiteral("1:40"));
     }
 
@@ -149,7 +152,7 @@ private slots:
         Running r;
         r.enter(a, 0);
         r.enter(lasting(60), 10);
-        overrides::setPlannedSeconds(a.overrides, 240);
+        overrides::setOwnPlannedSeconds(a.overrides, 240);
         r.enter(a, 20);
         QCOMPARE(r.text(30), QStringLiteral("0:30 / 4:00"));
     }
@@ -159,7 +162,7 @@ private slots:
         Running none;
         QVERIFY(none.clock.running().isNull());
         QCOMPARE(none.text(0), QString());
-        none.clock.setPlanned(300);   // nothing is running, so there's nothing to set
+        none.clock.updatePlanned(lasting(300));   // nothing is running, so there's nothing to set
         QCOMPARE(none.text(0), QString());
 
         Running r;

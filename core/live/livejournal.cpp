@@ -3,7 +3,6 @@
 #include "service/servicejson.h"
 #include "song/songjson.h"
 #include "song/songlimits.h"
-#include "template/overrides.h"
 #include "template/templatejson.h"
 
 #include <QDir>
@@ -281,8 +280,7 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
         o["stageTimer"] = timer;
     }
     if (!s.itemTiming.isNull()) {
-        o["itemTiming"] = QJsonObject{{"service", s.itemTiming.service.toString(QUuid::WithoutBraces)},
-                                      {"item", s.itemTiming.item.toString(QUuid::WithoutBraces)},
+        o["itemTiming"] = QJsonObject{{"item", s.itemTiming.item.toString(QUuid::WithoutBraces)},
                                       {"startedAt", s.itemTiming.startedAt.toUTC().toString(Qt::ISODateWithMs)},
                                       {"plannedSeconds", s.itemTiming.plannedSeconds}};
     }
@@ -369,10 +367,10 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     }
     if (o.contains("itemTiming")) {
         const QJsonValue stored = o.value("itemTiming");
-        const LiveItemTiming timing{QUuid::fromString(stored["service"].toString()), QUuid::fromString(stored["item"].toString()),
+        const LiveItemTiming timing{QUuid::fromString(stored["item"].toString()),
                                     QDateTime::fromString(stored["startedAt"].toString(), Qt::ISODateWithMs),
-                                    overrides::validPlannedSeconds(stored["plannedSeconds"]).value_or(0)};
-        if (!timing.service.isNull() && !timing.item.isNull() && timing.startedAt.isValid())
+                                    validPlannedSeconds(stored["plannedSeconds"].toInt()).value_or(0)};
+        if (!timing.item.isNull() && timing.startedAt.isValid())
             s.itemTiming = timing;
         else
             s.warnings << QStringLiteral("the service item's time can't be read");

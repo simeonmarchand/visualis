@@ -53,7 +53,6 @@ namespace visualis::overrides {
 
 constexpr int kMaxNotesLength = 2000;
 constexpr int kMaxRegionTextLength = 1000;
-constexpr int kMaxPlannedSeconds = 24 * 60 * 60;
 
 // Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
 const QStringList &regionProperties();
@@ -91,12 +90,9 @@ std::optional<LowerThirdRoute> lowerThirdRoute(const QJsonObject &overrides, QSt
 void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRoute> &route);
 // The operator's planned length for a service item (#562), or none. live/itemtiming.h has the length
 // in effect, which falls back to Planning Center's.
-std::optional<int> plannedSeconds(const QJsonObject &overrides);
-// `seconds` must be valid (see validPlannedSeconds). Nullopt removes the override.
-void setPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
-// `stored` as a planned length: a whole number of seconds from 1 to kMaxPlannedSeconds. Anything
-// else is no length.
-std::optional<int> validPlannedSeconds(const QJsonValue &stored);
+std::optional<int> ownPlannedSeconds(const QJsonObject &overrides);
+// `seconds` must be valid (validPlannedSeconds in service/service.h). Nullopt removes the override.
+void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

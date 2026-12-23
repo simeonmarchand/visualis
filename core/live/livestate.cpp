@@ -122,7 +122,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
     // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
     if (!m_liveService.isNull())
-        m_itemClock.enter(m_liveService, *m_live.source, m_now());
+        m_itemClock.enter(*m_live.source, m_now());
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
@@ -196,10 +196,9 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
         replaceLive(m_items[n]);   // its song or template may have changed
     }
     // The item whose time runs may not be the live one, as while a library song is up.
-    const QUuid timed = m_itemClock.running().item;
     for (const LiveItem &item : std::as_const(m_items)) {
-        if (!timed.isNull() && item.id() == timed)
-            m_itemClock.setPlanned(plannedSeconds(*item.source));
+        if (item.source)
+            m_itemClock.updatePlanned(*item.source);
     }
     emit changed();
 }

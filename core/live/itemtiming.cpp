@@ -17,12 +17,12 @@ constexpr qint64 kDayMs = 24 * 60 * 60 * 1000;
 int importedSeconds(const ServiceItem &item)
 {
     // Not the snapshot's arrangement.lengthSeconds, which is how long the recording is.
-    return overrides::validPlannedSeconds(item.importSnapshot.value("lengthSeconds")).value_or(0);
+    return validPlannedSeconds(item.importSnapshot.value("lengthSeconds").toInt()).value_or(0);
 }
 
 int plannedSeconds(const ServiceItem &item)
 {
-    return overrides::plannedSeconds(item.overrides).value_or(importedSeconds(item));
+    return overrides::ownPlannedSeconds(item.overrides).value_or(importedSeconds(item));
 }
 
 QString LiveItemTiming::text(const QDateTime &now) const
@@ -39,12 +39,11 @@ bool LiveItemTiming::canRestore(const QDateTime &now) const
     return !isNull() && startedAt.isValid() && ms >= 0 && ms <= kDayMs;
 }
 
-void ItemClock::enter(const QUuid &service, const ServiceItem &item, const QDateTime &now)
+void ItemClock::enter(const ServiceItem &item, const QDateTime &now)
 {
-    const auto isItem = [&](const LiveItemTiming &t) { return t.service == service && t.item == item.id; };
-    if (!isItem(m_running)) {
+    if (item.id != m_running.item) {
         m_left.removeIf([&now](const Left &left) { return left.at.msecsTo(now) >= kCarryOnMs; });
-        const auto found = std::ranges::find_if(m_left, isItem, &Left::timing);
+        const auto found = std::ranges::find(m_left, item.id, [](const Left &left) { return left.timing.item; });
         if (found != m_left.end()) {
             m_running = found->timing;
             // The items after it go too. After an accidental Next into B and back to A, the real
@@ -53,16 +52,16 @@ void ItemClock::enter(const QUuid &service, const ServiceItem &item, const QDate
         } else {
             if (!m_running.isNull())
                 m_left << Left{m_running, now};
-            m_running = {service, item.id, now.toUTC(), 0};
+            m_running = {item.id, now.toUTC(), 0};
         }
     }
-    setPlanned(visualis::plannedSeconds(item));
+    updatePlanned(item);
 }
 
-void ItemClock::setPlanned(int seconds)
+void ItemClock::updatePlanned(const ServiceItem &item)
 {
-    if (!m_running.isNull())
-        m_running.plannedSeconds = seconds;
+    if (!m_running.isNull() && item.id == m_running.item)
+        m_running.plannedSeconds = plannedSeconds(item);
 }
 
 void ItemClock::restore(const LiveItemTiming &timing)

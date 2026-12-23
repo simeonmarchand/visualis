@@ -12,7 +12,6 @@
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
-#include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
@@ -1016,7 +1015,7 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
     const QUuid itemUuid = requireItem(serviceId, itemId);
     if (itemUuid.isNull())
         return false;
-    const std::optional<int> chosen = overrides::validPlannedSeconds(seconds);
+    const std::optional<int> chosen = validPlannedSeconds(seconds);
     if (seconds != 0 && !chosen) {
         setReport(tr("Nothing was changed: a planned length is between 1 second and 24 hours."));
         return false;
@@ -1026,7 +1025,7 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind == ServiceItem::Kind::Header)
                 return tr("Nothing was changed: a header has no planned length.");
-            overrides::setPlannedSeconds(s.items[i].overrides, chosen);
+            overrides::setOwnPlannedSeconds(s.items[i].overrides, chosen);
             return QString();
         },
         tr("The planned length wasn't changed: the library is in use by another program. Try again."));
@@ -1878,7 +1877,7 @@ QVariantList ServiceList::items() const
         const ItemPreflight problem = m_problems.value(it.id);
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         const qint64 length = runningTime(it, m_media).value_or(0);
-        const int imported = importedSeconds(it);
+        const int importedLength = importedSeconds(it);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"body", it.kind == ServiceItem::Kind::Text ? it.body : QString()},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
@@ -1899,9 +1898,9 @@ QVariantList ServiceList::items() const
                                      return r ? lowerThirdRouteName(*r) : QString();
                                  }()},
                                 {"templateLowerThirdRoute", lowerThirdRouteName(m_liveItems.value(i).tmpl.lowerThirdRoute)},
-                                {"plannedSeconds", overrides::plannedSeconds(it.overrides).value_or(0)},
-                                {"importedSeconds", imported},
-                                {"importedLength", imported > 0 ? formatReading(imported * 1000LL, false) : QString()},
+                                {"plannedSeconds", plannedSeconds(it)},
+                                {"ownPlannedSeconds", overrides::ownPlannedSeconds(it.overrides).value_or(0)},
+                                {"importedLength", importedLength > 0 ? durationText(importedLength * 1000LL) : QString()},
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},

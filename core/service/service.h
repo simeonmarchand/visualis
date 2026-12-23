@@ -38,6 +38,11 @@ struct ServiceItem {
     bool operator==(const ServiceItem &) const = default;
 };
 
+// A service item's planned length (#562): a whole number of seconds from 1 to kMaxPlannedSeconds.
+// Returns nothing for any other number.
+inline constexpr int kMaxPlannedSeconds = 24 * 60 * 60;
+std::optional<int> validPlannedSeconds(int seconds);
+
 struct Service {
     QUuid id;                   // null until first saved
     QString title;
