@@ -1,10 +1,10 @@
 #pragma once
 
 #include "pco/credentialstore.h"
+#include "pco/keychaincalls.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
-#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -73,15 +73,14 @@ private:
     Provider *find(const QString &id);
     void setStatus(Provider &p, const QString &status);
     void send(const QString &provider, const QByteArray &key);
-    // Runs `work(store)` on the Keychain thread, then `done(result)` back on this one.
-    template<typename Work, typename Done>
-    void onKeychain(const QString &provider, Work work, Done done);
+    // busy() returns true from beginBusy() until the wrapped `done` has run.
+    void beginBusy();
+    template<typename Done>
+    auto endBusyAfter(Done done);
 
     StoreFor m_stores;
     QList<Provider> m_providers;
     QNetworkAccessManager m_network;
     int m_pending = 0;
-    // One thread, so calls run in the order made. Last, so it's destroyed first and waits for
-    // a running call before the rest goes.
-    QThreadPool m_keychain;
+    KeychainCalls m_keychain{this};
 };

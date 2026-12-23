@@ -11,6 +11,7 @@
 #include <QThread>
 #include <QtTest>
 
+#include "heldcall.h"
 #include "testkeychain.h"
 #include "testsettings.h"
 
@@ -72,6 +73,22 @@ private:
     }
     mutable std::mutex m_mutex;
     mutable QList<QThread *> m_threads;
+};
+
+// A store whose read waits until the test releases it, as a real read waits while a Keychain
+// dialog is open. It never reaches a Keychain.
+class HeldKeyRead : public CredentialStore
+{
+public:
+    explicit HeldKeyRead(std::shared_ptr<HeldCall> read) : CredentialStore("held"), m_read(std::move(read)) {}
+    std::optional<QByteArray> loadSecret(QString *) const override
+    {
+        m_read->run();
+        return std::nullopt;
+    }
+
+private:
+    std::shared_ptr<HeldCall> m_read;
 };
 
 QVariantMap provider(const BibleKeys &keys, const QString &id)
@@ -237,6 +254,18 @@ private slots:
         QTRY_COMPARE(tested.size(), 1);
         QCOMPARE(tested.first().value(1).toBool(), false);
         QVERIFY(provider(*k, "esv").value("status").toString().contains("No key"));
+    }
+
+    // #576: a Keychain dialog can block a read for as long as the dialog stays open.
+    void quittingDoesntWaitForAKeychainDialog()
+    {
+        const auto held = std::make_shared<HeldCall>();
+        const auto release = qScopeGuard([held] { held->release(); });
+        auto k = std::make_unique<BibleKeys>([held](const QString &) { return std::make_shared<HeldKeyRead>(held); });
+        k->testKey("esv");
+        QVERIFY(held->waitUntilStarted());
+        k.reset();
+        QVERIFY(!held->ended());
     }
 
     void theKeyNeverReachesTheSettings()

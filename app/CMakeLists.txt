@@ -210,6 +210,7 @@ qt_add_qml_module(visualis_ui
         live/applog.h live/applog.cpp
         live/reveallog.h
         pco/credentialstore.h pco/credentialstore.cpp
+        pco/keychaincalls.h pco/keychaincalls.cpp
         pco/planningcenter.h pco/planningcenter.cpp
         pco/pcoclient.h pco/pcoclient.cpp
         pco/planimporter.h pco/planimporter.cpp

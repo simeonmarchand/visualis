@@ -1,11 +1,11 @@
 #pragma once
 
 #include "pco/credentialstore.h"
+#include "pco/keychaincalls.h"
 #include "pco/pcoauth.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
-#include <QThreadPool>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
@@ -77,9 +77,6 @@ signals:
 private:
     void check(const visualis::PcoCredentials &credentials, bool saveIfAccepted);
     void setStatus(const QString &status);
-    // Runs `work(store)` on the Keychain thread, then `done(result)` back on this one.
-    template<typename Work, typename Done>
-    void onKeychain(Work work, Done done);
 
     QNetworkAccessManager m_network;
     QUrl m_baseUrl{QString::fromLatin1(visualis::kPcoServicesApi)};
@@ -91,7 +88,5 @@ private:
     QString m_status;
     bool m_busy = false;
     bool m_loading = true;
-    // One thread, so Keychain calls run in the order made (sign in, then sign out). Last, so
-    // it's destroyed first and waits for a running call before the rest goes.
-    QThreadPool m_keychain;
+    KeychainCalls m_keychain{this};
 };
