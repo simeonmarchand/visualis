@@ -7,7 +7,7 @@ import Visualis.Ui
 // Settings (⌘,, #260): what's set up once and then left alone, out of the operator window.
 // Nothing here changes the live state. A test pattern (#426) covers an output only until Settings
 // closes.
-Window {
+SideWindow {
     id: settingsWindow
     objectName: "settingsWindow"
     title: "Settings"
@@ -17,20 +17,8 @@ Window {
     minimumWidth: Math.max(560, tabs.implicitWidth + Theme.lg * 2)
     minimumHeight: 420
     color: Theme.bgWindow
-    // Its own window, not one tied to the operator window: either can be in front.
-    transientParent: null
-    // Settings opens over it, never on a display an output may now cover (outputs sit above the
-    // menu bar).
-    property Window operatorWindow
-    // Going back to the operator window ends MIDI learn mode (#382), so a Learn left on behind it
-    // can't take a live cue. Switching to Ableton to send the cue doesn't end it.
-    Connections {
-        target: settingsWindow.operatorWindow
-        function onActiveChanged() {
-            if (settingsWindow.operatorWindow.active)
-                InputMappings.cancelLearn()
-        }
-    }
+
+    signal outputWindowRequested(string role)   // show that output in a window (#424)
 
     // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
     // would empty what's being typed.
@@ -54,19 +42,7 @@ Window {
             if (index >= 0)
                 tabs.currentIndex = index
         }
-        // Left where it is when it's already up on the operator's screen. A hidden one may have
-        // been moved by a hotplug, so it opens over the operator window. Screens are compared by
-        // position: each read of `screen` is a new object, and identical displays share a name.
-        const onOperatorScreen = visible && operatorWindow
-            && screen.virtualX === operatorWindow.screen.virtualX && screen.virtualY === operatorWindow.screen.virtualY
-        if (operatorWindow && !onOperatorScreen) {
-            screen = operatorWindow.screen
-            x = operatorWindow.x + (operatorWindow.width - width) / 2
-            y = operatorWindow.y + (operatorWindow.height - height) / 2
-        }
-        show()
-        raise()
-        requestActivate()
+        bringForward()
     }
 
     function openSearchResult(tab: string) {
@@ -223,6 +199,7 @@ Window {
             }
             DisplaysPane {
                 id: displaysPane
+                onOutputWindowRequested: role => settingsWindow.outputWindowRequested(role)
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             MidiPane {

@@ -1844,13 +1844,12 @@ private slots:
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
     }
 
-    // Turning an output off (#422) cuts to the window's offColor. Main.qml sets the livestream's
-    // offColor to its background color, because black over a keyed stream would hide the camera.
-    // tst_outputdisplays checks that setting.
-    void turningTheLivestreamOffShowsItsOffColor()
+    // Turning the livestream off (#422) cuts to its background color, because black over a keyed stream
+    // would hide the camera.
+    void turningTheLivestreamOffShowsItsBackgroundColor()
     {
         livestreamLook()->setKeyed(true);
-        QQuickWindow *w = output("livestream", {{"offColor", QColor(Qt::green)}});
+        QQuickWindow *w = output("livestream");
         m_live->show(plainLyrics(), 1);
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
         outputs()->setTurnedOff("livestream", true);
@@ -2230,11 +2229,10 @@ private:
                            [&part](QQuickItem *child) { return anyTextContains(child, part); });
     }
 
-    QQuickWindow *output(const QString &role, QVariantMap properties = {})
+    QQuickWindow *output(const QString &role)
     {
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
-        properties.insert("role", role);
-        std::unique_ptr<QObject> obj(component.createWithInitialProperties(properties));
+        std::unique_ptr<QObject> obj(component.createWithInitialProperties({{"role", role}}));
         auto *w = qobject_cast<QQuickWindow *>(obj.get());
         if (!w)
             qFatal("%s", qPrintable(component.errorString()));

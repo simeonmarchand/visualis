@@ -52,6 +52,9 @@ qt_add_qml_module(visualis_ui
         qml/Main.qml
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
+        qml/OutputPicture.qml
+        qml/OutputInWindow.qml
+        qml/OutputsInWindows.qml
         qml/LivestreamDisplay.qml
         qml/LiveCover.qml
         qml/AudienceLyrics.qml
@@ -75,6 +78,7 @@ qt_add_qml_module(visualis_ui
         qml/StageTimerDialog.qml
         qml/StageTimerStrip.qml
         qml/StageTimerReading.qml
+        qml/SideWindow.qml
         qml/SettingsWindow.qml
         qml/AppMenuBar.qml
         qml/AboutDialog.qml
