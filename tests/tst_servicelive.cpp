@@ -2,6 +2,7 @@
 
 #include "library/medialibrary.h"
 #include "library/songeditor.h"
+#include "live/commands.h"
 #include "live/livejournal.h"
 #include "live/recovery.h"
 
@@ -18,7 +19,7 @@ using namespace visualis;
 // reach. A tile click calls ServiceList::goLive. When the tile is in the live item, the click
 // runs the goto_slide command, which is LiveState::goToSlide. Space and Left run next_slide and
 // prev_slide, which are LiveState::next and LiveState::previous. Return calls
-// ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
+// ServiceList::takeSelectedLive. The grid in Show mode shows ServiceList::slidesFor.
 class ServiceLiveTest : public LibraryHarness
 {
     Q_OBJECT
@@ -180,16 +181,150 @@ private slots:
         QVERIFY(m_services->addSong(songs[1]));
 
         m_services->select(0);   // the header
-        QVERIFY(!m_services->goLive(m_services->selectedIndex()));
+        QVERIFY(!m_services->takeSelectedLive());
         QCOMPARE(m_live->serviceIdString(), sunday);
         QCOMPARE(m_live->liveServiceIdString(), sunday);
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
 
         m_services->select(1);   // Song 2
-        QVERIFY(m_services->goLive(m_services->selectedIndex()));
+        QVERIFY(m_services->takeSelectedLive());
         QCOMPARE(m_live->serviceIdString(), evening);
         QCOMPARE(m_live->liveServiceIdString(), evening);
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+    }
+
+    // An accidental Return must not send the song on screen back to its first slide (#579).
+    void returnOnTheLiveItemDoesNothingWhileTheAudienceSeesIt()
+    {
+        makeSundayService();
+        QVERIFY(m_services->goLive(0, 1));
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        QVERIFY(!m_services->takeSelectedLive());
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(wentLive.count(), 0);
+
+        m_services->select(1);   // any other item starts at its first slide
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    void returnBringsBackTheSlideThatWasLive_data()
+    {
+        QTest::addColumn<QString>("command");
+        for (const char *command : {"clear_text", "clear_all", "black", "logo"})
+            QTest::newRow(command) << QString(command);
+    }
+    void returnBringsBackTheSlideThatWasLive()
+    {
+        QFETCH(QString, command);
+        makeSundayService();
+        m_live->setLogo(QUuid(importStill("Logo.png")));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(visualis::runCommand(*m_live, command));
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_live->textCleared());
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+        QVERIFY(!m_services->takeSelectedLive());
+    }
+
+    // Bringing a slide back doesn't restart the item, so its time keeps counting and its video plays on.
+    void returnDoesNotRestartTheLiveItem()
+    {
+        makeSundayService();
+        QVERIFY(m_services->setItemBackground(m_services->openId(), itemField(0, "id"), importStill("Blue.png")));
+        QDateTime now = QDateTime::currentDateTimeUtc();
+        m_live->setClock([&now] { return now; });
+        QVERIFY(m_services->goLive(0, 1));
+        const LiveItemTiming timing = m_live->itemTiming();
+        const BackgroundLayer background = m_live->background();
+        QVERIFY(!timing.isNull() && !background.background.isNull());
+
+        now = now.addSecs(600);
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->itemTiming(), timing);
+        QVERIFY(m_live->background() == background);
+        m_live->setClock([] { return QDateTime::currentDateTimeUtc(); });
+    }
+
+    // The audience still sees a song after it is deleted, so Return can bring it back too.
+    void returnBringsBackASongThatWasDeleted()
+    {
+        makeSundayService();
+        QVERIFY(m_services->goLive(0, 1));
+        const QString shown = m_live->currentText();
+        QVERIFY(m_songs->removeSong(itemField(0, "songId")));
+        m_services->select(0);
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->currentText(), shown);
+    }
+
+    // Return acts on the mark that the operator sees. Another picture replaced the item's picture, so
+    // the item's tile says CLEARED and Return puts the item's picture back.
+    void returnPutsBackAReplacedPicture()
+    {
+        const QString blue = importStill("Blue.png"), red = importStill("Red.png", Qt::red);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addMedia(m_services->openId(), blue, "Blue", -1));
+        m_services->select(0);
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->backgroundId(), blue);
+        QVERIFY(!m_services->takeSelectedLive());
+        QVERIFY(m_live->pickBackground(red));
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->backgroundId(), blue);
+    }
+
+    // A lower third that only the livestream shows is marked STREAM. It is already where it should be.
+    void returnLeavesALivestreamOnlyLowerThirdAlone()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Speaker", "Jane Doe"));
+        const QString id = itemField(0, "id");
+        QVERIFY(m_services->setItemTemplate(sunday, id, visualis::builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)));
+        QVERIFY(m_services->setItemLowerThirdRoute(sunday, id, "livestream"));
+        m_services->select(0);
+        QVERIFY(m_services->takeSelectedLive());
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        QVERIFY(!m_services->takeSelectedLive());
+        QCOMPARE(wentLive.count(), 0);
+        m_live->clearLowerThird();
+        QVERIFY(m_services->takeSelectedLive());
+        QVERIFY(!m_live->lowerThirdCleared());
+    }
+
+    // After a crash, the live item can be restored with no slide on.
+    void returnStartsALiveItemThatHasNoSlideOn()
+    {
+        makeSundayService();
+        QVERIFY(m_services->goLive(0, 1));
+        const LiveItem item = m_live->item();
+        QVERIFY(m_live->restore(item, -1, false, {}, m_live->serviceId()));
+        QCOMPARE(m_live->slideIndex(), -1);
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    // A song can be in two services. The copy in the open service isn't the one on screen.
+    void returnOnAnotherServicesItemStartsAtItsFirstSlide()
+    {
+        const QStringList songs = makeSongs({"Song 1"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->addSong(songs[0]));
+        m_services->select(0);
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->liveServiceIdString(), m_services->openId());
+        QCOMPARE(m_live->slideIndex(), 0);
     }
 
     // #163: editing a song used by the live service updates what's live, even while another

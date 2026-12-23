@@ -84,6 +84,11 @@ LiveMark *LiveMark::create(QQmlEngine *qml, QJSEngine *)
     return new LiveMark(qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"));
 }
 
+LiveMark::State LiveMark::stateOf(const LiveState &live)
+{
+    return coverOr(live, slideMark(live));
+}
+
 QString LiveMark::text() const
 {
     return wordFor(m_state);
@@ -123,7 +128,7 @@ QString LiveMark::outputText() const
 
 void LiveMark::update()
 {
-    const State state = coverOr(*m_live, slideMark(*m_live));
+    const State state = stateOf(*m_live);
     const State outputState = coverOr(*m_live, layersMark(*m_live));
     if (state == m_state && outputState == m_outputState)
         return;

@@ -13,6 +13,7 @@ Item {
     property url thumbnail: ""
     property string caption: ""
     property string details: ""
+    property string clickHint: ""   // what a click does, if the tooltip should say so
     property bool asRow: false
     // The border's color when the tile is live or selected, and transparent otherwise.
     property color highlight: "transparent"
@@ -20,9 +21,10 @@ Item {
     // The thumbnail's area, which sets the size of a drag's image.
     readonly property alias frame: frame
     readonly property bool hovered: hover.hovered
-    // What the tile doesn't show in full.
+    // The text that the tile doesn't show in full, followed by the hint.
     readonly property string tooltip: [captionLabel.truncated ? caption : "",
-                                       !asRow || detailsLabel.truncated ? details : ""].filter(t => t !== "").join("\n")
+                                       !asRow || detailsLabel.truncated ? details : "",
+                                       clickHint].filter(t => t !== "").join("\n")
 
     // The row's layout. The tile's layout is below.
     states: State {

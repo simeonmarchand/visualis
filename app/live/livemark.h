@@ -44,6 +44,8 @@ public:
 
     explicit LiveMark(visualis::LiveState *live, QObject *parent = nullptr);
     static LiveMark *create(QQmlEngine *qml, QJSEngine *);
+    // The current `state` for `live`, for code that has no LiveMark.
+    static State stateOf(const visualis::LiveState &live);
 
     State state() const { return m_state; }
     QString text() const;

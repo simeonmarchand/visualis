@@ -1487,6 +1487,51 @@ private slots:
         QVERIFY(!m_live->hasSlide());
     }
 
+    // Shift-click selects the slides from the last click to this one and takes nothing live (#579).
+    // tst_showselection tests which slides are in a range.
+    void shiftClickSelectsTheSlidesInBetween_data()
+    {
+        rowViews();
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << QStringLiteral("serviceTile");
+    }
+    void shiftClickSelectsTheSlidesInBetween()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        click(window, serviceTile(window, 0, 1, row));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QSignalSpy live(m_live, &LiveState::changed);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, centreOf(*serviceTile(window, 1, 0, row)));
+        QTRY_COMPARE(selection->count(), 3);
+        QVERIFY(serviceTile(window, 0, 2, row)->property("inSelection").toBool());
+        QVERIFY(!serviceTile(window, 0, 0, row)->property("inSelection").toBool());
+        QCOMPARE(live.count(), 0);
+        QCOMPARE(m_live->itemIndex(), 0);
+    }
+
+    void shiftClickSelectsALibrarySongsSlides()
+    {
+        makeSongs({"One"});
+        m_services->showLibrarySong();
+        QQuickWindow *window = loadOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(commandClick(window, tile(window, 1)));
+        QTRY_COMPARE(selection->count(), 1);
+        const auto shiftClickLast = [&] {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, centreOf(*tile(window, 2)));
+        };
+        shiftClickLast();
+        QTRY_COMPARE(selection->count(), 2);
+        QVERIFY(clickCentre(window, item(window, "clearSelection")));   // also forgets where the range started
+        QTRY_COMPARE(selection->count(), 0);
+        shiftClickLast();
+        QTRY_COMPARE(selection->count(), 1);
+        QVERIFY(!m_live->hasSlide());
+    }
+
     // With a library song listed, ⌘A selects its slides (#567). Listing another song ends the selection.
     void commandASelectsALibrarySongsSlides()
     {

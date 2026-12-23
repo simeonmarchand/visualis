@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
@@ -7,11 +8,12 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
+#include <optional>
 #include <utility>
 
-// The song slides that ⌘A and ⌘-click select in Show mode (#567). The slide menu changes them
-// together. The selection holds song slides, not tiles, so a slide that's listed twice is selected in
-// both places. Nothing here takes a slide live or edits a song.
+// The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select in Show mode. The slide menu
+// changes all of them at once. The selection holds song slides, not tiles, so a slide that is listed
+// twice is selected in both places. Nothing here takes a slide live or edits a song.
 class ShowSelection : public QObject
 {
     Q_OBJECT
@@ -20,7 +22,7 @@ class ShowSelection : public QObject
     Q_PROPERTY(int songCount READ songCount NOTIFY changed)
     // The songs' ids, in the order their slides are listed.
     Q_PROPERTY(QStringList songIds READ songIds NOTIFY changed)
-    // How many slides the last selectAll left out because they aren't song slides.
+    // How many slides the last selectAll or selectTo left out because they aren't song slides.
     Q_PROPERTY(int skipped READ skipped NOTIFY changed)
     // Increases by one with each change. A binding that calls contains() reads it first, so that the
     // binding runs again after a change.
@@ -42,10 +44,17 @@ public:
     // Selects the slide, or deselects it if it's already selected.
     Q_INVOKABLE void toggle(const QString &songId, const QString &slideKey);
     Q_INVOKABLE void clear();
-    // Handles a left click on a slide. With ⌘ it toggles the slide and returns true, and the caller must
-    // not take the slide live. Any other click ends the selection. The key is "" for a slide that isn't a
-    // song slide.
-    Q_INVOKABLE bool clicked(const QString &songId, const QString &slideKey, int modifiers);
+    // Also forgets the last click, so the next range doesn't start there.
+    Q_INVOKABLE void reset();
+    // Handles a left click on slide `index` of the item `itemId`, which is "" for a library song. `index`
+    // counts in listed order. A ⌘-click toggles the slide. A Shift-click emits rangeRequested. Both return
+    // true, and then the caller must not take the slide live. Any other click ends the selection. The key
+    // is "" for a slide that isn't a song slide.
+    Q_INVOKABLE bool clicked(const QString &songId, const QString &slideKey, const QString &itemId, int index, int modifiers);
+    // Selects the song slides from the last plain click or ⌘-click to this place. If there was no such
+    // click, it selects only this slide, and the next range starts here. `items` has one list of slide
+    // maps for each of `itemIds`.
+    Q_INVOKABLE void selectTo(const QStringList &itemIds, const QVariantList &items, const QString &itemId, int index);
     // Deselects the slides that aren't in `listed`.
     Q_INVOKABLE void keepOnly(const QVariantList &listed);
     Q_INVOKABLE bool contains(const QString &songId, const QString &slideKey) const;
@@ -56,6 +65,8 @@ public:
 
 signals:
     void changed();
+    // Emitted for a Shift-click on this place. The view that has the list responds by calling selectTo.
+    void rangeRequested(const QString &itemId, int index);
 
 private:
     using Slide = std::pair<QString, QString>;   // song id, slide key
@@ -63,11 +74,30 @@ private:
         QList<Slide> slides;   // each once
         int skipped = 0;
     };
+    // Where a slide was clicked. A slide can be listed twice, so the slide alone doesn't identify the
+    // place.
+    struct Click {
+        Slide slide;
+        QString itemId;
+        int index = 0;
+    };
+    static Slide slideOf(const QVariant &map);
+    // The slides of one item in a list of every item's slides.
+    struct Span {
+        qsizetype first = 0;
+        qsizetype count = 0;
+    };
+    // Returns where in `listed` the next range starts, or nothing if no clicked slide is still listed. If
+    // the slide has moved, this finds its new place, the one closest to the click. It looks only in the
+    // clicked item, because the same song can be listed again. If that item is gone, it takes the slide's
+    // first place in the whole list.
+    std::optional<qsizetype> rangeStart(const QVariantList &listed, const QHash<QString, Span> &spans) const;
     static Listed read(const QVariantList &maps);
     void set(const QList<Slide> &slides, int skipped);
 
     QList<Slide> m_slides;
     QSet<Slide> m_lookup;   // m_slides, since every tile asks contains()
+    std::optional<Click> m_lastClick;   // where a range starts
     int m_skipped = 0;
     int m_revision = 0;
 };
