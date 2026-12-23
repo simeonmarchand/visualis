@@ -29,7 +29,7 @@ Item {
     readonly property bool severalSongs: songIds.length > 1
     // The slide's key if there's only one slide, else "".
     readonly property string songId: count === 1 ? songIds[0] : ""
-    readonly property string slideKey: count === 1 ? slides[songId][0] : ""
+    readonly property string slideKey: count === 1 ? slides[songId]?.[0] ?? "" : ""
     // These describe that slide.
     property string groupId: ""
     property string slideText: ""
@@ -46,15 +46,18 @@ Item {
     // Whether the items can act on the slides. They can if the session holds exactly those slides, or if
     // the slides are in several songs.
     readonly property bool targetReady: refusal === "" && (severalSongs || (songIds.length === 1
-        && session.songId === songIds[0] && session.selectedKeys.join() === slides[songIds[0]].join()))
+        && session.songId === songIds[0] && session.selectedKeys.join() === slides[songIds[0]]?.join()))
     // The same, for the items that act on one slide.
     readonly property bool ready: targetReady && count === 1
     // The slides' SlideSettings. For slides in the session, they update with its edits. For slides of
     // several songs, they stay as they were when the menu opened.
     property var storedSettings: ({})
+    // SongLibrary.slidesAsSeen for slides of several songs when the menu opened.
+    property var slidesAsSeen: ({})
     readonly property var settings: !targetReady ? ({}) : severalSongs ? storedSettings : session.slideSettings
     readonly property string countText: count + " slides" + (severalSongs ? " in " + songIds.length + " songs" : "")
     // Whether one of the slides is on air now, from this item, another item or service, or the library.
+    // Disable and Delete would take that slide off the screen, so they're disabled then (#514).
     readonly property bool live: !AirGuard.allowsDisabling(slides)
     readonly property string liveTip: count > 1 ? "One of these slides is on screen now." : "This slide is on screen now."
     // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
@@ -78,7 +81,6 @@ Item {
         quickEdit.commitPending()
     }
 
-    // Disable and Delete would take that slide off the screen, so they're disabled then (#514).
     // Opens the menu for `target`, which has `slides`, `refusal` and `itemBackground` as above. For one
     // slide it also has `groupId`, `text`, `shownGroups` and `source`.
     // If the session selected the one right-clicked slide, the keys now act on that slide (#560).
@@ -156,6 +158,7 @@ Item {
         root.itemBackground = target.itemBackground
         root.source = target.source ?? null
         root.storedSettings = root.severalSongs ? SongLibrary.slideSettings(target.slides) : ({})
+        root.slidesAsSeen = root.severalSongs ? SongLibrary.slidesAsSeen(target.slides) : ({})
     }
 
     VMenu {
@@ -241,7 +244,8 @@ Item {
             enabled: root.targetReady && !root.itemBackground
             toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu in the service list." : ""
             onTriggered: backgroundPicker.pick(root.settings.backgroundId,
-                                               id => root.change("Change the background of", { background: id }))
+                                               id => root.change("Change the background of", { background: id }),
+                                               root.settings.backgroundMixed === true)
         }
         VMenuSeparator {}
         VMenu {
@@ -341,7 +345,9 @@ Item {
             maxMs: root.session.maxTransitionMs
             transition: Object.assign({}, root.settings.transition, transitionDialog.draft)
             overridden: root.settings.transitionOverridden === true || transitionDialog.drafted
-            mixed: root.settings.transitionMixed === true && !transitionDialog.drafted
+            // A kind or a length chosen alone leaves the slides' other values as they are.
+            mixed: root.settings.transitionMixed === true
+                && !(transitionDialog.draft.kind !== undefined && transitionDialog.draft.ms !== undefined)
             onEdited: change => {
                 if (root.severalSongs)
                     transitionDialog.draft = Object.assign({}, transitionDialog.draft, change)
@@ -483,7 +489,7 @@ Item {
         onAccepted: {
             // One of the slides can go live while the question is open.
             const reason = severalDialog.change.enabled === false && root.live
-                ? root.liveTip : SongLibrary.changeSlides(root.slides, severalDialog.change)
+                ? root.liveTip : SongLibrary.changeSlides(root.slides, severalDialog.change, root.slidesAsSeen)
             if (reason !== "")
                 refusedDialog.show("Couldn't change the slides", reason)
         }

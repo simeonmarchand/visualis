@@ -23,6 +23,7 @@ class ShowSelection : public QObject
     // How many slides the last selectAll left out because they aren't song slides.
     Q_PROPERTY(int skipped READ skipped NOTIFY changed)
     // Increases by one with each change. A binding that calls contains() reads it first, so that the
+    // binding runs again after a change.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
@@ -34,7 +35,6 @@ public:
     int skipped() const { return m_skipped; }
     int revision() const { return m_revision; }
 
-    // binding runs again after a change.
     // Both lists hold slide maps from ServiceList::slidesFor or SongLibrary::selectedSlides. The first
     // call selects the slides of `current`. The second call selects the slides of `everything`. If
     // `current` has no song slides, the first call does that instead.

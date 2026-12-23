@@ -126,7 +126,11 @@ public:
     // keys per song id, as ShowSelection::keysBySong gives them. `change` is a SlideChange. It saves every
     // song or none, and doesn't wait for another program. It returns "", or the reason it failed, worded
     // for the operator. Undo doesn't cover it, because an undo history belongs to one song.
-    Q_INVOKABLE QString changeSlides(const QVariantMap &slides, const QVariantMap &change);
+    // `asSeen` is what slidesAsSeen returned when the operator chose the slides. If a group that one of
+    // them is in has other slides now, a key can name a different slide, so the change is refused.
+    Q_INVOKABLE QString changeSlides(const QVariantMap &slides, const QVariantMap &change, const QVariantMap &asSeen);
+    // Marks the stored slides of the groups `slides` are in, with a text per song id.
+    Q_INVOKABLE QVariantMap slidesAsSeen(const QVariantMap &slides) const;
     // Those slides' SlideSettings, as stored.
     Q_INVOKABLE QVariantMap slideSettings(const QVariantMap &slides) const;
 

@@ -1440,6 +1440,106 @@ private slots:
         QVERIFY(clear->mapToScene(QPointF(clear->width(), 0)).x() <= window->width());
     }
 
+    // The first click on × ends the selection, and the bar makes room for the slides under it (#567). The
+    // second click of a double-click must not take one of those live.
+    void aDoubleClickOnTheSelectionsCloseButtonTakesNothingLive_data() { allViews(); }
+    void aDoubleClickOnTheSelectionsCloseButtonTakesNothingLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        window->resize(window->minimumSize());   // so the service scrolls and one column fills the grid view
+        auto *selection = window->findChild<ShowSelection *>();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 3);
+        const QPoint at = centreOf(*item(window, "clearSelection"));
+
+        // Scrolls a slide under ×, below the bar's edge.
+        QQuickItem *grid = item(window, "serviceGrid");
+        QQuickItem *slide = serviceTile(window, 1, 1, row);
+        const qreal centre = slide->mapToScene(QPointF(0, slide->height() / 2)).y();
+        grid->setProperty("contentY", grid->property("contentY").toReal() + centre - at.y());
+        window->grabWindow();   // runs the layouts' polish
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(selection->count(), 0);
+        window->grabWindow();
+        QVERIFY(slide->contains(slide->mapFromScene(at)));   // a slide is there now
+        QVERIFY(!m_live->hasSlide());
+
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 50);
+        QTest::mouseClick(window, Qt::LeftButton, {}, at);   // a click of its own still works
+        QTRY_VERIFY(m_live->hasSlide());
+    }
+
+    // The menu doesn't show one slide's setting as every slide's (#567). When the slides differ, no theme is
+    // checked, the background picker marks none and still offers None, and the transition says it's mixed.
+    void theSlideMenuSaysWhenTheSlidesDiffer_data()
+    {
+        QTest::addColumn<bool>("severalSongs");
+        QTest::newRow("one song") << false;
+        QTest::newRow("several songs") << true;
+    }
+    void theSlideMenuSaysWhenTheSlidesDiffer()
+    {
+        QFETCH(bool, severalSongs);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *themes = menu->findChild<QObject *>("showSlideMenuThemes");
+        const QString lyrics = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
+        const QString song = itemField(0, "songId");
+        const QStringList keys = [&] {
+            QStringList all;
+            for (const QVariant &s : m_services->slidesFor(0))
+                all << s.toMap().value("slideKey").toString();
+            return all;
+        }();
+        const QVariantMap first{{song, QStringList{keys[0]}}};
+        const auto change = [&](const QVariantMap &slides, const QVariantMap &c) {
+            return m_songs->changeSlides(slides, c, m_songs->slidesAsSeen(slides));
+        };
+        QCOMPARE(change(first, {{"template", lyrics}}), QString());
+        QCOMPARE(change(first, {{"transition", QVariantMap{{"kind", "fade"}, {"ms", 700}}}}), QString());
+        QCOMPARE(change({{song, QStringList{keys[1]}}}, {{"background", "#112233"}}), QString());   // not the first
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        if (severalSongs)
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(clickCentre(window, submenuItem(menu, themes)));
+        QTRY_VERIFY(themes->property("opened").toBool());
+        QVERIFY(!popupItem(themes, "showSlideMenuThemeOwn")->property("chosen").toBool());
+        QVERIFY(!popupItem(themes, "showSlideMenuTheme_" + lyrics)->property("chosen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        auto *picker = window->findChild<QObject *>("showSlideMenuBackgroundPicker");
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuMedia")));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(picker->property("currentId").toString(), QString());
+        QVERIFY(picker->property("mixed").toBool());
+        QVERIFY(picker->findChild<QQuickItem *>("noBackground")->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(picker, "close"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QCOMPARE(popupItem(menu, "showSlideMenuDisable")->property("text").toString(), QStringLiteral("Disable"));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuTransitions")));
+        auto *dialog = window->findChild<QObject *>("showSlideTransitionDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto *controls = window->findChild<QObject *>("showSlideMenuTransitionControls");
+        QVERIFY(controls->property("mixed").toBool());
+        if (severalSongs) {
+            // Only the kind is chosen, so the slides still keep their own lengths.
+            QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"kind", "dip"}}))));
+            QVERIFY(controls->property("mixed").toBool());
+            QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"ms", 500}}))));
+            QVERIFY(!controls->property("mixed").toBool());
+        }
+    }
+
     // Leaving Show ends the selection, so no old selection remains when the operator returns (#567).
     void leavingShowEndsTheSelection()
     {

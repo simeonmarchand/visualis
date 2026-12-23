@@ -325,6 +325,7 @@ Rectangle {
         }
 
         Rectangle {
+            id: selectionBar
             objectName: "selectionBar"
             visible: slideSelection.count > 0
             anchors.left: parent.left
@@ -332,6 +333,14 @@ Rectangle {
             anchors.top: parent.top
             height: serviceBar.lineHeight
             color: Theme.accentMuted
+
+            // The bar goes away on the first click on ×, and a slide takes its place. The second click of a
+            // double-click must not take that slide live.
+            SecondClickFilter {
+                item: selectionBar
+                open: slideSelection.count > 0
+                within: selectionBar
+            }
 
             RowLayout {
                 anchors.fill: parent

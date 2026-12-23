@@ -24,7 +24,7 @@ VMenu {
     // Kept apart from `templates`, so choosing one doesn't rebuild the list under the click: the
     // rebuilt entries would leave the menu open.
     readonly property var unlistedChosen: {
-        if (choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
+        if (choiceMenu.mixed || choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
             return []
         if (choiceMenu.chosen === "")
             return []
@@ -52,7 +52,7 @@ VMenu {
             objectName: choiceMenu.entryObjectNamePrefix + modelData.id
             text: modelData.name
             inChoiceList: true
-            chosen: choiceMenu.chosen === modelData.id
+            chosen: !choiceMenu.mixed && choiceMenu.chosen === modelData.id
             enabled: choiceMenu.canChoose
             onTriggered: choiceMenu.chose(modelData.id)
         }
