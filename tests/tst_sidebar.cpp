@@ -255,6 +255,9 @@ private slots:
         menu->setProperty("isVideo", true);
         QVERIFY(playOnce->property("visible").toBool());
         QVERIFY(!playOnce->property("chosen").toBool());
+        // Its Scaling item lines up with the items that leave room for a check (#420).
+        QQuickItem *scaling = submenuItem(menu, window->findChild<QObject *>("mediaScaling"));
+        QVERIFY(scaling && scaling->property("inChoiceList").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
@@ -282,6 +285,9 @@ private slots:
         QCOMPARE(byDefault->property("text").toString(), QStringLiteral("Default (Fill)"));
         QVERIFY(byDefault->property("chosen").toBool());
         QVERIFY(!fit->property("chosen").toBool());
+        // VISUALIS_SNAPSHOT_DIR saves a picture of the menu for a look by eye.
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/media-tile-menu.png");
 
         QVERIFY(QMetaObject::invokeMethod(fit, "triggered"));
         QCOMPARE(media->asset(cross).value("scaling"), QVariant("fit"));

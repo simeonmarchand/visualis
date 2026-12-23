@@ -210,7 +210,8 @@ ColumnLayout {
         property bool playOnce: false
         property string scaling: "default"
         // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
-        // line up.
+        // line up. The delegate is the Scaling submenu's item.
+        delegate: VMenuItem { inChoiceList: tileMenu.isVideo }
         VMenuItem {
             objectName: "addMediaToService"
             inChoiceList: tileMenu.isVideo
