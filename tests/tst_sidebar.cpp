@@ -608,6 +608,65 @@ private slots:
         QVERIFY(!button->isEnabled());
     }
 
+    // The item menu's Planned length… (#562) opens on the length in effect, saves a number still being
+    // typed, and stays open when it can't save. Saving it unchanged doesn't stop it following
+    // Planning Center. tst_serviceedits has the setter's cases.
+    void theItemMenuSetsAPlannedLength()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        ServiceStore store(*m_songs->library());
+        Service imported = *store.load(QUuid::fromString(sunday));
+        imported.items[0].importSnapshot = {{"lengthSeconds", 300}};
+        QVERIFY(store.save(imported).ok);
+        QVERIFY(m_services->openService(sunday));
+        QQuickWindow *window = activeOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("itemMenu");
+        QObject *entry = window->findChild<QObject *>("itemPlannedLength");
+        QObject *dialog = window->findChild<QObject *>("plannedLengthDialog");
+        QVERIFY(menu && entry && dialog);
+        const auto planned = [this] { return m_services->items()[0].toMap().value("plannedSeconds").toInt(); };
+        const auto open = [&] {
+            rightClick(window, item(window, "serviceItem0"));
+            return QTest::qWaitFor([menu] { return menu->property("opened").toBool(); })
+                   && QMetaObject::invokeMethod(entry, "triggered") && QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); })
+                   && QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); });
+        };
+        const auto type = [&](const char *stepper, const char *digits) {
+            findItem(item(window, stepper), "valueInput")->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Backspace);   // focus selected the old number
+            for (const char *c = digits; *c; ++c)
+                QTest::keyClick(window, *c);
+        };
+
+        QVERIFY(open());
+        QCOMPARE(item(window, "plannedLengthMinutes")->property("value").toInt(), 5);
+        QCOMPARE(item(window, "plannedLengthImported")->property("text").toString(), QStringLiteral("Planning Center: 5:00"));
+        QVERIFY(!item(window, "plannedLengthReset")->isEnabled());
+        click(window, "plannedLengthSave");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(planned(), 0);
+
+        QVERIFY(open());
+        type("plannedLengthMinutes", "0");
+        click(window, "plannedLengthSave");
+        QTRY_VERIFY(item(window, "plannedLengthProblem")->isVisible());
+        QVERIFY(dialog->property("visible").toBool());
+        type("plannedLengthMinutes", "4");
+        type("plannedLengthSeconds", "30");
+        click(window, "plannedLengthSave");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(planned(), 270);
+
+        QVERIFY(open());
+        QCOMPARE(item(window, "plannedLengthMinutes")->property("value").toInt(), 4);
+        click(window, "plannedLengthReset");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(planned(), 0);
+    }
+
     // The service menu now opens from each row and acts on that row's service, whether or
     // not it is open (#466). Only Open changes which service the pane shows.
     void aServiceRowsMenuActsOnThatService()

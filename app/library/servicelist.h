@@ -274,6 +274,9 @@ public:
     // Which outputs draw a lower-third item in this service (#387): "main", "livestream", "both",
     // or "" to follow the item's template. Never waits on another program's lock.
     Q_INVOKABLE bool setItemLowerThirdRoute(const QString &serviceId, const QString &itemId, const QString &route);
+    // The item's planned length in this service (#562), in seconds up to 24 hours. 0 goes back to
+    // Planning Center's. Refused for a header. Never waits on another program's lock.
+    Q_INVOKABLE bool setItemPlannedLength(const QString &serviceId, const QString &itemId, int seconds);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
     // an asset id or a color "#RRGGBB" (#399). Anything else is refused, and the refusal goes in
