@@ -360,7 +360,12 @@ ColumnLayout {
                 textRole: "name"
                 valueRole: "id"
                 displayText: currentIndex < 0 ? "Groups in order" : currentText + (panel.session.arrangements[currentIndex].isDefault ? " (default)" : "")
-                currentIndex: indexOfValue(panel.session.arrangementId)
+                // Reads the list itself: when a song opens, the id can change before the model does.
+                function resync() {
+                    currentIndex = Qt.binding(() => panel.session.arrangements.findIndex(a => a.id === panel.session.arrangementId))
+                }
+                Component.onCompleted: resync()
+                onModelChanged: resync()   // a new model moves the index
                 onActivated: panel.session.arrangementId = currentValue
             }
             VButton { text: "New"; compact: true; onClicked: panel.session.addArrangement("Arrangement " + (panel.session.arrangements.length + 1)) }
