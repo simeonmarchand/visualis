@@ -90,6 +90,17 @@ The stage can show how much of the video on screen is left, such as `1:42`, so t
 - The time stops while the video is paused. It updates when you drag the scrub bar and let go.
 - Black and the logo don't stop the video, so the time keeps counting. If you clear the background, the box goes empty.
 
+### How long an item has run
+
+The stage can show how long the live service item has run and how long it was planned to run, such as `3:10 / 5:00`. The time starts when the item goes live, so you don't start anything. The built-in Default template doesn't have a box for this. To add one to your own stage template, open **Edit Stage…**, click **+** (Add box), then pick **Item time**.
+
+- The planned length comes from Planning Center. To set another one, right-click the item in the service and pick **Planned length…**. Your length stays when you update the service from Planning Center. The same window has a button that goes back to Planning Center's length.
+- An item with no planned length shows only the time it has run.
+- Past the planned length, the time keeps counting, such as `5:12 / 5:00`.
+- If you go back to an item within a minute of leaving it, its time carries on as if you never left. After a minute, it starts over.
+- Clearing the outputs, black and the logo don't stop the time. Neither does showing a library song or a looked-up passage.
+- An item with no slides, such as a "Welcome" from Planning Center that you haven't filled in, can't go live. The item before it keeps counting.
+
 ### Stage messages
 
 A stage message is a short note to the people on stage, such as "Wrap up". It shows only on the stage output, never on the audience or livestream output. The saved messages are at the bottom of the right rail, under **Stage Messages**.
