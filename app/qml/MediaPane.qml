@@ -96,6 +96,7 @@ ColumnLayout {
                     tileMenu.mediaTitle = dragged.mediaTitle
                     tileMenu.isVideo = tile.modelData.kind === "video"
                     tileMenu.playOnce = tile.modelData.atEnd === "hold"
+                    tileMenu.scaling = tile.modelData.scaling
                     tileMenu.assetName = tile.modelData.name
                     tileMenu.popup()
                 }
@@ -207,6 +208,7 @@ ColumnLayout {
         property string mediaTitle: ""   // without its extension
         property bool isVideo: false
         property bool playOnce: false
+        property string scaling: "default"
         // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
         // line up.
         VMenuItem {
@@ -225,6 +227,29 @@ ColumnLayout {
             inChoiceList: true
             chosen: tileMenu.playOnce
             onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
+        }
+        // How the file meets the output's shape (#420). Default names what it does for this file now.
+        VMenu {
+            id: scalingMenu
+            objectName: "mediaScaling"
+            title: "Scaling"
+            minimumWidth: 160
+            readonly property bool defaultFits: BackgroundPlayer.fillMode !== ""
+                                                && BackgroundPlayer.fitsAsset("default", tileMenu.isVideo ? "video" : "image")
+
+            Repeater {
+                model: [{ value: "default", text: scalingMenu.defaultFits ? "Default (Fit)" : "Default (Fill)" },
+                        { value: "fill", text: "Fill" },
+                        { value: "fit", text: "Fit" }]
+                delegate: VMenuItem {
+                    required property var modelData
+                    objectName: "mediaScaling_" + modelData.value
+                    text: modelData.text
+                    inChoiceList: true
+                    chosen: tileMenu.scaling === modelData.value
+                    onTriggered: MediaLibrary.setScaling(tileMenu.assetId, modelData.value)
+                }
+            }
         }
         VMenuItem {
             text: "Delete…"

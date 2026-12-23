@@ -100,7 +100,7 @@ ScrollView {
 
         Label {
             Layout.fillWidth: true
-            text: "Fill covers the output and crops the edges of a still that's another shape. Fit shows all of it, with bars."
+            text: "Fill covers the output and crops the edges of a still that's another shape. Fit shows all of it, with bars. To set one image or video differently, right-click it in the media pane."
             font: Theme.fontCaption
             color: Theme.textTertiary
             wrapMode: Text.WordWrap

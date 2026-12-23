@@ -260,6 +260,33 @@ private slots:
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
     }
 
+    // #420: Fit in a tile's Scaling menu saves the choice on the file. The menu says what Default
+    // means for that file now.
+    void scalingInTheMediaTileMenuSavesTheChoice()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QVERIFY(menu);
+        click(window, item(window, "mediaTab"));
+        rightClick(window, mediaTile(window, cross));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QObject *scaling = window->findChild<QObject *>("mediaScaling");
+        QVERIFY(scaling);
+        QVERIFY(QMetaObject::invokeMethod(scaling, "open"));
+        QTRY_VERIFY(scaling->property("opened").toBool());
+        QQuickItem *byDefault = popupItem(scaling, "mediaScaling_default");
+        QQuickItem *fit = popupItem(scaling, "mediaScaling_fit");
+        QVERIFY(byDefault && fit);
+        QCOMPARE(byDefault->property("text").toString(), QStringLiteral("Default (Fill)"));
+        QVERIFY(byDefault->property("chosen").toBool());
+        QVERIFY(!fit->property("chosen").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(fit, "triggered"));
+        QCOMPARE(media->asset(cross).value("scaling"), QVariant("fit"));
+    }
+
     // #495: the loop button in the background transport changes the end action of the background on
     // screen. Videos don't decode offscreen, so here the transport row shows over a still image.
     // The save is refused, and the button's tooltip gives the reason.
