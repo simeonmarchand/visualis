@@ -204,6 +204,7 @@ ApplicationWindow {
             required property var modelData
             sequence: modelData.key
             context: Qt.ApplicationShortcut
+            autoRepeat: modelData.repeats   // a held key still arrives here, but does nothing (#579)
             enabled: root.liveKeysEnabled
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
@@ -221,6 +222,7 @@ ApplicationWindow {
     Shortcut {
         sequences: ["Return", "Enter"]
         context: Qt.ApplicationShortcut
+        autoRepeat: false   // Return held after it closes a dialog mustn't take the item live (#579)
         enabled: root.liveKeysEnabled && ServiceList.inGrid
         onActivated: ServiceList.goLive(ServiceList.selectedIndex)
     }
@@ -254,6 +256,7 @@ ApplicationWindow {
             readonly property string letter: String.fromCharCode(65 + index)
             sequence: "Shift+" + letter
             context: Qt.ApplicationShortcut
+            autoRepeat: false   // a held key would run on through the song's groups (#579)
             enabled: root.liveKeysEnabled
             onActivated: Commands.run("goto_group", letter)
         }

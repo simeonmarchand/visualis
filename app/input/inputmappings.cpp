@@ -46,6 +46,13 @@ QString normalizedKey(const QString &key)
     return QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::PortableText);
 }
 
+// Only stepping repeats while a key is held (#579). A toggle such as black would flicker, a jump
+// would run past the group the operator wanted, and a repeated clear or start gains nothing.
+bool repeatsWhileHeld(const QString &command)
+{
+    return command == "next_slide" || command == "prev_slide";
+}
+
 int unusedNote(const QList<Mapping> &rows)
 {
     for (int note = 60; note < 60 + 128; ++note) {
@@ -214,7 +221,8 @@ QVariantList InputMappings::keyRows() const
     QVariantList rows;
     for (const Mapping &m : activeProfile().mappings) {
         if (!m.isMidi() && !m.key.isEmpty())
-            rows << QVariantMap{{"key", m.key}, {"command", m.command}, {"argument", m.argument}};
+            rows << QVariantMap{{"key", m.key}, {"command", m.command}, {"argument", m.argument},
+                                {"repeats", repeatsWhileHeld(m.command)}};
     }
     return rows;
 }

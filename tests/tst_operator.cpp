@@ -544,6 +544,40 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
     }
 
+    // Holding a key down (#579). tst_inputmappings tests which commands repeat.
+    void aHeldKeyRepeatsOnlyWhenItSteps()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        holdKey(window, Qt::Key_Right, 2);
+        QCOMPARE(m_live->slideIndex(), 2);
+        holdKey(window, Qt::Key_Period, 3);   // four toggles would end uncovered
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QTest::keyClick(window, Qt::Key_Period);   // a new press still uncovers
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+    }
+
+    // Shift and a letter jumps once, however long it's held.
+    void aHeldGroupKeyJumpsOnce()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        holdKey(window, Qt::Key_C, 3, Qt::ShiftModifier);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(wentLive.count(), 1);
+    }
+
+    // The first press leaves the text field. Its repeats must not reach Clear All (#579).
+    void escHeldInATextFieldOnlyLeavesTheField()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *search = window->findChild<QQuickItem *>("songSearch");
+        click(window, search);
+        QTRY_VERIFY(search->hasActiveFocus());
+        holdKey(window, Qt::Key_Escape, 3);
+        QVERIFY(!search->hasActiveFocus());
+        QVERIFY(!m_live->textCleared());
+    }
+
     void theRailsButtonsGoToBlackAndToTheLogo()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -5518,6 +5552,15 @@ private slots:
     }
 
 private:
+    // Presses the key, repeats it `repeats` times as macOS does while it's held, and releases it.
+    static void holdKey(QQuickWindow *window, Qt::Key key, int repeats, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QTest::keyPress(window, key, modifiers);
+        for (int i = 0; i < repeats; ++i)
+            QTest::simulateEvent(window, true, key, modifiers, QString(), /*repeat=*/true, 1);
+        QTest::keyRelease(window, key, modifiers);
+    }
+
     using OperatorHarness::item;   // beside item(int) above
 
     bool waitForImport()
