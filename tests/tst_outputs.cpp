@@ -1,4 +1,6 @@
 #include "live/livestate.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "output/latencyprobe.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
@@ -6,6 +8,8 @@
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
 #include "background/backgroundsource.h"
+#include "library/library.h"
+#include "library/medialibrary.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -26,6 +30,8 @@
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QVideoFrame>
+#include <QVideoSink>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -164,6 +170,7 @@ private slots:
             c.status = m_media.contains(id) ? MediaStatus::Ok : MediaStatus::UnknownId;
             c.kind = m_media.value(id).first;
             c.path = m_media.value(id).second;
+            c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
             return c;
         });
     }
@@ -174,6 +181,7 @@ private slots:
         m_engine.reset();
         m_fakePlayer.reset();
         m_media.clear();
+        m_scaling.clear();
         QSettings().clear();
     }
 
@@ -1388,6 +1396,119 @@ private slots:
         player()->setFillMode("fill");
     }
 
+    // #420: a tall picture on Fit gets black bars. While it fades in, the old background darkens in
+    // the bars at the pace of the fade, so nothing jumps when the old one goes. Behind the picture
+    // itself no black shows: there the fade is a plain mix of the two.
+    void aFittedPicturesBarsFadeInWithIt()
+    {
+        QQuickWindow *w = output("audience");
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
+        const QUuid tall = addStill(Qt::red, {90, 160});
+        m_scaling[tall] = MediaAsset::Scaling::Fit;
+        QVERIFY(m_live->setBackground(BackgroundRef::media(tall), Transition{TransitionKind::Fade, 4000}));
+
+        const auto near = [](int channel, double expected) { return qAbs(channel - expected) < 12; };
+        const auto incoming = [this] { return player()->frontSlot() == 0 ? player()->slotA() : player()->slotB(); };
+        int partway = 0;
+        QTRY_VERIFY_WITH_TIMEOUT(player()->changing(), 5000);
+        while (player()->changing()) {
+            const double in = incoming().opacity;
+            const QImage image = w->grabWindow();
+            const QColor bar = image.pixelColor(100, image.height() / 2);
+            const QColor middle = image.pixelColor(image.width() / 2, image.height() / 2);
+            const QByteArray seen = QStringLiteral("at %1: bar %2, middle %3").arg(in).arg(bar.name(), middle.name()).toUtf8();
+            QVERIFY2(bar.red() < 12 && near(bar.blue(), 255 * (1 - in)), seen);
+            QVERIFY2(near(middle.red(), 255 * in) && near(middle.blue(), 255 * (1 - in)), seen);
+            partway += in > 0.05 && in < 0.95;
+            QTest::qWait(20);
+        }
+        QVERIFY(partway > 0);
+
+        const QImage after = w->grabWindow();
+        // 90:160 at the output's full height, centered.
+        const int left = qRound((after.width() - after.height() * 90 / 160.0) / 2);
+        for (const int x : {2, left - 3, after.width() - left + 3, after.width() - 3})
+            QVERIFY2(matches(after.pixelColor(x, after.height() / 2), Qt::black), qPrintable(QString::number(x)));
+        for (const int x : {left + 3, after.width() / 2, after.width() - left - 3})
+            QVERIFY2(matches(after.pixelColor(x, after.height() / 2), Qt::red), qPrintable(QString::number(x)));
+        snapshot(w, "fitted-portrait");
+    }
+
+    // A file's own Fill wins over the setting (#420), and changing it while it's live redraws it.
+    void aFilledPictureCoversTheOutputWhileStillsFit()
+    {
+        const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
+        QQuickWindow *w = output("audience");
+        player()->setFillMode("fit");
+        const QUuid tall = addStill(Qt::red, {90, 160});
+        m_scaling[tall] = MediaAsset::Scaling::Fill;
+        QVERIFY(m_live->setBackground(BackgroundRef::media(tall), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isAll(w->grabWindow(), Qt::red), 5000);
+        player()->setScaling(tall, MediaAsset::Scaling::Fit);
+        QVERIFY(matches(w->grabWindow().pixelColor(100, 540), Qt::black));
+    }
+
+    // The software renderer draws no video, so this checks where the bars go around one (#420). They
+    // wait for the first frame, because the video's shape isn't known before it.
+    void aFittedVideoHasBarsAroundItsFrame()
+    {
+        m_fakePlayer = std::make_unique<BackgroundPlayer>(
+            m_live, [](MediaAsset::Kind) { return std::make_unique<FakeVideo>(); });
+        QVERIFY(m_engine->setExternalSingletonInstance("Visualis.Ui", "BackgroundPlayer", m_fakePlayer.get()));
+        QQuickWindow *w = output("audience");
+        const QUuid tall = addMedia(MediaAsset::Kind::Video, "/synthetic/phone.mp4");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(tall), {}));
+        QTRY_COMPARE(m_fakePlayer->showing().mediaAsset(), tall);
+        QQuickItem *slot = findItem(w, m_fakePlayer->frontSlot() == 0 ? "backgroundSlotA" : "backgroundSlotB");
+        QVERIFY(slot);
+        QQuickItem *bars = findItem(slot, QLatin1String("backgroundBars"));
+        QVERIFY(bars);
+        m_fakePlayer->setScaling(tall, MediaAsset::Scaling::Fit);
+        QVERIFY(!bars->isVisible());
+
+        QImage frame(90, 160, QImage::Format_RGB32);
+        frame.fill(Qt::red);
+        slot->property("videoSink").value<QVideoSink *>()->setVideoFrame(QVideoFrame(frame));
+        QTRY_VERIFY(bars->isVisible());
+        QCOMPARE(bars->property("picture").toRectF(), QRectF(656.25, 0, 607.5, 1080));
+        m_fakePlayer->setScaling(tall, MediaAsset::Scaling::Fill);
+        QVERIFY(!bars->isVisible());
+    }
+
+    // The stage's next slide draws a background that isn't live as the audience will (#420).
+    void theNextSlideOnStageFollowsTheFilesScaling()
+    {
+        saveImageTemplate();
+        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        MediaAsset portrait;
+        portrait.contentHash = QString(64, 'c');
+        portrait.file = mediaFileFor(portrait.contentHash, "png");
+        portrait.originalName = "Baptism.png";
+        QVERIFY(MediaStore(*songs->library()).save(portrait).ok);
+        const QString id = portrait.id.toString(QUuid::WithoutBraces);
+        m_media[portrait.id] = {MediaAsset::Kind::Image, "/synthetic/baptism.png"};
+        QVERIFY(media->setScaling(id, "fit"));
+
+        Song song = sample();
+        song.id = QUuid::createUuid();
+        ServiceItem songItem{QUuid::createUuid(), ServiceItem::Kind::Song, song.title, song.id, {}, {}, {}, {}, {}, {}, {}};
+        ServiceItem welcome{QUuid::createUuid(), ServiceItem::Kind::Text, "Welcome", {}, {}, {}, "Good morning", {}, {}, {}, {}};
+        welcome.overrides["background"] = id;
+        m_live->setService(QUuid::createUuid(), {liveItem(songItem, song, templateSet({}), {}),
+                                                 liveItem(welcome, std::nullopt, templateSet({}), {})});
+        QQuickWindow *stage = output("stage");
+        QVERIFY(m_live->goToItem(0, 3));
+        QTRY_COMPARE(slideText(stage, "stageImage_next"), QStringLiteral("Good morning"));
+        QCOMPARE(m_live->nextBackgroundId(), id);
+        QQuickItem *still = findIn(stage, "stageImage_next", "slideStill");
+        QVERIFY(still);
+        QCOMPARE(still->property("fillMode").toInt(), 1);   // Image.PreserveAspectFit
+        QVERIFY(media->setScaling(id, "default"));
+        QCOMPARE(still->property("fillMode").toInt(), 2);   // Image.PreserveAspectCrop
+    }
+
     // #261: Still scaling is set in Settings, on the General page.
     void stillScalingIsSetInGeneralSettings()
     {
@@ -1839,9 +1960,9 @@ private:
     }
 
     // A still of one color, as a file the media check points at.
-    QUuid addStill(const QColor &color)
+    QUuid addStill(const QColor &color, const QSize &size = {320, 180})
     {
-        QImage image(320, 180, QImage::Format_RGB32);
+        QImage image(size, QImage::Format_RGB32);
         image.fill(color);
         const QString path = m_files.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".png");
         if (!image.save(path))
@@ -2096,6 +2217,7 @@ private:
     std::vector<std::unique_ptr<QObject>> m_windows;
     QTemporaryDir m_files;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
+    QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };
 
 QTEST_MAIN(OutputsTest)

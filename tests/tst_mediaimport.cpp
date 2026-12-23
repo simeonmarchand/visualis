@@ -781,6 +781,45 @@ private slots:
         QVERIFY(m_media->removeAsset(id));
     }
 
+    // #420: the media tile's Scaling menu saves the choice on the asset, and the media library
+    // notifies the background player.
+    void theScalingIsSavedAndAnnounced()
+    {
+        MediaStore store(*m_songs->library());
+        MediaAsset portrait;
+        portrait.contentHash = QString(64, 'c');
+        portrait.file = mediaFileFor(portrait.contentHash, "jpg");
+        portrait.originalName = "Baptism.jpg";
+        QVERIFY(store.save(portrait).ok);
+        const QString id = portrait.id.toString(QUuid::WithoutBraces);
+        QSignalSpy announced(m_media.get(), &MediaLibrary::scalingChanged);
+
+        QVERIFY(m_media->setScaling(id, "fit"));
+        QCOMPARE(asset("Baptism.jpg").value("scaling"), QVariant("fit"));
+        QCOMPARE(m_media->snapshot().assets.value(portrait.id).scaling, MediaAsset::Scaling::Fit);
+        QCOMPARE(store.load(portrait.id)->scaling, MediaAsset::Scaling::Fit);
+        QCOMPARE(announced.count(), 1);
+        QCOMPARE(announced.first().at(0).value<QUuid>(), portrait.id);
+        QCOMPARE(announced.first().at(1).value<MediaAsset::Scaling>(), MediaAsset::Scaling::Fit);
+
+        // A failed save is reported, and nothing changes: another program holds the library, the
+        // asset was deleted, or this build doesn't know the choice.
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!m_media->setScaling(id, "fill"));
+        }
+        QVERIFY2(m_media->report().contains("Couldn't change the scaling of \"Baptism.jpg\" to fill: another program"),
+                 qPrintable(m_media->report()));
+        QVERIFY(!m_media->setScaling(QUuid::createUuid().toString(), "fill"));
+        QVERIFY2(m_media->report().contains("no longer in the library"), qPrintable(m_media->report()));
+        QVERIFY(!m_media->setScaling(id, "stretch"));
+        QVERIFY2(m_media->report().contains("\"stretch\""), qPrintable(m_media->report()));
+        QCOMPARE(asset("Baptism.jpg").value("scaling"), QVariant("fit"));
+        QCOMPARE(store.load(portrait.id)->scaling, MediaAsset::Scaling::Fit);
+        QCOMPARE(announced.count(), 1);
+    }
+
     // #495: the media tile's Play Once item and the transport's loop button save the end action on
     // the asset. The media library notifies the background player, which applies it at once.
     void theEndActionIsSavedAndAnnounced()

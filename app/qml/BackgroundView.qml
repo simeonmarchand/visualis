@@ -22,25 +22,66 @@ Item {
         opacity: slot.opacity
         visible: slot.kind !== "none" && slot.opacity > 0
 
+        // The picture's own size. It's empty until the picture arrives, for a video with its first frame.
+        readonly property size pictureSize: slot.kind === "video"
+            ? Qt.size(video.sourceRect.width, video.sourceRect.height)
+            : Qt.size(still.implicitWidth, still.implicitHeight)
+        // Where the picture is drawn when it shows whole. VideoOutput.contentRect would say it a frame
+        // late, because it updates only when the video is drawn.
+        readonly property rect picture: {
+            if (pictureSize.width <= 0 || pictureSize.height <= 0)
+                return Qt.rect(0, 0, 0, 0)
+            const scale = Math.min(width / pictureSize.width, height / pictureSize.height)
+            const w = pictureSize.width * scale
+            const h = pictureSize.height * scale
+            return Qt.rect((width - w) / 2, (height - h) / 2, w, h)
+        }
+
         VideoOutput {
             id: video
             anchors.fill: parent
-            fillMode: VideoOutput.PreserveAspectCrop
+            fillMode: view.slot.fit ? VideoOutput.PreserveAspectFit : VideoOutput.PreserveAspectCrop
             visible: view.slot.kind === "video"
         }
         Image {
+            id: still
             objectName: "backgroundStill"
             anchors.fill: parent
             visible: view.slot.kind === "image"
             source: view.slot.image
             cache: false   // each new still has its own URL; keep no old ones around
-            fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+            fillMode: view.slot.fit ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+        }
+        Bars {
+            objectName: "backgroundBars"
+            visible: view.slot.fit && view.picture.width > 0 && view.picture.height > 0
+            picture: view.picture
         }
         Rectangle {
             objectName: "backgroundColor"
             anchors.fill: parent
             visible: view.slot.kind === "color"
             color: view.slot.color || "black"
+        }
+    }
+
+    // The black around a picture that shows whole (#420), so the slot beneath never shows there while
+    // this one fades in. It leaves out the picture's own area: the slot's opacity applies to each
+    // child, so black behind the picture would darken a fade.
+    component Bars: Item {
+        id: bars
+        required property rect picture
+        anchors.fill: parent
+
+        Rectangle { color: "black"; width: bars.picture.x; height: parent.height }
+        Rectangle { color: "black"; x: bars.picture.right; width: parent.width - x; height: parent.height }
+        Rectangle { color: "black"; x: bars.picture.x; width: bars.picture.width; height: bars.picture.y }
+        Rectangle {
+            color: "black"
+            x: bars.picture.x
+            y: bars.picture.bottom
+            width: bars.picture.width
+            height: parent.height - y
         }
     }
 

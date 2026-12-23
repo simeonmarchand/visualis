@@ -21,6 +21,10 @@ Item {
     // `backgroundColor` ("#RRGGBB", #399), if set.
     property bool liveBackground: false
     property url backgroundStill
+    // The scaling and kind of the file `backgroundStill` shows, as in MediaLibrary.asset(), so it's
+    // drawn as the output would draw the file (#420).
+    property string backgroundScaling
+    property string backgroundKind
     property string backgroundColor
     // False leaves out the black under the picture, for a view that draws its own (a tile's
     // rounded preview).
@@ -57,7 +61,9 @@ Item {
         anchors.fill: parent
         visible: !root.liveBackground
         source: root.liveBackground ? "" : root.backgroundStill
-        fillMode: BackgroundPlayer.fillMode === "fit" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+        // Reading fillMode re-evaluates this when the setting changes.
+        fillMode: BackgroundPlayer.fillMode !== "" && BackgroundPlayer.fitsAsset(root.backgroundScaling, root.backgroundKind)
+                  ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         asynchronous: true
     }
 

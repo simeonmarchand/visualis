@@ -18,6 +18,7 @@ struct BackgroundPlayer::Slot {
     std::unique_ptr<BackgroundSource> still;
     BackgroundRef background;   // null when empty
     MediaAsset::Kind kind = MediaAsset::Kind::Image;   // an asset's
+    MediaAsset::Scaling scaling = MediaAsset::Scaling::Default;   // an asset's (#420)
     double opacity = 0;
     double offset = 0;              // BackgroundSlot::offset
     Transition transition;          // the layer's own as it arrived, for LiveState if the next fails
@@ -181,6 +182,7 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
             return why.isEmpty() ? why : why + QStringLiteral(". Pick another background before deleting it.");
         });
         connect(media, &MediaLibrary::atEndChanged, player, &BackgroundPlayer::setAtEnd);
+        connect(media, &MediaLibrary::scalingChanged, player, &BackgroundPlayer::setScaling);
     }
     return player;
 }
@@ -204,6 +206,7 @@ void BackgroundPlayer::setFillMode(const QString &mode)
         return;
     m_fillMode = valid;
     emit fillModeChanged();
+    emit slotsChanged();
 }
 
 void BackgroundPlayer::layerChanged()
@@ -379,6 +382,7 @@ void BackgroundPlayer::loadPending()
     const bool hasAsset = !m_pending->background.mediaAsset().isNull();
     if (hasAsset)
         next.kind = check.kind;
+    next.scaling = check.scaling;
     next.background = m_pending->background;
     next.setPlaysOnce(hasAsset && check.atEnd != MediaAsset::AtEnd::Loop);
     next.layerMuted.reset();
@@ -682,6 +686,28 @@ void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
     updateTimeLeft();
 }
 
+void BackgroundPlayer::setScaling(const QUuid &asset, MediaAsset::Scaling scaling)
+{
+    if (asset.isNull())
+        return;
+    if (m_pending && m_pending->background.mediaAsset() == asset)
+        m_pending->check.scaling = scaling;
+    bool redraw = false;
+    for (const auto &s : m_slots) {
+        if (s->background.mediaAsset() == asset && std::exchange(s->scaling, scaling) != scaling)
+            redraw = true;
+    }
+    if (redraw)
+        emit slotsChanged();
+}
+
+bool BackgroundPlayer::fitsAsset(const QString &scaling, const QString &kind) const
+{
+    return fits(scalingFromName(scaling).value_or(MediaAsset::Scaling::Default),
+                kind == kindName(MediaAsset::Kind::Image) ? MediaAsset::Kind::Image : MediaAsset::Kind::Video,
+                m_fillMode == QLatin1String("fit"));
+}
+
 void BackgroundPlayer::reportShowing()
 {
     if (m_live)
@@ -772,14 +798,18 @@ BackgroundSlot BackgroundPlayer::slot(int n) const
     out.opacity = s.opacity;
     out.offset = s.offset;
     out.front = n == m_front;
-    if (s.background.isNull())
+    const bool stillsFit = m_fillMode == QLatin1String("fit");
+    if (s.background.isNull()) {
+        out.fit = stillsFit;   // draws nothing, but is set like the still it may load next
         return out;
+    }
     if (s.background.isColor()) {
         out.kind = QStringLiteral("color");
         out.color = s.background.color();
         return out;
     }
     out.kind = s.kind == MediaAsset::Kind::Video ? QStringLiteral("video") : QStringLiteral("image");
+    out.fit = fits(s.scaling, s.kind, stillsFit);
     const bool decoding = loading() && n != m_front;   // a still being decoded isn't drawn yet
     if (s.kind == MediaAsset::Kind::Image && !decoding)
         out.image = QUrl(QStringLiteral("image://background/%1/%2").arg(n).arg(s.imageGeneration));

@@ -42,8 +42,8 @@ class MediaLibrary : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY assetsChanged)
     // Returns the assets matching the search, sorted by name. Each map has id, name, kind,
-    // thumbnail, details, and atEnd. kind is "image" or "video", thumbnail is a file URL or empty,
-    // and atEnd is "loop" or "hold".
+    // thumbnail, details, atEnd, and scaling. kind is "image" or "video", thumbnail is a file URL or
+    // empty, atEnd is "loop" or "hold", and scaling is "default", "fill" or "fit".
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
@@ -74,6 +74,10 @@ public:
     // when the end action is unknown, the library is busy, or the asset was deleted or isn't a
     // video. The report then gives the reason.
     Q_INVOKABLE bool setAtEnd(const QString &id, const QString &atEnd);
+    // Sets an image's or video's scaling to "default", "fill" or "fit" (#420) and emits
+    // scalingChanged. The save fails when the scaling is unknown, the library is busy, or the asset
+    // was deleted. The report then gives the reason.
+    Q_INVOKABLE bool setScaling(const QString &id, const QString &scaling);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The
     // thumbnail copy is empty unless the thumbnail is missing too.
@@ -129,6 +133,8 @@ signals:
     void importFinished();
     // Emitted when an asset's end action is saved. The background player applies it at once.
     void atEndChanged(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
+    // Emitted when an asset's scaling is saved. The background player applies it at once.
+    void scalingChanged(const QUuid &asset, visualis::MediaAsset::Scaling scaling);
 
 private:
     struct ImportState;

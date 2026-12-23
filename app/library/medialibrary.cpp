@@ -552,6 +552,27 @@ bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
     return true;
 }
 
+bool MediaLibrary::setScaling(const QString &id, const QString &scaling)
+{
+    if (!m_store)
+        return false;
+    const std::optional<MediaAsset::Scaling> choice = scalingFromName(scaling);
+    if (!choice) {
+        setReport(QStringLiteral("Couldn't change the scaling: \"%1\" isn't a choice.").arg(scaling));
+        return false;
+    }
+    const QUuid asset = QUuid::fromString(id);
+    if (const MediaStore::Result r = m_store->setScaling(asset, *choice); !r.ok) {
+        const std::optional<MediaAsset> found = m_store->load(asset);
+        setReport(QStringLiteral("Couldn't change the scaling of \"%1\" to %2: %3")
+                      .arg(found ? found->originalName : QStringLiteral("it"), scaling, whyNotSaved(r)));
+        return false;
+    }
+    reloadAssets();
+    emit scalingChanged(asset, *choice);
+    return true;
+}
+
 QStringList MediaLibrary::restoreFiles(const QList<RestoreCopy> &copies)
 {
     QStringList errors;
@@ -631,6 +652,7 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
         {"thumbnail", thumb.isEmpty() ? QUrl() : QUrl::fromLocalFile(thumb)},
         {"details", details(a)},
         {"atEnd", atEndName(a.atEnd)},
+        {"scaling", scalingName(a.scaling)},
     };
 }
 

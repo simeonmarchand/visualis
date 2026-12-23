@@ -46,12 +46,15 @@ EditorCanvas {
             anchors.fill: parent
             active: !canvas.stageKind
             sourceComponent: SlideImage {
+                readonly property var asset: MediaLibrary.revision >= 0 && canvas.editor.backgroundId !== "" && backgroundColor === ""
+                                             ? MediaLibrary.asset(canvas.editor.backgroundId) : {}
                 content: canvas.editor.preview
                 backdrop: false   // the canvas is the screen
                 liveBackground: canvas.editor.backgroundId === ""
                 backgroundColor: canvas.editor.backgroundId.startsWith("#") ? canvas.editor.backgroundId : ""
-                backgroundStill: MediaLibrary.revision >= 0 && canvas.editor.backgroundId !== "" && backgroundColor === ""
-                                 ? MediaLibrary.asset(canvas.editor.backgroundId).thumbnail ?? "" : ""
+                backgroundStill: asset.thumbnail ?? ""
+                backgroundScaling: asset.scaling ?? ""
+                backgroundKind: asset.kind ?? ""
                 // It draws only the main region.
                 frameOverride: regionFrame.dragging && canvas.editor.regionId === "main"
                                ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)

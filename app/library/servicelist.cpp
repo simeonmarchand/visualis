@@ -172,11 +172,16 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
             if (!m_open)
                 return;
             // During an import the media library reports a change every 100 ms, so the rows
-            // rebuild only when a length changed.
+            // rebuild only when a length or a file's scaling (#420) changed.
             const auto lengthChanged = [&](const ServiceItem &it) {
                 return runningTime(it, before) != runningTime(it, m_media);
             };
-            if (std::ranges::any_of(m_open->items, lengthChanged))
+            const auto scalingChanged = [&](const MediaAsset &asset) {
+                const auto old = before.assets.constFind(asset.id);
+                return old != before.assets.constEnd() && old->scaling != asset.scaling;
+            };
+            if (std::ranges::any_of(m_open->items, lengthChanged)
+                || std::ranges::any_of(m_media.assets, scalingChanged))
                 emit serviceChanged();
             const bool pending = m_recheck->isActive();
             m_recheck->start();
@@ -1992,6 +1997,8 @@ QVariantList ServiceList::slidesFor(int index) const
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399
                                      {"still", *still},
+                                     {"scaling", known != m_media.assets.constEnd() ? scalingName(known->scaling) : QString()},
+                                     {"assetKind", known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
                                      {"trouble", m_troubles.value(asset)},
                                      {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
                                      {"duration", media && length > 0 ? durationText(length) : QString()},

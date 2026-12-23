@@ -34,6 +34,8 @@ struct BackgroundSlot {
     // edge. Only a push moves it (#414).
     Q_PROPERTY(double offset MEMBER offset)
     Q_PROPERTY(bool front MEMBER front)       // drawn on top: the one showing, or fading in
+    // Whether an image or video shows whole, with bars, or fills the output (#420).
+    Q_PROPERTY(bool fit MEMBER fit)
 
 public:
     QString kind = QStringLiteral("none");
@@ -42,6 +44,7 @@ public:
     double opacity = 0;
     double offset = 0;
     bool front = false;
+    bool fit = false;
 };
 
 // Plays the live background layer (GLOSSARY.md "Background player", #98). It watches
@@ -74,8 +77,8 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(BackgroundSlot slotB READ slotB NOTIFY slotsChanged)
     // The layer's opacity: 0 while cleared.
     Q_PROPERTY(double opacity READ opacity NOTIFY opacityChanged)
-    // How stills meet the output's shape: "fill" (cropped to cover it) or "fit" (whole, with
-    // bars). Saved in the settings.
+    // How an image on the default scaling meets the output's shape (#420): "fill" (cropped to
+    // cover it) or "fit" (whole, with bars). Saved in the settings.
     Q_PROPERTY(QString fillMode READ fillMode WRITE setFillMode NOTIFY fillModeChanged)
     // For the operator: what's playing, and trouble playing it (a stalled video); empty when
     // fine. Why a background was refused is LiveState.backgroundAlert.
@@ -139,6 +142,13 @@ public:
     // Called when the asset's end action changes in the media library. The new end action applies
     // at once to the asset's video, on screen or loading, without a reload.
     void setAtEnd(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
+    // Called when the asset's scaling changes in the media library (#420). It applies at once to the
+    // asset on screen, loading or waiting to load, without a reload.
+    void setScaling(const QUuid &asset, visualis::MediaAsset::Scaling scaling);
+    // Whether a file with this scaling and kind, named as in MediaLibrary.asset(), shows whole, with
+    // bars. For a preview of a file that isn't live. A binding that calls it reads fillMode so it
+    // re-evaluates when the setting changes.
+    Q_INVOKABLE bool fitsAsset(const QString &scaling, const QString &kind) const;
     bool muted() const;
     double volume() const { return m_volume; }
     void setVolume(double volume);

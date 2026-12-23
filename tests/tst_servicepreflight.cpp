@@ -988,6 +988,33 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
+    // #420: a tile draws its file as the output does, so it needs the file's scaling and kind, for
+    // a text slide's background too. The open grid rereads its slides when a file's scaling changes.
+    void tilesFollowTheirFilesScaling()
+    {
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        QVERIFY(m_services->createService("Easter Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
+        QVERIFY(m_services->addText(service, "Welcome", "Welcome to Easter Sunday"));
+        QVERIFY(m_services->setItemBackground(service, itemId(1), ids[1]));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        QCOMPARE(background(0).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(background(1).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(background(1).value("assetKind").toString(), QStringLiteral("image"));
+
+        QSignalSpy changed(m_services, &ServiceList::serviceChanged);
+        QVERIFY(m_media->setScaling(ids[1], "fit"));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(background(0).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(background(1).value("scaling").toString(), QStringLiteral("fit"));
+
+        // A color has no file.
+        QVERIFY(m_services->setItemBackground(service, itemId(1), "#336699"));
+        QCOMPARE(background(1).value("scaling").toString(), QString());
+        QCOMPARE(background(1).value("assetKind").toString(), QString());
+    }
+
     // Show mode's tiles (#407) draw a media item's background from its thumbnail. A text slide's
     // tile draws the background set on its item, but not the service's default (#513). Once the
     // preflight finds that a background's file is missing, the tile shows the file as missing.

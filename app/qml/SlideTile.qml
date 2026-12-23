@@ -11,8 +11,8 @@ Item {
     property slideContent content
     // True for a media item's slide, which has no text.
     property bool media: false
-    // The background the slide shows, as the {id, color, still, trouble, kind, duration} map from
-    // ServiceList.slidesFor. It is {} when the slide has no background.
+    // The background the slide shows, as the {id, color, still, scaling, assetKind, trouble, kind,
+    // duration} map from ServiceList.slidesFor. It is {} when the slide has no background.
     property var background: ({})
     // The color behind the tile, which its rounded corners show.
     property color matte: Theme.bgPanel
@@ -155,6 +155,8 @@ Item {
                 anchors.fill: parent
                 content: tile.content
                 backgroundStill: tile.backgroundStill
+                backgroundScaling: tile.background.scaling ?? ""
+                backgroundKind: tile.background.assetKind ?? ""
                 backgroundColor: tile.backgroundColor
                 backdrop: false   // the preview's own black has the tile's rounded corners
             }
