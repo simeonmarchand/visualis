@@ -5134,6 +5134,42 @@ private slots:
         settings->close();
     }
 
+    // Two libraries share the built-in labels' ids, so the page keeps their rows when another library opens.
+    // Each field must then show that library's name, and never save the first library's name into it (#405).
+    void settingsLabelsFollowTheOpenLibrary()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Labels")));
+        QQuickItem *pane = findItem(settings->contentItem(), "slideLabelsPane");
+        QTRY_VERIFY(findItem(pane, "slideLabelName2"));
+        const auto field = [&] { return findItem(pane, "slideLabelName2"); };
+        const auto swatch = [&] { return findItem(pane, "slideLabelColor2")->property("color").value<QColor>(); };
+        field()->setProperty("text", "Again");
+        QVERIFY(QMetaObject::invokeMethod(field(), "editingFinished"));
+        QCOMPARE(labels->labels()[2].name, "Again");
+        const QString id = labels->labels()[2].id.toString();
+        QVERIFY(labels->setColor(id, "#336699"));
+        QCOMPARE(swatch(), QColor("#336699"));
+        auto *dialog = pane->findChild<QObject *>("slideLabelColorDialog");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor2"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QCOMPARE(field()->property("text").toString(), "Repeat");
+        QCOMPARE(swatch(), QColor(Qt::transparent));
+        QTRY_VERIFY(!dialog->property("visible").toBool());   // it was choosing for the other library
+        QVERIFY(QMetaObject::invokeMethod(field(), "editingFinished"));
+        QCOMPARE(labels->labels(), builtInSlideLabels());
+        QVERIFY(m_songs->library()->setting(savedSlideLabels().setting).isEmpty());
+
+        // The same goes for a name that changes in the open library, such as by an import.
+        QVERIFY(labels->setName(id, "Once more"));
+        QCOMPARE(field()->property("text").toString(), "Once more");
+        settings->close();
+    }
+
     // #261: the identical-displays banner offers Settings → Displays, where they're fixed. No
     // test can connect identical displays, so the hidden button is clicked as it is.
     void theIdenticalDisplaysBannerOpensDisplaySettings()

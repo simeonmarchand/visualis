@@ -26,6 +26,14 @@ ColumnLayout {
         }
     }
 
+    // The color was being chosen for a label in the library that was open.
+    Connections {
+        target: SongLibrary
+        function onLibraryChanged() {
+            colorDialog.cancelIfOpen()
+        }
+    }
+
     Label {
         Layout.fillWidth: true
         text: "Labels mark slides for you in Show and Edit. They never show on an output. Set one from a slide's right-click menu."
@@ -89,11 +97,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: row.name
                 maximumLength: SlideLabels.maxNameLength
-                // As in GroupsPane, the field always ends up showing the stored name.
+                // The field always ends up showing the stored name. It stays bound to the name, because this
+                // row can outlive the library: every library's built-in labels have the same ids.
                 onEditingFinished: {
                     if (text !== row.name)
                         SlideLabels.setName(row.labelId, text)
-                    text = row.name
+                    text = Qt.binding(() => row.name)
                 }
             }
             VIconButton {
