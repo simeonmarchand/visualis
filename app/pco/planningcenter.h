@@ -1,17 +1,18 @@
 #pragma once
 
 #include "pco/credentialstore.h"
+#include "pco/keychaincalls.h"
 #include "pco/pcoauth.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
-#include <QThreadPool>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 class QQmlEngine;
 class QJSEngine;
 
+#include <chrono>
 #include <memory>
 
 // The Planning Center connection for the operator (#52): sign in with a Personal Access
@@ -67,6 +68,8 @@ public:
     // For tests, sets the store that the next QML instance uses, such as one whose startup read waits (#284).
     // Passing null restores the app's own store.
     static void setQmlStore(std::shared_ptr<const CredentialStore> store);
+    // For tests: how long the destructor waits for the Keychain.
+    void setKeychainQuitWait(std::chrono::milliseconds wait) { m_keychain.setQuitWait(wait); }
 
 signals:
     void changed();
@@ -77,9 +80,6 @@ signals:
 private:
     void check(const visualis::PcoCredentials &credentials, bool saveIfAccepted);
     void setStatus(const QString &status);
-    // Runs `work(store)` on the Keychain thread, then `done(result)` back on this one.
-    template<typename Work, typename Done>
-    void onKeychain(Work work, Done done);
 
     QNetworkAccessManager m_network;
     QUrl m_baseUrl{QString::fromLatin1(visualis::kPcoServicesApi)};
@@ -91,7 +91,5 @@ private:
     QString m_status;
     bool m_busy = false;
     bool m_loading = true;
-    // One thread, so Keychain calls run in the order made (sign in, then sign out). Last, so
-    // it's destroyed first and waits for a running call before the rest goes.
-    QThreadPool m_keychain;
+    KeychainCalls m_keychain{this};
 };

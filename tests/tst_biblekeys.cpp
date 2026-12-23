@@ -11,6 +11,7 @@
 #include <QThread>
 #include <QtTest>
 
+#include "heldcall.h"
 #include "testkeychain.h"
 #include "testsettings.h"
 
@@ -72,6 +73,18 @@ private:
     }
     mutable std::mutex m_mutex;
     mutable QList<QThread *> m_threads;
+};
+
+// A store whose saves wait until the test lets them go, as with a Keychain dialog open. It never
+// reaches a Keychain.
+class HeldSaves : public CredentialStore
+{
+public:
+    explicit HeldSaves(std::shared_ptr<HeldCall> save) : CredentialStore("held"), m_save(std::move(save)) {}
+    Result saveSecret(const QByteArray &) const override { return {m_save->run(), {}}; }
+
+private:
+    std::shared_ptr<HeldCall> m_save;
 };
 
 QVariantMap provider(const BibleKeys &keys, const QString &id)
@@ -237,6 +250,23 @@ private slots:
         QTRY_COMPARE(tested.size(), 1);
         QCOMPARE(tested.first().value(1).toBool(), false);
         QVERIFY(provider(*k, "esv").value("status").toString().contains("No key"));
+    }
+
+    // #576: a Keychain dialog can hold a save for as long as it stays open.
+    void quittingDoesntWaitForAKeychainDialog()
+    {
+        auto held = std::make_shared<HeldCall>();
+        const auto release = qScopeGuard([held] { held->release(); });
+        auto k = std::make_unique<BibleKeys>([held](const QString &) { return std::make_shared<HeldSaves>(held); });
+        k->setKeychainQuitWait(std::chrono::milliseconds(1));
+        k->saveKey("esv", kKey);
+        QVERIFY(held->waitUntilStarted());
+
+        QTest::failOnWarning();   // so the message can't be longer than this, or name the key
+        QTest::ignoreMessage(QtWarningMsg,
+                             "gave up waiting for the Keychain; this may not have been done: save the esv key");
+        k.reset();
+        QVERIFY(!held->ended());
     }
 
     void theKeyNeverReachesTheSettings()

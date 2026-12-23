@@ -1,15 +1,16 @@
 #pragma once
 
 #include "pco/credentialstore.h"
+#include "pco/keychaincalls.h"
 
 #include <QNetworkAccessManager>
 #include <QObject>
-#include <QThreadPool>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <chrono>
 #include <memory>
 
 class QJSEngine;
@@ -55,6 +56,8 @@ public:
 
     // For tests: another address for a provider's API.
     void setBaseUrl(const QString &provider, const QUrl &url);
+    // For tests: how long the destructor waits for the Keychain.
+    void setKeychainQuitWait(std::chrono::milliseconds wait) { m_keychain.setQuitWait(wait); }
 
 signals:
     void changed();
@@ -73,15 +76,13 @@ private:
     Provider *find(const QString &id);
     void setStatus(Provider &p, const QString &status);
     void send(const QString &provider, const QByteArray &key);
-    // Runs `work(store)` on the Keychain thread, then `done(result)` back on this one.
-    template<typename Work, typename Done>
-    void onKeychain(const QString &provider, Work work, Done done);
+    // Wraps what to do with a Keychain call's result, so busy() is true until it's done.
+    template<typename Done>
+    auto whileBusy(Done done);
 
     StoreFor m_stores;
     QList<Provider> m_providers;
     QNetworkAccessManager m_network;
     int m_pending = 0;
-    // One thread, so calls run in the order made. Last, so it's destroyed first and waits for
-    // a running call before the rest goes.
-    QThreadPool m_keychain;
+    KeychainCalls m_keychain{this};
 };

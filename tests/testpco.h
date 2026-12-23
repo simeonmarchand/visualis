@@ -9,7 +9,7 @@
 
 // A Planning Center store whose reads wait until the test calls release(), like a Keychain
 // read that a macOS access prompt delays (#284). Call release() before destroying the
-// PlanningCenter, because its Keychain thread waits for the read to finish.
+// PlanningCenter. Otherwise its destructor waits its full time, then leaves the read behind (#576).
 class GatedLoads : public CredentialStore
 {
 public:
