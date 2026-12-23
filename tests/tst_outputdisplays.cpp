@@ -622,6 +622,26 @@ private slots:
         QTRY_VERIFY(outputs->turnedOff().isEmpty());
     }
 
+    // Holding one of these keys switches its output once, so the output doesn't flicker (#587).
+    void aHeldOutputKeySwitchesItOnce_data()
+    {
+        QTest::addColumn<Qt::Key>("key");
+        QTest::addColumn<QString>("role");
+        QTest::newRow("audience") << Qt::Key_1 << QStringLiteral("audience");
+        QTest::newRow("stage") << Qt::Key_2 << QStringLiteral("stage");
+        QTest::newRow("livestream") << Qt::Key_L << QStringLiteral("livestream");
+    }
+    void aHeldOutputKeySwitchesItOnce()
+    {
+        QFETCH(Qt::Key, key);
+        QFETCH(QString, role);
+        QQuickWindow *window = liveOperatorWindow();
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        outputs->assign("livestream", outputs->displays().last().toMap().value("ref").toString());
+        holdKey(window, key, 3, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(outputs->turnedOff(), QStringList{role});
+    }
+
     // When the livestream's display is unplugged, the operator window warns about it by name.
     void theBannerNamesAWaitingLivestream()
     {

@@ -85,7 +85,38 @@ private slots:
         QVERIFY(right >= 0);
         QCOMPARE(roleData(m_mappings, right, "source").toString(), "key");
         QCOMPARE(roleData(m_mappings, right, "command").toString(), "next_slide");
-        QVERIFY(m_mappings->keyRows().contains(QVariantMap({{"key", "Right"}, {"command", "next_slide"}, {"argument", {}}})));
+        QVERIFY(m_mappings->keyRows().contains(QVariantMap({{"key", "Right"}, {"command", "next_slide"}, {"argument", {}}, {"repeats", true}})));
+    }
+
+    // A held key repeats only if its command steps (#579). This depends on the command, not on the key.
+    void onlySteppingRepeatsWhileAKeyIsHeld()
+    {
+        const int right = rowWithKey(m_mappings, "Right");
+        QStringList repeating;
+        for (const QString &command : visualis::commandNames()) {
+            QVariant argument;
+            switch (visualis::commandArgument(command)) {
+            case visualis::CommandArgument::None: break;
+            case visualis::CommandArgument::SlideIndex:
+            case visualis::CommandArgument::ItemIndex: argument = 1; break;
+            case visualis::CommandArgument::GroupKey: argument = "C"; break;
+            case visualis::CommandArgument::SongSlide:
+                argument = visualis::songSlideArgument({QUuid::createUuid(), QUuid::createUuid(), 0});
+                break;
+            case visualis::CommandArgument::StageMessage:
+            case visualis::CommandArgument::StageTimer:
+                argument = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                break;
+            }
+            QVERIFY2(m_mappings->setRow(right, {{"command", command}, {"argument", argument}}),
+                     qPrintable(command + ": " + m_mappings->report()));
+            for (const QVariant &row : m_mappings->keyRows()) {
+                const QVariantMap fields = row.toMap();
+                if (fields["key"] == "Right" && fields["repeats"].toBool())
+                    repeating << command;
+            }
+        }
+        QCOMPARE(repeating, (QStringList{"next_slide", "prev_slide"}));
     }
 
     void editsAreKeptInTheLibrary()
@@ -327,7 +358,7 @@ private slots:
         QCOMPARE(roleData(m_mappings, row, "argument"), QVariant(QVariantList{songId, chorus}));
         QCOMPARE(roleData(m_mappings, row, "slideText").toString(), "Song: Chorus");
         QVERIFY(m_mappings->keyRows().contains(
-            QVariantMap({{"key", "1"}, {"command", "goto_song_slide"}, {"argument", QVariantList{songId, chorus}}})));
+            QVariantMap({{"key", "1"}, {"command", "goto_song_slide"}, {"argument", QVariantList{songId, chorus}}, {"repeats", false}})));
 
         // Another key replaces it.
         QVERIFY(m_mappings->setSlideHotKey(songId, chorus, "Alt+1"));
@@ -803,8 +834,8 @@ private slots:
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Ctrl\\+B.*Cmd"));
         QVERIFY(m_songs->openLibrary(m_folder));
         QCOMPARE(m_mappings->keyRows(), (QVariantList{
-                     QVariantMap{{"key", "PgDown"}, {"command", "next_slide"}, {"argument", {}}},
-                     QVariantMap{{"key", "N"}, {"command", "next_slide"}, {"argument", {}}},
+                     QVariantMap{{"key", "PgDown"}, {"command", "next_slide"}, {"argument", {}}, {"repeats", true}},
+                     QVariantMap{{"key", "N"}, {"command", "next_slide"}, {"argument", {}}, {"repeats", true}},
                  }));
         // They're kept, not deleted for every computer on the next edit (review r1 #4).
         QVERIFY(m_mappings->setRow(0, {{"command", "black"}}));

@@ -11,6 +11,7 @@
 #include "library/songlibrary.h"
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
+#include "live/livemark.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "pco/songlink.h"
@@ -1529,6 +1530,26 @@ bool ServiceList::goLive(int index, int slide)
     // Always the items as shown, even when this service is already live: another program
     // may have changed it since LiveState last took its items (#176).
     return m_live->goToServiceItem(m_open->id, m_liveItems, m_open->defaultBackground, index, slide);
+}
+
+bool ServiceList::takeSelectedLive(bool patternOnAudience)
+{
+    const bool slideIsLive = m_selected >= 0 && m_selected == openLiveIndex() && m_live->slideIndex() >= 0;
+    if (!slideIsLive)
+        return goLive(m_selected);
+    const LiveMark::State mark = LiveMark::stateOf(*m_live);
+    if (!patternOnAudience && (mark == LiveMark::Live || mark == LiveMark::Stream))
+        return false;
+    // This does the same as a click on the live slide's tile. LiveState has the item even if its song
+    // was deleted.
+    if (!m_live->goToSlide(m_live->slideIndex()))
+        return false;
+    // This logs only the title and slide number, as LiveState does (#355).
+    const QString title = m_live->songTitle().isEmpty() ? QStringLiteral("(untitled)") : m_live->songTitle();
+    qCInfo(lcServices).noquote() << QStringLiteral("live: \"%1\" (slide %2/%3), Return pressed")
+                                        .arg(title, QString::number(m_live->slideIndex() + 1),
+                                             QString::number(m_live->slides().size()));
+    return true;
 }
 
 void ServiceList::syncLiveService()
