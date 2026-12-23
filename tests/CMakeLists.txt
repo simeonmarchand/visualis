@@ -63,10 +63,14 @@ if(APPLE)
     target_include_directories(tst_coremidi PRIVATE ${CMAKE_SOURCE_DIR}/app)
     target_link_libraries(tst_coremidi PRIVATE "-framework CoreMIDI" "-framework CoreFoundation")
 endif()
-visualis_add_test(tst_outputdisplays Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+visualis_add_test(tst_outputdisplays Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_outputdisplays PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # Uses three displays so an output can go on one while the operator window is on another.
 set_tests_properties(tst_outputdisplays PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
+visualis_add_test(tst_testpattern Qt6::Multimedia Qt6::Quick visualis_ui visualis_core)
+target_include_directories(tst_testpattern PRIVATE ${CMAKE_SOURCE_DIR}/app)
+set_tests_properties(tst_testpattern PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_library visualis_core)
 visualis_add_test(tst_backup visualis_core)

@@ -136,6 +136,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
     qCInfo(lcLive).noquote()
         << QStringLiteral("live [%1]: \"%2\" (%3)").arg(liveItemKindName(m_live), title, where);
     emit changed();
+    if (hasSlide())
+        emit slideWentLive();
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
@@ -392,6 +394,7 @@ bool LiveState::moveTo(int n)
     m_index = n;
     enterSlide();
     emit changed();
+    emit slideWentLive();
     return true;
 }
 
@@ -756,15 +759,16 @@ void LiveState::clearLowerThird()
 
 void LiveState::clearAll()
 {
-    if (m_textCleared && m_background.cleared && m_lowerThirdCleared && m_cover == Cover::None)
-        return;
-    m_cover = Cover::None;
-    m_textCleared = true;
-    m_lowerThirdCleared = true;
-    if (!m_background.cleared)
-        m_background.forceFade = false;
-    m_background.cleared = true;
-    emit changed();
+    if (!m_textCleared || !m_background.cleared || !m_lowerThirdCleared || m_cover != Cover::None) {
+        m_cover = Cover::None;
+        m_textCleared = true;
+        m_lowerThirdCleared = true;
+        if (!m_background.cleared)
+            m_background.forceFade = false;
+        m_background.cleared = true;
+        emit changed();
+    }
+    emit allCleared();
 }
 
 bool LiveState::goToBlack()

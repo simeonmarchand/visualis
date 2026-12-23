@@ -3,6 +3,7 @@
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 #include "output/stagelayout.h"
+#include "output/testpattern.h"
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
 #include "background/backgroundsource.h"
@@ -1325,6 +1326,77 @@ private slots:
         QCOMPARE(placement.count(), 0);
     }
 
+    // A test pattern (#426) draws over the slide, black and the logo, as go to black does. The live
+    // state and the background player keep running under it, so ending it shows what was there.
+    void aTestPatternCoversEverythingAndComesOffCleanly()
+    {
+        QQuickWindow *w = output("audience");
+        m_live->show(plainLyrics(), 1);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::red), 5000);
+        QTRY_VERIFY(!isAll(w->grabWindow(), Qt::red));
+        const QImage before = w->grabWindow();
+        QSignalSpy live(m_live, &LiveState::changed);
+        QSignalSpy slots_(player(), &BackgroundPlayer::slotsChanged);
+        QSignalSpy transport(player(), &BackgroundPlayer::transportChanged);
+
+        testPattern()->choose(TestPattern::White, "audience");
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+        testPattern()->stop();
+        QCOMPARE(w->grabWindow(), before);
+        QCOMPARE(live.count() + slots_.count() + transport.count(), 0);
+
+        testPattern()->choose(TestPattern::White, "audience");
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+        m_live->setLogo(addStill(Qt::blue));
+        QVERIFY(m_live->goToLogo());
+        QTRY_COMPARE(findItem(w, "coverLogo")->property("status").toInt(), 1);   // Image.Ready
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+        testPattern()->stop();
+        QVERIFY(isMostly(w->grabWindow(), Qt::blue));
+    }
+
+    void anOutputThatsOffShowsNoTestPattern()
+    {
+        QQuickWindow *w = output("audience");
+        outputs()->setTurnedOff("audience", true);
+        testPattern()->choose(TestPattern::White, "");
+        QVERIFY(isAll(w->grabWindow(), Qt::black));
+        outputs()->setTurnedOff("audience", false);
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+    }
+
+    // A pattern would cover the camera on a keyed stream, so the stream shows it only when the
+    // operator chose the livestream or all outputs.
+    void aTestPatternReachesTheLivestreamOnlyWhenItsPicked()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *w = output("livestream");
+        testPattern()->choose(TestPattern::White, "audience");
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+        testPattern()->choose(TestPattern::White, "livestream");
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+        testPattern()->choose(TestPattern::White, "");
+        QVERIFY(isAll(w->grabWindow(), Qt::white));
+    }
+
+    // The window draws each pattern, and each one looks different from the one before.
+    void eachTestPatternDraws()
+    {
+        QQuickWindow *w = output("stage");
+        QImage last = w->grabWindow();
+        for (const auto &[kind, name] : {std::pair{TestPattern::Identify, "identify"}, std::pair{TestPattern::FocusGrid, "focus-grid"},
+                                         std::pair{TestPattern::ColorBars, "color-bars"}, std::pair{TestPattern::GraySteps, "gray-steps"},
+                                         std::pair{TestPattern::White, "white"}}) {
+            testPattern()->choose(kind, "");
+            const QImage drawn = w->grabWindow();
+            QVERIFY2(drawn != last, name);
+            last = drawn;
+            snapshot(w, QStringLiteral("test-pattern-%1").arg(QLatin1String(name)));
+        }
+    }
+
     void switchingStillsShowsTheNewOne()
     {
         QQuickWindow *w = output("audience");
@@ -1813,6 +1885,11 @@ private:
     OutputController *outputs() const
     {
         return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
+    TestPattern *testPattern() const
+    {
+        return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
     }
 
     LivestreamLook *livestreamLook() const

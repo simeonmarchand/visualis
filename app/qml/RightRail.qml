@@ -114,11 +114,13 @@ Rectangle {
                 readonly property string role: PreviewLayout.shownId === "" ? "audience" : "stage"
                 // An output that's off (#422) shows black on its display, whatever the preview shows.
                 readonly property bool outputOff: OutputController.turnedOff.includes(role)
+                // A test pattern (#426) covers what the preview shows.
+                readonly property bool patternUp: TestPattern.shownOn.includes(role)
                 // A stage template is on a display only if it's the one the stage output draws.
                 visible: OutputController.onDisplay.includes(role)
                          && (role === "audience" || PreviewLayout.shownId === StageLayout.drawnId)
-                text: outputOff ? "Off" : "Display"
-                tone: outputOff ? "warning"
+                text: outputOff ? "Off" : patternUp ? "Test pattern" : "Display"
+                tone: outputOff || patternUp ? "warning"
                     : role === "audience" ? "success" : "next"   // teal marks the stage display in use
                 showDot: true
             }
@@ -278,8 +280,9 @@ Rectangle {
                     objectName: "clearAllButton"
                     labelText: "Clear All"
                     shortcutHint: "Esc"
-                    // Clear All removes a cover too (#360).
+                    // Clear All also removes a cover (#360) and a test pattern (#426).
                     layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
+                                 || TestPattern.kind !== TestPattern.None
                     onClicked: Commands.run("clear_all")
                 }
 

@@ -11,6 +11,7 @@ class OutputController;
 class QJSEngine;
 class QQmlEngine;
 class StageLayout;
+class TestPattern;
 
 // Whether the people on stage can see the stage message (#373) or stage timer (#372) that's up.
 // The rail's lists and strips all read this, so they always agree.
@@ -29,7 +30,7 @@ class StageStatus : public QObject
 
 public:
     StageStatus(StageLayout *layout, OutputController *outputs, visualis::StageMessageState *message,
-                QObject *parent = nullptr);
+                TestPattern *pattern, QObject *parent = nullptr);
     static StageStatus *create(QQmlEngine *qml, QJSEngine *);
 
     QString messageProblem() const;
@@ -46,4 +47,5 @@ private:
     QPointer<StageLayout> m_layout;
     QPointer<OutputController> m_outputs;
     QPointer<visualis::StageMessageState> m_message;
+    QPointer<TestPattern> m_pattern;
 };
