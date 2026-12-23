@@ -4167,6 +4167,29 @@ private slots:
         QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
         QVERIFY(borderIs("live"));
         QVERIFY(item(window, "clearAllButton")->property("layerActive").toBool());
+
+        // The cover shows with nothing under it too.
+        m_live->clearAll();
+        QVERIFY(!badge->isVisible());
+        QVERIFY(borderIs("borderDefault"));
+        QTest::keyClick(window, Qt::Key_Period);
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("BLACK"));
+        QVERIFY(borderIs("offScreen"));
+        QTest::keyClick(window, Qt::Key_Period);
+
+        // Only the livestream shows this lower third.
+        ServiceItem speaker;
+        speaker.id = QUuid::createUuid();
+        speaker.kind = ServiceItem::Kind::Text;
+        speaker.body = "Jane Doe";
+        speaker.overrides = {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)},
+                             {"lowerThirdRoute", "livestream"}};
+        QVERIFY(m_live->show(liveItem(speaker, std::nullopt, templateSet({}), {})));
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("STREAM"));
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("neutral"));
+        QVERIFY(borderIs("offScreen"));
     }
 
     // #145: tactile layer clear pills reflect live layer state, clear/restore layers on

@@ -25,6 +25,10 @@ class LiveMark : public QObject
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)
+    // The mark for the whole output and its word, for the right rail. It counts everything that's on,
+    // such as a background with no slide. Cleared means nothing is on.
+    Q_PROPERTY(State outputState READ outputState NOTIFY changed)
+    Q_PROPERTY(QString outputText READ outputText NOTIFY changed)
 
 public:
     // Stream is a lower third whose route sends it only to the livestream (#387).
@@ -37,6 +41,8 @@ public:
     State state() const { return m_state; }
     QString text() const;
     bool onScreen() const { return m_state == Live; }
+    State outputState() const { return m_outputState; }
+    QString outputText() const;
     bool covered() const { return m_state == Black || m_state == Logo; }
 
 signals:
@@ -47,4 +53,5 @@ private:
 
     QPointer<visualis::LiveState> m_live;
     State m_state = Cleared;
+    State m_outputState = Cleared;
 };

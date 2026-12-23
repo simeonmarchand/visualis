@@ -72,7 +72,7 @@ The slide you took live and its item's header are marked **LIVE** while the audi
 - **BLACK** or **LOGO** means black or the logo covers the audience output. If the logo's file is missing, the mark says **BLACK**, because the audience sees black.
 - **STREAM** means the slide is a lower third set to **Livestream only**. The livestream shows it, but the audience doesn't see it.
 
-In the sidebar, the live service shows the same word. The live item's bar and icon are grey whenever the word isn't **LIVE**. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on.
+In the sidebar, the live service shows the same word. The live item's bar and icon are grey whenever the word isn't **LIVE**. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on, and **STREAM** when only the livestream shows something.
 
 The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
 

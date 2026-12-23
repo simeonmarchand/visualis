@@ -127,10 +127,10 @@ Rectangle {
 
             VBadge {
                 objectName: "livePreviewBadge"
-                // Lit when anything is on, even a background with no slide. Only a cover changes its word.
-                visible: rightRail.anyLive
-                text: LiveMark.covered ? LiveMark.text : "LIVE"
-                tone: LiveMark.covered ? "neutral" : "live"
+                // Lit when anything is on, even a background with no slide, or a cover with nothing under it.
+                visible: LiveMark.outputState !== LiveMark.Cleared
+                text: LiveMark.outputText
+                tone: LiveMark.outputState === LiveMark.Live ? "live" : "neutral"
                 showDot: true
             }
         }
@@ -261,9 +261,9 @@ Rectangle {
                         radius: Theme.radiusMd
                         color: "transparent"
                         border.width: 1
-                        border.color: !rightRail.anyLive ? Theme.borderDefault
-                                    : LiveMark.covered ? Theme.offScreen
-                                    : Theme.live
+                        border.color: LiveMark.outputState === LiveMark.Live ? Theme.live
+                                    : LiveMark.outputState === LiveMark.Cleared ? Theme.borderDefault
+                                    : Theme.offScreen
                     }
                 }
             }

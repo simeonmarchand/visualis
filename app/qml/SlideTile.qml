@@ -222,7 +222,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.margins: Theme.xs + 2
                 height: 18
-                tone: tile.videoShowing ? "live" : "neutral"
+                tone: tile.videoShowing && !LiveMark.covered ? "live" : "neutral"
                 filled: true
                 monospace: true
                 text: [!tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing",

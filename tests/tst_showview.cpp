@@ -287,6 +287,11 @@ private slots:
         QTRY_VERIFY(banner->isVisible());
         QVERIFY2(banner->property("text").toString().contains("Live: Sunday"),
                  qPrintable(banner->property("text").toString()));
+        QCOMPARE(banner->property("tone").toString(), QStringLiteral("live"));
+        m_live->goToBlack();   // it still names what's live, without the live color (#577)
+        QCOMPARE(banner->property("tone").toString(), QStringLiteral("neutral"));
+        QVERIFY(banner->property("text").toString().contains("Live: Sunday"));
+        m_live->goToBlack();
 
         QVERIFY(m_services->addSong(m_songs->selectedId()));
         QVERIFY(m_services->goLive(0));
@@ -2346,6 +2351,11 @@ private slots:
 
         QVERIFY(m_services->goLive(5));
         QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Playing · 0:02"));
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("live"));
+        m_live->goToBlack();   // it plays on under the cover (#577)
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("neutral"));
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("Playing · 0:02"));
+        m_live->goToBlack();
         QVERIFY(m_live->toggleBackgroundPaused());
         QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("Paused · 0:02"));
         m_live->clearBackground();

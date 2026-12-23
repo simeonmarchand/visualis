@@ -39,9 +39,10 @@ LiveItem lowerThirdItem(const QString &route)
                                  {"lowerThirdRoute", route}});
 }
 
-LiveItem onBackground(LiveItem item)
+LiveItem onBackground(LiveItem item, SlideBackground::Source source = SlideBackground::Source::Slide,
+                      const QUuid &asset = kPicture)
 {
-    item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, SlideBackground::Source::Slide};
+    item.slides[0].background = SlideBackground{BackgroundRef::media(asset), {}, source};
     return item;
 }
 
@@ -54,8 +55,14 @@ LiveItem itemNamed(const QString &name)
         return onBackground(textItem("Welcome!"));
     if (name == "blank")
         return textItem("");
-    if (name == "blank on a background")
+    if (name == "blank with its own picture")
         return onBackground(textItem(""));
+    if (name == "blank with its item's picture")
+        return onBackground(textItem(""), SlideBackground::Source::Item);
+    if (name == "blank with a missing picture")
+        return onBackground(textItem(""), SlideBackground::Source::Slide, kMissing);
+    if (name == "blank on its song's background")
+        return onBackground(textItem(""), SlideBackground::Source::Song);
     if (name == "presentation") {
         LiveItem item = textItem("");
         item.slides[0].content->image = "/media/deck/slide-1.png";
@@ -72,6 +79,18 @@ LiveItem itemNamed(const QString &name)
     if (name == "lower third on livestream")
         return lowerThirdItem("livestream");
     qFatal("no item %s", qPrintable(name));
+}
+
+// Gives `live` a logo and media files that are all there except kMissing.
+void prepare(LiveState &live)
+{
+    live.setMediaCheck([](const QUuid &id) {
+        MediaCheck c;
+        c.status = id == kMissing ? MediaStatus::Missing : MediaStatus::Ok;
+        c.path = id == kMissing ? QString() : QStringLiteral("/media/still.jpg");
+        return c;
+    });
+    live.setLogo(kLogo);
 }
 
 void run(LiveState &live, const QString &action)
@@ -153,10 +172,22 @@ private slots:
         row("blank", {}, "LIVE");
         row("blank", {"clear background"}, "LIVE");
         row("blank", {"clear all"}, "CLEARED");
-        row("blank on a background", {"clear text"}, "LIVE");
-        row("blank on a background", {"other background"}, "LIVE");
-        row("blank on a background", {"clear background"}, "CLEARED");
-        row("blank on a background", {"clear all"}, "CLEARED");
+        // A picture set on the slide or its item is what the slide shows, as with a media item. A
+        // background it inherits is only behind it, so another one can take its place.
+        for (const char *item : {"blank with its own picture", "blank with its item's picture"}) {
+            row(item, {}, "LIVE");
+            row(item, {"clear text"}, "LIVE");
+            row(item, {"other background"}, "CLEARED");
+            row(item, {"other background", "slide live"}, "LIVE");
+            row(item, {"clear background"}, "CLEARED");
+            row(item, {"clear all"}, "CLEARED");
+        }
+        row("blank with a missing picture", {}, "CLEARED");
+        row("blank with a missing picture", {"other background"}, "CLEARED");
+        row("blank on its song's background", {"clear text"}, "LIVE");
+        row("blank on its song's background", {"other background"}, "LIVE");
+        row("blank on its song's background", {"clear background"}, "CLEARED");
+        row("blank on its song's background", {"clear all"}, "CLEARED");
 
         // A lower third's route decides which outputs draw it (#387). A clear or a cover also removes it
         // from the livestream, so their words replace STREAM.
@@ -184,19 +215,64 @@ private slots:
         QFETCH(QStringList, actions);
         QFETCH(QString, mark);
         LiveState live;
-        live.setMediaCheck([](const QUuid &id) {
-            MediaCheck c;
-            c.status = id == kMissing ? MediaStatus::Missing : MediaStatus::Ok;
-            c.path = id == kMissing ? QString() : QStringLiteral("/media/still.jpg");
-            return c;
-        });
-        live.setLogo(kLogo);
+        prepare(live);
         const LiveMark liveMark(&live);
 
         QVERIFY(live.show(itemNamed(item)));
         for (const QString &action : std::as_const(actions))
             run(live, action);
         QCOMPARE(liveMark.text(), mark);
+    }
+
+    // The word for the whole output, which the right rail shows. It counts everything that's on,
+    // whichever slide put it there.
+    void theOutputsWordCountsEverythingThatIsOn_data()
+    {
+        QTest::addColumn<QStringList>("items");
+        QTest::addColumn<QStringList>("actions");
+        QTest::addColumn<QString>("word");
+
+        const auto row = [](const QStringList &items, const QStringList &actions, const char *word) {
+            QTest::addRow("%s: %s", qPrintable(items.join(" then ")), qPrintable(actions.join(", ")))
+                << items << actions << QString(word);
+        };
+        const QString stream = "lower third on livestream";
+        row({}, {}, "CLEARED");
+        row({}, {"black"}, "BLACK");
+        row({}, {"logo"}, "LOGO");
+        row({}, {"other background"}, "LIVE");
+        row({"text"}, {}, "LIVE");
+        row({"text"}, {"clear text"}, "CLEARED");
+        row({"text"}, {"clear text", "black"}, "BLACK");
+        row({"text on a background"}, {"clear text"}, "LIVE");
+        row({"text on a background"}, {"clear all"}, "CLEARED");
+        row({"text"}, {"logo"}, "LOGO");
+        row({"text"}, {"lose the logo file", "logo"}, "BLACK");
+        row({"lower third on main"}, {}, "LIVE");
+        row({"lower third on both"}, {}, "LIVE");
+        row({stream}, {}, "STREAM");
+        row({stream}, {"other background"}, "LIVE");
+        row({stream}, {"clear lower third"}, "CLEARED");
+        row({stream}, {"black"}, "BLACK");
+        row({"text", stream}, {}, "LIVE");
+        row({"text", stream}, {"clear text"}, "STREAM");
+        row({stream, "text"}, {}, "LIVE");
+        row({stream, "text"}, {"clear text"}, "STREAM");   // the lower third is still on the livestream
+    }
+    void theOutputsWordCountsEverythingThatIsOn()
+    {
+        QFETCH(QStringList, items);
+        QFETCH(QStringList, actions);
+        QFETCH(QString, word);
+        LiveState live;
+        prepare(live);
+        const LiveMark liveMark(&live);
+
+        for (const QString &item : std::as_const(items))
+            QVERIFY(live.show(itemNamed(item)));
+        for (const QString &action : std::as_const(actions))
+            run(live, action);
+        QCOMPARE(liveMark.outputText(), word);
     }
 
     // A media item leaves the previous lyrics up. The mark is about the item's picture, and clearing
@@ -227,8 +303,8 @@ private slots:
         QCOMPARE(mark.state(), LiveMark::Cleared);
     }
 
-    // changed() fires only when the word changes, so a slide move doesn't redraw the marks.
-    void itReportsOnlyAChangeOfTheMark()
+    // changed() fires only when a word changes, so a slide move doesn't redraw the marks.
+    void itReportsOnlyAChangeOfAWord()
     {
         LiveState live;
         QVERIFY(live.show(textItem("Welcome!")));

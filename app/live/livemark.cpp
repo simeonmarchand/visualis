@@ -23,22 +23,47 @@ LiveMark::State slideMark(const LiveState &live)
     }
     if (slide.content && (hasText(*slide.content) || !slide.content->image.isEmpty()))
         return upIf(!live.textCleared());
+    // A slide with no text shows only a background. If it has none, all it put up is an empty text layer.
+    if (!slide.background)
+        return upIf(slide.content && !live.textCleared());
     const BackgroundLayer &background = live.storedBackground();
-    // A media item is only its picture, so another background replaces it.
-    if (!slide.content)
-        return upIf(!background.cleared && slide.background && slide.background->background == background.background);
-    // A blank slide shows only its background. If it has none of its own, it has only an empty text layer.
-    return upIf(slide.background ? !background.cleared : !live.textCleared());
+    // A picture set on the slide or its item is what the slide shows, so another background replaces it.
+    // An inherited background is only behind the slide.
+    const bool replaced = slide.background->own() && slide.background->background != background.background;
+    return upIf(!background.cleared && !replaced);
 }
 
-LiveMark::State markFor(const LiveState &live)
+// The mark for everything that's on, ignoring any cover.
+LiveMark::State layersMark(const LiveState &live)
+{
+    if (live.hasContent() || (!live.backgroundCleared() && !live.storedBackground().background.isNull()))
+        return LiveMark::Live;
+    if (!live.hasLowerThird())
+        return LiveMark::Cleared;
+    return live.lowerThird().showsOnMain() ? LiveMark::Live : LiveMark::Stream;
+}
+
+// The mark for a cover, or `under` when nothing covers the audience output.
+LiveMark::State coverOr(const LiveState &live, LiveMark::State under)
 {
     switch (audienceCover(live)) {
     case LiveState::Cover::Black: return LiveMark::Black;
     case LiveState::Cover::Logo: return LiveMark::Logo;
     case LiveState::Cover::None: break;
     }
-    return slideMark(live);
+    return under;
+}
+
+QString wordFor(LiveMark::State state)
+{
+    switch (state) {
+    case LiveMark::Live: return QStringLiteral("LIVE");
+    case LiveMark::Cleared: return QStringLiteral("CLEARED");
+    case LiveMark::Black: return QStringLiteral("BLACK");
+    case LiveMark::Logo: return QStringLiteral("LOGO");
+    case LiveMark::Stream: return QStringLiteral("STREAM");
+    }
+    return {};
 }
 
 } // namespace
@@ -58,21 +83,21 @@ LiveMark *LiveMark::create(QQmlEngine *qml, QJSEngine *)
 
 QString LiveMark::text() const
 {
-    switch (m_state) {
-    case Live: return QStringLiteral("LIVE");
-    case Cleared: return QStringLiteral("CLEARED");
-    case Black: return QStringLiteral("BLACK");
-    case Logo: return QStringLiteral("LOGO");
-    case Stream: return QStringLiteral("STREAM");
-    }
-    return {};
+    return wordFor(m_state);
+}
+
+QString LiveMark::outputText() const
+{
+    return wordFor(m_outputState);
 }
 
 void LiveMark::update()
 {
-    const State state = markFor(*m_live);
-    if (state == m_state)
+    const State state = coverOr(*m_live, slideMark(*m_live));
+    const State outputState = coverOr(*m_live, layersMark(*m_live));
+    if (state == m_state && outputState == m_outputState)
         return;
     m_state = state;
+    m_outputState = outputState;
     emit changed();
 }
