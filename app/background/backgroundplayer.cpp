@@ -99,17 +99,14 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             // LiveState does nothing when a video ends after the layer has moved to another
             // background.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
-                updateTimeLeft();
                 if (m_live && isShowing(n, source))
                     m_live->backgroundEnded(m_slots[n]->background.mediaAsset());
             });
         }
         m_slots[n] = std::move(slot);
     }
-    // The status counts too: after a scrub back from the end, the position changes while the video
-    // still counts as ended, and only the status says when that is over.
-    for (auto signal : {&BackgroundPlayer::slotsChanged, &BackgroundPlayer::statusChanged,
-                        &BackgroundPlayer::transportChanged, &BackgroundPlayer::positionChanged})
+    for (auto signal : {&BackgroundPlayer::slotsChanged, &BackgroundPlayer::transportChanged,
+                        &BackgroundPlayer::positionChanged})
         connect(this, signal, this, &BackgroundPlayer::updateTimeLeft);
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
@@ -161,15 +158,7 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     layerChanged();
 }
 
-BackgroundPlayer::~BackgroundPlayer()
-{
-    // A video source stops its player as it is destroyed and signals that. By then its slot is gone,
-    // so nothing here may handle the signal.
-    for (const auto &slot : m_slots) {
-        slot->video->disconnect(this);
-        slot->still->disconnect(this);
-    }
-}
+BackgroundPlayer::~BackgroundPlayer() = default;
 
 BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
 {

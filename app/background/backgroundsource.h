@@ -54,7 +54,7 @@ signals:
     void ready();
     void failed(const QString &why);
     void statusChanged();
-    // Emitted when the paused state or the duration changes.
+    // Emitted when the paused state, the ended state or the duration changes.
     void transportChanged();
     void positionChanged();
     // Emitted when a video set to play once reaches its end.

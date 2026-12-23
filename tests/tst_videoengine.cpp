@@ -432,58 +432,53 @@ private slots:
         QVERIFY(!source.paused());
     }
 
+    // Reaching the end, and leaving it by a scrub, change what paused() and hasEnded() say, so both are
+    // transport changes. Each is signalled once the new state can be read.
+    void endingAndScrubbingBackAreTransportChanges()
+    {
+        VideoSource source(fakeBackend());
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        source.load(kClip.toLocalFile());
+        FakePlayer *player = fakePlayer();
+        player->deliverFrame();
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QList<bool> ended;
+        connect(&source, &BackgroundSource::transportChanged, this, [&] { ended << source.hasEnded(); });
+
+        player->finish();
+        QCOMPARE(ended, QList<bool>{true});
+        source.seek(500);
+        QCOMPARE(ended, (QList<bool>{true, false}));
+        QCOMPARE(player->position(), 500);
+        source.seek(900);   // an ordinary scrub changes only the position
+        QCOMPARE(ended.size(), 2);
+    }
+
     // Stopping the engine's player reports a transport change. When the background player goes away
     // with a video on screen, as when the app quits, it must not act on that one: its slots are
     // already being destroyed.
     void aBackgroundPlayerGoesAwayWhileItsVideoPlays()
     {
-        const QUuid video = QUuid::createUuid();
-        LiveState live;
-        live.setMediaCheck([](const QUuid &) {
-            MediaCheck c;
-            c.status = MediaStatus::Ok;
-            c.kind = MediaAsset::Kind::Video;
-            c.path = kClip.toLocalFile();
-            return c;
-        });
-        auto background = std::make_unique<BackgroundPlayer>(
-            &live, [this](MediaAsset::Kind) { return std::make_unique<VideoSource>(fakeBackend()); });
-        QVideoSink a, b;
-        background->addOutput(&a, &b);
-        QVERIFY(live.setBackground(BackgroundRef::media(video), {}));
+        const auto shown = pickVideo(MediaAsset::AtEnd::Loop);
         QVERIFY(fakePlayer());
         fakePlayer()->deliverFrame();
-        QTRY_COMPARE(background->showing().mediaAsset(), video);
-        background.reset();
+        QTRY_COMPARE(shown->player->showing().mediaAsset(), shown->video);
+        shown->player.reset();
         QVERIFY(!fakePlayer());
     }
 
-    // #563: the time left that the stage shows, from the player's own position and end. A scrub back
-    // from the end moves the player before the engine leaves its ended state, and the reading still
-    // comes back.
+    // #563: the time left that the stage shows, from the player's own position, length and end.
     void theTimeLeftFollowsThePlayer()
     {
-        const QUuid video = QUuid::createUuid();
-        LiveState live;
-        live.setMediaCheck([](const QUuid &) {
-            MediaCheck c;
-            c.status = MediaStatus::Ok;
-            c.kind = MediaAsset::Kind::Video;
-            c.atEnd = MediaAsset::AtEnd::Hold;
-            c.path = kClip.toLocalFile();
-            return c;
-        });
-        BackgroundPlayer background(&live, [this](MediaAsset::Kind) {
-            return std::make_unique<VideoSource>(fakeBackend());
-        });
-        QVideoSink a, b;
-        background.addOutput(&a, &b);
-        QVERIFY(live.setBackground(BackgroundRef::media(video), {}));
+        const auto shown = pickVideo(MediaAsset::AtEnd::Hold);
+        const BackgroundPlayer &background = *shown->player;
         FakePlayer *player = fakePlayer();
         QVERIFY(player);
         player->setDuration(0);   // not read from the file yet
         player->deliverFrame();
-        QTRY_COMPARE(background.showing().mediaAsset(), video);
+        QTRY_COMPARE(background.showing().mediaAsset(), shown->video);
         QCOMPARE(background.timeLeft(), QString());
 
         player->setDuration(90'000);
@@ -492,9 +487,9 @@ private slots:
         QCOMPARE(background.timeLeft(), QStringLiteral("0:01"));
         player->finish();
         QCOMPARE(background.timeLeft(), QString());
-        QVERIFY(live.background().paused);
+        QVERIFY(shown->live.background().paused);
 
-        background.seek(60'000);
+        shown->player->seek(60'000);
         QCOMPARE(background.timeLeft(), QStringLiteral("0:30"));
     }
 
@@ -767,6 +762,34 @@ private:
 
     // The engine's player, or null while the engine has none.
     FakePlayer *fakePlayer() const { return m_player.data(); }
+
+    // A background player over the fake video player.
+    struct ShownVideo
+    {
+        const QUuid video = QUuid::createUuid();
+        LiveState live;
+        QVideoSink slotA, slotB;
+        std::unique_ptr<BackgroundPlayer> player;   // goes first
+    };
+
+    // Picks a video with `atEnd` as the background. It's on screen once its first frame is delivered.
+    std::unique_ptr<ShownVideo> pickVideo(MediaAsset::AtEnd atEnd)
+    {
+        auto shown = std::make_unique<ShownVideo>();
+        shown->live.setMediaCheck([atEnd](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Ok;
+            c.kind = MediaAsset::Kind::Video;
+            c.atEnd = atEnd;
+            c.path = kClip.toLocalFile();
+            return c;
+        });
+        shown->player = std::make_unique<BackgroundPlayer>(
+            &shown->live, [this](MediaAsset::Kind) { return std::make_unique<VideoSource>(fakeBackend()); });
+        shown->player->addOutput(&shown->slotA, &shown->slotB);
+        shown->live.setBackground(BackgroundRef::media(shown->video), {});
+        return shown;
+    }
 
     // Counted on whichever thread delivers the frame.
     std::shared_ptr<std::atomic<int>> countFrames(QVideoSink *sink)

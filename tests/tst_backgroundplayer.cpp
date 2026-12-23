@@ -61,9 +61,8 @@ public:
     {
         at = ms;
         emit positionChanged();
-        // The engine leaves its ended state only after it has moved the player.
         if (std::exchange(isEnded, false))
-            emit statusChanged();
+            emit transportChanged();
     }
     void setPlayOnce(bool once) override { playOnce = once; }
     void setVolume(double v) override
@@ -79,6 +78,7 @@ public:
     void end()
     {
         isEnded = true;
+        emit transportChanged();
         emit ended();
     }
     void setLength(qint64 ms)
