@@ -50,8 +50,8 @@ GlobalSearch::GlobalSearch(SongLibrary *songs, MediaLibrary *media, BibleLibrary
     if (m_songs) {
         connect(m_songs, &SongLibrary::storedSongsChanged, this, &GlobalSearch::songsStored);
         // Style edits save often and don't change what's searched; box text does.
-        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
-            if (searchesDifferently(song))
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const QList<Song> &songs) {
+            if (std::any_of(songs.cbegin(), songs.cend(), [this](const Song &song) { return searchesDifferently(song); }))
                 songsStored();
         });
     }

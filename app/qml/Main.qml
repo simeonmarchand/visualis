@@ -118,7 +118,7 @@ ApplicationWindow {
     // Media dropped on a song slide's tile in Show mode (#513). It goes through the song editor that
     // Edit shows, so Edit opens on that slide and Undo in Edit reverts the drop.
     function setSlideBackground(songId: string, slideKey: string, assetId: string) {
-        if (selectSlide(songId, slideKey))
+        if (selectSlides(songId, [slideKey]))
             songSession.setSlideBackground(assetId)
     }
 
@@ -130,11 +130,11 @@ ApplicationWindow {
             SongLibrary.removeSong(songId)
     }
 
-    // Selects slide `slideKey` of song `songId` in the song session, for a slide Show mode acts on: a
-    // drop (#513) or its right-click menu (#514). This replaces an earlier pick in the sidebar or a
+    // Selects slides of song `songId` in the song session, before Show mode acts on them for a drop (#513)
+    // or the right-click menu (#514, and #567 for several). This replaces an earlier pick in the sidebar or a
     // reading that Edit showed. Returns false and changes nothing if the session refused it.
-    function selectSlide(songId: string, slideKey: string): bool {
-        if (!songSession.selectSlideOf(songId, slideKey))
+    function selectSlides(songId: string, slideKeys: list<string>): bool {
+        if (!songSession.selectSlidesOf(songId, slideKeys))
             return false
         showEditing(songId)
         return true
@@ -315,9 +315,14 @@ ApplicationWindow {
         }
         canDuplicateTemplate: root.editCommandsEnabled && root.mode === "theme"
         onDuplicateTemplateRequested: themeView.duplicateTemplate()
-        canSelectAllSlides: root.editCommandsEnabled && root.mode === "edit" && !root.editingReading
-                            && songSession.loaded
+        canSelectAllSlides: root.editCommandsEnabled
+                            && (root.mode === "show" ? showView.canSelectSlides
+                                : root.mode === "edit" && !root.editingReading && songSession.loaded)
         onSelectAllSlidesRequested: {
+            if (root.mode === "show") {
+                showView.selectAllSlides()
+                return
+            }
             DeleteKey.forget("slide")   // no one slide is the selected one any more
             songSession.selectAllSlides()
         }
@@ -568,7 +573,7 @@ ApplicationWindow {
                     onEditRequested: songId => root.editSong(songId)
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
-                    selectSlide: (songId, slideKey) => root.selectSlide(songId, slideKey)
+                    selectSlides: (songId, slideKeys) => root.selectSlides(songId, slideKeys)
                     session: songSession
                 }
                 EditView {

@@ -645,7 +645,7 @@ private slots:
         QVERIFY2(editor, qPrintable(component.errorString()));
 
         const QString own = newId();
-        QVERIFY(editor->selectSlideOf(grace, slide(0, 1).value("slideKey").toString()));
+        QVERIFY(editor->selectSlidesOf(grace, {slide(0, 1).value("slideKey").toString()}));
         editor->setSlideBackground(own);
         QTRY_COMPARE(tileBackgrounds(0), (QStringList{"", own}));
     }

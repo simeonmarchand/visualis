@@ -361,6 +361,61 @@ private slots:
         QCOMPARE(*store.load(s.id), s);
     }
 
+    // Show can change the slides of a whole service at once (#567), so every song is saved or none is.
+    void savingSeveralSongsOverridesIsAllOrNothing()
+    {
+        SongStore store(*m_lib);
+        QList<Song> songs;
+        for (const char *title : {"One", "Two", "Three"}) {
+            Song s = sampleSong();
+            s.title = title;
+            SAVE_OK(store, s);
+            songs << s;
+        }
+        const QList<Song> before = songs;
+        const auto stored = [&] {
+            QList<Song> now;
+            for (const Song &s : before)
+                now << *store.load(s.id);
+            return now;
+        };
+        for (Song &s : songs) {
+            s.groups[0].fitSlideOverrides();
+            s.groups[0].slideOverrides[0] = {{"enabled", false}};
+        }
+
+        // The second song's slides changed in the library.
+        QList<Song> stale = songs;
+        stale[1].groups[0].slides[0] = "Not what's stored";
+        const SongStore::Result refused = store.saveSlideOverrides(stale);
+        QVERIFY(!refused.ok && !refused.busy);
+        QVERIFY2(refused.error.contains("\"Two\" changed in the library"), qPrintable(refused.error));
+        QCOMPARE(stored(), before);
+
+        // The third song is over a limit. The error names it.
+        QList<Song> big = songs;
+        big[2].groups[0].slideOverrides[0] = {{"later", QString(songlimits::kSlideOverrideBytes, 'x')}};
+        const SongStore::Result tooBig = store.saveSlideOverrides(big);
+        QVERIFY(!tooBig.ok);
+        QVERIFY2(tooBig.error.contains("Three") && tooBig.error.contains("too much style"), qPrintable(tooBig.error));
+        QCOMPARE(stored(), before);
+
+        {
+            OtherProgram other(m_lib->folder());
+            QVERIFY(other.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(store.saveSlideOverrides(songs).busy);
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        }
+        QCOMPARE(stored(), before);
+
+        const SongStore::Result r = store.saveSlideOverrides(songs);
+        QVERIFY2(r.ok, qPrintable(r.error));
+        QCOMPARE(stored(), songs);
+        QCOMPARE(songs[2].groups[0].slideOverrides[0], (QJsonObject{{"enabled", false}}));
+    }
+
     void savingGivesIdsToNewParts()
     {
         SongStore store(*m_lib);

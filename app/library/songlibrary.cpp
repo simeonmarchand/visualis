@@ -6,14 +6,18 @@
 #include "library/grouplibrary.h"
 #include "library/templatelibrary.h"
 #include "live/livestate.h"
+#include "live/slidechange.h"
 #include "pco/songlink.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
 #include "song/songjson.h"
+#include "song/songlimits.h"
 #include "song/songstore.h"
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QMutex>
 #include <QThread>
 #include <QWaitCondition>
@@ -31,6 +35,23 @@ Q_LOGGING_CATEGORY(lcLibrary, "visualis.library")
 namespace {
 // Files read but not yet saved; the worker waits when this many are queued.
 constexpr int kMaxQueued = 200;
+
+// The text of the slides in each group of `song` that one of `keys` is in, as one text to compare. A
+// slide's overrides aren't in it, because a style edit doesn't change which slide a key names.
+QString groupsMark(const Song &song, const QStringList &keys)
+{
+    QSet<QUuid> groups;
+    for (const QString &key : keys) {
+        if (const auto slide = parseSlideKey(key))
+            groups << slide->first;
+    }
+    QJsonArray mark;
+    for (const Group &g : song.groups) {
+        if (groups.contains(g.id))
+            mark << QJsonArray{g.id.toString(), QJsonArray::fromStringList(g.slides)};
+    }
+    return QString::fromUtf8(QJsonDocument(mark).toJson(QJsonDocument::Compact));
+}
 } // namespace
 
 // What the worker shares with the GUI thread: files it has read, waiting to be saved here.
@@ -595,14 +616,95 @@ SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transacti
         return {false, QStringLiteral("The song library isn't open.")};
     const SongStore::Result r = m_store->saveSlideOverrides(song, lock);
     if (r.ok)
-        updateLiveLibrarySong(song);
-    if (r.ok && m_selected && m_selected->id == song.id) {
-        m_selected = song;
-        emit selectionChanged();
-    }
-    if (r.ok)
-        emit slideOverridesSaved(song);
+        overridesSaved({song});
     return r;
+}
+
+void SongLibrary::overridesSaved(const QList<Song> &songs)
+{
+    for (const Song &song : songs) {
+        updateLiveLibrarySong(song);
+        if (m_selected && m_selected->id == song.id) {
+            m_selected = song;
+            emit selectionChanged();
+        }
+    }
+    emit slideOverridesSaved(songs);
+}
+
+QString SongLibrary::changeSlides(const QVariantMap &slides, const QVariantMap &change, const QVariantMap &asSeen)
+{
+    if (!m_store)
+        return QStringLiteral("The song library isn't open.");
+    // Unlike SongEditor::editSlides, this doesn't check the rules between a region's properties. No
+    // SlideChange sets a region's property, so none can break a rule.
+    const SlideChange wanted = slideChange(change, templates());
+    if (!wanted.edit) {
+        qCWarning(lcLibrary).noquote() << wanted.why;
+        return wanted.reason;
+    }
+    QString refusal;
+    emit slidesEditWanted(slides, &refusal);
+    if (!refusal.isEmpty())
+        return refusal;
+    QList<Song> edited;
+    for (const auto &[id, keys] : slides.asKeyValueRange()) {
+        std::optional<Song> song = m_store->load(QUuid::fromString(id));
+        if (!song)
+            return QStringLiteral("One of the songs is no longer in the library.");
+        const QString moved = QStringLiteral("The slides of \"%1\" have changed. Select the slides again.").arg(song->title);
+        if (asSeen.value(id).toString() != groupsMark(*song, keys.toStringList()))
+            return moved;
+        bool changed = false;
+        for (const QString &key : keys.toStringList()) {
+            const auto slide = slideIn(*song, key);
+            if (!slide)
+                return moved;
+            Group *g = song->group(slide->first);
+            const QJsonObject was = slideOverrideAsShown(g->slideOverride(slide->second));
+            QJsonObject next = was;
+            if (const QString why = wanted.edit(next); !why.isEmpty())
+                return why;
+            if (next == was)
+                continue;
+            g->fitSlideOverrides();
+            g->slideOverrides[slide->second] = next;
+            changed = true;
+        }
+        if (changed)
+            edited << *song;
+    }
+    if (edited.isEmpty())
+        return {};
+    if (const SongStore::Result r = m_store->saveSlideOverrides(edited); !r.ok) {
+        qCWarning(lcLibrary).noquote() << "slides of" << edited.size() << "songs weren't changed:" << r.error;
+        return r.busy ? QStringLiteral("The library is in use by another program. Try again soon.") : r.error;
+    }
+    overridesSaved(edited);
+    return {};
+}
+
+QVariantMap SongLibrary::slidesAsSeen(const QVariantMap &slides) const
+{
+    QVariantMap marks;
+    for (const auto &[id, keys] : slides.asKeyValueRange()) {
+        if (const std::optional<Song> song = loadSong(QUuid::fromString(id)))
+            marks.insert(id, groupsMark(*song, keys.toStringList()));
+    }
+    return marks;
+}
+
+QVariantMap SongLibrary::slideSettings(const QVariantMap &slides) const
+{
+    QList<SlideSource> sources;
+    for (const auto &[id, keys] : slides.asKeyValueRange()) {
+        const std::optional<Song> song = loadSong(QUuid::fromString(id));
+        for (const QString &key : keys.toStringList()) {
+            if (const auto slide = song ? slideIn(*song, key) : std::nullopt)
+                sources << SlideSource{song->defaultTemplate, slideOverrideAsShown(song->group(slide->first)->slideOverride(slide->second))};
+        }
+    }
+    return toVariantMap(visualis::slideSettings(sources, templates()));
 }
 
 void SongLibrary::setReport(const QString &report)

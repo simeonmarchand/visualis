@@ -184,14 +184,15 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         connect(m_songs->ccliLicenseSetting(), &CcliLicense::numberChanged, this, [this] { refresh(true); });
         // A song edited or deleted changes the items that use it; the song list's filter doesn't.
         connect(m_songs, &SongLibrary::storedSongsChanged, this, &ServiceList::refreshShownServices);
-        // A style edit or a background set on a slide itself (#513) changes only the items that use that song.
-        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const Song &song) {
-            const auto hasSong = [&song](const QList<LiveItem> &items) {
-                return std::any_of(items.cbegin(), items.cend(), [&song](const LiveItem &item) {
-                    return item.source && item.source->kind == ServiceItem::Kind::Song && item.source->ref == song.id;
+        // A style edit or a background set on a slide itself (#513) changes only the items that use its song.
+        connect(m_songs, &SongLibrary::slideOverridesSaved, this, [this](const QList<Song> &songs) {
+            const auto hasOne = [&songs](const QList<LiveItem> &items) {
+                return std::any_of(items.cbegin(), items.cend(), [&songs](const LiveItem &item) {
+                    return item.source && item.source->kind == ServiceItem::Kind::Song
+                        && std::any_of(songs.cbegin(), songs.cend(), [&item](const Song &song) { return item.source->ref == song.id; });
                 });
             };
-            if (hasSong(m_liveItems) || (m_live && hasSong(m_live->serviceItems())))
+            if (hasOne(m_liveItems) || (m_live && hasOne(m_live->serviceItems())))
                 refresh(true);
         });
     }

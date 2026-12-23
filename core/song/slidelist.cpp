@@ -49,6 +49,13 @@ std::optional<std::pair<QUuid, int>> parseSlideKey(QStringView key)
     return std::pair{group, index};
 }
 
+std::optional<std::pair<QUuid, int>> slideIn(const Song &song, QStringView key)
+{
+    const auto slide = parseSlideKey(key);
+    const Group *g = slide ? song.group(slide->first) : nullptr;
+    return g && slide->second < g->slides.size() ? slide : std::nullopt;
+}
+
 QString slideKey(const QUuid &group, int indexInGroup)
 {
     return (group.isNull() ? QString() : group.toString(QUuid::WithoutBraces)) + QLatin1Char('/')

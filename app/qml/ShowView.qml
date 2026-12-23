@@ -21,9 +21,9 @@ Rectangle {
     signal editRequested(string songId)
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
-    // Selects slide `slideKey` of song `songId` in `session` for the slide menu (#514) and returns
+    // Selects slides `slideKeys` of song `songId` in `session` for the slide menu (#514) and returns
     // whether that worked. Main sets it, since the selection also changes what Edit shows.
-    required property var selectSlide
+    required property var selectSlides
 
     // Edit's song session, which the slide menu edits through (#514).
     required property SongEditor session
@@ -60,6 +60,56 @@ Rectangle {
         return service ? "Live: " + service.title : ""
     }
 
+    // The song slides that ⌘A and ⌘-click select. The slide menu changes them together (#567).
+    // Selecting never changes what's live. Esc clears the output and keeps the selection.
+    ShowSelection {
+        id: slideSelection
+    }
+    readonly property bool canSelectSlides: showsService
+        ? ServiceList.items.some(item => item.songId !== "" && item.hasSlides)
+        : slideGrid.songId !== "" && slideGrid.slides.length > 0
+    readonly property string selectionText: {
+        const slides = slideSelection.count === 1 ? "1 slide selected" : slideSelection.count + " slides selected"
+        const songs = slideSelection.songCount > 1 ? " in " + slideSelection.songCount + " songs" : ""
+        // These are readings, text items, presentations and media. Their slides have no settings of their own.
+        const others = slideSelection.skipped > 0 ? " \u00b7 " + slideSelection.skipped + " left out" : ""
+        return slides + songs + others
+    }
+
+    // Selects the current item's slides, or the whole service's if the item's are already selected.
+    function selectAllSlides() {
+        DeleteKey.pickKey("", view)   // Delete, Cut, Copy, Paste and Duplicate act on one picked thing
+        const items = view.listedSlides()
+        const current = view.showsService ? serviceGrid.itemToSelect() : 0
+        slideSelection.selectAll(items[current] ?? [], [].concat(...items))
+    }
+    // The slides Show lists, as one list per item. A library song counts as one item.
+    function listedSlides(): var {
+        return view.showsService ? serviceGrid.slidesByItem() : slideGrid.passage ? [] : [Array.from(slideGrid.slides)]
+    }
+
+    // The selection ends when Show lists something else, when the operator leaves Show, and when one slide
+    // is picked.
+    readonly property string listed: showsService ? "service:" + ServiceList.openId
+        : slideGrid.passage ? "passage" : "song:" + SongLibrary.selectedId
+    onListedChanged: slideSelection.clear()
+    onVisibleChanged: {
+        if (!visible)
+            slideSelection.clear()
+    }
+    Connections {
+        target: DeleteKey
+        function onPickedChanged() {
+            if (SlidePicks.read(DeleteKey.picked).songId !== "")
+                slideSelection.clear()
+        }
+    }
+    Connections {
+        target: view.session
+        // Show listed the stored song until now, so a key can name a different slide (#560).
+        function onHeldEditSaved() { slideSelection.clear() }
+    }
+
     VCallout {
         id: liveElsewhere
         objectName: "liveElsewhere"
@@ -92,6 +142,7 @@ Rectangle {
     ServiceGridView {
         id: serviceGrid
         matte: view.color
+        selection: slideSelection
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: serviceBar.top
@@ -102,17 +153,19 @@ Rectangle {
         onReadingEditRequested: itemId => view.readingEditRequested(itemId)
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
-        onSlideMenuRequested: (itemIndex, slide, source) => slideMenu.openFor(menuSlide(itemIndex, slide, source))
+        onSlideMenuRequested: (itemIndex, slide, source) => {
+            if (!view.openSelectionMenu(slide))
+                slideMenu.openFor(menuSlide(itemIndex, slide, source))
+        }
         onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
 
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
             return {
-                songId: slide.songId,
-                slideKey: slide.slideKey,
+                slides: view.slidesOf(slide),
                 groupId: slide.groupId,
                 text: slide.text,
-                refusal: view.selectForMenu(slide.songId, slide.slideKey),
+                refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
                 source: source
@@ -138,10 +191,33 @@ Rectangle {
         }
     }
 
-    // Selects a slide in the session for the slide menu or a key. Returns why the session refused, or
-    // "". A slide that isn't a song slide has no key, so there is nothing to select and it returns "".
-    function selectForMenu(songId: string, slideKey: string): string {
-        return slideKey === "" || view.selectSlide(songId, slideKey) ? "" : view.session.slideRefusal()
+    // One listed slide, in the format ShowSelection.keysBySong() uses for several. A slide that isn't a
+    // song slide has no key, so the result is {}.
+    function slidesOf(slide: var): var {
+        return (slide.slideKey ?? "") !== "" ? { [slide.songId]: [slide.slideKey] } : ({})
+    }
+
+    // Selects `slides` in the session, for the slide menu or a key. It does this only if they're all in one
+    // song, because the session holds one song. Returns why the session refused, or "".
+    function selectForMenu(slides: var): string {
+        const songIds = Object.keys(slides)
+        return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
+    }
+
+    // Opens the slide menu for the selection (#567) if the right-clicked `slide` is one of several
+    // selected. Otherwise it ends the selection and returns false, and the menu opens for `slide` alone.
+    function openSelectionMenu(slide: var): bool {
+        if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? "")) {
+            slideSelection.clear()
+            return false
+        }
+        const slides = slideSelection.keysBySong()
+        // An item's own background shows instead of the slides' backgrounds.
+        const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
+            || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
+        // This comes last, because it can save an edit the session holds, and that ends the selection.
+        slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides) })
+        return true
     }
 
     // Where Show lists a song slide. The result's `slide` is undefined if Show doesn't list it.
@@ -155,6 +231,8 @@ Rectangle {
         const pick = SlidePicks.read(DeleteKey.picked)
         if (pick.songId !== "" && view.findSlide(pick.songId, pick.slideKey).slide === undefined)
             DeleteKey.forget("showSlide")
+        if (slideSelection.count > 0)
+            slideSelection.keepOnly([].concat(...view.listedSlides()))
     }
     Connections {
         target: ServiceList
@@ -234,7 +312,9 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: stacked ? 2 * lineHeight : lineHeight
+        // The selection has its own line, so it fits in a pane of any width (#567).
+        readonly property int selectionHeight: slideSelection.count > 0 ? lineHeight : 0
+        height: selectionHeight + (stacked ? 2 * lineHeight : lineHeight)
 
         Rectangle {
             anchors.left: parent.left
@@ -244,12 +324,54 @@ Rectangle {
             color: Theme.borderSubtle
         }
 
+        Rectangle {
+            id: selectionBar
+            objectName: "selectionBar"
+            visible: slideSelection.count > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: serviceBar.lineHeight
+            color: Theme.accentMuted
+
+            // A click on × or on a slide closes the bar, and the slides under the pointer can move. The second
+            // click of a double-click must not take another slide live.
+            SecondClickFilter {
+                item: selectionBar
+                open: slideSelection.count > 0
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.md
+                anchors.rightMargin: Theme.md
+                spacing: Theme.sm
+
+                Text {
+                    objectName: "selectionText"
+                    Layout.fillWidth: true
+                    text: view.selectionText
+                    font: Theme.fontBodyMedium
+                    color: Theme.textPrimary
+                    elide: Text.ElideRight
+                }
+                VIconButton {
+                    objectName: "clearSelection"
+                    iconName: "x"
+                    compact: true
+                    tooltipText: "Clear selection"
+                    focusPolicy: Qt.NoFocus   // the arrow keys keep stepping through slides after a click
+                    onClicked: slideSelection.clear()
+                }
+            }
+        }
+
         RowLayout {
             id: transitionButtons
             objectName: "operatorTransitions"
             anchors.left: parent.left
             anchors.leftMargin: Theme.md
-            y: Math.round((serviceBar.lineHeight - height) / 2)
+            y: serviceBar.selectionHeight + Math.round((serviceBar.lineHeight - height) / 2)
             spacing: Theme.sm
 
             OperatorTransitionButton { liveLayer: "content"; label: "Text" }
@@ -261,7 +383,7 @@ Rectangle {
             visible: view.showsService
             anchors.right: parent.right
             anchors.rightMargin: Theme.md
-            y: Math.round((serviceBar.lineHeight - height) / 2) + (serviceBar.stacked ? serviceBar.lineHeight : 0)
+            y: serviceBar.selectionHeight + Math.round((serviceBar.lineHeight - height) / 2) + (serviceBar.stacked ? serviceBar.lineHeight : 0)
             spacing: Theme.sm
 
             ThumbnailSizeControl {
@@ -296,6 +418,7 @@ Rectangle {
     SlideGrid {
         id: slideGrid
         color: view.color
+        selection: slideSelection
         readonly property bool passage: ServiceList.showSource === ServiceList.Passage
         visible: !view.showsService
         anchors.left: parent.left
@@ -304,7 +427,8 @@ Rectangle {
         anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.margins: Theme.md
         title: passage ? PassageLookup.title : SongLibrary.selectedTitle
-        slides: passage ? PassageLookup.slides : SongLibrary.selectedSlides
+        // This is empty while the service is listed, so an edit to the selected song doesn't rebuild hidden tiles.
+        slides: view.showsService ? [] : passage ? PassageLookup.slides : SongLibrary.selectedSlides
         songId: passage ? "" : SongLibrary.selectedId
         addable: passage
         // A song live from a service item may use another arrangement than the library's,
@@ -322,20 +446,17 @@ Rectangle {
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
         onSlideMenuRequested: (slide, source) => {
-            if (!slideGrid.passage)
+            if (!slideGrid.passage && !view.openSelectionMenu(slide))
                 slideMenu.openFor(menuSlide(slide, source))
         }
         onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
 
         function menuSlide(slide: var, source: Item): var {
-            const key = slide.slideKey ?? ""
-            const id = slide.songId ?? ""
             return {
-                songId: id,
-                slideKey: key,
+                slides: view.slidesOf(slide),
                 groupId: slide.groupId ?? "",
                 text: slide.text ?? "",
-                refusal: view.selectForMenu(id, key),
+                refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: slideGrid.slides.map(s => s.groupId ?? ""),
                 itemBackground: false,
                 source: source

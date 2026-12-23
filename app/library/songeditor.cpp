@@ -4,6 +4,7 @@
 #include "library/grouplibrary.h"
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
+#include "live/slidechange.h"
 #include "song/labels.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
@@ -185,6 +186,22 @@ void SongEditor::followLibrary()
     connect(lib, &SongLibrary::heldEditsWanted, this, [this](QStringList *held) {
         if (!leaveSong())
             held->append(m_song.title);
+    });
+    connect(lib, &SongLibrary::slidesEditWanted, this, [this](const QVariantMap &slides, QString *refusal) {
+        const QStringList keys = slides.value(songId()).toStringList();
+        if (keys.isEmpty())
+            return;
+        if (const std::optional<Refusal> held = settleForEdit(keys))
+            *refusal = QStringLiteral("\"%1\": %2").arg(m_song.title, held->reason);
+    });
+    // Show changed slides of this song along with other songs (#567). Without this, the session's next
+    // style edit would overwrite the change with its old overrides. After the session's own save, the
+    // two songs already match.
+    connect(lib, &SongLibrary::slideOverridesSaved, this, [this](const QList<Song> &songs) {
+        for (const Song &song : songs) {
+            if (song.id == m_song.id && !sameContent(song, m_song))
+                showStored(song, {});
+        }
     });
     m_followsTemplates = true;
     m_library = lib;
@@ -657,13 +674,8 @@ const Group *SongEditor::groupOf(const SlideRef &slide) const
 
 std::optional<SongEditor::SlideRef> SongEditor::parseSlideKey(const Song &song, const QString &key)
 {
-    const QStringList parts = key.split(QLatin1Char('/'));
-    bool ok = false;
-    const SlideRef slide{QUuid::fromString(parts.value(0)), parts.value(1).toInt(&ok)};
-    const Group *g = song.group(slide.group);
-    if (parts.size() != 2 || !ok || !g || slide.index < 0 || slide.index >= g->slides.size())
-        return std::nullopt;
-    return slide;
+    const auto slide = slideIn(song, key);
+    return slide ? std::optional(SlideRef{slide->first, slide->second}) : std::nullopt;
 }
 
 bool SongEditor::commitSlideMutation(Song &&candidate, const QList<SlideRef> &nextSelection)
@@ -1243,29 +1255,33 @@ bool SongEditor::slidesResettable() const
     });
 }
 
+SlideSettings SongEditor::selectedSettings() const
+{
+    QList<SlideSource> slides;
+    for (const QJsonObject &o : selectedOverrides())
+        slides << SlideSource{m_song.defaultTemplate, o};
+    return visualis::slideSettings(slides, templates());
+}
+
+QVariantMap SongEditor::slideSettings() const
+{
+    return toVariantMap(selectedSettings());
+}
+
 QVariantMap SongEditor::slideTransition() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    if (selected.isEmpty())
-        return {};
-    return transitionToJson(effectiveTransition(slideTemplate(selected.first()).transitions.content, {selected.first()})).toVariantMap();
+    const std::optional<Transition> transition = selectedSettings().transition;
+    return transition ? transitionToJson(*transition).toVariantMap() : QVariantMap();
 }
 
 bool SongEditor::slideTransitionOverridden() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    return std::any_of(selected.cbegin(), selected.cend(), overrides::overridesTransition);
+    return selectedSettings().transitionOverridden;
 }
 
 bool SongEditor::slideTransitionMixed() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    if (selected.isEmpty())
-        return false;
-    const Transition first = effectiveTransition(slideTemplate(selected.first()).transitions.content, {selected.first()});
-    return std::any_of(selected.cbegin() + 1, selected.cend(), [&](const QJsonObject &o) {
-        return effectiveTransition(slideTemplate(o).transitions.content, {o}) != first;
-    });
+    return selectedSettings().transitionMixed;
 }
 
 int SongEditor::maxTransitionMs() const
@@ -1275,41 +1291,27 @@ int SongEditor::maxTransitionMs() const
 
 bool SongEditor::slideEnabled() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    return selected.isEmpty() ? true : overrides::slideEnabled(selected.first());
+    return selectedSettings().enabled;
 }
 
 bool SongEditor::slideEnabledMixed() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    if (selected.size() < 2)
-        return false;
-    const bool first = overrides::slideEnabled(selected.first());
-    return std::any_of(selected.cbegin() + 1, selected.cend(),
-                       [first](const QJsonObject &o) { return overrides::slideEnabled(o) != first; });
+    return selectedSettings().enabledMixed;
 }
 
 QString SongEditor::slideBackgroundId() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    return selected.isEmpty() ? QString() : overrideBackground(selected.first()).toString();
-}
-
-QString SongEditor::slideTemplateId() const
-{
-    const QList<QJsonObject> selected = selectedOverrides();
-    const QUuid id = selected.isEmpty() ? QUuid() : overrideTemplateId(selected.first());
-    return id.isNull() ? QString() : idText(id);
+    return selectedSettings().background.toString();
 }
 
 bool SongEditor::slideBackgroundMixed() const
 {
-    const QList<QJsonObject> selected = selectedOverrides();
-    if (selected.size() < 2)
-        return false;
-    const BackgroundRef first = overrideBackground(selected.first());
-    return std::any_of(selected.cbegin() + 1, selected.cend(),
-                       [&first](const QJsonObject &o) { return overrideBackground(o) != first; });
+    return selectedSettings().backgroundMixed;
+}
+
+QString SongEditor::slideTemplateId() const
+{
+    return idText(selectedSettings().templateId);
 }
 
 QString SongEditor::slideNotes() const
@@ -1460,113 +1462,134 @@ void SongEditor::resetSlides()
     });
 }
 
+void SongEditor::changeSlides(const QVariantMap &change)
+{
+    const SlideChange wanted = slideChange(change, templates());
+    if (!wanted.edit) {
+        qCWarning(lcSongEditor).noquote() << wanted.why;
+        return;
+    }
+    // A drag on the transition's length is one undo step.
+    const auto transition = change.constFind("transition");
+    editSelected(wanted.edit, transition == change.cend() ? QString()
+                     : QStringLiteral("transition:") + QStringList(transition->toMap().keys()).join(QLatin1Char(',')));
+}
+
 void SongEditor::setSlideTransition(const QVariantMap &change)
 {
-    const QJsonObject json = QJsonObject::fromVariantMap(change);
-    editSelected([&](QJsonObject &o) { return overrides::setTransition(o, json); },
-                 QStringLiteral("transition:") + QStringList(change.keys()).join(QLatin1Char(',')));
+    changeSlides({{QStringLiteral("transition"), change}});
 }
 
 void SongEditor::resetSlideTransition()
 {
-    editSelected([](QJsonObject &o) {
-        overrides::resetTransition(o);
-        return QString();
-    });
+    changeSlides({{QStringLiteral("resetTransition"), true}});
 }
 
 void SongEditor::setSlideEnabled(bool enabled)
 {
-    editSelected([enabled](QJsonObject &o) {
-        overrides::setSlideEnabled(o, enabled);
-        return QString();
-    });
+    changeSlides({{QStringLiteral("enabled"), enabled}});
 }
 
 void SongEditor::setSlideBackground(const QString &backgroundId)
 {
-    if (const std::optional<BackgroundRef> background = chosenBackground(backgroundId))
-        setSelectedBackground(*background);
+    changeSlides({{QStringLiteral("background"), backgroundId}});
 }
 
 void SongEditor::setSlideTemplate(const QString &templateId)
 {
-    const QUuid id = QUuid::fromString(templateId);
-    SongLibrary *songs = library();
-    if (!templateId.isEmpty() && (id.isNull() || !songs || !songs->templates().contains(id))) {
-        qCWarning(lcSongEditor).noquote() << QStringLiteral("slide template %1 isn't in the library; not set").arg(templateId);
-        return;
-    }
-    editSelected([id](QJsonObject &o) {
-        overrides::setTemplate(o, id);
-        return QString();
-    });
+    changeSlides({{QStringLiteral("template"), templateId}});
 }
 
-bool SongEditor::selectSlideOf(const QString &songId, const QString &slideKey)
+bool SongEditor::selectSlidesOf(const QString &songId, const QStringList &slideKeys)
 {
     m_slideRefusal.clear();
     const QUuid id = QUuid::fromString(songId);
-    // `why` goes to the log. The operator reads `reason`.
-    const auto refuse = [&](const QString &why, const QString &reason) {
+    const auto refuse = [&](const Refusal &refusal) {
         qCWarning(lcSongEditor).noquote()
-            << QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKey, songId, why);
-        m_slideRefusal = reason;
+            << (slideKeys.size() == 1
+                    ? QStringLiteral("slide %1 of %2 wasn't selected: %3").arg(slideKeys.first(), songId, refusal.why)
+                    : QStringLiteral("%1 slides of %2 weren't selected: %3").arg(slideKeys.size()).arg(songId, refusal.why));
+        m_slideRefusal = refusal.reason;
         return false;
     };
-    const QString changed = QStringLiteral("The song's slides have changed. Select the slide again.");
-    const QString busy = QStringLiteral("The library is in use by another program. Try again soon.");
     if (id.isNull() || id != m_song.id) {
         // This runs before leaving this song, so a slide that can't be selected leaves Edit as it was.
         SongLibrary *lib = library();
         const std::optional<Song> song = lib && !id.isNull() ? lib->loadSong(id) : std::nullopt;
         if (!song)
-            return refuse(QStringLiteral("the song isn't in the library"), QStringLiteral("This song is no longer in the library."));
-        if (!parseSlideKey(*song, slideKey))
-            return refuse(QStringLiteral("the song has no such slide"), changed);
+            return refuse({QStringLiteral("the song isn't in the library"), QStringLiteral("This song is no longer in the library.")});
+        if (!slidesIn(*song, slideKeys))
+            return refuse(slidesChanged(QStringLiteral("the song has no such slide"), slideKeys));
         followLibrary();
         // Unlike setSongId, this refuses while an edit is busy. It keeps any song that Edit is
         // waiting to open.
         if (!leaveSong())
-            return refuse(QStringLiteral("the library is busy"), busy);
+            return refuse(libraryBusy());
         showSong(song, {});
-    } else {
-        // While the library holds or refused an edit, the open song isn't the stored one the tile
-        // showed. That edit may have removed the slide, so a missing slide is reported last.
-        flush();
-        const std::optional<SlideRef> slide = parseSlideKey(slideKey);
-        if (!retryKeepsSlides(slide ? slide->group : QUuid()))
-            return refuse(QStringLiteral("an edit saved just now changed the slides of its group"), changed);
-        if (holdsBusyEdit())
-            return refuse(QStringLiteral("the library is busy"), busy);
-        if (m_pending == Pending::SongRefused)
-            return refuse(QStringLiteral("the open song has edits that weren't saved"),
-                          QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
-        if (!slide)
-            return refuse(QStringLiteral("the song has no such slide"), changed);
+    } else if (const std::optional<Refusal> held = settleForEdit(slideKeys)) {
+        return refuse(*held);
     }
     m_wantedSongId.reset();   // the operator's latest choice
-    selectSlide(slideKey, false);
+    m_selected = *slidesIn(m_song, slideKeys);
+    m_history.breakMerge();   // an edit to these slides is a step of its own
+    emit selectionChanged();
     selectRegion(kMainRegionId);   // the text Show mode shows, for the menu's text style items
     return true;
 }
 
-bool SongEditor::retryKeepsSlides(const QUuid &group)
+std::optional<QList<SongEditor::SlideRef>> SongEditor::slidesIn(const Song &song, const QStringList &keys)
+{
+    QList<SlideRef> slides;
+    for (const QString &key : keys) {
+        const std::optional<SlideRef> slide = parseSlideKey(song, key);
+        if (!slide)
+            return std::nullopt;
+        if (!slides.contains(*slide))
+            slides << *slide;
+    }
+    return slides;
+}
+
+SongEditor::Refusal SongEditor::slidesChanged(const QString &why, const QStringList &keys)
+{
+    return {why, keys.size() == 1 ? QStringLiteral("The song's slides have changed. Select the slide again.")
+                                  : QStringLiteral("The song's slides have changed. Select the slides again.")};
+}
+
+SongEditor::Refusal SongEditor::libraryBusy()
+{
+    return {QStringLiteral("the library is busy"), QStringLiteral("The library is in use by another program. Try again soon.")};
+}
+
+std::optional<SongEditor::Refusal> SongEditor::settleForEdit(const QStringList &keys)
+{
+    // While the library holds an edit or has refused one, the open song differs from the stored song that
+    // the tile showed. That edit may have removed the slide, so a missing slide is reported last.
+    flush();
+    const std::optional<QList<SlideRef>> slides = slidesIn(m_song, keys);
+    if (!retryKeepsSlides(slides))
+        return slidesChanged(QStringLiteral("an edit saved just now changed the slides of its group"), keys);
+    if (holdsBusyEdit())
+        return libraryBusy();
+    if (m_pending == Pending::SongRefused)
+        return Refusal{QStringLiteral("the open song has edits that weren't saved"),
+                       QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again.")};
+    if (!slides)
+        return slidesChanged(QStringLiteral("the song has no such slide"), keys);
+    return std::nullopt;
+}
+
+bool SongEditor::retryKeepsSlides(const std::optional<QList<SlideRef>> &slides)
 {
     if (m_pending != Pending::SongBusy)
         return true;
     SongLibrary *lib = library();
     const std::optional<Song> shown = lib ? lib->loadSong(m_song.id) : std::nullopt;
     save();   // one more try, as before leaving a song
-    return m_pending != Pending::None || (shown && sameSlides(*shown, m_song, group));
-}
-
-bool SongEditor::setSelectedBackground(const BackgroundRef &background)
-{
-    return editSelected([&background](QJsonObject &o) {
-        overrides::setBackground(o, background);
-        return QString();
-    });
+    return m_pending != Pending::None
+        || (shown && slides && std::all_of(slides->cbegin(), slides->cend(), [&](const SlideRef &slide) {
+               return sameSlides(*shown, m_song, slide.group);
+           }));
 }
 
 void SongEditor::setSlideNotes(const QString &notes)

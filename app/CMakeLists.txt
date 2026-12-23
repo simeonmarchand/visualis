@@ -232,6 +232,7 @@ qt_add_qml_module(visualis_ui
         library/servicemediacheck.h
         library/servicegridmodel.cpp
         library/servicegridmodel.h
+        library/showselection.h library/showselection.cpp
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
         library/songeditor.h library/songeditor.cpp
