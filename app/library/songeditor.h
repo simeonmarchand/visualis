@@ -269,8 +269,11 @@ public:
     // the current song or the library refused its last edit. It also refuses if this call saves the held
     // edit and that changes the slides of the slide's group. The tile is then out of date (#560).
     Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
-    // Why the last selectSlideOf refused, worded for the operator, or "" if it selected the slide. Read
-    // it right after that call.
+    // The same for several slides of one song (#567): it selects them all, or refuses if any is
+    // missing. The first is the active slide.
+    Q_INVOKABLE bool selectSlidesOf(const QString &songId, const QStringList &slideKeys);
+    // Why the last of these two refused, worded for the operator, or "" if it selected the
+    // slides. Read it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
@@ -295,10 +298,6 @@ private:
     // Saves this song's pending edits before another song opens. Returns false while a busy library
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
-    // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
-    // and that changed the slides of `group`, or the song has no such group. Show listed the stored
-    // slides until then (#560).
-    bool retryKeepsSlides(const QUuid &group);
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
     bool setSelectedBackground(const visualis::BackgroundRef &background);
     // The church's group list, which gives new groups their colors (#429).
@@ -320,6 +319,22 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
+    // The slides `keys` name in `song`, each once, or none if `song` lacks one of them.
+    static QList<SlideRef> slidesIn(const visualis::Song &song, const QStringList &keys);
+    // Why slides can't be selected or changed now: `why` for the log, `reason` for the operator.
+    struct Refusal {
+        QString why;
+        QString reason;
+    };
+    static Refusal slidesChanged(const QString &why, const QStringList &keys);
+    static Refusal libraryBusy();
+    // Saves the edits held to this song, before Show changes the slides `keys` name. Returns why they
+    // can't change, if they can't.
+    std::optional<Refusal> settleForEdit(const QStringList &keys);
+    // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
+    // and that changed a group that one of `slides` is in, or if `slides` is empty. Show listed the
+    // stored slides until then (#560).
+    bool retryKeepsSlides(const QList<SlideRef> &slides);
     using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
     // Reflow applies typing 600 ms after each pause, so the gap between two applies is the typing
     // time plus that. Applies within this window make one undo step.

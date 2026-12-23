@@ -5,12 +5,16 @@
 #include "library/library.h"
 #include "library/grouplibrary.h"
 #include "library/templatelibrary.h"
+#include "live/liveitem.h"
 #include "live/livestate.h"
 #include "pco/songlink.h"
 #include "song/lyricspaste.h"
 #include "song/slidelist.h"
 #include "song/songjson.h"
+#include "song/songlimits.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
+#include "template/templatejson.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -595,14 +599,151 @@ SongStore::Result SongLibrary::saveSlideOverrides(Song &song, Library::Transacti
         return {false, QStringLiteral("The song library isn't open.")};
     const SongStore::Result r = m_store->saveSlideOverrides(song, lock);
     if (r.ok)
-        updateLiveLibrarySong(song);
-    if (r.ok && m_selected && m_selected->id == song.id) {
-        m_selected = song;
-        emit selectionChanged();
-    }
-    if (r.ok)
-        emit slideOverridesSaved(song);
+        overridesSaved({song});
     return r;
+}
+
+void SongLibrary::overridesSaved(const QList<Song> &songs)
+{
+    for (const Song &song : songs) {
+        updateLiveLibrarySong(song);
+        if (m_selected && m_selected->id == song.id) {
+            m_selected = song;
+            emit selectionChanged();
+        }
+    }
+    emit slideOverridesSaved(songs);
+}
+
+QString SongLibrary::editSlides(const QVariantMap &slides, const std::function<QString(QJsonObject &)> &edit)
+{
+    if (!m_store)
+        return QStringLiteral("The song library isn't open.");
+    QString refusal;
+    emit slidesEditWanted(slides, &refusal);
+    if (!refusal.isEmpty())
+        return refusal;
+    QList<Song> edited;
+    for (const auto &[id, keys] : slides.asKeyValueRange()) {
+        std::optional<Song> song = m_store->load(QUuid::fromString(id));
+        if (!song)
+            return QStringLiteral("One of the songs is no longer in the library.");
+        bool changed = false;
+        for (const QString &key : keys.toStringList()) {
+            const auto place = parseSlideKey(key);
+            Group *g = place ? song->group(place->first) : nullptr;
+            if (!g || place->second < 0 || place->second >= g->slides.size())
+                return QStringLiteral("The slides of \"%1\" have changed. Select the slides again.").arg(song->title);
+            const QJsonObject was = slideOverrideAsShown(g->slideOverride(place->second));
+            QJsonObject next = was;
+            if (const QString why = edit(next); !why.isEmpty())
+                return why;
+            if (next == was)
+                continue;
+            g->fitSlideOverrides();
+            g->slideOverrides[place->second] = next;
+            changed = true;
+        }
+        if (changed)
+            edited << *song;
+    }
+    if (edited.isEmpty())
+        return {};
+    if (const SongStore::Result r = m_store->saveSlideOverrides(edited); !r.ok) {
+        qCWarning(lcLibrary).noquote() << "slides of" << edited.size() << "songs weren't changed:" << r.error;
+        return r.busy ? QStringLiteral("The library is in use by another program. Try again soon.") : r.error;
+    }
+    QList<QUuid> ids;
+    for (const Song &song : std::as_const(edited))
+        ids << song.id;
+    overridesSaved(edited);
+    emit slidesEdited(ids);
+    return {};
+}
+
+QString SongLibrary::setSlidesTemplate(const QVariantMap &slides, const QString &templateId)
+{
+    const QUuid id = QUuid::fromString(templateId);
+    if (!templateId.isEmpty() && (id.isNull() || !templates().contains(id)))
+        return QStringLiteral("That theme is no longer in the library.");
+    // Unlike SongEditor::editSlides, this checks no rules between properties. None of these four edits
+    // changes a region's properties, so none can break one.
+    return editSlides(slides, [&id](QJsonObject &o) {
+        overrides::setTemplate(o, id);
+        return QString();
+    });
+}
+
+QString SongLibrary::setSlidesEnabled(const QVariantMap &slides, bool enabled)
+{
+    return editSlides(slides, [enabled](QJsonObject &o) {
+        overrides::setSlideEnabled(o, enabled);
+        return QString();
+    });
+}
+
+QString SongLibrary::setSlidesTransition(const QVariantMap &slides, const QVariantMap &change)
+{
+    const QJsonObject json = QJsonObject::fromVariantMap(change);
+    return editSlides(slides, [&json](QJsonObject &o) { return overrides::setTransition(o, json); });
+}
+
+QString SongLibrary::resetSlidesTransition(const QVariantMap &slides)
+{
+    return editSlides(slides, [](QJsonObject &o) {
+        overrides::resetTransition(o);
+        return QString();
+    });
+}
+
+QString SongLibrary::setSlidesBackground(const QVariantMap &slides, const QString &backgroundId)
+{
+    const std::optional<BackgroundRef> background = parseBackground(backgroundId);
+    if (!background)
+        return QStringLiteral("That isn't a background.");
+    return editSlides(slides, [&background](QJsonObject &o) {
+        overrides::setBackground(o, *background);
+        return QString();
+    });
+}
+
+QVariantMap SongLibrary::slideChoices(const QVariantMap &slides) const
+{
+    QSet<QUuid> templateIds;
+    QSet<QString> backgrounds;
+    QList<Transition> transitions;
+    bool enabled = false, overridden = false;
+    const TemplateSet &set = templates();
+    for (const auto &[id, keys] : slides.asKeyValueRange()) {
+        const std::optional<Song> song = loadSong(QUuid::fromString(id));
+        if (!song)
+            continue;
+        const Template own = chooseTemplate(set, song->defaultTemplate).tmpl;
+        for (const QString &key : keys.toStringList()) {
+            const auto place = parseSlideKey(key);
+            const Group *g = place ? song->group(place->first) : nullptr;
+            if (!g)
+                continue;
+            const QJsonObject o = slideOverrideAsShown(g->slideOverride(place->second));
+            templateIds << overrideTemplateId(o);
+            backgrounds << overrideBackground(o).toString();
+            enabled = enabled || overrides::slideEnabled(o);
+            overridden = overridden || overrides::overridesTransition(o);
+            transitions << effectiveTransition(chooseSlideTemplate(own, set, overrideTemplateId(o)).transitions.content, {o});
+        }
+    }
+    const QUuid tmpl = templateIds.size() == 1 ? *templateIds.cbegin() : QUuid();
+    return {
+        {QStringLiteral("templateId"), tmpl.isNull() ? QString() : tmpl.toString(QUuid::WithoutBraces)},
+        {QStringLiteral("templateMixed"), templateIds.size() > 1},
+        {QStringLiteral("enabled"), enabled},
+        {QStringLiteral("backgroundId"), backgrounds.size() == 1 ? *backgrounds.cbegin() : QString()},
+        {QStringLiteral("transition"), transitions.isEmpty() ? QVariantMap() : transitionToJson(transitions.first()).toVariantMap()},
+        {QStringLiteral("transitionOverridden"), overridden},
+        {QStringLiteral("transitionMixed"), std::any_of(transitions.cbegin(), transitions.cend(), [&](const Transition &t) {
+             return t != transitions.first();
+         })},
+    };
 }
 
 void SongLibrary::setReport(const QString &report)

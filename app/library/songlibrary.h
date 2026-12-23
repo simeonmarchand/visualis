@@ -122,6 +122,21 @@ public:
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,
                                                    visualis::Library::Transaction::Lock lock = visualis::Library::Transaction::Lock::NowOrBusy);
 
+    // Show's slide menu changes slides of several songs at once (#567). `slides` has a list of slide
+    // keys per song id, as ShowSelection::keysBySong gives them. Each call saves every song or none,
+    // without waiting on another program. It returns "" when the change is saved, or the reason it
+    // isn't, for the operator. Undo doesn't cover it, because an undo history belongs to one song.
+    Q_INVOKABLE QString setSlidesTemplate(const QVariantMap &slides, const QString &templateId);
+    Q_INVOKABLE QString setSlidesEnabled(const QVariantMap &slides, bool enabled);
+    // `change` is as in SongEditor::setSlideTransition.
+    Q_INVOKABLE QString setSlidesTransition(const QVariantMap &slides, const QVariantMap &change);
+    Q_INVOKABLE QString resetSlidesTransition(const QVariantMap &slides);
+    Q_INVOKABLE QString setSlidesBackground(const QVariantMap &slides, const QString &backgroundId);
+    // What the menu shows for those slides, as stored: {templateId, templateMixed, enabled, backgroundId,
+    // transition, transitionOverridden, transitionMixed}. `enabled` is true if any slide is enabled. An id
+    // is "" if the slides differ. The transition is the first slide's.
+    Q_INVOKABLE QVariantMap slideChoices(const QVariantMap &slides) const;
+
     // The open library, or null; for ServiceList, which keeps services in it.
     visualis::Library *library() const { return m_library.get(); }
     // The library's templates (#93), which this owns, and their snapshot.
@@ -163,9 +178,15 @@ signals:
     void storedSongsChanged();
     // See notifyItemsImported(). The lists of services, media, presentations and templates follow it.
     void itemsImported();
-    // Only these slide overrides were saved (saveSlideOverrides: Edit mode's style, notes and
-    // box text). The song list doesn't change, so it's apart from storedSongsChanged.
-    void slideOverridesSaved(const visualis::Song &song);
+    // Only these songs' slide overrides were saved (Edit mode's style, notes and box text, and
+    // Show's changes to several songs). The song list doesn't change, so it's apart from
+    // storedSongsChanged.
+    void slideOverridesSaved(const QList<visualis::Song> &songs);
+    // Before a change to slides of several songs (#567): the song editor saves the edits it holds to a
+    // song in `slides`, and sets `refusal` if the change can't go on top of them.
+    void slidesEditWanted(const QVariantMap &slides, QString *refusal);
+    // After it: the song editor shows the stored copy of its song if it's one of these.
+    void slidesEdited(const QList<QUuid> &songs);
     void selectionChanged();
     // For saveHeldEdits: an editor saves the edits it holds, and adds its song's title or
     // template's name to `held` when the busy library won't take them yet.
@@ -219,6 +240,10 @@ private:
     // Re-renders the grid's previews and a song taken live from the library after its
     // template or the license changes.
     void renderAgain();
+    // Applies `edit` to each slide's overrides. `edit` returns "" or why it refused.
+    QString editSlides(const QVariantMap &slides, const std::function<QString(QJsonObject &)> &edit);
+    // After the songs' overrides were saved: what's live, the selected song, and the signal.
+    void overridesSaved(const QList<visualis::Song> &songs);
     // Updates LiveState in place when `song` is live from the library (not a service),
     // pinning the live slide by (groupId, indexInGroup).
     void updateLiveLibrarySong(const visualis::Song &song);
