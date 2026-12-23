@@ -98,6 +98,21 @@ void bindColumns(QSqlQuery &q, const MediaAsset &asset)
                                           atEndName(asset.atEnd), scalingName(asset.scaling)})
         q.addBindValue(v);
 }
+
+// Sets one column of the asset's row and leaves the others alone. Fails when the asset is gone.
+MediaStore::Result setColumn(QSqlDatabase db, const QUuid &id, const QString &column, const QVariant &value)
+{
+    QSqlQuery q(db);
+    q.prepare(QStringLiteral("UPDATE media_asset SET %1 = ? WHERE id = ?").arg(column));
+    q.addBindValue(value);
+    q.addBindValue(key(id));
+    int rows = 0;
+    if (MediaStore::Result r = write(db, q, &rows); !r.ok)
+        return r;
+    if (rows == 0)
+        return {false, QStringLiteral("This media is no longer in the library.")};
+    return {};
+}
 } // namespace
 
 MediaStore::Result MediaStore::save(MediaAsset &asset)
@@ -142,31 +157,14 @@ MediaStore::Result MediaStore::insert(const MediaAsset &asset)
 
 MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd)
 {
-    QSqlQuery q(m_library.database());
-    q.prepare("UPDATE media_asset SET end_action = ? WHERE id = ? AND kind = 'video'");
-    q.addBindValue(atEndName(atEnd));
-    q.addBindValue(key(id));
-    int rows = 0;
-    if (Result r = write(m_library.database(), q, &rows); !r.ok)
-        return r;
-    if (rows == 0)
-        return {false, load(id) ? QStringLiteral("Only a video can loop or play once.")
-                                : QStringLiteral("This media is no longer in the library.")};
-    return {};
+    if (const std::optional<MediaAsset> asset = load(id); asset && asset->kind != MediaAsset::Kind::Video)
+        return {false, QStringLiteral("Only a video can loop or play once.")};
+    return setColumn(m_library.database(), id, QStringLiteral("end_action"), atEndName(atEnd));
 }
 
 MediaStore::Result MediaStore::setScaling(const QUuid &id, MediaAsset::Scaling scaling)
 {
-    QSqlQuery q(m_library.database());
-    q.prepare("UPDATE media_asset SET scaling = ? WHERE id = ?");
-    q.addBindValue(scalingName(scaling));
-    q.addBindValue(key(id));
-    int rows = 0;
-    if (Result r = write(m_library.database(), q, &rows); !r.ok)
-        return r;
-    if (rows == 0)
-        return {false, QStringLiteral("This media is no longer in the library.")};
-    return {};
+    return setColumn(m_library.database(), id, QStringLiteral("scaling"), scalingName(scaling));
 }
 
 std::optional<MediaAsset> MediaStore::load(const QUuid &id) const

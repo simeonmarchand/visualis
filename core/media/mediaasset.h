@@ -13,7 +13,7 @@ namespace visualis {
 // breaks nothing.
 struct MediaAsset {
     enum class Kind { Image, Video };
-    // The video background's end action (#495). The library stores it by name, so #420 can add
+    // The video background's end action (#495). The library stores it by name, so #574 can add
     // "next" without a new column.
     enum class AtEnd { Loop, Hold };
     // How the file meets an output of another shape (#420). fits() says what Default means.

@@ -530,6 +530,18 @@ bool MediaLibrary::removeAsset(const QString &id)
     return true;
 }
 
+bool MediaLibrary::finishChange(const QUuid &id, const MediaStore::Result &result, const QString &failure)
+{
+    if (!result.ok) {
+        const std::optional<MediaAsset> found = m_store->load(id);
+        setReport(failure.arg(found ? found->originalName : QStringLiteral("it")) + QStringLiteral(": ")
+                  + whyNotSaved(result));
+        return false;
+    }
+    reloadAssets();
+    return true;
+}
+
 bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
 {
     if (!m_store)
@@ -540,14 +552,10 @@ bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
         return false;
     }
     const QUuid asset = QUuid::fromString(id);
-    if (const MediaStore::Result r = m_store->setAtEnd(asset, *choice); !r.ok) {
-        const std::optional<MediaAsset> found = m_store->load(asset);
-        const QString what = *choice == MediaAsset::AtEnd::Hold ? QStringLiteral("play once") : QStringLiteral("loop");
-        setReport(QStringLiteral("Couldn't change \"%1\" to %2: %3")
-                      .arg(found ? found->originalName : QStringLiteral("it"), what, whyNotSaved(r)));
+    if (!finishChange(asset, m_store->setAtEnd(asset, *choice),
+                      *choice == MediaAsset::AtEnd::Hold ? QStringLiteral("Couldn't change \"%1\" to play once")
+                                                         : QStringLiteral("Couldn't change \"%1\" to loop")))
         return false;
-    }
-    reloadAssets();
     emit atEndChanged(asset, *choice);
     return true;
 }
@@ -562,13 +570,9 @@ bool MediaLibrary::setScaling(const QString &id, const QString &scaling)
         return false;
     }
     const QUuid asset = QUuid::fromString(id);
-    if (const MediaStore::Result r = m_store->setScaling(asset, *choice); !r.ok) {
-        const std::optional<MediaAsset> found = m_store->load(asset);
-        setReport(QStringLiteral("Couldn't change the scaling of \"%1\" to %2: %3")
-                      .arg(found ? found->originalName : QStringLiteral("it"), scaling, whyNotSaved(r)));
+    if (!finishChange(asset, m_store->setScaling(asset, *choice),
+                      QStringLiteral("Couldn't change the scaling of \"%1\" to ") + scaling))
         return false;
-    }
-    reloadAssets();
     emit scalingChanged(asset, *choice);
     return true;
 }

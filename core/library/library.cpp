@@ -300,7 +300,7 @@ const std::vector<Migration> &Library::migrations()
         {15, {"ALTER TABLE presentation ADD COLUMN source_size INTEGER NOT NULL DEFAULT -1",
               "ALTER TABLE presentation ADD COLUMN source_modified TEXT NOT NULL DEFAULT ''"}},
         // The video background's end action, 'loop' or 'hold' (#495). Every video imported before
-        // this column existed loops. The column has no CHECK constraint, so #420 can add 'next'
+        // this column existed loops. The column has no CHECK constraint, so #574 can add 'next'
         // without rebuilding the table.
         {16, {"ALTER TABLE media_asset ADD COLUMN end_action TEXT NOT NULL DEFAULT 'loop'"}},
         // Which songs were shown (#378), with one entry per song, service and usage day. A usage day

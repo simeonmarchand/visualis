@@ -565,7 +565,7 @@ private slots:
         QCOMPARE(store.load(still.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // The column stores names, so a new end action such as "next" from #420 needs no new column.
+    // The column stores names, so a new end action such as "next" from #574 needs no new column.
     void endActionsAreStoredByName()
     {
         QCOMPARE(atEndName(MediaAsset::AtEnd::Loop), QStringLiteral("loop"));

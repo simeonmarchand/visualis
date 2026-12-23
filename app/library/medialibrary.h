@@ -2,6 +2,7 @@
 
 #include "media/mediaasset.h"
 #include "media/mediaresolve.h"
+#include "media/mediastore.h"
 
 #include <QObject>
 #include <QPointer>
@@ -18,10 +19,6 @@ class QJSEngine;
 class QQmlEngine;
 class QThread;
 class SongLibrary;
-
-namespace visualis {
-class MediaStore;
-}
 
 // The media pane's view of the library's images and videos (#97): the searchable thumbnail
 // grid, importing, and deleting. The library itself is SongLibrary's; this follows it.
@@ -150,6 +147,9 @@ private:
     void setReport(const QString &report);
     // Reads the assets again from the library, and emits assetsChanged.
     void reloadAssets();
+    // Ends a change to one asset's row. Rereads the assets if it was saved. If not, reports `failure`,
+    // with the file's name as its %1, and the reason. Returns whether it was saved.
+    bool finishChange(const QUuid &id, const visualis::MediaStore::Result &result, const QString &failure);
 
     QPointer<SongLibrary> m_songs;
     std::unique_ptr<visualis::MediaStore> m_store;
