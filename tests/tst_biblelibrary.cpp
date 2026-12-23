@@ -321,6 +321,35 @@ private slots:
         QVERIFY2(times[times.size() / 2] < 20, qPrintable(QString::number(times[times.size() / 2])));
     }
 
+    // Setting its planned length (#562) isn't an edit to what a kept reading shows, so the verses on
+    // screen stay. Only the stage's length changes, also after a later refresh.
+    void aPlannedLengthLeavesAFrozenReadingAlone()
+    {
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(newLibrary()));
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(services.goLive(0));
+        QVERIFY(bibles.setDefaultTranslation("BSB"));   // frozen in KJV
+        const auto translation = [&] { return live.content().regions.value("attribution").text; };
+        QCOMPARE(translation(), QStringLiteral("KJV"));
+
+        const QString itemId = services.items().value(0).toMap().value("id").toString();
+        QVERIFY(services.setItemPlannedLength(services.openId(), itemId, 240));
+        QCOMPARE(translation(), QStringLiteral("KJV"));
+        QCOMPARE(live.itemTiming().plannedSeconds, 240);
+
+        Template ours = builtInScriptureTemplate();
+        ours.id = QUuid();
+        ours.name = QStringLiteral("Ours");
+        QVERIFY(songs.templateLibrary()->save(ours).ok);   // renders the live reading again
+        QCOMPARE(translation(), QStringLiteral("KJV"));
+        QCOMPARE(live.itemTiming().plannedSeconds, 240);
+    }
+
     void aKeptReadingInAServiceNotOpenIsLetGo()
     {
         SongLibrary songs;

@@ -711,6 +711,11 @@ private slots:
         QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
         QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
         QCOMPARE(m_services->items()[0].toMap().value("plannedSeconds").toInt(), 0);
+
+        // The dialog stays open to try again, so the report goes once that works.
+        QVERIFY(other.releaseLock());
+        QVERIFY(m_services->setItemPlannedLength(sunday, itemId(0), 240));
+        QCOMPARE(m_services->report(), QString());
     }
 
 private:

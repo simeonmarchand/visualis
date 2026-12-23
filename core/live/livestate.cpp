@@ -1,6 +1,7 @@
 #include "livestate.h"
 
 #include "song/slidelist.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
@@ -168,6 +169,16 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     applyBackground(background);
     emit changed();
     return true;
+}
+
+void LiveState::updatePlannedLength(const ServiceItem &item)
+{
+    if (!m_live.source || m_live.id() != item.id)
+        return;
+    // The live copy takes it too, so rendering that copy again doesn't bring the old length back.
+    overrides::setOwnPlannedSeconds(m_live.source->overrides, overrides::ownPlannedSeconds(item.overrides));
+    m_itemClock.updatePlanned(*m_live.source);
+    emit changed();
 }
 
 bool LiveState::restoreItemTiming(const LiveItemTiming &timing)

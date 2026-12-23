@@ -93,6 +93,12 @@ qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, b
     return std::min(fallback, items.size());
 }
 
+bool onlyPlannedLengthDiffers(ServiceItem before, const ServiceItem &after)
+{
+    overrides::setOwnPlannedSeconds(before.overrides, overrides::ownPlannedSeconds(after.overrides));
+    return before == after;
+}
+
 // Puts `keep`, when given, in place of the item with its id.
 void keepIn(QList<LiveItem> &items, const LiveItem *keep)
 {
@@ -1020,7 +1026,8 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
         setReport(tr("Nothing was changed: a planned length is between 1 second and 24 hours."));
         return false;
     }
-    return applyToOpenItem(
+    const QString busy = tr("The planned length wasn't changed: the library is in use by another program. Try again.");
+    const bool saved = applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind == ServiceItem::Kind::Header)
@@ -1028,7 +1035,10 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
             overrides::setOwnPlannedSeconds(s.items[i].overrides, chosen);
             return QString();
         },
-        tr("The planned length wasn't changed: the library is in use by another program. Try again."));
+        busy);
+    if (saved && m_report == busy)
+        setReport({});   // the try again worked
+    return saved;
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -1256,9 +1266,14 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
     if (!r.ok)
         return r;
     // An edit that changes or removes the kept live item takes in the item as stored, as an
-    // edit of any live item does; what another program changed before doesn't count.
-    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore))
-        dropKeptLive();   // also so the next Bibles change freezes the edited reading again
+    // edit of any live item does; what another program changed before doesn't count. A planned
+    // length (#562) changes nothing on screen, so the item stays kept.
+    if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore)) {
+        if (m_live && i >= 0 && onlyPlannedLengthDiffers(*keptBefore, saved.items[i]))
+            m_live->updatePlannedLength(saved.items[i]);
+        else
+            dropKeptLive();   // also so the next Bibles change freezes the edited reading again
+    }
     if (!isOpenService(id)) {
         // The live service need not be open. LiveState follows its stored copy and keeps the
         // current screen.
