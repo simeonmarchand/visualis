@@ -585,6 +585,20 @@ private slots:
         QCOMPARE(store.contentHashes(), std::optional(QSet<QString>{a.contentHash, b.contentHash}));
     }
 
+    void idsListsEveryRowsId()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        QCOMPARE(store.ids(), std::optional(QSet<QUuid>{}));
+        MediaAsset a = asset("waves.mp4"), b = asset("Cross.png");
+        QVERIFY(store.save(a).ok && store.save(b).ok);
+        QCOMPARE(store.ids(), std::optional(QSet<QUuid>{a.id, b.id}));
+        // A read that fails isn't an empty library.
+        QVERIFY(QSqlQuery(library->database()).exec("DROP TABLE media_asset"));
+        QCOMPARE(store.ids(), std::nullopt);
+    }
+
     // Deleting asks first when a service shows the asset.
     void usedByNamesTheServicesShowingIt()
     {

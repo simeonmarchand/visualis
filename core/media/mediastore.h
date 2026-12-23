@@ -70,6 +70,9 @@ public:
     // Returns every asset's and presentation slide's content hash, or nothing if the database
     // couldn't be read. A sweep given a partial set would delete files that are in use (#114, #345).
     std::optional<QSet<QString>> contentHashes() const;
+    // Returns every asset's id, or nothing if the database couldn't be read. A caller that drops the ids
+    // of deleted assets (#419) must not take a failed read for an empty library.
+    std::optional<QSet<QUuid>> ids() const;
 
     // The thumbnail's absolute path inside the media folder, or empty when the hash isn't
     // valid or the path would resolve outside it (containedPath). Checked again on every
