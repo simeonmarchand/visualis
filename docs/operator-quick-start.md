@@ -97,7 +97,7 @@ The stage can show how long the live service item has run and how long it was pl
 - The planned length comes from Planning Center. To set another one, right-click the item in the service and pick **Planned length…**. Your length stays when you update the service from Planning Center. The same window has a button that goes back to Planning Center's length.
 - An item with no planned length shows only the time it has run.
 - Past the planned length, the time keeps counting, such as `5:12 / 5:00`.
-- If you go back to an item within a minute of leaving it, its time carries on as if you never left. After a minute, it starts over.
+- If you go back to an item within a minute of leaving it, its time carries on as if you never left. After a minute, it starts over. The item you went back from also starts over, so an accidental Next doesn't count.
 - Clearing the outputs, black and the logo don't stop the time. Neither does showing a library song or a looked-up passage.
 - An item with no slides, such as a "Welcome" from Planning Center that you haven't filled in, can't go live. The item before it keeps counting.
 
