@@ -6,6 +6,7 @@
 #include "output/outputcontroller.h"
 #include "output/stagelayout.h"
 #include "output/stagestatus.h"
+#include "output/testpattern.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -181,6 +182,36 @@ private slots:
         Outputs back;
         recorder.followOutputs(&back.controller);
         wait(4);
+        QCOMPARE(recorded(), 1);
+    }
+
+    // The audience doesn't see the song while a test pattern (#426) covers it, so the time doesn't count.
+    void aSongUnderATestPatternIsNotUsed()
+    {
+        makeSongs({"Joy"});
+        m_songs->goLive(0);
+        Outputs outputs;
+        QTRY_VERIFY(outputs.controller.onDisplay().contains("audience"));
+        LivestreamLook look;
+        TestPattern pattern(&outputs.controller, m_live, &look);
+        QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
+        SongUsageRecorder recorder(m_songs, m_live);
+        recorder.setClock([&now] { return now; });
+        recorder.setAwakeClock([&now] { return now.toMSecsSinceEpoch(); });
+        recorder.setDelays(0, 0);
+        const auto wait = [&](int seconds) {
+            now = now.addSecs(seconds);
+            recorder.update();
+            QCoreApplication::processEvents();   // runs the save
+        };
+        const auto recorded = [&] { return visualis::songUsage(*m_songs->library(), now.date(), now.date()).entries.size(); };
+
+        recorder.followOutputs(&outputs.controller, &pattern);
+        pattern.choose(TestPattern::White, "audience");
+        wait(20);
+        QCOMPARE(recorded(), 0);
+        pattern.choose(TestPattern::White, "stage");
+        wait(11);
         QCOMPARE(recorded(), 1);
     }
 
@@ -552,7 +583,115 @@ private slots:
                  QStringLiteral("Livestream isn't showing: its display isn't connected."));
     }
 
+    // The Displays page's Test pattern row (#426) puts a pattern up on the output picked, and None
+    // ends it. Nothing is live, so there's no question.
+    void aTestPatternIsPutUpFromTheDisplaysPage()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        m_live->clearAll();
+        QQuickWindow *settings = openDisplaysPage(window);
+        QQuickItem *kind = findItem(settings->contentItem(), "testPatternChoice");
+        QQuickItem *output = findItem(settings->contentItem(), "testPatternOutput");
+        QVERIFY(kind && output);
+        QCOMPARE(kind->property("displayText").toString(), QStringLiteral("None"));
+        QCOMPARE(output->property("displayText").toString(), QStringLiteral("All outputs"));
+
+        choose(output, "Stage");
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+        choose(kind, "Color bars");
+        QCOMPARE(testPattern()->kind(), TestPattern::ColorBars);
+        QCOMPARE(testPattern()->coveredRoles(), QStringList{"stage"});
+        QCOMPARE(kind->property("displayText").toString(), QStringLiteral("Color bars"));
+        choose(output, "All outputs");   // moves the one that's up
+        QCOMPARE(testPattern()->coveredRoles().size(), 3);
+        choose(kind, "None");
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+    }
+
+    // A slide is live, so the page asks first. Cancel leaves everything as it was.
+    void aTestPatternOverALiveSlideAsksFirst()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickWindow *settings = openDisplaysPage(window);
+        QQuickItem *kind = findItem(settings->contentItem(), "testPatternChoice");
+        auto *question = settings->findChild<QObject *>("testPatternQuestion");
+        QVERIFY(kind && question);
+
+        choose(kind, "White");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("message").toString(),
+                 QStringLiteral("The audience and stage will see the pattern instead of the slide."));
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+        QVERIFY(QMetaObject::invokeMethod(question, "reject"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+        QCOMPARE(kind->property("displayText").toString(), QStringLiteral("None"));
+
+        choose(kind, "White");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QCOMPARE(testPattern()->kind(), TestPattern::White);
+        QCOMPARE(kind->property("displayText").toString(), QStringLiteral("White"));
+    }
+
+    // Closing Settings ends the pattern, and closes an unanswered question with it.
+    void closingSettingsEndsTheTestPattern()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickWindow *settings = openDisplaysPage(window);
+        QQuickItem *kind = findItem(settings->contentItem(), "testPatternChoice");
+        auto *question = settings->findChild<QObject *>("testPatternQuestion");
+        QVERIFY(kind && question);
+        testPattern()->choose(TestPattern::Identify, "stage");
+        choose(kind, "White");   // the stage is covered already, so this one has no question
+        QCOMPARE(testPattern()->kind(), TestPattern::White);
+        choose(findItem(settings->contentItem(), "testPatternOutput"), "Audience");
+        QTRY_VERIFY(question->property("opened").toBool());
+
+        settings->close();
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+        QTRY_VERIFY(!question->property("visible").toBool());
+    }
+
+    // While a pattern is up, the operator window says so in a banner with a Stop button, and over
+    // the preview of an output it covers.
+    void theOperatorWindowSaysATestPatternIsUp()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "testPatternBanner");
+        QQuickItem *overPreview = item(window, "previewTestPattern");
+        QVERIFY(!banner->isVisible() && !overPreview->isVisible());
+
+        testPattern()->choose(TestPattern::ColorBars, "stage");
+        QTRY_VERIFY(banner->isVisible());
+        QCOMPARE(banner->property("text").toString(), QStringLiteral("The Color bars test pattern is up on Stage."));
+        QVERIFY(!overPreview->isVisible());   // the preview shows the audience
+        testPattern()->choose(TestPattern::ColorBars, "");
+        QVERIFY(overPreview->isVisible());
+
+        QTRY_VERIFY(item(window, "testPatternStop")->width() > 0);
+        QTest::qWait(50);   // the strip's layout, so the click lands on the button
+        click(window, item(window, "testPatternStop"));
+        QTRY_COMPARE(testPattern()->kind(), TestPattern::None);
+        QTRY_VERIFY(!banner->isVisible());
+        QVERIFY(!overPreview->isVisible());
+    }
+
 private:
+    TestPattern *testPattern() const
+    {
+        return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+    }
+
+    static QQuickWindow *openDisplaysPage(QQuickWindow *window)
+    {
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
+            qFatal("the Displays page didn't open");
+        return settings;
+    }
+
     // Picks the entry whose label starts with `label`, as the operator would.
     static void choose(QQuickItem *picker, const QString &label)
     {

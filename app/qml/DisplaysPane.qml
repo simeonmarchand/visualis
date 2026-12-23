@@ -17,6 +17,34 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
+    // A test pattern (#426) can't outlast Settings, nor can a question about one.
+    function settingsClosed() {
+        patternQuestion.close()
+        TestPattern.stop()
+    }
+
+    // Puts the pattern up, or asks first when it would hide something live.
+    function pickPattern(kind: int, role: string) {
+        patternQuestion.message = TestPattern.question(kind, role)
+        if (patternQuestion.message === "") {
+            TestPattern.choose(kind, role)
+            return
+        }
+        patternQuestion.kind = kind
+        patternQuestion.role = role
+        patternQuestion.open()
+    }
+
+    ConfirmDialog {
+        id: patternQuestion
+        objectName: "testPatternQuestion"
+        property int kind: TestPattern.None
+        property string role: ""
+        title: "Show the test pattern?"
+        acceptText: "Show Pattern"
+        onAccepted: TestPattern.choose(kind, role)
+    }
+
     VColorDialog {
         id: keyColorDialog
         objectName: "livestreamKeyColorDialog"
@@ -243,6 +271,67 @@ ScrollView {
                     }
                 }
             }
+        }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Test pattern"
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.sm
+
+            VComboBox {
+                id: patternChoice
+                objectName: "testPatternChoice"
+                Layout.fillWidth: true
+                focusPolicy: Qt.NoFocus
+                model: TestPattern.kinds
+                textRole: "name"
+                valueRole: "kind"
+                currentIndex: TestPattern.kind
+                onActivated: {
+                    pane.pickPattern(currentValue, TestPattern.role)
+                    // Until a question is answered, this shows the pattern that's up now.
+                    currentIndex = Qt.binding(() => TestPattern.kind)
+                }
+            }
+
+            VComboBox {
+                id: patternOutput
+                objectName: "testPatternOutput"
+                Layout.fillWidth: true
+                focusPolicy: Qt.NoFocus
+                model: [{ role: "", title: "All outputs" }].concat(OutputController.roles)
+                textRole: "title"
+                valueRole: "role"
+                currentIndex: roleIndex()
+                // Reads count so it runs again once the model is in.
+                function roleIndex(): int { return count > 0 ? indexOfValue(TestPattern.role) : -1 }
+                onActivated: {
+                    pane.pickPattern(TestPattern.kind, currentValue)
+                    currentIndex = Qt.binding(patternOutput.roleIndex)
+                }
+            }
+        }
+
+        Label {
+            objectName: "testPatternStatus"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: TestPattern.status
+            font: Theme.fontCaption
+            color: Theme.warning
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "Checks focus, color and edges before a service. It ends when a slide goes live or Settings closes."
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
         }
     }
 }

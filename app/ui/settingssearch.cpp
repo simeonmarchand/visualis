@@ -44,6 +44,10 @@ const std::vector<Entry> &entries()
          QStringLiteral("Displays"),
          QStringLiteral("Set livestream background (Black or Key Color) and slide text visibility."),
          QStringLiteral("stream broadcast chroma key green screen encoder lower thirds")},
+        {QStringLiteral("Test pattern"),
+         QStringLiteral("Displays"),
+         QStringLiteral("Check a projector's focus, color and edges, or see which output is on which display."),
+         QStringLiteral("identify focus grid color bars gray steps white aspect ratio calibrate")},
 
         {QStringLiteral("MIDI inputs"),
          QStringLiteral("MIDI"),

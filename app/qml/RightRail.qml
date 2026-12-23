@@ -109,6 +109,7 @@ Rectangle {
             iconName: "monitor"
 
             VBadge {
+                id: displayBadge
                 objectName: "previewDisplayBadge"
                 // The output this preview represents.
                 readonly property string role: PreviewLayout.shownId === "" ? "audience" : "stage"
@@ -247,6 +248,23 @@ Rectangle {
                         sourceComponent: StageView {
                             regions: PreviewLayout.regions
                             backgroundColor: PreviewLayout.backgroundColor
+                        }
+                    }
+
+                    // The preview keeps showing the live state, which returns when the test pattern
+                    // (#426) ends.
+                    Rectangle {
+                        objectName: "previewTestPattern"
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        visible: displayBadge.visible && TestPattern.shownOn.includes(displayBadge.role)
+                        color: Qt.alpha(Theme.canvasBlack, 0.75)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Test pattern up"
+                            font: Theme.fontBodyMedium
+                            color: Theme.textPrimary
                         }
                     }
 

@@ -43,6 +43,19 @@ Window {
         sourceComponent: LivestreamDisplay { objectName: "livestreamDisplay" }
     }
 
+    // A test pattern (#426) covers everything the output draws, even black and the logo, which carry
+    // on under it. The stage's audience mirror doesn't show it.
+    Loader {
+        anchors.fill: parent
+        active: TestPattern.coveredRoles.includes(root.role)
+        sourceComponent: TestPatternItem {
+            objectName: "testPattern"
+            kind: TestPattern.kind
+            outputName: OutputController.role(root.role).title
+            displayName: Screen.name
+        }
+    }
+
     // When the output is off (#422), it cuts to offColor over everything, and the window stays on
     // its display.
     Rectangle {

@@ -72,6 +72,7 @@ private slots:
             {QStringLiteral("fallback translation"), QStringLiteral("Bibles"), QStringLiteral("Translations")},
             {QStringLiteral("livestream"), QStringLiteral("Displays"), QStringLiteral("Livestream")},
             {QStringLiteral("stage template"), QStringLiteral("Displays"), QStringLiteral("Stage")},
+            {QStringLiteral("color bars"), QStringLiteral("Displays"), QStringLiteral("Test pattern")},
             {QStringLiteral("ableton"), QStringLiteral("MIDI"), QStringLiteral("MIDI")},
             {QStringLiteral("cue log"), QStringLiteral("MIDI"), QStringLiteral("Cue log")},
             {QStringLiteral("shortcut"), QStringLiteral("Mappings"), QStringLiteral("mappings")},
