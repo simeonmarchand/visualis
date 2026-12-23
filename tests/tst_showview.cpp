@@ -1473,6 +1473,61 @@ private slots:
         QTRY_VERIFY(m_live->hasSlide());
     }
 
+    // At the end of the service, the slides move down when a click ends the selection and closes the bar
+    // (#567). The second click of a double-click must not take the slide above live.
+    void aDoubleClickAtTheEndOfTheServiceKeepsItsSlideLive_data() { allViews(); }
+    void aDoubleClickAtTheEndOfTheServiceKeepsItsSlideLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        window->resize(window->minimumSize());   // so the service scrolls and one column fills the grid view
+        auto *selection = window->findChild<ShowSelection *>();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 12);
+        QVERIFY(QMetaObject::invokeMethod(item(window, "serviceGrid"), "positionViewAtEnd"));
+        window->grabWindow();   // runs the layouts' polish
+        QQuickItem *last = serviceTile(window, 4, 2, row);
+        const QPoint at = last->mapToScene(QPointF(last->width() / 2, 4)).toPoint();
+
+        QTest::mouseDClick(window, Qt::LeftButton, {}, at);
+        QTRY_COMPARE(selection->count(), 0);
+        window->grabWindow();
+        QVERIFY(!last->contains(last->mapFromScene(at)));   // the slide above is there now
+        QCOMPARE(m_live->itemIndex(), 4);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    // Only a second click in the same place is ignored (#567). Quick clicks on other slides all count, also
+    // right after the bar closes.
+    void quickClicksOnOtherSlidesAllCount()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        const auto quickClick = [&](int slide, Qt::KeyboardModifiers modifiers) {
+            QQuickItem *tile = serviceTile(window, 0, slide);
+            // With a delay, QTest doesn't space the clicks a double-click interval apart.
+            QTest::mouseClick(window, Qt::LeftButton, modifiers, centreOf(*tile), 10);
+            window->grabWindow();   // runs the layouts' polish, so the next click aims at where a tile is now
+        };
+        quickClick(0, Qt::ControlModifier);
+        quickClick(1, Qt::ControlModifier);
+        quickClick(2, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 3);
+        quickClick(0, Qt::ControlModifier);
+        quickClick(1, Qt::ControlModifier);
+        quickClick(2, Qt::ControlModifier);   // closes the bar
+        QCOMPARE(selection->count(), 0);
+        quickClick(0, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 1);
+
+        quickClick(0, Qt::ControlModifier);   // closes the bar
+        quickClick(1, Qt::NoModifier);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // The menu doesn't show one slide's setting as every slide's (#567). When the slides differ, no theme is
     // checked, the background picker marks none and still offers None, and the transition says it's mixed.
     void theSlideMenuSaysWhenTheSlidesDiffer_data()

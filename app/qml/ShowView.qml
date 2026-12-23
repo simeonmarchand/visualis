@@ -334,12 +334,11 @@ Rectangle {
             height: serviceBar.lineHeight
             color: Theme.accentMuted
 
-            // The bar goes away on the first click on ×, and a slide takes its place. The second click of a
-            // double-click must not take that slide live.
+            // A click on × or on a slide closes the bar, and the slides under the pointer can move. The second
+            // click of a double-click must not take another slide live.
             SecondClickFilter {
                 item: selectionBar
                 open: slideSelection.count > 0
-                within: selectionBar
             }
 
             RowLayout {
