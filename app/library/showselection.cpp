@@ -1,12 +1,20 @@
 #include "showselection.h"
 
+#include <algorithm>
+#include <cstdlib>
+
+ShowSelection::Slide ShowSelection::slideOf(const QVariant &map)
+{
+    const QVariantMap fields = map.toMap();
+    return {fields.value(QStringLiteral("songId")).toString(), fields.value(QStringLiteral("slideKey")).toString()};
+}
+
 ShowSelection::Listed ShowSelection::read(const QVariantList &maps)
 {
     Listed listed;
     QSet<Slide> seen;
     for (const QVariant &v : maps) {
-        const QVariantMap map = v.toMap();
-        const Slide slide{map.value(QStringLiteral("songId")).toString(), map.value(QStringLiteral("slideKey")).toString()};
+        const Slide slide = slideOf(v);
         if (slide.second.isEmpty()) {
             ++listed.skipped;
         } else if (!seen.contains(slide)) {
@@ -55,14 +63,56 @@ void ShowSelection::clear()
     set({}, 0);
 }
 
-bool ShowSelection::clicked(const QString &songId, const QString &slideKey, int modifiers)
+void ShowSelection::reset()
 {
+    m_lastClick.reset();
+    clear();
+}
+
+bool ShowSelection::clicked(const QString &songId, const QString &slideKey, int item, int index, int modifiers)
+{
+    if ((modifiers & Qt::ShiftModifier) && !(modifiers & Qt::ControlModifier)) {
+        emit rangeRequested(item, index);
+        return true;
+    }
+    m_lastClick = Click{{songId, slideKey}, item, index};
     if (modifiers & Qt::ControlModifier) {   // ⌘ on macOS
         toggle(songId, slideKey);
         return true;
     }
     clear();
     return false;
+}
+
+void ShowSelection::selectTo(const QVariantList &items, int item, int index)
+{
+    QVariantList listed;
+    qsizetype start = -1, copy = -1, end = -1;
+    for (int i = 0; i < items.size(); ++i) {
+        const QVariantList slides = items[i].toList();
+        for (int j = 0; j < slides.size(); ++j) {
+            const qsizetype place = listed.size() + j;
+            if (i == item && j == index)
+                end = place;
+            if (!m_lastClick || slideOf(slides[j]) != m_lastClick->slide)
+                continue;
+            if (i == m_lastClick->item && j == m_lastClick->index)
+                start = place;
+            else if (copy < 0 && !m_lastClick->slide.second.isEmpty())
+                copy = place;   // where the slide is now, if it moved since the click
+        }
+        listed += slides;
+    }
+    if (end < 0)
+        return;
+    if (start < 0)
+        start = copy;
+    if (start < 0) {
+        start = end;
+        m_lastClick = Click{slideOf(listed[end]), item, index};
+    }
+    const Listed range = read(listed.mid(std::min(start, end), std::abs(end - start) + 1));
+    set(range.slides, range.skipped);
 }
 
 void ShowSelection::keepOnly(const QVariantList &listed)

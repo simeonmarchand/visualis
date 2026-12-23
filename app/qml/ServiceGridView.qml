@@ -205,10 +205,10 @@ ListView {
 
     // `liveIndex` is -1 for a disabled slide, because a disabled slide can't go live (#533).
     // After a click takes a slide live, the Delete key must not act on that slide (#557). So a left
-    // click picks a slide only if the slide is disabled.
-    function tileClicked(itemIndex: int, slide: var, target: DeleteTarget, modifiers: int) {
+    // click picks a slide only if the slide is disabled. `index` also counts the disabled slides.
+    function tileClicked(itemIndex: int, index: int, slide: var, target: DeleteTarget, modifiers: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
-        if (list.selection.clicked(slide.songId, slide.slideKey, modifiers))
+        if (list.selection.clicked(slide.songId, slide.slideKey, itemIndex, index, modifiers))
             return
         const liveIndex = slide.liveIndex
         if (liveIndex < 0) {
@@ -221,7 +221,7 @@ ListView {
             ServiceList.goLive(itemIndex, liveIndex)
     }
 
-    // Every item's slides, including those of collapsed items, for ⌘A (#567).
+    // Every item's slides, including those of collapsed items, for ⌘A (#567) and Shift-click (#579).
     function slidesByItem(): var {
         return ServiceList.items.map((item, index) => ServiceList.slidesFor(index))
     }
@@ -447,7 +447,7 @@ ListView {
                             isSelected: (slideRow !== null && slideRow.itemIndex === list.pickedItem && liveIndex === 0)
                                 || deleteTarget.picked || inSelection
                             inSelection: list.selection.revision >= 0 && list.selection.contains(slideData?.songId ?? "", slideData?.slideKey ?? "")
-                            onClicked: modifiers => list.tileClicked(slideRow.itemIndex, tile.slideData, deleteTarget, modifiers)
+                            onClicked: modifiers => list.tileClicked(slideRow.itemIndex, tile.slide, tile.slideData, deleteTarget, modifiers)
                             rightClickable: true
                             onRightClicked: list.slideMenuRequested(slideRow.itemIndex, tile.slideData, tile)
                             dropHighlighted: mediaDrop.containsDrag
@@ -531,7 +531,7 @@ ListView {
                     isSelected: (slideItem.itemIndex === list.pickedItem && slideItem.liveIndex === 0)
                         || slideDeleteTarget.picked || inSelection
                     inSelection: list.selection.revision >= 0 && list.selection.contains(slideItem.slideData.songId, slideItem.slideData.slideKey)
-                    onClicked: modifiers => list.tileClicked(slideItem.itemIndex, slideItem.slideData, slideDeleteTarget, modifiers)
+                    onClicked: modifiers => list.tileClicked(slideItem.itemIndex, slideItem.firstSlide, slideItem.slideData, slideDeleteTarget, modifiers)
                     onRightClicked: list.slideMenuRequested(slideItem.itemIndex, slideItem.slideData, slideCard)
 
                     DeleteTarget {

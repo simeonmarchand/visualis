@@ -61,10 +61,14 @@ Rectangle {
         return service ? "Live: " + service.title : ""
     }
 
-    // The song slides that ⌘A and ⌘-click select. The slide menu changes them together (#567).
-    // Selecting never changes what's live. Esc clears the output and keeps the selection.
+    // The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select. The slide menu changes them
+    // together. Selecting never changes what's live. Esc clears the output and keeps the selection.
     ShowSelection {
         id: slideSelection
+        onRangeRequested: (item, index) => {
+            DeleteKey.pickKey("", view)   // as selectAllSlides does
+            selectTo(view.listedSlides(), item, index)
+        }
     }
     readonly property bool canSelectSlides: showsService
         ? ServiceList.items.some(item => item.songId !== "" && item.hasSlides)
@@ -93,10 +97,10 @@ Rectangle {
     // is picked.
     readonly property string listed: showsService ? "service:" + ServiceList.openId
         : slideGrid.passage ? "passage" : "song:" + SongLibrary.selectedId
-    onListedChanged: slideSelection.clear()
+    onListedChanged: slideSelection.reset()
     onVisibleChanged: {
         if (!visible)
-            slideSelection.clear()
+            slideSelection.reset()
     }
     Connections {
         target: DeleteKey
@@ -108,7 +112,7 @@ Rectangle {
     Connections {
         target: view.session
         // Show listed the stored song until now, so a key can name a different slide (#560).
-        function onHeldEditSaved() { slideSelection.clear() }
+        function onHeldEditSaved() { slideSelection.reset() }
     }
 
     VCallout {
