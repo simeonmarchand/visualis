@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/medialibrary.h"
+#include "library/mediaplaylists.h"
 #include "library/servicegridmodel.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -459,5 +460,78 @@ protected:
     {
         click(window, item(window, "mediaTab"));
         dragViaServicesTab(window, item(window, "mediaTile0"), end);
+    }
+
+    // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
+    // because the media library dedups by content.
+    QString importImage(const QString &title)
+    {
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QTemporaryDir in;
+        QImage image(16, 9, QImage::Format_RGB32);
+        image.fill(QColor::fromHsv((media->assets().size() * 47) % 360, 255, 255));
+        const QString file = in.filePath(title + ".png");
+        if (!image.save(file))
+            qFatal("couldn't write the test image");
+        QSignalSpy finished(media, &MediaLibrary::importFinished);
+        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
+            qFatal("the test image didn't import");
+        for (const QVariant &a : media->assets())
+            if (a.toMap().value("name").toString() == title + ".png")
+                return a.toMap().value("id").toString();
+        qFatal("no imported asset %s", qPrintable(title));
+    }
+
+    // The Media tab's tile for asset `id`, after showing the tab; fails when there's none
+    // within 2 s (the grid's delegates can come a frame after the tab shows).
+    static QQuickItem *mediaTile(QQuickWindow *window, const QString &id)
+    {
+        click(window, item(window, "mediaTab"));
+        for (int waited = 0; waited < 2000; waited += 20) {
+            if (QQuickItem *tile = findMediaTile(window, id))
+                return tile;
+            QTest::qWait(20);
+        }
+        qFatal("no media tile for %s", qPrintable(id));
+    }
+
+    // Returns the Media tab's tile for asset `id` without waiting, or null when there is none.
+    static QQuickItem *findMediaTile(QQuickWindow *window, const QString &id)
+    {
+        for (int i = 0;; ++i) {
+            QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
+            if (!tile || tile->property("modelData").toMap().value("id").toString() == id)
+                return tile;
+        }
+    }
+
+    static void rightClick(QQuickWindow *window, QQuickItem *item)
+    {
+        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QTest::mouseClick(window, Qt::RightButton, {}, centre.toPoint());
+    }
+
+    static QPoint centre(const QQuickItem *item)
+    {
+        return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+    }
+
+    // Setting VISUALIS_SNAPSHOT_DIR saves a picture of the window there, for a person to check.
+    static void snapshot(QQuickWindow *window, const QString &name)
+    {
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + u'/' + name + ".png");
+    }
+
+    MediaPlaylists *playlists() const
+    {
+        return m_engine->singletonInstance<MediaPlaylists *>("Visualis.Ui", "MediaPlaylists");
+    }
+
+    // Shows the Media tab with this playlist open.
+    static void openPlaylist(QQuickWindow *window, const QString &id)
+    {
+        click(window, item(window, "mediaTab"));
+        item(window, "mediaPlaylistButton")->setProperty("playlistId", id);
     }
 };

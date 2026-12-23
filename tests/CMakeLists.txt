@@ -155,6 +155,8 @@ target_include_directories(tst_presentationlibrary PRIVATE ${CMAKE_SOURCE_DIR}/a
 visualis_add_test(tst_showview Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_showview PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_showview PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+visualis_add_test(tst_mediapane Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_mediapane PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_sidebar Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_sidebar PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_sidebar PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
