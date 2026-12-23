@@ -122,6 +122,19 @@ QString busyReport(const QString &what)
 {
     return ServiceList::tr("%1: the library is in use by another program. Try again.").arg(what);
 }
+bool isMediaSlide(const LiveSlide &slide)
+{
+    return !slide.content && !slide.lowerThird;
+}
+
+// The background the slide's tile draws, or null for none. A tile leaves out one that a text slide
+// inherits (#513).
+BackgroundRef tileBackground(const LiveSlide &slide)
+{
+    return slide.background && (isMediaSlide(slide) || slide.background->own()) ? slide.background->background
+                                                                              : BackgroundRef();
+}
+
 } // namespace
 
 ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *media, QObject *parent)
@@ -168,15 +181,27 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         m_media = media->snapshot();
         connect(media, &MediaLibrary::snapshotChanged, this, [this, media] {
             const MediaSnapshot before = std::exchange(m_media, media->snapshot());
-            m_stills.clear();
+            m_drawnAssets.clear();
             if (!m_open)
                 return;
             // During an import the media library reports a change every 100 ms, so the rows
-            // rebuild only when a length changed.
+            // rebuild only when a length changed, or the scaling of a file their tiles draw (#420).
             const auto lengthChanged = [&](const ServiceItem &it) {
                 return runningTime(it, before) != runningTime(it, m_media);
             };
-            if (std::ranges::any_of(m_open->items, lengthChanged))
+            QSet<QUuid> rescaled;
+            for (const MediaAsset &asset : std::as_const(m_media.assets)) {
+                const auto old = before.assets.constFind(asset.id);
+                if (old != before.assets.constEnd() && old->scaling != asset.scaling)
+                    rescaled << asset.id;
+            }
+            const auto drawsRescaled = [&](const LiveItem &item) {
+                return std::ranges::any_of(shownSlides(item), [&](const LiveSlide &slide) {
+                    return rescaled.contains(tileBackground(slide).mediaAsset());
+                });
+            };
+            if (std::ranges::any_of(m_open->items, lengthChanged)
+                || (!rescaled.isEmpty() && std::ranges::any_of(m_liveItems, drawsRescaled)))
                 emit serviceChanged();
             const bool pending = m_recheck->isActive();
             m_recheck->start();
@@ -1975,25 +2000,29 @@ QVariantList ServiceList::slidesFor(int index) const
     const qint64 length = item.source ? runningTime(*item.source, m_media).value_or(0) : 0;
     for (qsizetype i = 0; i < slides.size(); ++i) {
         const LiveSlide &slide = shown[i];
-        const bool media = !slide.content && !slide.lowerThird;
-        const bool drawn = slide.background && (media || slide.background->own());
-        const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();
+        const bool media = isMediaSlide(slide);
+        const BackgroundRef background = tileBackground(slide);
         const QUuid asset = background.mediaAsset();
-        auto still = m_stills.constFind(asset);
-        if (still == m_stills.constEnd()) {
-            const QString path = thumbnailPath(m_media, asset);
-            still = m_stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
+        auto drawnAsset = m_drawnAssets.constFind(asset);
+        if (drawnAsset == m_drawnAssets.constEnd()) {
+            QVariantMap fields;
+            if (const auto known = m_media.assets.constFind(asset); known != m_media.assets.constEnd()) {
+                const QString path = thumbnailPath(m_media, asset);
+                fields = {{"thumbnail", path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path)},
+                          {"scaling", scalingName(known->scaling)},
+                          {"kind", kindName(known->kind)}};
+            }
+            drawnAsset = m_drawnAssets.insert(asset, fields);
         }
-        const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
         map.insert(songSlideFields(item, slide, song ? item.source->ref : QUuid()));
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399
-                                     {"still", *still},
+                                     {"asset", *drawnAsset},
                                      {"trouble", m_troubles.value(asset)},
-                                     {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
+                                     {"kind", media ? drawnAsset->value("kind").toString() : QString()},
                                      {"duration", media && length > 0 ? durationText(length) : QString()},
                                  });
         slides[i] = map;

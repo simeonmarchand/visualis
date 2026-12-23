@@ -50,8 +50,8 @@ EditorCanvas {
                 backdrop: false   // the canvas is the screen
                 liveBackground: canvas.editor.backgroundId === ""
                 backgroundColor: canvas.editor.backgroundId.startsWith("#") ? canvas.editor.backgroundId : ""
-                backgroundStill: MediaLibrary.revision >= 0 && canvas.editor.backgroundId !== "" && backgroundColor === ""
-                                 ? MediaLibrary.asset(canvas.editor.backgroundId).thumbnail ?? "" : ""
+                backgroundAsset: MediaLibrary.revision >= 0 && canvas.editor.backgroundId !== "" && backgroundColor === ""
+                                 ? MediaLibrary.asset(canvas.editor.backgroundId) : {}
                 // It draws only the main region.
                 frameOverride: regionFrame.dragging && canvas.editor.regionId === "main"
                                ? regionFrame.dragFrame : Qt.rect(0, 0, 0, 0)

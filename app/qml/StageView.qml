@@ -72,8 +72,8 @@ StageRegions {
             liveBackground: LiveState.nextBackgroundId !== "" && LiveState.nextBackgroundId === LiveState.backgroundId
                             && !LiveState.backgroundCleared
             backgroundColor: LiveState.nextBackgroundColor
-            backgroundStill: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== "" && backgroundColor === ""
-                             ? MediaLibrary.asset(LiveState.nextBackgroundId).thumbnail ?? "" : ""
+            backgroundAsset: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== "" && backgroundColor === ""
+                             ? MediaLibrary.asset(LiveState.nextBackgroundId) : {}
         }
     }
 

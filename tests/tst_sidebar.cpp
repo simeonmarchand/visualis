@@ -255,9 +255,42 @@ private slots:
         menu->setProperty("isVideo", true);
         QVERIFY(playOnce->property("visible").toBool());
         QVERIFY(!playOnce->property("chosen").toBool());
+        // Its Scaling item lines up with the items that leave room for a check (#420).
+        QQuickItem *scaling = submenuItem(menu, window->findChild<QObject *>("mediaScaling"));
+        QVERIFY(scaling && scaling->property("inChoiceList").toBool());
 
         QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
+    }
+
+    // #420: Fit in a tile's Scaling menu saves the choice on the file. The menu says what Default
+    // means for that file now.
+    void scalingInTheMediaTileMenuSavesTheChoice()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QVERIFY(menu);
+        click(window, item(window, "mediaTab"));
+        rightClick(window, mediaTile(window, cross));
+        QTRY_VERIFY(menu->property("visible").toBool());
+        QObject *scaling = window->findChild<QObject *>("mediaScaling");
+        QVERIFY(scaling);
+        QVERIFY(QMetaObject::invokeMethod(scaling, "open"));
+        QTRY_VERIFY(scaling->property("opened").toBool());
+        QQuickItem *byDefault = popupItem(scaling, "mediaScaling_default");
+        QQuickItem *fit = popupItem(scaling, "mediaScaling_fit");
+        QVERIFY(byDefault && fit);
+        QCOMPARE(byDefault->property("text").toString(), QStringLiteral("Default (Fill)"));
+        QVERIFY(byDefault->property("chosen").toBool());
+        QVERIFY(!fit->property("chosen").toBool());
+        // Setting VISUALIS_SNAPSHOT_DIR saves a picture of the menu there, for a person to check.
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/media-tile-menu.png");
+
+        QVERIFY(QMetaObject::invokeMethod(fit, "triggered"));
+        QCOMPARE(media->asset(cross).value("scaling"), QVariant("fit"));
     }
 
     // #495: the loop button in the background transport changes the end action of the background on

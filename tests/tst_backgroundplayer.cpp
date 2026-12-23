@@ -160,6 +160,7 @@ private slots:
             }
             c.status = MediaStatus::Ok;
             c.atEnd = m_playOnce.contains(id) ? MediaAsset::AtEnd::Hold : MediaAsset::AtEnd::Loop;
+            c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
             c.kind = m_media[id].first;
             c.path = m_media[id].second;
             return c;
@@ -197,6 +198,7 @@ private slots:
         m_live.reset();
         m_media.clear();
         m_playOnce.clear();
+        m_scaling.clear();
     }
 
     void switchesEachPairOfKinds_data()
@@ -1577,6 +1579,137 @@ private slots:
         QVERIFY(sourceFor("/media/b")->playOnce);
     }
 
+    // The same applies to a pick that waits for the old video's sound to ramp out before it loads (#529).
+    void changingTheChoiceReachesAPickThatWaits()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a;   // heard
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QVERIFY(!sourceFor("/media/c"));   // waiting
+        m_player->setAtEnd(c, MediaAsset::AtEnd::Hold);
+        QTRY_VERIFY(sourceFor("/media/c"));
+        QVERIFY(sourceFor("/media/c")->playOnce);
+    }
+
+    // #420: each file's own scaling decides whether its slot fits. The Still scaling setting decides
+    // only for an image on the default. tst_mediabehavior covers every combination.
+    void aSlotFitsAsItsFileSays()
+    {
+        const QUuid photo = add(false, "/media/photo"), portrait = add(false, "/media/portrait");
+        const QUuid loop = add(true, "/media/loop"), tall = add(true, "/media/tall");
+        m_scaling = {{portrait, MediaAsset::Scaling::Fit}, {tall, MediaAsset::Scaling::Fit}};
+        show(photo, kCut);
+        QVERIFY(!front().fit);
+        show(portrait, kCut);
+        QVERIFY(front().fit);
+        show(loop, kCut);
+        QVERIFY(!front().fit);
+        show(tall, kCut);
+        QVERIFY(front().fit);
+        QVERIFY(!back().fit);   // empty
+
+        m_player->setFillMode("fit");
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), kCut));
+        QVERIFY(!front().fit);
+    }
+
+    // Both slots follow the setting while they're drawn, except a file with its own choice.
+    void theStillSettingMovesOnlyAnImageOnTheDefault()
+    {
+        const QUuid filled = add(false, "/media/filled"), plain = add(false, "/media/plain");
+        m_scaling = {{filled, MediaAsset::Scaling::Fill}};
+        show(filled, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(plain), Transition{TransitionKind::Fade, 5000}));
+        sourceFor("/media/plain")->becomeReady();
+        QVERIFY(m_player->changing());
+
+        QSignalSpy redrawn(m_player.get(), &BackgroundPlayer::slotsChanged);
+        m_player->setFillMode("fit");
+        QVERIFY(redrawn.count() > 0);
+        QVERIFY(front().fit);
+        QVERIFY(!back().fit);
+        m_player->setFillMode("fill");
+        QVERIFY(!front().fit);
+    }
+
+    // #420: a changed scaling applies at once to the file on screen and doesn't affect the video's playback.
+    void changingTheScalingAppliesWithoutAReload()
+    {
+        const QUuid a = add(true, "/media/a"), other = add(true, "/media/other");
+        show(a, kCut);
+        FakeSource *showing = sourceFor("/media/a");
+        showing->seek(12'000);
+        const int loads = showing->loads;
+        QSignalSpy redrawn(m_player.get(), &BackgroundPlayer::slotsChanged);
+
+        m_player->setScaling(other, MediaAsset::Scaling::Fit);   // not showing: nothing to change
+        QVERIFY(!front().fit);
+        QCOMPARE(redrawn.count(), 0);
+
+        m_player->setScaling(a, MediaAsset::Scaling::Fit);
+        QVERIFY(front().fit);
+        QCOMPARE(redrawn.count(), 1);
+        QVERIFY(!m_player->changing());
+        QCOMPARE(showing->loads, loads);
+        QCOMPARE(showing->at, 12'000);
+        QVERIFY(showing->running && !showing->isPaused);
+
+        // While the background is cleared, the change isn't visible. The file comes back with it.
+        m_live->clearBackground();
+        m_player->setScaling(a, MediaAsset::Scaling::Default);
+        QVERIFY(!front().fit);
+    }
+
+    // The same applies while the file loads, and while it fades out beneath the next one.
+    void changingTheScalingReachesAFileLoadingOrFadingOut()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Fade, 5000}));
+        m_player->setScaling(b, MediaAsset::Scaling::Fit);
+        QVERIFY(!front().fit);   // still a
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        QVERIFY(front().fit);
+        QVERIFY(!back().fit);
+        m_player->setScaling(a, MediaAsset::Scaling::Fit);
+        QVERIFY(back().fit);
+    }
+
+    // A pick can wait for the old video's sound to ramp out before it loads (#529). Changes made during
+    // the wait still apply to it.
+    void changingTheScalingReachesAPickThatWaits()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a;   // heard
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());   // a's sound ramps out
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QVERIFY(!sourceFor("/media/c"));   // waiting
+        m_player->setScaling(c, MediaAsset::Scaling::Fit);
+        QTRY_VERIFY(sourceFor("/media/c"));
+        sourceFor("/media/c")->becomeReady();
+        QCOMPARE(m_player->showing().mediaAsset(), c);
+        QVERIFY(front().fit);
+    }
+
+    // The tiles and the template editor use the same rule for a file that isn't live.
+    void fitsAssetFollowsTheRuleAndTheSetting()
+    {
+        QVERIFY(!m_player->fitsAsset("default", "image"));
+        QVERIFY(m_player->fitsAsset("fit", "video"));
+        m_player->setFillMode("fit");
+        QVERIFY(m_player->fitsAsset("default", "image"));
+        QVERIFY(!m_player->fitsAsset("default", "video"));
+        QVERIFY(!m_player->fitsAsset("fill", "image"));
+        QVERIFY(!m_player->fitsAsset("", ""));   // no file
+    }
+
     // A video that plays once shows its time left, rounded up like the stage timers (#563).
     // The text changes once per second shown, however often the position changes.
     void aVideoThatPlaysOnceShowsItsTimeLeft()
@@ -2047,6 +2180,7 @@ private:
     QList<FakeSource *> m_sources;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
     QSet<QUuid> m_playOnce;   // the videos set to hold their last frame at the end
+    QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };
 
 QTEST_MAIN(BackgroundPlayerTest)

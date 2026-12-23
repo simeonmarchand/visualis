@@ -107,6 +107,7 @@ struct TestLibrary {
             a.frameRate = 29.97;
             a.codec = QStringLiteral("H.264");
             a.atEnd = MediaAsset::AtEnd::Hold;
+            a.scaling = MediaAsset::Scaling::Fit;
         }
         writeFile(library->mediaPath() + u'/' + a.file, bytes);
         MediaStore(*library).save(a);
@@ -362,6 +363,7 @@ private slots:
         QCOMPARE(v.value("frameRate").toDouble(), 29.97);
         QCOMPARE(v.value("codec").toString(), QStringLiteral("H.264"));
         QCOMPARE(v.value("endAction").toString(), QStringLiteral("hold"));
+        QCOMPARE(v.value("scaling").toString(), QStringLiteral("fit"));
         QVERIFY(QDateTime::fromString(v.value("created").toString(), Qt::ISODateWithMs).isValid());
     }
 

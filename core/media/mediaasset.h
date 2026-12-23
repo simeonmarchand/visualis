@@ -13,9 +13,11 @@ namespace visualis {
 // breaks nothing.
 struct MediaAsset {
     enum class Kind { Image, Video };
-    // The video background's end action (#495). The library stores it by name, so #420 can add
+    // The video background's end action (#495). The library stores it by name, so #574 can add
     // "next" without a new column.
     enum class AtEnd { Loop, Hold };
+    // How the file is sized to an output of another shape (#420). fits() says what Default means.
+    enum class Scaling { Default, Fill, Fit };
 
     QUuid id;
     QString contentHash;    // SHA-256, lower-case hex
@@ -29,6 +31,7 @@ struct MediaAsset {
     QString codec;          // videos: "H.264", "HEVC", or the FourCC
     QDateTime created;
     AtEnd atEnd = AtEnd::Loop;  // videos
+    Scaling scaling = Scaling::Default;
 };
 
 QString kindName(MediaAsset::Kind kind);
@@ -36,6 +39,13 @@ QString kindName(MediaAsset::Kind kind);
 QString atEndName(MediaAsset::AtEnd atEnd);
 // Returns empty for a name this build doesn't know.
 std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name);
+// Returns "default", "fill" or "fit", the name the library stores.
+QString scalingName(MediaAsset::Scaling scaling);
+// Returns empty for a name this build doesn't know.
+std::optional<MediaAsset::Scaling> scalingFromName(const QString &name);
+// Whether the output shows all of the file, with bars, instead of cropping the file to fill. On
+// Default, an image follows the Still scaling setting (`stillsFit`) and a video fills.
+bool fits(MediaAsset::Scaling scaling, MediaAsset::Kind kind, bool stillsFit);
 // A length rounded to the nearest second, as m:ss, or as h:mm:ss from one hour up: "5:05",
 // "1:02:03".
 QString durationText(qint64 ms);

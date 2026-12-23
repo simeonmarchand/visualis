@@ -40,6 +40,8 @@ public:
     // Sets the video's end action (#495) and changes nothing else on the row. Refuses a still
     // image.
     Result setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd);
+    // Changes only the scaling of an image or video (#420). Fails when the asset was deleted.
+    Result setScaling(const QUuid &id, MediaAsset::Scaling scaling);
     // Loading checks each row: one whose file isn't exactly its hash's path ("../..", an
     // absolute path) comes back with an empty `file`, so nothing is ever opened or deleted
     // outside the media folder.
