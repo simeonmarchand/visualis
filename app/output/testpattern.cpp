@@ -1,6 +1,7 @@
 #include "output/testpattern.h"
 
 #include "background/backgroundplayer.h"
+#include "live/livemark.h"
 #include "live/livestate.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
@@ -22,12 +23,6 @@ const QStringList kNames{"None", "Identify", "Focus grid", "Color bars", "Gray s
 QString listed(const QStringList &names)
 {
     return QLocale(QLocale::English).createSeparatedList(names);
-}
-
-// Whether any of the layer's boxes has text. An empty box draws nothing.
-bool hasText(const Content &layer)
-{
-    return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
 }
 
 // What each output draws from the live state. These must match SlideImage, LivestreamDisplay and

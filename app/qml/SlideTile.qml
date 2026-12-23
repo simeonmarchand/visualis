@@ -52,15 +52,23 @@ Item {
     property bool rightClickable: false
 
     readonly property color accentColor: Theme.groupFill(groupColor)
-    // The live border is orange and thicker, the next border is teal, and the selection border is
-    // blue, so no two states look alike.
+    readonly property bool onScreen: isCurrent && LiveMark.state === LiveMark.Live
+    // The live border is orange and thicker, and grey while the audience doesn't see the slide (#577).
+    // The next border is teal, and the selection border is blue, so no two states look alike.
     readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext || tile.dropHighlighted) ? 2 : 1
     readonly property color borderColor: tile.dropHighlighted ? Theme.accent
-                                        : tile.isCurrent ? Theme.live
+                                        : tile.isCurrent ? (tile.onScreen ? Theme.live : Theme.textSecondary)
                                         : tile.isSelected ? Theme.accent
                                         : tile.isNext ? Theme.next
-                                        : mouseArea.containsMouse ? Theme.borderStrong
-                                        : Theme.borderSubtle
+                                        : tile.idleBorderColor
+    // Only the hover color fades. A state's color shows at once.
+    property color idleBorderColor: mouseArea.containsMouse ? Theme.borderStrong : Theme.borderSubtle
+    Behavior on idleBorderColor {
+        ColorAnimation {
+            duration: Theme.durationFast
+            easing.type: Theme.easingType
+        }
+    }
     // Constant 28px header (accent + label bar) fits cleanly in SongPreview's cellHeight (+34).
     readonly property int headerHeight: 28
 
@@ -240,7 +248,7 @@ Item {
     // the tile's curve.
     Rectangle {
         objectName: "liveGlow"
-        visible: tile.isCurrent
+        visible: tile.onScreen
         anchors.fill: parent
         anchors.margins: -6
         radius: Theme.radiusMd + 6
@@ -266,13 +274,6 @@ Item {
         radius: Theme.radiusMd
         border.width: tile.borderWidth
         border.color: tile.borderColor
-
-        Behavior on border.color {
-            ColorAnimation {
-                duration: Theme.durationFast
-                easing.type: Theme.easingType
-            }
-        }
     }
 
     MouseArea {

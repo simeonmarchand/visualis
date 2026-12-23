@@ -48,7 +48,7 @@ Rectangle {
          : Theme.bgPanel   // a shade darker than an item's header (#568)
     border.width: !marked ? 1 : isCurrent ? 3 : 2
     // Same order as SlideTile's border. Live wins over selected, and selected wins over next.
-    border.color: marked ? (isCurrent ? Theme.live : isSelected ? Theme.accent : Theme.next)
+    border.color: marked ? (isCurrent ? (LiveMark.state === LiveMark.Live ? Theme.live : Theme.textSecondary) : isSelected ? Theme.accent : Theme.next)
                 : mouseArea.containsMouse ? Theme.borderStrong
                 : Theme.borderSubtle
 

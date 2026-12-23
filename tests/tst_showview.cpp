@@ -744,6 +744,66 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #577: after a clear or a cover, the mark says so in place of LIVE, at once and with none of
+    // LIVE's orange. tst_livemark has the rule.
+    void theLiveSlidesMarkFollowsClearsAndCovers_data()
+    {
+        rowViews();
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << "serviceTile";
+    }
+    void theLiveSlidesMarkFollowsClearsAndCovers()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 0, row));
+        QQuickItem *slide = serviceTile(window, 1, 0, row);
+        QTRY_VERIFY(slide->property("isCurrent").toBool());
+        QQuickItem *badge = findItem(slide, "liveBadge");
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QVERIFY(badge->property("filled").toBool());
+        // The frame drawn around the slide: the tile's, or in the text view the row's own.
+        QQuickItem *tileFrame = findItem(slide, "stateBorder");
+        const auto frameColor = [&] {
+            auto *border = (tileFrame ? tileFrame : slide)->property("border").value<QObject *>();
+            return border->property("color").value<QColor>();
+        };
+        const QColor orange("#FF7A2F");
+        QCOMPARE(frameColor(), orange);
+
+        QTest::keyClick(window, Qt::Key_C);
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("CLEARED"));
+        QVERIFY(badge->isVisible());
+        QVERIFY(!badge->property("filled").toBool());
+        QVERIFY(badge->property("tone").toString() != QStringLiteral("live"));
+        QVERIFY(frameColor() != orange);
+        if (QQuickItem *glow = findItem(slide, "liveGlow"))
+            QVERIFY(!glow->isVisible());
+        QTest::keyClick(window, Qt::Key_Period);
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("BLACK"));
+
+        click(window, slide);   // live again, and uncovered
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QCOMPARE(frameColor(), orange);
+        QVERIFY(serviceTile(window, 1, 1, row)->property("isNext").toBool());
+    }
+
+    void theItemHeadersMarkFollowsClearsAndCovers()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        click(window, serviceTile(window, 1, 0));
+        QQuickItem *badge = item(window, "gridHeaderLive1");
+        QTRY_VERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("CLEARED"));
+        QVERIFY(!badge->property("filled").toBool());
+        QVERIFY(!item(window, "gridHeaderLive0")->isVisible());
+    }
+
     void rowsMarkLiveAndNextAndKeysStep_data() { rowViews(); }
     void rowsMarkLiveAndNextAndKeysStep()
     {

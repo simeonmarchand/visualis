@@ -149,6 +149,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
         qml/SlideHeaderRow.qml
+        qml/LiveBadge.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml
         qml/SlideStrip.qml
@@ -196,6 +197,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundplayer.h background/backgroundplayer.cpp
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
+        live/livemark.h live/livemark.cpp
         live/commandsqml.h live/commandsqml.cpp
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
