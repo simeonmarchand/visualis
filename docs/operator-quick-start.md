@@ -86,6 +86,20 @@ On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't wo
 
 The toolbar also has a red **Clear All** icon near its right end.
 
+### When Visualis asks first
+
+Visualis asks before you remove something that's live:
+
+- **Quitting** while the audience, stage or livestream output shows something.
+- **Turning off the audience output** while the audience sees something. Turning it back on never asks, and neither do the stage and livestream buttons.
+- In Edit mode, **disabling or deleting the live slide**, or removing its group from the song or from the arrangement's order.
+
+After **Clear All**, nothing is live, so these don't ask. Deleting an arrangement always asks.
+
+**Cancel** is the default, so Return and Esc both cancel. While the question is open in Show mode, the other live keys, a clicker and MIDI keep working. If you clear the screen, the question closes and nothing happens. A click outside the question only cancels it, so use the keys to change slides or clear.
+
+If you log out of the Mac, restart it or shut it down, Visualis quits without asking.
+
 ## Backgrounds and video
 
 The **Background** card in the right rail controls the live background:
@@ -238,7 +252,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 
 | Key | Action |
 | --- | --- |
-| ⌘⇧1 / ⌘⇧2 | Turn the audience / stage output off or on |
+| ⌘⇧1 / ⌘⇧2 | Turn the audience / stage output off or on. ⌘⇧1 asks first while the audience sees something. |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
 | ⌘, | Settings |
