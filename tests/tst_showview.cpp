@@ -1488,7 +1488,7 @@ private slots:
     }
 
     // Shift-click selects the slides from the last click to this one and takes nothing live (#579).
-    // tst_showselection tests which slides a range has.
+    // tst_showselection tests which slides are in a range.
     void shiftClickSelectsTheSlidesInBetween_data()
     {
         rowViews();

@@ -21,7 +21,7 @@ Item {
     // The thumbnail's area, which sets the size of a drag's image.
     readonly property alias frame: frame
     readonly property bool hovered: hover.hovered
-    // What the tile doesn't show in full, and then the hint.
+    // The text that the tile doesn't show in full, followed by the hint.
     readonly property string tooltip: [captionLabel.truncated ? caption : "",
                                        !asRow || detailsLabel.truncated ? details : "",
                                        clickHint].filter(t => t !== "").join("\n")

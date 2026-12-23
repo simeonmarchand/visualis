@@ -19,7 +19,7 @@ using namespace visualis;
 // reach. A tile click calls ServiceList::goLive. When the tile is in the live item, the click
 // runs the goto_slide command, which is LiveState::goToSlide. Space and Left run next_slide and
 // prev_slide, which are LiveState::next and LiveState::previous. Return calls
-// ServiceList::takeSelectedLive. Show's grid shows ServiceList::slidesFor.
+// ServiceList::takeSelectedLive. The grid in Show mode shows ServiceList::slidesFor.
 class ServiceLiveTest : public LibraryHarness
 {
     Q_OBJECT
@@ -193,7 +193,7 @@ private slots:
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
     }
 
-    // #579: a stray Return mustn't jump the song on screen back to its first slide.
+    // An accidental Return must not send the song on screen back to its first slide (#579).
     void returnOnTheLiveItemDoesNothingWhileTheAudienceSeesIt()
     {
         makeSundayService();
@@ -230,7 +230,7 @@ private slots:
         QVERIFY(!m_services->takeSelectedLive());
     }
 
-    // Bringing a slide back isn't a new start, so the item's time runs on and its video doesn't restart.
+    // Bringing a slide back doesn't restart the item, so its time keeps counting and its video plays on.
     void returnDoesNotRestartTheLiveItem()
     {
         makeSundayService();
@@ -250,7 +250,7 @@ private slots:
         m_live->setClock([] { return QDateTime::currentDateTimeUtc(); });
     }
 
-    // The audience still sees a song after it's deleted, so Return can bring it back too.
+    // The audience still sees a song after it is deleted, so Return can bring it back too.
     void returnBringsBackASongThatWasDeleted()
     {
         makeSundayService();
@@ -265,8 +265,8 @@ private slots:
         QCOMPARE(m_live->currentText(), shown);
     }
 
-    // Return follows the mark the operator sees. Another picture replaced the item's, so its tile says
-    // CLEARED and Return puts the item's picture back.
+    // Return acts on the mark that the operator sees. Another picture replaced the item's picture, so
+    // the item's tile says CLEARED and Return puts the item's picture back.
     void returnPutsBackAReplacedPicture()
     {
         const QString blue = importStill("Blue.png"), red = importStill("Red.png", Qt::red);
@@ -281,7 +281,7 @@ private slots:
         QCOMPARE(m_live->backgroundId(), blue);
     }
 
-    // A lower third that only the livestream shows is marked STREAM. It's where it should be.
+    // A lower third that only the livestream shows is marked STREAM. It is already where it should be.
     void returnLeavesALivestreamOnlyLowerThirdAlone()
     {
         QVERIFY(m_services->createService("Sunday"));
@@ -300,7 +300,7 @@ private slots:
         QVERIFY(!m_live->lowerThirdCleared());
     }
 
-    // After a crash the live item can come back with no slide on.
+    // After a crash, the live item can be restored with no slide on.
     void returnStartsALiveItemThatHasNoSlideOn()
     {
         makeSundayService();
@@ -312,7 +312,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
-    // A song can be in two services. The open service's copy isn't the one on screen.
+    // A song can be in two services. The copy in the open service isn't the one on screen.
     void returnOnAnotherServicesItemStartsAtItsFirstSlide()
     {
         const QStringList songs = makeSongs({"Song 1"});

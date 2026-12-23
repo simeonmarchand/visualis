@@ -221,7 +221,7 @@ ListView {
             ServiceList.goLive(itemIndex, liveIndex)
     }
 
-    // Every item's slides, including those of collapsed items, for ⌘A (#567) and Shift-click (#579).
+    // The slides of every item, including collapsed items, for ⌘A (#567) and Shift-click (#579).
     function slidesByItem(): var {
         return ServiceList.items.map((item, index) => ServiceList.slidesFor(index))
     }

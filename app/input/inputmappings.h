@@ -35,8 +35,8 @@ class InputMappings : public QAbstractListModel
     // The profile this computer uses, as an index into profileNames.
     Q_PROPERTY(int activeIndex READ activeIndex WRITE setActiveIndex NOTIFY profilesChanged)
     // [{key, command, argument, repeats}] for each key row of the active profile that has a key. The
-    // operator window makes a shortcut of each. `repeats` is whether holding the key down runs the
-    // command again and again (#579).
+    // operator window makes a shortcut from each entry. `repeats` says whether the command runs
+    // repeatedly while the key is held (#579).
     Q_PROPERTY(QVariantList keyRows READ keyRows NOTIFY mappingsChanged)
     // [{name, title, argument}] for every command. argument is "", "slide", "item", "group" or
     // "song_slide".

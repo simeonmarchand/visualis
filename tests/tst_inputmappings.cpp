@@ -88,7 +88,7 @@ private slots:
         QVERIFY(m_mappings->keyRows().contains(QVariantMap({{"key", "Right"}, {"command", "next_slide"}, {"argument", {}}, {"repeats", true}})));
     }
 
-    // A held key repeats only while it steps (#579). The command decides, whatever the key is.
+    // A held key repeats only if its command steps (#579). This depends on the command, not on the key.
     void onlySteppingRepeatsWhileAKeyIsHeld()
     {
         const int right = rowWithKey(m_mappings, "Right");

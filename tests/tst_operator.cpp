@@ -544,7 +544,7 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
     }
 
-    // Holding a key down (#579). tst_inputmappings tests which commands repeat.
+    // Tests holding a key down (#579). tst_inputmappings tests which commands repeat.
     void aHeldKeyRepeatsOnlyWhenItSteps()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -556,7 +556,7 @@ private slots:
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
     }
 
-    // Shift and a letter jumps once, however long it's held.
+    // Shift and a letter jumps once, however long the keys are held.
     void aHeldGroupKeyJumpsOnce()
     {
         QQuickWindow *window = liveOperatorWindow();

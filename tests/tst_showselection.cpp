@@ -113,7 +113,7 @@ private slots:
         QCOMPARE(s.count(), 0);
     }
 
-    // The owner has the list, so a Shift-click asks it for the range and changes nothing itself.
+    // The owner has the list, so a Shift-click asks the owner for the range and changes nothing itself.
     void aShiftClickAsksForARangeAndNeverGoesLive()
     {
         ShowSelection s;
@@ -135,7 +135,7 @@ private slots:
         QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2", "v/3"}));
         s.selectTo(service, 0, 0);   // back past the click, in the order they're listed
         QCOMPARE(s.keysOf("long"), (QStringList{"v/0", "v/1"}));
-        // Across songs, without the reading's slides.
+        // The range covers several songs and leaves out the reading's slides.
         s.selectTo(service, 2, 0);
         QCOMPARE(s.songIds(), (QStringList{"long", "two"}));
         QCOMPARE(s.count(), 4);
@@ -173,7 +173,7 @@ private slots:
         QCOMPARE(s.keysOf("long"), QStringList{"v/3"});
     }
 
-    // Song one lists its chorus twice. The range starts at the one that was clicked.
+    // Song one lists its chorus twice. The range starts at the chorus that was clicked.
     void aRangeStartsAtTheClickedCopyOfARepeatedSlide()
     {
         ShowSelection s;

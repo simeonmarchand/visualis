@@ -61,8 +61,9 @@ Rectangle {
         return service ? "Live: " + service.title : ""
     }
 
-    // The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select. The slide menu changes them
-    // together. Selecting never changes what's live. Esc clears the output and keeps the selection.
+    // The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select. The slide menu changes all
+    // of them at once. Selecting never changes what is live. Esc clears the output and keeps the
+    // selection.
     ShowSelection {
         id: slideSelection
         onRangeRequested: (item, index) => {

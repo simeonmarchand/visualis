@@ -46,8 +46,9 @@ QString normalizedKey(const QString &key)
     return QKeySequence::fromString(key, QKeySequence::PortableText).toString(QKeySequence::PortableText);
 }
 
-// Only stepping repeats while a key is held (#579). A toggle such as black would flicker, a jump
-// would run past the group the operator wanted, and a repeated clear or start gains nothing.
+// Only the stepping commands repeat while a key is held (#579). A repeated toggle, such as black,
+// would flicker. A repeated jump would go past the group the operator wanted. Repeating clear or
+// start has no use.
 bool repeatsWhileHeld(const QString &command)
 {
     return command == "next_slide" || command == "prev_slide";

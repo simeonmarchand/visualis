@@ -33,14 +33,14 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ## Running the service
 
-1. **Go live.** Click any slide tile, and it goes to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If that item is already live, Return follows its mark. If the mark says **LIVE** or **STREAM**, Return does nothing. If it says **CLEARED**, **BLACK** or **LOGO**, Return brings back the slide you were on. A picture or video item also says **CLEARED** after you pick another background, so Return puts its own picture back. The **Live Output** preview in the right rail shows what the audience sees.
+1. **Go live.** Click a slide tile to send it to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If that item is already live, what Return does depends on the item's mark. If the mark says **LIVE** or **STREAM**, Return does nothing. If it says **CLEARED**, **BLACK** or **LOGO**, Return brings back the slide you were on. A picture or video item also says **CLEARED** after you pick another background. In that case, Return brings back the item's own picture or video. The **Live Output** preview in the right rail shows what the audience sees.
 2. **Step through slides.** Use these keys:
    - Next slide: Right Arrow, Down Arrow, Space or Page Down
    - Previous slide: Left Arrow, Up Arrow or Page Up
 
    After the last slide of an item, Next moves to the first slide of the next item. Most clickers send Page Down and Page Up, so they work without any setup.
 
-   Hold one of these keys down to keep stepping. Every other Show mode key acts once per press, however long you hold it.
+   Hold down one of these keys to keep stepping. Every other Show mode key acts once per press, however long you hold it.
 3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
 4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Each result has buttons on its right:
    - **Show** (the play button) takes a song or a Bible verse live at once. It isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
@@ -105,7 +105,7 @@ When a media item in the service goes live, it changes only the background. The 
 
 Two buttons above the files, on the right, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. In the grid, a slider sets the thumbnail size. In either view, if a name or detail doesn't fit, hover over the file to read it.
 
-Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and its tooltip says so. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
+Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and the file's tooltip says so. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
 
 ### Media playlists
 
@@ -250,7 +250,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘D | Duplicate the selected slide in Show and Edit modes, or the selected template in Theme mode. This key doesn't work while you type. |
 | ⌘A | Select all. While you type, ⌘A selects all the text. When you aren't typing, it selects all the slides in Edit mode, or the current item's slides in Show mode. In Show mode, press ⌘A again to select the slides of every song in the service. |
 | ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out of the selection. In Show mode, a ⌘-click doesn't take the slide live. |
-| ⇧-click | In Show mode, select the slides from the last one you clicked to this one. It doesn't take the slide live. In Edit mode, it does the same as a ⌘-click. |
+| ⇧-click | In Show mode, select every slide from the last one you clicked to this one. This doesn't take the slide live. In Edit mode, a ⇧-click does the same as a ⌘-click. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
 | Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. In an open media playlist, Delete only removes the file from the playlist. Delete doesn't work while you type. |
 
@@ -266,10 +266,10 @@ In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘
 
 To change many slides at once in Show mode:
 
-1. Press ⌘A. This selects the slides of the item you last clicked in the sidebar. If you haven't clicked one, it selects the slides of the live item. Press ⌘A again to select the slides of every song in the service. To select only some slides, ⌘-click the first one and ⇧-click the last one. ⇧-click another slide to move the end of the range.
+1. Press ⌘A to select the slides of the item you last clicked in the sidebar. If you haven't clicked one, ⌘A selects the slides of the live item. Press ⌘A again to select the slides of every song in the service. To select only some slides, ⌘-click the first one and ⇧-click the last one. To move the end of the range, ⇧-click another slide.
 2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**.
 3. To end the selection, click the × next to the slide count. Clicking a slide also ends the selection, and takes that slide live. Esc clears the screen as usual and keeps the selection.
 
-Selecting slides never changes what's on screen. A slide's theme belongs to its song, so a theme change appears in every service that uses the song. If the selected slides are in one song, you can undo the change with Undo in Edit mode. If they're in several songs, you can't undo the change, so Visualis asks you to confirm first. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A and ⇧-click leave them out.
+Selecting slides never changes what's on screen. A slide's theme belongs to its song, so a theme change appears in every service that uses the song. If the selected slides are in one song, you can reverse the change with Undo in Edit mode. If they're in several songs, you can't undo the change, so Visualis asks you to confirm first. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A and ⇧-click leave them out.
 
 In Edit mode, click a slide before you use ⌘X, ⌘C, ⌘V or ⌘D. They do nothing while several slides are selected. No key cuts, pastes or duplicates a slide where that would change the slide on screen.

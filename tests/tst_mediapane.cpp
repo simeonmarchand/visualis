@@ -460,7 +460,7 @@ private slots:
     }
 
     // In Show mode a click puts the file on screen, and the tooltip says so (#579). In the other modes
-    // a click only selects.
+    // a click only selects the file.
     void theTooltipSaysWhatAClickDoes_data()
     {
         QTest::addColumn<int>("view");
@@ -479,7 +479,8 @@ private slots:
         QVERIFY(!tooltip().contains("Click"));
     }
 
-    // Black and the logo cover the background, so its tile isn't orange while one of them is on (#579).
+    // Black and the logo cover the background, so the background's tile isn't orange while either is on
+    // (#579).
     void aCoverTurnsTheLiveFilesOutlineNeutral()
     {
         const QString cross = importImage("Cross");

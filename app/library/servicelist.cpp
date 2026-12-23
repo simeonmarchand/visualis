@@ -1540,7 +1540,8 @@ bool ServiceList::takeSelectedLive()
     const LiveMark::State mark = LiveMark::stateOf(*m_live);
     if (mark == LiveMark::Live || mark == LiveMark::Stream)
         return false;
-    // As a click on the live slide's tile does. LiveState has the item even if its song was deleted.
+    // This does the same as a click on the live slide's tile. LiveState has the item even if its song
+    // was deleted.
     return m_live->goToSlide(m_live->slideIndex());
 }
 

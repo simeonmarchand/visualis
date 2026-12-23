@@ -29,7 +29,7 @@ LibraryTile {
     thumbnail: modelData.thumbnail
     caption: modelData.name
     details: modelData.details
-    // Grey under black or the logo, as the live slide's border is (#577).
+    // Grey while black or the logo is on, like the live slide's border (#577).
     highlight: isLive ? (LiveMark.covered ? Theme.offScreen : Theme.live) : isSelected ? Theme.accent : "transparent"
     overlays: Rectangle {
         anchors.right: parent.right

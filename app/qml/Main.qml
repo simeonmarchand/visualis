@@ -194,9 +194,9 @@ ApplicationWindow {
         root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
     }
 
-    // A key that acts once per press, however long it's held (#579, #587). Use it for every key that
-    // mustn't repeat, such as a toggle. A held key's repeats still arrive here and do nothing, so they
-    // don't reach anything else.
+    // A key that acts once per press, however long it is held (#579, #587). Use it for every key that
+    // must not repeat, such as a toggle. It receives the repeats of a held key and ignores them, so
+    // nothing else receives them.
     component PressShortcut: Shortcut {
         context: Qt.ApplicationShortcut
         autoRepeat: false
@@ -224,10 +224,10 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // Keys for the service (#51). Return takes the selected item live, unless it already is (#579).
-    // Return held after it closes a dialog doesn't. Option+Up/Down moves the item, except in Edit and
-    // Theme modes, where the service is off screen (#554, #557). In Theme mode, Option also turns off
-    // snapping while a box is dragged.
+    // Keys for the service (#51). Return takes the selected item live, unless it is already live (#579).
+    // If Return closes a dialog and is still held, it doesn't take the item live. Option+Up/Down moves
+    // the item, except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme
+    // mode, Option also turns off snapping while a box is dragged.
     PressShortcut {
         sequences: ["Return", "Enter"]
         enabled: root.liveKeysEnabled && ServiceList.inGrid
@@ -255,8 +255,8 @@ ApplicationWindow {
     DeleteShortcut { target: root }
     // Shift plus a group's hot key, set in the Groups pane in Settings (#429), jumps to the next
     // group with that key. By default the key is the group's first letter, so Shift+C goes to the
-    // next Chorus and Shift+V to the next Verse. It doesn't repeat, or a held key would run on through
-    // the song's groups.
+    // next Chorus and Shift+V to the next Verse. It doesn't repeat, because a held key would keep
+    // jumping through the song's groups.
     Instantiator {
         model: 26
         delegate: PressShortcut {

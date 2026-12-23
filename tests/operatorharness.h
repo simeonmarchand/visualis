@@ -259,7 +259,7 @@ protected:
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
-    // Presses the key, repeats it `repeats` times as macOS does while it's held, and releases it.
+    // Presses the key, repeats it `repeats` times as macOS does for a held key, and releases it.
     static void holdKey(QQuickWindow *window, Qt::Key key, int repeats, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
         QTest::keyPress(window, key, modifiers);
