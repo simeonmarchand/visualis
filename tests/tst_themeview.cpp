@@ -1,4 +1,7 @@
 #include "library/library.h"
+#include "library/medialibrary.h"
+#include "media/mediafiles.h"
+#include "media/mediastore.h"
 #include "output/stagelayout.h"
 #include "template/templatejson.h"
 
@@ -67,6 +70,17 @@ private slots:
         QQuickItem *color = nullptr;
         QTRY_VERIFY((color = findItem(preview, "slideColor")) && color->isVisible());
         QCOMPARE(color->property("color").value<QColor>(), QColor("#336699"));
+
+        // A file is drawn with its own scaling, as on the output (#420).
+        MediaAsset portrait;
+        portrait.contentHash = QString(64, 'c');
+        portrait.file = mediaFileFor(portrait.contentHash, "png");
+        QVERIFY(MediaStore(*m_songs->library()).save(portrait).ok);
+        const QString id = portrait.id.toString(QUuid::WithoutBraces);
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QVERIFY(media->setScaling(id, "fit"));
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, id)));
+        QTRY_COMPARE(findItem(preview, "slideStill")->property("fillMode").toInt(), 1);   // Image.PreserveAspectFit
 
         m_editor->create("Band", "stage");   // the stage has its color swatch instead
         QTRY_VERIFY(!button->isVisible());

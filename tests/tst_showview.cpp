@@ -949,6 +949,24 @@ private slots:
         QVERIFY(!findItem(tile, "blankCaption")->isVisible());
     }
 
+    void aTileScalesItsPictureAsTheFileSays_data() { tileViews(); }
+    // #420: changing a file's scaling updates the open tile, which crops or fits as the output does.
+    void aTileScalesItsPictureAsTheFileSays()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        const QString still = importStill("Baptism.png", Qt::red);
+        QVERIFY(m_services->addMedia(m_services->openId(), still, "Baptism", 5));
+        const auto fillMode = [&] {
+            return findItem(serviceTile(window, 5, 0, row), "slideStill")->property("fillMode").toInt();
+        };
+        QCOMPARE(fillMode(), 2);   // Image.PreserveAspectCrop
+        QVERIFY(media()->setScaling(still, "fit"));
+        QTRY_COMPARE(fillMode(), 1);   // Image.PreserveAspectFit
+    }
+
     // The text view has no thumbnails, so a media item's row shows the media's kind, length, and
     // trouble (#407) instead of "Blank".
     void aMediaRowInTheTextViewNamesItsMedia()

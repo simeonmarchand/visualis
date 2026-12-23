@@ -91,6 +91,16 @@ private slots:
         QCOMPARE(checkMedia(snapshot(), once.id).atEnd, MediaAsset::AtEnd::Hold);
     }
 
+    // #420: the check returns the file's scaling to the background player.
+    void theCheckSaysHowAFileScales()
+    {
+        const MediaAsset plain = add("Sunrise.jpg", "sunrise pixels");
+        const MediaAsset portrait = add("Baptism.jpg", "baptism pixels");
+        m_assets.last().scaling = MediaAsset::Scaling::Fit;
+        QCOMPARE(checkMedia(snapshot(), plain.id).scaling, MediaAsset::Scaling::Default);
+        QCOMPARE(checkMedia(snapshot(), portrait.id).scaling, MediaAsset::Scaling::Fit);
+    }
+
     void anUnknownIdSaysSo()
     {
         add("Sunrise.jpg", "sunrise pixels");

@@ -29,6 +29,7 @@ QByteArray mediaAssetsToJson(const QList<MediaAsset> &assets)
                                 {"frameRate", a.frameRate},
                                 {"codec", a.codec},
                                 {"endAction", atEndName(a.atEnd)},
+                                {"scaling", scalingName(a.scaling)},
                                 {"created", a.created.isValid() ? a.created.toUTC().toString(Qt::ISODateWithMs) : QString()}});
     }
     return QJsonDocument(QJsonObject{{"format", kFormat}, {"version", kVersion}, {"assets", list}}).toJson();
@@ -70,9 +71,11 @@ MediaJsonResult mediaAssetsFromJson(const QByteArray &json)
         a.durationMs = x.value("durationMs").toInteger();
         a.frameRate = x.value("frameRate").toDouble();
         a.codec = x.value("codec").toString();
-        // This version doesn't know an end action that a later Visualis added (#420), so it plays
+        // This version doesn't know an end action that a later Visualis added (#574), so it plays
         // the default.
         a.atEnd = atEndFromName(x.value("endAction").toString()).value_or(MediaAsset::AtEnd::Loop);
+        // An export made before #420 doesn't have this.
+        a.scaling = scalingFromName(x.value("scaling").toString()).value_or(MediaAsset::Scaling::Default);
         a.created = QDateTime::fromString(x.value("created").toString(), Qt::ISODateWithMs);
         r.assets << a;
     }
