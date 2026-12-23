@@ -285,36 +285,60 @@ SongStore::Result SongStore::saveAlone(Song &song, Library::Transaction::Lock lo
 
 SongStore::Result SongStore::saveSlideOverrides(Song &song, Library::Transaction::Lock lock)
 {
-    if (QString tooBig = songLimitError(song); !tooBig.isEmpty())
-        return {false, tooBig};
-    for (Group &g : song.groups)
-        g.fitSlideOverrides();   // the same song: fitted overrides compare equal
+    QList<Song> songs{song};
+    const Result r = saveSlideOverrides(songs, lock);
+    if (r.ok)
+        song = songs.first();
+    return r;
+}
+
+SongStore::Result SongStore::saveSlideOverrides(QList<Song> &songs, Library::Transaction::Lock lock)
+{
+    const bool one = songs.size() == 1;
+    // The limits' errors don't name the song.
+    const auto overLimit = [one](const Song &song, const QString &error) {
+        return Result{false, one ? error : QStringLiteral("\"%1\": %2").arg(song.title, error)};
+    };
+    QList<Song> saved = songs;
+    for (Song &song : saved) {
+        if (const QString tooBig = songLimitError(song); !tooBig.isEmpty())
+            return overLimit(song, tooBig);
+        for (Group &g : song.groups)
+            g.fitSlideOverrides();   // the same song: fitted overrides compare equal
+    }
     Library::Transaction t(m_library, lock);
     if (!t.ok())
         return {false, t.error(), t.busy()};
-    // Under the lock, against what's stored now.
-    if (QString tooBig = overrideLimitError(song, storedOverrides(m_library.database(), song.id)); !tooBig.isEmpty())
-        return {false, tooBig};
     QSqlDatabase db = m_library.database();
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    auto fail = [&](const QString &error) { return Result{false, QStringLiteral("Couldn't save \"%1\": %2").arg(song.title, error)}; };
-    int rows = 0;
-    if (QString err = run(db, "UPDATE song SET updated_at = ? WHERE id = ?", {timestamp(now), key(song.id)}, &rows); !err.isEmpty())
-        return fail(err);
-    if (rows != 1)
-        return {false, QStringLiteral("\"%1\" isn't in the library.").arg(song.title)};
-    for (const Group &g : song.groups) {
-        // Only while its slides are the ones the overrides were made for.
-        if (QString err = run(db, "UPDATE song_group SET slide_overrides = ? WHERE id = ? AND song_id = ? AND slides = ?",
-                              {overridesJson(g.slideOverrides), key(g.id), key(song.id), slidesJson(g.slides)}, &rows);
+    for (Song &song : saved) {
+        // Under the lock, against what's stored now.
+        if (const QString tooBig = overrideLimitError(song, storedOverrides(db, song.id)); !tooBig.isEmpty())
+            return overLimit(song, tooBig);
+        const auto fail = [&song](const QString &error) {
+            return Result{false, QStringLiteral("Couldn't save \"%1\": %2").arg(song.title, error)};
+        };
+        int rows = 0;
+        if (const QString err = run(db, "UPDATE song SET updated_at = ? WHERE id = ?", {timestamp(now), key(song.id)}, &rows);
             !err.isEmpty())
             return fail(err);
         if (rows != 1)
-            return {false, QStringLiteral("\"%1\" changed in the library since it was opened; open it again.").arg(song.title)};
+            return {false, QStringLiteral("\"%1\" isn't in the library.").arg(song.title)};
+        for (const Group &g : std::as_const(song.groups)) {
+            // Only while its slides are the ones the overrides were made for.
+            if (const QString err = run(db, "UPDATE song_group SET slide_overrides = ? WHERE id = ? AND song_id = ? AND slides = ?",
+                                        {overridesJson(g.slideOverrides), key(g.id), key(song.id), slidesJson(g.slides)}, &rows);
+                !err.isEmpty())
+                return fail(err);
+            if (rows != 1)
+                return {false, QStringLiteral("\"%1\" changed in the library since it was opened; open it again.").arg(song.title)};
+        }
+        song.updated = now;
     }
-    if (QString err = t.commit(); !err.isEmpty())
-        return fail(err);
-    song.updated = now;
+    if (const QString err = t.commit(); !err.isEmpty())
+        return {false, one ? QStringLiteral("Couldn't save \"%1\": %2").arg(saved.first().title, err)
+                           : QStringLiteral("Couldn't save the songs: %1").arg(err)};
+    songs = saved;
     return {};
 }
 

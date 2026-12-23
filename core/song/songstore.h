@@ -58,6 +58,8 @@ public:
     // once with `busy` set. Refuses a song or group the library doesn't have, a group whose
     // slides changed there since `song` was loaded, and overrides over the limits.
     Result saveSlideOverrides(Song &song, Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
+    // The same for several songs in one transaction (#567): it saves every song, or none.
+    Result saveSlideOverrides(QList<Song> &songs, Library::Transaction::Lock lock = Library::Transaction::Lock::NowOrBusy);
     std::optional<Song> load(const QUuid &id) const;
     // Updates only an existing song's Planning Center link and credits (pco_song_id,
     // ccli_number, authors, copyright): no lyrics, arrangements, or timestamps. Inside a
