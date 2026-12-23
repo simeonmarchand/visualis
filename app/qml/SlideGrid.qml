@@ -20,6 +20,7 @@ Rectangle {
     // Whether what's shown here is what's live, so the live slide is outlined.
     property bool showingLive: false
     property bool arrangementsOpen: false
+    required property ShowSelection selection   // Show mode's selection of several slides (#567)
     // The grid's minimum tile width, set by the size control. It isn't saved, so it starts at the
     // default each time.
     property int tileWidth: ServiceGridSettings.defaultTileWidth
@@ -214,15 +215,18 @@ Rectangle {
                     rightClickable: pane.songId !== ""
                     isCurrent: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex
                     isNext: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex + 1
-                    onClicked: {
+                    onClicked: modifiers => {
                         pane.forceActiveFocus()   // out of the search field, so keys drive slides again
+                        if (pane.selection.clicked(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "", modifiers))
+                            return
                         if (tile.liveIndex >= 0)
                             pane.tileClicked(tile.liveIndex)
                         else
                             DeleteKey.pick(deleteTarget)   // as ServiceGridView's tiles do
                     }
                     onRightClicked: pane.slideMenuRequested(tile.modelData, tile)
-                    isSelected: deleteTarget.picked
+                    inSelection: pane.selection.revision >= 0 && pane.selection.contains(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "")
+                    isSelected: deleteTarget.picked || inSelection
 
                     DeleteTarget {
                         id: deleteTarget

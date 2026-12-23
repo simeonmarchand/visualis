@@ -27,6 +27,8 @@ Item {
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
     // In Show mode, the first slide of the item picked in the sidebar (#512).
     property bool isSelected: false
+    // See SlideLabelRow. The live border hides the selected one, so the label bar shows it too.
+    property bool inSelection: false
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
@@ -102,6 +104,12 @@ Item {
             anchors.right: parent.right
             height: tile.headerHeight - accentBar.height
 
+            Rectangle {
+                anchors.fill: parent
+                visible: tile.inSelection
+                color: Theme.accentMuted
+            }
+
             SlideLabelRow {
                 id: labelRow
                 anchors.fill: parent
@@ -113,6 +121,7 @@ Item {
                 groupStart: tile.groupStart
                 isCurrent: tile.isCurrent
                 isNext: tile.isNext
+                inSelection: tile.inSelection
             }
 
             Rectangle {

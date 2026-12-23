@@ -20,7 +20,26 @@ RowLayout {
     property bool groupStart: false
     property bool isCurrent: false
     property bool isNext: false
+    // In Show mode's selection of several slides (#567). The check shows beside a LIVE or NEXT badge.
+    property bool inSelection: false
     readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
+
+    Rectangle {
+        objectName: "selectionCheck"
+        visible: label.inSelection
+        Layout.alignment: Qt.AlignVCenter
+        Layout.preferredWidth: 16
+        Layout.preferredHeight: 16
+        radius: Theme.radiusPill
+        color: Theme.accent
+
+        VIcon {
+            anchors.centerIn: parent
+            name: "check"
+            size: 11
+            color: Theme.textOnAccent
+        }
+    }
 
     Text {
         visible: label.slideNumber > 0

@@ -22,11 +22,12 @@ Rectangle {
     property bool isNext: false
     // The first slide of the item the operator picked in the sidebar (#512).
     property bool isSelected: false
+    property bool inSelection: false   // as SlideTile's
     property bool dimmed: false
     property bool thumbnail: false
     property int thumbnailWidth: 176
 
-    signal clicked()
+    signal clicked(int modifiers)
     signal rightClicked()
 
     readonly property bool blank: text.trim() === ""
@@ -57,7 +58,7 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
         // The thumbnail takes only left clicks, so this gets its right-clicks too.
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onClicked: mouse => mouse.button === Qt.RightButton ? row.rightClicked() : row.clicked()
+        onClicked: mouse => mouse.button === Qt.RightButton ? row.rightClicked() : row.clicked(mouse.modifiers)
     }
 
     // The text view's group accent. The list view uses the tile's accent instead.
@@ -91,8 +92,9 @@ Rectangle {
             isCurrent: row.isCurrent
             isNext: row.isNext
             isSelected: row.isSelected
+            inSelection: row.inSelection
             dimmed: row.dimmed
-            onClicked: row.clicked()
+            onClicked: modifiers => row.clicked(modifiers)
         }
     }
 
@@ -110,6 +112,7 @@ Rectangle {
             groupStart: row.groupStart
             isCurrent: row.isCurrent
             isNext: row.isNext
+            inSelection: row.inSelection
         }
     }
 

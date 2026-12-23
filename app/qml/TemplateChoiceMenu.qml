@@ -9,6 +9,7 @@ VMenu {
     id: choiceMenu
 
     property string chosen: ""   // a template id; "" for none
+    property bool mixed: false   // several slides with different choices (#567), so none is checked
     property string ownText
     property string ownObjectName
     property string entryObjectNamePrefix   // followed by the template's id
@@ -39,7 +40,7 @@ VMenu {
         objectName: choiceMenu.ownObjectName
         text: choiceMenu.ownText
         inChoiceList: true
-        chosen: choiceMenu.chosen === ""
+        chosen: !choiceMenu.mixed && choiceMenu.chosen === ""
         enabled: choiceMenu.canChoose
         onTriggered: choiceMenu.chose("")
     }

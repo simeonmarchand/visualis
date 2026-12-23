@@ -1,3 +1,4 @@
+#include "library/showselection.h"
 #include "library/songeditor.h"
 #include "library/templatelibrary.h"
 #include "operatorharness.h"
@@ -205,7 +206,7 @@ private slots:
         QVERIFY(!editor->hasCopiedSlide());
     }
 
-    // #558. Select All selects the song's slides only in Edit. Afterwards, no key acts on just one of them.
+    // #558. Select All selects the song's slides in Edit. Afterwards, no key acts on just one of them.
     void selectAllSelectsTheSlidesInEdit()
     {
         QQuickWindow *window = editSong("Verse 1\nOne\n\nTwo\n\nThree\n");
@@ -216,11 +217,57 @@ private slots:
         press(window, Qt::Key_X);
         QTest::keyClick(window, Qt::Key_Delete);
         QCOMPARE(texts(editor).size(), 3);
+    }
 
-        QVERIFY(clickSlide(window, 1));
-        QVERIFY(setMode(window, "show"));
+    // #567. Select All in Show selects slides and changes nothing on screen. No key acts on the
+    // selection or on what was picked before it, and Esc clears the output and not the selection.
+    void selectAllInShowLeavesTheOutputAndTheKeysAlone()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(selection);
+        click(window, serviceTile(window, 0, 1));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QVERIFY(pickTile(window, 3, 0));
+        press(window, Qt::Key_C);   // so there is a slide to paste
+        QVERIFY(session(window)->hasCopiedSlide());
+        QVERIFY(pickRow(window, 1));   // the sidebar's item is what Delete would remove
+        const qsizetype items = m_services->items().size();
+        const QVariantList before = m_services->slidesFor(1);
+
+        QSignalSpy live(m_live, &LiveState::changed);
         press(window, Qt::Key_A);
-        QCOMPARE(editor->selectedKeys().size(), 1);
+        QCOMPARE(selection->count(), 3);
+        for (const char *action : {"cutAction", "copyAction", "pasteAction", "duplicateAction"})
+            QVERIFY2(!allows(window, action), action);
+        for (Qt::Key key : {Qt::Key_X, Qt::Key_C, Qt::Key_V, Qt::Key_D})
+            press(window, key);
+        QTest::keyClick(window, Qt::Key_Delete);
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::qWait(50);
+        QVERIFY(!dialogOpen(window));
+        QCOMPARE(m_services->items().size(), items);
+        QCOMPARE(m_services->slidesFor(1).size(), before.size());
+        QCOMPARE(live.count(), 0);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_live->textCleared());
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(m_live->textCleared());
+        QCOMPARE(selection->count(), 3);
+    }
+
+    // #567. While the operator types in Show, Select All selects the text, not the slides.
+    void selectAllInShowSelectsTheTextBeingTyped()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QQuickItem *search = item(window, "songSearch");
+        search->forceActiveFocus();
+        search->setProperty("text", "grace");
+        press(window, Qt::Key_A);
+        QCOMPARE(search->property("selectedText").toString(), QStringLiteral("grace"));
+        QCOMPARE(selection->count(), 0);
     }
 
     // #558. In Show, the keys act on a tile that was picked without going live. They use the same checks

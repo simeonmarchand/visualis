@@ -2,6 +2,7 @@
 #include "operatorharness.h"
 #include "testbuild.h"
 #include "input/inputmappings.h"
+#include "library/showselection.h"
 #include "library/songeditor.h"
 #include "media/mediaresolve.h"
 #include "song/slidelist.h"
@@ -1337,6 +1338,249 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
+    // ⌘A selects the current item's slides, and then the whole service's (#567). ⌘-click takes a slide
+    // out, and the × ends the selection. None of them changes what's live, and a plain click still does.
+    void commandASelectsTheItemsSlidesThenTheServices()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(selection);
+        const auto marked = [&](int itemIndex, int slide) {
+            return serviceTile(window, itemIndex, slide)->property("inSelection").toBool();
+        };
+        const auto selectionText = [&] { return item(window, "selectionText")->property("text").toString(); };
+        click(window, serviceTile(window, 1, 0));   // the live item is the current one
+        QTRY_COMPARE(m_live->itemIndex(), 1);
+        QSignalSpy live(m_live, &LiveState::changed);
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->keysOf(itemField(1, "songId")).size(), 3);
+        QCOMPARE(selection->count(), 3);
+        QVERIFY(marked(1, 0) && marked(1, 2) && !marked(0, 0));
+        QVERIFY(serviceTile(window, 1, 0)->property("isCurrent").toBool());   // still marked live
+        QCOMPARE(selectionText(), QStringLiteral("3 slides selected"));
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 12);
+        QVERIFY(marked(0, 0) && marked(4, 2));
+        QCOMPARE(selectionText(), QStringLiteral("12 slides selected in 4 songs"));
+
+        QVERIFY(commandClick(window, serviceTile(window, 0, 0)));
+        QTRY_COMPARE(selection->count(), 11);
+        QVERIFY(!marked(0, 0));
+        QVERIFY(clickCentre(window, item(window, "clearSelection")));
+        QTRY_COMPARE(selection->count(), 0);
+        QTRY_VERIFY(!item(window, "selectionBar")->isVisible());
+        QCOMPARE(live.count(), 0);
+
+        QVERIFY(pickRow(window, 3));   // the item picked in the sidebar comes before the live one
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->songIds(), QStringList{itemField(3, "songId")});
+        QCOMPARE(live.count(), 0);
+
+        click(window, serviceTile(window, 3, 1));
+        QTRY_COMPARE(m_live->itemIndex(), 3);
+        QCOMPARE(selection->count(), 0);
+    }
+
+    // A row of the list and text views takes a ⌘-click too, on its thumbnail and beside it (#567).
+    void commandClickSelectsARowWithoutGoingLive_data() { rowViews(); }
+    void commandClickSelectsARowWithoutGoingLive()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QQuickItem *first = serviceTile(window, 0, 0, row);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, first->mapToScene(QPointF(40, first->height() / 2)).toPoint());
+        QTRY_COMPARE(selection->count(), 1);
+        QQuickItem *second = serviceTile(window, 0, 1, row);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier,
+                          second->mapToScene(QPointF(second->width() - 20, second->height() / 2)).toPoint());
+        QTRY_COMPARE(selection->count(), 2);
+        QVERIFY(serviceTile(window, 0, 1, row)->property("inSelection").toBool());
+        QVERIFY(!m_live->hasSlide());
+    }
+
+    // With a library song listed, ⌘A selects its slides (#567). Listing another song ends the selection.
+    void commandASelectsALibrarySongsSlides()
+    {
+        const QStringList songs = makeSongs({"One", "Two"});
+        m_services->showLibrarySong();
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(tile(window, 0));
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->keysOf(songs[1]).size(), 3);
+        QTRY_VERIFY(tile(window, 0)->property("inSelection").toBool());
+        QVERIFY(commandClick(window, tile(window, 0)));
+        QTRY_COMPARE(selection->count(), 2);
+        QVERIFY(!m_live->hasSlide());
+
+        m_songs->select(songs[0]);
+        QTRY_COMPARE(selection->count(), 0);
+    }
+
+    // The bar says how many slides aren't song slides, and its text fits the smallest window (#567).
+    void theSelectionBarFitsTheSmallestWindow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->addText(m_services->openId(), "Welcome", "Hello"));
+        window->resize(window->minimumSize());
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QQuickItem *text = item(window, "selectionText");
+        QTRY_COMPARE(text->property("text").toString(), QStringLiteral("12 slides selected in 4 songs \u00b7 1 left out"));
+        window->grabWindow();   // runs the layouts' polish
+        QVERIFY(!text->property("truncated").toBool());
+        QQuickItem *clear = item(window, "clearSelection");
+        QVERIFY(clear->mapToScene(QPointF(clear->width(), 0)).x() <= window->width());
+    }
+
+    // Leaving Show ends the selection, so it isn't there unseen when the operator is back (#567).
+    void leavingShowEndsTheSelection()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *selection = window->findChild<ShowSelection *>();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selection->count(), 3);
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "edit")));
+        QTRY_COMPARE(selection->count(), 0);
+    }
+
+    // The slide menu changes every slide of one selected item, as one step for Undo in Edit (#567). The
+    // items that act on one slide are off.
+    void theSlideMenuChangesAnItemsSelectedSlides()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        auto *selection = window->findChild<ShowSelection *>();
+        click(window, serviceTile(window, 0, 1));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        const QString liveKey = m_live->slideKey();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QCOMPARE(popupItem(menu, "showSlideMenuCount")->property("text").toString(), QStringLiteral("3 slides"));
+        for (const char *off : {"showSlideMenuQuickEdit", "showSlideMenuEdit", "showSlideMenuHotKey", "showSlideMenuCopyStyle",
+                                "showSlideMenuCut", "showSlideMenuCopy", "showSlideMenuPaste", "showSlideMenuDelete"})
+            QVERIFY2(!popupItem(menu, off)->isEnabled(), off);
+        QVERIFY(!menu->findChild<QObject *>("showSlideMenuGroup")->property("enabled").toBool());
+        QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
+        QVERIFY(popupItem(menu, "showSlideMenuMedia")->isEnabled());
+        QVERIFY(!popupItem(menu, "showSlideMenuDisable")->isEnabled());   // the live slide is one of them
+
+        const QString lyrics = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
+        QVERIFY(pickTheme(window, lyrics));
+        QVERIFY(session->flush());
+        const QUuid song = QUuid::fromString(itemField(0, "songId"));
+        QCOMPARE(themedSlides(song), 3);
+        QCOMPARE(m_live->slideKey(), liveKey);
+        QVERIFY(!m_live->textCleared());
+        QCOMPARE(selection->count(), 3);   // for another change
+        session->undo();
+        QVERIFY(session->flush());
+        QCOMPARE(themedSlides(song), 0);
+        QVERIFY(!session->canUndo());
+
+        // Once another item is live, Disable works.
+        m_services->goLive(1, 0);
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        QVERIFY(session->flush());
+        QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), -1);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        // A right-click on a slide outside the selection is for that slide alone.
+        QVERIFY(openSlideMenu(window, 1, 1));
+        QCOMPARE(selection->count(), 0);
+        QCOMPARE(session->selectedKeys().size(), 1);
+        QVERIFY(popupItem(menu, "showSlideMenuQuickEdit")->isEnabled());
+    }
+
+    // A change to several songs asks first, because it can't be undone (#567). Cancel changes nothing.
+    void theSlideMenuAsksBeforeChangingSeveralSongs()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *ask = window->findChild<QObject *>("showSlidesChangeDialog");
+        QVERIFY(ask);
+        click(window, serviceTile(window, 0, 1));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        const QString liveKey = m_live->slideKey();
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        const auto themed = [&] {
+            int slides = 0;
+            for (int i : {0, 1, 3, 4})
+                slides += themedSlides(QUuid::fromString(itemField(i, "songId")));
+            return slides;
+        };
+        const QString lyrics = builtInLyricsTemplateId().toString(QUuid::WithoutBraces);
+
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QCOMPARE(popupItem(menu, "showSlideMenuCount")->property("text").toString(), QStringLiteral("12 slides in 4 songs"));
+        QVERIFY(!popupItem(menu, "showSlideMenuPasteStyle")->isEnabled());
+        QVERIFY(pickTheme(window, lyrics));
+        QTRY_VERIFY(ask->property("opened").toBool());
+        QCOMPARE(ask->property("title").toString(), QStringLiteral("Change the theme of 12 slides in 4 songs?"));
+        QVERIFY(QMetaObject::invokeMethod(ask, "reject"));
+        QTRY_VERIFY(!ask->property("visible").toBool());
+        QCOMPARE(themed(), 0);
+
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(pickTheme(window, lyrics));
+        QTRY_VERIFY(ask->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ask, "accept"));
+        QTRY_COMPARE(themed(), 12);
+        QTRY_VERIFY(!ask->property("visible").toBool());
+        QCOMPARE(m_live->slideKey(), liveKey);
+        QVERIFY(!m_live->textCleared());
+
+        // The transition's edits wait for Done, and then the question.
+        auto *transition = window->findChild<QObject *>("showSlideTransitionDialog");
+        const auto faded = [&] {
+            const Song song = *m_songs->loadSong(QUuid::fromString(itemField(4, "songId")));
+            return overrides::overridesTransition(song.groups[0].slideOverride(0));
+        };
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuTransitions")));
+        QTRY_VERIFY(transition->property("opened").toBool());
+        QObject *controls = window->findChild<QObject *>("showSlideMenuTransitionControls");
+        QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"kind", "fade"}}))));
+        QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"ms", 600}}))));
+        QVERIFY(!faded());
+        QVERIFY(clickCentre(window, window->findChild<QQuickItem *>("showSlideTransitionDone")));
+        QTRY_VERIFY(ask->property("opened").toBool());
+        QCOMPARE(ask->property("title").toString(), QStringLiteral("Change the transition of 12 slides in 4 songs?"));
+        QVERIFY(QMetaObject::invokeMethod(ask, "accept"));
+        QTRY_VERIFY(faded());
+        QTRY_VERIFY(!ask->property("visible").toBool());
+    }
+
+    // A slide can go live while the question is open, from MIDI for example. Then it isn't disabled (#567).
+    void aSlideThatGoesLiveBeforeTheAnswerIsntDisabled()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *ask = window->findChild<QObject *>("showSlidesChangeDialog");
+        auto *refused = window->findChild<QObject *>("showSlideRefusedDialog");
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(clickCentre(window, popupItem(menu, "showSlideMenuDisable")));
+        QTRY_VERIFY(ask->property("opened").toBool());
+        QCOMPARE(ask->property("title").toString(), QStringLiteral("Disable 12 slides in 4 songs?"));
+        QVERIFY(m_services->goLive(1, 0));
+        QVERIFY(QMetaObject::invokeMethod(ask, "accept"));
+        QTRY_VERIFY(refused->property("opened").toBool());
+        QCOMPARE(m_services->slidesFor(1).value(0).toMap().value("liveIndex").toInt(), 0);
+        QVERIFY(m_live->hasSlide());
+    }
+
     // The slide menu's Copy, Paste and Cut use the session's slide clipboard (#530). Cut asks for
     // confirmation first, as Delete does. The C++ cases are in tst_songeditor.
     void theSlideClipboardItemsReachTheirActions()
@@ -2075,6 +2319,47 @@ private slots:
     }
 
 private:
+    [[nodiscard]] static bool commandClick(QQuickWindow *window, QQuickItem *item)
+    {
+        if (!item)
+            return false;
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, centreOf(*item));
+        return true;
+    }
+
+    // Right-clicks a slide in the grid and waits for its menu.
+    [[nodiscard]] static bool openSlideMenu(QQuickWindow *window, int itemIndex, int slide)
+    {
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        return menu && clickCentre(window, serviceTile(window, itemIndex, slide), Qt::RightButton)
+               && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
+    }
+
+    // Picks a theme in the open slide menu, then closes the menu. Offscreen, clicking a submenu's item
+    // doesn't trigger it.
+    [[nodiscard]] static bool pickTheme(QQuickWindow *window, const QString &templateId)
+    {
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *themes = menu->findChild<QObject *>("showSlideMenuThemes");
+        return clickCentre(window, submenuItem(menu, themes))
+               && QTest::qWaitFor([themes] { return themes->property("opened").toBool(); })
+               && QMetaObject::invokeMethod(popupItem(themes, "showSlideMenuTheme_" + templateId), "triggered")
+               && QMetaObject::invokeMethod(menu, "close")
+               && QTest::qWaitFor([menu] { return !menu->property("visible").toBool(); });
+    }
+
+    // How many of the stored song's slides have a template of their own.
+    int themedSlides(const QUuid &songId) const
+    {
+        int count = 0;
+        const Song song = *m_songs->loadSong(songId);
+        for (const Group &g : song.groups) {
+            for (int i = 0; i < g.slides.size(); ++i)
+                count += overrideTemplateId(g.slideOverride(i)).isNull() ? 0 : 1;
+        }
+        return count;
+    }
+
     // The operator window shows a song with the slides One and Two, either as a service's only item or as
     // the library's selected song. The song is open in the session.
     QQuickWindow *shortSongWindow(bool inService)
