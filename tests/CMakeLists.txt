@@ -76,6 +76,11 @@ visualis_add_test(tst_testpattern Qt6::Multimedia Qt6::Quick visualis_ui visuali
 target_include_directories(tst_testpattern PRIVATE ${CMAKE_SOURCE_DIR}/app)
 set_tests_properties(tst_testpattern PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
+visualis_add_test(tst_frametally visualis_core)
+visualis_add_test(tst_performancestats Qt6::Multimedia Qt6::Quick visualis_ui visualis_core)
+target_include_directories(tst_performancestats PRIVATE ${CMAKE_SOURCE_DIR}/app)
+set_tests_properties(tst_performancestats PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_library visualis_core)
 visualis_add_test(tst_backup visualis_core)
 visualis_add_test(tst_restore visualis_core)

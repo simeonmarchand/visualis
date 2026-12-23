@@ -16,6 +16,16 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    To check a projector's focus, color and edges, scroll down to **Test pattern** on the same Displays page. Pick a pattern and an output. **Identify** shows which output is on which display. The pattern covers whatever that output shows. To remove it, pick **None**, click **Stop** in the main window, use **Clear All**, close Settings, or take a slide live. Black and the logo don't remove it.
 
+   To check that the outputs run smoothly on the real displays, play a background video. Then select **Show performance statistics on the outputs** at the bottom of the Displays page. Each output shows its statistics in the top left corner:
+
+   - The output's resolution and its display's refresh rate.
+   - The frames drawn in the last second. A still slide says "Idle", because Visualis draws only when something changes. That's normal.
+   - The longest gap between two frames while something moved. For a 30 fps video, 33 to 50 ms is normal, because each frame waits for the display's next refresh. With no video playing, a fade on a 60 Hz display should stay near 17 ms.
+   - For a playing video, its own frame rate, the frames that arrived at this output, and the frames that the output drew. If far fewer frames arrive than the video's rate, the Mac can't play the file fast enough. A frame is dropped when the next one replaces it before the output draws it.
+   - The video memory that all of Visualis uses.
+
+   The audience and the stream both see the statistics. The statistics stay on while you take slides live. To turn them off, click **Turn Off** in the main window. They are always off when Visualis starts.
+
    To see what an output shows without looking at its display, click **Show in a Window** under that output on the Displays page. This works with no display connected, so you can rehearse or check a stage layout anywhere. If the output is black, off, or showing the logo or a test pattern, the window shows what people would see. The keys and the clicker work while the window is in front, so Esc clears the outputs. To close the window, press ⌘W. The output doesn't change when you open or close the window.
 2. **Open the service.** In the sidebar, click **Services**, then click the service. Its items appear in the sidebar, and the center shows the whole service as slide tiles. If you aren't in Show mode, press ⌘1, or click the first mode button in the toolbar (its tooltip says Show).
 3. **Check the media.** When you open a service, Visualis checks its media files. A red **!** next to an item means a file is missing or damaged. Hover over the **!** to see which file. Click it to open the item's menu, and choose **Relink media…** to pick the file again. If **Relink media…** is greyed out, the missing file is the song's own background: the tooltip says so, and you fix it in the song editor. An amber **!** means the item shows, but not as it was set up. For example, its template is missing, or its presentation file changed since it was imported. To check again, open the service's **…** menu and choose **Check media**.

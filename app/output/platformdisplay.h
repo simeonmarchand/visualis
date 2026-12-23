@@ -20,6 +20,11 @@ class QWindow;
 // active list before Qt removed its screen. The online list used now hasn't been timed.
 std::optional<QString> displayKey(const QScreen *screen);
 
+// Returns the GPU memory that all of Visualis uses now, in bytes, or nothing where the system doesn't
+// report it. On macOS it's the memory that Metal has allocated on the default device, which Qt draws
+// on. A 4K video frame counts once an output draws it (#425).
+std::optional<quint64> videoMemoryInUse();
+
 // Keeps the displays from idle-sleeping while it's active: the spike saw display sleep
 // stall both outputs for 1.1 s (virtual-displays note, finding 8). On macOS this holds an
 // IOPMAssertion (PreventUserIdleDisplaySleep), shown in `pmset -g assertions`. Releasing it

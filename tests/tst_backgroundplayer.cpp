@@ -178,7 +178,7 @@ private slots:
     void anOutputsSinksGoInAndComeOut()
     {
         QVideoSink a, b;
-        m_player->addOutput(&a, &b);
+        m_player->addOutput(nullptr, &a, &b);
         const auto targetsOf = [this](MediaAsset::Kind kind) {
             QList<QList<QVideoSink *>> all;
             for (FakeSource *s : m_sources) {

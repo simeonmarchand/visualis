@@ -52,6 +52,7 @@ Item {
     // opacity the slide going out had when it began.
     property layerTransition changeTransition
     property real progress: 1
+    property alias changing: change.running   // while a fade, dip or push draws
     property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` and LiveState hold now.

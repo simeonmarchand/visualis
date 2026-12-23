@@ -5,6 +5,7 @@
 #include "live/songusagestore.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/performancestats.h"
 #include "output/stagelayout.h"
 #include "output/stagestatus.h"
 #include "output/testpattern.h"
@@ -770,6 +771,40 @@ private slots:
         QCOMPARE(badgeText(), QStringLiteral("Display"));
     }
 
+    // The checkbox on the Displays page (#425) turns the performance statistics on and off.
+    void thePerformanceStatisticsAreTurnedOnFromTheDisplaysPage()
+    {
+        QQuickWindow *settings = openDisplaysPage(serviceOperatorWindow());
+        QQuickItem *box = findItem(settings->contentItem(), "performanceStatsOn");
+        QVERIFY(box);
+        QVERIFY(!box->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(box, "click"));
+        QVERIFY(performanceStats()->on());
+        QVERIFY(QMetaObject::invokeMethod(box, "click"));
+        QVERIFY(!performanceStats()->on());
+        performanceStats()->setOn(true);   // the checkbox still follows the switch
+        QVERIFY(box->property("checked").toBool());
+    }
+
+    // The audience sees the statistics, so the operator window says that they're on and has a button that
+    // turns them off.
+    void theOperatorWindowSaysThePerformanceStatisticsAreOn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *banner = item(window, "performanceStatsBanner");
+        QVERIFY(!banner->isVisible());
+        performanceStats()->setOn(true);
+        QTRY_VERIFY(banner->isVisible());
+
+        // Wait for the banner's layout. Before that, the button is outside the banner and a click misses.
+        QQuickItem *off = item(window, "performanceStatsOff");
+        const auto inScene = [](const QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
+        QTRY_VERIFY(!inScene(off).isEmpty() && inScene(banner).contains(inScene(off)));
+        click(window, off);
+        QTRY_VERIFY(!performanceStats()->on());
+        QTRY_VERIFY(!banner->isVisible());
+    }
+
     // Clear All is the panic action, so it ends a pattern even with nothing live under it. Its buttons
     // don't look idle while a pattern is up.
     void clearAllEndsATestPattern()
@@ -793,6 +828,11 @@ private:
     BackgroundPlayer *player() const
     {
         return m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+    }
+
+    PerformanceStats *performanceStats() const
+    {
+        return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
     }
 
     TestPattern *testPattern() const

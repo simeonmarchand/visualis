@@ -9,6 +9,7 @@
 #include <algorithm>
 
 #import <AppKit/AppKit.h>
+#import <Metal/Metal.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
 
 namespace {
@@ -26,6 +27,14 @@ std::optional<QList<CGDirectDisplayID>> onlineDisplays()
 }
 
 } // namespace
+
+std::optional<quint64> videoMemoryInUse()
+{
+    static const id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    if (!device)
+        return std::nullopt;
+    return device.currentAllocatedSize;
+}
 
 bool DisplaySleepBlocker::setActive(bool active)
 {

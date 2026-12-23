@@ -102,6 +102,7 @@ qt_add_library(visualis_core STATIC
     output/displaykeys.h
     output/displayplacement.h output/displayplacement.cpp
     output/displaysettle.h output/displaysettle.cpp
+    output/frametally.h output/frametally.cpp
     video/framewatchdog.h video/framewatchdog.cpp
 )
 target_include_directories(visualis_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

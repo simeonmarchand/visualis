@@ -53,6 +53,7 @@ qt_add_qml_module(visualis_ui
         qml/ArrangementBar.qml
         qml/OutputWindow.qml
         qml/OutputPicture.qml
+        qml/PerformancePanel.qml
         qml/OutputInWindow.qml
         qml/OutputsInWindows.qml
         qml/LivestreamDisplay.qml
@@ -189,6 +190,7 @@ qt_add_qml_module(visualis_ui
         output/livestreamlook.h output/livestreamlook.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp
+        output/performancestats.h output/performancestats.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
@@ -314,6 +316,7 @@ if(APPLE)
         "-framework CoreMIDI"
         "-framework CoreText"
         "-framework IOKit"
+        "-framework Metal"
         "-framework Security"
         "-framework VideoToolbox"
     )
