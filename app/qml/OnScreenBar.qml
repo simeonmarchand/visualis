@@ -7,38 +7,30 @@ Rectangle {
     id: bar
 
     property string text: ""
-    // True while the audience, or the stage, sees it. The dot is then orange, as LIVE is, and otherwise grey.
+    // True while the audience, or the stage, sees it. The callout is then orange, as LIVE is, and otherwise grey.
     property bool lit: false
 
     visible: text !== ""
-    implicitWidth: label.x + label.implicitWidth + Theme.sm
-    implicitHeight: 22
+    enabled: false
+    implicitWidth: Math.ceil(metrics.advanceWidth) + 14 + Theme.sm + 2 * (Theme.sm + 2) + 2   // the icon and margins
+    implicitHeight: callout.implicitHeight
     radius: Theme.radiusSm
-    color: Theme.bgWindow
-    border.width: 1
-    border.color: lit ? Theme.liveBorder : Theme.borderDefault
+    color: Theme.bgPanel   // the callout is see-through, and a zoomed slide can be under it
 
-    Rectangle {
-        id: dot
-        x: Theme.sm
-        anchors.verticalCenter: parent.verticalCenter
-        width: 6
-        height: 6
-        radius: Theme.radiusPill
-        color: bar.lit ? Theme.live : Theme.offScreen
+    TextMetrics {
+        id: metrics
+        font: Theme.fontCaption
+        text: bar.text
     }
 
-    Text {
-        id: label
-        objectName: "onScreenText"
-        anchors.left: dot.right
-        anchors.leftMargin: Theme.xs + 2
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.sm
-        anchors.verticalCenter: parent.verticalCenter
-        text: bar.text
+    VCallout {
+        id: callout
+        anchors.fill: parent
+        compact: true
+        singleLine: true
+        tone: bar.lit ? "live" : "neutral"
+        icon: "monitor"
         font: Theme.fontCaption
-        color: Theme.textPrimary
-        elide: Text.ElideRight
+        text: bar.text
     }
 }
