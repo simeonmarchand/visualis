@@ -19,15 +19,18 @@ VDialog {
 
     // Highlighted as the current choice.
     property string currentId: ""
+    // The backgrounds to change differ (#567), so none is highlighted, and None can still clear them.
+    property bool mixed: false
     // Lists only still images, for picking a song's artwork (#403).
     property bool imagesOnly: false
     signal chosen(string id)
 
     property var then: null
 
-    // Opens with `current` highlighted; `then(id)` gets the choice.
-    function pick(current, then) {
-        picker.currentId = current
+    // Opens with `current` highlighted, or nothing if `mixed`; `then(id)` gets the choice.
+    function pick(current, then, mixed = false) {
+        picker.mixed = mixed
+        picker.currentId = mixed ? "" : current
         picker.then = then
         picker.open()
     }
@@ -255,7 +258,7 @@ VDialog {
             iconName: "clear-all"
             variant: "secondary"
             focusPolicy: Qt.NoFocus
-            enabled: picker.currentId !== ""
+            enabled: picker.currentId !== "" || picker.mixed
             onClicked: picker.choose("")
         }
 

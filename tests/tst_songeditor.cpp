@@ -2914,7 +2914,7 @@ private slots:
         const Song stored = *m_songs->loadSong(QUuid::fromString(other));
         const QString key = visualis::slideKey(stored.groups[1].id, 0);
 
-        QVERIFY(m_editor->selectSlideOf(other, key));
+        QVERIFY(m_editor->selectSlidesOf(other, {key}));
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
         QVERIFY(!m_editor->canUndo());
@@ -2922,10 +2922,10 @@ private slots:
 
         const QRegularExpression refused("slide .* of .* wasn't selected");
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->selectSlideOf(first, key));
+        QVERIFY(!m_editor->selectSlidesOf(first, {key}));
         QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
         QTest::ignoreMessage(QtWarningMsg, refused);
-        QVERIFY(!m_editor->selectSlideOf(QUuid::createUuid().toString(QUuid::WithoutBraces), key));
+        QVERIFY(!m_editor->selectSlidesOf(QUuid::createUuid().toString(QUuid::WithoutBraces), {key}));
         QCOMPARE(m_editor->slideRefusal(), QStringLiteral("This song is no longer in the library."));
         QCOMPARE(m_editor->songId(), other);
         QCOMPARE(m_editor->selectedKeys(), QStringList{key});
@@ -2937,11 +2937,11 @@ private slots:
     {
         useTemplateWithBox();
         m_editor->selectRegion("text");
-        QVERIFY(m_editor->selectSlideOf(m_editor->songId(), slideKey(1)));
+        QVERIFY(m_editor->selectSlidesOf(m_editor->songId(), {slideKey(1)}));
         QCOMPARE(m_editor->regionId(), QStringLiteral("main"));
     }
 
-    // Each item of the slide menu is an Edit action on the slide that selectSlideOf selected, in
+    // Each item of the slide menu is an Edit action on the slide that selectSlidesOf selected, in
     // whichever song holds it (#514). A text style copied in one song pastes onto another song's slide.
     void theSlideMenuEditsTheSlideItSelected()
     {
@@ -2956,7 +2956,7 @@ private slots:
         const QString verseKey = visualis::slideKey(verse, 0);
 
         // Paste Text Style, Disable and Transitions.
-        QVERIFY(m_editor->selectSlideOf(other, verseKey));
+        QVERIFY(m_editor->selectSlidesOf(other, {verseKey}));
         QVERIFY(m_editor->pasteSlideStyle());
         m_editor->setSlideEnabled(false);
         m_editor->setSlideTransition({{"kind", "fade"}, {"ms", 500}});
@@ -2974,13 +2974,278 @@ private slots:
 
         // Delete, which Undo in Edit reverts.
         const QString movedKey = visualis::slideKey(chorus, 1);
-        QVERIFY(m_editor->selectSlideOf(other, movedKey));
+        QVERIFY(m_editor->selectSlidesOf(other, {movedKey}));
         QVERIFY(m_editor->removeSlide(movedKey));
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().group(chorus)->slides.size(), 1);
         m_editor->undo();
         QVERIFY(m_editor->flush());
         QCOMPARE(stored().group(chorus)->slides.size(), 2);
+    }
+
+    // Show's ⌘A selects several slides of a song for the menu (#567). A change to them is one undo step.
+    void theSlideMenuEditsSeveralSlidesInOneStep()
+    {
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
+        const QUuid verse = stored().groups[1].id;
+        const QUuid chorus = stored().groups[2].id;
+        const QStringList keys{visualis::slideKey(chorus, 0), visualis::slideKey(verse, 0)};
+        const QString tmpl = idText(saveTemplate("Bold").id);
+
+        QSignalSpy selected(m_editor.get(), &SlideSession::selectionChanged);
+        QVERIFY(m_editor->selectSlidesOf(other, keys));
+        QCOMPARE(m_editor->selectedKeys(), keys);
+        QCOMPARE(m_editor->activeSlideKey(), keys.first());
+        selected.clear();
+        QVERIFY(m_editor->selectSlidesOf(other, {keys[1], keys[0]}));   // the song is open now
+        QCOMPARE(selected.count(), 1);
+
+        m_editor->setSlideTemplate(tmpl);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(overrideTemplateId(stored().group(verse)->slideOverride(0)), QUuid::fromString(tmpl));
+        QCOMPARE(overrideTemplateId(stored().group(chorus)->slideOverride(0)), QUuid::fromString(tmpl));
+        m_editor->undo();
+        QVERIFY(m_editor->flush());
+        QVERIFY(!m_editor->canUndo());
+        QVERIFY(overrideTemplateId(stored().group(verse)->slideOverride(0)).isNull());
+        QVERIFY(overrideTemplateId(stored().group(chorus)->slideOverride(0)).isNull());
+    }
+
+    // If one of the slides no longer exists, none is selected and Edit stays as it was (#567).
+    void severalSlidesAreSelectedTogetherOrNotAtAll()
+    {
+        const QString first = m_editor->songId();
+        m_editor->selectSlide(slideKey(0), false);
+        QVERIFY(m_songs->createFromPaste("Be Thou My Vision", kLyrics));
+        const QString other = m_songs->selectedId();
+        const QUuid verse = m_songs->loadSong(QUuid::fromString(other))->groups[1].id;
+        const QRegularExpression refused("2 slides of .* weren't selected: the song has no such slide");
+
+        QTest::ignoreMessage(QtWarningMsg, refused);
+        QVERIFY(!m_editor->selectSlidesOf(other, {visualis::slideKey(verse, 0), visualis::slideKey(verse, 9)}));
+        QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slides again."));
+        QCOMPARE(m_editor->songId(), first);
+        QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(0)});
+
+        QTest::ignoreMessage(QtWarningMsg, refused);   // in the open song too
+        QVERIFY(!m_editor->selectSlidesOf(first, {slideKey(1), slideKey(1).section('/', 0, 0) + "/9"}));
+        QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(0)});
+    }
+
+    // The busy library rule and the #560 rule apply to each slide's group.
+    void severalSlidesAreRefusedWhileAnEditIsHeld()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nVerse 2\nTwo\n\nThree\n"));
+        const QString id = m_songs->selectedId();
+        m_editor->setSongId(id);
+        const Song stored = *m_songs->loadSong(QUuid::fromString(id));
+        const QStringList keys{visualis::slideKey(stored.groups[0].id, 0), visualis::slideKey(stored.groups[1].id, 0)};
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            QVERIFY(!m_editor->duplicateSlide(keys[1]).isEmpty());   // only the second group changes
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("weren't selected: the library is busy"));
+            QVERIFY(!m_editor->selectSlidesOf(id, keys));
+            QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The library is in use by another program. Try again soon."));
+            QVERIFY(program.releaseLock());
+        }
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("weren't selected: an edit saved just now changed"));
+        QVERIFY(!m_editor->selectSlidesOf(id, keys));
+        QVERIFY(m_editor->selectSlidesOf(id, keys));
+    }
+
+    // Show's ⌘A can select slides of several songs (#567). A theme for them is saved on every song, and
+    // the live slide stays on screen in the new theme. The background layer doesn't change, so the player
+    // doesn't load it again. A new background for the live slide shows only after the next move.
+    void aThemeForSeveralSongsKeepsTheLiveSlideOn()
+    {
+        const QStringList ids = twoSongs();
+        const QVariantMap slides = firstSlides(ids);
+        m_songs->select(ids[1]);
+        QVERIFY(m_songs->goLive(1));   // Verse 1
+        QCOMPARE(m_live->slideKey(), slides.value(ids[1]).toStringList().first());
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#112233"), Transition{TransitionKind::Fade, 700}));
+        const BackgroundLayer background = m_live->storedBackground();
+        Template bold = saveTemplate("Bold");
+        bold.region("main")->style.color = "#ffcc00";
+        QVERIFY(m_templates->save(bold).ok);
+        QSignalSpy saved(m_songs, &SongLibrary::slideOverridesSaved);
+        QSignalSpy live(m_live, &LiveState::changed);
+
+        QCOMPARE(changeNow(slides, {{"template", idText(bold.id)}}), QString());
+        for (const QString &id : ids) {
+            const Song stored = *m_songs->loadSong(QUuid::fromString(id));
+            QCOMPARE(overrideTemplateId(stored.groups[1].slideOverride(0)), bold.id);
+            QVERIFY(overrideTemplateId(stored.groups[2].slideOverride(0)).isNull());   // not selected
+        }
+        QCOMPARE(saved.count(), 1);   // the service is listed again once, not once per song
+        QVERIFY(m_live->hasSlide());
+        QCOMPARE(m_live->slideKey(), slides.value(ids[1]).toStringList().first());
+        QCOMPARE(m_live->content().regions.value("main").style.color, QStringLiteral("#ffcc00"));
+        QVERIFY(live.count() > 0);
+        QCOMPARE(changeNow(slides, {{"background", "#445566"}}), QString());
+        QVERIFY(m_live->storedBackground() == background);
+
+        const QVariantMap choices = m_songs->slideSettings(slides);
+        QCOMPARE(choices.value("templateId").toString(), idText(bold.id));
+        QVERIFY(!choices.value("templateMixed").toBool());
+    }
+
+    // The song that Edit has open gets the change too, so its next style edit doesn't overwrite the change
+    // with its old overrides (#567).
+    void theOpenSongKeepsAChangeToSeveralSongs()
+    {
+        const QStringList ids = twoSongs();
+        const Template bold = saveTemplate("Bold");
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->setSlideProperty("color", "#ffcc00");   // not saved yet
+        QCOMPARE(changeNow(firstSlides(ids), {{"template", idText(bold.id)}}), QString());
+        QVERIFY(!m_editor->canUndo());   // the change isn't a step, so nothing may step back past it
+
+        m_editor->setSlideProperty("weight", 700);
+        QVERIFY(m_editor->flush());
+        const Song stored = *m_songs->loadSong(QUuid::fromString(ids[0]));
+        QCOMPARE(overrideTemplateId(stored.groups[1].slideOverride(0)), bold.id);
+        QCOMPARE(overrides::overriddenProperties(stored.groups[2].slideOverride(0), "main"), (QStringList{"color", "weight"}));
+        QVERIFY(m_editor->canUndo());   // its own save leaves its history alone
+
+        // A change to other songs doesn't affect this session.
+        QCOMPARE(changeNow({{ids[1], firstSlides(ids).value(ids[1])}}, {{"enabled", false}}), QString());
+        QVERIFY(m_editor->canUndo());
+    }
+
+    // If a change can't be saved for one of the songs, none of them changes (#567).
+    void aRefusedChangeToSeveralSongsChangesNone()
+    {
+        const QStringList ids = twoSongs();
+        const QVariantMap slides = firstSlides(ids);
+        const auto stored = [&] {
+            return QList<Song>{*m_songs->loadSong(QUuid::fromString(ids[0])), *m_songs->loadSong(QUuid::fromString(ids[1]))};
+        };
+        const QList<Song> before = stored();
+        for (const char *refused : {"slide template .* isn't in the library", "ignored a background that isn't one", "no such slide change"})
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(refused));
+        QSignalSpy saved(m_songs, &SongLibrary::slideOverridesSaved);
+
+        QVariantMap gone = slides;
+        gone[ids[1]] = QStringList{visualis::slideKey(before[1].groups[1].id, 9)};
+        QCOMPARE(changeNow(gone, {{"enabled", false}}), QStringLiteral("The slides of \"Be Thou My Vision\" have changed. Select the slides again."));
+        QVERIFY(changeNow(slides, {{"template", idText(QUuid::createUuid())}}).contains("no longer in the library"));
+        QVERIFY(!changeNow(slides, {{"transition", QVariantMap{{"ms", -1}}}}).isEmpty());
+        QVERIFY(!changeNow(slides, {{"background", "not a background"}}).isEmpty());
+        QVERIFY(!changeNow(slides, {{"notes", "x"}}).isEmpty());
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            QElapsedTimer t;
+            t.start();
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("weren't changed"));
+            QCOMPARE(changeNow(slides, {{"enabled", false}}), QStringLiteral("The library is in use by another program. Try again soon."));
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        }
+        QCOMPARE(stored(), before);
+        QCOMPARE(saved.count(), 0);
+
+        // The open song has an edit the library refused. The change would discard it, so the change is refused too.
+        m_editor->applyLyrics("Verse 1\n" + QString(songlimits::kCharactersPerSlide + 1, 'a'));
+        const QString refused = changeNow(slides, {{"enabled", false}});
+        QVERIFY2(refused.contains("Undo it in Edit"), qPrintable(refused));
+        QCOMPARE(stored(), before);
+    }
+
+    // The menu's other changes to several songs, and what the menu shows for them (#567).
+    void severalSongsTakeEachOfTheMenusChanges()
+    {
+        const QStringList ids = twoSongs();
+        const QVariantMap slides = firstSlides(ids);
+        const auto override = [&](int song) {
+            return m_songs->loadSong(QUuid::fromString(ids[song]))->groups[1].slideOverride(0);
+        };
+        QCOMPARE(changeNow({{ids[0], slides.value(ids[0])}}, {{"enabled", false}}), QString());
+        QVERIFY(m_songs->slideSettings(slides).value("enabledMixed").toBool());   // the other still is
+        QCOMPARE(changeNow(slides, {{"enabled", false}}), QString());
+        QVERIFY(!overrides::slideEnabled(override(0)) && !overrides::slideEnabled(override(1)));
+        QVERIFY(!m_songs->slideSettings(slides).value("enabled").toBool());
+        QVERIFY(!m_songs->slideSettings(slides).value("enabledMixed").toBool());
+
+        QCOMPARE(changeNow({{ids[1], slides.value(ids[1])}}, {{"transition", QVariantMap{{"kind", "push"}, {"ms", 700}}}}), QString());
+        QVERIFY(m_songs->slideSettings(slides).value("transitionMixed").toBool());
+        QCOMPARE(changeNow(slides, {{"transition", QVariantMap{{"kind", "fade"}, {"ms", 400}}}}), QString());
+        const QVariantMap same = m_songs->slideSettings(slides);
+        QVERIFY(!same.value("transitionMixed").toBool());
+        QVERIFY(same.value("transitionOverridden").toBool());
+        QCOMPARE(same.value("transition").toMap().value("kind").toString(), QStringLiteral("fade"));
+        QCOMPARE(changeNow(slides, {{"resetTransition", true}}), QString());
+        QVERIFY(!overrides::overridesTransition(override(0)) && !overrides::overridesTransition(override(1)));
+
+        QCOMPARE(changeNow(slides, {{"background", "#112233"}}), QString());
+        QCOMPARE(overrideBackground(override(1)).color(), QStringLiteral("#112233"));
+        QCOMPARE(m_songs->slideSettings(slides).value("backgroundId").toString(), QStringLiteral("#112233"));
+        QCOMPARE(changeNow({{ids[0], slides.value(ids[0])}}, {{"background", ""}}), QString());
+        QVERIFY(m_songs->slideSettings(slides).value("backgroundMixed").toBool());
+    }
+
+    // The operator reads the menu and the question while Edit's held edit saves (#567). A key can then name
+    // another slide, so the change is refused for every song. A style edit doesn't move slides.
+    void aChangeToSeveralSongsIsRefusedOnceAHeldEditMovedTheSlides()
+    {
+        const QStringList ids = twoSongs();
+        const QVariantMap slides = firstSlides(ids);
+        const auto disabled = [&](const QString &id) {
+            const Song song = *m_songs->loadSong(QUuid::fromString(id));
+            return std::any_of(song.groups.cbegin(), song.groups.cend(), [](const Group &g) {
+                return std::any_of(g.slideOverrides.cbegin(), g.slideOverrides.cend(),
+                                   [](const QJsonObject &o) { return !overrides::slideEnabled(o); });
+            });
+        };
+        QVariantMap seen;
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(program.holdWriteLock());
+            // Splits Verse 1's slide, so its key names only the first line.
+            QVERIFY(!m_editor->splitSlideAt(slides.value(ids[0]).toStringList().first(), 5).isEmpty());
+            seen = m_songs->slidesAsSeen(slides);   // the menu opens
+        }
+        QSignalSpy saved(m_editor.get(), &SongEditor::heldEditSaved);
+        QTRY_COMPARE_WITH_TIMEOUT(saved.count(), 1, 10'000);   // the retry, while the question is open
+        QCOMPARE(m_songs->changeSlides(slides, {{"enabled", false}}, seen),
+                 QStringLiteral("The slides of \"Amazing Grace\" have changed. Select the slides again."));
+        QVERIFY(!disabled(ids[0]) && !disabled(ids[1]));
+
+        seen = m_songs->slidesAsSeen(slides);   // the operator selects them again
+        m_editor->selectSlide(slides.value(ids[0]).toStringList().first(), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_songs->changeSlides(slides, {{"enabled", false}}, seen), QString());
+        QVERIFY(disabled(ids[0]) && disabled(ids[1]));
+    }
+
+    // Slides of one song go through the session, which changes the slides it selected and not whatever has
+    // their keys now (#567). If another program moved them meanwhile, the save is refused.
+    void aChangeToOneSongIsRefusedOnceItsSlidesMoved()
+    {
+        const QString id = m_editor->songId();
+        const Song before = *m_songs->loadSong(QUuid::fromString(id));
+        QVERIFY(m_editor->selectSlidesOf(id, {slideKey(1), slideKey(2)}));   // the menu opens
+        {
+            OtherProgram program(m_dir.filePath(QString::number(m_n)));
+            QSqlQuery q(program.database());
+            q.prepare("UPDATE song_group SET slides = ? WHERE id = ?");
+            q.addBindValue(QStringLiteral("[\"New first slide\",\"The old one\"]"));
+            q.addBindValue(idText(before.groups[1].id));
+            QVERIFY(q.exec() && q.numRowsAffected() == 1);
+        }
+        m_editor->changeSlides({{"enabled", false}});
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("was not saved: .*changed in the library"));
+        QVERIFY(!m_editor->flush());
+        const Song after = *m_songs->loadSong(QUuid::fromString(id));
+        QCOMPARE(after.groups[1].slides.first(), QStringLiteral("New first slide"));
+        for (const Group &g : after.groups) {
+            for (int i = 0; i < g.slides.size(); ++i)
+                QVERIFY(overrides::slideEnabled(g.slideOverride(i)));
+        }
     }
 
     // Select All in Edit selects each slide that Edit lists, once (#558). The slide on the canvas stays
@@ -3028,7 +3293,7 @@ private slots:
         const auto stored = [&] { return *m_songs->loadSong(QUuid::fromString(other)); };
         const QUuid verse = stored().groups[1].id;
         const qsizetype verseSlides = stored().group(verse)->slides.size();
-        QVERIFY(m_editor->selectSlideOf(other, visualis::slideKey(verse, 0)));
+        QVERIFY(m_editor->selectSlidesOf(other, {visualis::slideKey(verse, 0)}));
 
         const QString pasted = m_editor->pasteSlide(visualis::slideKey(verse, 0));
         QCOMPARE(pasted, visualis::slideKey(verse, 1));
@@ -3212,7 +3477,7 @@ private slots:
             QVERIFY(program.holdWriteLock());
             QCOMPARE(m_editor->duplicateSlide(first), second);
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
-            QVERIFY(!m_editor->selectSlideOf(id, second));
+            QVERIFY(!m_editor->selectSlidesOf(id, {second}));
             QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The library is in use by another program. Try again soon."));
             QVERIFY(program.releaseLock());
         }
@@ -3220,13 +3485,13 @@ private slots:
         QCOMPARE(saved.count(), 0);
 
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("slide .* of .* wasn't selected: an edit saved just now changed"));
-        QVERIFY(!m_editor->selectSlideOf(id, second));
+        QVERIFY(!m_editor->selectSlidesOf(id, {second}));
         QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
         QCOMPARE(stored().slides, (QStringList{"One", "One", "Two"}));   // the held edit is saved
         QCOMPARE(saved.count(), 1);   // Show drops its pick on this
 
         const QString third = visualis::slideKey(stored().id, 2);
-        QVERIFY(m_editor->selectSlideOf(id, third));
+        QVERIFY(m_editor->selectSlidesOf(id, {third}));
         QCOMPARE(m_editor->slideRefusal(), QString());
         QCOMPARE(m_editor->selectedKeys(), QStringList{third});
     }
@@ -3245,18 +3510,18 @@ private slots:
             QVERIFY(program.holdWriteLock());
             QVERIFY(m_editor->removeSlide(removed));
             QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
-            QVERIFY(!m_editor->selectSlideOf(id, removed));
+            QVERIFY(!m_editor->selectSlidesOf(id, {removed}));
             QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The library is in use by another program. Try again soon."));
             QVERIFY(program.releaseLock());
         }
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: an edit saved just now changed"));
-        QVERIFY(!m_editor->selectSlideOf(id, removed));
+        QVERIFY(!m_editor->selectSlidesOf(id, {removed}));
         QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The song's slides have changed. Select the slide again."));
         QCOMPARE(stored().slides, QStringList{"One"});   // the held edit is saved
 
         // With nothing left to save, the song just has no such slide.
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the song has no such slide"));
-        QVERIFY(!m_editor->selectSlideOf(id, removed));
+        QVERIFY(!m_editor->selectSlidesOf(id, {removed}));
 
         // The library refuses an edit that removes the last slide and makes another one too long.
         m_editor->undo();
@@ -3264,7 +3529,7 @@ private slots:
         m_editor->applyLyrics("Verse 1\n" + QString(songlimits::kCharactersPerSlide + 1, 'a'));
         QCOMPARE(stored().slides, (QStringList{"One", "Two"}));
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the open song has edits that weren't saved"));
-        QVERIFY(!m_editor->selectSlideOf(id, removed));
+        QVERIFY(!m_editor->selectSlidesOf(id, {removed}));
         QCOMPARE(m_editor->slideRefusal(), QStringLiteral("The last edit wasn't saved. Undo it in Edit, then try again."));
     }
 
@@ -3452,6 +3717,28 @@ private slots:
 
         const QString failure = popupHoldsModeKeys(main, menu, "edit");
         QVERIFY2(failure.isEmpty(), qPrintable(failure));
+    }
+
+    // Selected slides with different backgrounds keep None on in Edit's picker, also when the first one has
+    // no background of its own (#567).
+    void thePickerOffersNoneWhenTheSelectedSlidesBackgroundsDiffer()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *button = findItem(view(main, "editView"), "slideBackgroundButton");
+        auto *picker = main->findChild<QObject *>("slideEditorBackgroundPicker");
+        QVERIFY(windowEditor && button && picker);
+        const auto key = [&](int i) { return windowEditor->previewSlides()[i].toMap().value("key").toString(); };
+        windowEditor->selectSlide(key(1), false);
+        windowEditor->setSlideBackground("#112233");
+        windowEditor->selectSlide(key(0), false);
+        windowEditor->selectSlide(key(1), true);
+        QVERIFY(windowEditor->slideBackgroundMixed());
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(picker->property("mixed").toBool());
+        QVERIFY(picker->findChild<QQuickItem *>("noBackground")->isEnabled());
     }
 
     // #180: Edit mode UI controls for B/I/U/S, Capitalization, Justify, Letter Spacing, Box Opacity
@@ -3652,6 +3939,25 @@ private:
         t.name = name;
         return m_templates->save(t).ok ? t : Template{};
     }
+    // Changes slides that are still as the operator saw them.
+    QString changeNow(const QVariantMap &slides, const QVariantMap &change)
+    {
+        return m_songs->changeSlides(slides, change, m_songs->slidesAsSeen(slides));
+    }
+    // The editor's song and another one.
+    QStringList twoSongs()
+    {
+        const QString first = m_editor->songId();
+        return m_songs->createFromPaste("Be Thou My Vision", kLyrics) ? QStringList{first, m_songs->selectedId()} : QStringList();
+    }
+    // Verse 1's first slide in each song, as ShowSelection::keysBySong gives them.
+    QVariantMap firstSlides(const QStringList &ids)
+    {
+        QVariantMap slides;
+        for (const QString &id : ids)
+            slides.insert(id, QStringList{visualis::slideKey(m_songs->loadSong(QUuid::fromString(id))->groups[1].id, 0)});
+        return slides;
+    }
     // The song uses a template with a fixed-text box "text" that reads "Sing along" (#504).
     void useTemplateWithBox()
     {
@@ -3699,7 +4005,7 @@ private:
     // Media dropped on slide `key` of song `songId` in Show mode, as Main handles it (#513).
     bool dropBackground(const QString &songId, const QString &key, const QString &assetId)
     {
-        if (!m_editor->selectSlideOf(songId, key))
+        if (!m_editor->selectSlidesOf(songId, {key}))
             return false;
         m_editor->setSlideBackground(assetId);
         return true;

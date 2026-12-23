@@ -9,6 +9,7 @@ VMenu {
     id: choiceMenu
 
     property string chosen: ""   // a template id; "" for none
+    property bool mixed: false   // several slides with different choices (#567), so none is checked
     property string ownText
     property string ownObjectName
     property string entryObjectNamePrefix   // followed by the template's id
@@ -23,7 +24,7 @@ VMenu {
     // Kept apart from `templates`, so choosing one doesn't rebuild the list under the click: the
     // rebuilt entries would leave the menu open.
     readonly property var unlistedChosen: {
-        if (choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
+        if (choiceMenu.mixed || choiceMenu.templates.some(t => t.id === choiceMenu.chosen))
             return []
         if (choiceMenu.chosen === "")
             return []
@@ -39,7 +40,7 @@ VMenu {
         objectName: choiceMenu.ownObjectName
         text: choiceMenu.ownText
         inChoiceList: true
-        chosen: choiceMenu.chosen === ""
+        chosen: !choiceMenu.mixed && choiceMenu.chosen === ""
         enabled: choiceMenu.canChoose
         onTriggered: choiceMenu.chose("")
     }
@@ -51,7 +52,7 @@ VMenu {
             objectName: choiceMenu.entryObjectNamePrefix + modelData.id
             text: modelData.name
             inChoiceList: true
-            chosen: choiceMenu.chosen === modelData.id
+            chosen: !choiceMenu.mixed && choiceMenu.chosen === modelData.id
             enabled: choiceMenu.canChoose
             onTriggered: choiceMenu.chose(modelData.id)
         }

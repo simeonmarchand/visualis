@@ -4,12 +4,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. Its items
-// edit the slide the song session has selected, so Undo in Edit reverts every item. The view that
-// opens it selects the slide first. Every item is disabled when the session doesn't hold that slide
-// alone, which happens for a slide that isn't a song slide or a selection the session refused. The
-// items that come with later issues aren't listed: Go to Next Timer (#377), Add Action (#428) and
-// Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
+// Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. It also opens
+// for several slides selected with ⌘A or ⌘-click (#567). Then only the items that make one choice for all
+// the slides are enabled. Three items aren't listed yet, because later issues add them: Go to Next Timer
+// (#377), Add Action (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
+// The song session holds one song. The items change slides of one song through the session, so Undo in
+// Edit reverts every item. The view that opens the menu selects the slides in the session first. For
+// slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
+// is disabled unless the session holds exactly those slides. It doesn't hold them if the slide isn't a
+// song slide or if the session refused the selection.
 Item {
     id: root
 
@@ -18,32 +21,49 @@ Item {
 
     signal editRequested(string songId)
 
-    property string songId: ""
-    property string slideKey: ""
+    // The slides the items act on, as a list of slide keys per song id, the way ShowSelection.keysBySong()
+    // gives them. It's {} for a slide that isn't a song slide.
+    property var slides: ({})
+    readonly property var songIds: Object.keys(slides)
+    readonly property int count: songIds.reduce((sum, id) => sum + slides[id].length, 0)
+    readonly property bool severalSongs: songIds.length > 1
+    // The slide's key if there's only one slide, else "".
+    readonly property string songId: count === 1 ? songIds[0] : ""
+    readonly property string slideKey: count === 1 ? slides[songId]?.[0] ?? "" : ""
+    // These describe that slide.
     property string groupId: ""
     property string slideText: ""
-    // Why the session refused to select this slide, or "". After a refusal, the same key can still be
-    // selected in an open song that differs from the stored song the tile shows.
-    property string refusal: ""
-    readonly property bool selected: slideKey !== "" && refusal === ""
     // The groups the service item shows. Group can move the slide into any of them. A group with no
     // slides isn't in this list, so Group offers that group only in Edit.
     property var shownGroups: []
-    // Whether the service item has its own background, which shows over the slide's.
-    property bool itemBackground: false
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
-    // Whether the session holds the slide alone, so the items act on it.
-    readonly property bool ready: selected && slideKey !== "" && session.songId === songId
-        && session.selectedKeys.length === 1 && session.selectedKeys[0] === slideKey
-    // Whether the slide is on air now, from this item, another item or service, or the library.
-    // Disable and Delete would take it off the screen, so they're off for it (#514). Reading
-    // LiveState.slideKey first makes the binding follow LiveState's changes.
-    readonly property bool live: LiveState.slideKey !== "" && LiveState.isOnAir(songId, slideKey)
+    // Why the session refused to select the slides, or "". After a refusal, the same key can still be
+    // selected in an open song that differs from the stored song the tile shows.
+    property string refusal: ""
+    // Whether the service item has its own background, which shows instead of the slides' backgrounds.
+    property bool itemBackground: false
+    // Whether the items can act on the slides. They can if the session holds exactly those slides, or if
+    // the slides are in several songs.
+    readonly property bool targetReady: refusal === "" && (severalSongs || (songIds.length === 1
+        && session.songId === songIds[0] && session.selectedKeys.join() === slides[songIds[0]]?.join()))
+    // The same, for the items that act on one slide.
+    readonly property bool ready: targetReady && count === 1
+    // The slides' SlideSettings. For slides in the session, they update with its edits. For slides of
+    // several songs, they stay as they were when the menu opened.
+    property var storedSettings: ({})
+    // SongLibrary.slidesAsSeen for slides of several songs when the menu opened.
+    property var slidesAsSeen: ({})
+    readonly property var settings: !targetReady ? ({}) : severalSongs ? storedSettings : session.slideSettings
+    readonly property string countText: count + " slides" + (severalSongs ? " in " + songIds.length + " songs" : "")
+    // Whether one of the slides is on air now, from this item, another item or service, or the library.
+    // Disable and Delete would take that slide off the screen, so they're disabled then (#514).
+    readonly property bool live: !AirGuard.allowsDisabling(slides)
+    readonly property string liveTip: count > 1 ? "One of these slides is on screen now." : "This slide is on screen now."
     // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
     // its group, which renumbers it.
     readonly property bool removalChangesAir: !AirGuard.allows("cut", songId, slideKey)
-    readonly property string removeTip: live ? "This slide is on screen now."
+    readonly property string removeTip: live ? liveTip
         : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
     // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
     // live slide's group renumbers the live slide.
@@ -61,14 +81,23 @@ Item {
         quickEdit.commitPending()
     }
 
-    // `slide` has the properties above, from songId to itemBackground. Its ids are "" for a slide
-    // that isn't a song slide.
-    // If the session selected the right-clicked slide, the keys now act on that slide (#560).
-    function openFor(slide: var) {
-        root.show(slide)
-        if (root.selected)
+    // Opens the menu for `target`, which has `slides`, `refusal` and `itemBackground` as above. For one
+    // slide it also has `groupId`, `text`, `shownGroups` and `source`.
+    // If the session selected the one right-clicked slide, the keys now act on that slide (#560).
+    function openFor(target: var) {
+        root.show(target)
+        if (root.count === 1 && root.refusal === "")
             root.pick(root.slideKey)   // after show: opening its song in the session clears the pick
         menu.popup()
+    }
+
+    // Makes `change`, a SlideChange, to the slides. For several songs it asks first. `question` is the
+    // start of the question, such as "Change the theme of".
+    function change(question: string, change: var) {
+        if (root.severalSongs)
+            severalDialog.ask(question, change)
+        else if (root.targetReady)
+            root.session.changeSlides(change)
     }
 
     // Handles the Delete key on a slide (#557), with the menu's own checks and confirmation. `slide`
@@ -120,15 +149,16 @@ Item {
         DeleteKey.pickKey(SlidePicks.inShow(root.songId, key), root)
     }
 
-    function show(slide: var) {
-        root.songId = slide.songId
-        root.slideKey = slide.slideKey
-        root.groupId = slide.groupId
-        root.slideText = slide.text
-        root.refusal = slide.refusal
-        root.shownGroups = slide.shownGroups
-        root.itemBackground = slide.itemBackground
-        root.source = slide.source
+    function show(target: var) {
+        root.slides = target.slides
+        root.groupId = target.groupId ?? ""
+        root.slideText = target.text ?? ""
+        root.refusal = target.refusal
+        root.shownGroups = target.shownGroups ?? []
+        root.itemBackground = target.itemBackground
+        root.source = target.source ?? null
+        root.storedSettings = root.severalSongs ? SongLibrary.slideSettings(target.slides) : ({})
+        root.slidesAsSeen = root.severalSongs ? SongLibrary.slidesAsSeen(target.slides) : ({})
     }
 
     VMenu {
@@ -142,6 +172,13 @@ Item {
             text: root.refusal
             toolTip: root.refusal   // in full, if the menu is too narrow for it
             visible: root.refusal !== ""
+            height: visible ? implicitHeight : 0
+            enabled: false
+        }
+        VMenuItem {
+            objectName: "showSlideMenuCount"
+            text: root.countText
+            visible: root.count > 1
             height: visible ? implicitHeight : 0
             enabled: false
         }
@@ -164,10 +201,12 @@ Item {
         // disables an enabled one.
         VMenuItem {
             objectName: "showSlideMenuDisable"
-            text: root.session.slideEnabled || !root.ready ? "Disable" : "Enable"
-            enabled: root.ready && !root.live
-            toolTip: root.live ? root.removeTip : ""
-            onTriggered: root.session.setSlideEnabled(!root.session.slideEnabled)
+            // For several slides, it disables them all if any is enabled.
+            readonly property bool enables: root.settings.enabled === false && !root.settings.enabledMixed
+            text: enables ? "Enable" : "Disable"
+            enabled: root.targetReady && !root.live
+            toolTip: root.live ? root.liveTip : ""
+            onTriggered: root.change(text, { enabled: enables })
         }
         VMenuSeparator {}
         // Sets the slide's own template (#531) for the song in every service. It takes precedence
@@ -177,18 +216,19 @@ Item {
         TemplateChoiceMenu {
             objectName: "showSlideMenuThemes"
             title: "Themes"
-            enabled: root.ready
-            chosen: root.ready ? root.session.slideTemplateId : ""
+            enabled: root.targetReady
+            chosen: root.settings.templateId ?? ""
+            mixed: root.settings.templateMixed === true
             ownText: "The item's template"
             ownObjectName: "showSlideMenuThemeOwn"
             entryObjectNamePrefix: "showSlideMenuTheme_"
             templates: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
-            onChose: templateId => root.session.setSlideTemplate(templateId)
+            onChose: templateId => root.change("Change the theme of", { template: templateId })
         }
         VMenuItem {
             objectName: "showSlideMenuTransitions"
             text: "Transitions…"
-            enabled: root.ready
+            enabled: root.targetReady
             onTriggered: transitionDialog.open()
         }
         VMenuItem {
@@ -201,10 +241,11 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuMedia"
             text: "Add Media Action…"
-            enabled: root.ready && !root.itemBackground
+            enabled: root.targetReady && !root.itemBackground
             toolTip: root.itemBackground ? "This item has its own background, which shows over the slide's. Change it with Background… in the item's menu in the service list." : ""
-            onTriggered: backgroundPicker.pick(root.session.slideBackgroundId,
-                                               id => root.session.setSlideBackground(id))
+            onTriggered: backgroundPicker.pick(root.settings.backgroundId,
+                                               id => root.change("Change the background of", { background: id }),
+                                               root.settings.backgroundMixed === true)
         }
         VMenuSeparator {}
         VMenu {
@@ -244,8 +285,11 @@ Item {
         VMenuItem {
             objectName: "showSlideMenuPasteStyle"
             text: "Paste Text Style"
-            enabled: root.ready && root.session.hasCopiedStyle
-            onTriggered: root.session.pasteSlideStyle()
+            enabled: root.targetReady && !root.severalSongs && root.session.hasCopiedStyle
+            onTriggered: {
+                if (!root.session.pasteSlideStyle() && root.count > 1)
+                    refusedDialog.show("Couldn't paste the text style", root.session.warnings.join("\n"))
+            }
         }
         VMenuSeparator {}
         // The slide clipboard belongs to the session (#530), so a slide copied here can be pasted
@@ -290,21 +334,47 @@ Item {
         iconName: "sparkles"
         preferredWidth: 380
 
+        // For several songs, the edits are kept here until Done, so a drag doesn't save the songs repeatedly.
+        property var draft: ({})
+        readonly property bool drafted: Object.keys(draft).length > 0
+        onAboutToShow: draft = ({})
+
         contentItem: TransitionControls {
             objectName: "showSlideMenuTransitionControls"
             label: "Text"
             maxMs: root.session.maxTransitionMs
-            transition: root.session.slideTransition
-            overridden: root.session.slideTransitionOverridden
-            onEdited: change => root.session.setSlideTransition(change)
-            onResetRequested: root.session.resetSlideTransition()
+            transition: Object.assign({}, root.settings.transition, transitionDialog.draft)
+            overridden: root.settings.transitionOverridden === true || transitionDialog.drafted
+            // A kind or a length chosen alone leaves the slides' other values as they are. Cut has no length.
+            mixed: root.settings.transitionMixed === true && transitionDialog.draft.kind !== "cut"
+                && !(transitionDialog.draft.kind !== undefined && transitionDialog.draft.ms !== undefined)
+            onEdited: change => {
+                if (root.severalSongs)
+                    transitionDialog.draft = Object.assign({}, transitionDialog.draft, change)
+                else
+                    root.change("", { transition: change })
+            }
+            onResetRequested: {
+                if (root.severalSongs)
+                    transitionDialog.close()   // the question opens in its place
+                root.change("Reset the transition of", { resetTransition: true })
+            }
         }
 
         footer: VDialogFooter {
             Item { Layout.fillWidth: true }
             VButton {
+                id: transitionDone
+                objectName: "showSlideTransitionDone"
                 text: "Done"
-                onClicked: transitionDialog.close()
+                onClicked: {
+                    transitionDone.forceActiveFocus()   // a length still being typed counts
+                    const change = { transition: transitionDialog.draft }
+                    const drafted = transitionDialog.drafted
+                    transitionDialog.close()
+                    if (drafted)
+                        root.change("Change the transition of", change)
+                }
             }
         }
     }
@@ -397,6 +467,31 @@ Item {
         onAccepted: {
             if (root.canRemove && !root.session.cutSlide(root.slideKey))
                 refusedDialog.show("Couldn't cut the slide", root.session.error)
+        }
+    }
+
+    // Asks before a change to several songs (#567), because Undo can't revert it.
+    ConfirmDialog {
+        id: severalDialog
+        objectName: "showSlidesChangeDialog"
+        iconName: "layers"
+        acceptText: "Change"
+        message: "It changes these songs in every service they're in, and can't be undone."
+
+        property var change: ({})
+
+        function ask(question: string, change: var) {
+            severalDialog.title = question + " " + root.countText + "?"
+            severalDialog.change = change
+            severalDialog.open()
+        }
+
+        onAccepted: {
+            // One of the slides can go live while the question is open.
+            const reason = severalDialog.change.enabled === false && root.live
+                ? root.liveTip : SongLibrary.changeSlides(root.slides, severalDialog.change, root.slidesAsSeen)
+            if (reason !== "")
+                refusedDialog.show("Couldn't change the slides", reason)
         }
     }
 
