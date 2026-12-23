@@ -84,7 +84,7 @@ These exist to answer the risks in section 6. They are not features.
 - Scripture: KJV, BSB, WEB and LSV shipped in the app; ESV, NLT, NKJV and CSB through the church's own API keys (#208, waiting on church keys and non-blocking for initial shadow runs) or pasted passages (see 7.1); one translation by default, with side-by-side or alternating slides as an option (W5). The operator can look up a passage and take it live without adding it to a service, with a lookup history (#416), and chooses the verse look and the reference look separately (#417).
 - PowerPoint import as **non-editable rendered slides** through LibreOffice, plus direct PDF import, with speaker notes extracted for the stage display (W6). See 5.7.
 - Layered slides: background, content (lyrics, scripture, slides), and lower third are separate layers. A slide changes only the layers it carries, and each layer can be cleared on its own (W7, 5.2).
-- The app shows still, video, and solid-color backgrounds (#399), and each template can set its own background (#535). Video playback has play, pause, scrubbing, fade in, and fade out (#361). A video can loop or play once (#495). The operator can mute a video's audio track, set its volume, and fade it, for announcement and sermon videos (#506). Backgrounds stay on screen through slide changes (W7). The app searches operator-chosen folders for missing media before the operator has to relink it (#421).
+- The app shows still, video, and solid-color backgrounds (#399), and each template can set its own background (#535). Video playback has play, pause, scrubbing, fade in, and fade out (#361). A video can loop or play once (#495). Each image or video can fill the output or show whole with black bars (#420). The operator can mute a video's audio track, set its volume, and fade it, for announcement and sermon videos (#506). Backgrounds stay on screen through slide changes (W7). The app searches operator-chosen folders for missing media before the operator has to relink it (#421).
 - Audience output, one stage output, and a livestream output window (W8). One click or key turns each output on or off (#422).
 - A stage display whose boxes draw every style their template sets, show the current and next slide as text or as images, look ahead across the whole service, and include a clock, notes, and fixed labels (5.5). The operator can switch the active stage display's layout from the right rail during a service (#396).
 - Lower thirds that can be routed to the main screen, the livestream output, or both, chosen per template and overridable per item. The livestream output can show lower thirds over a solid key color or a transparent-style black background for the encoder (W8).
@@ -133,7 +133,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 **Scripture and media**
 - Install more translations, each with a recorded license basis (7.1, #418).
 - Media bins or playlists, a list view, and a thumbnail size slider (#419).
-- Behavior set per media import: how long a still shows, whether it then goes to the next item or loops, and scaling (#420).
+- How long a still shows, and whether it then goes to the next item or loops (#574). It waits for bins (#419), which give "next" an order.
 
 **Library and files**
 - Several libraries, each holding any kind of content (D13, #431).

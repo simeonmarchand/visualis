@@ -71,6 +71,8 @@ The **Background** card in the right rail controls the live background:
 
 For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. The loop button, lit while the video loops, switches between looping and playing once. A looping video starts muted, and one that plays once starts with sound. The speaker button mutes it or brings the sound back, and the slider below sets the volume. These controls don't take keyboard focus, so the arrow keys still step through slides after you click them.
 
+An image or video that isn't the shape of the screen either fills it, which crops the edges, or shows whole with black bars. To choose for one file, right-click it in the media pane, open **Scaling**, and pick **Fill** or **Fit**. The change shows at once, even if the file is live. **Default** follows **Still scaling** in Settings > General for an image, and fills the screen for a video.
+
 When a media item in the service goes live, it changes only the background. The text on screen stays.
 
 ## Transitions
