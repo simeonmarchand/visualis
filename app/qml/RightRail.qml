@@ -255,16 +255,19 @@ Rectangle {
                     // (#426) ends.
                     Rectangle {
                         objectName: "previewTestPattern"
-                        anchors.fill: parent
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
                         anchors.margins: 1
+                        height: 24
                         visible: displayBadge.visible && TestPattern.shownOn.includes(displayBadge.role)
-                        color: Qt.alpha(Theme.canvasBlack, 0.75)
+                        color: Theme.bgElevated
 
                         Text {
                             anchors.centerIn: parent
                             text: "Test pattern up"
-                            font: Theme.fontBodyMedium
-                            color: Theme.textPrimary
+                            font: Theme.fontCaption
+                            color: Theme.warning
                         }
                     }
 

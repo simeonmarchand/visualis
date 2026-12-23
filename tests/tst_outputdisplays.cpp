@@ -608,6 +608,19 @@ private slots:
         QCOMPARE(testPattern()->kind(), TestPattern::None);
     }
 
+    // Identify tells displays apart, so it names the output and the display it's on.
+    void theIdentifyPatternNamesTheOutputAndItsDisplay()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        testPattern()->choose(TestPattern::Identify, "");
+        for (const auto &[role, title, display] : {std::tuple{"audienceOutput", "Audience", "Fake B"},
+                                                   std::tuple{"stageOutput", "Stage", "Fake C"}}) {
+            QQuickItem *pattern = item(window->findChild<QQuickWindow *>(role), "testPattern");
+            QCOMPARE(pattern->property("outputName").toString(), QLatin1String(title));
+            QCOMPARE(pattern->property("displayName").toString(), QLatin1String(display));
+        }
+    }
+
     // A slide is live, so the page asks first. Cancel leaves everything as it was.
     void aTestPatternOverALiveSlideAsksFirst()
     {

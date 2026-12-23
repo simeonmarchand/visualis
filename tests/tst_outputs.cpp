@@ -1336,18 +1336,18 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::white));
     }
 
-    void theIdentifyPatternNamesTheOutputAndItsDisplay()
+    // Each pattern reaches the window, drawn differently from the one before.
+    void eachTestPatternDraws()
     {
         QQuickWindow *w = output("stage");
-        testPattern()->choose(TestPattern::Identify, "");
-        QQuickItem *item = findItem(w, "testPattern");
-        QVERIFY(item);
-        QCOMPARE(item->property("outputName").toString(), QStringLiteral("Stage"));
-        QCOMPARE(item->property("displayName").toString(), w->screen()->name());
+        QImage last = w->grabWindow();
         for (const auto &[kind, name] : {std::pair{TestPattern::Identify, "identify"}, std::pair{TestPattern::FocusGrid, "focus-grid"},
                                          std::pair{TestPattern::ColorBars, "color-bars"}, std::pair{TestPattern::GraySteps, "gray-steps"},
                                          std::pair{TestPattern::White, "white"}}) {
             testPattern()->choose(kind, "");
+            const QImage drawn = w->grabWindow();
+            QVERIFY2(drawn != last, name);
+            last = drawn;
             snapshot(w, QStringLiteral("test-pattern-%1").arg(QLatin1String(name)));
         }
     }
