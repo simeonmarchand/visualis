@@ -33,7 +33,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ## Running the service
 
-1. **Go live.** Click any slide tile, and it goes to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If the audience already sees that item, Return does nothing. After you clear the text, or go to black or the logo, Return on the live item brings back the slide you were on. The **Live Output** preview in the right rail shows what the audience sees.
+1. **Go live.** Click any slide tile, and it goes to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If that item is already live, Return follows its mark. If the mark says **LIVE** or **STREAM**, Return does nothing. If it says **CLEARED**, **BLACK** or **LOGO**, Return brings back the slide you were on. A picture or video item also says **CLEARED** after you pick another background, so Return puts its own picture back. The **Live Output** preview in the right rail shows what the audience sees.
 2. **Step through slides.** Use these keys:
    - Next slide: Right Arrow, Down Arrow, Space or Page Down
    - Previous slide: Left Arrow, Up Arrow or Page Up
@@ -226,7 +226,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | --- | --- |
 | Right Arrow, Down Arrow, Space, Page Down | Next slide |
 | Left Arrow, Up Arrow, Page Up | Previous slide |
-| Return | Take the item selected in the sidebar live. If the audience already sees it, Return does nothing. |
+| Return | Take the item selected in the sidebar live. If that item is already marked **LIVE** or **STREAM**, Return does nothing. |
 | Shift + letter | Next group with that hot key |
 | Esc | Clear All |
 | C | Clear Text |

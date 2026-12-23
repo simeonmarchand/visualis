@@ -1534,15 +1534,14 @@ bool ServiceList::goLive(int index, int slide)
 
 bool ServiceList::takeSelectedLive()
 {
-    if (!m_open || !m_live || m_selected < 0)
-        return false;
-    const bool isLive = m_live->liveServiceId() == m_open->id && m_live->itemId() == m_open->items[m_selected].id;
-    if (!isLive || m_live->slideIndex() < 0)
+    const bool slideIsLive = m_selected >= 0 && m_selected == openLiveIndex() && m_live->slideIndex() >= 0;
+    if (!slideIsLive)
         return goLive(m_selected);
-    if (LiveMark(m_live).onScreen())
+    const LiveMark::State mark = LiveMark::stateOf(*m_live);
+    if (mark == LiveMark::Live || mark == LiveMark::Stream)
         return false;
-    // The item can have fewer slides now than when it went live. Its last one is then the closest.
-    return goLive(m_selected, m_live->slideIndex()) || goLive(m_selected, -1);
+    // As a click on the live slide's tile does. LiveState has the item even if its song was deleted.
+    return m_live->goToSlide(m_live->slideIndex());
 }
 
 void ServiceList::syncLiveService()
