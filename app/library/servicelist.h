@@ -573,7 +573,8 @@ private:
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
     // goes live (#176): its service was reloaded, after another program may have changed it.
-    // Only an edit of that item, or a Planning Center import, takes in the stored one.
+    // Only an edit of that item other than its planned length (#562), or a Planning Center import,
+    // takes in the stored one.
     QUuid m_keptLive;
     // The live reading kept as it went live through a Bibles change (#205); null once
     // something else goes live.

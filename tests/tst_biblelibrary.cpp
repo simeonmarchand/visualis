@@ -348,6 +348,15 @@ private slots:
         QVERIFY(songs.templateLibrary()->save(ours).ok);   // renders the live reading again
         QCOMPARE(translation(), QStringLiteral("KJV"));
         QCOMPARE(live.itemTiming().plannedSeconds, 240);
+
+        // Another program re-imported the plan. A reset takes Planning Center's length as stored now.
+        ServiceStore store(*songs.library());
+        Service reimported = *store.load(QUuid::fromString(services.openId()));
+        reimported.items[0].importSnapshot = {{"lengthSeconds", 360}};
+        QVERIFY(store.save(reimported).ok);
+        QVERIFY(services.setItemPlannedLength(services.openId(), itemId, 0));
+        QCOMPARE(live.itemTiming().plannedSeconds, 360);
+        QCOMPARE(translation(), QStringLiteral("KJV"));
     }
 
     void aKeptReadingInAServiceNotOpenIsLetGo()

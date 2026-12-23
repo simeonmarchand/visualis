@@ -175,8 +175,9 @@ void LiveState::updatePlannedLength(const ServiceItem &item)
 {
     if (!m_live.source || m_live.id() != item.id)
         return;
-    // The live copy takes it too, so rendering that copy again doesn't bring the old length back.
+    // The live copy takes both lengths too, so rendering that copy again doesn't bring old ones back.
     overrides::setOwnPlannedSeconds(m_live.source->overrides, overrides::ownPlannedSeconds(item.overrides));
+    m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
     m_itemClock.updatePlanned(*m_live.source);
     emit changed();
 }
