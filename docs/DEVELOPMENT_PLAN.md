@@ -115,7 +115,8 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Remote control from a phone on the local network, and a stage view for musicians' phones or tablets. Both are web pages, because mobile apps are out of scope (3.4; #374).
 
 **Running a service**
-- Stage timers are done (#372). They count down from a duration, count down to a time of day, or count up. The operator starts, pauses, restarts and clears them from a saved list in the right rail. Only one can be up at a time, and the stage template's Timer box shows it. Two parts are still to come: service-item timing (#562) and a playing video's remaining time on stage (#563).
+- Stage timers are done (#372). They count down from a duration, count down to a time of day, or count up. The operator starts, pauses, restarts and clears them from a saved list in the right rail. Only one can be up at a time, and the stage template's Timer box shows it. Service-item timing is still to come (#562).
+- The stage can show how much is left of a video that plays once (#563), in the stage template's Video time left box. The Default stage layout has no such box.
 - Stage messages such as "Wrap up" are done (#373). The operator shows and clears them from a saved list in the right rail. A message can include the clock and the stage timer in its text and can clear itself after a set time. The stage template's Message box sets its look. Keys or MIDI cues that show a message are still to come.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
