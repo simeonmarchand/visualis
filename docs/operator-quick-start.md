@@ -94,7 +94,7 @@ Visualis asks before you remove something that's live:
 - **Turning off the audience output** while the audience sees something. Turning it back on never asks, and neither do the stage and livestream buttons.
 - In Edit mode, **disabling or deleting the live slide**, or removing its group from the song or from the arrangement's order.
 
-After **Clear All**, nothing is live, so these don't ask. Deleting an arrangement always asks.
+After **Clear All**, nothing is live, so these don't ask, and in Show mode you can delete, cut or disable the slide you cleared. Under black or the logo, the slide still counts as live, because it comes back afterwards. Deleting an arrangement always asks.
 
 **Cancel** is the default, so Return and Esc both cancel. While the question is open in Show mode, the other live keys, a clicker and MIDI keep working. If you clear the screen, the question closes and nothing happens. A click outside the question only cancels it, so use the keys to change slides or clear.
 

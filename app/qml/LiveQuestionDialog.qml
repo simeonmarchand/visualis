@@ -1,26 +1,29 @@
 import QtQuick
 import Visualis.Ui
 
-// Asks before quitting while an output shows something live (#580). AirQuestions decides when to ask.
+// A question before something live goes away (#580). Its text follows what's live. When `question` turns
+// "", there's nothing left to ask, so it closes and does nothing.
 ConfirmDialog {
     id: dialog
 
+    property string question: ""
+    property string details: ""
+
     duringService: true
-    needed: AirQuestions.quitTitle !== ""
+    needed: question !== ""
     iconName: "alert-triangle"
     iconColor: Theme.warning
-    acceptText: "Quit"
     acceptVariant: "secondary"
 
     // The last question stays while the dialog closes.
     Binding on title {
         when: dialog.needed
-        value: AirQuestions.quitTitle
+        value: dialog.question
         restoreMode: Binding.RestoreNone
     }
     Binding on message {
         when: dialog.needed
-        value: AirQuestions.quitMessage
+        value: dialog.details
         restoreMode: Binding.RestoreNone
     }
 }

@@ -14,8 +14,11 @@ DeleteConfirm {
         dialog.songId = songId
         dialog.arrangementId = arrangementId
         title = "Delete the arrangement \"" + name + "\"?"
-        const use = ServiceList.arrangementUse(songId, arrangementId, isDefault)
-        message = (use !== "" ? use + " " : "") + undoNote
+        const users = ServiceList.arrangementUsedBy(songId, arrangementId, isDefault)
+        const titles = users.filter((title, i) => users.indexOf(title) === i).map(title => "\"" + title + "\"").join(", ")
+        const use = users.length === 1 ? titles + " uses it in the open service. "
+                  : users.length > 1 ? users.length + " items in the open service use it: " + titles + ". " : ""
+        message = use + undoNote
         open()
     }
 

@@ -59,17 +59,15 @@ ColumnLayout {
     // Each of these asks first if it would take the live slide's group off the screen (#580).
     function removeGroup(groupId: string, label: string) {
         const songId = panel.session.songId
-        airEditDialog.run("Remove the group \"" + label + "\"?",
-                          "Removing it changes the slide that's on screen now. Undo brings it back.", "Remove",
-                          () => AirQuestions.removingGroupChangesAir(songId, groupId),
+        airEditDialog.run("Remove the group \"" + label + "\"?", "Remove",
+                          air => air.removingGroup(songId, groupId),
                           () => panel.session.removeGroup(groupId))
     }
 
     function removeStep(index: int, groupId: string, label: string) {
         const songId = panel.session.songId, arrangementId = panel.session.arrangementId
-        airEditDialog.run("Remove \"" + label + "\" from the order?",
-                          "Removing it changes the slide that's on screen now. Undo brings it back.", "Remove",
-                          () => AirQuestions.removingStepChangesAir(songId, arrangementId, groupId),
+        airEditDialog.run("Remove \"" + label + "\" from the order?", "Remove",
+                          air => air.removingStep(songId, arrangementId, groupId),
                           () => {
                               if (panel.session.sequence[index]?.groupId === groupId)
                                   panel.session.removeStep(index)

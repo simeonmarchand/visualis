@@ -20,18 +20,12 @@ using namespace visualis;
 
 namespace {
 
-QString idText(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
-
-// A song with a two-slide verse and a one-slide chorus, played verse, chorus, verse.
 Song joy()
 {
     Song s;
     s.id = QUuid::createUuid();
     s.title = "Joy to the World";   // public domain
-    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {"Joy to the world", "Let earth receive her King"}},
-                Group{QUuid::createUuid(), "Chorus", "#cc0078", {"And heaven and nature sing"}}};
-    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {s.groups[0].id, s.groups[1].id, s.groups[0].id}, {}},
-                      Arrangement{QUuid::createUuid(), "Short", {s.groups[0].id}, {}}};
+    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {"Joy to the world", "Let earth receive her King"}}};
     return s;
 }
 
@@ -54,7 +48,7 @@ struct Room
     StageLayout layout{&templates};
     TestPattern pattern{&outputs, &live, &layout, &look, &player};
     bool sessionEnding = false;
-    AirQuestions questions{&outputs, &live, &pattern, &layout, &look, [this] { return sessionEnding; }};
+    AirQuestions questions{{&outputs, &live, &layout, &look, &player}, &pattern, [this] { return sessionEnding; }};
 
     Room()
     {
@@ -202,11 +196,11 @@ private slots:
         QVERIFY(!sendQuit());
         QCOMPARE(asked.count(), 1);
         QVERIFY(room.audience.isVisible());
-        QVERIFY(!room.questions.mayQuit());
+        QVERIFY(!room.questions.requestQuit());
         QCOMPARE(asked.count(), 2);
 
         room.questions.quitAnyway();
-        QVERIFY(room.questions.mayQuit());
+        QVERIFY(room.questions.requestQuit());
         QCOMPARE(asked.count(), 2);
     }
 
@@ -215,9 +209,9 @@ private slots:
     {
         Room room;
         QSignalSpy asked(&room.questions, &AirQuestions::quitAsked);
-        QVERIFY(room.questions.mayQuit());
+        QVERIFY(room.questions.requestQuit());
         QVERIFY(room.live.show(taken(joy())));
-        QVERIFY(room.questions.mayQuit());
+        QVERIFY(room.questions.requestQuit());
         QCOMPARE(asked.count(), 0);
     }
 
@@ -228,55 +222,10 @@ private slots:
         QVERIFY(room.live.show(taken(joy())));
         QSignalSpy asked(&room.questions, &AirQuestions::quitAsked);
         room.sessionEnding = true;
-        QVERIFY(room.questions.mayQuit());
+        QVERIFY(room.questions.requestQuit());
         room.sessionEnding = false;   // Qt sends the app's own Quit event later, on its own
-        QVERIFY(room.questions.mayQuit());
+        QVERIFY(room.questions.requestQuit());
         QCOMPARE(asked.count(), 0);
-    }
-
-    void anEditAsksOnlyIfItChangesWhatsOnAir()
-    {
-        Room room;
-        const Song song = joy();
-        const QString id = idText(song.id), verse = idText(song.groups[0].id), chorus = idText(song.groups[1].id);
-        const QString arrangement = idText(song.arrangements[0].id), other = idText(song.arrangements[1].id);
-        const AirQuestions &q = room.questions;
-        QVERIFY(!q.disablingChangesAir(id, {verse + "/1"}));
-        QVERIFY(!q.removingGroupChangesAir(id, verse));
-
-        QVERIFY(room.live.show(taken(song), 1));   // the verse's second slide
-        QVERIFY(q.disablingChangesAir(id, {chorus + "/0", verse + "/1"}));
-        QVERIFY(!q.disablingChangesAir(id, {verse + "/0", chorus + "/0"}));
-        QVERIFY(!q.disablingChangesAir(idText(QUuid::createUuid()), {verse + "/1"}));
-        QVERIFY(q.deletingChangesAir(id, verse + "/0"));   // it renumbers the live slide
-        QVERIFY(!q.deletingChangesAir(id, chorus + "/0"));
-        QVERIFY(q.removingGroupChangesAir(id, verse));
-        QVERIFY(!q.removingGroupChangesAir(id, chorus));
-        QVERIFY(!q.removingGroupChangesAir(idText(QUuid::createUuid()), verse));
-
-        // The verse plays twice, so it's still in the order after one of its steps goes.
-        QVERIFY(!q.removingStepChangesAir(id, arrangement, verse));
-        QVERIFY(room.live.show(taken(song), 2));   // the chorus, which plays once
-        QVERIFY(q.removingStepChangesAir(id, arrangement, chorus));
-        QVERIFY(!q.removingStepChangesAir(id, arrangement, verse));
-        QVERIFY(!q.removingStepChangesAir(id, other, chorus));   // not the arrangement that's live
-
-        room.live.clearAll();
-        QVERIFY(!q.disablingChangesAir(id, {chorus + "/0"}));
-        QVERIFY(!q.deletingChangesAir(id, chorus + "/0"));
-        QVERIFY(!q.removingGroupChangesAir(id, chorus));
-        QVERIFY(!q.removingStepChangesAir(id, arrangement, chorus));
-    }
-
-    // A song with no arrangement plays its groups in order, and the editor makes one for its first change.
-    void aSongWithoutArrangementsAsksToo()
-    {
-        Room room;
-        Song song = joy();
-        song.arrangements.clear();
-        QVERIFY(room.live.show(taken(song), 2));
-        QVERIFY(room.questions.removingStepChangesAir(idText(song.id), "", idText(song.groups[1].id)));
-        QVERIFY(!room.questions.removingStepChangesAir(idText(song.id), "", idText(song.groups[0].id)));
     }
 };
 

@@ -15,13 +15,10 @@ VDialog {
     property string acceptVariant: "primary"
     property string acceptIcon: ""
 
-    // For a question that can come up during a service (#580). The live keys keep working while it's open.
-    // Cancel is the default, so Return and Esc both cancel.
-    property bool duringService: false
     // Whether there is still something to ask. When this turns false, the question closes and does nothing.
     property bool needed: true
 
-    liveKeysGoOn: duringService
+    // During a service, Cancel is the default, so Return and Esc both cancel.
     focus: duringService   // out of a text field, where the live keys would type
     onNeededChanged: {
         if (!needed && visible)

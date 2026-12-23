@@ -43,10 +43,18 @@ Rectangle {
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
     // deletion would change what's on air.
     function deleteSlide(slideKey: string) {
-        if (AirQuestions.deletingChangesAir(strip.session.documentId, slideKey))
-            deleteLiveDialog.ask(slideKey)
-        else
-            strip.removeSlide(slideKey)
+        const slideText = strip.textOf(slideKey)
+        deleteLiveDialog.run("Delete this slide?", "Delete",
+                             air => air.removing(strip.session.documentId, slideKey),
+                             () => {
+                                 // A restore from Settings can put a different slide under the same key while it asks.
+                                 if (strip.textOf(slideKey) === slideText)
+                                     strip.removeSlide(slideKey)
+                             })
+    }
+
+    function textOf(slideKey: string): string {
+        return strip.session.previewSlides.find(s => s.key === slideKey)?.text ?? ""
     }
 
     function removeSlide(slideKey: string) {
@@ -61,7 +69,9 @@ Rectangle {
     // warning, so it never changes what's on air. The slide's menu can.
     function run(command: string, slideKey: string) {
         strip.beforeMutate()
-        if (!AirGuard.allows(command, strip.session.documentId, slideKey))
+        const air = AirGuard.onAir, document = strip.session.documentId
+        if (command === "cut" ? air.removing(document, slideKey)
+                              : command !== "copy" && air.insertingAfter(document, slideKey))
             return
         if (command === "cut")
             strip.session.cutSlide(slideKey)
@@ -89,28 +99,12 @@ Rectangle {
                                       ListView.Contain)
     }
 
-    DeleteConfirm {
+    AirEditDialog {
         id: deleteLiveDialog
         objectName: "deleteLiveSlideDialog"
-        property string slideKey: ""
-        property string slideText: ""
-        function textOf(key: string): string {
-            return strip.session.previewSlides.find(s => s.key === key)?.text ?? ""
-        }
-        function ask(key: string) {
-            slideKey = key
-            slideText = textOf(key)
-            open()
-        }
-        duringService: true
-        needed: AirQuestions.revision >= 0 && AirQuestions.deletingChangesAir(strip.session.documentId, slideKey)
-        title: "Delete this slide?"
-        message: "Deleting it changes the slide that's on screen now. Undo brings it back."
-        // A restore from Settings can put a different slide under the same key while this is open.
-        onAccepted: {
-            if (textOf(slideKey) === slideText)
-                strip.removeSlide(slideKey)
-        }
+        iconName: "trash"
+        iconColor: Theme.danger
+        acceptIcon: "trash"
     }
 
     function isSectionCollapsed(sectionKey: string): bool {

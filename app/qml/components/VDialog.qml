@@ -23,8 +23,8 @@ Dialog {
     property real squeezedHeight: 200
     // False hides the header's close button, for a dialog that ends only through its own buttons.
     property bool closable: true
-    // Whether the live keys keep working while the dialog is open (#580). See ConfirmDialog.
-    property bool liveKeysGoOn: false
+    // For a question that can come up during a service (#580). The live keys keep working while it's open.
+    property bool duringService: false
 
     modal: true
     parent: Overlay.overlay
@@ -35,8 +35,7 @@ Dialog {
 
     CountsAsOpen {
         open: dialog.visible
-        liveKeysGoOn: dialog.liveKeysGoOn
-        question: dialog
+        liveQuestion: dialog.duringService ? dialog : null
     }
     SecondClickGuard { popup: dialog }
 

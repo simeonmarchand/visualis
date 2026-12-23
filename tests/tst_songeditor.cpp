@@ -3729,6 +3729,8 @@ private slots:
         QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
         QTRY_VERIFY(question->property("opened").toBool());
         QCOMPARE(question->property("title").toString(), QStringLiteral("Disable this slide?"));
+        const QString message = question->property("message").toString();
+        QVERIFY2(message.startsWith("This changes the slide that's live now, \"Amazing grace"), qPrintable(message));
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
             main->grabWindow().save(dir + "/edit-disable.png");
         QTest::keyClick(main, Qt::Key_Return);   // Cancel is the default

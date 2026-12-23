@@ -1,5 +1,7 @@
 #pragma once
 
+#include "output/outputcontent.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -63,9 +65,6 @@ public:
     QString role() const { return m_role; }
     // Whether the pattern is for the output `role`. If it is, nobody sees what the output draws.
     bool covers(const QString &role) const { return m_kind != None && (m_role.isEmpty() || m_role == role); }
-    // Whether people see something live on the output `role`: it's on a display and not off, no pattern
-    // covers it, and it draws something live.
-    bool showsLive(const QString &role) const;
     QStringList coveredRoles() const;
     QStringList shownOn() const;
     QString status() const;
@@ -74,14 +73,8 @@ signals:
     void changed();
 
 private:
-    // Whether the output `role` draws anything live now.
-    bool drawsSomething(const QString &role) const;
-
     QPointer<OutputController> m_outputs;
-    QPointer<visualis::LiveState> m_live;
-    QPointer<StageLayout> m_stage;
-    QPointer<LivestreamLook> m_livestream;
-    QPointer<BackgroundPlayer> m_player;
+    OutputContent m_content;
     Kind m_kind = None;
     QString m_role;
 };

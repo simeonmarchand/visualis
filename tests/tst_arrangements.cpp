@@ -273,19 +273,19 @@ private slots:
         const QString main = editor.createArrangement(QStringLiteral("Main"));
         const QString brief = editor.createArrangement(QStringLiteral("Brief"));
         QVERIFY(!main.isEmpty() && !brief.isEmpty());
-        QCOMPARE(m_services->arrangementUse(songId, brief, false), QString());   // no service is open
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList());   // no service is open
 
         QVERIFY(m_services->createService(QStringLiteral("Sunday")));
         QVERIFY(m_services->addSong(songId));
         QVERIFY(m_services->addSong(songId));
-        QCOMPARE(m_services->arrangementUse(songId, brief, false), QString());
-        QCOMPARE(m_services->arrangementUse(songId, main, true),
-                 QStringLiteral("2 items in the open service use it: \"Joy\"."));
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList());
+        QCOMPARE(m_services->arrangementUsedBy(songId, main, true),
+                 (QStringList{"Joy", "Joy"}));
 
         const QString second = m_services->items()[1].toMap().value("id").toString();
         QVERIFY(m_services->setItemArrangement(m_services->openId(), second, brief));
-        QCOMPARE(m_services->arrangementUse(songId, brief, false), QStringLiteral("\"Joy\" uses it in the open service."));
-        QCOMPARE(m_services->arrangementUse(songId, main, true), QStringLiteral("\"Joy\" uses it in the open service."));
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList{"Joy"});
+        QCOMPARE(m_services->arrangementUsedBy(songId, main, true), QStringList{"Joy"});
     }
 
     // SQLite Lock::NowOrBusy fails soft with a clear error message instead of blocking the GUI.
@@ -465,7 +465,7 @@ private slots:
         QCOMPARE(question->property("title").toString(), QStringLiteral("Delete the arrangement \"%1\"?").arg(name));
         QCOMPARE(question->property("message").toString(),
                  QStringLiteral("\"Service Bar Song\" uses it in the open service. This can't be undone."));
-        saveSnapshot(window, "arrangement-delete");
+        snapshot(window, "arrangement-delete");
         QTest::keyClick(window, Qt::Key_Return);   // Cancel is the default
         QTRY_VERIFY(!question->property("visible").toBool());
         QCOMPARE(bar->property("activeArrangementName").toString(), name);

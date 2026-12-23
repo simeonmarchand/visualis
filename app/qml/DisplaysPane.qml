@@ -42,12 +42,12 @@ ScrollView {
         target: OpenDialogs
         function onCancelUnattended() {
             patternQuestion.close()
-            audienceOffQuestion.close()
+            outputOffQuestion.close()
         }
     }
 
-    AudienceOffDialog {
-        id: audienceOffQuestion
+    OutputOffDialog {
+        id: outputOffQuestion
         objectName: "displaysAudienceOffDialog"
     }
 
@@ -159,7 +159,7 @@ ScrollView {
                         variant: "secondary"
                         compact: true
                         focusPolicy: Qt.NoFocus
-                        onClicked: audienceOffQuestion.toggle(roleBlock.modelData.role)
+                        onClicked: outputOffQuestion.toggle(roleBlock.modelData.role)
                     }
                 }
 

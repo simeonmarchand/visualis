@@ -20,7 +20,7 @@ ApplicationWindow {
     color: Theme.bgWindow
 
     onClosing: close => {
-        if (!AirQuestions.mayQuit()) {   // it asks through quitAsked
+        if (!AirQuestions.requestQuit()) {   // it asks through quitAsked
             close.accepted = false
             return
         }
@@ -31,9 +31,12 @@ ApplicationWindow {
 
     // The questions before the audience loses the picture (#580). They open in this window, which may be
     // behind Settings or minimized.
-    QuitDialog {
+    LiveQuestionDialog {
         id: quitDialog
         objectName: "quitDialog"
+        question: AirQuestions.quitTitle
+        details: AirQuestions.quitMessage
+        acceptText: "Quit"
         onAboutToShow: root.bringForward()
         onAccepted: {
             AirQuestions.quitAnyway()
@@ -44,8 +47,8 @@ ApplicationWindow {
         target: AirQuestions
         function onQuitAsked() { quitDialog.open() }
     }
-    AudienceOffDialog {
-        id: audienceOffDialog
+    OutputOffDialog {
+        id: outputOffDialog
         objectName: "audienceOffDialog"
         onAboutToShow: root.bringForward()
     }
@@ -322,19 +325,19 @@ ApplicationWindow {
     PressShortcut {
         sequence: "Ctrl+Shift+1"
         enabled: root.keysWindowActive && !root.dialogOpen
-        onActivated: audienceOffDialog.toggle("audience")
+        onActivated: outputOffDialog.toggle("audience")
     }
     PressShortcut {
         sequence: "Ctrl+Shift+2"
         enabled: root.keysWindowActive && !root.dialogOpen
-        onActivated: OutputController.toggle("stage")
+        onActivated: outputOffDialog.toggle("stage")
     }
     // Cmd+Shift+L turns the livestream output off and on (#386), once it has a display. Cmd+Shift+3 is
     // the macOS screenshot key, so it never reaches the app.
     PressShortcut {
         sequence: "Ctrl+Shift+L"
         enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
-        onActivated: OutputController.toggle("livestream")
+        onActivated: outputOffDialog.toggle("livestream")
     }
 
     // Cmd+F: the toolbar search, from any mode (#160).
@@ -577,7 +580,7 @@ ApplicationWindow {
                 root.setMode("theme")
                 themeView.editStage()
             }
-            onOutputToggleRequested: role => audienceOffDialog.toggle(role)
+            onOutputToggleRequested: role => outputOffDialog.toggle(role)
             onOutputsRequested: settings.bringToFront("Displays")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()

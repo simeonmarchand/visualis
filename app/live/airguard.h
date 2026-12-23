@@ -1,0 +1,76 @@
+#pragma once
+
+#include "live/livestate.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+class QJSEngine;
+class QQmlEngine;
+
+// The arrangement that Song::playOrder plays for `id`, or null if the song has none.
+QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
+
+// The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
+// is up on any output, also under black or the logo, because it comes back when the cover goes. A slide that
+// has been cleared isn't, although the stage still shows it, dimmed (#580).
+//
+// Each function says whether an edit would change what's on air.
+struct OnAir
+{
+    Q_GADGET
+    QML_VALUE_TYPE(onAir)
+    // The slide's first line, or its song's title if it has no text.
+    Q_PROPERTY(QString name MEMBER name)
+
+public:
+    static OnAir of(visualis::LiveState *live);
+
+    // For Delete and Cut. Removing an earlier slide of the live group renumbers the live slide (#514).
+    Q_INVOKABLE bool removing(const QString &songId, const QString &slideKey) const;
+    // For Paste and Duplicate, which insert a slide after this one (#530).
+    Q_INVOKABLE bool insertingAfter(const QString &songId, const QString &slideKey) const;
+    // `slides` has a list of slide keys per song id, as ShowSelection.keysBySong() gives them (#567).
+    Q_INVOKABLE bool disabling(const QVariantMap &slides) const;
+    Q_INVOKABLE bool removingGroup(const QString &songId, const QString &groupId) const;
+    // For taking one step of a group out of arrangement `arrangementId` ("" if the song has none). It changes
+    // what's on air if the live arrangement then has no step of the live group.
+    Q_INVOKABLE bool removingStep(const QString &songId, const QString &arrangementId, const QString &groupId) const;
+
+    QPointer<visualis::LiveState> live;   // null when no song slide is on air
+    QString songId;
+    QString slideKey;
+    QString name;
+
+    friend bool operator==(const OnAir &, const OnAir &) = default;
+};
+
+// Whether an edit would change what's on air (#514, #530, #558, #567, #580). Edit asks before such an edit,
+// and Show's menus and the Edit menu's keys refuse it.
+class AirGuard : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    // Ask it, as in `AirGuard.onAir.removing(songId, slideKey)`. A binding then updates when the slide on air
+    // changes.
+    Q_PROPERTY(OnAir onAir READ onAir NOTIFY changed)
+
+public:
+    explicit AirGuard(visualis::LiveState *live, QObject *parent = nullptr);
+    static AirGuard *create(QQmlEngine *qml, QJSEngine *);
+
+    OnAir onAir() const { return m_onAir; }
+
+signals:
+    void changed();
+
+private:
+    void update();
+
+    QPointer<visualis::LiveState> m_live;
+    OnAir m_onAir;
+};

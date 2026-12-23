@@ -49,11 +49,15 @@ FocusScope {
 
     readonly property var activeSlide: activeSlideIndex >= 0 ? shell.session.previewSlides[activeSlideIndex] : null
 
-    // Applies what's typed in but not yet applied: the canvas's inline text, the inspector's
-    // fields (the document panel's too), then saves.
-    function commitPending() {
+    // Applies what's typed in but not yet applied: the canvas's inline text and the inspector's
+    // fields (the document panel's too).
+    function applyTyping() {
         stageCanvas.commitInlineEdit()
         inspector.applyPendingFields()
+    }
+
+    function commitPending() {
+        shell.applyTyping()
         shell.session.flush()
     }
 
@@ -65,14 +69,11 @@ FocusScope {
     // Enables or disables the selected slides. It asks first if that would take the live slide off the
     // screen (#580).
     function setSlideEnabled(enabled: bool) {
-        const several = shell.session.selectedKeys.length > 1
-        airEditDialog.run(several ? "Disable these slides?" : "Disable this slide?",
-                          "Disabling " + (several ? "them" : "it") + " changes the slide that's on screen now. Undo brings it back.",
-                          "Disable",
-                          () => !enabled && AirQuestions.disablingChangesAir(shell.session.documentId, shell.session.selectedKeys),
+        const document = shell.session.documentId
+        airEditDialog.run(shell.session.selectedKeys.length > 1 ? "Disable these slides?" : "Disable this slide?", "Disable",
+                          air => !enabled && air.disabling({ [document]: shell.session.selectedKeys }),
                           () => {
-                              stageCanvas.commitInlineEdit()
-                              inspector.applyPendingFields()
+                              shell.applyTyping()
                               shell.session.setSlideEnabled(enabled)
                           })
     }
@@ -90,8 +91,7 @@ FocusScope {
     Connections {
         target: shell.session
         function onLeavingDocument() {
-            stageCanvas.commitInlineEdit()
-            inspector.applyPendingFields()
+            shell.applyTyping()
         }
         // Another document is open: leavingDocument already applied the old one's typing,
         // so only the view state resets here (a write now would land in the new document).
@@ -126,8 +126,7 @@ FocusScope {
             objectSelected: shell.objectSelected
             groupPresets: shell.groupPresets
             onBeforeMutate: {
-                stageCanvas.commitInlineEdit()
-                inspector.applyPendingFields()
+                shell.applyTyping()
             }
             onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
             onRegionPicked: id => {
@@ -193,14 +192,12 @@ FocusScope {
             documentTabTitle: shell.documentTabTitle
             documentTabObjectName: shell.documentTabObjectName
             onBeforeMutate: {
-                stageCanvas.commitInlineEdit()
-                inspector.applyPendingFields()
+                shell.applyTyping()
             }
             onBackgroundPickRequested: (currentId, onChosen, mixed) => backgroundPicker.pick(currentId, onChosen, mixed)
             onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
             onDoneRequested: {
-                stageCanvas.commitInlineEdit()
-                inspector.applyPendingFields()
+                shell.applyTyping()
                 shell.session.clearSelection()
                 shell.objectSelected = false
             }

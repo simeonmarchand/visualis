@@ -285,11 +285,14 @@ protected:
         }, 2000);
     }
 
-    // Saves a picture of the window as `name`.png in VISUALIS_SNAPSHOT_DIR, if that is set.
-    static void saveSnapshot(QQuickWindow *window, const QString &name)
+    // Opens Settings on its Displays page.
+    static QQuickWindow *openDisplaysPage(QQuickWindow *window)
     {
-        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
-            window->grabWindow().save(QStringLiteral("%1/%2.png").arg(dir, name));
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
+            qFatal("the Displays page didn't open");
+        return settings;
     }
 
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }

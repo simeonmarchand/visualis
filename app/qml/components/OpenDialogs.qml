@@ -10,9 +10,9 @@ import QtQuick
 QtObject {
     readonly property int count: _open.length
     // Whether one of them stops the live keys. The questions that can come up during a service don't (#580).
-    readonly property bool stopsLiveKeys: _open.some(d => !d.liveKeysGoOn)
+    readonly property bool stopsLiveKeys: _open.some(d => d.liveQuestion === null)
     // The last such question opened, or null. Esc and Return cancel it, and the other live keys work.
-    readonly property var question: _open.filter(d => d.liveKeysGoOn).pop()?.question ?? null
+    readonly property var question: _open.filter(d => d.liveQuestion !== null).pop()?.liveQuestion ?? null
 
     // It's a set rather than a counter, so a repeated call can't push `count` below the number of
     // open dialogs. A close followed by the destruction is one such repeat. The code replaces the
