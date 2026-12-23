@@ -288,6 +288,38 @@ private slots:
         QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
+    // An output in a window (#424) has the shape of the output's display. After that display is unplugged,
+    // it keeps the same shape. It's 16:9 until the output has been on a display.
+    void eachOutputsAspectIsTheShapeOfItsDisplay()
+    {
+        Outputs outputs;
+        const auto aspect = [&outputs](const char *role) { return outputs.controller.aspects().value(role).toDouble(); };
+        QCOMPARE(outputs.controller.aspects().size(), 3);
+        QCOMPARE(aspect("audience"), 1000.0 / 700.0);   // Fake B
+        QCOMPARE(aspect("stage"), 1000.0 / 700.0);      // Fake C
+        QCOMPARE(aspect("livestream"), 16.0 / 9.0);
+
+        emit qGuiApp->screenRemoved(screenNamed("Fake C"));
+        QVERIFY(!outputs.stage.isVisible());
+        QCOMPARE(aspect("stage"), 1000.0 / 700.0);
+    }
+
+    // Only the audience's shape is saved for the next launch.
+    void theStagesAspectIsNotKeptForTheNextLaunch()
+    {
+        saveChoice("stage", "Fake C");
+        {
+            Outputs outputs;
+            QCOMPARE(outputs.controller.aspects().value("stage").toDouble(), 1000.0 / 700.0);
+        }
+        QSettings settings;
+        settings.setValue("outputs/stage", "Unplugged");
+        settings.setValue("outputs/stage-position", QPoint(3000, 0));
+        Outputs waiting;
+        QVERIFY(!waiting.stage.isVisible());
+        QCOMPARE(waiting.controller.aspects().value("stage").toDouble(), 16.0 / 9.0);
+    }
+
     // The livestream output (#386) is used only once the operator gives it a display. A free display
     // isn't enough, because a church's spare display may be a lobby screen, not an encoder.
     void theLivestreamTakesNoDisplayUntilOneIsChosen()
@@ -539,9 +571,9 @@ private slots:
         dialog->setProperty("selectedColor", QColor("#00b140"));
         QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
         QCOMPARE(look->keyColor(), QStringLiteral("#00B140"));
-        // When off, it shows the key color, not black. OutputWindow draws offColor, which tst_outputs
+        // When off, it shows the key color, not black. OutputPicture draws offColor, which tst_outputs
         // checks.
-        QCOMPARE(livestream->property("offColor").value<QColor>(), QColor("#00B140"));
+        QCOMPARE(findItem(livestream->contentItem(), "outputPicture")->property("offColor").value<QColor>(), QColor("#00B140"));
 
         QQuickItem *lyrics = findItem(pane, "livestreamLyrics");
         QVERIFY(lyrics->property("checked").toBool());

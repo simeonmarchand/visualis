@@ -107,7 +107,8 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
 - Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
 - More than one stage screen, each with its own layout switchable from the right rail (#510).
-- An output in a window instead of a whole display (#424), and an on-screen overlay that shows frame rate and dropped frames (#425).
+- An on-screen overlay that shows the frame rate and the number of dropped frames (#425).
+- Done early: a window on the operator screen that shows an output (#424). It is an extra view of the output. The operator opens it in Settings, under Displays.
 - Done early: test patterns for checking a projector's focus, color and edges, in Settings under Displays (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.
 - CCLI SongSelect import, which depends on partner access (see 7.1, #369).
@@ -371,7 +372,8 @@ The key rule is that **outputs are views of one live state**. The live state hol
 ### 5.5 Audience, stage, and lower-third outputs
 
 - **Output roles:** `audience`, `stage`, `livestream`. Each lower-third template has a route setting: `main`, `livestream`, or `both`, overridable per service item. The `livestream` output renders the lower-third layer over a configurable background (solid key color for chroma keying, or black), optionally with the lyrics layer too, so it can feed a capture card or streaming encoder. Later: key/fill output pairs and NDI/Syphon.
-- **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits or goes to a preview window and is never placed on the operator screen.
+- **Display assignment:** Visualis saves each assignment by the display's name, resolution and position. It also saves the OS display ID where one is available. An output window must never cover the operator window. If an assigned display is missing, its output waits. Visualis never places that output on the operator screen.
+- **Output in a window:** The operator can open any output in a normal window on the operator screen (#424). The option is in Settings, under Displays. The operator can use it to rehearse or to check a stage layout with no second display connected. The window is an extra view of the live state. The output's display, status and warnings don't change. Visualis doesn't reopen the window at the next launch.
 - **Stage layout:** boxes for the current and next slide's text, item title, group, clock, timer, speaker notes, and a message line. The ProPresenter comparison added these refinements:
   - The stage draws every style its template holds, including box fill, shadow, opacity, and text styles. Theme mode sets them all with the same controls as Edit's inspector, including Copy Style and Paste Style (#390).
   - Every "next" box looks ahead across the service. At a song's last slide it shows the next item's first slide, or the next item's title when that item's first slide has no text. Next-slide notes, the next group, and the next group in the arrangement are also box sources (#391).
