@@ -12,9 +12,9 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h), which the right rail or Settings shows and edits.
-// The list is the stage messages (#373), the stage timers (#372) or the slide labels (#405). It
-// reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
+// One of the library's saved lists (savedlist.h), which the right rail, Settings or the media pane shows and edits.
+// The list is the stage messages (#373), the stage timers (#372), the slide labels (#405) or the
+// media playlists (#419). It reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
 // An edit that can't be made or saved changes nothing, returns false, and puts the reason in
@@ -23,7 +23,7 @@ class SavedListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers or SlideLabels")
+    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers, SlideLabels or MediaPlaylists")
     Q_PROPERTY(int count READ rowCount NOTIFY listChanged)
     // Why the last edit failed, or why the saved list couldn't be read. The rail or Settings shows it.
     // It's empty after a successful edit.
