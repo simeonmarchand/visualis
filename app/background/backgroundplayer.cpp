@@ -164,7 +164,8 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
 
 BackgroundPlayer::~BackgroundPlayer()
 {
-    // An animation that's destroyed while it runs reports that it stopped, when the slots are gone.
+    // An animation that's destroyed while it runs still reports that it stopped. By then the slots are
+    // gone.
     m_change.disconnect(this);
     m_clearFade.disconnect(this);
 }
@@ -231,7 +232,7 @@ QVideoSink *BackgroundPlayer::movingVideoIn(const QQuickItem *picture) const
 
 bool BackgroundPlayer::animatesIn(const QQuickItem *picture) const
 {
-    // A cut can run as a change too, but only its sound ramps (#525).
+    // A cut can also run as a change, but only its sound ramps (#525).
     const bool animates = (changing() && m_changeKind != TransitionKind::Cut)
                           || m_clearFade.state() == QAbstractAnimation::Running;
     return animates && outputIn(picture);

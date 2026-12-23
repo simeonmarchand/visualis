@@ -17,7 +17,7 @@ QString frameCount(int count)
     return QStringLiteral("%1 %2").arg(count).arg(count == 1 ? "frame" : "frames");
 }
 
-// 30, 29.97, 59.94: at most two decimals.
+// Shows at most two decimals, for example: 30, 29.97, 59.94.
 QString rate(double hz)
 {
     return QString::number(qRound(hz * 100) / 100.0);
@@ -36,7 +36,7 @@ QStringList performanceLines(QSize pixels, double refreshRate, const FrameTally:
 {
     QStringList lines{displayLine(pixels, refreshRate)};
     if (frames.frames == 0 && frames.longestGapMs == 0 && !video) {
-        // Qt draws only when something changes, so this is right for a still slide.
+        // Qt draws only when something changes, so this is correct for a still slide.
         lines << QStringLiteral("Idle: nothing is changing");
     } else {
         lines << QStringLiteral("%1 drawn in the last second").arg(frameCount(frames.frames));
@@ -112,9 +112,9 @@ void OutputMeter::start()
     if (m_lines.isEmpty())
         setLines({displayLine(pixels(), window->screen()->refreshRate()), QStringLiteral("Measuring…")});
 
-    // These run on the render thread, and measureVideo()'s also on the decoder thread, so they only use
-    // the tallies. They hold them themselves, because a frame may still be reporting after this object
-    // has let go.
+    // These run on the render thread, and measureVideo()'s also run on the decoder thread, so they use
+    // only the tallies. Each one keeps its own reference to them, because a frame may still be
+    // reporting after this object releases them.
     const auto frames = m_frames;
     m_frameConnections = {
         connect(window, &QQuickWindow::afterSynchronizing, this, [frames] { frames->synced(); }, Qt::DirectConnection),

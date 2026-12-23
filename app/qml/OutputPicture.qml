@@ -3,7 +3,7 @@ import QtQuick
 import Visualis.Ui
 
 // Everything one output shows, including a test pattern, the color of an output that's off, and the
-// performance statistics. Both the output's own window and the output in a window (#424) draw it. It
+// performance statistics. The output's own window and the output in a window (#424) both draw it. It
 // shows LiveState (plan 5.2) and has no state of its own.
 Item {
     id: root
@@ -14,7 +14,7 @@ Item {
     // because black over a keyed stream would hide the camera (#386).
     readonly property color offColor: role === "livestream" ? LivestreamLook.backgroundColor : "black"
 
-    // As SlideImage.textChanging().
+    // Works like SlideImage.textChanging().
     function textChanging(): bool {
         return (audienceView.item as SlideImage)?.textChanging()
                ?? (stageView.item as StageDisplay)?.textChanging()

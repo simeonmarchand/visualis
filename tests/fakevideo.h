@@ -2,8 +2,8 @@
 
 #include "background/backgroundsource.h"
 
-// A 2-minute video that decodes nothing and stays where the test seeks it. A test that wants frames
-// sets them on the output's sink itself.
+// A 2-minute video that decodes nothing and stays at the position the test seeks to. A test that needs
+// frames sets them on the output's sink itself.
 class FakeVideo : public BackgroundSource
 {
 public:

@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The performance statistics (#425) in the top left corner of an output. OutputPicture loads it only
-// while they're on.
+// Shows the performance statistics (#425) in the top left corner of an output. OutputPicture loads it
+// only while they're on.
 Item {
     id: root
     required property Item picture
@@ -33,7 +33,7 @@ Item {
             text: meter.lines.join("\n")
             textFormat: Text.PlainText
             color: "white"
-            // Small on a projector, and still readable in a small window.
+            // The text is small on a projector and still readable in a small window.
             font.pixelSize: Math.max(11, Math.round(root.height * 0.022))
             font.features: ({ "tnum": 1 })   // digits of one width, so the text doesn't jitter
         }

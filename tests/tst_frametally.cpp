@@ -8,7 +8,7 @@ namespace {
 
 constexpr qint64 kMs = 1'000'000;
 
-// Draws frames on an output and moves the time by hand.
+// Draws frames on an output and sets the time by hand.
 struct Output
 {
     qint64 now = 5000 * kMs;
@@ -64,7 +64,7 @@ private slots:
         QCOMPARE(r.longestGapMs, 20.0);
     }
 
-    // The reading is a rate, so a GUI thread that was busy doesn't make the output look faster.
+    // The reading is a rate, so a busy GUI thread doesn't make the output look faster.
     void aLateReadingIsStillPerSecond()
     {
         Output o;
@@ -89,7 +89,7 @@ private slots:
         QCOMPARE(r.longestGapMs, 0.0);
     }
 
-    // The GUI thread is held up in the middle of a fade.
+    // The GUI thread is blocked in the middle of a fade.
     void aLongStallInAFadeIsAGap()
     {
         Output o;
@@ -100,7 +100,8 @@ private slots:
         QCOMPARE(o.take().longestGapMs, 400.0);
     }
 
-    // The stall outlasts the fade, so the fade ends before the late frame is drawn.
+    // The GUI thread is blocked for longer than the fade, so the fade ends before the late frame is
+    // drawn.
     void aStallAtTheEndOfAFadeIsAGap()
     {
         Output o;
@@ -121,7 +122,7 @@ private slots:
         QCOMPARE(o.take().longestGapMs, 700.0);
     }
 
-    // A slide cut, the stage clock and the wait before a fade are not gaps, however close together.
+    // A slide cut, the stage clock and the wait before a fade are not gaps, however close together they
     void stillnessIsNotAGap()
     {
         Output o;
@@ -150,7 +151,8 @@ private slots:
         QCOMPARE(o.take().frames, 1);
     }
 
-    // In an animation there is no extra frame: the statistics are drawn in one that was due.
+    // are.
+    // An animation needs no extra frame, because the statistics are drawn in a frame that was due.
     void aRedrawInAFrameThatWasDueAnywayIsCounted()
     {
         Output o;
@@ -163,7 +165,7 @@ private slots:
         QCOMPARE(r.longestGapMs, 20.0);
     }
 
-    // The redraw falls between two frames of the video, or in the same frame as one.
+    // The redraw happens between two frames of the video, or in the same frame as one of them.
     void aRedrawIsCountedOnlyWithANewVideoFrame()
     {
         Output o;
@@ -221,7 +223,7 @@ private slots:
         QCOMPARE(r->drawn, 25);
     }
 
-    // The clock and a text fade draw frames too, but they don't move the video.
+    // The clock and a text fade also draw frames, but they don't move the video.
     void otherFramesDontHideAStalledVideo()
     {
         Output o;
@@ -235,7 +237,7 @@ private slots:
         QCOMPARE(o.videoGapMs(), 1600.0);   // it's still waiting
     }
 
-    // A fraction of a second would turn one frame into hundreds a second.
+    // Over a fraction of a second, one frame would read as hundreds per second.
     void aVideoIsReadOnlyAfterHalfASecond()
     {
         Output o;

@@ -32,8 +32,8 @@ Item {
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
-    // Whether a text layer's fade, dip or push draws now, for the performance statistics (#425). It's a
-    // function, so it costs nothing while they're off.
+    // Returns whether a text layer's fade, dip or push draws now, for the performance statistics (#425).
+    // It's a function, so nothing evaluates it while they're off.
     function textChanging(): bool {
         return lyrics.changing || ((lowerThird.item as AudienceLyrics)?.changing ?? false)
     }

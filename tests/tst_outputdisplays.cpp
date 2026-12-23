@@ -786,7 +786,8 @@ private slots:
         QVERIFY(box->property("checked").toBool());
     }
 
-    // The audience sees the statistics, so the operator window says they're on, with a way to end them.
+    // The audience sees the statistics, so the operator window says that they're on and has a button that
+    // turns them off.
     void theOperatorWindowSaysThePerformanceStatisticsAreOn()
     {
         QQuickWindow *window = liveOperatorWindow();

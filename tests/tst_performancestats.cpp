@@ -15,7 +15,8 @@ namespace {
 
 constexpr qint64 kMs = 1'000'000;
 
-// An output whose window is never shown, so the only frames are the test's. The test moves the time.
+// An output whose window is never shown, so the test draws the only frames. The test also sets the
+// time.
 struct Output
 {
     qint64 now = 5000 * kMs;
@@ -85,7 +86,7 @@ struct Output
             draw();
         }
     }
-    // The panel's text without the first line, which is about the display.
+    // Returns the panel's text without the first line, which is about the display.
     QStringList numbers()
     {
         meter->read();
@@ -182,7 +183,7 @@ private slots:
         QCOMPARE(o.numbers(), QStringList{"50 frames drawn in the last second"});
     }
 
-    // While the text fades, a late frame is a gap. Afterwards, the output is still.
+    // While the text fades, a late frame is a gap. After the fade, the output is still.
     void aHitchInATextFadeIsAGap()
     {
         Output o;
@@ -213,7 +214,8 @@ private slots:
         QCOMPARE(o.numbers().at(1), QStringLiteral("Longest gap: 1000 ms"));
     }
 
-    // Each change of the text draws a frame. On a still slide, that would keep it from ever being idle.
+    // Each change of the panel's text draws a frame. On a still slide, those frames would keep the
+    // output from ever being idle.
     void thePanelsOwnFramesAreNotCounted()
     {
         Output o;
@@ -247,7 +249,7 @@ private slots:
                                            "Video at 25 fps: 25 frames arrived, 20 drawn, 5 dropped"}));
     }
 
-    // Two decoders run while one video fades into the next, so that's when a hitch is likely.
+    // Two decoders run while one video fades into the next, so a hitch is likely then.
     void aHitchWhileOneVideoFadesIntoTheNextIsAGap()
     {
         Output o;
@@ -263,7 +265,8 @@ private slots:
         QCOMPARE(o.numbers().at(1), QStringLiteral("Longest gap: 340 ms"));
     }
 
-    // A paused video holds its frame, so it's as still as a slide. The pause isn't a gap afterwards.
+    // A paused video keeps showing the same frame, so nothing moves. When the video resumes, the pause
+    // doesn't count as a gap.
     void aPausedVideoIsIdle()
     {
         Output o;
@@ -279,7 +282,7 @@ private slots:
         QCOMPARE(o.numbers().at(1), QStringLiteral("Longest gap: 40 ms"));
     }
 
-    // A cleared video plays on where nobody sees it.
+    // A cleared video keeps playing, but no output shows it.
     void aClearedVideoHasNoNumbers()
     {
         Output o;
@@ -308,7 +311,7 @@ private slots:
         QCOMPARE(o.numbers(), QStringList{"Idle: nothing is changing"});
     }
 
-    // The time an output takes to move to another display isn't a gap.
+    // The time that an output takes to move to another display isn't a gap.
     void aDisplayChangeStartsOver()
     {
         Output o;
@@ -323,7 +326,7 @@ private slots:
                                            "Video at 25 fps: 25 frames arrived, 25 drawn"}));
     }
 
-    // macOS stops drawing a covered window, and a window on a display that sleeps.
+    // macOS stops drawing a window that's covered or on a sleeping display.
     void aWindowThatIsNotExposedStartsOverWhenItsBack()
     {
         Output o;

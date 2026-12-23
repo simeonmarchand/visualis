@@ -9,7 +9,7 @@ Rectangle {
     id: root
     color: LivestreamLook.backgroundColor
 
-    // As SlideImage.textChanging(). Black and the logo hide both layers.
+    // Works like SlideImage.textChanging(). Black and the logo hide both layers.
     function textChanging(): bool {
         return LiveState.cover === LiveState.None
                && (lowerThird.changing || ((lyrics.item as AudienceLyrics)?.changing ?? false))

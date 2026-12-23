@@ -20,7 +20,7 @@ int perSecond(qint64 count, qint64 ns)
 
 void LongestGap::add(qint64 ns)
 {
-    // take() may reset it meanwhile.
+    // take() may reset it in the meantime.
     qint64 longest = m_ns.load();
     while (longest < ns && !m_ns.compare_exchange_weak(longest, ns)) {
     }
@@ -36,7 +36,7 @@ void FrameTally::setAnimating(bool animating, qint64 nowNs)
 {
     if (animating == (m_animatingSinceNs != 0))
         return;
-    // A GUI thread that was held up can end the animation before it draws the frame that was late.
+    // A blocked GUI thread can end the animation before it draws the late frame.
     m_longest.add(animationWait(nowNs));
     m_animatingSinceNs = animating ? nowNs : 0;
 }
@@ -50,7 +50,7 @@ void FrameTally::synced()
 void FrameTally::frameShown(qint64 nowNs)
 {
     const bool newVideo = std::exchange(m_newVideo, false);
-    // In an animation, or with a new frame of a video, this frame was due anyway.
+    // During an animation, or with a new frame of a video, this frame was due anyway.
     if (std::exchange(m_ownRedraw, false) && !newVideo && !m_animatingSinceNs)
         return;
     ++m_frames;
@@ -66,8 +66,8 @@ FrameTally::Reading FrameTally::take(qint64 nowNs)
 
 bool VideoTally::synced()
 {
-    // A frame that arrives during the sync may be drawn now or next time, so only the frames that
-    // were there before it are sure to have been replaced.
+    // A frame that arrives during the sync may be drawn now or next time. Only the frames that arrived
+    // before the sync are sure to have been replaced.
     const qint64 fresh = m_arrivedAtSync - m_seen;
     m_seen = m_arrived.load();
     if (fresh <= 0)

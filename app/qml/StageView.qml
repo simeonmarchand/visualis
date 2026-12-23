@@ -51,7 +51,8 @@ StageRegions {
         audience_output: audienceImage
     })
 
-    // As SlideImage.textChanging(). The stage's own text always cuts, so only an audience mirror moves.
+    // Works like SlideImage.textChanging(). The stage's own text always cuts, so only an audience mirror
+    // moves.
     function textChanging(): bool {
         return root.pictures().some(p => (p as SlideImage)?.textChanging() ?? false)
     }

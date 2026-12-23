@@ -49,7 +49,7 @@ Item {
         return title + "   " + position + " / " + count
     }
 
-    // What the picture boxes draw now, one item each.
+    // The items that the picture boxes draw now, one for each box.
     function pictures(): var {
         const items = []
         for (let i = 0; i < boxes.count; ++i) {

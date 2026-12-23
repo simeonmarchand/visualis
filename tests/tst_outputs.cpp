@@ -1369,8 +1369,8 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::white));
     }
 
-    // The performance statistics (#425) show on every output, over the slide, black, a test pattern
-    // and an output that's off. Off, they leave nothing behind.
+    // Every output shows the performance statistics (#425) over the slide, black, a test pattern and an
+    // output that's off. When the statistics are off, no part of them remains on the output.
     void thePerformanceStatisticsShowOnTopWhileTheyreOn()
     {
         livestreamLook()->setKeyed(true);
@@ -1401,7 +1401,7 @@ private slots:
         }
     }
 
-    // Unlike a test pattern, they stay for a rehearsal.
+    // Unlike a test pattern, they stay on for a rehearsal.
     void thePerformanceStatisticsStayWhenASlideGoesLiveAndOnClearAll()
     {
         QQuickWindow *w = output("audience");
@@ -1432,8 +1432,8 @@ private slots:
         QVERIFY(!text(livestream).contains("arrived"));
     }
 
-    // A gap counts only while something moves, so a text fade has to reach the statistics on every
-    // output that draws it. On the stage, only an audience mirror does.
+    // A gap counts only while something moves, so every output that draws a text fade has to report it to
+    // the statistics. On the stage, only an audience mirror draws one.
     void thePerformanceStatisticsKnowWhenTheTextFades()
     {
         saveImageTemplate();
