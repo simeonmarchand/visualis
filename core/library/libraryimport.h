@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/songusage.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediaasset.h"
@@ -29,8 +30,10 @@ class Library;
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
 // LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
-// templates, songs, presentations, services, the stage messages together, and the stage
-// timers together.
+// templates, songs, presentations, services, all the stage messages at once, all the stage timers at
+// once, and the song usage entries a few hundred at a time. Songs and services keep their ids, so
+// the entries still refer to the right ones. The import skips an entry when the library already has
+// one for the same song, service and usage day, even if the times differ.
 
 struct LibraryImportCounts {
     int songs = 0;
@@ -40,6 +43,7 @@ struct LibraryImportCounts {
     int media = 0;
     int stageMessages = 0;
     int stageTimers = 0;
+    int songUsage = 0;
     bool operator==(const LibraryImportCounts &) const = default;
 };
 
@@ -47,7 +51,9 @@ struct LibraryImportResult {
     QString error;        // for the operator; empty unless the export couldn't be read at all
     bool cancelled = false;
     LibraryImportCounts imported;
-    LibraryImportCounts alreadyThere;   // skipped because the library has their ids
+    // Skipped because the library already has their ids, or already has a song usage entry for the
+    // same song, service and day.
+    LibraryImportCounts alreadyThere;
     // Media files the library already had under another asset id. The imported items use the
     // library's asset.
     int mediaReused = 0;
@@ -71,6 +77,7 @@ struct LibraryExportContents {
     QList<Service> services;
     StageMessageList stageMessages;
     QList<StageTimer> stageTimers;
+    QList<SongUsage> songUsage;
 };
 
 // Called on the worker for each media asset whose file the import put in the library's media

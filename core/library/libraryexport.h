@@ -21,14 +21,13 @@ namespace visualis {
 //                                 when there are none.
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
 //                                 there are none.
+//   song-usage.json               the song usage entries (#378, #565) as recorded, see
+//                                 live/songusage.h. Left out when there are no entries.
 //   media.json                    every media asset, see mediajson.h
 //   media/ab/<hash>.<ext>         the files that assets and presentation slides use, laid out as
 //                                 in the library's media/. Thumbnails are left out, because
 //                                 they're made again from the files.
 // Every item keeps its id, so the references between items still hold.
-//
-// The export doesn't include the song usage entries yet (#378, #565, live/songusagestore.h). A backup
-// does.
 
 // The names of an export's files and folders, which the import (libraryimport.h) reads.
 namespace exportfiles {
@@ -38,6 +37,7 @@ inline constexpr int kVersion = 1;
 inline constexpr char kMediaList[] = "media.json";
 inline constexpr char kStageMessages[] = "stage-messages.json";
 inline constexpr char kStageTimers[] = "stage-timers.json";
+inline constexpr char kSongUsage[] = "song-usage.json";
 inline constexpr char kMediaFolder[] = "media";
 inline constexpr char kSongs[] = "songs";
 inline constexpr char kServices[] = "services";
@@ -59,6 +59,7 @@ struct LibraryExportResult {
     int media = 0;        // media assets exported with their files
     int stageMessages = 0;
     int stageTimers = 0;
+    int songUsage = 0;    // song usage entries
     // What couldn't be exported, one line each, for the operator. Everything else was exported.
     QStringList problems;
     bool ok() const { return error.isEmpty() && !cancelled; }

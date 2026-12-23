@@ -2,6 +2,7 @@
 #include "library/library.h"
 #include "library/libraryfiles.h"
 #include "live/savedliststore.h"
+#include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
@@ -35,18 +36,25 @@ namespace {
 
 using namespace exportfiles;
 
-// Writes a saved list, such as the stage messages, to `path`. Writes no file when the list is empty.
+// Writes a list, such as the stage messages, to `path`. Writes no file when the list is empty.
 // Sets `count` to the number of entries written. Returns false when it couldn't write the file.
 template <typename T>
-bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
-                    QStringList &problems)
+bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
+               QStringList &problems)
 {
-    const SavedList<T> list = loadSavedList(library, kind);
     if (!list.error.isEmpty())
         problems << list.error;
     problems << list.warnings;
     count = int(list.items.size());
     return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
+}
+
+// Does the same as writeList, for a list that the library saves as a setting.
+template <typename T>
+bool writeSavedList(const Library &library, const SavedListKind<T> &kind, const QString &path, int &count,
+                    QStringList &problems)
+{
+    return writeList(kind, loadSavedList(library, kind), path, count, problems);
 }
 
 // Loads each item that `summaries` lists and writes it into `folder` through FolderWriter. Returns
@@ -157,6 +165,9 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return fail(QStringLiteral("couldn't write the stage messages"));
     if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
         return fail(QStringLiteral("couldn't write the stage timers"));
+    if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
+                   result.problems))
+        return fail(QStringLiteral("couldn't write the song usage entries"));
 
     // The media files to copy, each listed once, with the items that use them, for the report.
     QList<MediaFile> media;
@@ -233,7 +244,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"presentations", result.presentations},
                                {"media", int(assets.size())},
                                {"stageMessages", result.stageMessages},
-                               {"stageTimers", result.stageTimers}}},
+                               {"stageTimers", result.stageTimers},
+                               {"songUsage", result.songUsage}}},
     };
     if (!writeSynced(out.filePath(kManifest), QJsonDocument(manifest).toJson()))
         return fail(QStringLiteral("couldn't write the export's summary file"));

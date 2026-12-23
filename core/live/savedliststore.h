@@ -7,8 +7,9 @@
 
 namespace visualis {
 
-// Loads and saves the lists in savedlist.h, each stored as one library setting. The app's list, the
-// export and the import all read and write it here, so they treat a damaged list alike.
+// Loads and saves the lists of a SavedListKind (savedlist.h). Each list is one library setting. The
+// app's list, the export and the import all read and write it here, so they treat a damaged list
+// alike.
 
 // Returns an empty list when nothing is saved, and an error when the read fails.
 template <typename T>

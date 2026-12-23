@@ -1,6 +1,7 @@
 #pragma once
 
 #include "live/liveitem.h"
+#include "live/savedlist.h"
 
 #include <QDate>
 #include <QDateTime>
@@ -44,6 +45,9 @@ struct SongUsage {
     QString library;     // as in ShownSong
     LayerSong song;
 };
+
+// The format of the entries in a library export, for savedlist.h. Leaves out `library`.
+const JsonListKind<SongUsage> &exportedSongUsage();
 
 // Decides when a shown song counts as used. The audience must have been able to read it for
 // kMinimumMs in total, in one service on one usage day, so an accidental click doesn't count. A song
