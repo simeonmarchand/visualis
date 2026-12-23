@@ -1733,6 +1733,23 @@ private slots:
         QVERIFY(front().opacity > 0);
     }
 
+    // A fade shows the new video from its start, so the box on the stage never blinks empty between two
+    // videos that play once (#563).
+    void aFadeGoesStraightToTheNewVideosTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        QStringList shown;
+        connect(m_player.get(), &BackgroundPlayer::timeLeftChanged, this, [&] { shown << m_player->timeLeft(); });
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kFade));
+        sourceFor("/media/b")->length = 90'000;
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(shown, QStringList{"1:30"});
+    }
+
     // #361: fade_background clears and shows the layer with a fade as long as the layer's
     // transition, and fades even when the transition is a cut.
     void fadeBackgroundFadesEvenACut()
