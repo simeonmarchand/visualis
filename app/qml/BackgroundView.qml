@@ -22,10 +22,11 @@ Item {
         opacity: slot.opacity
         visible: slot.kind !== "none" && slot.opacity > 0
 
-        // The picture's own size. It's empty until the picture arrives, for a video with its first frame.
-        readonly property size pictureSize: slot.kind === "video"
-            ? Qt.size(video.sourceRect.width, video.sourceRect.height)
-            : Qt.size(still.implicitWidth, still.implicitHeight)
+        // The picture's own size as it's shown. It's empty until the picture arrives, for a video with
+        // its first frame. VideoOutput.sourceRect would give a phone's portrait clip its stored size,
+        // which lies on its side.
+        readonly property Item source: slot.kind === "video" ? video : still
+        readonly property size pictureSize: Qt.size(source.implicitWidth, source.implicitHeight)
         // Where the picture is drawn when it shows whole. VideoOutput.contentRect would say it a frame
         // late, because it updates only when the video is drawn.
         readonly property rect picture: {

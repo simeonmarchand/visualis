@@ -1387,8 +1387,12 @@ private slots:
     void fillOrFitIsTheStillsFillMode()
     {
         QQuickWindow *w = output("audience");
-        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
-        auto *image = w->findChild<QQuickItem *>("backgroundStill");
+        const QUuid still = addStill(Qt::red);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(still), {}));
+        QTRY_COMPARE_WITH_TIMEOUT(player()->showing().mediaAsset(), still, 5000);
+        QQuickItem *slot = findItem(w, player()->frontSlot() == 0 ? "backgroundSlotA" : "backgroundSlotB");
+        QVERIFY(slot);
+        QQuickItem *image = findItem(slot, QLatin1String("backgroundStill"));
         QVERIFY(image);
         QCOMPARE(image->property("fillMode").toInt(), 2);   // Image.PreserveAspectCrop
         player()->setFillMode("fit");
@@ -1467,11 +1471,28 @@ private slots:
         m_fakePlayer->setScaling(tall, MediaAsset::Scaling::Fit);
         QVERIFY(!bars->isVisible());
 
-        QImage frame(90, 160, QImage::Format_RGB32);
-        frame.fill(Qt::red);
-        slot->property("videoSink").value<QVideoSink *>()->setVideoFrame(QVideoFrame(frame));
+        auto *sink = slot->property("videoSink").value<QVideoSink *>();
+        const auto deliver = [sink](const QSize &size, QtVideo::Rotation rotation) {
+            QImage image(size, QImage::Format_RGB32);
+            image.fill(Qt::red);
+            QVideoFrame frame(image);
+            frame.setRotation(rotation);
+            sink->setVideoFrame(frame);
+        };
+        const QRectF upright(656.25, 0, 607.5, 1080), wide(0, 0, 1920, 1080);
+        deliver({90, 160}, QtVideo::Rotation::None);
         QTRY_VERIFY(bars->isVisible());
-        QCOMPARE(bars->property("picture").toRectF(), QRectF(656.25, 0, 607.5, 1080));
+        QCOMPARE(bars->property("picture").toRectF(), upright);
+        // A phone stores a portrait clip on its side and marks it as turned. The next clip in the same
+        // slot can store the same size without the mark, and the reverse.
+        deliver({160, 90}, QtVideo::Rotation::None);
+        QTRY_COMPARE(bars->property("picture").toRectF(), wide);
+        deliver({160, 90}, QtVideo::Rotation::Clockwise90);
+        QTRY_COMPARE(bars->property("picture").toRectF(), upright);
+        deliver({160, 90}, QtVideo::Rotation::None);
+        QTRY_COMPARE(bars->property("picture").toRectF(), wide);
+        deliver({90, 160}, QtVideo::Rotation::Clockwise270);
+        QTRY_COMPARE(bars->property("picture").toRectF(), wide);
         m_fakePlayer->setScaling(tall, MediaAsset::Scaling::Fill);
         QVERIFY(!bars->isVisible());
     }
