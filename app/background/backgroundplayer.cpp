@@ -154,7 +154,15 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     layerChanged();
 }
 
-BackgroundPlayer::~BackgroundPlayer() = default;
+BackgroundPlayer::~BackgroundPlayer()
+{
+    // A video source stops its player as it is destroyed and signals that. By then its slot is gone,
+    // so nothing here may handle the signal.
+    for (const auto &slot : m_slots) {
+        slot->video->disconnect(this);
+        slot->still->disconnect(this);
+    }
+}
 
 BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
 {

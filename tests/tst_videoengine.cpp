@@ -1,5 +1,7 @@
 #include "avfoundationtestsupport.h"
+#include "background/backgroundplayer.h"
 #include "background/backgroundsource.h"
+#include "live/livestate.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 #include "video/videoplayer.h"
@@ -21,6 +23,7 @@
 #include <cstdio>
 
 using namespace std::chrono_literals;
+using namespace visualis;
 
 // Under load, tests that played through AVFoundation hit Qt Test's function timeout with the GUI
 // thread stuck inside AVFoundation (#459). On macOS, Qt Test prints no stack. On any fatal error,
@@ -415,6 +418,7 @@ private slots:
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
 
+
         player->finish();
         QCOMPARE(ended.count(), 1);
         QVERIFY(source.paused());
@@ -425,6 +429,32 @@ private slots:
         player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
+    }
+
+    // Stopping the engine's player reports a transport change. When the background player goes away
+    // with a video on screen, as when the app quits, it must not act on that one: its slots are
+    // already being destroyed.
+    void aBackgroundPlayerGoesAwayWhileItsVideoPlays()
+    {
+        const QUuid video = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Ok;
+            c.kind = MediaAsset::Kind::Video;
+            c.path = kClip.toLocalFile();
+            return c;
+        });
+        auto background = std::make_unique<BackgroundPlayer>(
+            &live, [this](MediaAsset::Kind) { return std::make_unique<VideoSource>(fakeBackend()); });
+        QVideoSink a, b;
+        background->addOutput(&a, &b);
+        QVERIFY(live.setBackground(BackgroundRef::media(video), {}));
+        QVERIFY(fakePlayer());
+        fakePlayer()->deliverFrame();
+        QTRY_COMPARE(background->showing().mediaAsset(), video);
+        background.reset();
+        QVERIFY(!fakePlayer());
     }
 
     // #495: a video that ended while the layer had moved on is still unpaused. Picking it again
