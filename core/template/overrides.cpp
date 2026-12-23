@@ -1,5 +1,6 @@
 #include "overrides.h"
 
+#include "service/service.h"
 #include "templatejson.h"
 
 #include <algorithm>
@@ -178,6 +179,19 @@ void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRo
         overrides.remove("lowerThirdRoute");
     else
         overrides["lowerThirdRoute"] = lowerThirdRouteName(*route);
+}
+
+std::optional<int> ownPlannedSeconds(const QJsonObject &overrides)
+{
+    return validPlannedSeconds(overrides.value("plannedSeconds").toInt());   // 0 for text and fractions
+}
+
+void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds)
+{
+    if (seconds)
+        overrides["plannedSeconds"] = *seconds;
+    else
+        overrides.remove("plannedSeconds");
 }
 
 bool slideEnabled(const QJsonObject &overrides)

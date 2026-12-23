@@ -88,6 +88,14 @@ struct LiveStageTimerForeign
     QML_VALUE_TYPE(stageTimer)
 };
 
+// The type of LiveState.itemTiming (#562), so QML can call itemTiming.text(now).
+struct LiveItemTimingForeign
+{
+    Q_GADGET
+    QML_FOREIGN(visualis::LiveItemTiming)
+    QML_VALUE_TYPE(itemTiming)
+};
+
 // The content layer's value types (#93), so outputs and previews can bind to
 // LiveState.content.regions.main.style.fontFamily and declare typed properties.
 struct SlideContentForeign

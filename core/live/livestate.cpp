@@ -1,6 +1,7 @@
 #include "livestate.h"
 
 #include "song/slidelist.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
@@ -121,6 +122,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
     m_live = item;
     // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
+    if (!m_liveService.isNull())
+        m_itemClock.enter(*m_live.source, m_now());
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
@@ -170,6 +173,26 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
+void LiveState::updatePlannedLength(const ServiceItem &item)
+{
+    if (!m_live.source || m_live.id() != item.id)
+        return;
+    // The live copy takes both lengths too, so rendering that copy again doesn't bring old ones back.
+    overrides::setOwnPlannedSeconds(m_live.source->overrides, overrides::ownPlannedSeconds(item.overrides));
+    m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
+    m_itemClock.updatePlanned(*m_live.source);
+    emit changed();
+}
+
+bool LiveState::restoreItemTiming(const LiveItemTiming &timing)
+{
+    if (!timing.canRestore(m_now()))
+        return false;
+    m_itemClock.restore(timing);
+    emit changed();
+    return true;
+}
+
 void LiveState::takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     m_serviceId = id;
@@ -185,6 +208,11 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
     if (const int n = itemIndex(); n >= 0) {
         m_liveService = id;   // opened again
         replaceLive(m_items[n]);   // its song or template may have changed
+    }
+    // The item whose time is running may not be the live one, for example while a library song is up.
+    for (const LiveItem &item : std::as_const(m_items)) {
+        if (item.source)
+            m_itemClock.updatePlanned(*item.source);
     }
     emit changed();
 }

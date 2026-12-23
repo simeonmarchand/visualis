@@ -1,4 +1,5 @@
 #include "library/medialibrary.h"
+#include "live/itemtiming.h"
 #include "live/livestate.h"
 #include "service/servicestore.h"
 
@@ -647,6 +648,74 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(routeDefault, "triggered"));
         QTRY_COMPARE(m_services->items()[0].toMap().value("lowerThirdRoute").toString(), QString());
         QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
+    }
+
+    // The item's planned length in this service (#562). Rows give the operator's length and
+    // Planning Center's length separately. After an edit, the stage's reading of the live item
+    // updates and the slide doesn't move.
+    void anItemsPlannedLengthIsSetAndGivenBack()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        const QString welcome = itemId(0);
+        ServiceStore store(*m_songs->library());
+        Service imported = *store.load(QUuid::fromString(sunday));
+        imported.items[0].importSnapshot = {{"lengthSeconds", 300}};
+        QVERIFY(store.save(imported).ok);
+        QVERIFY(m_services->openService(sunday));
+        const auto row = [&](const char *field) { return m_services->items()[0].toMap().value(field); };
+        const auto planned = [&] { return m_live->itemTiming().plannedSeconds; };
+        QCOMPARE(row("plannedSeconds").toInt(), 300);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 0);
+        QCOMPARE(row("importedLength").toString(), QStringLiteral("5:00"));
+
+        QVERIFY(m_services->goLive(0));
+        const QDateTime started = m_live->itemTiming().startedAt;
+        QCOMPARE(planned(), 300);
+        QVERIFY(m_services->setItemPlannedLength(sunday, welcome, 240));
+        QCOMPARE(row("plannedSeconds").toInt(), 240);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 240);
+        QCOMPARE(row("importedLength").toString(), QStringLiteral("5:00"));
+        QCOMPARE(plannedSeconds(store.load(QUuid::fromString(sunday))->items[0]), 240);
+        QCOMPARE(planned(), 240);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_live->itemTiming().startedAt, started);
+
+        for (const int bad : {-1, 24 * 60 * 60 + 1}) {
+            QVERIFY(!m_services->setItemPlannedLength(sunday, welcome, bad));
+            QVERIFY2(m_services->report().contains("24 hours"), qPrintable(m_services->report()));
+        }
+        QVERIFY(!m_services->setItemPlannedLength(sunday, itemId(1), 60));
+        QVERIFY2(m_services->report().contains("header"), qPrintable(m_services->report()));
+        QCOMPARE(planned(), 240);
+
+        QVERIFY(m_services->setItemPlannedLength(sunday, welcome, 0));   // back to Planning Center's
+        QCOMPARE(row("plannedSeconds").toInt(), 300);
+        QCOMPARE(row("ownPlannedSeconds").toInt(), 0);
+        QCOMPARE(planned(), 300);
+    }
+
+    void settingAPlannedLengthWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!m_services->setItemPlannedLength(sunday, itemId(0), 240));
+        QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        QCOMPARE(m_services->items()[0].toMap().value("plannedSeconds").toInt(), 0);
+
+        // The dialog stays open to try again, so the report goes once that works.
+        QVERIFY(other.releaseLock());
+        QVERIFY(m_services->setItemPlannedLength(sunday, itemId(0), 240));
+        QCOMPARE(m_services->report(), QString());
     }
 
 private:

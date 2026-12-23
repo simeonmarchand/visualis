@@ -45,9 +45,8 @@ VDialog {
         nameField.forceActiveFocus()
     }
 
-    function reportTyped(typed: string) {
-        numberProblem = (typed === "" ? "A number was left empty." : "“" + typed + "” can't be used there.")
-                        + " Check the numbers, then save."
+    function reportTyped(problem: string) {
+        numberProblem = problem + " Check the numbers, then save."
     }
 
     function save() {
@@ -121,30 +120,13 @@ VDialog {
             }
         }
 
-        RowLayout {
+        VLengthField {
             visible: dialog.kind === "countdown"
-            spacing: Theme.sm
-
-            VStepper {
-                objectName: "stageTimerMinutes"
-                from: 0
-                to: 24 * 60
-                typedTo: 99999   // more than a day is refused with a reason, not cut to a day
-                suffix: " min"
-                value: Math.floor(dialog.seconds / 60)
-                onValueEdited: v => dialog.seconds = v * 60 + dialog.seconds % 60
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
-            }
-            VStepper {
-                objectName: "stageTimerSeconds"
-                from: 0
-                to: 59
-                typedTo: 24 * 60 * 60   // 90 is 1 min 30 s
-                suffix: " s"
-                value: dialog.seconds % 60
-                onValueEdited: v => dialog.seconds = Math.floor(dialog.seconds / 60) * 60 + v
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
-            }
+            minutesName: "stageTimerMinutes"
+            secondsName: "stageTimerSeconds"
+            seconds: dialog.seconds
+            onSecondsEdited: s => dialog.seconds = s
+            onTypedTextChanged: problem => dialog.reportTyped(problem)
         }
 
         RowLayout {
@@ -168,7 +150,7 @@ VDialog {
                 typedTo: 23
                 value: timeOfDay.hour % 12 === 0 ? 12 : timeOfDay.hour % 12
                 onValueEdited: v => timeOfDay.setTime(v, dialog.minuteOfDay % 60, v > 12 || (v > 0 && timeOfDay.afternoon))
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
+                onTypedTextChanged: problem => dialog.reportTyped(problem)
             }
             Label {
                 text: ":"
@@ -182,7 +164,7 @@ VDialog {
                 minimumDigits: 2
                 value: dialog.minuteOfDay % 60
                 onValueEdited: v => timeOfDay.setTime(timeOfDay.hour, v, timeOfDay.afternoon)
-                onTypedTextChanged: typed => dialog.reportTyped(typed)
+                onTypedTextChanged: problem => dialog.reportTyped(problem)
             }
             VSegmentedControl {
                 objectName: "stageTimerAmPm"
