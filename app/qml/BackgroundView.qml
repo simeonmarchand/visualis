@@ -4,8 +4,8 @@ import Visualis.Ui
 
 // The background layer as BackgroundPlayer plays it (#98). It draws the player's two slots, each a
 // video, a still or a solid color (#399). The slot that is showing or transitioning in is on top.
-// Each slot sits at the offset a push transition gives it (#414). This view has no logic of its own,
-// and every value comes from the player.
+// Each slot sits at the offset a push transition gives it (#414). The player decides whether a file
+// shows whole, and this view places the bars around it (#420). Every other value comes from the player.
 Item {
     id: root
     opacity: BackgroundPlayer.opacity
@@ -22,19 +22,23 @@ Item {
         opacity: slot.opacity
         visible: slot.kind !== "none" && slot.opacity > 0
 
-        // The picture's own size as it's shown. It's empty until the picture arrives. A video's picture
-        // arrives with its first frame. VideoOutput.sourceRect would give a phone's portrait clip its
-        // stored size, which is sideways.
-        readonly property Item source: slot.kind === "video" ? video : still
-        readonly property size pictureSize: Qt.size(source.implicitWidth, source.implicitHeight)
-        // Where the picture is drawn when all of it shows. VideoOutput.contentRect would give this one
-        // frame late, because it updates only when the video is drawn.
-        readonly property rect picture: {
-            if (pictureSize.width <= 0 || pictureSize.height <= 0)
+        // Where the picture is drawn when all of it shows. It's empty until the picture arrives. A
+        // video's picture arrives with its first frame.
+        readonly property rect picture: slot.kind === "video" ? videoPicture : stillPicture
+        // Image cuts the picture's offset down to a whole pixel, and VideoOutput doesn't. tst_outputs
+        // checks that no line shows between the still and its bars.
+        readonly property rect stillPicture: Qt.rect(Math.trunc((width - still.paintedWidth) / 2),
+                                                     Math.trunc((height - still.paintedHeight) / 2),
+                                                     still.paintedWidth, still.paintedHeight)
+        // The implicit size is the size as shown. VideoOutput.sourceRect would give a phone's portrait
+        // clip its stored size, which is sideways. VideoOutput.contentRect would give this one frame
+        // late, because it updates only when the video is drawn.
+        readonly property rect videoPicture: {
+            if (video.implicitWidth <= 0 || video.implicitHeight <= 0)
                 return Qt.rect(0, 0, 0, 0)
-            const scale = Math.min(width / pictureSize.width, height / pictureSize.height)
-            const w = pictureSize.width * scale
-            const h = pictureSize.height * scale
+            const scale = Math.min(width / video.implicitWidth, height / video.implicitHeight)
+            const w = video.implicitWidth * scale
+            const h = video.implicitHeight * scale
             return Qt.rect((width - w) / 2, (height - h) / 2, w, h)
         }
 

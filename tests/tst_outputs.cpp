@@ -1472,43 +1472,59 @@ private slots:
         player()->setFillMode("fill");
     }
 
-    // #420: a tall picture on Fit gets black bars. While it fades in, the old background darkens in
-    // the bars at the same rate, so the bars don't change suddenly when the old one is removed. No
-    // black shows behind the picture itself, where the fade only mixes the two.
+    void aFittedPicturesBarsFadeInWithIt_data()
+    {
+        QTest::addColumn<QSize>("size");
+        // At 1920x1080, neither picture starts on a whole pixel: they're centered at 656.25 and 251.71.
+        QTest::newRow("tall") << QSize(90, 160);
+        QTest::newRow("wide") << QSize(333, 100);
+    }
+    // #420: a picture on Fit gets black bars. While it fades in, the old background darkens at the
+    // rate of the fade in every pixel across the output, in the bars and behind the picture. A gap
+    // between the two would keep the old background, and an overlap would be darker.
     void aFittedPicturesBarsFadeInWithIt()
     {
+        QFETCH(QSize, size);
         QQuickWindow *w = output("audience");
         QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), {}));
         QTRY_VERIFY_WITH_TIMEOUT(isMostly(w->grabWindow(), Qt::blue), 5000);
-        const QUuid tall = addStill(Qt::red, {90, 160});
-        m_scaling[tall] = MediaAsset::Scaling::Fit;
-        QVERIFY(m_live->setBackground(BackgroundRef::media(tall), Transition{TransitionKind::Fade, 4000}));
+        const QUuid still = addStill(Qt::red, size);
+        m_scaling[still] = MediaAsset::Scaling::Fit;
+        QVERIFY(m_live->setBackground(BackgroundRef::media(still), Transition{TransitionKind::Fade, 3000}));
 
+        // Every pixel of the line through the middle that crosses both bars.
+        const bool tall = size.height() > size.width();
+        const auto across = [tall](const QImage &image) {
+            QList<QColor> line;
+            for (int i = 0; i < (tall ? image.width() : image.height()); ++i)
+                line << (tall ? image.pixelColor(i, image.height() / 2) : image.pixelColor(image.width() / 2, i));
+            return line;
+        };
         const auto near = [](int channel, double expected) { return qAbs(channel - expected) < 12; };
         const auto incoming = [this] { return player()->frontSlot() == 0 ? player()->slotA() : player()->slotB(); };
         int partway = 0;
         QTRY_VERIFY_WITH_TIMEOUT(player()->changing(), 5000);
         while (player()->changing()) {
             const double in = incoming().opacity;
-            const QImage image = w->grabWindow();
-            const QColor bar = image.pixelColor(100, image.height() / 2);
-            const QColor middle = image.pixelColor(image.width() / 2, image.height() / 2);
-            const QByteArray seen = QStringLiteral("at %1: bar %2, middle %3").arg(in).arg(bar.name(), middle.name()).toUtf8();
-            QVERIFY2(bar.red() < 12 && near(bar.blue(), 255 * (1 - in)), seen);
-            QVERIFY2(near(middle.red(), 255 * in) && near(middle.blue(), 255 * (1 - in)), seen);
+            const QList<QColor> line = across(w->grabWindow());
+            for (qsizetype i = 0; i < line.size(); ++i) {
+                QVERIFY2(near(line[i].blue(), 255 * (1 - in)),
+                         qPrintable(QStringLiteral("at %1, pixel %2 is %3").arg(in).arg(i).arg(line[i].name())));
+            }
+            QVERIFY(line[2].red() < 12 && near(line[line.size() / 2].red(), 255 * in));
             partway += in > 0.05 && in < 0.95;
             QTest::qWait(20);
         }
         QVERIFY(partway > 0);
 
-        const QImage after = w->grabWindow();
-        // The picture is 90:160 at the output's full height, centered.
-        const int left = qRound((after.width() - after.height() * 90 / 160.0) / 2);
-        for (const int x : {2, left - 3, after.width() - left + 3, after.width() - 3})
-            QVERIFY2(matches(after.pixelColor(x, after.height() / 2), Qt::black), qPrintable(QString::number(x)));
-        for (const int x : {left + 3, after.width() / 2, after.width() - left - 3})
-            QVERIFY2(matches(after.pixelColor(x, after.height() / 2), Qt::red), qPrintable(QString::number(x)));
-        snapshot(w, "fitted-portrait");
+        const QList<QColor> line = across(w->grabWindow());
+        const double shown = tall ? 1080 * 90 / 160.0 : 1920 * 100 / 333.0;
+        const int start = qRound((line.size() - shown) / 2);
+        for (const qsizetype i : {qsizetype(2), qsizetype(start - 3), line.size() - start + 3, line.size() - 3})
+            QVERIFY2(matches(line[i], Qt::black), qPrintable(QString::number(i)));
+        for (const qsizetype i : {qsizetype(start + 3), line.size() / 2, line.size() - start - 3})
+            QVERIFY2(matches(line[i], Qt::red), qPrintable(QString::number(i)));
+        snapshot(w, tall ? "fitted-portrait" : "fitted-wide");
     }
 
     // A file's own Fill overrides the setting (#420). Changing it while the file is live redraws the file.
