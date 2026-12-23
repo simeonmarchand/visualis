@@ -288,25 +288,36 @@ private slots:
         QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
-    // An output's window on the operator screen (#424) keeps the output's shape. That is its display's
-    // shape. Without a display it's 16:9, except that the audience keeps its last display's shape.
+    // An output's window on the operator screen (#424) has the shape of the output's display, or of its last
+    // display once that's unplugged. It's 16:9 until the output has been on a display.
     void eachOutputsAspectIsTheShapeOfItsDisplay()
     {
-        saveChoice("stage", "Fake C");
         Outputs outputs;
         const auto aspect = [&outputs](const char *role) { return outputs.controller.aspects().value(role).toDouble(); };
         QCOMPARE(outputs.controller.aspects().size(), 3);
         QCOMPARE(aspect("audience"), 1000.0 / 700.0);   // Fake B
-        const QSize c = screenNamed("Fake C")->geometry().size();
-        QCOMPARE(aspect("stage"), double(c.width()) / c.height());
+        QCOMPARE(aspect("stage"), 1000.0 / 700.0);      // Fake C
         QCOMPARE(aspect("livestream"), 16.0 / 9.0);
 
-        QSignalSpy changed(&outputs.controller, &OutputController::placementChanged);
         emit qGuiApp->screenRemoved(screenNamed("Fake C"));
-        QVERIFY(changed.size() > 0);
-        QCOMPARE(aspect("stage"), 16.0 / 9.0);
-        emit qGuiApp->screenRemoved(screenNamed("Fake B"));
-        QCOMPARE(aspect("audience"), 1000.0 / 700.0);
+        QVERIFY(!outputs.stage.isVisible());
+        QCOMPARE(aspect("stage"), 1000.0 / 700.0);
+    }
+
+    // Only the audience's shape is kept for the next launch.
+    void theStagesAspectIsNotKeptForTheNextLaunch()
+    {
+        saveChoice("stage", "Fake C");
+        {
+            Outputs outputs;
+            QCOMPARE(outputs.controller.aspects().value("stage").toDouble(), 1000.0 / 700.0);
+        }
+        QSettings settings;
+        settings.setValue("outputs/stage", "Unplugged");
+        settings.setValue("outputs/stage-position", QPoint(3000, 0));
+        Outputs waiting;
+        QVERIFY(!waiting.stage.isVisible());
+        QCOMPARE(waiting.controller.aspects().value("stage").toDouble(), 16.0 / 9.0);
     }
 
     // The livestream output (#386) is used only once the operator gives it a display. A free display
@@ -759,81 +770,6 @@ private slots:
         QCOMPARE(badgeText(), QStringLiteral("Display"));
     }
 
-    // #424: Show in a Window on the Displays page opens a window for that output on the operator screen.
-    // It's only another view: the output stays where it is, and nothing live changes.
-    void anOutputOpensInAWindowFromTheDisplaysPage()
-    {
-        QQuickWindow *window = liveOperatorWindow();
-        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-        QQuickWindow *settings = openDisplaysPage(window);
-        const auto placement = [outputs] {
-            return QVariantList{outputs->status(), outputs->assignments(), outputs->onDisplay(), outputs->chosen(),
-                                outputs->missingOutputs(), outputs->keepingDisplaysAwake()};
-        };
-        const QVariantList before = placement();
-
-        QList<QPoint> corners;
-        for (const auto &[role, title] : {std::pair{"audience", "Audience"}, std::pair{"stage", "Stage"},
-                                          std::pair{"livestream", "Livestream"}}) {
-            QQuickWindow *shown = inWindow(window, role);
-            QVERIFY(!shown->isVisible());
-            QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), role + QStringLiteral("InWindowButton")), "clicked"));
-            QTRY_VERIFY(shown->isVisible() && shown->isActive());
-            QCOMPARE(shown->title(), QLatin1String(title));
-            QCOMPARE(shown->screen(), window->screen());
-            QVERIFY(!(shown->flags() & Qt::FramelessWindowHint));
-            QVERIFY(window->geometry().contains(shown->geometry()));
-            QVERIFY(shown->width() >= window->width() / 2 && shown->width() < window->width());
-            QVERIFY(!corners.contains(shown->position()));   // none hides another
-            corners << shown->position();
-        }
-        QCOMPARE(placement(), before);
-        QCOMPARE(m_live->slideIndex(), 0);
-
-        // The button brings an open window to the front, where the operator left it.
-        QQuickWindow *audience = inWindow(window, "audience");
-        audience->setGeometry(20, 30, 500, 400);
-        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "audienceInWindowButton"), "clicked"));
-        QTRY_VERIFY(audience->isActive());
-        QCOMPARE(audience->geometry(), QRect(20, 30, 500, 400));
-
-        settings->close();
-        QTRY_VERIFY(!settings->isVisible());
-        QVERIFY(audience->isVisible());
-        QVERIFY(audience->close());
-        QCOMPARE(placement(), before);
-        QCOMPARE(m_live->slideIndex(), 0);
-        QVERIFY(window->isVisible());
-    }
-
-    // #424: with an output's window in front, the live keys work as they do from an output, and Close
-    // Window (⌘W) closes that window only.
-    void theLiveKeysWorkFromAnOutputInAWindow()
-    {
-        QQuickWindow *window = liveOperatorWindow();
-        QObject *close = window->findChild<QObject *>("closeWindowAction");
-        QQuickWindow *settings = openDisplaysPage(window);
-        QVERIFY(QMetaObject::invokeMethod(findItem(settings->contentItem(), "stageInWindowButton"), "clicked"));
-        QQuickWindow *stage = inWindow(window, "stage");
-        QVERIFY(QTest::qWaitForWindowActive(stage));
-        QTRY_VERIFY(window->property("keysWindowActive").toBool());
-
-        QTest::keyClick(stage, Qt::Key_Space);
-        QCOMPARE(m_live->slideIndex(), 1);
-        QTest::keyClick(stage, Qt::Key_PageUp);
-        QCOMPARE(m_live->slideIndex(), 0);
-        QTest::keyClick(stage, Qt::Key_Period);
-        QCOMPARE(m_live->cover(), visualis::LiveState::Cover::Black);
-        QTest::keyClick(stage, Qt::Key_Escape);
-        QVERIFY(!m_live->hasContent());
-        QVERIFY(stage->isVisible());
-
-        QTRY_VERIFY(close->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
-        QTRY_VERIFY(!stage->isVisible());
-        QVERIFY(window->isVisible() && settings->isVisible());
-    }
-
     // Clear All is the panic action, so it ends a pattern even with nothing live under it. Its buttons
     // don't look idle while a pattern is up.
     void clearAllEndsATestPattern()
@@ -871,15 +807,6 @@ private:
         if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
             qFatal("the Displays page didn't open");
         return settings;
-    }
-
-    // The window that shows the output `role` on the operator screen (#424), open or not.
-    static QQuickWindow *inWindow(QQuickWindow *window, const QString &role)
-    {
-        auto *found = window->findChild<QQuickWindow *>(role + "InWindow");
-        if (!found)
-            qFatal("no window for %s", qPrintable(role));
-        return found;
     }
 
     // Picks the entry whose label starts with `label`, as the operator would.

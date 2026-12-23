@@ -7,7 +7,7 @@ import Visualis.Ui
 SideWindow {
     id: root
     required property string role
-    readonly property real aspect: OutputController.aspects[role] ?? 16 / 9
+    readonly property real aspect: OutputController.aspects[role]
 
     objectName: role + "InWindow"
     title: OutputController.role(role).title

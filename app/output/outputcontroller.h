@@ -75,8 +75,9 @@ class OutputController : public QObject
     // display's shape instead of going back to 16:9. A projector that drops out mid-service then
     // doesn't make ServiceList split the readings again.
     Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
-    // Role -> the output's width divided by its height, for a window that shows the output (#424). The
-    // audience has audienceAspect. The others have their display's shape, or 16:9 while they aren't on one.
+    // Role -> the output's display's width divided by its height, for a window that shows the output
+    // (#424). Every role is in it. Like audienceAspect, it's the last display's shape while the output waits,
+    // and 16:9 before the first. Only the audience's is kept from one launch to the next.
     Q_PROPERTY(QVariantMap aspects READ aspects NOTIFY placementChanged)
 
 public:
@@ -114,8 +115,8 @@ public:
     QStringList identicalDisplays();
     QVariantList missingOutputs() const;
     QStringList turnedOff() const { return m_turnedOff; }
-    qreal audienceAspect() const { return m_audienceAspect; }
-    QVariantMap aspects() const;
+    qreal audienceAspect() const { return m_aspects.value("audience").toReal(); }
+    QVariantMap aspects() const { return m_aspects; }
     // Each output, in order, for the pre-service check (#354).
     QList<visualis::OutputCheck> outputChecks() const;
 
@@ -165,5 +166,5 @@ private:
     QVariantMap m_status;
     QMap<QString, QString> m_missing;   // role -> reason, as missingOutputs
     QStringList m_turnedOff;
-    qreal m_audienceAspect = 16.0 / 9.0;
+    QVariantMap m_aspects;   // role -> qreal, for every role
 };

@@ -1,0 +1,283 @@
+#include "operatorharness.h"
+#include "background/backgroundplayer.h"
+#include "background/backgroundsource.h"
+#include "output/livestreamlook.h"
+#include "output/outputcontroller.h"
+#include "output/testpattern.h"
+
+#include <QPointer>
+#include <QSettings>
+#include <QVideoSink>
+#include <QtQml/qqmlextensionplugin.h>
+
+Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
+
+using visualis::BackgroundRef;
+using visualis::LiveState;
+using visualis::MediaAsset;
+
+namespace {
+
+// A video that decodes nothing and keeps the list of sinks it would deliver frames to.
+class SinkListingVideo : public BackgroundSource
+{
+public:
+    explicit SinkListingVideo(QList<QPointer<QVideoSink>> *sinks) : m_sinks(sinks) {}
+    void load(const QString &) override
+    {
+        QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection);
+    }
+    void stop() override {}
+    void addTarget(QVideoSink *sink) override { m_sinks->append(sink); }
+    void removeTarget(QVideoSink *sink) override { m_sinks->removeOne(sink); }
+
+private:
+    QList<QPointer<QVideoSink>> *m_sinks;
+};
+
+// Whether every pixel is within 40 of `color` in each channel.
+bool isAll(const QImage &image, const QColor &color)
+{
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor c = image.pixelColor(x, y);
+            if (qAbs(c.red() - color.red()) > 40 || qAbs(c.green() - color.green()) > 40
+                || qAbs(c.blue() - color.blue()) > 40)
+                return false;
+        }
+    }
+    return !image.isNull();
+}
+
+} // namespace
+
+// An output in a window on the operator screen (#424). Runs on the offscreen platform with the three
+// displays in fixtures/displays/three-displays.json. The operator window is on A, the audience on B and
+// the stage on C. The livestream has no display.
+class OutputInWindowTest : public OperatorHarness
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        QSettings().remove("outputs");
+        QVERIFY(initHarness());
+    }
+
+    void cleanup()
+    {
+        m_engine.reset();
+        m_fakePlayer.reset();
+    }
+
+    // Show in a Window on the Displays page opens a window for that output on the operator screen. It's
+    // only another view: the output stays where it is, and nothing live changes.
+    void eachOutputOpensFromTheDisplaysPage()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickWindow *settings = displaysPage(window);
+        const auto placement = [this] {
+            const OutputController *o = outputs();
+            return QVariantList{o->status(), o->assignments(), o->onDisplay(), o->chosen(), o->missingOutputs(),
+                                o->keepingDisplaysAwake()};
+        };
+        const QVariantList before = placement();
+
+        QList<QPoint> corners;
+        for (const auto &[role, title] : {std::pair{"audience", "Audience"}, std::pair{"stage", "Stage"},
+                                          std::pair{"livestream", "Livestream"}}) {
+            QVERIFY(!inWindow(window, role)->isVisible());
+            QQuickWindow *shown = open(window, role);
+            QCOMPARE(shown->title(), QLatin1String(title));
+            QCOMPARE(shown->screen(), window->screen());
+            QVERIFY(!(shown->flags() & Qt::FramelessWindowHint));
+            QVERIFY(window->geometry().contains(shown->geometry()));
+            QVERIFY(shown->width() >= window->width() / 2 && shown->width() < window->width());
+            QVERIFY(!corners.contains(shown->position()));   // none hides another
+            corners << shown->position();
+        }
+        QCOMPARE(placement(), before);
+
+        settings->close();
+        QTRY_VERIFY(!settings->isVisible());
+        QQuickWindow *audience = inWindow(window, "audience");
+        QVERIFY(audience->isVisible());
+        QVERIFY(audience->close());
+        QCOMPARE(placement(), before);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(window->isVisible());
+    }
+
+    // The button brings an open window to the front as the operator left it: moved, zoomed or in full
+    // screen. A minimized one comes back.
+    void theButtonBringsAnOpenWindowToTheFront()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickWindow *settings = displaysPage(window);
+        QQuickWindow *stage = open(window, "stage");
+        const auto leaveAndReopen = [&] {
+            settings->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(settings));
+            open(window, "stage");
+        };
+        stage->setGeometry(20, 30, 500, 400);
+        leaveAndReopen();
+        QCOMPARE(stage->geometry(), QRect(20, 30, 500, 400));
+
+        for (const QWindow::Visibility left : {QWindow::Maximized, QWindow::FullScreen}) {
+            stage->setVisibility(left);
+            QTRY_COMPARE(stage->visibility(), left);
+            leaveAndReopen();
+            QCOMPARE(stage->visibility(), left);
+        }
+
+        stage->setVisibility(QWindow::Minimized);
+        QTRY_COMPARE(stage->visibility(), QWindow::Minimized);
+        leaveAndReopen();
+        QCOMPARE(stage->visibility(), QWindow::Windowed);
+    }
+
+    // With one of these windows in front, the live keys work as they do from an output, and Close Window
+    // (⌘W) closes that window only.
+    void theLiveKeysWorkFromTheWindow()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *close = window->findChild<QObject *>("closeWindowAction");
+        QQuickWindow *settings = displaysPage(window);
+        QQuickWindow *stage = open(window, "stage");
+        QTRY_VERIFY(window->property("keysWindowActive").toBool());
+
+        QTest::keyClick(stage, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(stage, Qt::Key_PageUp);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QTest::keyClick(stage, Qt::Key_Period);
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QTest::keyClick(stage, Qt::Key_Escape);
+        QVERIFY(!m_live->hasContent());
+        QVERIFY(stage->isVisible());
+
+        QTRY_VERIFY(close->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
+        QTRY_VERIFY(!stage->isVisible());
+        QVERIFY(window->isVisible() && settings->isVisible());
+    }
+
+    // The picture keeps the output's shape, which is 16:9 for an output with no display. It's centered on
+    // black when the window has another shape.
+    void thePictureKeepsTheOutputsShape()
+    {
+        m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook")->setKeyed(true);
+        QQuickWindow *w = open(loadOperatorWindow(), "livestream");
+        for (const auto &[size, expected] : {std::pair{QSize(960, 540), QRect(0, 0, 960, 540)},
+                                             std::pair{QSize(1200, 450), QRect(200, 0, 800, 450)},
+                                             std::pair{QSize(640, 760), QRect(0, 200, 640, 360)}}) {
+            w->resize(size);
+            QQuickItem *picture = item(w, "outputInWindowPicture");
+            QTRY_COMPARE(picture->mapRectToScene(QRectF({}, picture->size())), QRectF(expected));
+            QTRY_VERIFY(isAll(w->grabWindow().copy(expected.adjusted(1, 1, -1, -1)), Qt::green));
+        }
+        const QImage tall = w->grabWindow();
+        QVERIFY(isAll(tall.copy(0, 0, 640, 199), Qt::black));
+        QVERIFY(isAll(tall.copy(0, 561, 640, 199), Qt::black));
+    }
+
+    // OutputPicture draws the window, as it draws the output. tst_outputs checks what it draws.
+    void theWindowShowsWhatTheOutputShows()
+    {
+        const QString still = importStill("red.png", Qt::red);
+        QQuickWindow *w = open(loadOperatorWindow(), "audience");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(QUuid::fromString(still)), {}));
+        QTRY_VERIFY_WITH_TIMEOUT(isAll(w->grabWindow(), Qt::red), 5000);
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(isAll(w->grabWindow(), Qt::black));
+        QVERIFY(m_live->goToBlack());   // a second press uncovers it
+        QVERIFY(isAll(w->grabWindow(), Qt::red));
+        outputs()->setTurnedOff("audience", true);
+        QVERIFY(isAll(w->grabWindow(), Qt::black));
+        outputs()->setTurnedOff("audience", false);
+
+        // Identify names the display of a real output. This window isn't on one.
+        m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern")->choose(TestPattern::Identify, "");
+        QCOMPARE(item(w, "testPattern")->property("displayName").toString(), QStringLiteral("In a window"));
+    }
+
+    // A video is decoded once, for every view of it. Opening a window while it plays only adds sinks, one
+    // for each background slot. Closing the window takes them out while they still exist, because the
+    // decoder thread delivers to them.
+    void theWindowOnlyAddsSinksToAPlayingVideo()
+    {
+        QList<QPointer<QVideoSink>> sinks;
+        m_fakePlayer = std::make_unique<BackgroundPlayer>(
+            m_live, [&sinks](MediaAsset::Kind) { return std::make_unique<SinkListingVideo>(&sinks); });
+        QVERIFY(m_engine->setExternalSingletonInstance("Visualis.Ui", "BackgroundPlayer", m_fakePlayer.get()));
+        QQuickWindow *window = loadOperatorWindow();
+        const QUuid video = QUuid::createUuid();
+        m_live->setMediaCheck([](const QUuid &) {
+            visualis::MediaCheck c;
+            c.status = visualis::MediaStatus::Ok;
+            c.kind = MediaAsset::Kind::Video;
+            c.path = "/synthetic/loop.mp4";
+            return c;
+        });
+        QVERIFY(m_live->setBackground(BackgroundRef::media(video), {}));
+        QTRY_COMPARE(m_fakePlayer->showing().mediaAsset(), video);
+        const auto before = sinks;
+        QVERIFY(!before.isEmpty());
+        QSignalSpy slots_(m_fakePlayer.get(), &BackgroundPlayer::slotsChanged);
+
+        for (int i = 0; i < 3; ++i) {
+            QQuickWindow *w = open(window, "audience");
+            QTRY_COMPARE(sinks.size(), before.size() + 2);
+            QVERIFY(w->close());
+            QTRY_COMPARE(sinks, before);
+        }
+        open(window, "audience");
+        QTRY_COMPARE(sinks.size(), before.size() + 2);
+        QCOMPARE(slots_.count(), 0);
+        QCOMPARE(m_fakePlayer->showing().mediaAsset(), video);
+        m_engine.reset();   // the app quits while the video plays
+        QVERIFY(sinks.isEmpty());
+    }
+
+private:
+    OutputController *outputs() const
+    {
+        return m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+    }
+
+    static QQuickWindow *displaysPage(QQuickWindow *window)
+    {
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Displays"));
+        if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
+            qFatal("the Displays page didn't open");
+        return settings;
+    }
+
+    // The window for the output `role`, open or not.
+    static QQuickWindow *inWindow(QQuickWindow *window, const QString &role)
+    {
+        auto *found = window->findChild<QQuickWindow *>(role + "InWindow");
+        if (!found)
+            qFatal("no window for %s", qPrintable(role));
+        return found;
+    }
+
+    // Opens the output's window with its button on the Displays page, which may be closed.
+    static QQuickWindow *open(QQuickWindow *window, const QString &role)
+    {
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QMetaObject::invokeMethod(findItem(settings->contentItem(), role + "InWindowButton"), "clicked");
+        QQuickWindow *shown = inWindow(window, role);
+        if (!QTest::qWaitForWindowActive(shown))
+            qFatal("the window for %s didn't open", qPrintable(role));
+        return shown;
+    }
+
+    std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
+};
+
+QTEST_MAIN(OutputInWindowTest)
+#include "tst_outputinwindow.moc"
