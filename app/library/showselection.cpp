@@ -1,6 +1,7 @@
 #include "showselection.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 ShowSelection::Slide ShowSelection::slideOf(const QVariant &map)
 {
@@ -90,14 +91,19 @@ std::optional<qsizetype> ShowSelection::rangeStart(const QVariantList &listed, c
     const auto isClickedSlide = [this](const QVariant &map) { return slideOf(map) == m_lastClick->slide; };
     const bool itemListed = spans.contains(m_lastClick->itemId);
     const Span span = spans.value(m_lastClick->itemId, {0, listed.size()});
-    const qsizetype clicked = span.first + m_lastClick->index;
-    if (itemListed && m_lastClick->index < span.count && isClickedSlide(listed[clicked]))
-        return clicked;
-    if (m_lastClick->slide.second.isEmpty())
-        return std::nullopt;   // it wasn't a song slide, so nothing tells it from the others
-    const auto from = listed.cbegin() + span.first, to = from + span.count;
-    const auto moved = std::find_if(from, to, isClickedSlide);
-    return moved == to ? std::nullopt : std::optional(moved - listed.cbegin());
+    const qsizetype clicked = itemListed ? span.first + m_lastClick->index : 0;
+    if (m_lastClick->slide.second.isEmpty()) {
+        // It wasn't a song slide, so only its place tells it from the others.
+        const bool same = itemListed && m_lastClick->index < span.count && isClickedSlide(listed[clicked]);
+        return same ? std::optional(clicked) : std::nullopt;
+    }
+    std::optional<qsizetype> nearest;
+    for (qsizetype i = span.first; i < span.first + span.count; ++i) {
+        // Of two at the same distance, the later one, since a slide is more often added than removed.
+        if (isClickedSlide(listed[i]) && (!nearest || std::abs(i - clicked) <= std::abs(*nearest - clicked)))
+            nearest = i;
+    }
+    return nearest;
 }
 
 void ShowSelection::selectTo(const QStringList &itemIds, const QVariantList &items, const QString &itemId, int index)

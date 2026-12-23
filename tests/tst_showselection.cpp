@@ -210,6 +210,16 @@ private slots:
         QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2", "v/3"}));
     }
 
+    // The second chorus was clicked, and then a verse was added at the top of the song.
+    void aRangeStartsAtTheRepeatedSlideClosestToTheClick()
+    {
+        const QVariantList song = kSong1 + QVariantList{slide("one", "v/2")};
+        ShowSelection s;
+        s.clicked("one", "c/0", "a", 3, Qt::NoModifier);
+        s.selectTo(kIds, {QVariant(QVariantList{slide("one", "new/0")} + song)}, "a", 5);
+        QCOMPARE(s.keysOf("one"), (QStringList{"c/0", "v/2"}));
+    }
+
     // If the clicked item was removed, the slide counts wherever it's still listed. If it isn't listed,
     // there's nowhere to start.
     void aRangeOutlivesTheClickedItemIfTheSlideIsListedElsewhere()
