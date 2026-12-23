@@ -73,7 +73,7 @@ private:
     Provider *find(const QString &id);
     void setStatus(Provider &p, const QString &status);
     void send(const QString &provider, const QByteArray &key);
-    // busy() is true from beginBusy() until the wrapped `done` has run.
+    // busy() returns true from beginBusy() until the wrapped `done` has run.
     void beginBusy();
     template<typename Done>
     auto endBusyAfter(Done done);

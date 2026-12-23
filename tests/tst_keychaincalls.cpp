@@ -21,12 +21,12 @@ using namespace std::chrono_literals;
 
 namespace {
 
-// Something that owns Keychain calls, as PlanningCenter and BibleKeys do.
+// An object that owns Keychain calls, as PlanningCenter and BibleKeys do.
 struct Owner : QObject {
     KeychainCalls calls{this};
 };
 
-// The calls that ran, noted from the Keychain thread.
+// The calls that ran, recorded from the Keychain thread.
 class Names
 {
 public:
@@ -46,7 +46,7 @@ private:
     QStringList m_names;
 };
 
-// Releases `call` from another thread, once the owner's destructor is most likely waiting for it.
+// Releases `call` from another thread, when the owner's destructor is probably waiting for it.
 std::unique_ptr<QThread> releaseSoon(const std::shared_ptr<HeldCall> &call)
 {
     std::unique_ptr<QThread> thread(QThread::create([call] {
@@ -57,11 +57,11 @@ std::unique_ptr<QThread> releaseSoon(const std::shared_ptr<HeldCall> &call)
     return thread;
 }
 
-// Long enough that a call that isn't held always finishes, even on a loaded Mac.
+// A call that isn't held always finishes within this time, even on a loaded Mac.
 constexpr auto kPlenty = 30s;
 
-// The child side of anAppExitsWithACallStillRunning: gives up on a held call, then returns from
-// main(). With "ends", the call ends during exit(), after QCoreApplication is gone.
+// The child side of anAppExitsWithACallStillRunning. It abandons a held call, then returns from
+// main(). With "ends", the call ends during exit(), after QCoreApplication is destroyed.
 int exitDuringCallChild(char **argv)
 {
     static auto *const call = new HeldCall;   // never destroyed: its thread outlives main()
@@ -117,8 +117,8 @@ private slots:
         QTRY_VERIFY(*secondRan);
     }
 
-    // #576: a Keychain dialog holds the call until someone answers it. A read has nothing to lose,
-    // so there's no wait for it at all, however long the limit.
+    // #576: a Keychain dialog blocks the call until someone answers the dialog. Abandoning a read
+    // loses no data, so the destructor doesn't wait for it, however long the limit is.
     void destroyingTheOwnerDoesntWaitForAHeldRead()
     {
         const auto held = std::make_shared<HeldCall>();
@@ -134,7 +134,7 @@ private slots:
         owner.reset();
         QVERIFY(!held->ended());
 
-        // The dialog is answered after all: the call ends without its owner.
+        // Someone answers the dialog after all. The call ends after its owner is gone.
         held->release();
         QVERIFY(held->waitUntilEnded());
         QTest::qWait(50);
@@ -156,7 +156,8 @@ private slots:
         QVERIFY(!held->ended());
     }
 
-    // The wait is for saves and removals only, so a read made after them doesn't run in it.
+    // The destructor waits only for saves and removals, so a read made after them doesn't run
+    // during the wait.
     void aReadStillWaitingDoesntStartOnceTheOwnerIsGoing()
     {
         const auto save = std::make_shared<HeldCall>();
@@ -174,7 +175,7 @@ private slots:
         releaser->wait();
     }
 
-    // The owner goes away while its call is ending on the Keychain thread. Mostly for asan.
+    // The owner is destroyed while its call is ending on the Keychain thread. Mostly for asan.
     void theOwnerCanGoAtTheMomentACallEnds()
     {
         constexpr int kRounds = 2000;
@@ -190,7 +191,7 @@ private slots:
             }, [alive](const QByteArray &) { QVERIFY(*alive); });
             started->acquire();
             *go = true;
-            // Sweeps the destructor across the end of the call.
+            // Each pass runs the destructor at a different moment around the end of the call.
             for (std::atomic_int spin = (i % 100) * 20; spin > 0; --spin) { }
             owner.reset();
             *alive = false;

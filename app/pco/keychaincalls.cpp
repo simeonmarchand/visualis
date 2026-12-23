@@ -25,8 +25,8 @@ KeychainCalls::~KeychainCalls()
             qCWarning(lcKeychain).noquote() << "gave up waiting for the Keychain; this may not have been done:" << w.what;
     }
     if (!m_pool->waitForDone(QDeadlineTimer(0))) {
-        // Leaked on purpose: ~QThreadPool waits for the running call with no time limit. The thread
-        // ends as soon as its call does.
+        // Leaked on purpose. ~QThreadPool would wait for the running call with no time limit.
+        // The thread ends when its call ends.
         m_pool->setExpiryTimeout(0);
         static_cast<void>(m_pool.release());
     }

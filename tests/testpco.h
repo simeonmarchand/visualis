@@ -13,8 +13,8 @@
 
 // A Planning Center store whose reads wait until the test calls release(), like a Keychain
 // read that a macOS access prompt delays (#284). Then they read the test Keychain. Call release()
-// before destroying the PlanningCenter. Otherwise the read is left behind on its thread (#576) and
-// goes on to the test Keychain while a later test uses it.
+// before destroying the PlanningCenter. Otherwise the destructor abandons the read on its thread
+// (#576), and the read may use the test Keychain during a later test.
 class GatedLoads : public CredentialStore
 {
 public:
@@ -36,7 +36,7 @@ private:
 };
 
 // The same for a test that destroys the PlanningCenter during the read. This store never reaches a
-// Keychain, so a read left behind can't disturb later tests.
+// Keychain, so an abandoned read can't affect later tests.
 class HeldLoads : public CredentialStore
 {
 public:

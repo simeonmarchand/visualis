@@ -75,8 +75,8 @@ private:
     mutable QList<QThread *> m_threads;
 };
 
-// A store whose read waits until the test lets it go, as with a Keychain dialog open. It never
-// reaches a Keychain.
+// A store whose read waits until the test releases it, as a real read waits while a Keychain
+// dialog is open. It never reaches a Keychain.
 class HeldKeyRead : public CredentialStore
 {
 public:
@@ -256,7 +256,7 @@ private slots:
         QVERIFY(provider(*k, "esv").value("status").toString().contains("No key"));
     }
 
-    // #576: a Keychain dialog can hold a read for as long as it stays open.
+    // #576: a Keychain dialog can block a read for as long as the dialog stays open.
     void quittingDoesntWaitForAKeychainDialog()
     {
         const auto held = std::make_shared<HeldCall>();

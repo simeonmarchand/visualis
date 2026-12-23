@@ -222,7 +222,7 @@ private slots:
         QVERIFY(CredentialStore(m_service).save({"app", "secret"}).ok);
         auto gated = std::make_shared<GatedLoads>(m_service);
         PlanningCenter pco(gated);
-        // Declared after pco, so its destructor runs first, and the read ends inside this test.
+        // Declared after pco, so its destructor runs first and the read ends inside this test.
         const auto release = qScopeGuard([gated] { gated->release(); });
         QSignalSpy loadingChanged(&pco, &PlanningCenter::loadingChanged);
         QVERIFY(pco.loading());

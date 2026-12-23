@@ -4,13 +4,13 @@
 
 #include <atomic>
 
-// A Keychain call that stays inside run() until the test calls release(), as a real one does
-// while a Keychain dialog is open (#576). It gives up by itself after 10 seconds, so code that
-// wrongly waits for it fails its test instead of hanging. One use only.
+// A Keychain call that stays inside run() until the test calls release(). A real call stays there
+// while a Keychain dialog is open (#576). The held call returns by itself after 10 seconds, so
+// code that wrongly waits for it fails its test instead of hanging. Use each one only once.
 class HeldCall
 {
 public:
-    // Returns whether release() let it go.
+    // Returns whether release() ended the wait.
     bool run()
     {
         m_hasStarted = true;
