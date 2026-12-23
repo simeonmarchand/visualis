@@ -31,6 +31,8 @@ struct SongSlide {
 QString slideKey(const QUuid &group, int indexInGroup);
 // The group and index a key from slideKey() names, or nothing for text that isn't a key.
 std::optional<std::pair<QUuid, int>> parseSlideKey(QStringView key);
+// The same, or nothing if `song` has no such slide.
+std::optional<std::pair<QUuid, int>> slideIn(const Song &song, QStringView key);
 
 // One slide of a stored song: the song, and the slide's group and index in that group, as
 // slideKey() names them. A slide's hot key (#532) names its slide this way.

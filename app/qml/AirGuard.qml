@@ -22,4 +22,10 @@ QtObject {
         }
         return true
     }
+
+    // Whether disabling `slides` would leave what's on air unchanged. `slides` has a list of slide keys per
+    // song id, as ShowSelection.keysBySong() gives them (#567).
+    function allowsDisabling(slides: var): bool {
+        return LiveState.slideKey === "" || !(slides[LiveState.songId] ?? []).includes(LiveState.slideKey)
+    }
 }

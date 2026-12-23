@@ -161,11 +161,10 @@ Rectangle {
         function menuSlide(itemIndex: int, slide: var, source: Item): var {
             const item = ServiceList.items[itemIndex]
             return {
-                songId: slide.songId,
-                slideKey: slide.slideKey,
+                slides: view.slidesOf(slide),
                 groupId: slide.groupId,
                 text: slide.text,
-                refusal: view.selectForMenu(slide.songId, slide.slideKey),
+                refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
                 source: source
@@ -191,10 +190,17 @@ Rectangle {
         }
     }
 
-    // Selects a slide in the session for the slide menu or a key. Returns why the session refused, or
-    // "". A slide that isn't a song slide has no key, so there is nothing to select and it returns "".
-    function selectForMenu(songId: string, slideKey: string): string {
-        return slideKey === "" || view.selectSlides(songId, [slideKey]) ? "" : view.session.slideRefusal()
+    // One listed slide, as ShowSelection.keysBySong() gives several. A slide that isn't a song slide has
+    // no key, so it gives {}.
+    function slidesOf(slide: var): var {
+        return (slide.slideKey ?? "") !== "" ? { [slide.songId]: [slide.slideKey] } : ({})
+    }
+
+    // Selects `slides` in the session for the slide menu or a key, if they're all in one song, because the
+    // session holds one. Returns why the session refused, or "".
+    function selectForMenu(slides: var): string {
+        const songIds = Object.keys(slides)
+        return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
     // Opens the slide menu for the selection (#567), if the right-clicked `slide` is one of several
@@ -204,22 +210,12 @@ Rectangle {
             slideSelection.clear()
             return false
         }
-        // Copied first: selecting the slides can save an edit the session holds, which ends the selection.
         const slides = slideSelection.keysBySong()
-        const slideCount = slideSelection.count
-        const songIds = Object.keys(slides)
         // An item's own background shows over the slides'.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
-        // The session holds one song. It edits the slides of one song, and SongLibrary those of several.
-        const refused = songIds.length === 1 && !view.selectSlides(songIds[0], slides[songIds[0]])
-        slideMenu.openForSeveral({
-            slides: slides,
-            slideCount: slideCount,
-            songCount: songIds.length,
-            refusal: refused ? view.session.slideRefusal() : "",
-            itemBackground: covered
-        })
+        // This comes last, because it can save an edit the session holds, which ends the selection.
+        slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides) })
         return true
     }
 
@@ -447,14 +443,11 @@ Rectangle {
         onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))
 
         function menuSlide(slide: var, source: Item): var {
-            const key = slide.slideKey ?? ""
-            const id = slide.songId ?? ""
             return {
-                songId: id,
-                slideKey: key,
+                slides: view.slidesOf(slide),
                 groupId: slide.groupId ?? "",
                 text: slide.text ?? "",
-                refusal: view.selectForMenu(id, key),
+                refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: slideGrid.slides.map(s => s.groupId ?? ""),
                 itemBackground: false,
                 source: source

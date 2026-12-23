@@ -2,6 +2,7 @@
 
 #include "library/edithistory.h"
 #include "library/slidesession.h"
+#include "live/slidechange.h"
 #include "song/grouplist.h"
 #include "song/song.h"
 #include "template/template.h"
@@ -66,6 +67,9 @@ class SongEditor : public SlideSession
     // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
 
+    // The selected slides' SlideSettings, for Show's slide menu (#567).
+    Q_PROPERTY(QVariantMap slideSettings READ slideSettings NOTIFY selectionChanged)
+
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
 
@@ -105,6 +109,7 @@ public:
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
     bool slidesResettable() const override;
+    QVariantMap slideSettings() const;
     QVariantMap slideTransition() const override;
     bool slideTransitionOverridden() const override;
     bool slideTransitionMixed() const override;
@@ -262,18 +267,19 @@ public:
     // the service item's template in every service. "" removes it. A template the library doesn't
     // have changes nothing.
     Q_INVOKABLE void setSlideTemplate(const QString &templateId);
-    // Opens song `songId` and selects only its slide `slideKey`, for a slide that Show mode acts on:
-    // media dropped on its tile (#513, then setSlideBackground) or its right-click menu (#514). The
-    // song doesn't change. The "main" region is selected, when the template has one. Refuses, logs
-    // why and leaves Edit as it was when the song or slide doesn't exist, or while a busy save holds
-    // the current song or the library refused its last edit. It also refuses if this call saves the held
-    // edit and that changes the slides of the slide's group. The tile is then out of date (#560).
-    Q_INVOKABLE bool selectSlideOf(const QString &songId, const QString &slideKey);
-    // The same for several slides of one song (#567): it selects them all, or refuses if any is
-    // missing. The first is the active slide.
+    // Makes a SlideChange to the selected slides, as one undo step. The five setters above go through it.
+    // A change that's refused is logged and changes nothing.
+    Q_INVOKABLE void changeSlides(const QVariantMap &change);
+    // Opens song `songId` and selects only its slides `slideKeys`, for slides that Show mode acts on:
+    // media dropped on a tile (#513, then setSlideBackground) or the right-click menu (#514, #567). The
+    // song doesn't change. The first slide is the active one, and the "main" region is selected, when the
+    // template has one. Refuses, logs why and leaves Edit as it was when the song or one of the slides
+    // doesn't exist, or while a busy save holds the current song or the library refused its last edit. It
+    // also refuses if this call saves the held edit and that changes the slides of one of their groups.
+    // The tiles are then out of date (#560).
     Q_INVOKABLE bool selectSlidesOf(const QString &songId, const QStringList &slideKeys);
-    // Why the last of these two refused, worded for the operator, or "" if it selected the
-    // slides. Read it right after that call.
+    // Why the last selectSlidesOf refused, worded for the operator, or "" if it selected the slides. Read
+    // it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
@@ -299,7 +305,6 @@ private:
     // holds an edit to this song. The editor then stays on this song.
     bool leaveSong();
     void showSong(const std::optional<visualis::Song> &song, const QString &error);
-    bool setSelectedBackground(const visualis::BackgroundRef &background);
     // The church's group list, which gives new groups their colors (#429).
     const visualis::GroupMatcher &groupList() const;
     visualis::Arrangement *shownArrangement(bool create);
@@ -319,8 +324,8 @@ private:
         int index = 0;
         bool operator==(const SlideRef &) const = default;
     };
-    // The slides `keys` name in `song`, each once, or none if `song` lacks one of them.
-    static QList<SlideRef> slidesIn(const visualis::Song &song, const QStringList &keys);
+    // The slides `keys` name in `song`, each once, or nothing if `song` lacks one of them.
+    static std::optional<QList<SlideRef>> slidesIn(const visualis::Song &song, const QStringList &keys);
     // Why slides can't be selected or changed now: `why` for the log, `reason` for the operator.
     struct Refusal {
         QString why;
@@ -332,9 +337,9 @@ private:
     // can't change, if they can't.
     std::optional<Refusal> settleForEdit(const QStringList &keys);
     // Retries saving a whole-song edit held by a busy library. Returns false if the retry saved the edit
-    // and that changed a group that one of `slides` is in, or if `slides` is empty. Show listed the
+    // and that changed a group that one of `slides` is in, or if there are no `slides`. Show listed the
     // stored slides until then (#560).
-    bool retryKeepsSlides(const QList<SlideRef> &slides);
+    bool retryKeepsSlides(const std::optional<QList<SlideRef>> &slides);
     using History = visualis::EditHistory<visualis::Song, QList<SlideRef>>;
     // Reflow applies typing 600 ms after each pause, so the gap between two applies is the typing
     // time plus that. Applies within this window make one undo step.
@@ -360,6 +365,7 @@ private:
     // or "" if the insert fails.
     QString insertSlideAfter(const SlideRef &ref, const CopiedSlide &slide);
     QList<QJsonObject> selectedOverrides() const;
+    visualis::SlideSettings selectedSettings() const;
     // Those of the selected slides whose template has the selected region: the ones a region edit
     // or reset changes (#544).
     QList<QJsonObject> selectedOverridesWithRegion() const;

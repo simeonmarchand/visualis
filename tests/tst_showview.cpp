@@ -1871,7 +1871,7 @@ private slots:
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nOther line"));
         const QString other = m_songs->selectedId();
         const Song stored = *m_songs->loadSong(QUuid::fromString(other));
-        QVERIFY(session->selectSlideOf(other, visualis::slideKey(stored.groups[0].id, 0)));
+        QVERIFY(session->selectSlidesOf(other, {visualis::slideKey(stored.groups[0].id, 0)}));
         popupItem(editor, "showSlideQuickEditText")->setProperty("text", "Not for this song");
         QVERIFY(clickCentre(window, popupItem(editor, "showSlideQuickEditDone")));
         QVERIFY(editor->property("visible").toBool());
@@ -1913,7 +1913,7 @@ private slots:
         // Verse 1's second slide is on air.
         auto *session = window->findChild<SongEditor *>();
         const QVariantMap copied = m_services->slidesFor(0).value(2).toMap();
-        QVERIFY(session->selectSlideOf(copied.value("songId").toString(), copied.value("slideKey").toString()));
+        QVERIFY(session->selectSlidesOf(copied.value("songId").toString(), {copied.value("slideKey").toString()}));
         QVERIFY(session->copySlide(copied.value("slideKey").toString()));
         QVERIFY(m_services->goLive(0, 1));
         QVERIFY(openOn(1));
@@ -2187,7 +2187,7 @@ private slots:
             // The retry therefore can't run before the click.
             for (int i = 0; i < 4; ++i) {
                 QTest::ignoreMessage(QtWarningMsg, QRegularExpression("wasn't selected: the library is busy"));
-                QVERIFY(!session->selectSlideOf(session->songId(), key));
+                QVERIFY(!session->selectSlidesOf(session->songId(), {key}));
             }
         }
         QCOMPARE(m_services->slidesFor(0).size(), 2);
@@ -2253,7 +2253,7 @@ private slots:
         auto *refused = window->findChild<QObject *>("showSlideRefusedDialog");
         auto *session = window->findChild<SongEditor *>();
         QVERIFY(deleteDialog && refused && session);
-        QVERIFY(session->selectSlideOf(session->songId(), shortSongKey(1)));
+        QVERIFY(session->selectSlidesOf(session->songId(), {shortSongKey(1)}));
         session->setSlideEnabled(false);
         QVERIFY(session->flush());
         QTRY_COMPARE(m_services->slidesFor(0).value(1).toMap().value("liveIndex").toInt(), -1);

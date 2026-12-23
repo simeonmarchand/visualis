@@ -366,7 +366,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
         SongEditor *editor = session(window);
         const QString key = m_services->slidesFor(1).value(0).toMap().value("slideKey").toString();
-        QVERIFY(editor->selectSlideOf(songId, key));
+        QVERIFY(editor->selectSlidesOf(songId, {key}));
         editor->setSlideEnabled(false);
         QVERIFY(editor->flush());
         editor->setSongId(m_services->slidesFor(0).value(0).toMap().value("songId").toString());
