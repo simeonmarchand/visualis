@@ -1,0 +1,408 @@
+#include "live/livestate.h"
+#include "live/recovery.h"
+#include "output/livestreamlook.h"
+#include "output/outputcontroller.h"
+#include "output/testpattern.h"
+#include "output/testpatternitem.h"
+
+#include <QGuiApplication>
+#include <QImage>
+#include <QPainter>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtTest>
+
+using namespace visualis;
+
+namespace {
+
+LiveItem song()
+{
+    Song s;
+    s.id = QUuid::createUuid();
+    s.title = "Joy to the World";   // public domain
+    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {"Joy to the world", "Let earth receive her King"}}};
+    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {s.groups[0].id}, {}}};
+    return liveSong(s, {}, templateSet({}), {});
+}
+
+// The outputs as they are at launch: the operator on Fake A, the audience on Fake B, the stage on
+// Fake C, and no display for the livestream.
+struct Room
+{
+    QQuickWindow operatorWindow;
+    QQuickWindow audience;
+    QQuickWindow stage;
+    QQuickWindow livestream;
+    OutputController outputs;
+    LiveState live;
+    LivestreamLook look;
+    TestPattern pattern{&outputs, &live, &look};
+
+    Room()
+    {
+        operatorWindow.setScreen(QGuiApplication::screens().constFirst());
+        outputs.setOperatorWindow(&operatorWindow);
+        outputs.addOutput("audience", &audience);
+        outputs.addOutput("stage", &stage);
+        outputs.addOutput("livestream", &livestream);
+    }
+
+    // Moves the stage's display to the livestream.
+    void putTheLivestreamOnADisplay()
+    {
+        outputs.assign("livestream", outputs.displays().constLast().toMap().value("ref").toString());
+    }
+};
+
+QImage drawn(TestPattern::Kind kind, QSize size = {1920, 1080}, const QString &output = {}, const QString &display = {})
+{
+    QImage image(size, QImage::Format_RGB32);
+    image.fill(QColor("#123456"));   // no pattern uses it, so an undrawn pixel shows
+    QPainter painter(&image);
+    drawTestPattern(&painter, size, kind, output, display);
+    return image;
+}
+
+QString at(const QImage &image, int x, int y) { return image.pixelColor(x, y).name(); }
+
+} // namespace
+
+// The test pattern's rules (#426), then the pixels of each pattern. Runs on three offscreen displays,
+// as tst_outputdisplays does. tst_outputs checks that the output windows draw it.
+class TestPatternTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase() { QCOMPARE(QGuiApplication::screens().size(), 3); }
+    void init() { QSettings().clear(); }
+
+    void aPatternCoversOneOutputOrAll()
+    {
+        Room room;
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+        QVERIFY(room.pattern.coveredRoles().isEmpty());
+
+        QSignalSpy changed(&room.pattern, &TestPattern::changed);
+        room.pattern.choose(TestPattern::ColorBars, "stage");
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(room.pattern.kind(), TestPattern::ColorBars);
+        QCOMPARE(room.pattern.coveredRoles(), QStringList{"stage"});
+
+        room.pattern.choose(TestPattern::White, "");
+        QCOMPARE(room.pattern.kind(), TestPattern::White);
+        QCOMPARE(room.pattern.coveredRoles(), QStringList({"audience", "stage", "livestream"}));
+    }
+
+    // None and Stop both end it. The output choice stays for the next pattern.
+    void aPatternEndsWhenTheOperatorEndsIt()
+    {
+        Room room;
+        room.pattern.choose(TestPattern::White, "stage");
+        room.pattern.choose(TestPattern::None, "stage");
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+        QVERIFY(room.pattern.coveredRoles().isEmpty());
+
+        room.pattern.choose(TestPattern::White, "stage");
+        room.pattern.stop();
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+        QCOMPARE(room.pattern.role(), QStringLiteral("stage"));
+
+        QSignalSpy changed(&room.pattern, &TestPattern::changed);
+        room.pattern.stop();
+        QCOMPARE(changed.count(), 0);
+    }
+
+    void aPatternOrOutputThatDoesntExistIsRefused()
+    {
+        Room room;
+        room.pattern.choose(TestPattern::White, "stage");
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no test pattern"));
+        room.pattern.choose(TestPattern::Kind(99), "stage");
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("no output"));
+        room.pattern.choose(TestPattern::Identify, "lobby");
+        QCOMPARE(room.pattern.kind(), TestPattern::White);
+        QCOMPARE(room.pattern.role(), QStringLiteral("stage"));
+    }
+
+    // Whichever output the pattern is on, a slide going live ends it. Everything else that changes
+    // the live state leaves it up.
+    void aSlideGoingLiveEndsIt()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        room.pattern.choose(TestPattern::FocusGrid, "stage");
+        room.live.goToBlack();
+        room.live.clearText();
+        room.live.pickBackground("#112233");
+        room.live.clearAll();
+        QCOMPARE(room.pattern.kind(), TestPattern::FocusGrid);
+        QVERIFY(room.live.next());
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+    }
+
+    // An output that's off or has no display doesn't show the pattern, and the operator is told.
+    void theStatusSaysWhereThePatternIsUp()
+    {
+        Room room;
+        QCOMPARE(room.pattern.status(), QString());
+        room.pattern.choose(TestPattern::ColorBars, "");
+        QCOMPARE(room.pattern.shownOn(), QStringList({"audience", "stage"}));
+        QCOMPARE(room.pattern.status(), QStringLiteral("The Color bars test pattern is up on Audience and Stage."));
+
+        QSignalSpy changed(&room.pattern, &TestPattern::changed);
+        room.outputs.setTurnedOff("stage", true);
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(room.pattern.status(), QStringLiteral("The Color bars test pattern is up on Audience."));
+
+        // Reports the display as gone, because the offscreen platform can't unplug one.
+        emit qGuiApp->screenRemoved(room.audience.screen());
+        QVERIFY(changed.count() > 1);
+        QCOMPARE(room.pattern.shownOn(), QStringList());
+        QCOMPARE(room.pattern.status(),
+                 QStringLiteral("The Color bars test pattern is on, but no output it's for is showing."));
+    }
+
+    // During a service, the operator is asked before a pattern hides a slide.
+    void aLiveOutputAsksFirst()
+    {
+        Room room;
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());   // nothing is live
+        room.live.show(song(), 0);
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"),
+                 QStringLiteral("The audience will see the pattern instead of the slide."));
+        QCOMPARE(room.pattern.question(TestPattern::White, "stage"),
+                 QStringLiteral("The stage will see the pattern instead of the slide."));
+        QCOMPARE(room.pattern.question(TestPattern::White, ""),
+                 QStringLiteral("The audience and stage will see the pattern instead of the slide."));
+        QCOMPARE(room.pattern.question(TestPattern::None, ""), QString());
+        QCOMPARE(room.pattern.kind(), TestPattern::None);   // asking puts nothing up
+    }
+
+    void anOutputThatShowsNothingLiveDoesntAsk()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());   // no display
+        room.outputs.setTurnedOff("audience", true);
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
+        room.outputs.setTurnedOff("audience", false);
+        room.live.goToBlack();
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
+        QVERIFY(!room.pattern.question(TestPattern::White, "stage").isEmpty());   // black doesn't cover the stage
+        room.live.clearAll();
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());
+    }
+
+    // The logo, a background, or a stage message is live without a slide.
+    void whatIsLiveWithoutASlideAsksToo()
+    {
+        const QString what = QStringLiteral(" will see the pattern instead of what's on now.");
+        Room room;
+        room.live.pickBackground("#112233");
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), "The audience" + what);
+        room.live.clearBackground();
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());
+        room.live.setLogo(QUuid::createUuid());
+        QVERIFY(room.live.goToLogo());
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), "The audience" + what);
+        room.live.clearAll();
+
+        const StageMessage wrapUp{.id = QUuid::createUuid(), .text = "Wrap up"};
+        room.live.stageMessage()->setSaved({wrapUp});
+        QVERIFY(room.live.stageMessage()->show(wrapUp.id));
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), "The stage" + what);
+    }
+
+    // The stream has the slide's text only if the church shows it there (#386).
+    void theLivestreamAsksOnlyWhenItShowsTheText()
+    {
+        Room room;
+        room.putTheLivestreamOnADisplay();
+        room.live.show(song(), 0);
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"),
+                 QStringLiteral("The livestream will see the pattern instead of the slide."));
+        room.look.setShowsLyrics(false);
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
+    }
+
+    // The operator said yes for this output already, so another pattern on it needs no question.
+    void anOutputAlreadyCoveredDoesntAskAgain()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        room.pattern.choose(TestPattern::White, "audience");
+        QCOMPARE(room.pattern.question(TestPattern::ColorBars, "audience"), QString());
+        QCOMPARE(room.pattern.question(TestPattern::ColorBars, ""),
+                 QStringLiteral("The stage will see the pattern instead of the slide."));
+    }
+
+    // The live state, the crash journal and the settings know nothing of a pattern, so a relaunch
+    // never brings one back.
+    void aPatternChangesNothingElseAndIsntSaved()
+    {
+        QTemporaryDir dir;
+        const QString journal = dir.filePath("live-journal.json");
+        const auto read = [&journal] {
+            QFile file(journal);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        Room room;
+        Recovery recovery;
+        recovery.start(journal, &room.live);
+        room.live.show(song(), 1);
+        const QByteArray before = read();
+        QVERIFY(!before.isEmpty());
+        const QStringList settings = QSettings().allKeys();
+        QSignalSpy live(&room.live, &LiveState::changed);
+        QSignalSpy placement(&room.outputs, &OutputController::placementChanged);
+        QSignalSpy off(&room.outputs, &OutputController::turnedOffChanged);
+
+        room.pattern.choose(TestPattern::White, "");
+        QCOMPARE(read(), before);
+        QCOMPARE(QSettings().allKeys(), settings);
+        room.pattern.stop();
+        QCOMPARE(read(), before);
+        QCOMPARE(live.count() + placement.count() + off.count(), 0);
+        QCOMPARE(room.live.slideIndex(), 1);
+    }
+
+    void theChoicesStartWithNone()
+    {
+        Room room;
+        QStringList names;
+        for (const QVariant &k : room.pattern.kinds())
+            names << k.toMap().value("name").toString();
+        QCOMPARE(names, QStringList({"None", "Identify", "Focus grid", "Color bars", "Gray steps", "White"}));
+        QCOMPARE(room.pattern.kinds().at(3).toMap().value("kind").toInt(), int(TestPattern::ColorBars));
+    }
+
+    void colorBarsAreTheFullColors()
+    {
+        const QImage bars = drawn(TestPattern::ColorBars);
+        const QStringList colors{"#ffffff", "#ffff00", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#0000ff", "#000000"};
+        for (int i = 0; i < colors.size(); ++i) {
+            for (const int y : {0, 1079}) {
+                QCOMPARE(at(bars, 240 * i, y), colors[i]);   // each bar is 240 px wide
+                QCOMPARE(at(bars, 240 * i + 239, y), colors[i]);
+            }
+        }
+    }
+
+    // 1366 px doesn't divide into 8 bars or 11 steps. No column is left out.
+    void barsAndStepsReachBothEdgesOfAnyDisplay()
+    {
+        for (const TestPattern::Kind kind : {TestPattern::ColorBars, TestPattern::GraySteps}) {
+            const QImage image = drawn(kind, {1366, 768});
+            for (int x = 0; x < 1366; ++x)
+                QVERIFY2(at(image, x, 10) != "#123456", qPrintable(QStringLiteral("column %1").arg(x)));
+        }
+    }
+
+    // 11 steps of 10%, black to white.
+    void grayStepsGoFromBlackToWhite()
+    {
+        const QImage steps = drawn(TestPattern::GraySteps, {2200, 1080});
+        const QStringList grays{"#000000", "#1a1a1a", "#333333", "#4d4d4d", "#666666", "#808080",
+                                "#999999", "#b3b3b3", "#cccccc", "#e6e6e6", "#ffffff"};
+        for (int i = 0; i < grays.size(); ++i)
+            QCOMPARE(at(steps, 200 * i + 100, 100), grays[i]);
+    }
+
+    void whiteIsWhiteEverywhere()
+    {
+        QImage white(1920, 1080, QImage::Format_RGB32);
+        white.fill(Qt::white);
+        QCOMPARE(drawn(TestPattern::White), white);
+    }
+
+    // The grid's lines are 1 px, and its outermost pixels are drawn, so a cropped edge shows.
+    void theFocusGridHasOnePixelLinesAndMarksTheEdges()
+    {
+        const QImage grid = drawn(TestPattern::FocusGrid);
+        QCOMPARE(at(grid, 239, 570), QStringLiteral("#000000"));
+        QCOMPARE(at(grid, 240, 570), QStringLiteral("#ffffff"));
+        QCOMPARE(at(grid, 241, 570), QStringLiteral("#000000"));
+        QCOMPARE(at(grid, 270, 599), QStringLiteral("#000000"));
+        QCOMPARE(at(grid, 270, 600), QStringLiteral("#ffffff"));
+        QCOMPARE(at(grid, 270, 601), QStringLiteral("#000000"));
+        const QString mark = QStringLiteral("#ffff00");
+        for (const int x : {0, 500, 960, 1919}) {
+            QCOMPARE(at(grid, x, 0), mark);
+            QCOMPARE(at(grid, x, 1079), mark);
+        }
+        for (const int y : {0, 300, 540, 1079}) {
+            QCOMPARE(at(grid, 0, y), mark);
+            QCOMPARE(at(grid, 1919, y), mark);
+        }
+        // The corner marks are thicker than the edge line.
+        for (const QPoint p : {QPoint(4, 4), QPoint(1915, 4), QPoint(4, 1075), QPoint(1915, 1075)})
+            QCOMPARE(at(grid, p.x(), p.y()), mark);
+    }
+
+    // The circle is as wide as it is high on every shape of display. A stretched image makes it an oval.
+    void theFocusGridsCircleIsRound_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("16:9") << QSize(1920, 1080);
+        QTest::newRow("5:4") << QSize(1280, 1024);
+        QTest::newRow("portrait") << QSize(1080, 1920);
+    }
+    void theFocusGridsCircleIsRound()
+    {
+        QFETCH(QSize, size);
+        const QImage grid = drawn(TestPattern::FocusGrid, size);
+        // The circle is the only thing drawn in cyan. Its outermost pixels each way:
+        int left = size.width(), right = -1, top = size.height(), bottom = -1;
+        for (int y = 0; y < size.height(); ++y) {
+            for (int x = 0; x < size.width(); ++x) {
+                if (grid.pixelColor(x, y) == QColor(Qt::cyan)) {
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                    top = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+            }
+        }
+        QVERIFY(right > left);
+        QVERIFY2(qAbs((right - left) - (bottom - top)) <= 2, qPrintable(QStringLiteral("%1 x %2").arg(right - left).arg(bottom - top)));
+        QVERIFY(right - left > std::min(size.width(), size.height()) / 2);
+        QVERIFY(left > 0 && top > 0);   // clear of the edges
+    }
+
+    // A long name shrinks to fit, so nothing is cut off.
+    void identifyFitsItsTextInside()
+    {
+        const QImage plain = drawn(TestPattern::Identify, {1920, 1080}, "Audience", "W156F1");
+        const QImage longName = drawn(TestPattern::Identify, {1920, 1080}, "Audience",
+                                      "A projector with a very long name that wouldn't fit on one line at full size, hall 2");
+        QVERIFY(plain != longName);
+        QVERIFY(plain != drawn(TestPattern::Identify, {1920, 1080}, "Stage", "W156F1"));
+        for (const QImage &image : {plain, longName}) {
+            for (int y = 40; y < 1040; ++y) {
+                for (const int x : {40, 1879})
+                    QCOMPARE(at(image, x, y), QStringLiteral("#000000"));
+            }
+        }
+    }
+
+    // On a display scaled 2x, the item draws in the display's pixels, not in the scaled units.
+    void theItemDrawsInTheDisplaysOwnPixels()
+    {
+        TestPatternItem item;
+        item.setSize({960, 540});
+        item.setProperty("kind", QVariant::fromValue(TestPattern::FocusGrid));
+        QImage image(1920, 1080, QImage::Format_RGB32);
+        QPainter painter(&image);
+        painter.scale(2, 2);
+        item.paint(&painter);
+        painter.end();
+        QCOMPARE(image, drawn(TestPattern::FocusGrid));
+    }
+};
+
+QTEST_MAIN(TestPatternTest)
+#include "tst_testpattern.moc"

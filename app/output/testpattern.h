@@ -1,0 +1,74 @@
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QStringList>
+#include <QVariantList>
+#include <QtQml/qqmlregistration.h>
+
+class LivestreamLook;
+class OutputController;
+class QJSEngine;
+class QQmlEngine;
+
+namespace visualis {
+class LiveState;
+}
+
+// The test pattern (#426) for checking a projector's focus, color and edges before a service. It
+// covers one output or all of them, above everything the output draws. TestPatternItem draws it.
+//
+// It isn't part of the live state, so the slide, the background and the crash journal carry on
+// under it, and ending it shows what's there. It ends when a slide goes live, so it can't hide a
+// service, and it is never saved. An output that's off (#422) stays off.
+class TestPattern : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    // The choices in order, starting with None, as {kind, name}.
+    Q_PROPERTY(QVariantList kinds READ kinds CONSTANT)
+    Q_PROPERTY(Kind kind READ kind NOTIFY changed)
+    // The output the pattern is for, or "" for all of them. Kept after the pattern ends.
+    Q_PROPERTY(QString role READ role NOTIFY changed)
+    // The outputs the pattern covers. Empty when no pattern is up.
+    Q_PROPERTY(QStringList coveredRoles READ coveredRoles NOTIFY changed)
+    // Those of them that are on a display and not off, so people can see the pattern.
+    Q_PROPERTY(QStringList shownOn READ shownOn NOTIFY changed)
+    // Says for the operator which pattern is up and where, e.g. "The Color bars test pattern is up on
+    // Audience and Stage." Empty when no pattern is up.
+    Q_PROPERTY(QString status READ status NOTIFY changed)
+
+public:
+    enum Kind { None, Identify, FocusGrid, ColorBars, GraySteps, White };
+    Q_ENUM(Kind)
+
+    TestPattern(OutputController *outputs, visualis::LiveState *live, LivestreamLook *livestream,
+                QObject *parent = nullptr);
+    static TestPattern *create(QQmlEngine *qml, QJSEngine *);
+
+    // Puts `kind` up on the output `role`, or on every output for "". None ends the pattern.
+    Q_INVOKABLE void choose(TestPattern::Kind kind, const QString &role);
+    // What to ask the operator before choose(), because the pattern would hide something live on an
+    // output that shows it now. Empty when there's nothing to ask.
+    Q_INVOKABLE QString question(TestPattern::Kind kind, const QString &role) const;
+    Q_INVOKABLE void stop();
+
+    QVariantList kinds() const;
+    Kind kind() const { return m_kind; }
+    QString role() const { return m_role; }
+    QStringList coveredRoles() const;
+    QStringList shownOn() const;
+    QString status() const;
+
+signals:
+    void changed();
+
+private:
+    QPointer<OutputController> m_outputs;
+    QPointer<visualis::LiveState> m_live;
+    QPointer<LivestreamLook> m_livestream;
+    Kind m_kind = None;
+    QString m_role;
+};

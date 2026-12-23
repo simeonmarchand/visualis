@@ -178,6 +178,8 @@ qt_add_qml_module(visualis_ui
         output/stagelayout.h output/stagelayout.cpp
         output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
+        output/testpattern.h output/testpattern.cpp
+        output/testpatternitem.h output/testpatternitem.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
