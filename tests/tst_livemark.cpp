@@ -257,6 +257,24 @@ private slots:
         QCOMPARE(liveMark.text(), mark);
     }
 
+    // The sentence about a slide that's live but not seen ends with this (#578).
+    void theReasonSaysWhyTheAudienceDoesNotSeeTheSlide()
+    {
+        LiveState live;
+        prepare(live);
+        const LiveMark mark(&live);
+        QVERIFY(live.show(textItem("Welcome!")));
+        QCOMPARE(mark.offScreenReason(), QString());
+        live.clearText();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("cleared"));
+        live.goToBlack();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("black"));
+        live.goToLogo();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("covered by the logo"));
+        QVERIFY(live.show(lowerThirdItem("livestream")));
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("on the livestream only"));
+    }
+
     // The word for the whole output, which the right rail shows. It counts everything that's on,
     // whichever slide put it there.
     void theOutputsWordCountsEverythingThatIsOn_data()

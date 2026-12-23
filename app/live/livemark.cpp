@@ -89,6 +89,18 @@ QString LiveMark::text() const
     return wordFor(m_state);
 }
 
+QString LiveMark::offScreenReason() const
+{
+    switch (m_state) {
+    case Live: return {};
+    case Cleared: return QStringLiteral("cleared");
+    case Black: return QStringLiteral("black");
+    case Logo: return QStringLiteral("covered by the logo");
+    case Stream: return QStringLiteral("on the livestream only");
+    }
+    return {};
+}
+
 QString LiveMark::outputText() const
 {
     return wordFor(m_outputState);
