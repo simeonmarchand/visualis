@@ -8,6 +8,7 @@
 #include "live/songusagerecorder.h"
 #include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
+#include "output/testpattern.h"
 #include "pco/planimporter.h"
 #include "pco/planningcenter.h"
 
@@ -171,7 +172,7 @@ int main(int argc, char *argv[])
     std::optional<SongUsageRecorder> usage;
     if (songs && live && outputs) {
         usage.emplace(songs, live);
-        usage->followOutputs(outputs);
+        usage->followOutputs(outputs, engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern"));
     }
 
     // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;
