@@ -1626,7 +1626,6 @@ private slots:
         click(window, serviceTile(window, 0, 1));
         QTRY_COMPARE(m_live->slideIndex(), 1);
         const Content content = m_live->content();
-        QSignalSpy contentChanged(m_live, &LiveState::changed);
 
         QVERIFY(openLabels(0, 1));
         QVERIFY(popupItem(labelMenu, "slideLabelNone")->property("chosen").toBool());
