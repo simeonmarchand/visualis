@@ -146,9 +146,9 @@ public:
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads
     // the text; "" if the song has no such slide (yet).
     Q_INVOKABLE QString slideKeyAt(const QString &text, int position) const;
-    // Where that slide's block starts in the text, the other way round. A group's first slide starts at
-    // its header. -1 if the text doesn't have the slide, or while a slide typed into its group or taken
-    // out of it isn't applied yet.
+    // The reverse lookup: the position where that slide's block starts in the text. A group's first slide
+    // starts at the group's header. Returns -1 if the text doesn't have the slide. Also returns -1 while
+    // the text has a slide added to or removed from the group that isn't applied yet.
     Q_INVOKABLE int slideStart(const QString &text, const QString &key) const;
 
     Q_INVOKABLE void renameGroup(const QString &id, const QString &label);

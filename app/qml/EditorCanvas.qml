@@ -16,7 +16,7 @@ Item {
     property string problems: ""
     // A note under the problems, such as why nothing here can be changed.
     property string note: ""
-    // Says whether the audience or the stage sees this (#578). The editor sets its `live`, or its text.
+    // Says whether the audience or the stage sees this (#578). The editor sets the bar's `live` or its text.
     readonly property alias onScreenBar: onScreenBar
     property real safeAreaX: 0
     property real safeAreaY: 0
@@ -179,8 +179,8 @@ Item {
                 ScrollBar.vertical: VScrollBar {}
                 ScrollBar.horizontal: VScrollBar {}
 
-                // It's in the margin over the artboard, on the viewport and not its content, so nothing
-                // moves when it comes or goes. On a zoomed canvas, scrolling to the top clears the slide of it.
+                // The bar is in the margin above the artboard. Its parent is the viewport, not the content, so
+                // nothing moves when it shows or hides. If a zoomed slide is under the bar, scroll to the top to uncover it.
                 OnScreenBar {
                     id: onScreenBar
                     objectName: "canvasOnScreenBar"

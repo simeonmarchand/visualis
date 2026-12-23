@@ -133,8 +133,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
-    // #578: the live slide's block has Show's mark, in the text and in the preview. The mark coming, changing
-    // and going never moves the text, the caret or the scroll place, and typing carries on.
+    // #578: the live slide's block has the same mark as in Show, in the text and in the preview. Showing,
+    // changing or hiding the mark never moves the text, the caret or the scroll position, or interrupts typing.
     void theLiveSlidesBlockIsMarked()
     {
         QQuickWindow *window = reflowWindow();
@@ -180,7 +180,7 @@ private slots:
         QVERIFY(text->hasActiveFocus());
     }
 
-    // Splitting a slide after the live one hides the mark at most until the typing pause applies it.
+    // Splitting a slide after the live one may hide the mark, but only until the typing pause applies the split.
     void splittingALaterSlideKeepsTheMark()
     {
         QQuickWindow *window = reflowWindow();
@@ -196,7 +196,7 @@ private slots:
     }
 
     // A song live from the library stays as it went live (#44). Splitting a slide before the live one gives
-    // the live slide's key to another slide, which must not say LIVE, before the typing pause or after it.
+    // the live slide's key to a different slide. That slide must not say LIVE, before or after the typing pause.
     void splittingAnEarlierSlideMarksNoOtherSlide()
     {
         QQuickWindow *window = reflowWindow();

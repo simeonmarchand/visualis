@@ -10,19 +10,19 @@ using namespace visualis;
 
 namespace {
 
-// The live slide's place in `slides`, as LiveDocument::row.
+// The live slide's index in `slides`. See LiveDocument::row.
 int rowOf(const LiveState &live, const QVariantList &slides)
 {
     const SongSlide *now = live.currentSlide();
     if (!now)
         return -1;
-    // A repeated group's slides share a key, so the slide is found by how many times it has played.
+    // A repeated group's slides share a key, so count how many times the slide has played to find its row.
     qsizetype plays = std::count_if(live.slides().cbegin(), live.slides().cbegin() + live.slideIndex() + 1,
                                     [now](const LiveSlide &s) {
                                         return s.slide.groupId == now->groupId && s.slide.indexInGroup == now->indexInGroup;
                                     });
     const QString key = slideKey(now->groupId, now->indexInGroup);
-    // PassageEditor names a reading's slide by its group, which has only that slide.
+    // PassageEditor identifies a reading's slide by its group, because each group has only one slide.
     const QString group = now->groupId.toString(QUuid::WithoutBraces);
     int row = -1;
     for (int i = 0; i < slides.size() && plays > 0; ++i) {

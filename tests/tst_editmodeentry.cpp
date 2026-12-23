@@ -103,9 +103,9 @@ private slots:
         QVERIFY(emptyStateShows(window, reason));
     }
 
-    // #578: Edit marks the live slide as Show does, and says over the canvas that the song is on screen.
-    // A song that isn't live has neither. Going live and clearing change only the marks: the strip keeps
-    // its rows and the canvas stays where it is.
+    // #578: Edit marks the live slide as Show does, and says above the canvas that the song is on screen.
+    // A song that isn't live has neither. Going live and clearing change only the marks. The strip keeps
+    // its rows and the canvas doesn't move.
     void editMarksTheLiveSlide()
     {
         QQuickWindow *window = serviceWindow();
@@ -131,10 +131,10 @@ private slots:
         QVERIFY(bar->isVisible());
         QCOMPARE(bar->property("text").toString(), QStringLiteral("On screen now"));
         QVERIFY(!findItem(placedItem(list, 0), "stripLive")->isVisible());
-        // It's in the space over the slide, not on it.
+        // The bar is in the space above the slide, not on the slide.
         QVERIFY(bar->mapRectToScene(bar->boundingRect()).bottom() <= canvasBefore.top());
 
-        // A click on the bar reaches the canvas under it, which deselects.
+        // A click on the bar reaches the canvas under it, which clears the selection.
         session(window)->selectSlide(session(window)->previewSlides().value(1).toMap().value("key").toString(), false);
         click(window, bar);
         QTRY_VERIFY(session(window)->selectedKeys().isEmpty());

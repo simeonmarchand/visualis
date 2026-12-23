@@ -563,7 +563,7 @@ private slots:
         QVERIFY(buttonStart.x() + button->width() <= callout->width());
     }
 
-    // #578: at oneLineWidth the whole message shows on one line, and any less cuts it off.
+    // #578: at oneLineWidth the whole message fits on one line. Any narrower width cuts it off.
     void aCalloutKnowsTheWidthOfItsMessage()
     {
         QQmlApplicationEngine engine;

@@ -50,7 +50,7 @@ private slots:
         QTRY_VERIFY(!themeItem("creditLine")->isVisible());
     }
 
-    // #578: Theme mode says when the template it shows is the live slide's, or the stage's.
+    // #578: Theme mode says when the live slide or the stage uses the template it shows.
     void theNoteSaysTheTemplateIsInUse()
     {
         QVERIFY(openThemeView());
@@ -85,7 +85,7 @@ private slots:
         QTRY_COMPARE(note->property("text").toString(), QStringLiteral("On the stage now"));
     }
 
-    // What the note promises. LiveState changes the background only when a slide goes live.
+    // Checks what the note says: LiveState changes the background only when a slide goes live.
     void anEditReachesTheLiveSlideAtOnceButABackgroundWaits()
     {
         QVERIFY(openThemeView());

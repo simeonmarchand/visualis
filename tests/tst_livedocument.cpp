@@ -24,7 +24,7 @@ Song repeatingSong()
     return song;
 }
 
-// The slides as Edit lists them, in the song's own arrangement with its disabled slides.
+// The slides as Edit lists them: in the song's own arrangement, including its disabled slides.
 QVariantList listed(const Song &song)
 {
     QVariantList out;
@@ -105,7 +105,7 @@ private slots:
         QVERIFY(!document.live());
     }
 
-    // Both plays of the Chorus have the same keys. Only the one that's live is marked, as in Show.
+    // Both plays of the Chorus have the same keys. Only the live one is marked, as in Show.
     void aRepeatedGroupMarksThePlayThatIsLive()
     {
         const Song song = repeatingSong();
@@ -119,7 +119,7 @@ private slots:
         QCOMPARE(document.row(), 5);
     }
 
-    // The service can play the song in another order than Edit lists it.
+    // The service can play the song in a different order than Edit lists it.
     void aServicesOwnOrderFindsTheSlideInEditsOrder()
     {
         Song song = repeatingSong();
@@ -138,7 +138,7 @@ private slots:
         QVERIFY(document.live());
     }
 
-    // Edit lists a disabled slide, but it never goes live, so the rows and the live slides don't match one to one.
+    // Edit lists a disabled slide, but it never goes live, so row numbers and live slide numbers can differ.
     void aDisabledSlideBeforeItDoesNotMoveTheMark()
     {
         Song song = repeatingSong();
@@ -152,9 +152,9 @@ private slots:
         QCOMPARE(document.row(), 2);
     }
 
-    // Edits to a song while it's live, in a group of slides "A", "B" and so on. A song live from the library
-    // stays as it went live (#44), so a slide is marked only if its text is what the audience sees. A
-    // service's live copy takes the edit, and the mark stays on the slide it shows then.
+    // Edits to a song while it is live, in a group of slides "A", "B" and so on. A song live from the
+    // library stays as it went live (#44), so a slide is marked only if its text is what the audience sees.
+    // A service's live copy takes the edit, and the mark stays on the slide that the copy then shows.
     void anEditMarksOnlyTheTextTheAudienceSees_data()
     {
         QTest::addColumn<QStringList>("before");
@@ -171,7 +171,7 @@ private slots:
         QTest::newRow("it's the last and is removed") << QStringList{"A", "B"} << 1 << QStringList{"A"} << -1 << 0;
         QTest::newRow("text on two slides, the first removed")
             << QStringList{"B", "B", "C"} << 1 << QStringList{"B", "C"} << -1 << 1;
-        // Either slide has the text that the audience sees.
+        // Both slides have the text that the audience sees, so either one can be marked.
         QTest::newRow("text on two slides, one added before")
             << QStringList{"B", "B"} << 1 << QStringList{"A", "B", "B"} << 1 << 1;
     }
@@ -211,7 +211,7 @@ private slots:
         QCOMPARE(inService.slides().at(inService.row()).toMap().value("text").toString(), service.currentText());
     }
 
-    // PassageEditor names a reading by its service item, and each slide by its group's id alone.
+    // PassageEditor identifies a reading by its service item, and each slide by its group's id alone.
     void anItemIsFoundByItsIdAndItsGroups()
     {
         const LiveItem item = textItem();
@@ -225,7 +225,7 @@ private slots:
         QCOMPARE(document.row(), 1);
     }
 
-    // A clear or a cover changes LiveMark's word, not which slide is live. Nothing here is redrawn for it.
+    // A clear or a cover changes LiveMark's word, not which slide is live. LiveDocument causes no redraw for it.
     void itReportsOnlyAChange()
     {
         const Song song = repeatingSong();

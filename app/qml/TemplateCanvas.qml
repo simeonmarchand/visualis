@@ -19,10 +19,10 @@ EditorCanvas {
     readonly property bool dragging: regionFrame.dragging
     readonly property rect dragFrame: regionFrame.dragFrame
 
-    // Whether the live slide, or the stage, draws with this template (#578).
+    // Whether the live slide or the stage draws with this template (#578).
     readonly property bool onSlide: LiveTemplates.ids.includes(editor.templateId)
     readonly property bool onStage: stageKind && StageLayout.drawnId === editor.templateId
-    // A built-in can't be changed, and a slide held back as it was (LiveState.heldBack) takes no changes.
+    // A built-in template can't be changed, and a held-back slide (LiveState.heldBack) takes no changes.
     readonly property bool changesShow: !editor.builtIn && (onStage || LiveState.heldBack === "")
 
     // A press on a box or its frame, before the drag starts.

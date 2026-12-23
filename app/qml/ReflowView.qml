@@ -81,7 +81,7 @@ SongSessionView {
         spacing: Theme.sm
         visible: view.session.loaded && !view.showsReading
 
-        // As tall as the bar at least, so the text below stays put when the bar comes or goes.
+        // At least as tall as the bar, so the text below doesn't move when the bar shows or hides.
         RowLayout {
             Layout.fillWidth: true
             Layout.minimumHeight: songBar.implicitHeight
@@ -129,7 +129,7 @@ SongSessionView {
                     wrapMode: TextArea.Wrap
                     selectByMouse: true
                     padding: Theme.md
-                    // Always kept free for the live mark, so the lines never wrap differently for it.
+                    // Always reserved for the live mark, so the mark never changes how the lines wrap.
                     rightPadding: Theme.md + liveMetrics.implicitWidth + Theme.sm
                     background: Rectangle {
                         color: Theme.bgSurface
@@ -141,22 +141,22 @@ SongSessionView {
                     onTextChanged: if (activeFocus) lyricsDirty.restart()
                     onActiveFocusChanged: if (!activeFocus) view.endTypingStep()
 
-                    // The live slide's mark, beside the first line of its block (#578). It's over the text
-                    // and not in it, so the text, the caret and the scroll place don't change.
+                    // The live slide's mark, beside the first line of its block (#578). It is drawn over the text,
+                    // not inserted in it, so the text, the caret and the scroll position don't change.
                     LiveBadge {
                         objectName: "reflowLive"
                         readonly property string key: songPreview.slides[songLive.row]?.key ?? ""
-                        // Through `groups` too, as cursorKey is, so it's found again once a typing pause applies the text.
+                        // Depends on `groups` too, as cursorKey does, so it updates after a typing pause applies the text.
                         readonly property int start: view.visible && view.session.groups.length > 0
                             ? view.session.slideStart(lyricsArea.text, key) : -1
-                        // Read again when the lines wrap differently.
+                        // Re-evaluated when the line wrapping changes.
                         readonly property rect line: start >= 0 && lyricsArea.contentHeight > 0 && lyricsArea.width > 0
                             ? lyricsArea.positionToRectangle(start) : Qt.rect(0, 0, 0, 0)
                         visible: start >= 0
                         x: lyricsArea.width - width - Theme.md
                         y: Math.round(line.y + (line.height - height) / 2)
                     }
-                    // Never shown. It's as wide as the widest mark.
+                    // Never shown. It is as wide as the widest mark.
                     VBadge {
                         id: liveMetrics
                         visible: false
@@ -245,7 +245,7 @@ SongSessionView {
                     font: Theme.fontSection
                     color: Theme.textSecondary
 
-                    // Beside the text and out of the layout, so the verses don't move (#578).
+                    // Beside the text and outside the layout, so the verses don't move (#578).
                     LiveBadge {
                         objectName: "verseSlideLive"
                         visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === readingLive.row

@@ -65,7 +65,7 @@ LiveItem item(ServiceItem::Kind kind, const std::optional<Song> &song, const QJs
 
 } // namespace
 
-// Which templates the live slide draws with, for each way a slide can get one (#578).
+// Which templates draw the live slide, for each way a slide can get one (#578).
 class LiveTemplatesTest : public QObject
 {
     Q_OBJECT
@@ -110,7 +110,7 @@ private slots:
             << item(Kind::Scripture, reading, picking(kVerses), passage) << 0
             << QStringList{idText(kVerses.id), idText(kReference.id)};
 
-        // Its picture is the item's own, and the template draws nothing.
+        // The picture is the item's own, and the template draws nothing.
         QTest::newRow("a media item uses none")
             << item(Kind::Media, std::nullopt, picking(kServices)) << 0 << QStringList();
     }
@@ -125,7 +125,7 @@ private slots:
         QCOMPARE(templates.ids(), used);
     }
 
-    // Moving to a slide in the same template changes nothing in Theme mode.
+    // Moving to a slide with the same template changes nothing in Theme mode.
     void itReportsOnlyAChange()
     {
         LiveState live;

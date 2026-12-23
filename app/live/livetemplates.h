@@ -10,18 +10,18 @@
 class QJSEngine;
 class QQmlEngine;
 
-// The templates that the live slide draws with (#578), for Theme mode's "Used on screen now". An edit
-// to one of them reaches the audience. LiveMark says whether the audience sees the slide.
+// The templates that draw the live slide (#578), for Theme mode's "Used on screen now". An edit to
+// one of them reaches the audience. LiveMark says whether the audience sees the slide.
 //
-// Text or a background left up from an earlier item doesn't count. The live state doesn't know its
-// template, and an edit to that template doesn't change it.
+// Text or a background still showing from an earlier item doesn't count. The live state doesn't
+// record its template, and an edit to that template doesn't change what is showing.
 class LiveTemplates : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Their ids without braces. Empty when no slide is live, or when the live one is a media item's,
-    // which draws no boxes.
+    // The template ids, without braces. Empty when no slide is live, or when the live slide is a media
+    // item's, which draws no boxes.
     Q_PROPERTY(QStringList ids READ ids NOTIFY changed)
 
 public:

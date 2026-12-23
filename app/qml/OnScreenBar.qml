@@ -1,17 +1,17 @@
 import QtQuick
 import Visualis.Ui
 
-// One line that says whether the audience sees what's being edited (#578). It only informs, so clicks go
-// through it. Each view gives it a place that's always free, so nothing moves when it comes or goes.
+// One line that says whether the audience sees what is being edited (#578). It has no controls, so clicks
+// pass through it. Each view reserves space for it, so nothing moves when it shows or hides.
 Rectangle {
     id: bar
 
     // Whether the open document is live. Theme mode sets `text` and `lit` instead.
     property bool live: false
     property string text: live ? LiveMark.sentence : ""
-    // True while the audience, or the stage, sees it. The callout is then orange, as LIVE is, and otherwise grey.
+    // True while the audience or the stage sees it. The callout is then orange, like LIVE. Otherwise it is grey.
     property bool lit: LiveMark.onScreen
-    // More to say, in a tooltip.
+    // More detail, shown in a tooltip.
     property string detail: ""
 
     visible: text !== ""

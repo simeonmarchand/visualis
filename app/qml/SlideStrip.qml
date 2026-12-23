@@ -466,8 +466,8 @@ Rectangle {
                             }
                         }
 
-                        // The slide number, the live mark (#578), the slide label (#405), and the background and
-                        // notes indicators below the thumbnail.
+                        // Below the thumbnail: the slide number, the live mark (#578), the slide label (#405), and the
+                        // background and notes indicators.
                         RowLayout {
                             anchors.left: thumbBox.left
                             anchors.right: thumbBox.right

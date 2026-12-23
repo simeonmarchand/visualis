@@ -257,7 +257,7 @@ private slots:
         QCOMPARE(liveMark.text(), mark);
     }
 
-    // The sentence about a slide that's live but not seen ends with this (#578).
+    // The end of the sentence about a slide that is live but not seen (#578).
     void theReasonSaysWhyTheAudienceDoesNotSeeTheSlide()
     {
         LiveState live;
@@ -277,7 +277,7 @@ private slots:
         QCOMPARE(mark.offScreenReason(), QStringLiteral("on the livestream only"));
     }
 
-    // Reflow keeps this much space free.
+    // Reflow reserves this much space.
     void theLongestWordIsKnown()
     {
         QCOMPARE(LiveMark::longestText(), QStringLiteral("CLEARED"));

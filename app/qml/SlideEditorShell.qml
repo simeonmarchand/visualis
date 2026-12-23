@@ -62,7 +62,7 @@ FocusScope {
         slideStrip.run(command, slideKey)
     }
 
-    // Marks the live slide in the strip, and says over the canvas that the document is live (#578).
+    // Marks the live slide in the strip, and says above the canvas that the document is live (#578).
     LiveDocument {
         id: liveDocument
         documentId: shell.session.documentId

@@ -21,14 +21,14 @@ class LiveMark : public QObject
     Q_PROPERTY(State state READ state NOTIFY changed)
     // The word for `state`, such as "CLEARED".
     Q_PROPERTY(QString text READ text NOTIFY changed)
-    // The longest of those words, for a view that keeps space free for the mark (#578).
+    // The longest of those words, for a view that reserves space for the mark (#578).
     Q_PROPERTY(QString longestText READ longestText CONSTANT)
     // Whether the audience sees the slide. If they do, the mark says LIVE.
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
-    // Why the audience doesn't see the live slide, to end a sentence such as "Live, but cleared" (#578).
-    // Empty while they see it.
+    // Why the audience doesn't see the live slide. It ends a sentence such as "Live, but cleared" (#578).
+    // Empty while the audience sees the slide.
     Q_PROPERTY(QString offScreenReason READ offScreenReason NOTIFY changed)
-    // What Edit and Reflow say about a document that's live: "On screen now", or "Live, but " and the reason.
+    // What Edit and Reflow say about a live document: "On screen now", or "Live, but " and the reason.
     Q_PROPERTY(QString sentence READ sentence NOTIFY changed)
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)

@@ -186,7 +186,7 @@ private slots:
         QCOMPARE(m_editor->slideKeyAt(inserted, int(inserted.indexOf("new"))), QString());
     }
 
-    // Reflow marks the live slide's block where it starts (#578). A group's first slide starts at its header.
+    // Reflow puts the live mark where the slide's block starts (#578). A group's first slide starts at its header.
     void slideStartFindsTheSlidesBlock()
     {
         const QString text = m_editor->lyrics();
@@ -198,10 +198,10 @@ private slots:
         QCOMPARE(m_editor->slideStart(text, QString()), -1);
         QCOMPARE(m_editor->slideStart(text, QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), -1);
         QCOMPARE(m_editor->slideStart(QString(), keys[0]), -1);
-        // Lines typed above it, not applied yet, move it down.
+        // Lines typed above the block move its start down, even before they are applied.
         const QString typed = QString(text).replace("[Intro]", "[Intro]\nnew line");
         QCOMPARE(m_editor->slideStart(typed, keys[2]), int(typed.indexOf("[Chorus]")));
-        // Until a slide typed in the same group is applied, the group's keys can name other slides.
+        // Until a slide typed in the same group is applied, the group's keys can name different slides.
         const QString split = QString(text).replace("That saved", "new slide\n\nThat saved");
         QCOMPARE(m_editor->slideStart(split, keys[1]), -1);
         QCOMPARE(m_editor->slideStart(split, keys[2]), int(split.indexOf("[Chorus]")));

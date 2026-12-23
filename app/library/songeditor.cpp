@@ -418,7 +418,7 @@ int SongEditor::slideStart(const QString &text, const QString &key) const
     QList<int> lines{0};
     for (qsizetype at = text.indexOf(QLatin1Char('\n')); at >= 0; at = text.indexOf(QLatin1Char('\n'), at + 1))
         lines << int(at + 1);
-    // Slides come in order in the text, so a binary search over its lines reads it only a few times.
+    // The text has the slides in order, so a binary search over its lines finds one in a few reads.
     const auto firstLineOf = [&](int wantedGroup, int wantedSlide) {
         return std::partition_point(lines.cbegin(), lines.cend(), [&](int line) {
             const LyricsPosition at = lyricsPositionAt(text, line);
@@ -428,7 +428,7 @@ int SongEditor::slideStart(const QString &text, const QString &key) const
     const auto start = firstLineOf(group, slide->index);
     if (start == lines.cend() || slideKeyAt(text, *start) != key)
         return -1;
-    // While the group has another number of slides in the text, the key can name another slide there.
+    // While the group has a different number of slides in the text, the key can name a different slide there.
     const int lastLine = *std::prev(firstLineOf(group + 1, 0));
     return lyricsPositionAt(text, lastLine).slide + 1 == g->slides.size() ? *start : -1;
 }
