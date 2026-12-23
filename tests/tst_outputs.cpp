@@ -1448,9 +1448,9 @@ private slots:
         performanceStats()->setOn(true);
         const auto text = [](QQuickWindow *w) { return findItem(w, "performanceText")->property("text").toString(); };
         QVERIFY(text(audience).startsWith("1920 × 1080"));
-        QTRY_VERIFY(text(audience).contains("Video"));
+        QTRY_VERIFY(text(audience).contains("arrived"));   // the line about the playing video
         QTRY_VERIFY(!text(livestream).contains("Measuring"));
-        QVERIFY(!text(livestream).contains("Video"));
+        QVERIFY(!text(livestream).contains("arrived"));
     }
 
     // The window draws each pattern, and each one looks different from the one before.
