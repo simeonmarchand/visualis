@@ -38,6 +38,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Search folders**: folders on this Mac that the user picks in the General section of Settings. When a library file is missing, the app looks in these folders for a file with the same name. The search runs after the preflight, or when the user clicks Search now. The app uses a found file only when its SHA-256 matches the asset's SHA-256 (#421). The code is `MissingMediaSearch` in `app/library/missingmediasearch.h`.
 
+**Media playlist**: a named list of the library's images and videos, in an order the operator sets (#419). The app calls it a playlist. It holds references, so a file can be in several playlists, and removing it from one doesn't delete the file. **All Media** is the media pane's list of every file. It isn't a playlist. `MediaPlaylist` in `core/media/mediaplaylist.h`.
+
 **Background layer**: the live background, whether it is cleared, and the transition it arrived with. The live background is a media asset or a solid color. The type is `BackgroundLayer` in `core/live/liveitem.h`. Outputs are views of the background layer.
 
 **Solid color background**: a background that is one color. It is stored as `"#RRGGBB"` in every place where an asset id can name a background (#399). A solid color background is a value, not a media asset. It has no file, so it is never missing and never appears in the media library. `BackgroundRef` in `core/media/backgroundref.h` holds either a media asset id or a solid color.

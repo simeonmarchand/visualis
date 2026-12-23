@@ -133,8 +133,9 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 
 **Scripture and media**
 - Install more translations, each with a recorded license basis (7.1, #418).
-- Media bins or playlists, a list view, and a thumbnail size slider (#419).
-- How long a still shows, and whether it then goes to the next item or loops (#574). This waits for bins (#419), which give the items an order.
+- Media playlists are done (#419). A playlist is a named list of images and videos in an order the operator sets, and a file can be in several.
+- A list view and a thumbnail size slider in the media pane (#575).
+- How long a still shows, and whether it then goes to the next item or loops (#574). Media playlists (#419) now give the items an order. The library doesn't record which playlist a live file was started from, so #574 has to decide how to find the next item.
 
 **Library and files**
 - Several libraries, each holding any kind of content (D13, #431).
