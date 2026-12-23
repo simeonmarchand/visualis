@@ -1,10 +1,12 @@
 #pragma once
 
 #include "live/savedlist.h"
+#include "template/overrides.h"
 
 #include <QJsonObject>
 #include <QString>
 #include <QUuid>
+#include <QVariantMap>
 
 #include <optional>
 
@@ -32,5 +34,8 @@ QList<SlideLabel> builtInSlideLabels();
 // The saved list of slide labels, for savedlist.h and savedliststore.h. Each is stored as {"id", "name"}
 // plus "color" if it has one, and its `extra`.
 const SavedListKind<SlideLabel> &savedSlideLabels();
+
+// A slide's label for QML, as {id, name}. {} for none.
+QVariantMap toVariantMap(const std::optional<overrides::SlideLabelRef> &label);
 
 } // namespace visualis

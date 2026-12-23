@@ -158,6 +158,8 @@ public:
     bool slideBackgroundMixed() const override { return false; }
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
+    QVariantMap slideLabel() const override { return {}; }
+    bool slideLabelMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 4000; }
     bool regionTakesSlideText() const override { return m_regionId == QStringLiteral("label"); }
     bool slideRegionTextOverridden() const override { return ownRegionText; }
@@ -238,6 +240,7 @@ public:
     void setSlideEnabled(bool) override {}
     void setSlideBackground(const QString &) override {}
     void setSlideNotes(const QString &) override {}
+    void setSlideLabel(const QVariantMap &) override {}
     bool flush() override { return true; }
 
 private:

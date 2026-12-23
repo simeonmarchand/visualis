@@ -574,6 +574,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
         map.insert("hasBackground", !slideBg.isEmpty());
         map.insert("notes", slides[i].notes);
         map.insert("hasNotes", !slides[i].notes.trimmed().isEmpty());
+        map.insert("label", toVariantMap(overrides::slideLabel(shown)));
         list[i] = map;
     }
     return list;
@@ -1330,6 +1331,16 @@ bool SongEditor::slideNotesMixed() const
                        [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
 }
 
+QVariantMap SongEditor::slideLabel() const
+{
+    return toVariantMap(selectedSettings().label);
+}
+
+bool SongEditor::slideLabelMixed() const
+{
+    return selectedSettings().labelMixed;
+}
+
 bool SongEditor::regionTakesSlideText() const
 {
     const Template t = inspectedTemplate();
@@ -1598,6 +1609,11 @@ void SongEditor::setSlideNotes(const QString &notes)
     editSelected([&normalized](QJsonObject &o) {
         return overrides::setSlideNotes(o, normalized);
     }, QStringLiteral("notes"));
+}
+
+void SongEditor::setSlideLabel(const QVariantMap &label)
+{
+    changeSlides({{QStringLiteral("label"), label}});
 }
 
 void SongEditor::styleEdited(const QString &mergeKey, const QStringList &notes)

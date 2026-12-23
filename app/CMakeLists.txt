@@ -138,6 +138,8 @@ qt_add_qml_module(visualis_ui
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
         qml/SlideLabelRow.qml
+        qml/SlideLabelChip.qml
+        qml/SlideLabelMenu.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml

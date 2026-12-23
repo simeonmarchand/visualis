@@ -22,6 +22,7 @@ Item {
     readonly property string duration: background.duration ?? ""
     property string groupLabel
     property string groupColor
+    property var slideLabel: ({})   // see SlideLabelRow
     property bool isCurrent: false
     property bool isNext: false
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
@@ -96,7 +97,7 @@ Item {
             }
         }
 
-        // Compact header bar: slide number, group label, and LIVE / NEXT status badge.
+        // Compact header bar: slide number, group label, slide label, and LIVE / NEXT status badge.
         Item {
             id: labelBar
             anchors.top: accentBar.bottom
@@ -119,6 +120,7 @@ Item {
                 groupColor: tile.groupColor
                 slideNumber: tile.slideNumber
                 groupStart: tile.groupStart
+                slideLabel: tile.slideLabel
                 isCurrent: tile.isCurrent
                 isNext: tile.isNext
                 inSelection: tile.inSelection

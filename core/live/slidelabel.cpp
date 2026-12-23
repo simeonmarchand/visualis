@@ -1,7 +1,6 @@
 #include "live/slidelabel.h"
 
 #include "library/hexcolor.h"
-#include "template/overrides.h"
 
 namespace visualis {
 
@@ -68,6 +67,13 @@ const SavedListKind<SlideLabel> &savedSlideLabels()
                                                 QStringLiteral("slide_labels"),
                                                 builtInSlideLabels};
     return kind;
+}
+
+QVariantMap toVariantMap(const std::optional<overrides::SlideLabelRef> &label)
+{
+    if (!label)
+        return {};
+    return {{QStringLiteral("id"), label->id.toString(QUuid::WithoutBraces)}, {QStringLiteral("name"), label->name}};
 }
 
 } // namespace visualis

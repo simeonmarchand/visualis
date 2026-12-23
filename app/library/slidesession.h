@@ -62,6 +62,10 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
+    // The first selected slide's label (#405) as {id, name}, or {} for none. SlideLabels::shown gives the
+    // name and color to show.
+    Q_PROPERTY(QVariantMap slideLabel READ slideLabel NOTIFY selectionChanged)
+    Q_PROPERTY(bool slideLabelMixed READ slideLabelMixed NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
     // Whether the selected region takes a slide's own text, and whether any selected slide has
     // its own text for it (#504).
@@ -99,6 +103,8 @@ public:
     virtual QString slideTemplateId() const { return {}; }
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
+    virtual QVariantMap slideLabel() const = 0;
+    virtual bool slideLabelMixed() const = 0;
     virtual int maxSlideNotesLength() const = 0;
     virtual bool regionTakesSlideText() const = 0;
     virtual bool slideRegionTextOverridden() const = 0;
@@ -151,6 +157,8 @@ public:
     // An asset id, a color "#RRGGBB" (#399), or "" for none. Anything else changes nothing.
     Q_INVOKABLE virtual void setSlideBackground(const QString &backgroundId) = 0;
     Q_INVOKABLE virtual void setSlideNotes(const QString &notes) = 0;
+    // {id, name}, or {} for none.
+    Q_INVOKABLE virtual void setSlideLabel(const QVariantMap &label) = 0;
 
     // Selects the slide alone, or with `extend` adds it to the selection or takes it out.
     Q_INVOKABLE virtual void selectSlide(const QString &key, bool extend) = 0;
@@ -172,7 +180,7 @@ signals:
 
 // A SlideSession whose slides are shown but not edited (slidesEditable is false), such as a
 // reading's, which come from the Bible: every slide edit is refused, and there is no slide
-// style, transition, background or notes to show. It has no slide edits to save.
+// style, transition, background, notes or label to show. It has no slide edits to save.
 class ReadOnlySlideSession : public SlideSession
 {
     Q_OBJECT
@@ -202,6 +210,8 @@ public:
     bool slideBackgroundMixed() const override { return false; }
     QString slideNotes() const override { return {}; }
     bool slideNotesMixed() const override { return false; }
+    QVariantMap slideLabel() const override { return {}; }
+    bool slideLabelMixed() const override { return false; }
     int maxSlideNotesLength() const override { return 0; }
     bool regionTakesSlideText() const override { return false; }
     bool slideRegionTextOverridden() const override { return false; }
@@ -235,5 +245,6 @@ public:
     void setSlideEnabled(bool) override {}
     void setSlideBackground(const QString &) override {}
     void setSlideNotes(const QString &) override {}
+    void setSlideLabel(const QVariantMap &) override {}
     bool flush() override { return true; }
 };

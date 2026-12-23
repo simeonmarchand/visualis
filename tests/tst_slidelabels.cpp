@@ -1,7 +1,9 @@
+#include "contrast.h"
 #include "live/savedliststore.h"
 #include "live/slidelabels.h"
 #include "operatorharness.h"
 
+#include <QQmlComponent>
 #include <QSignalSpy>
 
 using namespace visualis;
@@ -111,7 +113,82 @@ private slots:
         QCOMPARE(m_labels->shown({}), QVariantMap());
     }
 
+    // The label takes only the space that the row's other parts leave. In the narrowest tile, with every
+    // mark showing and long names, nothing is pushed out and the group's name keeps the larger part.
+    void aLongLabelLeavesRoomForTheRestOfTheRow_data()
+    {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("marked");
+        QTest::addColumn<QString>("group");
+        QTest::newRow("narrowest tile, every mark") << 146 << true << "Pre-Chorus 2";
+        QTest::newRow("narrowest tile") << 146 << false << "Pre-Chorus 2";
+        QTest::newRow("usual tile, every mark") << 240 << true << "Verse 1";
+        QTest::newRow("text view") << 900 << true << "Verse 1";
+    }
+    void aLongLabelLeavesRoomForTheRestOfTheRow()
+    {
+        QFETCH(int, width);
+        QFETCH(bool, marked);
+        QFETCH(QString, group);
+        QVERIFY(m_labels->setName(id(1), "Instrumental, eight bars, then wait for the drums"));
+        QQuickWindow window;
+        std::unique_ptr<QQuickItem> row(create("SlideLabelRow { height: 18 }"));
+        QVERIFY(row);
+        row->setParentItem(window.contentItem());
+        row->setWidth(width);
+        row->setProperty("groupLabel", group);
+        row->setProperty("slideNumber", 12);
+        row->setProperty("groupStart", true);
+        row->setProperty("isCurrent", marked);
+        row->setProperty("inSelection", marked);
+        row->setProperty("slideLabel", QVariantMap{{"id", id(1)}, {"name", "Instrumental"}});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+        QQuickItem *name = findItem(row.get(), "groupName"), *chip = findItem(row.get(), "slideLabelChip"),
+                   *live = findItem(row.get(), "liveBadge"), *key = findItem(row.get(), "hotKeyBadge");
+        QVERIFY(name && chip && live && key);
+        QTRY_VERIFY(chip->isVisible() && chip->width() >= 8);
+        QVERIFY(key->isVisible());
+        QCOMPARE(live->isVisible(), marked);
+        QQuickItem *last = marked ? live : chip;
+        QTRY_VERIFY2(last->x() + last->width() <= width + 0.5, qPrintable(QString::number(last->x() + last->width())));
+        QVERIFY(chip->x() >= name->x() + name->width());
+        QVERIFY(!marked || live->x() >= chip->x() + chip->width());
+        if (!marked || width > 146)
+            QVERIFY2(name->width() >= std::min(name->implicitWidth(), chip->width()), qPrintable(QString::number(name->width())));
+        QCOMPARE(findItem(chip, "slideLabelName")->isVisible(), chip->width() >= 24);
+        if (width == 900)
+            QCOMPARE(chip->width(), chip->implicitWidth());
+    }
+
+    void aLabelsNameReadsOnPaleAndDarkColors()
+    {
+        std::unique_ptr<QQuickItem> chip(create("SlideLabelChip {}"));
+        QVERIFY(chip);
+        QQuickWindow window;
+        chip->setParentItem(window.contentItem());
+        QVERIFY(!chip->isVisible());
+        chip->setProperty("slideLabel", QVariantMap{{"id", id(1)}, {"name", "Instrumental"}});
+        QVERIFY(chip->isVisible());
+        for (const char *color : {"", "#FFF7C2", "#1A1030", "#FFFFFF", "#000000"}) {
+            QVERIFY(m_labels->setColor(id(1), color));
+            const QColor fill = chip->property("color").value<QColor>();
+            const QColor text = findItem(chip.get(), "slideLabelName")->property("color").value<QColor>();
+            QVERIFY2(contrastRatio(text, fill) >= 4.5, qPrintable(QStringLiteral("%1: %2").arg(color).arg(contrastRatio(text, fill))));
+        }
+    }
+
 private:
+    QQuickItem *create(const QByteArray &qml)
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData("import QtQuick\nimport Visualis.Ui\n" + qml, QUrl("qrc:/tst_slidelabels/item.qml"));
+        auto *item = qobject_cast<QQuickItem *>(component.create());
+        if (!item)
+            qWarning() << component.errorString();
+        return item;
+    }
     QString id(int row) const { return m_labels->data(m_labels->index(row), SlideLabels::IdRole).toString(); }
     QStringList rows() const
     {

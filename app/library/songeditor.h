@@ -121,6 +121,8 @@ public:
     QString slideTemplateId() const override;
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
+    QVariantMap slideLabel() const override;
+    bool slideLabelMixed() const override;
     int maxSlideNotesLength() const override;
     bool regionTakesSlideText() const override;
     bool slideRegionTextOverridden() const override;
@@ -282,6 +284,7 @@ public:
     // it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
+    void setSlideLabel(const QVariantMap &label) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
     // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.

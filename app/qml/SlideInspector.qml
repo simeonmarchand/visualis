@@ -44,6 +44,7 @@ InspectorFrame {
     signal beforeMutate()
     signal backgroundPickRequested(string currentId, var onChosen, bool mixed)
     signal doneRequested()
+    signal labelSettingsRequested()   // the list of slide labels in Settings
     signal aspectLockToggled()
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
@@ -266,7 +267,7 @@ InspectorFrame {
                 width: parent.width
                 spacing: Theme.md
 
-                // Slide metadata (#180): Enabled & per-slide Background override.
+                // Slide metadata: Enabled & per-slide Background override (#180), and Label (#405).
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Theme.sm
@@ -315,6 +316,40 @@ InspectorFrame {
                                 inspector.session.slideBackgroundId,
                                 id => inspector.session.setSlideBackground(id),
                                 inspector.session.slideBackgroundMixed)
+                        }
+                    }
+
+                    VInspectorRow {
+                        id: labelRow
+                        readonly property string shownName: SlideLabels.revision >= 0
+                            ? SlideLabels.shown(inspector.session.slideLabel).name ?? "" : ""
+                        Layout.fillWidth: true
+                        label: "Label"
+                        labelWidth: 74
+                        enabled: inspector.session.slidesEditable
+                        overridden: shownName !== "" || inspector.session.slideLabelMixed
+                        mixed: inspector.session.slideLabelMixed
+                        resetObjectName: "reset_slideLabel"
+                        resetTooltip: "Remove the label"
+                        onResetRequested: inspector.session.setSlideLabel({})
+
+                        VButton {
+                            id: labelButton
+                            objectName: "slideLabelButton"
+                            Layout.fillWidth: true
+                            compact: true
+                            text: inspector.session.slideLabelMixed ? "Mixed labels…"
+                                : labelRow.shownName !== "" ? labelRow.shownName : "Choose label…"
+                            onClicked: labelMenu.popup(labelButton, 0, labelButton.height)
+
+                            SlideLabelMenu {
+                                id: labelMenu
+                                objectName: "slideInspectorLabelMenu"
+                                chosen: inspector.session.slideLabel
+                                mixed: inspector.session.slideLabelMixed
+                                onChose: slideLabel => inspector.session.setSlideLabel(slideLabel)
+                                onEditLabelsRequested: inspector.labelSettingsRequested()
+                            }
                         }
                     }
                 }

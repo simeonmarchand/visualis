@@ -36,6 +36,13 @@ SlideChange slideChange(const QVariantMap &change, const TemplateSet &templates)
             return overrides::setTransition(o, transition);
         }, {}, {}};
     }
+    if (const auto it = change.constFind("label"); it != change.cend()) {
+        const QVariantMap map = it->toMap();
+        std::optional<overrides::SlideLabelRef> label;
+        if (!map.isEmpty())
+            label = {QUuid::fromString(map.value("id").toString()), map.value("name").toString()};
+        return {[label](QJsonObject &o) { return overrides::setSlideLabel(o, label); }, {}, {}};
+    }
     if (change.contains("resetTransition"))
         return always([](QJsonObject &o) { overrides::resetTransition(o); });
     return {{}, QStringLiteral("no such slide change: %1").arg(QStringList(change.keys()).join(QLatin1Char(','))),
@@ -50,6 +57,7 @@ SlideSettings slideSettings(const QList<SlideSource> &slides, const TemplateSet 
         const QUuid templateId = overrideTemplateId(o);
         const BackgroundRef background = overrideBackground(o);
         const bool enabled = overrides::slideEnabled(o);
+        const std::optional<overrides::SlideLabelRef> label = overrides::slideLabel(o);
         const Template song = chooseTemplate(templates, slide.songTemplate).tmpl;
         const Transition transition =
             effectiveTransition(chooseSlideTemplate(song, templates, templateId).transitions.content, {o});
@@ -58,12 +66,14 @@ SlideSettings slideSettings(const QList<SlideSource> &slides, const TemplateSet 
             all.background = background;
             all.enabled = enabled;
             all.transition = transition;
+            all.label = label;
         }
         all.templateMixed |= templateId != all.templateId;
         all.backgroundMixed |= background != all.background;
         all.enabledMixed |= enabled != all.enabled;
         all.transitionMixed |= transition != *all.transition;
         all.transitionOverridden |= overrides::overridesTransition(o);
+        all.labelMixed |= (label ? label->id : QUuid()) != (all.label ? all.label->id : QUuid());
     }
     return all;
 }
@@ -80,6 +90,8 @@ QVariantMap toVariantMap(const SlideSettings &s)
         {QStringLiteral("transition"), s.transition ? transitionToJson(*s.transition).toVariantMap() : QVariantMap()},
         {QStringLiteral("transitionMixed"), s.transitionMixed},
         {QStringLiteral("transitionOverridden"), s.transitionOverridden},
+        {QStringLiteral("label"), toVariantMap(s.label)},
+        {QStringLiteral("labelMixed"), s.labelMixed},
     };
 }
 

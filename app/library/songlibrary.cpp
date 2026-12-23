@@ -293,6 +293,7 @@ QVariantList SongLibrary::selectedSlides() const
         map.insert("songId", editable ? songId : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("groupId", editable ? slide.slide.groupId.toString(QUuid::WithoutBraces) : QString());
+        map.insert("label", toVariantMap(slideLabelOf(item, slide)));
         slides[i] = map;
     }
     return slides;

@@ -5,6 +5,7 @@
 #include "library/showselection.h"
 #include "library/songeditor.h"
 #include "media/mediaresolve.h"
+#include "live/slidelabels.h"
 #include "song/slidelist.h"
 #include "template/overrides.h"
 #include "ui/servicegridsettings.h"
@@ -1597,6 +1598,105 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"ms", 500}}))));
             QVERIFY(!controls->property("mixed").toBool());
         }
+    }
+
+    // The slide menu's Label submenu (#405) sets the label, and the slide's tile shows it. It's enabled for the
+    // live slide, which stays as it is on screen. Edit labels… opens Settings.
+    void theSlideMenuLabelsASlide()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *labelMenu = window->findChild<QObject *>("showSlideMenuLabel");
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        auto *session = window->findChild<SongEditor *>();
+        QVERIFY(menu && labelMenu && settings && labels && session);
+        const QString repeat = labels->labels()[2].id.toString(QUuid::WithoutBraces);
+        const auto chip = [&] { return findItem(serviceTile(window, 0, 1), "slideLabelChip"); };
+        const auto openLabels = [&](int item, int slide) {
+            return openSlideMenu(window, item, slide) && clickCentre(window, submenuItem(menu, labelMenu))
+                   && QTest::qWaitFor([&] { return labelMenu->property("opened").toBool(); });
+        };
+        const auto pick = [&](const QString &entry) {
+            QQuickItem *item = popupItem(labelMenu, entry);
+            return item && QMetaObject::invokeMethod(item, "triggered") && QMetaObject::invokeMethod(menu, "close")
+                   && QTest::qWaitFor([&] { return !menu->property("visible").toBool(); });
+        };
+        QVERIFY(!chip()->isVisible());
+        click(window, serviceTile(window, 0, 1));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        const Content content = m_live->content();
+        QSignalSpy contentChanged(m_live, &LiveState::changed);
+
+        QVERIFY(openLabels(0, 1));
+        QVERIFY(popupItem(labelMenu, "slideLabelNone")->property("chosen").toBool());
+        QVERIFY(pick("slideLabel_" + repeat));
+        QVERIFY(session->flush());
+        QTRY_VERIFY(chip()->isVisible());
+        QCOMPARE(chip()->property("name").toString(), "Repeat");
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_live->content(), content);
+
+        // A rename or a new color in Settings reaches the tile at once. A deleted label shows the name that
+        // the slide stored, and the menu still lists it, checked.
+        QVERIFY(labels->setName(repeat, "Again"));
+        QVERIFY(labels->setColor(repeat, "#ffee88"));
+        QCOMPARE(chip()->property("name").toString(), "Again");
+        QCOMPARE(chip()->property("color").value<QColor>(), QColor("#ffee88"));
+        QVERIFY(labels->remove(repeat));
+        QCOMPARE(chip()->property("name").toString(), "Repeat");
+        QVERIFY(openLabels(0, 1));
+        QVERIFY(popupItem(labelMenu, "slideLabel_" + repeat)->property("chosen").toBool());
+        QVERIFY(pick("slideLabelNone"));
+        QTRY_VERIFY(!chip()->isVisible());
+
+        QVERIFY(openLabels(0, 1));
+        QVERIFY(pick("slideLabelEdit"));
+        QTRY_VERIFY(settings->isVisible());
+        QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
+        settings->close();
+
+        // Only song slides take a label.
+        QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
+        QTRY_VERIFY(serviceTile(window, 5, 0));
+        QVERIFY(openSlideMenu(window, 5, 0));
+        QVERIFY(!labelMenu->property("enabled").toBool());
+    }
+
+    // One label goes on the selected slides of several songs, after a question (#405).
+    void theSlideMenuLabelsSlidesOfSeveralSongs()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *labelMenu = window->findChild<QObject *>("showSlideMenuLabel");
+        auto *ask = window->findChild<QObject *>("showSlidesChangeDialog");
+        const QString repeat = builtInSlideLabels()[2].id.toString(QUuid::WithoutBraces);
+        const auto labelled = [&](int item) {
+            int count = 0;
+            for (const QVariant &s : m_services->slidesFor(item))
+                count += s.toMap()["label"].toMap()["id"] == repeat;
+            return count;
+        };
+        const QVariantMap first{{itemField(0, "songId"), QStringList{m_services->slidesFor(0)[0].toMap()["slideKey"].toString()}}};
+        QCOMPARE(m_songs->changeSlides(first, {{"label", QVariantMap{{"id", repeat}, {"name", "Repeat"}}}},
+                                       m_songs->slidesAsSeen(first)), QString());
+        QCOMPARE(labelled(0), 1);
+
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QVERIFY(openSlideMenu(window, 0, 0));
+        QVERIFY(labelMenu->property("mixed").toBool());
+        QCOMPARE(labelMenu->property("title").toString(), "Label (mixed)");
+        QVERIFY(clickCentre(window, submenuItem(menu, labelMenu)));
+        QTRY_VERIFY(labelMenu->property("opened").toBool());
+        QVERIFY(!popupItem(labelMenu, "slideLabel_" + repeat)->property("chosen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(popupItem(labelMenu, "slideLabel_" + repeat), "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(ask->property("opened").toBool());
+        QCOMPARE(labelled(1), 0);
+        QVERIFY(QMetaObject::invokeMethod(ask, "accept"));
+        for (int item : {0, 1, 3, 4})
+            QTRY_COMPARE(labelled(item), int(m_services->slidesFor(item).size()));
     }
 
     // Leaving Show ends the selection, so no old selection remains when the operator returns (#567).

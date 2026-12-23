@@ -19,6 +19,7 @@ Rectangle {
     }
 
     signal editRequested(string songId)
+    signal labelSettingsRequested()   // as ShowSlideMenu's
     signal readingEditRequested(string itemId)   // #206
     signal slideBackgroundDropped(string songId, string slideKey, string assetId)   // #513
     // Selects slides `slideKeys` of song `songId` in `session` for the slide menu (#514) and returns
@@ -248,6 +249,7 @@ Rectangle {
         id: slideMenu
         session: view.session
         onEditRequested: songId => view.editRequested(songId)
+        onLabelSettingsRequested: view.labelSettingsRequested()
     }
 
     // The operator's transition for one layer (#414). A button shows its name and opens the kind

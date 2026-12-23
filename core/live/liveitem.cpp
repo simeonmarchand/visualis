@@ -393,6 +393,13 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
            || group->id != stepGroupId(live.source->id, group->label);
 }
 
+std::optional<overrides::SlideLabelRef> slideLabelOf(const LiveItem &live, const LiveSlide &s)
+{
+    if (!isStoredSongSlide(live, s))
+        return std::nullopt;
+    return overrides::slideLabel(slideOverrideAsShown(live.song.group(s.slide.groupId)->slideOverride(s.slide.indexInGroup)));
+}
+
 namespace {
 
 // Returns whether `s` starts a group when it comes right after `before`. See startsGroup.

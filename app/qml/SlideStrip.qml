@@ -21,6 +21,7 @@ Rectangle {
     signal beforeMutate()
     signal regionPicked(string regionId)
     signal regionCleared()
+    signal labelSettingsRequested()   // the list of slide labels in Settings
 
     // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current document.
     property var collapsedSections: ({})
@@ -215,6 +216,16 @@ Rectangle {
                 strip.beforeMutate()
                 strip.session.setSlideEnabled(!slideContextMenu.targetEnabled)
             }
+        }
+        SlideLabelMenu {
+            objectName: "slideStripLabelMenu"
+            chosen: strip.session.slideLabel
+            mixed: strip.session.slideLabelMixed
+            onChose: slideLabel => {
+                strip.beforeMutate()
+                strip.session.setSlideLabel(slideLabel)
+            }
+            onEditLabelsRequested: strip.labelSettingsRequested()
         }
         VMenuSeparator {}
         VMenuItem {
@@ -454,7 +465,8 @@ Rectangle {
                             }
                         }
 
-                        // Slide number + subtle background/notes metadata indicators below thumbnail.
+                        // Slide number, slide label (#405) and subtle background/notes metadata indicators below
+                        // the thumbnail.
                         RowLayout {
                             anchors.left: thumbBox.left
                             anchors.right: thumbBox.right
@@ -464,12 +476,22 @@ Rectangle {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: implicitWidth
                                 text: (rowItem.slideIndex + 1) + "."
                                 font.family: Theme.fontMonoCaption.family
                                 font.pixelSize: Theme.fontMonoCaption.pixelSize
                                 font.strikeout: rowItem.isDisabled
                                 opacity: rowItem.isDisabled ? 0.55 : 1.0
                                 color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
+                            }
+
+                            SlideLabelChip {
+                                objectName: "stripSlideLabel"
+                                slideLabel: rowItem.slide.label ?? ({})
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.maximumWidth: implicitWidth
+                                Layout.preferredHeight: 15   // the space below the thumbnail
                             }
 
                             VIcon {

@@ -3,6 +3,7 @@
 #include "presentation/presentationsong.h"
 #include "scripture/itempassage.h"
 #include "song/songjson.h"
+#include "song/songlimits.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
@@ -1151,6 +1152,29 @@ private slots:
     }
 
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.
+    // The operator's tiles read a slide's label (#405) from the song. A blank step that the service's
+    // sequence adds has none.
+    void slideLabelsAreReadFromTheSong()
+    {
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Repeat")};
+        QCOMPARE(overrides::setSlideLabel(song.groups[0].slideOverrides[0], label), QString());
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Song;
+        item.customSequence = {QStringLiteral("Instrumental"), song.groups[0].label};
+        const LiveItem live = liveItem(item, song, templateSet({}), {});
+        QVERIFY(live.slides.size() > 1);
+        QCOMPARE(slideLabelOf(live, live.slides[0]), std::nullopt);
+        QCOMPARE(slideLabelOf(live, live.slides[1]), std::optional(label));
+
+        // An override too large to show has no label either.
+        song.groups[0].slideOverrides[0]["future"] = QString(songlimits::kSlideOverrideBytes, 'a');
+        const LiveItem large = liveItem(item, song, templateSet({}), {});
+        QCOMPARE(slideLabelOf(large, large.slides[1]), std::nullopt);
+    }
+
     void slideNotesReachLiveSlide()
     {
         Song song = sample();

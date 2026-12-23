@@ -18,6 +18,7 @@ Rectangle {
     property string groupColor
     property int slideNumber: 0
     property bool groupStart: false
+    property var slideLabel: ({})
     property bool isCurrent: false
     property bool isNext: false
     // The first slide of the item the operator picked in the sidebar (#512).
@@ -89,6 +90,7 @@ Rectangle {
             groupColor: row.groupColor
             slideNumber: row.slideNumber
             groupStart: row.groupStart
+            slideLabel: row.slideLabel
             isCurrent: row.isCurrent
             isNext: row.isNext
             isSelected: row.isSelected
@@ -110,6 +112,7 @@ Rectangle {
             groupColor: row.groupColor
             slideNumber: row.slideNumber
             groupStart: row.groupStart
+            slideLabel: row.slideLabel
             isCurrent: row.isCurrent
             isNext: row.isNext
             inSelection: row.inSelection

@@ -11,6 +11,7 @@
 #include "library/songlibrary.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "live/slidelabel.h"
 #include "media/mediafiles.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
@@ -1951,6 +1952,7 @@ QVariantList ServiceList::slidesFor(int index) const
         map.insert("songId", editable ? braceless(item.source->ref) : QString());
         map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
         map.insert("groupId", editable ? braceless(slide.slide.groupId) : QString());
+        map.insert("label", toVariantMap(editable ? slideLabelOf(item, slide) : std::nullopt));
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399

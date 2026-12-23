@@ -3,6 +3,7 @@
 #include "service/service.h"
 #include "song/slidelist.h"
 #include "song/song.h"
+#include "template/overrides.h"
 #include "template/template.h"
 
 #include <QHash>
@@ -199,6 +200,10 @@ struct LiveItem {
 // blank step that the item's custom sequence adds (a Planning Center Intro) isn't, and neither is
 // the blank slide shown for a group with no slides.
 bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s);
+
+// The label of `s` (#405), one of the slides in `live`, for the operator's tiles. Nothing for a slide that
+// isn't the stored song's. LiveSlide doesn't carry the label, because no output shows it.
+std::optional<overrides::SlideLabelRef> slideLabelOf(const LiveItem &live, const LiveSlide &s);
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its
 // group differs from the previous slide's, or if it begins a repeat of the group before it.
