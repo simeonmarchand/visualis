@@ -18,9 +18,10 @@ class QObject;
 // made. Make it a member of the object that owns the calls.
 //
 // A call can block for as long as a Keychain dialog stays open, and nothing can cancel it. The
-// destructor never waits for a read, because abandoning a read loses no data. It waits a short
-// time for saves and removals (#576). It then drops the calls that haven't started and leaves a
-// running call on its thread. It logs each save or removal that it abandons.
+// destructor waits a short time for saves and removals (#576). It doesn't wait for a read, because
+// abandoning a read loses no data, unless an unfinished save or removal is queued behind it. It
+// then drops the calls that haven't started and leaves a running call on its thread. It logs each
+// save or removal that it abandons.
 class KeychainCalls
 {
 public:

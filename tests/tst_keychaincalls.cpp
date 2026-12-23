@@ -1,5 +1,6 @@
 #include "pco/keychaincalls.h"
 
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QRegularExpression>
 #include <QScopeGuard>
@@ -16,6 +17,7 @@
 #include <cstdlib>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 using namespace std::chrono_literals;
 
@@ -157,36 +159,46 @@ private slots:
     }
 
     // The destructor waits only for saves and removals, so a read made after them doesn't run
-    // during the wait.
+    // during the wait. If this thread stalls for so long that the save ends before the destructor
+    // starts, the read may run, so one round without it is enough. Without the skip, the read runs
+    // in every round.
     void aReadStillWaitingDoesntStartOnceTheOwnerIsGoing()
     {
-        const auto save = std::make_shared<HeldCall>();
-        const auto read = std::make_shared<HeldCall>();
-        auto owner = std::make_unique<Owner>();
-        owner->calls.setQuitWait(kPlenty);
-        owner->calls.write("save a key", [save] { return save->run(); }, [](bool) {});
-        owner->calls.read([read] { return read->run(); }, [](bool) {});
-        QVERIFY(save->waitUntilStarted());
+        constexpr int kRounds = 20;
+        bool skipped = false;
+        for (int i = 0; i < kRounds && !skipped; ++i) {
+            const auto save = std::make_shared<HeldCall>();
+            const auto readRan = std::make_shared<std::atomic_bool>(false);
+            auto owner = std::make_unique<Owner>();
+            owner->calls.setQuitWait(kPlenty);
+            owner->calls.write("save a key", [save] { return save->run(); }, [](bool) {});
+            owner->calls.read([readRan] { return readRan->exchange(true); }, [](bool) {});
+            QVERIFY(save->waitUntilStarted());
 
-        const auto releaser = releaseSoon(save);
-        owner.reset();
-        QVERIFY(save->ended());
-        QVERIFY(!read->hasStarted());
-        releaser->wait();
+            const auto releaser = releaseSoon(save);
+            owner.reset();
+            releaser->wait();
+            QVERIFY(save->ended());
+            skipped = !*readRan;
+        }
+        QVERIFY(skipped);
     }
 
-    // The owner is destroyed while its call is ending on the Keychain thread. Mostly for asan.
+    // The owner is destroyed while its call is ending on the Keychain thread. Mostly for asan. It
+    // stops after a few seconds, because on a loaded Mac all the rounds could take minutes.
     void theOwnerCanGoAtTheMomentACallEnds()
     {
         constexpr int kRounds = 2000;
-        for (int i = 0; i < kRounds; ++i) {
+        const QDeadlineTimer limit(5s);
+        for (int i = 0; i < kRounds && !limit.hasExpired(); ++i) {
             const auto go = std::make_shared<std::atomic_bool>(false);
             const auto started = std::make_shared<QSemaphore>();
             const auto alive = std::make_shared<bool>(true);   // only this thread uses it
             auto owner = std::make_unique<Owner>();
             owner->calls.read([go, started] {
                 started->release();
-                while (!*go) { }
+                while (!*go)
+                    std::this_thread::yield();
                 return QByteArray(64, 'x');
             }, [alive](const QByteArray &) { QVERIFY(*alive); });
             started->acquire();

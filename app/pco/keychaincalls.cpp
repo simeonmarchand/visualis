@@ -16,7 +16,7 @@ KeychainCalls::KeychainCalls(QObject *owner)
 
 KeychainCalls::~KeychainCalls()
 {
-    *m_quitting = true;   // reads that haven't started are skipped, so only writes are waited for
+    *m_quitting = true;   // reads that haven't started are skipped, so they don't use up the wait
     if (std::ranges::any_of(m_writes, [](const Write &w) { return !w.call.isFinished(); }))
         m_pool->waitForDone(QDeadlineTimer(m_quitWait));
     m_pool->clear();
