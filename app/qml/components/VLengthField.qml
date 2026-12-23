@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 
 // A length of up to a day, set in minutes and seconds. Like VStepper, it emits secondsEdited and
-// leaves `seconds` to the caller.
+// the caller sets `seconds`.
 RowLayout {
     id: field
 
@@ -12,7 +12,7 @@ RowLayout {
     property string secondsName: ""
 
     signal secondsEdited(int seconds)
-    // From either stepper. See VStepper.
+    // Either stepper can emit this. See VStepper.
     signal typedTextChanged(string problem)
 
     spacing: Theme.sm

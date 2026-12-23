@@ -94,12 +94,13 @@ The stage can show how much of the video on screen is left, such as `1:42`, so t
 
 The stage can show how long the live service item has run and how long it was planned to run, such as `3:10 / 5:00`. The time starts when the item goes live, so you don't start anything. The built-in Default template doesn't have a box for this. To add one to your own stage template, open **Edit Stage…**, click **+** (Add box), then pick **Item time**.
 
-- The planned length comes from Planning Center. To set another one, right-click the item in the service and pick **Planned length…**. Your length stays when you update the service from Planning Center. The same window has a button that goes back to Planning Center's length.
+- The planned length comes from Planning Center. To set another one, right-click the item in the service and pick **Planned length…**. Your length stays when you update the service from Planning Center. To go back to Planning Center's length, use the button in the same window.
 - An item with no planned length shows only the time it has run.
 - Past the planned length, the time keeps counting, such as `5:12 / 5:00`.
-- If you go back to an item within a minute of leaving it, its time carries on as if you never left. After a minute, it starts over. The item you went back from also starts over, so an accidental Next doesn't count.
+- If you go back to an item within a minute of leaving it, its time continues as if you never left. The item you went back from starts over the next time it goes live, so an accidental Next doesn't count.
+- If you go back to an item after more than a minute, its time starts over.
 - Clearing the outputs, black and the logo don't stop the time. Neither does showing a library song or a looked-up passage.
-- An item with no slides, such as a "Welcome" from Planning Center that you haven't filled in, can't go live. The item before it keeps counting.
+- An item with no slides can't go live, so the item before it keeps counting. An example is a "Welcome" from Planning Center that you haven't filled in.
 
 ### Stage messages
 

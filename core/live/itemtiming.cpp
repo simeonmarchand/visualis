@@ -16,7 +16,7 @@ constexpr qint64 kDayMs = 24 * 60 * 60 * 1000;
 
 int importedSeconds(const ServiceItem &item)
 {
-    // Not the snapshot's arrangement.lengthSeconds, which is how long the recording is.
+    // Don't use the snapshot's arrangement.lengthSeconds. That is the length of the recording.
     return validPlannedSeconds(item.importSnapshot.value("lengthSeconds").toInt()).value_or(0);
 }
 
@@ -46,8 +46,8 @@ void ItemClock::enter(const ServiceItem &item, const QDateTime &now)
         const auto found = std::ranges::find(m_left, item.id, [](const Left &left) { return left.timing.item; });
         if (found != m_left.end()) {
             m_running = found->timing;
-            // The items after it go too. After an accidental Next into B and back to A, the real
-            // Next starts B from 0:00.
+            // The items after it lose their times too. After an accidental Next into B and a
+            // return to A, the real Next starts B from 0:00.
             m_left.erase(found, m_left.end());
         } else {
             if (!m_running.isNull())

@@ -873,8 +873,8 @@ private slots:
         QVERIFY(!findItem(stage, "stageFill_video_time_left")->isVisible());
     }
 
-    // The live service item's time (#562) appears in its box on the stage, also over black, and on no
-    // other output.
+    // The live service item's time (#562) appears in its box on the stage, even over black. It
+    // appears on no other output.
     void anItemsTimeShowsOnTheStageOnly()
     {
         openLibrary();
@@ -895,7 +895,7 @@ private slots:
         QCOMPARE(text(stage, "stageText_item_time"), QString());
         QVERIFY(!findItem(stage, "stageFill_item_time")->isVisible());
 
-        // It went live 3:10 ago. The checks have until 3:20.
+        // The item went live 3:10 ago. The checks must finish before its time reaches 3:20.
         ServiceItem welcome{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Text, .title = "Welcome"};
         welcome.body = "Good morning";
         welcome.importSnapshot = {{"lengthSeconds", 300}};

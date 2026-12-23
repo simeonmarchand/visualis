@@ -133,7 +133,7 @@ private slots:
         QCOMPARE(badPause.warnings.size(), 1);
     }
 
-    // #562: the live service item's time.
+    // The live service item's time (#562).
     void theItemTimingRoundTrips()
     {
         LiveSnapshot s;

@@ -608,9 +608,9 @@ private slots:
         QVERIFY(!button->isEnabled());
     }
 
-    // The item menu's Planned length… (#562) opens on the length in effect, saves a number still being
-    // typed, and stays open when it can't save. Saving it unchanged doesn't stop it following
-    // Planning Center. tst_serviceedits has the setter's cases.
+    // The item menu's Planned length… (#562) opens on the length in effect. It saves a number still
+    // being typed, and it stays open when it can't save. If the length is saved unchanged, the item
+    // still follows Planning Center. tst_serviceedits has the setter's cases.
     void theItemMenuSetsAPlannedLength()
     {
         QVERIFY(m_services->createService("Sunday"));

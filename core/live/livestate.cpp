@@ -195,7 +195,7 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
         m_liveService = id;   // opened again
         replaceLive(m_items[n]);   // its song or template may have changed
     }
-    // The item whose time runs may not be the live one, as while a library song is up.
+    // The item whose time is running may not be the live one, for example while a library song is up.
     for (const LiveItem &item : std::as_const(m_items)) {
         if (item.source)
             m_itemClock.updatePlanned(*item.source);

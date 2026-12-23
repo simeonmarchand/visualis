@@ -24,8 +24,9 @@ Rectangle {
     property int buttonFocusPolicy: Qt.NoFocus
 
     signal valueEdited(real value)
-    // The number taken differs from the text typed: it was past a limit, or not a plain number.
-    // `problem` says so, for the operator. Comes after valueEdited, if that is emitted.
+    // Emitted when the number taken differs from the typed text, because the text was past a limit
+    // or was not a plain number. `problem` tells the operator so. If valueEdited is also emitted,
+    // it comes first.
     signal typedTextChanged(string problem)
 
     readonly property real _epsilon: Math.pow(10, -(Math.max(0, decimals) + 3))

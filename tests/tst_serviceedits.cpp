@@ -650,8 +650,9 @@ private slots:
         QCOMPARE(m_live->lowerThird().route, LowerThirdRoute::Both);
     }
 
-    // #562: the item's planned length in this service. Rows give the operator's and Planning Center's
-    // apart, and the stage's reading of the live item follows an edit without moving the slide.
+    // The item's planned length in this service (#562). Rows give the operator's length and
+    // Planning Center's length separately. After an edit, the stage's reading of the live item
+    // updates and the slide doesn't move.
     void anItemsPlannedLengthIsSetAndGivenBack()
     {
         QVERIFY(m_services->createService("Sunday"));

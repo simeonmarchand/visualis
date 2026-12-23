@@ -19,7 +19,7 @@ ServiceItem imported(const QJsonObject &snapshot)
 
 ServiceItem lasting(int seconds) { return imported({{"lengthSeconds", seconds}}); }
 
-// A clock for one service, whose time of day the test sets in seconds from the start.
+// An ItemClock and the times to give it, in seconds from 10:00.
 struct Running {
     void enter(const ServiceItem &item, int atSeconds) { clock.enter(item, at(atSeconds)); }
     QString text(int atSeconds) const { return clock.running().text(at(atSeconds)); }
@@ -51,9 +51,9 @@ private slots:
         QCOMPARE(plannedSeconds(imported({})), 0);
         for (const QJsonValue &bad : {QJsonValue(0), QJsonValue(-60), QJsonValue("300"), QJsonValue(86401)})
             QCOMPARE(plannedSeconds(imported({{"lengthSeconds", bad}})), 0);
-        // The arrangement's length is the recording's, not the time planned for the item.
+        // The arrangement's length is the recording's, not the item's planned length.
         QCOMPARE(plannedSeconds(imported({{"lengthSeconds", 0}, {"arrangement", QJsonObject{{"lengthSeconds", 454}}}})), 0);
-        // An operator's value that can't be read leaves Planning Center's.
+        // If the operator's value can't be read, Planning Center's length applies.
         ServiceItem it = imported({{"lengthSeconds", 300}});
         it.overrides = {{"plannedSeconds", "x"}};
         QCOMPARE(plannedSeconds(it), 300);
@@ -116,7 +116,8 @@ private slots:
         QCOMPARE(late.text(161), QStringLiteral("0:01 / 5:00"));
     }
 
-    // Each item has its own minute: B was left a moment ago, but A over a minute ago.
+    // The one-minute limit applies to each item separately. The operator left B a moment ago, but
+    // left A over a minute ago. A starts over, so B isn't gone back over and keeps its time.
     void theMinuteCountsFromWhenThatItemWasLeft()
     {
         const ServiceItem a = lasting(300), b = lasting(600), c = lasting(90);
@@ -128,6 +129,8 @@ private slots:
         QCOMPARE(r.text(210), QStringLiteral("1:50 / 10:00"));
         r.enter(a, 215);
         QCOMPARE(r.text(215), QStringLiteral("0:00 / 5:00"));
+        r.enter(b, 225);
+        QCOMPARE(r.text(225), QStringLiteral("2:05 / 10:00"));
     }
 
     void theSameItemAgainKeepsItsStartAndTakesItsNewLength()

@@ -263,12 +263,12 @@ public:
     // The stage timer (#372). It's separate from the layers too.
     StageTimerState *stageTimer() const { return m_stageTimer; }
 
-    // The service item whose time is running (#562), for the stage only. It starts when the item goes
-    // live. Clears, covers and service changes leave it alone, and so does something live from outside
-    // the service.
+    // The service item whose time is running (#562), for the stage only. The time starts when the
+    // item goes live. Clears, covers and service changes don't affect it. Taking something live from
+    // outside the service doesn't affect it either.
     const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
-    // Puts back the crash journal's timing, with the time the app was closed counted. Returns false
-    // and changes nothing for one that can't be right.
+    // Restores the crash journal's timing and counts the time the app was closed. If the timing
+    // can't be correct, this returns false and changes nothing.
     bool restoreItemTiming(const LiveItemTiming &timing);
     // Replaces the Mac's clock for the item timing, so tests don't have to wait.
     void setClock(std::function<QDateTime()> now) { m_now = std::move(now); }

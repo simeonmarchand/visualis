@@ -1052,7 +1052,7 @@ private slots:
         QVERIFY(!QFile::exists(m_path));
     }
 
-    // #562: so does the live service item's time.
+    // So does the live service item's time (#562).
     void afterACrashTheItemsTimeIsStillRunning()
     {
         const QUuid service = QUuid::createUuid();
@@ -1076,7 +1076,7 @@ private slots:
             Recovery recovery;
             QVERIFY(recovery.start(m_path, &live));
             QCOMPARE(live.itemTiming(), running);
-            // The journal has it again, though nothing has moved since.
+            // The journal has the time again, though nothing has moved since.
             QCOMPARE(readJournal(m_path).snapshot->itemTiming, running);
         }
         LiveState live;

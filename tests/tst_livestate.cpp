@@ -83,8 +83,8 @@ QList<LiveItem> service()
             liveItem(songItem(b), b, templateSet({}), {}), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {})};
 }
 
-// service(), open and with a clock the test sets. Planning Center planned 5:00 for the first song
-// and 2:00 for the text slide.
+// service(), already open, with a clock that the test sets. Planning Center's planned lengths are
+// 5:00 for the first song and 2:00 for the text slide.
 struct TimedService {
     TimedService()
     {
@@ -2712,7 +2712,7 @@ private slots:
         QCOMPARE(live.content().song, (LayerSong{joy.id, {}, "Joy!", "Isaac Watts", "24016"}));
     }
 
-    // #562: the live service item's time. tst_itemtiming has the going-back rule's cases.
+    // The live service item's time (#562). tst_itemtiming has the cases for going back to an item.
     void anItemsTimeStartsWhenItGoesLive()
     {
         TimedService t;
@@ -2728,7 +2728,7 @@ private slots:
         QCOMPARE(t.textAfter(0), QStringLiteral("0:06"));
     }
 
-    // The crash journal is written from changed(), so it needs the new item's time by then.
+    // The crash journal is written from changed(), so the new item's time must be set by then.
     void anItemsTimeIsSetBeforeChanged()
     {
         TimedService t;
@@ -2805,7 +2805,7 @@ private slots:
         t.live.setService(t.id, t.items, {});
         QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 3:20"));
 
-        // A reload leaves what's on screen as it is until the item is taken live again.
+        // A reload doesn't change what's on screen until the item is taken live again.
         t.setPlanned(1, 100);
         t.live.reloadService(t.id, t.items, {});
         QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 3:20"));

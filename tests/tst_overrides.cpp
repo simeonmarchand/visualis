@@ -296,7 +296,7 @@ private slots:
         QCOMPARE(styled.shadow, builtInLyricsTemplate().region("main")->style.shadow);
     }
 
-    // #562: the operator's planned length for a service item, in whole seconds.
+    // The operator's planned length for a service item (#562), in whole seconds.
     void aPlannedLengthIsSetReadAndReset()
     {
         QJsonObject o = parse("{'template': 'x', 'future': 1}");
@@ -320,7 +320,7 @@ private slots:
         QCOMPARE(overrides::ownPlannedSeconds(parse("{'plannedSeconds': 86400}")), 86400);
     }
 
-    // It isn't style, so "Reset all" leaves it.
+    // It isn't style, so "Reset all" keeps it.
     void resettingTheStyleKeepsThePlannedLength()
     {
         QJsonObject o = parse("{'plannedSeconds': 300, 'regions': {'main': {'color': '#ffcc00'}}}");

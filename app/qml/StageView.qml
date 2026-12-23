@@ -12,7 +12,8 @@ StageRegions {
     readonly property string endText: !LiveState.hasSlide || root.hasNext ? ""
                                     : LiveState.nextIsEndOfService ? "(end of service)" : "(end of song)"
 
-    // On its own, so `texts` is rebuilt when the reading changes and not on every tick of `now`.
+    // This is a separate property so that `texts` is rebuilt when the reading changes, not on every
+    // tick of `now`.
     readonly property string itemTime: LiveState.itemTiming.text(root.now)
 
     texts: ({

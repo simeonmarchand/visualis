@@ -35,9 +35,9 @@
 //    overrides the group's and song's defaults.
 //  - "lowerThirdRoute": "main", "livestream", or "both" on a service item (#387), overriding the
 //    lower-third template's route for that item. Omitted when following the template.
-//  - "plannedSeconds": whole seconds, 1 to 24 hours, on a service item (#562): the operator's
-//    planned length, in place of Planning Center's. Omitted when following Planning Center. It
-//    isn't style, so resetAll keeps it.
+//  - "plannedSeconds": the operator's planned length for a service item (#562), in place of
+//    Planning Center's. It is in whole seconds, from 1 second to 24 hours. It is omitted when the
+//    item follows Planning Center. It isn't style, so resetAll keeps it.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.

@@ -897,7 +897,7 @@ ColumnLayout {
                                       id => ServiceList.setItemBackground(serviceId, itemId, id))
             }
         }
-        // What the stage's Item time box counts against (#562).
+        // The length that the stage's Item time box counts against (#562).
         VMenuItem {
             objectName: "itemPlannedLength"
             text: "Planned length…"

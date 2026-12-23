@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Sets how long a service item is planned to run (#562), in place of Planning Center's length. If a
-// save fails, the dialog stays open with what the operator entered and says why.
+// Sets a service item's planned length (#562), in place of Planning Center's length. If a save
+// fails, the dialog stays open, keeps what the operator entered and says why.
 VDialog {
     id: dialog
     objectName: "plannedLengthDialog"
@@ -20,7 +20,7 @@ VDialog {
     // The length in effect when the dialog opened.
     readonly property int current: item?.plannedSeconds ?? 0
     property int seconds: 0
-    // Why a typed number was changed, or why the save failed. "" for neither.
+    // Why a typed number was changed, or why the save failed. It is "" if neither happened.
     property string problem: ""
     onSecondsChanged: problem = ""
 
@@ -37,8 +37,8 @@ VDialog {
     }
 
     function save() {
-        // As in StageTimerDialog: a number still being typed takes effect here, and if that changes it,
-        // the operator sees it before it's saved.
+        // As in StageTimerDialog, a number still being typed takes effect here. If that changes the
+        // number, the operator sees the change before it is saved.
         problem = ""
         saveButton.forceActiveFocus()
         if (problem !== "")
@@ -51,7 +51,7 @@ VDialog {
             store(seconds)
     }
 
-    // 0 goes back to Planning Center's length, or to none.
+    // 0 goes back to Planning Center's length, or to no length if Planning Center has none.
     function store(length: int) {
         if (ServiceList.setItemPlannedLength(serviceId, item.id, length))
             accept()
@@ -121,7 +121,8 @@ VDialog {
             objectName: "plannedLengthSave"
             text: "Save"
             variant: "primary"
-            // A press here must not take the number being typed. save() does, so it sees any change.
+            // A press here must not take the number being typed. save() takes it, so save() sees
+            // any change.
             focusPolicy: Qt.TabFocus
             onClicked: dialog.save()
         }

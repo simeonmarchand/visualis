@@ -97,7 +97,7 @@ private slots:
         QCOMPARE(overrideBackground(r.service.items[0].overrides).mediaAsset(), overrideBackground(mine.items[0].overrides).mediaAsset());
     }
 
-    // #562: Planning Center's new length applies, and the operator's own stays in front of it.
+    // Planning Center's new length applies (#562), but the operator's own length still overrides it.
     void aChangedLengthAppliesAndTheOperatorsStays()
     {
         PcoItem welcome = plain("1", "Welcome"), sermon = plain("2", "Sermon");
