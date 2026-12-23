@@ -5,9 +5,9 @@
 
 #include <QList>
 #include <QPointer>
+#include <QSet>
 #include <QUrl>
 
-#include <functional>
 #include <optional>
 
 class MediaLibrary;
@@ -26,8 +26,6 @@ class MediaPlaylists
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Increases on every change to the list, so bindings that call mediaIn() update.
-    Q_PROPERTY(int revision READ revision NOTIFY listChanged)
     // The playlists as {id, name}, for menus.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY listChanged)
 
@@ -37,7 +35,6 @@ public:
     MediaPlaylists(SongLibrary *songs, MediaLibrary *media, QObject *parent = nullptr);
     static MediaPlaylists *create(QQmlEngine *qml, QJSEngine *);
 
-    int revision() const { return m_revision; }
     QVariantList entries() const;
 
     // The roles are playlistId and name.
@@ -46,7 +43,10 @@ public:
 
     // The playlists that don't have this file, as {id, name}.
     Q_INVOKABLE QVariantList entriesWithout(const QString &asset) const;
-    // The asset ids in the playlist, in order, or none when there's no such playlist.
+    // The names of the playlists that have this file.
+    Q_INVOKABLE QStringList namesWith(const QString &asset) const;
+    // The asset ids of the playlist's files, in order, or none when there's no such playlist. Leaves out
+    // files that were deleted from the library, so this also changes with MediaLibrary's `revision`.
     Q_INVOKABLE QStringList mediaIn(const QString &id) const;
 
     // Adds a playlist with these files at the end of the list. Returns its id, or "" when it couldn't
@@ -63,15 +63,12 @@ public:
     Q_INVOKABLE bool importFiles(const QString &id, const QList<QUrl> &urls);
 
 private:
-    // Takes a file that was deleted from the library out of every playlist.
-    void forget(const QUuid &asset);
-    // `ids` without repeats and without the files the library no longer has.
-    QList<QUuid> existing(const QList<QUuid> &ids) const;
+    // The library's asset ids, for MediaPlaylist::keepOnly().
+    std::optional<QSet<QUuid>> knownFiles() const;
+    // As addMedia(). Returns how many files it added, or nothing when the edit failed.
+    std::optional<qsizetype> addFiles(const QString &id, const QList<QUuid> &files);
     // The name to save, or nothing, with the edit refused, when it can't be used.
     std::optional<QString> usableName(const QString &name, qsizetype exceptRow = -1);
-    // Saves an edit to one playlist. `edit` gets it without the files the library no longer has.
-    bool change(qsizetype row, const std::function<void(visualis::MediaPlaylist &)> &edit);
 
     QPointer<MediaLibrary> m_media;
-    int m_revision = 0;
 };

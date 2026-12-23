@@ -13,13 +13,18 @@ Button {
     property string playlistId: ""   // the open playlist; "" for All Media
     readonly property string playlistName: MediaPlaylists.entries.find(e => e.id === playlistId)?.name ?? ""
 
-    // Asks for a name and creates a playlist with these files. `opens` shows it once it's created.
-    function askNew(assets: var, opens: bool) {
-        nameDialog.renamingId = ""
-        nameDialog.assets = assets
-        nameDialog.opensPlaylist = opens
-        nameDialog.initialName = ""
-        nameDialog.open()
+    // Asks for a name and creates a playlist with these files. Without files, it opens the new playlist,
+    // so the operator can fill it.
+    function askNew(assets: var) {
+        newDialog.assets = assets
+        newDialog.open()
+    }
+
+    // Why the last edit failed, for a dialog to show in place of the pane.
+    function takeReport(): string {
+        const why = MediaPlaylists.report
+        MediaPlaylists.clearReport()
+        return why
     }
 
     implicitHeight: 28
@@ -88,7 +93,7 @@ Button {
             objectName: "newMediaPlaylist"
             text: "New Playlist…"
             inChoiceList: true
-            onTriggered: bar.askNew([], true)
+            onTriggered: bar.askNew([])
         }
         VMenuItem {
             objectName: "renameMediaPlaylist"
@@ -97,9 +102,9 @@ Button {
             visible: bar.playlistId !== ""
             height: visible ? implicitHeight : 0
             onTriggered: {
-                nameDialog.renamingId = bar.playlistId
-                nameDialog.initialName = bar.playlistName
-                nameDialog.open()
+                renameDialog.playlistId = bar.playlistId
+                renameDialog.initialName = bar.playlistName
+                renameDialog.open()
             }
         }
         VMenuItem {
@@ -117,22 +122,29 @@ Button {
     }
 
     NameDialog {
-        id: nameDialog
-        objectName: "mediaPlaylistNameDialog"
-        property string renamingId: ""   // "" for a new playlist
-        property var assets: []          // the files a new playlist starts with
-        property bool opensPlaylist: false
-        title: renamingId === "" ? "New playlist" : "Rename playlist"
+        id: newDialog
+        objectName: "newMediaPlaylistDialog"
+        property var assets: []
+        title: "New playlist"
         placeholder: "Playlist, e.g. Announcements"
         onChosen: name => {
-            const id = renamingId === "" ? MediaPlaylists.add(name, assets)
-                                         : MediaPlaylists.rename(renamingId, name) ? renamingId : ""
-            if (id === "") {
-                problem = MediaPlaylists.report
-                MediaPlaylists.clearReport()   // the dialog shows it
-            } else if (renamingId === "" && opensPlaylist) {
+            const id = MediaPlaylists.add(name, assets)
+            if (id === "")
+                problem = bar.takeReport()
+            else if (assets.length === 0)
                 bar.playlistId = id
-            }
+        }
+    }
+
+    NameDialog {
+        id: renameDialog
+        objectName: "renameMediaPlaylistDialog"
+        property string playlistId: ""
+        title: "Rename playlist"
+        placeholder: "Playlist, e.g. Announcements"
+        onChosen: name => {
+            if (!MediaPlaylists.rename(playlistId, name))
+                problem = bar.takeReport()
         }
     }
 

@@ -1,11 +1,11 @@
 #pragma once
 
 #include "live/slidelabel.h"
-#include "media/mediaplaylist.h"
 #include "live/songusage.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediaasset.h"
+#include "media/mediaplaylist.h"
 #include "presentation/presentation.h"
 #include "service/service.h"
 #include "song/songimport.h"

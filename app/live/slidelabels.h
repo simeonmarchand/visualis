@@ -3,8 +3,6 @@
 #include "live/savedlistmodel.h"
 #include "live/slidelabel.h"
 
-#include <functional>
-
 class QJSEngine;
 class QQmlEngine;
 
@@ -20,8 +18,6 @@ class SlideLabels
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Increases on every change to the list, so bindings that call shown() update.
-    Q_PROPERTY(int revision READ revision NOTIFY listChanged)
     // The labels as {id, name, color}, for the slide menus to list.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY listChanged)
     Q_PROPERTY(int maxNameLength READ maxNameLength CONSTANT)
@@ -33,7 +29,6 @@ public:
     static SlideLabels *create(QQmlEngine *qml, QJSEngine *);
 
     const QList<visualis::SlideLabel> &labels() const { return items(); }
-    int revision() const { return m_revision; }
     QVariantList entries() const;
     static int maxNameLength();
 
@@ -52,10 +47,4 @@ public:
     Q_INVOKABLE bool setName(const QString &id, const QString &name);
     // "" means no color.
     Q_INVOKABLE bool setColor(const QString &id, const QString &color);
-
-private:
-    bool hasName(const QString &name, qsizetype exceptRow = -1) const;
-    bool change(qsizetype row, const std::function<void(visualis::SlideLabel &)> &edit);
-
-    int m_revision = 0;
 };

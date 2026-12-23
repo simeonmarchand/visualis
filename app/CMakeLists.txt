@@ -124,6 +124,7 @@ qt_add_qml_module(visualis_ui
         qml/PresentationDrag.qml
         qml/SongDrag.qml
         qml/MediaPane.qml
+        qml/MediaTileMenu.qml
         qml/MediaPlaylistBar.qml
         qml/AddToPlaylistMenu.qml
         qml/PresentationsPane.qml

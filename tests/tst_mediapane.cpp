@@ -33,8 +33,9 @@ private slots:
         QCOMPARE(openPlaylistName(window), QStringLiteral("All Media"));
         QCOMPARE(shownMedia(window), QStringList{"Cross.png"});
         QObject *menu = window->findChild<QObject *>("mediaPlaylistMenu");
-        QObject *dialog = window->findChild<QObject *>("mediaPlaylistNameDialog");
-        QVERIFY(menu && dialog);
+        QObject *newDialog = window->findChild<QObject *>("newMediaPlaylistDialog");
+        QObject *dialog = window->findChild<QObject *>("renameMediaPlaylistDialog");
+        QVERIFY(menu && newDialog && dialog);
         const auto pick = [&](const QString &entry) {
             click(window, "mediaPlaylistButton");
             return QTest::qWaitFor([&] { return menu->property("opened").toBool(); }) && trigger(menu, entry)
@@ -50,11 +51,11 @@ private slots:
         QTRY_VERIFY(!menu->property("visible").toBool());
 
         QVERIFY(pick("newMediaPlaylist"));
-        QVERIFY(giveName(dialog, "Loops"));
+        QVERIFY(giveName(newDialog, "Loops"));
         QTRY_COMPARE(openPlaylistName(window), QStringLiteral("Loops"));   // a new playlist opens
         QVERIFY(shownMedia(window).isEmpty());
         QVERIFY(pick("newMediaPlaylist"));
-        QVERIFY(giveName(dialog, "Christmas"));
+        QVERIFY(giveName(newDialog, "Christmas"));
         QTRY_COMPARE(openPlaylistName(window), QStringLiteral("Christmas"));
 
         // A name that's taken keeps the dialog open and says why.
@@ -118,7 +119,7 @@ private slots:
         QVERIFY(openSubmenu(cross));
         QVERIFY(trigger(submenu, "addToNewPlaylist"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
-        QVERIFY(giveName(window->findChild<QObject *>("mediaPlaylistNameDialog"), "Easter"));
+        QVERIFY(giveName(window->findChild<QObject *>("newMediaPlaylistDialog"), "Easter"));
         QCOMPARE(playlists()->entries().size(), 2);
         QCOMPARE(playlists()->mediaIn(playlists()->entries()[1].toMap().value("id").toString()), QStringList{cross});
         QCOMPARE(openPlaylistName(window), QStringLiteral("All Media"));
@@ -143,6 +144,7 @@ private slots:
         QTRY_VERIFY(menu->property("opened").toBool());
         for (const QString &entry : entries)
             QVERIFY2(!popupItem(menu, entry)->isVisible(), qPrintable(entry));
+        QCOMPARE(popupItem(menu, "deleteMedia")->property("text").toString(), QStringLiteral("Delete…"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
         QTRY_VERIFY(!menu->property("visible").toBool());
 
@@ -151,6 +153,7 @@ private slots:
         rightClick(window, mediaTile(window, lamb));
         QTRY_VERIFY(menu->property("opened").toBool());
         snapshot(window, "media-playlist-tile-menu");
+        QCOMPARE(popupItem(menu, "deleteMedia")->property("text").toString(), QStringLiteral("Delete from Library…"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
         QTRY_VERIFY(!menu->property("visible").toBool());
         QVERIFY(!popupItem(menu, "moveMediaEarlier")->isEnabled());   // it's first
@@ -187,6 +190,35 @@ private slots:
         QCOMPARE(playlists()->mediaIn(loops), QStringList{dove});
         QVERIFY(!window->findChild<QObject *>("mediaDeleteDialog")->property("visible").toBool());
         QCOMPARE(media()->assets().size(), 2);
+    }
+
+    // Deleting the file from the library still asks, and says which playlists it's in. That's no warning.
+    void deletingAFileFromTheLibraryNamesItsPlaylists()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        const QString loops = playlists()->add("Loops", {cross});
+        playlists()->add("Easter", {cross});
+        QQuickWindow *window = liveOperatorWindow();
+        openPlaylist(window, loops);
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        rightClick(window, mediaTile(window, cross));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(trigger(menu, "deleteMedia"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(popupItem(dialog, "mediaDeletePlaylists")->property("text").toString(),
+                 QStringLiteral("It's also taken off the playlists “Loops”, “Easter”."));
+        QCOMPARE(popupItem(dialog, "mediaDeleteText")->property("tone").toString(), QStringLiteral("neutral"));
+        snapshot(window, "media-delete-playlists");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QTRY_COMPARE(media()->assets().size(), 1);
+        QTRY_VERIFY(shownMedia(window).isEmpty());
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!popupItem(dialog, "mediaDeletePlaylists")->isVisible());
     }
 
     // An import in the media pane fills the open playlist.

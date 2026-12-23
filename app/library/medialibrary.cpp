@@ -184,6 +184,18 @@ struct MediaLibrary::ImportRun {
     SongLibrary::ImportSummary summary;
     QList<QUuid> assets;      // of the files now in the library, for `imported`
     ImportedInto imported;
+
+    // Record a file that is now in the library, under `asset`, or that was there already.
+    void fileImported(const MediaImportFile &file, const QUuid &asset)
+    {
+        summary.imported << file.name;
+        assets << asset;
+    }
+    void alreadyThere(const MediaImportFile &file, const MediaAsset &existing)
+    {
+        summary.skipped << std::pair{file.name, QStringLiteral("already in the library as \"%1\"").arg(existing.originalName)};
+        assets << existing.id;
+    }
 };
 
 MediaLibrary::MediaLibrary(SongLibrary *songs, QObject *parent)
@@ -379,8 +391,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         const QFileInfo there(containedPath(m_import->mediaFolder, existing->file));
         if (there.isFile() && there.size() == QFileInfo(f.partial).size()) {
             removePartials(f);
-            summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
-            m_import->assets << existing->id;
+            m_import->alreadyThere(f, *existing);
             return true;
         }
         // A crash or power loss left the row without its whole file (#113). This copy has the
@@ -391,8 +402,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
             summary.failed << std::pair{f.name, published.error};
             return true;
         }
-        summary.imported << f.name;
-        m_import->assets << existing->id;
+        m_import->fileImported(f, existing->id);
         summary.warnings << QStringLiteral("%1: replaced the library's missing or damaged copy of \"%2\"")
                                 .arg(f.name, existing->originalName);
         return true;
@@ -435,8 +445,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
     if (!r.ok) {
         // Another Visualis saved the same content first (the hash is unique): a skip.
         if (const std::optional<MediaAsset> existing = m_store->findByHash(asset.contentHash)) {
-            summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
-            m_import->assets << existing->id;
+            m_import->alreadyThere(f, *existing);
             return true;
         }
         // Unlink only a file this import put there and no row uses. One that was already
@@ -450,8 +459,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
                                                    : r.error};
         return true;
     }
-    summary.imported << f.name;
-    m_import->assets << asset.id;
+    m_import->fileImported(f, asset.id);
     for (const QString &w : std::as_const(f.warnings))
         summary.warnings << QStringLiteral("%1: %2").arg(f.name, w);
     return true;
@@ -495,10 +503,8 @@ void MediaLibrary::finishImport()
         summary.filesDone = run->state->done;
         summary.filesTotal = run->state->total;   // -1 if stopped before the files were counted
         summary.stopped = run->state->stop && (summary.filesTotal < 0 || summary.filesDone < summary.filesTotal);
-        if (run->imported && !run->assets.isEmpty()) {
-            if (const QString line = run->imported(run->assets); !line.isEmpty())
-                summary.warnings << line;
-        }
+        if (run->imported && !run->assets.isEmpty())
+            summary.addedTo = run->imported(run->assets);
         setReport(SongLibrary::importReport(summary));
     }
     emit importingChanged();
@@ -538,7 +544,6 @@ bool MediaLibrary::removeAsset(const QString &id)
         return false;
     }
     reloadAssets();
-    emit assetRemoved(QUuid::fromString(id));
     return true;
 }
 
@@ -658,12 +663,12 @@ QVariantMap MediaLibrary::asset(const QString &id) const
     return {};
 }
 
-QVariantList MediaLibrary::assetsIn(const QStringList &ids) const
+QVariantList MediaLibrary::assetsIn(const QStringList &ids, const QString &search) const
 {
     QVariantList out;
     for (const QString &id : ids) {
         const auto asset = m_snapshot.assets.constFind(QUuid::fromString(id));
-        if (asset != m_snapshot.assets.cend() && SongLibrary::matches(asset->originalName, m_search))
+        if (asset != m_snapshot.assets.cend() && SongLibrary::matches(asset->originalName, search))
             out << assetMap(*asset);
     }
     return out;

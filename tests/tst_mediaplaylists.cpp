@@ -143,9 +143,7 @@ private slots:
     {
         const QStringList files = importStills({"wave a.png", "cross.png", "wave b.png"});
         const QString loops = m_playlists->add("Loops", {files[2], files[1], files[0]});
-        media()->setSearch("wave");
-        QCOMPARE(names(loops), (QStringList{"wave b.png", "wave a.png"}));
-        media()->setSearch("");
+        QCOMPARE(names(loops, "wave"), (QStringList{"wave b.png", "wave a.png"}));
     }
 
     void aDeletedFileLeavesEveryPlaylist()
@@ -153,27 +151,34 @@ private slots:
         const QStringList files = importStills({"a.png", "b.png"});
         const QString loops = m_playlists->add("Loops", files);
         const QString other = m_playlists->add("Other", {files[0]});
+        QCOMPARE(m_playlists->namesWith(files[0]), (QStringList{"Loops", "Other"}));
+        QCOMPARE(m_playlists->namesWith(files[1]), QStringList{"Loops"});
         QVERIFY(media()->removeAsset(files[0]));
+        QCOMPARE(names(loops), QStringList{"b.png"});
         QCOMPARE(m_playlists->mediaIn(loops), QStringList{files[1]});
         QVERIFY(m_playlists->mediaIn(other).isEmpty());
     }
 
-    // The file can go while the list can't be saved. Its id is then left in the playlist, doesn't show,
-    // and is dropped by the playlist's next edit.
-    void aFileDeletedBehindTheListIsDroppedByTheNextEdit()
+    // A deleted file's id stays in the stored playlist until the next edit to its files. Until then nothing
+    // shows or counts it.
+    void aDeletedFilesIdIsDroppedByTheNextEdit()
     {
         const QStringList files = importStills({"a.png", "b.png", "c.png"});
         const QString loops = m_playlists->add("Loops", files);
-        writeOutside("DELETE FROM media_asset WHERE id = ?", {files[0]});
-        m_songs->notifyItemsImported();   // the app reads the library again
+        const auto stored = [this] {
+            return loadSavedList(*m_songs->library(), savedMediaPlaylists()).items.value(0).media.size();
+        };
+        QVERIFY(media()->removeAsset(files[0]));
         QCOMPARE(names(loops), (QStringList{"b.png", "c.png"}));
-        QCOMPARE(m_playlists->mediaIn(loops).size(), 3);
+        QCOMPARE(m_playlists->mediaIn(loops).size(), 2);
+        QCOMPARE(stored(), 3);
 
         QVERIFY(m_playlists->moveMedia(loops, files[1], 1));   // the position among the files shown
         QCOMPARE(m_playlists->mediaIn(loops), (QStringList{files[2], files[1]}));
+        QCOMPARE(stored(), 2);
         QVERIFY(!m_playlists->addMedia(loops, {files[0]}));
         QVERIFY(!m_playlists->report().isEmpty());
-        QCOMPARE(m_playlists->mediaIn(loops).size(), 2);
+        QCOMPARE(stored(), 2);
     }
 
     // An import or another program can change the list while the app shows it.
@@ -213,7 +218,25 @@ private slots:
         QVERIFY(importInto(loops, in.path()));
         QCOMPARE(names(loops), (QStringList{"z.png", "a.png", "own.png", "c.png"}));
         QCOMPARE(m_playlists->revision(), revision + 1);   // added at once, so the grid rebuilds once
-        QVERIFY2(!media()->report().contains("playlist"), qPrintable(media()->report()));
+        // The line comes before the skipped files, because the pane shows only the report's first lines.
+        QVERIFY2(media()->report().startsWith("Imported 2 files.\nAdded 3 files to the playlist \"Loops\".\nSkipped"),
+                 qPrintable(media()->report()));
+    }
+
+    void anImportOfFilesTheLibraryHasSaysTheyWereAdded()
+    {
+        importStills({"own.png"});
+        const QString loops = m_playlists->add("Loops");
+        QTemporaryDir in;
+        writeStill(in.filePath("a.png"), QColor::fromHsv(0, 255, 255));   // own.png's content
+        QVERIFY(importInto(loops, in.path()));
+        QCOMPARE(names(loops), QStringList{"own.png"});
+        QVERIFY2(media()->report().startsWith("Imported 0 files.\nAdded 1 file to the playlist \"Loops\"."),
+                 qPrintable(media()->report()));
+        QVERIFY(importInto(loops, in.path()));
+        QCOMPARE(names(loops), QStringList{"own.png"});
+        QVERIFY2(media()->report().startsWith("Imported 0 files.\nAlready in the playlist \"Loops\"."),
+                 qPrintable(media()->report()));
     }
 
     void anImportWhosePlaylistWasDeletedSaysWhereTheFilesAre()
@@ -295,10 +318,10 @@ private:
         return ids;
     }
     // The files the pane shows for the playlist.
-    QStringList names(const QString &playlist) const
+    QStringList names(const QString &playlist, const QString &search = {}) const
     {
         QStringList out;
-        for (const QVariant &asset : media()->assetsIn(m_playlists->mediaIn(playlist)))
+        for (const QVariant &asset : media()->assetsIn(m_playlists->mediaIn(playlist), search))
             out << asset.toMap().value("name").toString();
         return out;
     }

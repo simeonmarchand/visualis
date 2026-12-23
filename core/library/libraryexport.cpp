@@ -207,10 +207,11 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return fail(QStringLiteral("couldn't write the list of media"));
     // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
     SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
+    QSet<QUuid> exported;
+    for (const MediaAsset &asset : assets)
+        exported.insert(asset.id);
     for (MediaPlaylist &playlist : playlists.items)
-        playlist.media.removeIf([&assets](const QUuid &id) {
-            return std::none_of(assets.begin(), assets.end(), [&id](const MediaAsset &a) { return a.id == id; });
-        });
+        playlist.keepOnly(exported);
     if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
         return fail(QStringLiteral("couldn't write the media playlists"));
     if (stopped())

@@ -11,10 +11,12 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <algorithm>
+#include <functional>
 
-// One of the library's saved lists (savedlist.h), which the right rail, Settings or the media pane shows and edits.
-// The list is the stage messages (#373), the stage timers (#372), the slide labels (#405) or the
-// media playlists (#419). It reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
+// One of the library's saved lists (savedlist.h), which the right rail, Settings or the media pane
+// shows and edits. The list is the stage messages (#373), the stage timers (#372), the slide labels
+// (#405) or the media playlists (#419). It reloads when another library opens. QML sees only this
+// class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
 // An edit that can't be made or saved changes nothing, returns false, and puts the reason in
@@ -25,11 +27,14 @@ class SavedListModel : public QAbstractListModel
     QML_ELEMENT
     QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers, SlideLabels or MediaPlaylists")
     Q_PROPERTY(int count READ rowCount NOTIFY listChanged)
+    // Increases on every change to the list, so bindings that call a function of the list update.
+    Q_PROPERTY(int revision READ revision NOTIFY listChanged)
     // Why the last edit failed, or why the saved list couldn't be read. The rail or Settings shows it.
     // It's empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
 public:
+    int revision() const { return m_revision; }
     QString report() const { return m_report.isEmpty() ? readError() : m_report; }
 
     // The item's roles by name, or nothing when the item is no longer in the list.
@@ -61,6 +66,7 @@ protected:
 private:
     QPointer<SongLibrary> m_songs;
     QString m_report;
+    int m_revision = 0;
 };
 
 // Holds the items. A subclass adds its roles and its own add() and edit(). Both start with
@@ -95,6 +101,11 @@ protected:
     qsizetype find(const QString &id);
     // Saves `next` and shows it.
     bool commit(const QList<T> &next);
+    // Saves an edit to the item at `row`.
+    bool change(qsizetype row, const std::function<void(T &)> &edit);
+    // Whether another item than the one at `exceptRow` has this name, ignoring case. For a list whose
+    // items have a `name` that menus show, where the operator couldn't tell two alike apart.
+    bool hasName(const QString &name, qsizetype exceptRow = -1) const;
 
 private:
     void sync() override;
@@ -200,6 +211,24 @@ bool SavedListModelOf<T>::commit(const QList<T> &next)
     saved.items = next;
     show(saved);
     return true;
+}
+
+template <typename T>
+bool SavedListModelOf<T>::change(qsizetype row, const std::function<void(T &)> &edit)
+{
+    QList<T> next = items();
+    edit(next[row]);
+    return commit(next);
+}
+
+template <typename T>
+bool SavedListModelOf<T>::hasName(const QString &name, qsizetype exceptRow) const
+{
+    for (qsizetype i = 0; i < items().size(); ++i) {
+        if (i != exceptRow && items()[i].name.compare(name, Qt::CaseInsensitive) == 0)
+            return true;
+    }
+    return false;
 }
 
 template <typename T>

@@ -1,11 +1,13 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import Visualis.Ui
 
 // Always asks: deleting removes the file from the library. When a service or song uses the
 // asset (as a media item, a background, or a default), it says which, since nothing will
-// show in its place.
+// show in its place. It also names the playlists the file is in (#419), without a warning.
 DeleteConfirm {
     id: deleteDialog
     objectName: "mediaDeleteDialog"
@@ -13,11 +15,13 @@ DeleteConfirm {
     property string assetId: ""
     property string assetName: ""
     property var users: []
+    property list<string> playlists: []
 
     function ask(id: string, name: string) {
         assetId = id
         assetName = name
         users = MediaLibrary.usedBy(assetId)
+        playlists = MediaPlaylists.namesWith(assetId)
         open()
     }
 
@@ -25,12 +29,27 @@ DeleteConfirm {
 
     onAccepted: MediaLibrary.removeAsset(assetId)
 
-    contentItem: VCallout {
-        objectName: "mediaDeleteText"
-        tone: deleteDialog.users.length > 0 ? "danger" : "neutral"
-        icon: deleteDialog.users.length > 0 ? "alert-triangle" : ""
-        text: deleteDialog.users.length === 0
-              ? "It's removed from the library."
-              : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
+    contentItem: ColumnLayout {
+        spacing: Theme.sm
+
+        VCallout {
+            objectName: "mediaDeleteText"
+            Layout.fillWidth: true
+            tone: deleteDialog.users.length > 0 ? "danger" : "neutral"
+            icon: deleteDialog.users.length > 0 ? "alert-triangle" : ""
+            text: deleteDialog.users.length === 0
+                  ? "It's removed from the library."
+                  : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
+        }
+        Label {
+            objectName: "mediaDeletePlaylists"
+            Layout.fillWidth: true
+            visible: deleteDialog.playlists.length > 0
+            text: "It's also taken off the " + (deleteDialog.playlists.length === 1 ? "playlist " : "playlists ")
+                  + deleteDialog.playlists.map(name => "\u201c" + name + "\u201d").join(", ") + "."
+            wrapMode: Text.WordWrap
+            font: Theme.fontBody
+            color: Theme.textSecondary
+        }
     }
 }

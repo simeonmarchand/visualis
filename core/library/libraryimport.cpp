@@ -26,6 +26,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace visualis {
 
@@ -288,8 +289,8 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // An older export has no media playlists (#419), stage messages (#373), stage timers (#372), slide labels (#405) or song
-    // usage entries (#565), and has no counts for them.
+    // An older export has no media playlists (#419), stage messages (#373), stage timers (#372), slide
+    // labels (#405) or song usage entries (#565), and has no counts for them.
     out.mediaPlaylists = readSavedList(r, in, kMediaPlaylists, savedMediaPlaylists(), manifest.counts, "mediaPlaylists");
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
@@ -528,16 +529,10 @@ void LibraryImportWriter::State::writeMediaPlaylists(QList<MediaPlaylist> playli
     const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
     const QList<MediaPlaylist> own = loadSavedList(library, savedMediaPlaylists()).items;
     for (MediaPlaylist &playlist : playlists) {
-        QList<QUuid> media;
-        int left = 0;
-        for (const QUuid &id : std::as_const(playlist.media)) {
-            const QUuid asset = remapped(id);
-            if (known && !known->contains(asset))
-                ++left;
-            else if (!media.contains(asset))   // two of the export's assets can be one of the library's
-                media << asset;
-        }
-        playlist.media = media;
+        // Two of the export's assets can be one of the library's, and add() then takes it once.
+        for (const QUuid &id : std::exchange(playlist.media, {}))
+            playlist.add(remapped(id));
+        const qsizetype left = playlist.keepOnly(known);
         const bool alreadyThere = std::any_of(own.begin(), own.end(), [&](const MediaPlaylist &o) { return o.id == playlist.id; });
         if (left > 0 && !alreadyThere)
             result.problems << QStringLiteral("Media playlist \"%1\": %2 left out, because the import didn't add %3")

@@ -84,7 +84,7 @@ A playlist collects the images and videos for one purpose, such as "Announcement
 - To open a playlist, click the button at the top of the media pane, which reads **All Media** at first, and pick one. The same menu creates, renames and deletes playlists. Deleting a playlist keeps its files.
 - To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, they go to its end.
 - To change the order, drag a file onto another one to put it in that place, or right-click it and choose **Move Earlier** or **Move Later**. This is off while the filter has text.
-- To take a file off the open playlist, click it and press Delete (⌫), or right-click it and choose **Remove from Playlist**. The file stays in the library. To delete it from the library, right-click it and choose **Delete…**.
+- To take a file off the open playlist, click it and press Delete (⌫), or right-click it and choose **Remove from Playlist**. The file stays in the library. To delete it from the library, right-click it and choose **Delete from Library…**.
 
 ## Transitions
 

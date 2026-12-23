@@ -10,8 +10,6 @@ using namespace visualis;
 SlideLabels::SlideLabels(SongLibrary *songs, QObject *parent)
     : SavedListModelOf(songs, savedSlideLabels(), parent)
 {
-    // This is connected before any binding, so a binding reads the new revision.
-    connect(this, &SavedListModel::listChanged, this, [this] { ++m_revision; });
 }
 
 SlideLabels *SlideLabels::create(QQmlEngine *qml, QJSEngine *)
@@ -59,22 +57,6 @@ QVariantMap SlideLabels::shown(const QVariantMap &label) const
     if (row < 0)
         return {{QStringLiteral("name"), label.value(QStringLiteral("name"))}, {QStringLiteral("color"), QString()}};
     return {{QStringLiteral("name"), items()[row].name}, {QStringLiteral("color"), items()[row].color}};
-}
-
-bool SlideLabels::hasName(const QString &name, qsizetype exceptRow) const
-{
-    for (qsizetype i = 0; i < items().size(); ++i) {
-        if (i != exceptRow && items()[i].name.compare(name, Qt::CaseInsensitive) == 0)
-            return true;
-    }
-    return false;
-}
-
-bool SlideLabels::change(qsizetype row, const std::function<void(SlideLabel &)> &edit)
-{
-    QList<SlideLabel> next = items();
-    edit(next[row]);
-    return commit(next);
 }
 
 bool SlideLabels::add()

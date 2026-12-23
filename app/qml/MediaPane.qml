@@ -28,19 +28,29 @@ ColumnLayout {
     property bool onTop: true
 
     property alias playlistId: playlistBar.playlistId   // "" for All Media
-    readonly property list<string> playlistMedia: MediaPlaylists.revision >= 0 ? MediaPlaylists.mediaIn(playlistId) : []
+    readonly property bool inPlaylist: playlistId !== ""
+    readonly property list<string> playlistMedia: MediaPlaylists.revision >= 0 && MediaLibrary.revision >= 0
+                                                  ? MediaPlaylists.mediaIn(playlistId) : []
     // The filter hides some of a playlist's files, so there's no telling which place a move means.
-    readonly property bool canReorder: playlistId !== "" && MediaLibrary.search === ""
+    readonly property bool canReorder: inPlaylist && MediaLibrary.search === ""
 
     function moveInPlaylist(asset: string, to: int) {
         MediaPlaylists.moveMedia(playlistId, asset, to)
     }
 
     function importFiles(urls: list<url>) {
-        if (playlistId === "")
-            MediaLibrary.importFiles(urls)
-        else
+        if (inPlaylist)
             MediaPlaylists.importFiles(playlistId, urls)
+        else
+            MediaLibrary.importFiles(urls)
+    }
+
+    // What the Delete key does to a tile. In a playlist it only takes the file off the list.
+    function removeTile(file: var) {
+        if (inPlaylist)
+            MediaPlaylists.removeMedia(playlistId, file.id)
+        else
+            deleteDialog.ask(file.id, file.name)
     }
 
     MediaPlaylistBar {
@@ -57,9 +67,8 @@ ColumnLayout {
     GridView {
         id: grid
         objectName: "mediaGrid"
-        // The search and the files both signal assetsChanged, so reading the search follows both.
-        readonly property var files: pane.playlistId === "" ? MediaLibrary.assets
-            : MediaLibrary.search.length >= 0 ? MediaLibrary.assetsIn(pane.playlistMedia) : []
+        readonly property var files: !pane.inPlaylist ? MediaLibrary.assets
+            : MediaLibrary.revision >= 0 ? MediaLibrary.assetsIn(pane.playlistMedia, MediaLibrary.search) : []
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: Theme.xs
@@ -140,29 +149,16 @@ ColumnLayout {
                             LiveState.pickBackground(tile.modelData.id)
                         return
                     }
-                    tileMenu.assetId = tile.modelData.id
-                    tileMenu.mediaTitle = dragged.mediaTitle
-                    tileMenu.isVideo = tile.modelData.kind === "video"
-                    tileMenu.playOnce = tile.modelData.atEnd === "hold"
-                    tileMenu.scaling = tile.modelData.scaling
-                    tileMenu.assetName = tile.modelData.name
-                    tileMenu.place = tile.index
-                    addToPlaylist.listFor(tile.modelData.id)
-                    tileMenu.popup()
+                    tileMenu.popupFor(tile.modelData, dragged.mediaTitle, tile.index)
                 }
             }
             DeleteTarget {
                 id: deleteTarget
                 anchors.fill: parent
                 // The key names the playlist too, so a click in one list never counts in another.
-                key: pane.playlistId === "" ? "media:" + tile.modelData.id
-                                            : "playlistMedia:" + pane.playlistId + ":" + tile.modelData.id
-                onRequested: {
-                    if (pane.playlistId === "")
-                        deleteDialog.ask(tile.modelData.id, tile.modelData.name)
-                    else
-                        MediaPlaylists.removeMedia(pane.playlistId, tile.modelData.id)
-                }
+                key: pane.inPlaylist ? "playlistMedia:" + pane.playlistId + ":" + tile.modelData.id
+                                     : "media:" + tile.modelData.id
+                onRequested: pane.removeTile(tile.modelData)
             }
             // Takes another tile of the open playlist, to put it in this tile's place (#419).
             DropArea {
@@ -200,9 +196,10 @@ ColumnLayout {
             anchors.centerIn: parent
             width: Math.max(0, parent.width - Theme.xl)
             visible: grid.count === 0
-            searching: MediaLibrary.search !== "" && (pane.playlistId === "" || pane.playlistMedia.length > 0)
-            emptyText: pane.playlistId === "" ? "No media yet. Import images or videos."
-                : "This playlist is empty. Import files here, or right-click a file in All Media and choose Add to Playlist."
+            searching: MediaLibrary.search !== "" && (!pane.inPlaylist || pane.playlistMedia.length > 0)
+            emptyText: pane.inPlaylist
+                ? "This playlist is empty. Import files here, or right-click a file in All Media and choose Add to Playlist."
+                : "No media yet. Import images or videos."
             noMatchText: "No media matches."
         }
     }
@@ -299,98 +296,15 @@ ColumnLayout {
         return name.replace(/\.[^.]*$/, "")
     }
 
-    ServiceMenu {
+    MediaTileMenu {
         id: tileMenu
-        objectName: "mediaTileMenu"
-        property string assetId: ""
-        property string assetName: ""    // the file's name
-        property string mediaTitle: ""   // without its extension
-        property bool isVideo: false
-        property bool playOnce: false
-        property string scaling: "default"
-        property int place: -1           // the tile's place in the grid
-        readonly property bool inPlaylist: pane.playlistId !== ""
-        // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
-        // line up. The delegate is the Scaling submenu's item.
-        delegate: VMenuItem { inChoiceList: tileMenu.isVideo }
-        VMenuItem {
-            objectName: "addMediaToService"
-            inChoiceList: tileMenu.isVideo
-            text: tileMenu.addToServiceText
-            enabled: tileMenu.serviceId !== ""
-            onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
-        }
-        AddToPlaylistMenu {
-            id: addToPlaylist
-            objectName: "addToPlaylistMenu"
-            onNewPlaylistRequested: playlistBar.askNew([assetId], false)
-        }
-        // A video background loops unless it's set to play once and hold its last frame (#495).
-        VMenuItem {
-            objectName: "mediaPlayOnce"
-            text: "Play Once"
-            visible: tileMenu.isVideo
-            height: visible ? implicitHeight : 0   // no gap in an image's menu
-            inChoiceList: true
-            chosen: tileMenu.playOnce
-            onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
-        }
-        // How the file is sized to the output (#420). The Default item says what it does for this file now.
-        VMenu {
-            id: scalingMenu
-            objectName: "mediaScaling"
-            title: "Scaling"
-            minimumWidth: 160
-            readonly property bool defaultFits: BackgroundPlayer.fillMode !== ""
-                                                && BackgroundPlayer.fitsAsset("default", tileMenu.isVideo ? "video" : "image")
-
-            Repeater {
-                model: [{ value: "default", text: scalingMenu.defaultFits ? "Default (Fit)" : "Default (Fill)" },
-                        { value: "fill", text: "Fill" },
-                        { value: "fit", text: "Fit" }]
-                delegate: VMenuItem {
-                    required property var modelData
-                    objectName: "mediaScaling_" + modelData.value
-                    text: modelData.text
-                    inChoiceList: true
-                    chosen: tileMenu.scaling === modelData.value
-                    onTriggered: MediaLibrary.setScaling(tileMenu.assetId, modelData.value)
-                }
-            }
-        }
-        VMenuItem {
-            objectName: "moveMediaEarlier"
-            text: "Move Earlier"
-            visible: tileMenu.inPlaylist
-            height: visible ? implicitHeight : 0
-            inChoiceList: tileMenu.isVideo
-            enabled: pane.canReorder && tileMenu.place > 0
-            onTriggered: pane.moveInPlaylist(tileMenu.assetId, tileMenu.place - 1)
-        }
-        VMenuItem {
-            objectName: "moveMediaLater"
-            text: "Move Later"
-            visible: tileMenu.inPlaylist
-            height: visible ? implicitHeight : 0
-            inChoiceList: tileMenu.isVideo
-            enabled: pane.canReorder && tileMenu.place < grid.count - 1
-            onTriggered: pane.moveInPlaylist(tileMenu.assetId, tileMenu.place + 1)
-        }
-        VMenuItem {
-            objectName: "removeFromPlaylist"
-            text: "Remove from Playlist"
-            shortcutText: "\u232B"
-            visible: tileMenu.inPlaylist
-            height: visible ? implicitHeight : 0
-            inChoiceList: tileMenu.isVideo
-            onTriggered: MediaPlaylists.removeMedia(pane.playlistId, tileMenu.assetId)
-        }
-        VMenuItem {
-            text: "Delete…"
-            shortcutText: tileMenu.inPlaylist ? "" : "\u232B"   // the key's action in this list
-            inChoiceList: tileMenu.isVideo
-            onTriggered: deleteDialog.ask(tileMenu.assetId, tileMenu.assetName)
-        }
+        inPlaylist: pane.inPlaylist
+        canReorder: pane.canReorder
+        lastPlace: grid.count - 1
+        onNewPlaylistRequested: playlistBar.askNew([assetId])
+        onMoveRequested: to => pane.moveInPlaylist(assetId, to)
+        onRemoveRequested: pane.removeTile(file)
+        onDeleteRequested: deleteDialog.ask(assetId, file.name)
     }
 
     FileDialog {

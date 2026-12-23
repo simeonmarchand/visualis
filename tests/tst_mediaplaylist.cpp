@@ -83,6 +83,42 @@ private slots:
         QTEST(int(list.warnings.size()), "warnings");
     }
 
+    void aFileIsInAPlaylistOnce()
+    {
+        MediaPlaylist playlist;
+        QVERIFY(playlist.add(m_b));
+        QVERIFY(playlist.add(m_a));
+        QVERIFY(!playlist.add(m_b));
+        QVERIFY(!playlist.add(QUuid()));
+        QCOMPARE(playlist.media, (QList<QUuid>{m_b, m_a}));
+    }
+
+    void aFileMovesToAPlaceOrTheNearestEnd()
+    {
+        const QUuid c{"0c000000-0000-4000-8000-000000000003"};
+        MediaPlaylist playlist{{}, {}, {m_a, m_b, c}, {}};
+        QVERIFY(playlist.move(m_a, 1));
+        QCOMPARE(playlist.media, (QList<QUuid>{m_b, m_a, c}));
+        QVERIFY(playlist.move(m_b, 9));
+        QCOMPARE(playlist.media, (QList<QUuid>{m_a, c, m_b}));
+        QVERIFY(playlist.move(c, -1));
+        QCOMPARE(playlist.media, (QList<QUuid>{c, m_a, m_b}));
+        QVERIFY(!playlist.move(QUuid::createUuid(), 0));
+        QCOMPARE(playlist.media, (QList<QUuid>{c, m_a, m_b}));
+    }
+
+    // A failed read of the library's files says nothing about which are gone.
+    void onlyFilesTheLibraryHasAreKept()
+    {
+        MediaPlaylist playlist{{}, {}, {m_b, m_a}, {}};
+        QCOMPARE(playlist.keepOnly(std::nullopt), 0);
+        QCOMPARE(playlist.media, (QList<QUuid>{m_b, m_a}));
+        QCOMPARE(playlist.keepOnly(QSet<QUuid>{m_a, QUuid::createUuid()}), 1);
+        QCOMPARE(playlist.media, QList<QUuid>{m_a});
+        QCOMPARE(playlist.keepOnly(QSet<QUuid>{}), 1);
+        QVERIFY(playlist.media.isEmpty());
+    }
+
 private:
     SavedList<MediaPlaylist> load() const { return loadSavedList(*m_library, savedMediaPlaylists()); }
 
