@@ -17,6 +17,8 @@ Rectangle {
     // The slide on the canvas, as a previewSlides entry, or null.
     property var activeSlide: null
     property bool objectSelected: false
+    // The live slide's index in the session's previewSlides, or -1 (#578).
+    property int liveRow: -1
 
     signal beforeMutate()
     signal regionPicked(string regionId)
@@ -464,8 +466,8 @@ Rectangle {
                             }
                         }
 
-                        // The slide number, the slide label (#405), and the background and notes indicators below
-                        // the thumbnail.
+                        // Below the thumbnail: the slide number, the live mark (#578), the slide label (#405), and the
+                        // background and notes indicators.
                         RowLayout {
                             anchors.left: thumbBox.left
                             anchors.right: thumbBox.right
@@ -482,6 +484,12 @@ Rectangle {
                                 font.strikeout: rowItem.isDisabled
                                 opacity: rowItem.isDisabled ? 0.55 : 1.0
                                 color: rowItem.isSelected ? Theme.textPrimary : Theme.textSecondary
+                            }
+
+                            LiveBadge {
+                                objectName: "stripLive"
+                                visible: rowItem.slideIndex === strip.liveRow
+                                Layout.preferredHeight: 15   // as the label's, so the row stays as tall
                             }
 
                             SlideLabelChip {

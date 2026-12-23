@@ -257,6 +257,32 @@ private slots:
         QCOMPARE(liveMark.text(), mark);
     }
 
+    // The end of the sentence about a slide that is live but not seen (#578).
+    void theReasonSaysWhyTheAudienceDoesNotSeeTheSlide()
+    {
+        LiveState live;
+        prepare(live);
+        const LiveMark mark(&live);
+        QVERIFY(live.show(textItem("Welcome!")));
+        QCOMPARE(mark.offScreenReason(), QString());
+        QCOMPARE(mark.sentence(), QStringLiteral("On screen now"));
+        live.clearText();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("cleared"));
+        QCOMPARE(mark.sentence(), QStringLiteral("Live, but cleared"));
+        live.goToBlack();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("black"));
+        live.goToLogo();
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("covered by the logo"));
+        QVERIFY(live.show(lowerThirdItem("livestream")));
+        QCOMPARE(mark.offScreenReason(), QStringLiteral("on the livestream only"));
+    }
+
+    // Reflow reserves this much space.
+    void theLongestWordIsKnown()
+    {
+        QCOMPARE(LiveMark::longestText(), QStringLiteral("CLEARED"));
+    }
+
     // The word for the whole output, which the right rail shows. It counts everything that's on,
     // whichever slide put it there.
     void theOutputsWordCountsEverythingThatIsOn_data()

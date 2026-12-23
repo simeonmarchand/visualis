@@ -103,6 +103,57 @@ private slots:
         QVERIFY(emptyStateShows(window, reason));
     }
 
+    // #578: Edit marks the live slide as Show does, and says above the canvas that the song is on screen.
+    // A song that isn't live has neither. Going live and clearing change only the marks. The strip keeps
+    // its rows and the canvas doesn't move.
+    void editMarksTheLiveSlide()
+    {
+        QQuickWindow *window = serviceWindow();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_songIds[0]));
+        QVERIFY(toolsShowFor(window, m_songIds[0]));
+        QQuickItem *shell = item(window, "slideEditorShell");
+        QQuickItem *list = findItem(shell, "editSlideList");
+        QQuickItem *bar = findItem(shell, "canvasOnScreenBar");
+        QQuickItem *artboard = findItem(shell, "editSlideArtboard");
+        QVERIFY(list && bar && artboard);
+        QTRY_VERIFY(placedItem(list, 1));
+        const QPointer<QQuickItem> row = placedItem(list, 1);
+        QQuickItem *badge = findItem(row, "stripLive");
+        QVERIFY(badge);
+        QTRY_VERIFY(artboard->width() > 0);
+        const QRectF canvasBefore = artboard->mapRectToScene(artboard->boundingRect());
+        QVERIFY(!badge->isVisible());
+        QVERIFY(!bar->isVisible());
+
+        QVERIFY(m_services->goLive(kSong1Item, 1));
+        QTRY_VERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QVERIFY(bar->isVisible());
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("On screen now"));
+        QVERIFY(!findItem(placedItem(list, 0), "stripLive")->isVisible());
+        // The bar is in the space above the slide, not on the slide.
+        QVERIFY(bar->mapRectToScene(bar->boundingRect()).bottom() <= canvasBefore.top());
+
+        // A click on the bar reaches the canvas under it, which clears the selection.
+        session(window)->selectSlide(session(window)->previewSlides().value(1).toMap().value("key").toString(), false);
+        click(window, bar);
+        QTRY_VERIFY(session(window)->selectedKeys().isEmpty());
+
+        m_live->clearText();
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("CLEARED"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("Live, but cleared"));
+        m_live->goToBlack();
+        QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("BLACK"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("Live, but black"));
+
+        QVERIFY(m_services->goLive(kSong2Item, 1));
+        QTRY_VERIFY(!badge->isVisible());
+        QVERIFY(!bar->isVisible());
+        QVERIFY(row);
+        QCOMPARE(placedItem(list, 1), row.data());
+        QCOMPARE(artboard->mapRectToScene(artboard->boundingRect()), canvasBefore);
+    }
+
     void nothingPickedSaysWhatToDo()
     {
         QQuickWindow *window = loadOperatorWindow();

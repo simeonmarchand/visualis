@@ -62,6 +62,13 @@ FocusScope {
         slideStrip.run(command, slideKey)
     }
 
+    // Marks the live slide in the strip, and says above the canvas that the document is live (#578).
+    LiveDocument {
+        id: liveDocument
+        documentId: shell.session.documentId
+        slides: slideStrip.slideRows.map(r => r.slide)
+    }
+
     // For the document panel's background pickers too.
     function pickBackground(currentId: string, onChosen: var) {
         backgroundPicker.pick(currentId, onChosen)
@@ -103,6 +110,7 @@ FocusScope {
             session: shell.session
             aspect: shell.aspect
             activeSlide: shell.activeSlide
+            liveRow: liveDocument.row
             objectSelected: shell.objectSelected
             groupPresets: shell.groupPresets
             onBeforeMutate: {
@@ -144,6 +152,7 @@ FocusScope {
             activeSlideIndex: shell.activeSlideIndex
             objectSelected: shell.objectSelected
             problems: shell.problems
+            live: liveDocument.live
             emptyContent: shell.emptyContent
             onBeforeMutate: inspector.applyPendingFields()
             onObjectPicked: regionId => {
