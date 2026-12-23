@@ -41,7 +41,7 @@ MediaAsset fromRow(const QSqlQuery &q)
     a.frameRate = q.value(8).toDouble();
     a.codec = q.value(9).toString();
     a.created = QDateTime::fromString(q.value(10).toString(), Qt::ISODateWithMs);
-    // A value that only a newer build knows loads as the safe default ("loop", "default") instead of
+    // A value that only a newer build knows loads as the default, "loop" or "default", instead of
     // failing the row.
     a.atEnd = atEndFromName(q.value(11).toString()).value_or(MediaAsset::AtEnd::Loop);
     a.scaling = scalingFromName(q.value(12).toString()).value_or(MediaAsset::Scaling::Default);
@@ -99,7 +99,7 @@ void bindColumns(QSqlQuery &q, const MediaAsset &asset)
         q.addBindValue(v);
 }
 
-// Sets one column of the asset's row and leaves the others alone. Fails when the asset is gone.
+// Sets one column of the asset's row and leaves the others alone. Fails when the asset was deleted.
 MediaStore::Result setColumn(QSqlDatabase db, const QUuid &id, const QString &column, const QVariant &value)
 {
     QSqlQuery q(db);

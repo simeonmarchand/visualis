@@ -59,7 +59,7 @@ Item {
         anchors.fill: parent
         visible: !root.liveBackground
         source: root.liveBackground ? "" : root.backgroundAsset.thumbnail ?? ""
-        // Reading fillMode re-evaluates this when the setting changes.
+        // Reading fillMode makes this re-evaluate when the setting changes.
         fillMode: BackgroundPlayer.fillMode !== ""
                   && BackgroundPlayer.fitsAsset(root.backgroundAsset.scaling ?? "", root.backgroundAsset.kind ?? "")
                   ? Image.PreserveAspectFit : Image.PreserveAspectCrop

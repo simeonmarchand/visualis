@@ -27,15 +27,15 @@ MediaAsset asset(const QString &name, MediaAsset::Kind kind = MediaAsset::Kind::
 
 } // namespace
 
-// What the operator sets on a media file for when it's shown: a video's end action (#495) and the
-// file's scaling (#420).
+// What the operator sets on a media file for when it's shown. A video has an end action (#495), and
+// every file has a scaling (#420).
 class MediaBehaviorTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // #495: the end action belongs to the asset, and a video loops unless the operator sets it to
-    // play once.
+    // #495: the end action belongs to the asset. A video loops unless the operator sets it to play
+    // once.
     void aVideoLoopsUntilSetToHoldAtItsEnd()
     {
         QTemporaryDir lib;
@@ -95,8 +95,8 @@ private slots:
         QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // #420: every choice with every kind. Default is what a file did before it had a choice: an
-    // image follows the Still scaling setting, and a video fills.
+    // #420: tests every choice with every kind. Default does what files did before they had a choice.
+    // An image follows the Still scaling setting, and a video fills.
     void aFilesScalingDecidesWhetherItFits_data()
     {
         QTest::addColumn<MediaAsset::Scaling>("scaling");
@@ -142,7 +142,7 @@ private slots:
         QVERIFY(store.setScaling(still.id, MediaAsset::Scaling::Fit).ok);
         QVERIFY(store.setScaling(video.id, MediaAsset::Scaling::Fill).ok);
         QCOMPARE(store.load(still.id)->scaling, MediaAsset::Scaling::Fit);
-        // The other columns, and the other file, stay as they were.
+        // The other columns and the other file don't change.
         const std::optional<MediaAsset> loaded = store.load(video.id);
         QCOMPARE(loaded->scaling, MediaAsset::Scaling::Fill);
         QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Hold);
@@ -210,7 +210,7 @@ private slots:
         QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // #420: files imported before they had a scaling keep today's behavior.
+    // #420: files imported before scaling existed look the same as before.
     void mediaFromBeforeScalingIsOnTheDefault()
     {
         QTemporaryDir dir;

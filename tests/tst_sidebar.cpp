@@ -285,7 +285,7 @@ private slots:
         QCOMPARE(byDefault->property("text").toString(), QStringLiteral("Default (Fill)"));
         QVERIFY(byDefault->property("chosen").toBool());
         QVERIFY(!fit->property("chosen").toBool());
-        // VISUALIS_SNAPSHOT_DIR saves a picture of the menu for a look by eye.
+        // Setting VISUALIS_SNAPSHOT_DIR saves a picture of the menu there, for a person to check.
         if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
             window->grabWindow().save(dir + "/media-tile-menu.png");
 

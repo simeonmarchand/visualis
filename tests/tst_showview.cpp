@@ -950,7 +950,7 @@ private slots:
     }
 
     void aTileScalesItsPictureAsTheFileSays_data() { tileViews(); }
-    // #420: changing a file's scaling reaches the open tile, which crops or fits as the output does.
+    // #420: changing a file's scaling updates the open tile, which crops or fits as the output does.
     void aTileScalesItsPictureAsTheFileSays()
     {
         QFETCH(int, view);

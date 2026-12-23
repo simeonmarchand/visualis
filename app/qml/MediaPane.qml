@@ -229,7 +229,7 @@ ColumnLayout {
             chosen: tileMenu.playOnce
             onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, tileMenu.playOnce ? "loop" : "hold")
         }
-        // How the file meets the output's shape (#420). Default names what it does for this file now.
+        // How the file is sized to the output (#420). The Default item says what it does for this file now.
         VMenu {
             id: scalingMenu
             objectName: "mediaScaling"

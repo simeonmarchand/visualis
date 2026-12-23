@@ -1473,8 +1473,8 @@ private slots:
     }
 
     // #420: a tall picture on Fit gets black bars. While it fades in, the old background darkens in
-    // the bars at the pace of the fade, so nothing jumps when the old one goes. Behind the picture
-    // itself no black shows: there the fade is a plain mix of the two.
+    // the bars at the same rate, so the bars don't change suddenly when the old one is removed. No
+    // black shows behind the picture itself, where the fade only mixes the two.
     void aFittedPicturesBarsFadeInWithIt()
     {
         QQuickWindow *w = output("audience");
@@ -1502,7 +1502,7 @@ private slots:
         QVERIFY(partway > 0);
 
         const QImage after = w->grabWindow();
-        // 90:160 at the output's full height, centered.
+        // The picture is 90:160 at the output's full height, centered.
         const int left = qRound((after.width() - after.height() * 90 / 160.0) / 2);
         for (const int x : {2, left - 3, after.width() - left + 3, after.width() - 3})
             QVERIFY2(matches(after.pixelColor(x, after.height() / 2), Qt::black), qPrintable(QString::number(x)));
@@ -1511,7 +1511,7 @@ private slots:
         snapshot(w, "fitted-portrait");
     }
 
-    // A file's own Fill wins over the setting (#420), and changing it while it's live redraws it.
+    // A file's own Fill overrides the setting (#420). Changing it while the file is live redraws the file.
     void aFilledPictureCoversTheOutputWhileStillsFit()
     {
         const auto restore = qScopeGuard([this] { player()->setFillMode("fill"); });
@@ -1525,8 +1525,8 @@ private slots:
         QVERIFY(matches(w->grabWindow().pixelColor(100, 540), Qt::black));
     }
 
-    // The software renderer draws no video, so this checks where the bars go around one (#420). They
-    // wait for the first frame, because the video's shape isn't known before it.
+    // The software renderer draws no video, so this checks only where the bars go around one (#420).
+    // They wait for the first frame, because the video's shape isn't known before it.
     void aFittedVideoHasBarsAroundItsFrame()
     {
         m_fakePlayer = std::make_unique<BackgroundPlayer>(
@@ -1555,8 +1555,8 @@ private slots:
         deliver({90, 160}, QtVideo::Rotation::None);
         QTRY_VERIFY(bars->isVisible());
         QCOMPARE(bars->property("picture").toRectF(), upright);
-        // A phone stores a portrait clip on its side and marks it as turned. The next clip in the same
-        // slot can store the same size without the mark, and the reverse.
+        // A phone stores a portrait clip sideways and marks it as turned. The next clip in the same
+        // slot can store the same size without the mark, and the reverse can happen too.
         deliver({160, 90}, QtVideo::Rotation::None);
         QTRY_COMPARE(bars->property("picture").toRectF(), wide);
         deliver({160, 90}, QtVideo::Rotation::Clockwise90);
@@ -1569,7 +1569,7 @@ private slots:
         QVERIFY(!bars->isVisible());
     }
 
-    // The stage's next slide draws a background that isn't live as the audience will (#420).
+    // The stage's next slide draws a background that isn't live the way the audience will see it (#420).
     void theNextSlideOnStageFollowsTheFilesScaling()
     {
         saveImageTemplate();

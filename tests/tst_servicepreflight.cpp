@@ -988,8 +988,8 @@ private slots:
         QCOMPARE(m_services->report(), QString());
     }
 
-    // #420: a tile draws its file as the output does, so it needs the file's scaling and kind, for
-    // a text slide's background too. The open grid rereads its slides when a file's scaling changes.
+    // #420: a tile draws its file as the output does, so it needs the file's scaling and kind. A text
+    // slide's background needs them too. The open grid rereads its slides when a file's scaling changes.
     void tilesFollowTheirFilesScaling()
     {
         const QStringList ids = importImages({"Sunrise.png", "Cross.png"});

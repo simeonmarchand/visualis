@@ -350,8 +350,8 @@ public:
     // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
     // `id` is the background set on the slide itself or on its service item, which the outputs show
     // (#513). The tile doesn't draw a background inherited from the song, its group or the
-    // service. `color` is a solid color's "#RRGGBB" (#399), when `id` is empty. `asset` is what
-    // SlideImage draws: {thumbnail, scaling, kind} as in MediaLibrary.asset(), or {} when the asset
+    // service. When `id` is empty, `color` is the solid color as "#RRGGBB" (#399). `asset` is what
+    // SlideImage draws, {thumbnail, scaling, kind} as in MediaLibrary.asset(), or {} when the asset
     // isn't in the library (#420). `trouble` is mediaTrouble(). On a media slide, `kind` is "image"
     // or "video", or "" when the asset isn't in the library.
     // `duration` is the item's duration. When the tile draws no background, every field is empty.
@@ -555,9 +555,9 @@ private:
     QStringList m_collapsedShown;   // collapsed() as last announced by collapsedChanged
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     QHash<QUuid, QString> m_troubles;   // mediaTrouble() of each asset the service shows, when it has one
-    // Each asset's `background.asset` map as slidesFor last made it, empty for one that isn't in the
-    // library. Every service change rereads every item's slides, and most share a background;
-    // cleared when the media changes.
+    // Each asset's `background.asset` map as slidesFor last made it. The map is empty for an asset that
+    // isn't in the library. It's kept because every service change rereads every item's slides, and
+    // most slides share a background. It's cleared when the media changes.
     mutable QHash<QUuid, QVariantMap> m_drawnAssets;
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged

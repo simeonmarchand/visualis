@@ -802,8 +802,8 @@ private slots:
         QCOMPARE(announced.first().at(0).value<QUuid>(), portrait.id);
         QCOMPARE(announced.first().at(1).value<MediaAsset::Scaling>(), MediaAsset::Scaling::Fit);
 
-        // A failed save is reported, and nothing changes: another program holds the library, the
-        // asset was deleted, or this build doesn't know the choice.
+        // A failed save is reported and changes nothing. The save fails when another program holds the
+        // library, the asset was deleted, or this build doesn't know the choice.
         {
             OtherProgram other(m_songs->library()->folder());
             QVERIFY(other.holdWriteLock());

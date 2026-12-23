@@ -134,7 +134,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 **Scripture and media**
 - Install more translations, each with a recorded license basis (7.1, #418).
 - Media bins or playlists, a list view, and a thumbnail size slider (#419).
-- How long a still shows, and whether it then goes to the next item or loops (#574). It waits for bins (#419), which give "next" an order.
+- How long a still shows, and whether it then goes to the next item or loops (#574). This waits for bins (#419), which give the items an order.
 
 **Library and files**
 - Several libraries, each holding any kind of content (D13, #431).

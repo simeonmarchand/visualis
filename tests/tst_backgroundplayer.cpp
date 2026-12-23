@@ -1579,7 +1579,7 @@ private slots:
         QVERIFY(sourceFor("/media/b")->playOnce);
     }
 
-    // The same for a pick that waits for the old video's sound to ramp out before it loads (#529).
+    // The same applies to a pick that waits for the old video's sound to ramp out before it loads (#529).
     void changingTheChoiceReachesAPickThatWaits()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
@@ -1594,8 +1594,8 @@ private slots:
         QVERIFY(sourceFor("/media/c")->playOnce);
     }
 
-    // #420: each file's own scaling decides whether its slot fits, and the Still scaling setting
-    // only decides for an image on the default. tst_media covers every combination.
+    // #420: each file's own scaling decides whether its slot fits. The Still scaling setting decides
+    // only for an image on the default. tst_mediabehavior covers every combination.
     void aSlotFitsAsItsFileSays()
     {
         const QUuid photo = add(false, "/media/photo"), portrait = add(false, "/media/portrait");
@@ -1635,7 +1635,7 @@ private slots:
         QVERIFY(!front().fit);
     }
 
-    // #420: a changed scaling applies at once to the file on screen, without touching the video.
+    // #420: a changed scaling applies at once to the file on screen and doesn't affect the video's playback.
     void changingTheScalingAppliesWithoutAReload()
     {
         const QUuid a = add(true, "/media/a"), other = add(true, "/media/other");
@@ -1657,13 +1657,13 @@ private slots:
         QCOMPARE(showing->at, 12'000);
         QVERIFY(showing->running && !showing->isPaused);
 
-        // Cleared, it changes unseen and comes back that way.
+        // While the background is cleared, the change isn't visible. The file comes back with it.
         m_live->clearBackground();
         m_player->setScaling(a, MediaAsset::Scaling::Default);
         QVERIFY(!front().fit);
     }
 
-    // The same while the file loads, and while it fades out beneath the next one.
+    // The same applies while the file loads, and while it fades out beneath the next one.
     void changingTheScalingReachesAFileLoadingOrFadingOut()
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
@@ -1679,8 +1679,8 @@ private slots:
         QVERIFY(back().fit);
     }
 
-    // A pick can wait for the old video's sound to ramp out before it loads (#529). What changes
-    // meanwhile still applies to it.
+    // A pick can wait for the old video's sound to ramp out before it loads (#529). Changes made during
+    // the wait still apply to it.
     void changingTheScalingReachesAPickThatWaits()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
@@ -1698,7 +1698,7 @@ private slots:
         QVERIFY(front().fit);
     }
 
-    // The tiles and the template editor ask the same rule for a file that isn't live.
+    // The tiles and the template editor use the same rule for a file that isn't live.
     void fitsAssetFollowsTheRuleAndTheSetting()
     {
         QVERIFY(!m_player->fitsAsset("default", "image"));

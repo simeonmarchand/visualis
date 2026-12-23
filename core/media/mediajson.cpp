@@ -74,7 +74,7 @@ MediaJsonResult mediaAssetsFromJson(const QByteArray &json)
         // This version doesn't know an end action that a later Visualis added (#574), so it plays
         // the default.
         a.atEnd = atEndFromName(x.value("endAction").toString()).value_or(MediaAsset::AtEnd::Loop);
-        // Missing in an export made before #420.
+        // An export made before #420 doesn't have this.
         a.scaling = scalingFromName(x.value("scaling").toString()).value_or(MediaAsset::Scaling::Default);
         a.created = QDateTime::fromString(x.value("created").toString(), Qt::ISODateWithMs);
         r.assets << a;

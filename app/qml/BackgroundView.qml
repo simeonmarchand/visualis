@@ -22,13 +22,13 @@ Item {
         opacity: slot.opacity
         visible: slot.kind !== "none" && slot.opacity > 0
 
-        // The picture's own size as it's shown. It's empty until the picture arrives, for a video with
-        // its first frame. VideoOutput.sourceRect would give a phone's portrait clip its stored size,
-        // which lies on its side.
+        // The picture's own size as it's shown. It's empty until the picture arrives. A video's picture
+        // arrives with its first frame. VideoOutput.sourceRect would give a phone's portrait clip its
+        // stored size, which is sideways.
         readonly property Item source: slot.kind === "video" ? video : still
         readonly property size pictureSize: Qt.size(source.implicitWidth, source.implicitHeight)
-        // Where the picture is drawn when it shows whole. VideoOutput.contentRect would say it a frame
-        // late, because it updates only when the video is drawn.
+        // Where the picture is drawn when all of it shows. VideoOutput.contentRect would give this one
+        // frame late, because it updates only when the video is drawn.
         readonly property rect picture: {
             if (pictureSize.width <= 0 || pictureSize.height <= 0)
                 return Qt.rect(0, 0, 0, 0)
@@ -66,9 +66,9 @@ Item {
         }
     }
 
-    // The black around a picture that shows whole (#420), so the slot beneath never shows there while
-    // this one fades in. It leaves out the picture's own area: the slot's opacity applies to each
-    // child, so black behind the picture would darken a fade.
+    // The black bars around a picture when all of it shows (#420). They hide the slot beneath while
+    // this one fades in. They leave out the picture's own area, because the slot's opacity applies to
+    // each child and black behind the picture would darken a fade.
     component Bars: Item {
         id: bars
         required property rect picture
