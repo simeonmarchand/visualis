@@ -5,11 +5,11 @@
 #include <QQuickPaintedItem>
 
 // Draws `kind` over an area of `pixels`, in the painter's own units. The Identify pattern shows
-// `outputName` and `displayName` with the size.
+// `outputName`, `displayName` and the size.
 void drawTestPattern(QPainter *painter, QSize pixels, TestPattern::Kind kind, const QString &outputName = {},
                      const QString &displayName = {});
 
-// A test pattern (#426), drawn in the display's own pixels whatever the display's scale, so a 1 px
+// A test pattern (#426). It is drawn in the display's own pixels at any display scale, so a 1 px
 // line is one pixel wide.
 class TestPatternItem : public QQuickPaintedItem
 {

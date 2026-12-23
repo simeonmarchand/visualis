@@ -17,13 +17,13 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
-    // A test pattern (#426) can't outlast Settings, nor can a question about one.
+    // Closing Settings ends a test pattern (#426) and closes any question about one.
     function settingsClosed() {
         patternQuestion.close()
         TestPattern.stop()
     }
 
-    // Puts the pattern up, or asks first when it would hide something live.
+    // Puts the pattern up. If it would hide something live, asks first.
     function pickPattern(kind: int, role: string) {
         patternQuestion.message = TestPattern.question(kind, role)
         if (patternQuestion.message === "") {
@@ -293,7 +293,7 @@ ScrollView {
                 currentIndex: TestPattern.kind
                 onActivated: {
                     pane.pickPattern(currentValue, TestPattern.role)
-                    // Until a question is answered, this shows the pattern that's up now.
+                    // Until the operator answers a question, this shows the pattern that's up now.
                     currentIndex = Qt.binding(() => TestPattern.kind)
                 }
             }
@@ -307,7 +307,7 @@ ScrollView {
                 textRole: "title"
                 valueRole: "role"
                 currentIndex: roleIndex()
-                // Reads count so it runs again once the model is in.
+                // Reads `count` so that this runs again after the model loads.
                 function roleIndex(): int { return count > 0 ? indexOfValue(TestPattern.role) : -1 }
                 onActivated: {
                     pane.pickPattern(TestPattern.kind, currentValue)

@@ -280,7 +280,7 @@ Rectangle {
                     objectName: "clearAllButton"
                     labelText: "Clear All"
                     shortcutHint: "Esc"
-                    // Clear All removes a cover (#360) and a test pattern (#426) too.
+                    // Clear All also removes a cover (#360) and a test pattern (#426).
                     layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
                                  || TestPattern.kind !== TestPattern.None
                     onClicked: Commands.run("clear_all")

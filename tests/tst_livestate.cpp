@@ -553,8 +553,8 @@ private slots:
         }
     }
 
-    // #426: a test pattern ends when a slide goes live, so each way to take one says so once, and
-    // changed() has already gone out.
+    // A test pattern (#426) ends when a slide goes live. Each way to take a slide live must send the
+    // signal once, after changed().
     void everySlideTakeIsReported()
     {
         const Song song = arranged();
@@ -604,8 +604,8 @@ private slots:
         QCOMPARE(went.count(), 0);
     }
 
-    // Clear All ends a test pattern (#426) even with nothing live to clear. No other command that
-    // takes something off the screen does.
+    // Clear All ends a test pattern (#426) even when nothing is live. No other command that takes
+    // something off the screen ends it.
     void onlyClearAllIsReportedAsClearAll()
     {
         LiveState live;

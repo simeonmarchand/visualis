@@ -13,10 +13,10 @@ using namespace visualis;
 
 namespace {
 
-// In TestPattern::Kind's order.
+// These are in the order of TestPattern::Kind.
 const QStringList kNames{"None", "Identify", "Focus grid", "Color bars", "Gray steps", "White"};
 
-// "Audience and Stage"
+// Returns a list such as "Audience and Stage".
 QString listed(const QStringList &names)
 {
     return QLocale(QLocale::English).createSeparatedList(names);
@@ -28,11 +28,11 @@ bool hasText(const Content &layer)
     return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
 }
 
-// Whether the output `role` draws anything live now, by what StageView, SlideImage and
+// Whether the output `role` draws anything live now. This must match what StageView, SlideImage and
 // LivestreamDisplay draw.
 bool showsSomething(const QString &role, const LiveState &live, const LivestreamLook &livestream)
 {
-    // The stage keeps the slide, dimmed, when its text is cleared. Black and the logo don't cover it.
+    // The stage still shows the slide, dimmed, when its text is cleared. Black and the logo don't cover it.
     if (role == QLatin1String("stage"))
         return live.hasSlide() || !live.stageMessage()->live().isNull() || !live.stageTimer()->live().isNull();
 

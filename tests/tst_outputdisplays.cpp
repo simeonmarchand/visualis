@@ -201,7 +201,7 @@ private slots:
         QCOMPARE(recorded(), 1);
     }
 
-    // The audience doesn't see the song while a test pattern (#426) covers it, so the time doesn't count.
+    // While a test pattern (#426) covers the song, the audience can't see it, so the time doesn't count.
     void aSongUnderATestPatternIsNotUsed()
     {
         makeSongs({"Joy"});
@@ -599,8 +599,8 @@ private slots:
                  QStringLiteral("Livestream isn't showing: its display isn't connected."));
     }
 
-    // The Displays page's Test pattern row (#426) puts a pattern up on the output picked, and None
-    // ends it. Nothing is live, so there's no question.
+    // The Test pattern row (#426) on the Displays page puts a pattern up on the chosen output. None
+    // ends it. Nothing is live, so the page doesn't ask.
     void aTestPatternIsPutUpFromTheDisplaysPage()
     {
         QQuickWindow *settings = openDisplaysPage(serviceOperatorWindow());
@@ -622,7 +622,7 @@ private slots:
         QCOMPARE(testPattern()->kind(), TestPattern::None);
     }
 
-    // Identify tells displays apart, so it names the output and the display it's on.
+    // Identify is for telling displays apart, so it names the output and its display.
     void theIdentifyPatternNamesTheOutputAndItsDisplay()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -635,7 +635,7 @@ private slots:
         }
     }
 
-    // A slide is live, so the page asks first. Cancel leaves everything as it was.
+    // A slide is live, so the page asks first. Cancel changes nothing.
     void aTestPatternOverALiveSlideAsksFirst()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -661,7 +661,7 @@ private slots:
         QCOMPARE(kind->property("displayText").toString(), QStringLiteral("White"));
     }
 
-    // Closing Settings ends the pattern, and closes an unanswered question with it.
+    // Closing Settings ends the pattern and closes an unanswered question.
     void closingSettingsEndsTheTestPattern()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -680,8 +680,8 @@ private slots:
         QTRY_VERIFY(!question->property("visible").toBool());
     }
 
-    // While a pattern is up, the operator window says so in a banner with a Stop button, and in the
-    // preview's badge for an output it covers.
+    // While a pattern is up, the operator window shows a banner with a Stop button. The preview's
+    // badge also shows the pattern for an output it covers.
     void theOperatorWindowSaysATestPatternIsUp()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -703,7 +703,7 @@ private slots:
         QCOMPARE(badgeText(), QStringLiteral("Off"));
         outputs->setTurnedOff("audience", false);
 
-        // Until the banner is laid out, the button isn't inside it, and a click would miss.
+        // Wait for the banner's layout. Before that, the button is outside the banner and a click misses.
         QQuickItem *stop = item(window, "testPatternStop");
         const auto inScene = [](const QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
         QTRY_VERIFY(!inScene(stop).isEmpty() && inScene(banner).contains(inScene(stop)));
@@ -713,8 +713,8 @@ private slots:
         QCOMPARE(badgeText(), QStringLiteral("Display"));
     }
 
-    // Clear All is the panic action, so it ends a pattern with nothing live under it, and its buttons
-    // don't look idle while there's one to end.
+    // Clear All is the panic action, so it ends a pattern even with nothing live under it. Its buttons
+    // don't look idle while a pattern is up.
     void clearAllEndsATestPattern()
     {
         QQuickWindow *window = liveOperatorWindow();

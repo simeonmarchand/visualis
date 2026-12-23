@@ -98,7 +98,7 @@ public:
 
     QVariantList displays();
     QVariantList roles() const;
-    // The `role` of each entry of `roles`, in order.
+    // Returns the `role` of each entry of `roles`, in order.
     QStringList roleNames() const;
     QVariantMap assignments() const;
     QStringList onDisplay() const;

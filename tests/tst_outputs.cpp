@@ -1281,8 +1281,8 @@ private slots:
         QCOMPARE(placement.count(), 0);
     }
 
-    // #426: a test pattern draws over the slide, black and the logo, as go to black does. Underneath,
-    // the live state and the background player carry on, so ending it shows what was there.
+    // A test pattern (#426) draws over the slide, black and the logo, as go to black does. The live
+    // state and the background player keep running under it, so ending it shows what was there.
     void aTestPatternCoversEverythingAndComesOffCleanly()
     {
         QQuickWindow *w = output("audience");
@@ -1322,8 +1322,8 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::white));
     }
 
-    // A pattern would cover the camera on a keyed stream, so it shows there only when the operator
-    // picked the livestream or all outputs.
+    // A pattern would cover the camera on a keyed stream, so the stream shows it only when the
+    // operator chose the livestream or all outputs.
     void aTestPatternReachesTheLivestreamOnlyWhenItsPicked()
     {
         livestreamLook()->setKeyed(true);
@@ -1336,7 +1336,7 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::white));
     }
 
-    // Each pattern reaches the window, drawn differently from the one before.
+    // The window draws each pattern, and each one looks different from the one before.
     void eachTestPatternDraws()
     {
         QQuickWindow *w = output("stage");

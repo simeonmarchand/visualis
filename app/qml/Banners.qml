@@ -148,7 +148,7 @@ Rectangle {
             text: bannersStrip.backgroundAlertMessage
         }
 
-        // A test pattern hides what's live on the outputs it covers (#426), so it's never up unseen.
+        // A test pattern (#426) hides what's live on the outputs it covers, so tell the operator it's up.
         VCallout {
             objectName: "testPatternBanner"
             Layout.fillWidth: true

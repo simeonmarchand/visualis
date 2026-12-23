@@ -19,7 +19,7 @@ using namespace visualis;
 
 namespace {
 
-// A library song with these slides.
+// Makes a library song with these slides.
 LiveItem songOf(const QStringList &slides)
 {
     Song s;
@@ -33,8 +33,8 @@ LiveItem songOf(const QStringList &slides)
 LiveItem song() { return songOf({"Joy to the world", "Let earth receive her King"}); }
 LiveItem blankSlide() { return songOf({""}); }
 
-// The outputs as they are at launch: the operator on Fake A, the audience on Fake B, the stage on
-// Fake C, and no display for the livestream.
+// Sets the outputs as they are at launch. The operator is on Fake A, the audience is on Fake B, the
+// stage is on Fake C, and the livestream has no display.
 struct Room
 {
     QQuickWindow operatorWindow;
@@ -75,8 +75,8 @@ QString at(const QImage &image, int x, int y) { return image.pixelColor(x, y).na
 
 } // namespace
 
-// The test pattern's rules (#426), then the pixels of each pattern. Runs on three offscreen displays,
-// as tst_outputdisplays does. tst_outputs checks that the output windows draw it.
+// Tests the test pattern's rules (#426), then the pixels of each pattern. It runs on three offscreen
+// displays, as tst_outputdisplays does. tst_outputs checks that the output windows draw the pattern.
 class TestPatternTest : public QObject
 {
     Q_OBJECT
@@ -102,7 +102,7 @@ private slots:
         QCOMPARE(room.pattern.coveredRoles(), QStringList({"audience", "stage", "livestream"}));
     }
 
-    // None and Stop both end it. The output choice stays for the next pattern.
+    // None and Stop both end the pattern. The output choice stays for the next pattern.
     void aPatternEndsWhenTheOperatorEndsIt()
     {
         Room room;
@@ -133,8 +133,8 @@ private slots:
         QCOMPARE(room.pattern.role(), QStringLiteral("stage"));
     }
 
-    // Whichever output the pattern is on, a slide going live ends it. Everything else that changes
-    // the live state leaves it up.
+    // A slide going live ends the pattern on any output. Every other change to the live state, except
+    // Clear All, leaves it up.
     void aSlideGoingLiveEndsIt()
     {
         Room room;
@@ -149,7 +149,7 @@ private slots:
         QCOMPARE(room.pattern.kind(), TestPattern::None);
     }
 
-    // Clear All is the panic action, so it leaves no pattern up, even with nothing live under it.
+    // Clear All is the panic action, so it ends the pattern even with nothing live under it.
     void clearAllEndsIt()
     {
         Room room;
@@ -162,7 +162,7 @@ private slots:
         QCOMPARE(room.pattern.kind(), TestPattern::None);
     }
 
-    // An output that's off or has no display doesn't show the pattern, and the operator is told.
+    // An output that's off or has no display doesn't show the pattern, and the app tells the operator.
     void theStatusSaysWhereThePatternIsUp()
     {
         Room room;
@@ -184,7 +184,7 @@ private slots:
                  QStringLiteral("The Color bars test pattern is on, but no output it's for is showing."));
     }
 
-    // During a service, the operator is asked before a pattern hides what's live.
+    // During a service, the app asks the operator before a pattern hides what's live.
     void aLiveOutputAsksFirst()
     {
         Room room;
@@ -216,8 +216,8 @@ private slots:
         QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
     }
 
-    // The stage keeps the slide's text through black and Clear All, dimmed once it's cleared, with
-    // the title, the notes and the next slide.
+    // The stage keeps the slide's text through black and Clear All, with the title, the notes and the
+    // next slide. The text is dimmed after it's cleared.
     void theStageAsksWhileItHasASlide()
     {
         Room room;
@@ -228,7 +228,7 @@ private slots:
         }
     }
 
-    // With the text cleared, the background is still up.
+    // After the text is cleared, the background is still up.
     void theAudienceAsksForABackgroundUnderClearedText()
     {
         Room room;
@@ -241,7 +241,7 @@ private slots:
         QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
     }
 
-    // The logo, a background, or a stage message is live without a slide.
+    // The logo, a background, or a stage message can be live without a slide.
     void whatIsLiveWithoutASlideAsksToo()
     {
         const QString what = QStringLiteral(" will see the pattern instead of what's on now.");
@@ -276,7 +276,7 @@ private slots:
         QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
     }
 
-    // The stream draws no background, and no picture of a presentation slide (#345).
+    // The stream doesn't draw a background or the picture of a presentation slide (#345).
     void theLivestreamDoesntAskForAPicture()
     {
         Room room;
@@ -290,7 +290,8 @@ private slots:
         QVERIFY(!room.pattern.question(TestPattern::White, "audience").isEmpty());   // it draws the picture
     }
 
-    // A lower third asks on the outputs it's routed to (#387), whatever the stream's text setting.
+    // The app asks about a lower third on the outputs it's routed to (#387), whatever the stream's
+    // text setting is.
     void aLowerThirdAsksWhereItShows()
     {
         Room room;
@@ -308,7 +309,7 @@ private slots:
         QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
     }
 
-    // The operator said yes for this output already, so another pattern on it needs no question.
+    // The operator already said yes for this output, so another pattern on it needs no question.
     void anOutputAlreadyCoveredDoesntAskAgain()
     {
         Room room;
@@ -319,8 +320,8 @@ private slots:
                  QStringLiteral("The stage will see the pattern instead of what's on now."));
     }
 
-    // The live state, the crash journal and the settings know nothing of a pattern, so a relaunch
-    // never brings one back.
+    // The live state, the crash journal and the settings don't store the pattern, so a relaunch never
+    // brings one back.
     void aPatternChangesNothingElseAndIsntSaved()
     {
         QTemporaryDir dir;
@@ -371,7 +372,7 @@ private slots:
         }
     }
 
-    // 1366 px doesn't divide into 8 bars or 11 steps. No column is left out.
+    // 1366 px doesn't divide evenly into 8 bars or 11 steps. The pattern must still fill every column.
     void barsAndStepsReachBothEdgesOfAnyDisplay()
     {
         for (const TestPattern::Kind kind : {TestPattern::ColorBars, TestPattern::GraySteps}) {
@@ -381,7 +382,7 @@ private slots:
         }
     }
 
-    // 11 steps of 10%, black to white.
+    // There are 11 steps from black to white, 10% apart.
     void grayStepsGoFromBlackToWhite()
     {
         const QImage steps = drawn(TestPattern::GraySteps, {2200, 1080});
@@ -398,7 +399,7 @@ private slots:
         QCOMPARE(drawn(TestPattern::White), white);
     }
 
-    // The grid's lines are 1 px, and its outermost pixels are drawn, so a cropped edge shows.
+    // The grid's lines are 1 px wide. Its outermost pixels are drawn, so a cropped edge is visible.
     void theFocusGridHasOnePixelLinesAndMarksTheEdges()
     {
         const QImage grid = drawn(TestPattern::FocusGrid);
@@ -422,7 +423,7 @@ private slots:
             QCOMPARE(at(grid, p.x(), p.y()), mark);
     }
 
-    // The circle is as wide as it is high on every shape of display. A stretched image makes it an oval.
+    // The circle's width equals its height on every shape of display. A stretched image makes it an oval.
     void theFocusGridsCircleIsRound_data()
     {
         QTest::addColumn<QSize>("size");
@@ -434,7 +435,7 @@ private slots:
     {
         QFETCH(QSize, size);
         const QImage grid = drawn(TestPattern::FocusGrid, size);
-        // The circle is the only thing drawn in cyan. Its outermost pixels each way:
+        // The circle is the only thing drawn in cyan. These are its outermost pixels in each direction:
         int left = size.width(), right = -1, top = size.height(), bottom = -1;
         for (int y = 0; y < size.height(); ++y) {
             for (int x = 0; x < size.width(); ++x) {

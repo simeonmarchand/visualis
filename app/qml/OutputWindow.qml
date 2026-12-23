@@ -44,8 +44,8 @@ Window {
         sourceComponent: LivestreamDisplay { objectName: "livestreamDisplay" }
     }
 
-    // A test pattern (#426) covers everything the output draws, even black and the logo, which carry
-    // on under it. The stage's audience mirror doesn't show it.
+    // A test pattern (#426) covers everything the output draws, including black and the logo. They
+    // stay on under it. The stage's audience mirror doesn't show the pattern.
     Loader {
         anchors.fill: parent
         active: TestPattern.coveredRoles.includes(root.role)

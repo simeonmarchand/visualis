@@ -7,10 +7,10 @@
 
 namespace {
 
-// The grid's edge, corner and side marks, which show when the display crops the picture.
+// The color of the grid's edge, corner and side marks. A missing mark means the display crops the picture.
 const QColor kEdgeColor(Qt::yellow);
 
-// Where part `i` of `count` equal parts of `length` starts. Neighbours meet with no gap.
+// Returns where part `i` of `count` equal parts of `length` starts. There is no gap between parts.
 int partStart(int length, int i, int count)
 {
     return int(qint64(length) * i / count);
@@ -23,7 +23,7 @@ QFont fontOf(int pixelSize)
     return font;
 }
 
-// One centered line in `area`, smaller than `pixelSize` if it would be too wide.
+// Draws one centered line in `area`. The text is smaller than `pixelSize` if it would be too wide.
 void drawLine(QPainter *p, const QRect &area, int pixelSize, const QString &text)
 {
     QFont font = fontOf(pixelSize);
@@ -45,7 +45,7 @@ void drawIdentify(QPainter *p, QSize px, const QString &output, const QString &d
     drawLine(p, row(66, 80), h / 11, QStringLiteral("%1 × %2").arg(w).arg(h));
 }
 
-// Text at sizes from large to small on black, so the grid's lines don't run through it.
+// Draws text in sizes from large to small. The black behind it keeps the grid's lines out of the text.
 void drawSizes(QPainter *p, const QRect &box)
 {
     p->fillRect(box, Qt::black);
@@ -63,13 +63,13 @@ void drawFocusGrid(QPainter *p, QSize px)
     const int w = px.width(), h = px.height();
     const int cell = qMax(8, qMin(w, h) / 18);
     p->fillRect(QRect({}, px), Qt::black);
-    // From the center out, so the grid is the same on both sides.
+    // Draw from the center out, so the grid is the same on both sides.
     for (int x = w / 2 % cell; x < w; x += cell)
         p->fillRect(x, 0, 1, h, Qt::white);
     for (int y = h / 2 % cell; y < h; y += cell)
         p->fillRect(0, y, w, 1, Qt::white);
 
-    // Text in the center and near each corner, because a projector can be sharp in one and not another.
+    // Draw text in the center and near each corner, because a projector can be sharp in only one.
     const QSize box(cell * 5, cell * 3);
     drawSizes(p, QRect(QPoint(w / 2 - box.width() / 2, h / 2 - box.height() / 2), box));
     const int left = cell * 3 / 2, top = cell * 3 / 2;
@@ -77,7 +77,7 @@ void drawFocusGrid(QPainter *p, QSize px)
     for (const QPoint corner : {QPoint(left, top), QPoint(right, top), QPoint(left, bottom), QPoint(right, bottom)})
         drawSizes(p, QRect(corner, box));
 
-    // An oval here means the display has the wrong aspect.
+    // If this circle looks oval, the display has the wrong aspect ratio.
     const qreal radius = qMin(w, h) * 0.45;
     p->setRenderHint(QPainter::Antialiasing);
     p->setPen(QPen(Qt::cyan, qMax(3, cell / 15)));
@@ -85,7 +85,7 @@ void drawFocusGrid(QPainter *p, QSize px)
     p->drawEllipse(QPointF(w / 2.0, h / 2.0), radius, radius);
     p->setRenderHint(QPainter::Antialiasing, false);
 
-    // The outermost pixels, thick corners, and an arrow to the middle of each side.
+    // Draw the outermost pixels, thick corners, and an arrow to the middle of each side.
     p->fillRect(0, 0, w, 1, kEdgeColor);
     p->fillRect(0, h - 1, w, 1, kEdgeColor);
     p->fillRect(0, 0, 1, h, kEdgeColor);
@@ -157,7 +157,7 @@ TestPatternItem::TestPatternItem(QQuickItem *parent)
 
 void TestPatternItem::paint(QPainter *painter)
 {
-    // The scene graph scales the painter by the display's scale. Undo that, and draw pixel for pixel.
+    // The scene graph scales the painter by the display's scale. Undo that to draw pixel for pixel.
     const qreal scale = painter->deviceTransform().m11();
     painter->save();
     painter->scale(1 / scale, 1 / scale);
