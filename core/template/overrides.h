@@ -35,6 +35,9 @@
 //    overrides the group's and song's defaults.
 //  - "lowerThirdRoute": "main", "livestream", or "both" on a service item (#387), overriding the
 //    lower-third template's route for that item. Omitted when following the template.
+//  - "plannedSeconds": whole seconds, 1 to 24 hours, on a service item (#562): the operator's
+//    planned length, in place of Planning Center's. Omitted when following Planning Center. It
+//    isn't style, so resetAll keeps it.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -50,6 +53,7 @@ namespace visualis::overrides {
 
 constexpr int kMaxNotesLength = 2000;
 constexpr int kMaxRegionTextLength = 1000;
+constexpr int kMaxPlannedSeconds = 24 * 60 * 60;
 
 // Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
 const QStringList &regionProperties();
@@ -85,6 +89,14 @@ void setBackground(QJsonObject &overrides, const BackgroundRef &background);
 // appends a warning and returns nullopt.
 std::optional<LowerThirdRoute> lowerThirdRoute(const QJsonObject &overrides, QStringList *warnings = nullptr);
 void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRoute> &route);
+// The operator's planned length for a service item (#562), or none. live/itemtiming.h has the length
+// in effect, which falls back to Planning Center's.
+std::optional<int> plannedSeconds(const QJsonObject &overrides);
+// `seconds` must be valid (see validPlannedSeconds). Nullopt removes the override.
+void setPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
+// `stored` as a planned length: a whole number of seconds from 1 to kMaxPlannedSeconds. Anything
+// else is no length.
+std::optional<int> validPlannedSeconds(const QJsonValue &stored);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

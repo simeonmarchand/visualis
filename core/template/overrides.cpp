@@ -180,6 +180,25 @@ void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRo
         overrides["lowerThirdRoute"] = lowerThirdRouteName(*route);
 }
 
+std::optional<int> plannedSeconds(const QJsonObject &overrides)
+{
+    return validPlannedSeconds(overrides.value("plannedSeconds"));
+}
+
+void setPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds)
+{
+    if (seconds)
+        overrides["plannedSeconds"] = *seconds;
+    else
+        overrides.remove("plannedSeconds");
+}
+
+std::optional<int> validPlannedSeconds(const QJsonValue &stored)
+{
+    const int seconds = stored.toInt();   // 0 for text and fractions
+    return seconds >= 1 && seconds <= kMaxPlannedSeconds ? std::optional(seconds) : std::nullopt;
+}
+
 bool slideEnabled(const QJsonObject &overrides)
 {
     const QJsonValue v = overrides.value("enabled");
