@@ -177,7 +177,8 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘Z / ⇧⌘Z | Undo / redo. When you aren't typing, these keys act on the song in Edit and Reflow modes, and on the template in Theme mode. |
 | ⌘X / ⌘C / ⌘V | Cut / copy / paste. While you type, these keys act on the text. When you aren't typing, they act on the selected slide in Show and Edit modes. ⌘V pastes the slide after the selected one. |
 | ⌘D | Duplicate the selected slide in Show and Edit modes, or the selected template in Theme mode. This key doesn't work while you type. |
-| ⌘A | Select all. While you type, this key selects all the text. When you aren't typing, it selects all the slides in Edit mode. |
+| ⌘A | Select all. While you type, this key selects all the text. When you aren't typing, it selects all the slides in Edit mode. In Show mode it selects the current item's slides. Press it again to select every song in the service. |
+| ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out. In Show mode, the slide doesn't go live. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
 | Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. This doesn't work while you type. |
 
@@ -188,6 +189,14 @@ Visualis asks you to confirm before it deletes anything, except:
 - a service item that isn't live
 - a slide in Edit mode, if deleting it doesn't change what's on screen
 
-In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘V and ⌘D ignore that slide. To delete or copy a slide there, right-click it and choose **Delete** or **Copy**. A disabled slide can't go live, so you can click it and then press a key.
+In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘V and ⌘D ignore that slide. To delete or copy a slide there, right-click it and choose **Delete** or **Copy**. A disabled slide can't go live, so you can click it and then press a key. These keys also do nothing to slides you selected with ⌘A.
+
+To change many slides at once in Show mode:
+
+1. Press ⌘A. This selects the slides of the item you last clicked in the sidebar, or else of the live item. Press ⌘A again to select the slides of every song in the service.
+2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…** or **Disable**. If all the slides are in one song, you can also choose **Paste Text Style**.
+3. To end the selection, click the × next to the slide count. Clicking a slide also ends it, and takes that slide live. Esc clears the screen as usual and leaves the selection as it is.
+
+Selecting slides never changes what's on screen. A slide's theme belongs to its song, so the change shows in every service that uses the song. If the slides are in one song, Undo in Edit mode takes the change back. If they're in several songs, Visualis asks first, because that change can't be undone. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A leaves them out.
 
 In Edit mode, click a slide before you use ⌘X, ⌘C, ⌘V or ⌘D. They do nothing while several slides are selected. No key cuts, pastes or duplicates a slide where that would change the slide on screen.
