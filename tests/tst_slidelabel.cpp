@@ -23,7 +23,7 @@ private slots:
     void aLibraryStartsWithProPresentersLabels()
     {
         const SavedList<SlideLabel> list = load();
-        QVERIFY(list.unsaved && list.error.isEmpty());
+        QVERIFY(list.error.isEmpty());
         QCOMPARE(names(list.items), (QStringList{"Blank Slide", "Instrumental", "Repeat", "Spoken Word"}));
         QSet<QUuid> ids;
         for (const SlideLabel &label : list.items) {
@@ -42,7 +42,6 @@ private slots:
         list.items[2].color = "#FF8800";
         QVERIFY(saveSavedList(*m_library, kind(), list, list.items).ok());
         const SavedList<SlideLabel> saved = load();
-        QVERIFY(!saved.unsaved);
         QCOMPARE(saved.items, list.items);
     }
 
@@ -50,7 +49,7 @@ private slots:
     {
         QVERIFY(saveSavedList(*m_library, kind(), load(), {}).ok());
         const SavedList<SlideLabel> list = load();
-        QVERIFY(list.items.isEmpty() && list.error.isEmpty() && !list.unsaved);
+        QVERIFY(list.items.isEmpty() && list.error.isEmpty());
         // Labels added to it later don't bring the built-ins back.
         const SlideLabel solo{QUuid::createUuid(), "Solo", {}, {}};
         QCOMPARE(addToSavedList(*m_library, kind(), {solo}).added, 1);
@@ -62,7 +61,7 @@ private slots:
         const AddedToSavedList r = addToSavedList(*m_library, kind(), builtInSlideLabels());
         QCOMPARE(r.added, 0);
         QCOMPARE(r.alreadyThere, 0);
-        QVERIFY(load().unsaved);
+        QVERIFY(m_library->setting(kind().setting).isEmpty());
     }
 
     void fieldsThisVersionDoesntKnowAreKept()

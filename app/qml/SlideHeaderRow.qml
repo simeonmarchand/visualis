@@ -3,11 +3,11 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The bar that names a slide. It shows the slide's number, its group's hot key and name, its slide
+// The bar over a slide. It shows the slide's number, its group's hot key and name, its slide
 // label (#405), and a LIVE or NEXT badge. SlideTile shows it above the slide, and Show mode's text view
 // shows it above the slide's text (#410).
 RowLayout {
-    id: label
+    id: header
     spacing: Theme.xs + 2
 
     property string groupLabel
@@ -27,18 +27,12 @@ RowLayout {
     property bool inSelection: false
     readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
 
-    // The width left for the group's name and the slide label. The layout gives each item a whole number of
-    // pixels, so the widths are rounded up here too. Otherwise the group's name could lose its last letter.
-    readonly property real nameSpace: [check, number, hotKeyBadge, liveBadge, nextBadge].reduce(
-        (left, item) => item.visible ? left - Math.ceil(item.implicitWidth) - label.spacing : left, label.width - label.spacing)
-
     Rectangle {
-        id: check
         objectName: "selectionCheck"
-        visible: label.inSelection
+        visible: header.inSelection
         Layout.alignment: Qt.AlignVCenter
-        implicitWidth: 16
-        implicitHeight: 16
+        Layout.preferredWidth: 16
+        Layout.preferredHeight: 16
         radius: Theme.radiusPill
         color: Theme.accent
 
@@ -51,53 +45,60 @@ RowLayout {
     }
 
     Text {
-        id: number
-        visible: label.slideNumber > 0
-        text: String(label.slideNumber)
+        visible: header.slideNumber > 0
+        text: String(header.slideNumber)
         font: Theme.fontMonoCaption
         color: Theme.textTertiary
         Layout.alignment: Qt.AlignVCenter
     }
 
     VBadge {
-        id: hotKeyBadge
         objectName: "hotKeyBadge"
-        visible: label.hotKey !== ""
+        visible: header.hotKey !== ""
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "custom"
-        customColor: Theme.groupFill(label.groupColor)
+        customColor: Theme.groupFill(header.groupColor)
         monospace: true
-        text: label.hotKey
+        text: header.hotKey
     }
 
-    Text {
-        id: groupName
-        objectName: "groupName"
+    // The group's name and the slide label share the space that the other parts leave. The group's name comes
+    // first: it keeps up to three quarters of it, and the label takes the rest. In a narrow tile the label
+    // shrinks to a mark in its color.
+    RowLayout {
+        id: names
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.alignment: Qt.AlignVCenter
-        text: label.groupLabel
-        font: Theme.fontCaption
-        color: Theme.textPrimary
-        elide: Text.ElideRight
-    }
+        Layout.preferredWidth: 0   // whatever is left, however long the names are
+        spacing: header.spacing
 
-    // The group's name comes first: it keeps up to three quarters of the space, and the label takes the rest. In a
-    // narrow tile the label shrinks to a mark in its color.
-    SlideLabelChip {
-        objectName: "slideLabelChip"
-        slideLabel: label.slideLabel
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredHeight: 18
-        Layout.preferredWidth: Math.max(8, Math.min(implicitWidth,
-            Math.floor(label.nameSpace - Math.min(Math.ceil(groupName.implicitWidth), label.nameSpace * 0.75))))
+        Text {
+            id: groupName
+            objectName: "groupName"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.alignment: Qt.AlignVCenter
+            text: header.groupLabel
+            font: Theme.fontCaption
+            color: Theme.textPrimary
+            elide: Text.ElideRight
+        }
+
+        SlideLabelChip {
+            readonly property real space: names.width - names.spacing
+            objectName: "slideLabelChip"
+            slideLabel: header.slideLabel
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredHeight: 18
+            Layout.preferredWidth: Math.max(8, Math.min(implicitWidth,
+                Math.floor(space - Math.min(Math.ceil(groupName.implicitWidth), space * 0.75))))
+        }
     }
 
     VBadge {
-        id: liveBadge
         objectName: "liveBadge"
-        visible: label.isCurrent
+        visible: header.isCurrent
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "live"
@@ -106,9 +107,7 @@ RowLayout {
     }
 
     VBadge {
-        id: nextBadge
-        objectName: "nextBadge"
-        visible: !label.isCurrent && label.isNext
+        visible: !header.isCurrent && header.isNext
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "next"

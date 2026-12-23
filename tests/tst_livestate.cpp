@@ -2106,7 +2106,7 @@ private slots:
         QCOMPARE(label.edit(song.groups[1].slideOverrides[0]), QString());
         live.setService(service, {liveItem(item, song, templateSet({}), {})});
 
-        QCOMPARE(slideLabelOf(live.item(), live.item().slides[1])->name, "Repeat");
+        QCOMPARE(songSlideFields(live.item(), live.item().slides[1], song.id)["label"].toMap()["name"].toString(), "Repeat");
         QCOMPARE(live.slideIndex(), 1);
         QVERIFY(live.textCleared());
         QCOMPARE(live.content(), content);

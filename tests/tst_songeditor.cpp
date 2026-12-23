@@ -2849,43 +2849,43 @@ private slots:
         const QString key0 = slideKey(0), key1 = slideKey(1);
         const QVariantMap repeat{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"name", "Repeat"}};
         m_editor->selectSlide(key1, false);
-        QCOMPARE(m_editor->slideLabel(), QVariantMap());
-        m_editor->setSlideLabel(repeat);
-        QCOMPARE(m_editor->slideLabel(), repeat);
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
+        m_editor->changeSlides({{"label", repeat}});
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
         QCOMPARE(previewSlide(1)["label"].toMap(), repeat);
         QCOMPARE(previewSlide(1)["overrides"].toInt(), 0);
         QVERIFY(m_editor->flush());
         QCOMPARE(storedOverride(1)["label"].toObject().toVariantMap(), repeat);
         m_editor->undo();
-        QCOMPARE(m_editor->slideLabel(), QVariantMap());
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
         m_editor->redo();
-        QCOMPARE(m_editor->slideLabel(), repeat);
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
 
         m_editor->setSlideProperty("color", "#ffcc00");
         m_editor->resetSlides();
-        QCOMPARE(m_editor->slideLabel(), repeat);
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
         m_editor->setSlideTemplate(idText(builtInLyricsTemplateId()));
-        QCOMPARE(m_editor->slideLabel(), repeat);
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
         m_editor->setSlideTemplate({});
 
         // Several slides. Their labels are mixed by id, so a rename in between doesn't count.
         m_editor->selectSlide(key0, true);
-        QVERIFY(m_editor->slideLabelMixed());
+        QVERIFY(m_editor->slideSettings()["labelMixed"].toBool());
         QVariantMap renamed = repeat;
         renamed["name"] = "Again";
         m_editor->selectSlide(key0, false);
-        m_editor->setSlideLabel(renamed);
+        m_editor->changeSlides({{"label", renamed}});
         m_editor->selectSlide(key1, true);
-        QVERIFY(!m_editor->slideLabelMixed());
-        m_editor->setSlideLabel({});
+        QVERIFY(!m_editor->slideSettings()["labelMixed"].toBool());
+        m_editor->changeSlides({{"label", QVariantMap()}});
         QVERIFY(m_editor->flush());
         QCOMPARE(storedOverride(0), QJsonObject());
         QCOMPARE(storedOverride(1), QJsonObject());
 
         // A label that can't be stored is refused with a warning.
-        m_editor->setSlideLabel({{"id", "not-an-id"}, {"name", "Repeat"}});
+        m_editor->changeSlides({{"label", QVariantMap{{"id", "not-an-id"}, {"name", "Repeat"}}}});
         QVERIFY(!m_editor->warnings().isEmpty());
-        QCOMPARE(m_editor->slideLabel(), QVariantMap());
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
     }
 
     // The label follows its slide through every edit that moves or copies the slide, as its notes do (#405).
@@ -2895,7 +2895,7 @@ private slots:
         m_editor->setSongId(m_songs->selectedId());
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         m_editor->selectSlide(slideKey(1), false);
-        m_editor->setSlideLabel({{"id", id}, {"name", "Solo"}});
+        m_editor->changeSlides({{"label", QVariantMap{{"id", id}, {"name", "Solo"}}}});
         m_editor->setSlideNotes("Softly");
         // Each slide's text, with "*" if it has the label. The notes must be on the same slides.
         const auto slides = [this] {
@@ -3738,7 +3738,7 @@ private slots:
         QVERIFY(opened(stripLabels));
         QVERIFY(popupItem(stripLabels, "slideLabelNone")->property("chosen").toBool());
         QVERIFY(pick(stripLabels, "slideLabel_" + idText(labels[2].id)));
-        QCOMPARE(windowEditor->slideLabel()["name"].toString(), labels[2].name);
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap()["name"].toString(), labels[2].name);
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("visible").toBool());
         QQuickItem *chip = nullptr;
@@ -3755,9 +3755,9 @@ private slots:
         QVERIFY(opened(inspectorLabels));
         QVERIFY(popupItem(inspectorLabels, "slideLabel_" + idText(labels[2].id))->property("chosen").toBool());
         QVERIFY(pick(inspectorLabels, "slideLabel_" + idText(labels[1].id)));
-        QCOMPARE(windowEditor->slideLabel()["name"].toString(), labels[1].name);
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap()["name"].toString(), labels[1].name);
         QVERIFY(QMetaObject::invokeMethod(findItem(inspector, "reset_slideLabel"), "clicked"));
-        QCOMPARE(windowEditor->slideLabel(), QVariantMap());
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap(), QVariantMap());
 
         for (QObject *labelMenu : {stripLabels, inspectorLabels}) {
             QVERIFY(!settings->isVisible());

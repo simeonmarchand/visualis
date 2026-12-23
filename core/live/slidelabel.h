@@ -24,10 +24,6 @@ struct SlideLabel {
     bool operator==(const SlideLabel &) const = default;
 };
 
-// The name as stored, which is trimmed. Returns nothing when it's empty or longer than
-// overrides::kMaxSlideLabelNameLength.
-std::optional<QString> slideLabelName(const QString &name);
-
 // ProPresenter's labels, without colors: Blank Slide, Instrumental, Repeat and Spoken Word.
 QList<SlideLabel> builtInSlideLabels();
 

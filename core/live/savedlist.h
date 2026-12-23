@@ -13,7 +13,7 @@
 
 namespace visualis {
 
-// The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372)
+// The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372),
 // the slide labels (#405) or the song usage entries (#378). The library also saves the stage messages,
 // the stage timers and the slide labels in this format, each as one setting (savedliststore.h).
 
@@ -26,8 +26,6 @@ struct SavedList {
     QJsonArray skipped;
     QStringList warnings;   // what was skipped or changed
     QString error;          // set when the text isn't a JSON array; the rest is then empty
-    // Whether the library has never saved the list, so `items` are its kind's built-ins, if any.
-    bool unsaved = false;
     bool operator==(const SavedList &) const = default;
 };
 

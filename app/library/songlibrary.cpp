@@ -285,15 +285,9 @@ QVariantList SongLibrary::selectedSlides() const
     const LiveItem item = liveSong(*m_selected, {}, templates(), ccliLicense());
     const QList<LiveSlide> shown = shownSlides(item);
     QVariantList slides = slideMaps(shown, /*songGroups=*/true);
-    const QString songId = m_selected->id.toString(QUuid::WithoutBraces);
     for (qsizetype i = 0; i < slides.size(); ++i) {
-        const LiveSlide &slide = shown[i];
-        const bool editable = isStoredSongSlide(item, slide);
         QVariantMap map = slides[i].toMap();
-        map.insert("songId", editable ? songId : QString());
-        map.insert("slideKey", editable ? slideKey(slide.slide.groupId, slide.slide.indexInGroup) : QString());
-        map.insert("groupId", editable ? slide.slide.groupId.toString(QUuid::WithoutBraces) : QString());
-        map.insert("label", toVariantMap(slideLabelOf(item, slide)));
+        map.insert(songSlideFields(item, shown[i], m_selected->id));
         slides[i] = map;
     }
     return slides;

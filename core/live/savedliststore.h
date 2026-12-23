@@ -21,11 +21,7 @@ SavedList<T> loadSavedList(const Library &library, const SavedListKind<T> &kind)
         return {{}, {}, {}, QStringLiteral("The saved %1 couldn't be read: %2").arg(kind.many, stored.error)};
     if (!stored.value.isEmpty())
         return savedListFromJson(kind, stored.value);
-    SavedList<T> list;
-    list.unsaved = true;
-    if (kind.builtIns)
-        list.items = kind.builtIns();
-    return list;
+    return {kind.builtIns ? kind.builtIns() : QList<T>{}, {}, {}, {}};
 }
 
 // Replaces the items in `loaded` with `items` and saves them, along with the entries that couldn't
@@ -54,6 +50,7 @@ template <typename T>
 AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, const QList<T> &items)
 {
     const SavedList<T> own = loadSavedList(library, kind);
+    const bool neverSaved = library.setting(kind.setting).isEmpty();
     AddedToSavedList result;
     QList<T> all = own.items;
     int added = 0;
@@ -62,7 +59,7 @@ AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, 
         if (same == all.end()) {
             all << item;
             ++added;
-        } else if (!own.unsaved) {
+        } else if (!neverSaved) {
             ++result.alreadyThere;
         } else if (*same != item) {
             *same = item;

@@ -21,7 +21,7 @@ std::optional<SlideLabel> slideLabelFromJson(const QJsonValue &json, QString *pr
     QJsonObject o = json.toObject();
     SlideLabel label;
     label.id = QUuid::fromString(o.take("id").toString());
-    const std::optional<QString> name = slideLabelName(o.take("name").toString());
+    const std::optional<QString> name = overrides::slideLabelName(o.take("name").toString());
     if (label.id.isNull())
         *problem = QStringLiteral("it has no id");
     else if (!name)
@@ -40,14 +40,6 @@ std::optional<SlideLabel> slideLabelFromJson(const QJsonValue &json, QString *pr
 }
 
 } // namespace
-
-std::optional<QString> slideLabelName(const QString &name)
-{
-    const QString trimmed = name.trimmed();
-    if (trimmed.isEmpty() || trimmed.size() > overrides::kMaxSlideLabelNameLength)
-        return std::nullopt;
-    return trimmed;
-}
 
 QList<SlideLabel> builtInSlideLabels()
 {

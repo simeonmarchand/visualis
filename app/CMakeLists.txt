@@ -98,6 +98,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
         qml/ServiceReportLine.qml
@@ -137,7 +138,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
-        qml/SlideLabelRow.qml
+        qml/SlideHeaderRow.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml
         qml/SlideStrip.qml
@@ -219,6 +220,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
+        library/listdiff.h
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
         library/libraryimporter.h library/libraryimporter.cpp

@@ -219,11 +219,10 @@ Rectangle {
         }
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"
-            chosen: strip.session.slideLabel
-            mixed: strip.session.slideLabelMixed
+            settings: strip.session.slideSettings
             onChose: slideLabel => {
                 strip.beforeMutate()
-                strip.session.setSlideLabel(slideLabel)
+                strip.session.changeSlides({ label: slideLabel })
             }
             onEditLabelsRequested: strip.labelSettingsRequested()
         }

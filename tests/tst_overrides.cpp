@@ -352,6 +352,10 @@ private slots:
         overrides::resetAll(o);
         QCOMPARE(overrides::slideLabel(o), std::optional(label));
 
+        // The name is stored trimmed.
+        QCOMPARE(overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, " Instrumental "}), QString());
+        QCOMPARE(o["label"].toObject()["name"].toString(), label.name);
+
         // A refused label changes nothing.
         const QJsonObject before = o;
         QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{QUuid(), "Repeat"}).isEmpty());

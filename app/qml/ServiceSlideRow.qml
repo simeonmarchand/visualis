@@ -4,8 +4,8 @@ import Visualis.Ui
 
 // One slide in Show mode's list and text views (#410). The list view puts the slide's tile on the
 // left as a thumbnail, and the tile shows the slide's label and marks it live or next. The text
-// view has no tile. A SlideLabelRow shows the slide's label above its text, and the row's border
-// marks it live or next.
+// view has no tile. It shows a SlideHeaderRow above the slide's text, and the row's border marks it
+// live or next.
 Rectangle {
     id: row
 
@@ -107,7 +107,7 @@ Rectangle {
         y: Theme.sm
         width: row.width - row.textLeft - Theme.sm
         height: 18
-        sourceComponent: SlideLabelRow {
+        sourceComponent: SlideHeaderRow {
             groupLabel: row.groupLabel
             groupColor: row.groupColor
             slideNumber: row.slideNumber

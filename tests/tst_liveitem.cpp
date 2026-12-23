@@ -1166,13 +1166,14 @@ private slots:
         item.customSequence = {QStringLiteral("Instrumental"), song.groups[0].label};
         const LiveItem live = liveItem(item, song, templateSet({}), {});
         QVERIFY(live.slides.size() > 1);
-        QCOMPARE(slideLabelOf(live, live.slides[0]), std::nullopt);
-        QCOMPARE(slideLabelOf(live, live.slides[1]), std::optional(label));
+        QCOMPARE(songSlideFields(live, live.slides[0], song.id)["label"].toMap(), QVariantMap());
+        QCOMPARE(songSlideFields(live, live.slides[1], song.id)["label"].toMap(),
+                 (QVariantMap{{"id", label.id.toString(QUuid::WithoutBraces)}, {"name", label.name}}));
 
         // An override too large to show has no label either.
         song.groups[0].slideOverrides[0]["future"] = QString(songlimits::kSlideOverrideBytes, 'a');
         const LiveItem large = liveItem(item, song, templateSet({}), {});
-        QCOMPARE(slideLabelOf(large, large.slides[1]), std::nullopt);
+        QCOMPARE(songSlideFields(large, large.slides[1], song.id)["label"].toMap(), QVariantMap());
     }
 
     void slideNotesReachLiveSlide()

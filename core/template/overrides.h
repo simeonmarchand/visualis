@@ -108,6 +108,9 @@ struct SlideLabelRef {
     QString name;   // the label's name when it was set
     bool operator==(const SlideLabelRef &) const = default;
 };
+// A label's name as stored, which is trimmed. Nothing when it's empty or longer than
+// kMaxSlideLabelNameLength.
+std::optional<QString> slideLabelName(const QString &name);
 // Nothing if the slide has no label, or one without an id or a name. A name over
 // kMaxSlideLabelNameLength is cut.
 std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides);

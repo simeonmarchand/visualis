@@ -42,15 +42,23 @@ QHash<int, QByteArray> SlideLabels::roleNames() const
     return {{IdRole, "labelId"}, {NameRole, "name"}, {ColorRole, "color"}};
 }
 
+QVariantList SlideLabels::entries() const
+{
+    QVariantList entries;
+    for (const SlideLabel &label : items())
+        entries << QVariantMap{{QStringLiteral("id"), label.id.toString(QUuid::WithoutBraces)},
+                               {QStringLiteral("name"), label.name}, {QStringLiteral("color"), label.color}};
+    return entries;
+}
+
 QVariantMap SlideLabels::shown(const QVariantMap &label) const
 {
-    const QUuid id = QUuid::fromString(label.value(QStringLiteral("id")).toString());
-    if (id.isNull())
+    if (label.isEmpty())
         return {};
-    const auto found = std::find_if(items().cbegin(), items().cend(), [&id](const SlideLabel &l) { return l.id == id; });
-    const bool listed = found != items().cend();
-    return {{QStringLiteral("name"), listed ? found->name : label.value(QStringLiteral("name")).toString()},
-            {QStringLiteral("color"), listed ? found->color : QString()}};
+    const qsizetype row = rowOf(label.value(QStringLiteral("id")).toString());
+    if (row < 0)
+        return {{QStringLiteral("name"), label.value(QStringLiteral("name"))}, {QStringLiteral("color"), QString()}};
+    return {{QStringLiteral("name"), items()[row].name}, {QStringLiteral("color"), items()[row].color}};
 }
 
 bool SlideLabels::hasName(const QString &name, qsizetype exceptRow) const
@@ -84,7 +92,7 @@ bool SlideLabels::setName(const QString &id, const QString &name)
     const qsizetype row = find(id);
     if (row < 0)
         return false;
-    const std::optional<QString> usable = slideLabelName(name);
+    const std::optional<QString> usable = overrides::slideLabelName(name);
     if (!usable)
         return refuse(tr("A slide label needs a name, up to %1 characters.").arg(maxNameLength()));
     if (hasName(*usable, row))

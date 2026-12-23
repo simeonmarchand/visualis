@@ -220,10 +220,10 @@ Item {
             enabled: root.targetReady
             chosen: root.settings.templateId ?? ""
             mixed: root.settings.templateMixed === true
-            ownText: "The item's template"
-            ownObjectName: "showSlideMenuThemeOwn"
+            noneText: "The item's template"
+            noneObjectName: "showSlideMenuThemeOwn"
             entryObjectNamePrefix: "showSlideMenuTheme_"
-            templates: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
+            entries: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
             onChose: templateId => root.change("Change the theme of", { template: templateId })
         }
         VMenuItem {
@@ -281,8 +281,7 @@ Item {
         SlideLabelMenu {
             objectName: "showSlideMenuLabel"
             enabled: root.targetReady
-            chosen: root.settings.label ?? ({})
-            mixed: root.settings.labelMixed === true
+            settings: root.settings
             onChose: slideLabel => root.change("Change the label of", { label: slideLabel })
             onEditLabelsRequested: root.labelSettingsRequested()
         }

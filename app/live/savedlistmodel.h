@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/listdiff.h"
 #include "library/songlibrary.h"
 #include "live/savedliststore.h"
 
@@ -11,9 +12,9 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h), as the right rail or Settings shows and edits it. The list is
-// the stage messages (#373), the stage timers (#372) or the slide labels (#405). It reloads when another library opens. QML
-// sees only this class. SavedListModelOf holds the items.
+// One of the library's saved lists (savedlist.h), as the right rail or Settings shows and edits it.
+// The list is the stage messages (#373), the stage timers (#372) or the slide labels (#405). It
+// reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
 // An edit that can't be made or saved changes nothing, returns false, and puts the reason in
@@ -85,6 +86,7 @@ protected:
     }
 
     const QList<T> &items() const { return m_saved.items; }
+    qsizetype rowOf(const QString &id) const override;
     // Before an edit, picks up items that an import or another program added. When the read fails,
     // refuses the edit, returns false and keeps the list as shown.
     bool refresh();
@@ -97,7 +99,6 @@ protected:
 private:
     void sync() override;
     QString readError() const override { return m_saved.error; }
-    qsizetype rowOf(const QString &id) const override;
     // Shows `saved`, replacing only the rows that changed, so a field being typed in keeps its focus.
     void show(const visualis::SavedList<T> &saved);
 
@@ -139,32 +140,28 @@ template <typename T>
 void SavedListModelOf<T>::show(const visualis::SavedList<T> &saved)
 {
     const QString before = report();
-    const auto sameId = [](const T &a, const T &b) { return a.id == b.id; };
     const QList<T> was = m_saved.items;
     const QList<T> &now = saved.items;
-    // The rows to keep at each end. Those in between are taken out, and the new ones put in.
-    const qsizetype start = std::mismatch(was.cbegin(), was.cend(), now.cbegin(), now.cend(), sameId).first - was.cbegin();
-    const qsizetype most = std::min(was.size(), now.size()) - start;
-    qsizetype end = 0;
-    while (end < most && sameId(was[was.size() - 1 - end], now[now.size() - 1 - end]))
-        ++end;
-    if (const qsizetype gone = was.size() - start - end; gone > 0) {
-        beginRemoveRows({}, int(start), int(start + gone - 1));
-        m_saved.items.remove(start, gone);
+    const auto [first, last] = keptEnds(was, now, [](const T &a, const T &b) { return a.id == b.id; });
+    if (const qsizetype gone = was.size() - first - last; gone > 0) {
+        beginRemoveRows({}, int(first), int(first + gone - 1));
+        m_saved.items.remove(first, gone);
         endRemoveRows();
     }
-    if (const qsizetype added = now.size() - start - end; added > 0) {
-        beginInsertRows({}, int(start), int(start + added - 1));
-        m_saved = saved;
+    const qsizetype added = now.size() - first - last;
+    if (added > 0)
+        beginInsertRows({}, int(first), int(first + added - 1));
+    m_saved = saved;
+    if (added > 0)
         endInsertRows();
-    } else {
-        m_saved = saved;
-    }
-    for (qsizetype row = 0; row < now.size(); ++row) {
-        const bool kept = row < start || row >= now.size() - end;
-        if (kept && now[row] != was[row < start ? row : row - now.size() + was.size()])
+    const auto showRow = [&](qsizetype old, qsizetype row) {
+        if (was[old] != now[row])
             emit dataChanged(index(int(row)), index(int(row)));
-    }
+    };
+    for (qsizetype i = 0; i < first; ++i)
+        showRow(i, i);
+    for (qsizetype i = last; i > 0; --i)
+        showRow(was.size() - i, now.size() - i);
     emit listChanged();
     if (report() != before)
         emit reportChanged();
@@ -201,7 +198,6 @@ bool SavedListModelOf<T>::commit(const QList<T> &next)
     setReport({});
     visualis::SavedList<T> saved = m_saved;
     saved.items = next;
-    saved.unsaved = false;
     show(saved);
     return true;
 }

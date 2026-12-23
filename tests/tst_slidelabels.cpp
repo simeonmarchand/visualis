@@ -132,7 +132,7 @@ private slots:
         QFETCH(QString, group);
         QVERIFY(m_labels->setName(id(1), "Instrumental, eight bars, then wait for the drums"));
         QQuickWindow window;
-        std::unique_ptr<QQuickItem> row(create("SlideLabelRow { height: 18 }"));
+        std::unique_ptr<QQuickItem> row(create("SlideHeaderRow { height: 18 }"));
         QVERIFY(row);
         row->setParentItem(window.contentItem());
         row->setWidth(width);

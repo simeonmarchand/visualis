@@ -22,6 +22,8 @@ class SlideLabels
     QML_SINGLETON
     // Increases on every change to the list, so bindings that call shown() update.
     Q_PROPERTY(int revision READ revision NOTIFY listChanged)
+    // The labels as {id, name, color}, for the choice in the slide menus.
+    Q_PROPERTY(QVariantList entries READ entries NOTIFY listChanged)
     Q_PROPERTY(int maxNameLength READ maxNameLength CONSTANT)
 
 public:
@@ -32,6 +34,7 @@ public:
 
     const QList<visualis::SlideLabel> &labels() const { return items(); }
     int revision() const { return m_revision; }
+    QVariantList entries() const;
     static int maxNameLength();
 
     // The roles are labelId, name and color. `color` is "" for a label without one.

@@ -322,32 +322,31 @@ InspectorFrame {
                     VInspectorRow {
                         id: labelRow
                         readonly property string shownName: SlideLabels.revision >= 0
-                            ? SlideLabels.shown(inspector.session.slideLabel).name ?? "" : ""
+                            ? SlideLabels.shown(labelMenu.slideLabel).name ?? "" : ""
                         Layout.fillWidth: true
                         label: "Label"
                         labelWidth: 74
                         enabled: inspector.session.slidesEditable
-                        overridden: shownName !== "" || inspector.session.slideLabelMixed
-                        mixed: inspector.session.slideLabelMixed
+                        overridden: shownName !== "" || labelMenu.mixed
+                        mixed: labelMenu.mixed
                         resetObjectName: "reset_slideLabel"
                         resetTooltip: "Remove the label"
-                        onResetRequested: inspector.session.setSlideLabel({})
+                        onResetRequested: inspector.session.changeSlides({ label: {} })
 
                         VButton {
                             id: labelButton
                             objectName: "slideLabelButton"
                             Layout.fillWidth: true
                             compact: true
-                            text: inspector.session.slideLabelMixed ? "Mixed labels…"
+                            text: labelMenu.mixed ? "Mixed labels…"
                                 : labelRow.shownName !== "" ? labelRow.shownName : "Choose label…"
                             onClicked: labelMenu.popup(labelButton, 0, labelButton.height)
 
                             SlideLabelMenu {
                                 id: labelMenu
                                 objectName: "slideInspectorLabelMenu"
-                                chosen: inspector.session.slideLabel
-                                mixed: inspector.session.slideLabelMixed
-                                onChose: slideLabel => inspector.session.setSlideLabel(slideLabel)
+                                settings: inspector.session.slideSettings
+                                onChose: slideLabel => inspector.session.changeSlides({ label: slideLabel })
                                 onEditLabelsRequested: inspector.labelSettingsRequested()
                             }
                         }

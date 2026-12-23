@@ -1331,16 +1331,6 @@ bool SongEditor::slideNotesMixed() const
                        [&first](const QJsonObject &o) { return overrides::slideNotes(o) != first; });
 }
 
-QVariantMap SongEditor::slideLabel() const
-{
-    return toVariantMap(selectedSettings().label);
-}
-
-bool SongEditor::slideLabelMixed() const
-{
-    return selectedSettings().labelMixed;
-}
-
 bool SongEditor::regionTakesSlideText() const
 {
     const Template t = inspectedTemplate();
@@ -1609,11 +1599,6 @@ void SongEditor::setSlideNotes(const QString &notes)
     editSelected([&normalized](QJsonObject &o) {
         return overrides::setSlideNotes(o, normalized);
     }, QStringLiteral("notes"));
-}
-
-void SongEditor::setSlideLabel(const QVariantMap &label)
-{
-    changeSlides({{QStringLiteral("label"), label}});
 }
 
 void SongEditor::styleEdited(const QString &mergeKey, const QStringList &notes)

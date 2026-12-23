@@ -67,9 +67,6 @@ class SongEditor : public SlideSession
     // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
 
-    // The selected slides' SlideSettings, for Show's slide menu (#567).
-    Q_PROPERTY(QVariantMap slideSettings READ slideSettings NOTIFY selectionChanged)
-
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
 
@@ -109,7 +106,7 @@ public:
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
     bool slidesResettable() const override;
-    QVariantMap slideSettings() const;
+    QVariantMap slideSettings() const override;
     QVariantMap slideTransition() const override;
     bool slideTransitionOverridden() const override;
     bool slideTransitionMixed() const override;
@@ -121,8 +118,6 @@ public:
     QString slideTemplateId() const override;
     QString slideNotes() const override;
     bool slideNotesMixed() const override;
-    QVariantMap slideLabel() const override;
-    bool slideLabelMixed() const override;
     int maxSlideNotesLength() const override;
     bool regionTakesSlideText() const override;
     bool slideRegionTextOverridden() const override;
@@ -269,9 +264,8 @@ public:
     // the service item's template in every service. "" removes it. A template the library doesn't
     // have changes nothing.
     Q_INVOKABLE void setSlideTemplate(const QString &templateId);
-    // Makes a SlideChange to the selected slides, as one undo step. The five setters above call it.
-    // A refused change is logged and changes nothing.
-    Q_INVOKABLE void changeSlides(const QVariantMap &change);
+    // The five setters above call it.
+    void changeSlides(const QVariantMap &change) override;
     // Opens song `songId` and selects only its slides `slideKeys`. Show mode calls it before it acts on
     // slides, for media dropped on a tile (#513, then setSlideBackground) or the right-click menu (#514,
     // #567). The song doesn't change. The first slide becomes the active one. The "main" region is
@@ -284,7 +278,6 @@ public:
     // it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
-    void setSlideLabel(const QVariantMap &label) override;
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
     // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.

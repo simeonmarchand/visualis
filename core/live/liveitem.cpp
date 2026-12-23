@@ -1,5 +1,6 @@
 #include "live/liveitem.h"
 
+#include "live/slidelabel.h"
 #include "scripture/itempassage.h"
 #include "service/servicestore.h"
 #include "song/labels.h"
@@ -393,11 +394,16 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
            || group->id != stepGroupId(live.source->id, group->label);
 }
 
-std::optional<overrides::SlideLabelRef> slideLabelOf(const LiveItem &live, const LiveSlide &s)
+QVariantMap songSlideFields(const LiveItem &live, const LiveSlide &s, const QUuid &songId)
 {
-    if (!isStoredSongSlide(live, s))
-        return std::nullopt;
-    return overrides::slideLabel(slideOverrideAsShown(live.song.group(s.slide.groupId)->slideOverride(s.slide.indexInGroup)));
+    if (songId.isNull() || !isStoredSongSlide(live, s))
+        return {{"songId", QString()}, {"slideKey", QString()}, {"groupId", QString()}, {"label", QVariantMap()}};
+    const auto &[groupId, index] = std::pair(s.slide.groupId, s.slide.indexInGroup);
+    const QJsonObject shown = slideOverrideAsShown(live.song.group(groupId)->slideOverride(index));
+    return {{"songId", songId.toString(QUuid::WithoutBraces)},
+            {"slideKey", slideKey(groupId, index)},
+            {"groupId", groupId.toString(QUuid::WithoutBraces)},
+            {"label", toVariantMap(overrides::slideLabel(shown))}};
 }
 
 namespace {
