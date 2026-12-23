@@ -5078,6 +5078,24 @@ private slots:
         settings->close();
     }
 
+    // A color dialog left open on the Groups page closes when another library opens, so OK can't color a
+    // group in that library (#405).
+    void settingsGroupsCancelsItsColorDialogWhenAnotherLibraryOpens()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));   // the operator window becoming active also cancels it
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QTRY_VERIFY(findItem(pane, "groupPresetColor0"));
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        settings->close();
+    }
+
     // The Labels pane in Settings edits the list of slide labels (#405). tst_slidelabels covers the edits.
     void settingsLabelsEditsTheSlideLabels()
     {
@@ -5102,13 +5120,13 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
         QCOMPARE(names(), (QStringList{"Blank Slide", "Instrumental", "Again", "Spoken Word"}));
         QCOMPARE(findItem(pane, "slideLabelName3"), next);   // so Tab keeps the field it moved to
-        // A refused name restores the field and shows the reason.
+        // When a name is refused, the field shows the old name again and the pane shows the reason.
         name->setProperty("text", "Spoken Word");
         QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
         QCOMPARE(name->property("text").toString(), "Again");
         QVERIFY(findItem(pane, "slideLabelListReport")->property("text").toString().contains("Spoken Word"));
 
-        // OK on the color dialog of a label with no color, without choosing one, keeps no color.
+        // Clicking OK in the color dialog without choosing a color leaves a label without a color.
         auto *dialog = pane->findChild<QObject *>("slideLabelColorDialog");
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor0"), "clicked"));
@@ -5142,6 +5160,7 @@ private slots:
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
         auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
         QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Labels")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));   // the operator window becoming active also cancels it
         QQuickItem *pane = findItem(settings->contentItem(), "slideLabelsPane");
         QTRY_VERIFY(findItem(pane, "slideLabelName2"));
         const auto field = [&] { return findItem(pane, "slideLabelName2"); };
@@ -5164,7 +5183,7 @@ private slots:
         QCOMPARE(labels->labels(), builtInSlideLabels());
         QVERIFY(m_songs->library()->setting(savedSlideLabels().setting).isEmpty());
 
-        // The same goes for a name that changes in the open library, such as by an import.
+        // The field must also show a name that changes in the open library, such as by an import.
         QVERIFY(labels->setName(id, "Once more"));
         QCOMPARE(field()->property("text").toString(), "Once more");
         settings->close();

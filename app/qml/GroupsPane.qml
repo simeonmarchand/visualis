@@ -27,6 +27,14 @@ ColumnLayout {
         }
     }
 
+    // The operator was choosing the color for a group in the library that was open before.
+    Connections {
+        target: SongLibrary
+        function onLibraryChanged() {
+            colorDialog.cancelIfOpen()
+        }
+    }
+
     Label {
         Layout.fillWidth: true
         text: "New groups in songs take their color from this list. While a song is live, Shift and a group's hot key jump to it; a group not in the list uses its first letter."
