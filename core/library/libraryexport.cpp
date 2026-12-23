@@ -8,6 +8,7 @@
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
+#include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationjson.h"
 #include "presentation/presentationstore.h"
@@ -204,6 +205,14 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
     if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
+    // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
+    SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
+    for (MediaPlaylist &playlist : playlists.items)
+        playlist.media.removeIf([&assets](const QUuid &id) {
+            return std::none_of(assets.begin(), assets.end(), [&id](const MediaAsset &a) { return a.id == id; });
+        });
+    if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
+        return fail(QStringLiteral("couldn't write the media playlists"));
     if (stopped())
         return cancel();
 
@@ -246,6 +255,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"templates", result.templates},
                                {"presentations", result.presentations},
                                {"media", int(assets.size())},
+                               {"mediaPlaylists", result.mediaPlaylists},
                                {"stageMessages", result.stageMessages},
                                {"stageTimers", result.stageTimers},
                                {"slideLabels", result.slideLabels},

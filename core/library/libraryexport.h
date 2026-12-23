@@ -17,6 +17,8 @@ namespace visualis {
 //   services/*.visualis-service.json            servicejson.h
 //   templates/*.visualis-template.json          templatejson.h, only the library's own, not built-ins
 //   presentations/*.visualis-presentation.json  presentationjson.h
+//   media-playlists.json          the media playlists (#419), see media/mediaplaylist.h. Left out when
+//                                 there are none.
 //   stage-messages.json           the saved stage messages (#373), see live/stagemessage.h. Left out
 //                                 when there are none.
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
@@ -37,6 +39,7 @@ inline constexpr char kManifest[] = "library.visualis-export.json";
 inline constexpr char kFormat[] = "visualis-library-export";
 inline constexpr int kVersion = 1;
 inline constexpr char kMediaList[] = "media.json";
+inline constexpr char kMediaPlaylists[] = "media-playlists.json";
 inline constexpr char kStageMessages[] = "stage-messages.json";
 inline constexpr char kStageTimers[] = "stage-timers.json";
 inline constexpr char kSlideLabels[] = "slide-labels.json";
@@ -60,6 +63,7 @@ struct LibraryExportResult {
     int templates = 0;
     int presentations = 0;
     int media = 0;        // media assets exported with their files
+    int mediaPlaylists = 0;
     int stageMessages = 0;
     int stageTimers = 0;
     int slideLabels = 0;

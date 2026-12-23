@@ -1,6 +1,7 @@
 #pragma once
 
 #include "live/slidelabel.h"
+#include "media/mediaplaylist.h"
 #include "live/songusage.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
@@ -33,8 +34,9 @@ class Library;
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
 // LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
-// templates, songs, presentations, services, all the stage messages at once, all the stage timers at
-// once, all the slide labels at once, and the song usage entries a few hundred at a time. Songs and
+// templates, songs, presentations, services, all the media playlists at once, all the stage messages at
+// once, all the stage timers at once, all the slide labels at once, and the song usage entries a few
+// hundred at a time. Songs and
 // services keep their ids, so the entries still refer to the right ones. The import skips an entry when
 // the library already has one for the same song, service and usage day, even if the times differ.
 
@@ -44,6 +46,7 @@ struct LibraryImportCounts {
     int templates = 0;
     int presentations = 0;
     int media = 0;
+    int mediaPlaylists = 0;
     int stageMessages = 0;
     int stageTimers = 0;
     int slideLabels = 0;
@@ -79,6 +82,7 @@ struct LibraryExportContents {
     QList<ImportFile> songs;
     QList<Presentation> presentations;
     QList<Service> services;
+    QList<MediaPlaylist> mediaPlaylists;
     StageMessageList stageMessages;
     QList<StageTimer> stageTimers;
     QList<SlideLabel> slideLabels;

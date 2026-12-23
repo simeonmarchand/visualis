@@ -3,6 +3,7 @@
 #include "library/library.h"
 #include "live/savedliststore.h"
 #include "live/slidelabel.h"
+#include "media/mediaplaylist.h"
 #include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
@@ -252,6 +253,31 @@ private slots:
         QVERIFY2(none.ok(), qPrintable(none.error));
         QCOMPARE(none.slideLabels, 0);
         QVERIFY(!QFile::exists(none.folder + "/slide-labels.json"));
+    }
+
+    // Media playlists (#419) name files by id. A file that was deleted from the library is left out.
+    void mediaPlaylistsAreWrittenInOneFile()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QCOMPARE(none.mediaPlaylists, 0);
+        QVERIFY(!QFile::exists(none.folder + "/media-playlists.json"));
+
+        const MediaAsset snow = lib.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = lib.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        MediaPlaylist loops{QUuid::createUuid(), "Loops", {snow.id, QUuid::createUuid(), art.id}, {}};
+        const MediaPlaylist empty{QUuid::createUuid(), "Christmas", {}, {}};
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, {loops, empty})).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok() && result.problems.isEmpty(), qPrintable(result.error + result.problems.join('\n')));
+        QCOMPARE(result.mediaPlaylists, 2);
+        loops.media = {snow.id, art.id};
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/media-playlists.json"))).items,
+                 (QList<MediaPlaylist>{loops, empty}));
     }
 
     // An entry is exported as it was recorded, even when its song and service are gone. The report
