@@ -47,7 +47,7 @@ public:
     // Whether the app may quit now. If the operator has to be asked first, this returns false and sends
     // quitAsked(). Once this returns true, it stays true, because the app is quitting.
     Q_INVOKABLE bool mayQuit();
-    // The operator chose Quit, so mayQuit() is true from now on.
+    // The operator chose Quit, or a test script did at launch, so mayQuit() is true from now on.
     Q_INVOKABLE void quitAnyway() { m_quitting = true; }
 
     // Whether an edit to song `songId` changes what's on air. Edit asks first if it does.
