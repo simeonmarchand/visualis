@@ -306,7 +306,6 @@ bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
     m_import->thread = thread;
     m_import->state = state;
     m_import->mediaFolder = mediaFolder;
-    m_import->summary.noun = QStringLiteral("files");
     m_import->imported = std::move(imported);
     connect(thread, &QThread::finished, this, [this] {
         m_import->threadDone = true;
@@ -505,6 +504,7 @@ void MediaLibrary::finishImport()
         summary.stopped = run->state->stop && (summary.filesTotal < 0 || summary.filesDone < summary.filesTotal);
         if (run->imported && !run->assets.isEmpty())
             summary.addedTo = run->imported(run->assets);
+        summary.noun = summary.imported.size() == 1 ? QStringLiteral("file") : QStringLiteral("files");
         setReport(SongLibrary::importReport(summary));
     }
     emit importingChanged();

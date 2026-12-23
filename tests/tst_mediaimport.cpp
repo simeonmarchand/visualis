@@ -271,7 +271,7 @@ private slots:
         QVERIFY(QFile::remove(store.thumbnailPath(stored)));
 
         QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
-        QVERIFY2(m_media->report().startsWith("Imported 1 files."), qPrintable(m_media->report()));
+        QVERIFY2(m_media->report().startsWith("Imported 1 file."), qPrintable(m_media->report()));
         QVERIFY2(m_media->report().contains("replaced the library's missing or damaged copy"), qPrintable(m_media->report()));
         QCOMPARE(store.list().size(), 1);
         QCOMPARE(store.list()[0].id, stored.id);   // the same asset, so services that show it still do
@@ -664,7 +664,7 @@ private slots:
         QVERIFY2(report.contains("notes.txt") && report.contains("not an image or video"), qPrintable(report));
 #ifdef Q_OS_MACOS
         // Only macOS probes videos, so elsewhere broken.mp4 is imported too.
-        QVERIFY2(report.startsWith("Imported 1 files."), qPrintable(report));
+        QVERIFY2(report.startsWith("Imported 1 file."), qPrintable(report));
         QVERIFY2(report.contains("broken.mp4"), qPrintable(report));
         QCOMPARE(filesUnder(m_songs->library()->mediaPath(), "").size(), 2);   // fine.png and its thumbnail
 #endif
@@ -716,7 +716,7 @@ private slots:
         QVERIFY(QFile::link(outside.path(), QDir(media).filePath("thumbs")));   // not the library's
 
         QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Cross.png"))}));
-        QVERIFY2(m_media->report().startsWith("Imported 1 files."), qPrintable(m_media->report()));
+        QVERIFY2(m_media->report().startsWith("Imported 1 file."), qPrintable(m_media->report()));
         QVERIFY2(m_media->report().contains("Cross.png: no thumbnail"), qPrintable(m_media->report()));
         QVERIFY(filesUnder(outside.path(), "").isEmpty());
         QVERIFY(asset("Cross.png").value("thumbnail").toUrl().isEmpty());
@@ -989,7 +989,7 @@ private slots:
         QVERIFY2(m_media->report().contains("didn't respond"), qPrintable(m_media->report()));
 
         QVERIFY(importAndWait({QUrl::fromLocalFile(in.filePath("Next.png"))}));
-        QVERIFY2(m_media->report().startsWith("Imported 1 files."), qPrintable(m_media->report()));
+        QVERIFY2(m_media->report().startsWith("Imported 1 file."), qPrintable(m_media->report()));
 
         release.release();
         QTRY_VERIFY_WITH_TIMEOUT(resumed, 5'000);

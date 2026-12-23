@@ -266,7 +266,7 @@ private slots:
         QVERIFY(m_playlists->remove(loops));
         QVERIFY(finished.wait(10'000));
         QCOMPARE(media()->assets().size(), 1);
-        QVERIFY2(media()->report().startsWith("Imported 1 files."), qPrintable(media()->report()));
+        QVERIFY2(media()->report().startsWith("Imported 1 file."), qPrintable(media()->report()));
         QVERIFY2(media()->report().contains("in All Media, but not in the playlist \"Loops\""), qPrintable(media()->report()));
         QVERIFY(m_playlists->report().isEmpty());   // the import's report says it
     }
