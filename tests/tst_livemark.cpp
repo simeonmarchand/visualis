@@ -35,10 +35,10 @@ LiveItem mediaItem(const QUuid &asset)
     return liveItem(item, std::nullopt, templateSet({}), {});
 }
 
-LiveItem lowerThirdItem(const QString &route)
+LiveItem lowerThirdItem(const QString &route, const QString &body = "Jane Doe")
 {
-    return textItem("Jane Doe", {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)},
-                                 {"lowerThirdRoute", route}});
+    return textItem(body, {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)},
+                           {"lowerThirdRoute", route}});
 }
 
 LiveItem onBackground(LiveItem item, SlideBackground::Source source = SlideBackground::Source::Slide,
@@ -82,6 +82,16 @@ LiveItem itemNamed(const QString &name)
         return lowerThirdItem("main");
     if (name == "lower third on livestream")
         return lowerThirdItem("livestream");
+    if (name == "blank lower third on both")
+        return lowerThirdItem("both", "");
+    if (name == "blank lower third on main")
+        return lowerThirdItem("main", "");
+    if (name == "blank lower third on livestream")
+        return lowerThirdItem("livestream", "");
+    if (name == "blank lower third on main, on its song's background")
+        return onBackground(lowerThirdItem("main", ""), SlideBackground::Source::Song);
+    if (name == "blank lower third on livestream, on its song's background")
+        return onBackground(lowerThirdItem("livestream", ""), SlideBackground::Source::Song);
     qFatal("no item %s", qPrintable(name));
 }
 
@@ -216,6 +226,21 @@ private slots:
             row(item, {"clear lower third", "logo"}, "LOGO");
             row(item, {"lose the logo file", "logo"}, "BLACK");
         }
+
+        // A blank lower third is like any blank slide. It follows its background, and with none it is up
+        // until its layer is cleared.
+        row("blank lower third on both", {}, "LIVE");
+        row("blank lower third on main", {"clear text"}, "LIVE");
+        row("blank lower third on main", {"clear lower third"}, "CLEARED");
+        row("blank lower third on livestream", {}, "STREAM");
+        row("blank lower third on livestream", {"clear lower third"}, "CLEARED");
+        for (const char *item : {"blank lower third on main, on its song's background",
+                                 "blank lower third on livestream, on its song's background"}) {
+            row(item, {}, "LIVE");
+            row(item, {"clear lower third"}, "LIVE");
+            row(item, {"clear background"}, "CLEARED");
+            row(item, {"no background"}, "CLEARED");
+        }
     }
     void theMarkSaysWhatTheAudienceSees()
     {
@@ -270,6 +295,9 @@ private slots:
         // The empty text layer that a blank slide leaves up draws nothing.
         row({"blank", stream}, {}, "STREAM");
         row({"blank", "media"}, {"clear background"}, "CLEARED");
+        row({"blank lower third on livestream"}, {}, "STREAM");
+        row({"blank lower third on livestream", "text"}, {"clear text"}, "CLEARED");
+        row({"blank lower third on main", "text"}, {"clear text"}, "CLEARED");
     }
     void theOutputsWordCountsEverythingThatIsOn()
     {
@@ -287,10 +315,10 @@ private slots:
         QCOMPARE(liveMark.outputText(), word);
     }
 
-    // Goes through every mix of an item, the item before it with every layer cleared or none, clears,
-    // no background, and a cover. Neither word is LIVE while the audience output draws nothing. The one exception is a
-    // blank slide with no background, which is LIVE until its text is cleared, because blank is what the
-    // operator took live.
+    // Goes through every mix of an item, the item before it with every layer cleared or none, clears, no
+    // background, and a cover. Neither word is LIVE while the audience output draws nothing. The
+    // exception is a blank slide or blank lower third with no background. It is LIVE until its own layer
+    // is cleared, because blank is what the operator took live.
     void neitherWordIsLiveOverABlackScreen()
     {
         QLoggingCategory::setFilterRules("visualis.live.info=false");   // or it logs every item
@@ -299,7 +327,10 @@ private slots:
         for (const char *name : {"text", "text on a background", "blank", "blank with its own picture",
                                  "blank with a missing picture", "blank on its song's background",
                                  "blank on its song's missing background", "presentation", "media", "missing media",
-                                 "lower third on both", "lower third on main", "lower third on livestream"})
+                                 "lower third on both", "lower third on main", "lower third on livestream",
+                                 "blank lower third on main", "blank lower third on livestream",
+                                 "blank lower third on main, on its song's background",
+                                 "blank lower third on livestream, on its song's background"})
             items[name] = itemNamed(name);
         const QStringList clears{"clear text", "clear background", "clear lower third"};
         const auto clear = [&](LiveState &live, int mask) {
@@ -336,13 +367,19 @@ private slots:
                         && ((!live.textCleared() && (text(live.content()) || !live.content().image.isEmpty()))
                             || (!live.backgroundCleared() && !live.backgroundId().isEmpty())
                             || (!live.lowerThirdCleared() && text(live.lowerThird()) && live.lowerThird().showsOnMain()));
-                    const bool liveBlank = cover.isEmpty() && item.key() == "blank" && !live.textCleared();
+                    const bool liveBlank = cover.isEmpty()
+                        && ((item.key() == "blank" && !live.textCleared())
+                            || (item.key() == "blank lower third on main" && !live.lowerThirdCleared()));
+                    const bool streams = cover.isEmpty() && !live.lowerThirdCleared()
+                        && !live.lowerThird().showsOnMain()
+                        && (text(live.lowerThird()) || item.key() == "blank lower third on livestream");
                     ++(draws ? drawn : black);
                     const QString what = QStringLiteral("%1 (clears %2) then %3 (clears %4)%5 %6: %7, output %8")
                         .arg(first).arg(clearsBefore).arg(item.key()).arg(clearsAfter)
                         .arg(noBackground ? ", no background" : "", cover.join(", "), mark.text(), mark.outputText());
                     QVERIFY2(draws || liveBlank || mark.text() != "LIVE", qPrintable(what));
                     QVERIFY2((mark.outputText() == "LIVE") == (draws || liveBlank), qPrintable(what));
+                    QVERIFY2((mark.outputText() == "STREAM") == (streams && !draws && !liveBlank), qPrintable(what));
                 }
             }
         }

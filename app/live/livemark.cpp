@@ -16,7 +16,8 @@ LiveMark::State slideMark(const LiveState &live)
     if (index < 0)
         return LiveMark::Cleared;
     const LiveSlide &slide = live.slides().at(index);
-    if (slide.lowerThird) {
+    // A blank lower third with a background follows the background, below.
+    if (slide.lowerThird && (hasText(*slide.lowerThird) || !slide.background)) {
         if (live.lowerThirdCleared())
             return LiveMark::Cleared;
         return slide.lowerThird->showsOnMain() ? LiveMark::Live : LiveMark::Stream;
@@ -34,12 +35,15 @@ LiveMark::State slideMark(const LiveState &live)
 }
 
 // The mark for everything that's on, ignoring any cover. A blank slide that is itself live draws
-// nothing and still counts.
+// nothing and still counts, but one left up under a later slide doesn't.
 LiveMark::State layersMark(const LiveState &live)
 {
-    if (audienceDrawsLayers(live) || slideMark(live) == LiveMark::Live)
+    const LiveMark::State slide = slideMark(live);
+    if (audienceDrawsLayers(live) || slide == LiveMark::Live)
         return LiveMark::Live;
-    return live.hasLowerThird() && !live.lowerThird().showsOnMain() ? LiveMark::Stream : LiveMark::Cleared;
+    const Content lowerThird = live.lowerThird();
+    const bool streams = !live.lowerThirdCleared() && !lowerThird.showsOnMain() && hasText(lowerThird);
+    return streams || slide == LiveMark::Stream ? LiveMark::Stream : LiveMark::Cleared;
 }
 
 // The mark for a cover, or `under` when nothing covers the audience output.
