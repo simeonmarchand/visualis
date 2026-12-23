@@ -51,8 +51,9 @@ bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)
            || (!live.lowerThirdCleared() && lowerThird.showsOnLivestream() && hasText(lowerThird));
 }
 
-// Whether a stage box with this source draws something live. Black, the logo and cleared text don't
-// matter here, because the stage keeps showing the slide, dimmed when its text is cleared.
+// Whether a stage box with this source draws something live. Black, the logo and cleared text matter
+// only to the audience mirror. The other boxes keep showing the slide, dimmed when its text is cleared.
+// This switch has no default, so a source it leaves out is a compile error (app/CMakeLists.txt).
 bool stageBoxDrawsSomething(RegionSource source, const LiveState &live, const OutputController &outputs,
                             const BackgroundPlayer &player)
 {
@@ -71,6 +72,7 @@ bool stageBoxDrawsSomething(RegionSource source, const LiveState &live, const Ou
     case RegionSource::NextSlideNotes: return !live.nextSlideNotes().isEmpty();
     case RegionSource::Message: return !live.stageMessage()->live().isNull();
     case RegionSource::Timer: return !live.stageTimer()->live().isNull();
+    case RegionSource::ItemTime: return !live.itemTiming().isNull();
     case RegionSource::VideoTimeLeft: return !player.timeLeft().isEmpty();
     case RegionSource::Clock:
     case RegionSource::FixedText:

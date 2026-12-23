@@ -303,6 +303,22 @@ private slots:
         QVERIFY(!asksFor(RegionSource::CurrentSlide));
     }
 
+    // The stage times a service's item (#562), but not a song from the library.
+    void theStageAsksForAnItemsTime()
+    {
+        Room room;
+        room.setStageBoxes({RegionSource::Clock, RegionSource::ItemTime});
+        room.live.show(song(), 0);
+        QVERIFY(!room.stageAsks());
+        const Song s = song().song;
+        const ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = s.title, .ref = s.id};
+        room.live.setService(QUuid::createUuid(), {liveItem(item, s, templateSet({}), {})});
+        QVERIFY(room.live.goToItem(0));
+        QVERIFY(room.stageAsks());
+        room.setStageBoxes({RegionSource::Clock});
+        QVERIFY(!room.stageAsks());
+    }
+
     // The mirror draws what the audience output does, so it needs no slide, and it's black while the
     // audience output is off.
     void theStageAsksForItsAudienceMirror()
