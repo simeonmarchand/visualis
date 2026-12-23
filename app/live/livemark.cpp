@@ -104,6 +104,33 @@ QString LiveMark::text() const
     return wordFor(m_state);
 }
 
+QString LiveMark::longestText()
+{
+    QString longest;
+    for (const State state : {Live, Cleared, Black, Logo, Stream}) {
+        if (const QString word = wordFor(state); word.size() > longest.size())
+            longest = word;
+    }
+    return longest;
+}
+
+QString LiveMark::offScreenReason() const
+{
+    switch (m_state) {
+    case Live: return {};
+    case Cleared: return QStringLiteral("cleared");
+    case Black: return QStringLiteral("black");
+    case Logo: return QStringLiteral("covered by the logo");
+    case Stream: return QStringLiteral("on the livestream only");
+    }
+    return {};
+}
+
+QString LiveMark::sentence() const
+{
+    return onScreen() ? QStringLiteral("On screen now") : QStringLiteral("Live, but ") + offScreenReason();
+}
+
 QString LiveMark::outputText() const
 {
     return wordFor(m_outputState);

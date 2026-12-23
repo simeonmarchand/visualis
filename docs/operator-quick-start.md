@@ -76,6 +76,14 @@ The slide you took live and its item's header are marked **LIVE** while the audi
 
 In the sidebar, the live service shows the same word. The live item's bar and icon are grey whenever the word isn't **LIVE**. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on, and **STREAM** when only the livestream shows something.
 
+Edit mode and Reflow mode mark the live slide with the same words. When the song or reading you have open is live, a bar at the top says **On screen now**. If the audience can't see it, the bar gives the reason, such as **Live, but cleared**.
+
+When Theme mode shows a template that the live slide uses, a bar at the top says **Used on screen now**. The audience sees changes to that template's text and boxes at once. A new background on a lyrics, scripture or title template appears when you go to the next slide. It doesn't appear if the slide's background is set somewhere else, such as on the song.
+
+The bar says **Changes don't show yet** when the live item isn't in the service, such as a looked-up passage or an item you removed. It also says so when the item can't be shown again as it is now. The screen then stays the same until something else goes live.
+
+For the stage template in use, the bar says **On the stage now**.
+
 The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
 
 Taking any slide live also turns off black or the logo. Black and the logo never cover the slides on the stage output. If the stage template has a box that mirrors the audience output, that box shows black or the logo, as the audience sees it.

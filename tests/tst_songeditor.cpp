@@ -186,6 +186,30 @@ private slots:
         QCOMPARE(m_editor->slideKeyAt(inserted, int(inserted.indexOf("new"))), QString());
     }
 
+    // Reflow puts the live mark where the slide's block starts (#578). A group's first slide starts at its header.
+    void slideStartFindsTheSlidesBlock()
+    {
+        const QString text = m_editor->lyrics();
+        const QStringList keys = strings(m_editor->groupSlides(), "key");
+        QCOMPARE(m_editor->slideStart(text, keys[0]), int(text.indexOf("[Intro]")));
+        QCOMPARE(m_editor->slideStart(text, keys[2]), int(text.indexOf("[Chorus]")));
+        for (const QString &key : keys)
+            QCOMPARE(m_editor->slideKeyAt(text, m_editor->slideStart(text, key)), key);
+        QCOMPARE(m_editor->slideStart(text, QString()), -1);
+        QCOMPARE(m_editor->slideStart(text, QUuid::createUuid().toString(QUuid::WithoutBraces) + "/0"), -1);
+        QCOMPARE(m_editor->slideStart(QString(), keys[0]), -1);
+        // Lines typed above the block move its start down, even before they are applied.
+        const QString typed = QString(text).replace("[Intro]", "[Intro]\nnew line");
+        QCOMPARE(m_editor->slideStart(typed, keys[2]), int(typed.indexOf("[Chorus]")));
+        // Until a slide typed in the same group is applied, the group's keys can name different slides.
+        const QString split = QString(text).replace("That saved", "new slide\n\nThat saved");
+        QCOMPARE(m_editor->slideStart(split, keys[1]), -1);
+        QCOMPARE(m_editor->slideStart(split, keys[2]), int(split.indexOf("[Chorus]")));
+        // Nor can a group be told from one typed above it with the same label, until that is applied.
+        const QString twice = QString(text).replace("[Chorus]", "[Chorus]\nnew\n\n[Chorus]");
+        QCOMPARE(m_editor->slideStart(twice, keys[2]), -1);
+    }
+
     void titleAndCreditsSave()
     {
         m_editor->setTitle("Amazing Grace (My Chains Are Gone)");

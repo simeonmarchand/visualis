@@ -19,6 +19,8 @@ FocusScope {
     // Whether a resize keeps the box's aspect ratio (#400). The Box tab shares this setting.
     property bool aspectLocked: false
     property string problems: ""
+    // Whether the open document is live (#578).
+    property bool live: false
     property slideContent emptyContent
 
     readonly property bool editingText: _editingKey !== ""
@@ -165,6 +167,7 @@ FocusScope {
         anchors.fill: parent
         aspect: canvas.aspect
         problems: canvas.problems
+        onScreenBar.live: canvas.live
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY
         frame: canvas.activeFrame

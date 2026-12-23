@@ -18,6 +18,9 @@ Rectangle {
     property font font: Theme.fontBody
     property bool singleLine: false   // elides the message instead of wrapping it
     default property alias actions: actionRow.data
+    // The width that fits the message on one line. This isn't the implicitWidth, because a long message
+    // would then widen its dialog instead of wrapping.
+    readonly property real oneLineWidth: Math.ceil(content.implicitWidth) + scroll.anchors.leftMargin + scroll.anchors.rightMargin
 
     readonly property var colors: {
         switch (tone) {

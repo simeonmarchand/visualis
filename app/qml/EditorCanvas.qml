@@ -16,6 +16,8 @@ Item {
     property string problems: ""
     // A note under the problems, such as why nothing here can be changed.
     property string note: ""
+    // Says whether the audience or the stage sees this (#578). The editor sets the bar's `live` or its text.
+    readonly property alias onScreenBar: onScreenBar
     property real safeAreaX: 0
     property real safeAreaY: 0
     // The selected box that the status bar describes, as fractions of the artboard.
@@ -176,6 +178,19 @@ Item {
                 interactive: (contentWidth > width || contentHeight > height) && canvas.panEnabled
                 ScrollBar.vertical: VScrollBar {}
                 ScrollBar.horizontal: VScrollBar {}
+
+                // The bar is in the margin above the artboard. Its parent is the viewport, not the content, so
+                // nothing moves when it shows or hides. If a zoomed slide is under the bar, scroll to the top to uncover it.
+                OnScreenBar {
+                    id: onScreenBar
+                    objectName: "canvasOnScreenBar"
+                    parent: stageViewport
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 2
+                    z: 1
+                }
 
                 Item {
                     width: stageViewport.contentWidth

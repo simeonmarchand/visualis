@@ -133,6 +133,88 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
     }
 
+    // #578: the live slide's block has the same mark as in Show, in the text and in the preview. Showing,
+    // changing or hiding the mark never moves the text, the caret or the scroll position, or interrupts typing.
+    void theLiveSlidesBlockIsMarked()
+    {
+        QQuickWindow *window = reflowWindow();
+        QQuickItem *text = lyricsText(window);
+        QQuickItem *mark = findItem(text, "reflowLive");
+        QQuickItem *bar = item(window, "reflowOnScreenBar");
+        QVERIFY(mark);
+        putCursorAt(window, "second verse");
+        QQuickItem *flickable = text->parentItem()->parentItem();
+        const auto place = [&] {
+            return QVariantList{text->mapToScene(QPointF()), text->width(), text->property("contentHeight"),
+                                text->property("cursorPosition"), text->property("cursorRectangle"),
+                                flickable->property("contentY"), text->hasActiveFocus()};
+        };
+        QTRY_COMPARE(preview(window)->property("pickedIndex").toInt(), 2);
+        const QVariantList before = place();
+        QVERIFY(!mark->isVisible());
+        QVERIFY(!bar->isVisible());
+
+        // The song plays Verse 1, Chorus, Verse 2, Chorus, Verse 3's two slides, Chorus.
+        QVERIFY(m_songs->goLive(5));
+        QTRY_VERIFY(mark->isVisible());
+        QCOMPARE(mark->property("text").toString(), QStringLiteral("LIVE"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("On screen now"));
+        QVERIFY(bar->isVisible());
+        const int at = int(text->property("text").toString().indexOf("And its second slide"));
+        QRectF line;
+        QVERIFY(QMetaObject::invokeMethod(text, "positionToRectangle", Q_RETURN_ARG(QRectF, line), Q_ARG(int, at)));
+        QVERIFY2(qAbs(mark->y() + mark->height() / 2 - line.center().y()) <= 1, "the mark isn't on the slide's first line");
+        QCOMPARE(place(), before);
+        QCOMPARE(preview(window)->property("liveRow").toInt(), 4);
+
+        m_live->clearText();
+        QTRY_COMPARE(mark->property("text").toString(), QStringLiteral("CLEARED"));
+        QCOMPARE(bar->property("text").toString(), QStringLiteral("Live, but cleared"));
+        QCOMPARE(place(), before);
+
+        QTest::keyClick(window, 'x');
+        QVERIFY(text->property("text").toString().contains("xsecond verse"));
+        QVERIFY(m_songs->goLive(0));
+        QTRY_VERIFY(mark->y() < line.top());
+        QVERIFY(text->property("text").toString().contains("xsecond verse"));
+        QVERIFY(text->hasActiveFocus());
+    }
+
+    // Splitting a slide after the live one may hide the mark, but only until the typing pause applies the split.
+    void splittingALaterSlideKeepsTheMark()
+    {
+        QQuickWindow *window = reflowWindow();
+        QQuickItem *mark = findItem(lyricsText(window), "reflowLive");
+        QVERIFY(mark);
+        QVERIFY(m_songs->goLive(4));   // Verse 3's first slide
+        QTRY_VERIFY(mark->isVisible());
+        putCursorAt(window, "second slide");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(session(window)->lyrics().contains("And its\n\nsecond slide"));
+        QTRY_VERIFY(mark->isVisible());
+    }
+
+    // A song live from the library stays as it went live (#44). Splitting a slide before the live one gives
+    // the live slide's key to a different slide. That slide must not say LIVE, before or after the typing pause.
+    void splittingAnEarlierSlideMarksNoOtherSlide()
+    {
+        QQuickWindow *window = reflowWindow();
+        QQuickItem *text = lyricsText(window);
+        QQuickItem *mark = findItem(text, "reflowLive");
+        QVERIFY(mark);
+        QVERIFY(m_songs->goLive(5));   // Verse 3's second slide
+        QTRY_VERIFY(mark->isVisible());
+        putCursorAt(window, "third verse");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(!mark->isVisible());
+        QTRY_VERIFY2(session(window)->lyrics().contains("The\n\nthird verse"), qPrintable(session(window)->lyrics()));
+        QTRY_COMPARE(preview(window)->property("liveRow").toInt(), -1);
+        QVERIFY(!mark->isVisible());
+        QVERIFY(item(window, "reflowOnScreenBar")->isVisible());   // the song is still on screen
+    }
+
 private:
     // A song with Chorus played three times; Verse 3 has two slides. Open in Reflow.
     QQuickWindow *reflowWindow()

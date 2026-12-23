@@ -48,6 +48,18 @@ SongSessionView {
     readonly property string cursorKey: view.session.groups.length > 0
         ? view.session.slideKeyAt(lyricsArea.text, lyricsArea.cursorPosition) : ""
 
+    // Which slide of the song, and of the reading, is live (#578).
+    LiveDocument {
+        id: songLive
+        documentId: view.session.documentId
+        slides: songPreview.slides
+    }
+    LiveDocument {
+        id: readingLive
+        documentId: view.readingSession.documentId
+        slides: view.readingSession.previewSlides
+    }
+
     Connections {
         target: view.session
         function onLeavingDocument() { view.applyPendingLyrics() }
@@ -69,11 +81,21 @@ SongSessionView {
         spacing: Theme.sm
         visible: view.session.loaded && !view.showsReading
 
-        Label {
+        // At least as tall as the bar, so the text below doesn't move when the bar shows or hides.
+        RowLayout {
             Layout.fillWidth: true
-            text: view.session.title
-            font: Theme.fontTitle
-            elide: Text.ElideRight
+            Layout.minimumHeight: songBar.implicitHeight
+            Label {
+                Layout.fillWidth: true
+                text: view.session.title
+                font: Theme.fontTitle
+                elide: Text.ElideRight
+            }
+            OnScreenBar {
+                id: songBar
+                objectName: "reflowOnScreenBar"
+                live: songLive.live
+            }
         }
         Label {
             Layout.fillWidth: true
@@ -107,6 +129,8 @@ SongSessionView {
                     wrapMode: TextArea.Wrap
                     selectByMouse: true
                     padding: Theme.md
+                    // Always reserved for the live mark, so the mark never changes how the lines wrap.
+                    rightPadding: Theme.md + liveMetrics.implicitWidth + Theme.sm
                     background: Rectangle {
                         color: Theme.bgSurface
                         radius: Theme.radiusSm
@@ -116,16 +140,40 @@ SongSessionView {
                     Component.onCompleted: text = view.session.lyrics
                     onTextChanged: if (activeFocus) lyricsDirty.restart()
                     onActiveFocusChanged: if (!activeFocus) view.endTypingStep()
+
+                    // The live slide's mark, beside the first line of its block (#578). It is drawn over the text,
+                    // not inserted in it, so the text, the caret and the scroll position don't change.
+                    LiveBadge {
+                        objectName: "reflowLive"
+                        readonly property string key: songPreview.slides[songLive.row]?.key ?? ""
+                        // Depends on `groups` too, as cursorKey does, so it updates after a typing pause applies the text.
+                        readonly property int start: view.visible && view.session.groups.length > 0
+                            ? view.session.slideStart(lyricsArea.text, key) : -1
+                        // Re-evaluated when the line wrapping changes.
+                        readonly property rect line: start >= 0 && lyricsArea.contentHeight > 0 && lyricsArea.width > 0
+                            ? lyricsArea.positionToRectangle(start) : Qt.rect(0, 0, 0, 0)
+                        visible: start >= 0
+                        x: lyricsArea.width - width - Theme.md
+                        y: Math.round(line.y + (line.height - height) / 2)
+                    }
+                    // Never shown. It is as wide as the widest mark.
+                    VBadge {
+                        id: liveMetrics
+                        visible: false
+                        text: LiveMark.longestText
+                    }
                 }
             }
 
             SongPreview {
+                id: songPreview
                 objectName: "reflowPreview"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 slides: view.session.groupSlides   // each group once, as the text has them
                 currentKey: view.cursorKey
+                liveRow: songLive.row
             }
         }
     }
@@ -144,6 +192,10 @@ SongSessionView {
                 text: view.readingSession.title
                 font: Theme.fontTitle
                 elide: Text.ElideRight
+            }
+            OnScreenBar {
+                objectName: "readingOnScreenBar"
+                live: readingLive.live
             }
             VButton {
                 objectName: "resetReadingBreaks"
@@ -192,6 +244,16 @@ SongSessionView {
                     text: "Slide " + (verseRow.modelData.slide + 1)
                     font: Theme.fontSection
                     color: Theme.textSecondary
+
+                    // Beside the text and outside the layout, so the verses don't move (#578).
+                    LiveBadge {
+                        objectName: "verseSlideLive"
+                        visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === readingLive.row
+                        anchors.left: parent.right
+                        anchors.leftMargin: Theme.sm
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 18
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true

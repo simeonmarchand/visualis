@@ -3,6 +3,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "output/stagelayout.h"
+#include "scripture/itempassage.h"
 #include "template/templatejson.h"
 
 #include <QQuickItem>
@@ -48,6 +49,139 @@ private slots:
 
         m_editor->select(builtInScriptureTemplateId().toString(QUuid::WithoutBraces));   // not offered
         QTRY_VERIFY(!themeItem("creditLine")->isVisible());
+    }
+
+    // #578: Theme mode says when the live slide or the stage uses the template it shows.
+    void theNoteSaysTheTemplateIsInUse()
+    {
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        QQuickItem *note = nullptr;
+        QTRY_VERIFY((note = themeItem("canvasOnScreenBar")));
+        QVERIFY(m_songs->goLive(0));   // in the built-in
+        QVERIFY(!note->isVisible());
+
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));   // a library song takes its new template then
+        QTRY_VERIFY(note->isVisible());
+        QCOMPARE(note->property("text").toString(),
+                 QStringLiteral("Used on screen now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QStringLiteral("A new background shows with the next slide."));
+        m_live->goToBlack();
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used by the live slide, but black"));
+        QCOMPARE(note->property("detail").toString(), QString());
+
+        auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
+        const QString stageId = m_editor->create("Our stage", "stage");
+        QTRY_VERIFY(!note->isVisible());
+        stage->choose(stageId);
+        QTRY_VERIFY(note->isVisible());
+        QCOMPARE(note->property("text").toString(), QStringLiteral("On the stage now. Changes show at once."));
+        m_editor->select(stage->drawnId() == stageId ? idText(builtInStageTemplateId()) : stageId);
+        QTRY_VERIFY(!note->isVisible());
+        stage->choose({});   // a built-in can't be changed, so the note doesn't talk about changes
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("On the stage now"));
+    }
+
+    // An item removed from its service while it's live, or whose service is deleted, stays on screen as it
+    // was. The note must not promise that an edit shows.
+    void theNoteSaysWhenAnEditDoesNotReachTheLiveSlide_data()
+    {
+        QTest::addColumn<bool>("wholeService");
+        QTest::newRow("the item is removed") << false;
+        QTest::newRow("the service is deleted") << true;
+    }
+    void theNoteSaysWhenAnEditDoesNotReachTheLiveSlide()
+    {
+        QFETCH(bool, wholeService);
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0));
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes show at once."));
+
+        const QString service = m_services->openId();
+        QVERIFY(wholeService ? m_services->removeService(service) : m_services->removeItem(service, itemField(0, "id")));
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes don't show yet."));
+        QCOMPARE(note->property("detail").toString(),
+                 QStringLiteral("What's live stays as it is until something else goes live."));
+        const Content before = m_live->content();
+        m_editor->setStyle({{"color", "#ff0000"}});
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_live->content(), before);
+    }
+
+    // A reading can take its reference from a second template (#417), and nothing else from it.
+    void aReferenceTemplateSaysWhatTheReadingUses()
+    {
+        QVERIFY(openThemeView());
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        const QString verses = m_editor->duplicate(), reference = m_editor->duplicate();
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.overrides = {{"template", verses}};
+        itempassage::setReferenceTemplate(reading.passage, QUuid::fromString(reference));
+        Song song;
+        song.id = QUuid::createUuid();
+        song.groups = {Group{QUuid::createUuid(), "Romans 8:28", {}, {"And we know"}}};
+        m_live->setService(QUuid::createUuid(), {liveItem(reading, song, m_templates->templates(), {})}, {});
+        QVERIFY(m_live->goToItem(0));
+
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QStringLiteral("The live reading uses only its reference box."));
+        m_editor->select(verses);
+        QTRY_COMPARE(note->property("detail").toString(), QStringLiteral("A new background shows with the next slide."));
+    }
+
+    // Viewers of the livestream see an edit at once, even if the room doesn't.
+    void aLivestreamOnlyLowerThirdSaysChangesShow()
+    {
+        QVERIFY(openThemeView());
+        m_editor->select(idText(builtInLowerThirdTemplateId()));
+        const QString ours = m_editor->duplicate();
+        m_editor->setLowerThirdRoute("livestream");
+        QVERIFY(m_editor->flush());
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on the livestream now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QString());   // it has no background
+    }
+
+    // Checks what the note says: LiveState changes the background only when a slide goes live.
+    void anEditReachesTheLiveSlideAtOnceButABackgroundWaits()
+    {
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));
+        m_editor->setStyle({{"color", "#ff0000"}});
+        m_editor->setBackgroundId("#336699");
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_live->content().regions.value("main").style.color, QStringLiteral("#ff0000"));
+        QCOMPARE(m_live->backgroundId(), QString());
+        QVERIFY(m_live->next());
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#336699"));
     }
 
     // #535: the Background button opens the shared picker, and its choice reaches the editor.
