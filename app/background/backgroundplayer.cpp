@@ -2,6 +2,7 @@
 
 #include "background/backgroundsource.h"
 #include "library/medialibrary.h"
+#include "live/stagetimer.h"
 
 #include <QtAudio>
 #include <QQmlEngine>
@@ -104,6 +105,9 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         }
         m_slots[n] = std::move(slot);
     }
+    for (auto signal : {&BackgroundPlayer::slotsChanged, &BackgroundPlayer::transportChanged,
+                        &BackgroundPlayer::positionChanged})
+        connect(this, signal, this, &BackgroundPlayer::updateTimeLeft);
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         // Setting the start or the duration of a stopped change emits too. Each caller draws the
@@ -232,6 +236,7 @@ void BackgroundPlayer::layerChanged()
         m_paused = layer.paused;
         emit transportChanged();
     }
+    updateTimeLeft();   // the layer may have been cleared or shown
 }
 
 void BackgroundPlayer::applyClear(const BackgroundLayer &layer, const Transition &drawn, bool replacesFront)
@@ -637,6 +642,24 @@ QString BackgroundPlayer::timeText() const
     return durationText(position()) + QStringLiteral(" / ") + durationText(duration());
 }
 
+void BackgroundPlayer::updateTimeLeft()
+{
+    // Black and the logo cover the video but don't stop it, so the time left still shows.
+    const Slot &front = *m_slots[m_front];
+    const BackgroundSource *t = transport();
+    const bool ends = t && front.playsOnce && !t->hasEnded();
+    // A fade and a dip both start the new video at opacity 0. A fade shows it from the next frame, but
+    // a dip shows the old one first.
+    const bool onScreen = front.opacity > 0 || (changing() && m_changeKind == TransitionKind::Fade);
+    // The duration is 0 until it's known. Until then there is no time left to show.
+    const qint64 left = ends && !m_cleared && onScreen ? t->duration() - t->position() : 0;
+    const QString text = left > 0 ? formatReading(left, true) : QString();
+    if (text == m_timeLeft)
+        return;
+    m_timeLeft = text;
+    emit timeLeftChanged();
+}
+
 void BackgroundPlayer::seek(qint64 ms)
 {
     if (BackgroundSource *t = transport())
@@ -656,6 +679,7 @@ void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
     }
     applyAudio();
     reportShowing();
+    updateTimeLeft();
 }
 
 void BackgroundPlayer::reportShowing()

@@ -45,6 +45,7 @@ constexpr SourceInfo kSources[] = {
      false, RegionSource::GroupName},
     {RegionSource::Clock, "clock", "Clock", SourceLook::Line},
     {RegionSource::Timer, "timer", "Timer", SourceLook::Line},
+    {RegionSource::VideoTimeLeft, "video_time_left", "Video time left", SourceLook::Line, false, RegionSource::Timer},
     {RegionSource::Notes, "notes", "Notes", SourceLook::Wrapped},
     {RegionSource::NextSlideNotes, "next_slide_notes", "Next slide notes", SourceLook::Wrapped},
     {RegionSource::Message, "message", "Message", SourceLook::Wrapped},

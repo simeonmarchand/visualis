@@ -78,6 +78,7 @@ EditorCanvas {
                     next_slide_group: "Verse 1",
                     next_arrangement_group: "Chorus",
                     message: "Wrap up by {clock}",
+                    video_time_left: "1:42",
                     // A picture box shows the name of what it draws here.
                     current_slide_image: "Current slide image",
                     next_slide_image: "Next slide image",

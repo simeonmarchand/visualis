@@ -45,6 +45,9 @@ VideoEngine::VideoEngine(Backend backend, QObject *parent)
 
 VideoEngine::~VideoEngine()
 {
+    // Stopping the player emits a signal. The engine's owner may be partway through its own
+    // destruction, so it must not receive that signal.
+    const QSignalBlocker quiet(this);
     // The player is a child, which QObject would delete after the hub and its GPU context.
     stopPlayer();
     // The held frame may be a texture of the hub's GPU context, which is destroyed before it.
@@ -267,6 +270,7 @@ void VideoEngine::seek(qint64 ms)
         // paused video.
         m_ended = false;
         applyPlayState();
+        emit transportChanged();
     }
 }
 
@@ -290,6 +294,7 @@ void VideoEngine::onEnded()
     m_ended = true;
     m_watchdog.stop();   // no frames now is on purpose
     setStatus(QStringLiteral("Ended"), m_alert);
+    emit transportChanged();
     emit ended();
 }
 

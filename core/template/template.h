@@ -162,7 +162,8 @@ public:
 // audience output (#392). FixedText shows the region's own `text`, such as a "NEXT" label
 // (#395). Visualis reads a source it doesn't know as Unknown, reports it, and draws
 // nothing, so later sources such as a service-item timer don't break older files. Timer shows the stage
-// timer that's up (#372).
+// timer that's up (#372). VideoTimeLeft shows the time left in the audience's video, when that
+// video plays once (#563).
 // Files store sources by name, never by number, so the enum can be reordered. The editor's
 // menu lists sources in enum order.
 enum class RegionSource {
@@ -177,6 +178,7 @@ enum class RegionSource {
     NextArrangementGroup,
     Clock,
     Timer,
+    VideoTimeLeft,
     Notes,
     NextSlideNotes,
     Message,

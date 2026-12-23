@@ -109,7 +109,7 @@ public:
 signals:
     void sourceChanged();
     void statusChanged();
-    // Emitted when the paused state or the duration changes.
+    // Emitted when the paused state, the ended state or the duration changes.
     void transportChanged();
     void positionChanged();
     // The first frame after a start, or a restart, arrived.

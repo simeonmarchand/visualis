@@ -90,6 +90,14 @@ The stage output shows the musicians and the speaker what comes next. For exampl
 - To see a stage template in the operator window, pick it in the menu above the **Live Output** preview. This changes only the preview, not the stage output.
 - Black and the logo never cover the slides on the stage output. A box in the stage template that mirrors the audience output shows black or the logo, as the audience sees it.
 
+### A video's time left
+
+The stage can show how much of the video on screen is left, such as `1:42`, so the people on stage know when to walk on. The built-in Default template doesn't have a box for this. To add one to your own stage template, open **Edit Stage…**, click **+** (Add box), then pick **Video time left**.
+
+- Only a video that plays once has a time left. The box stays empty for a looping video, because it never ends. To make a video play once, click the loop button on the background card.
+- The time stops while the video is paused. It updates when you drag the scrub bar and let go.
+- Black and the logo don't stop the video, so the time keeps counting. If you clear the background, the box goes empty.
+
 ### Stage messages
 
 A stage message is a short note to the people on stage, such as "Wrap up". It shows only on the stage output, never on the audience or livestream output. The saved messages are at the bottom of the right rail, under **Stage Messages**.
