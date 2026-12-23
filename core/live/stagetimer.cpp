@@ -102,8 +102,9 @@ std::optional<StageTimer> stageTimerFromJson(const QJsonValue &json, QString *pr
 
 const SavedListKind<StageTimer> &savedStageTimers()
 {
-    static const SavedListKind<StageTimer> kind{QStringLiteral("stage_timers"), QStringLiteral("stage timer"),
-                                                QStringLiteral("stage timers"), stageTimerToJson, stageTimerFromJson};
+    static const SavedListKind<StageTimer> kind{{QStringLiteral("stage timer"), QStringLiteral("stage timers"),
+                                                 stageTimerToJson, stageTimerFromJson},
+                                                QStringLiteral("stage_timers")};
     return kind;
 }
 

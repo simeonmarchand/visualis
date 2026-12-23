@@ -1,6 +1,7 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
+#include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
@@ -228,6 +229,52 @@ private slots:
         QVERIFY(result.problems.isEmpty());
         QCOMPARE(result.stageTimers, 2);
         QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/stage-timers.json"))).items, timers);
+    }
+
+    // An entry is exported as it was recorded, even when its song and service are gone. The report
+    // takes a missing CCLI number from the library's song, but the entry itself still has none.
+    void songUsageEntriesAreWrittenInOneFileAsRecorded()
+    {
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QVERIFY(!QFile::exists(none.folder + "/song-usage.json"));
+
+        Song joy = lib.addSong("Joy to the World");
+        joy.credits.ccliNumber = "24016";
+        QVERIFY(SongStore(*lib.library).saveAlone(joy, Library::Transaction::Lock::Wait).ok);
+        const QDateTime nine(QDate(2026, 12, 20), QTime(9, 0), QTimeZone::UTC);
+        const SongUsage inLibrary{QUuid("11111111-1111-4111-8111-111111111111"), nine, nine.addSecs(3600), nine.date(), {},
+                                  {.id = joy.id, .title = "Joy"}};
+        const SongUsage deleted{QUuid("22222222-2222-4222-8222-222222222222"), nine.addSecs(60), nine.addSecs(60), nine.date(), {},
+                                {.id = QUuid("33333333-3333-4333-8333-333333333333"),
+                                 .service = QUuid("44444444-4444-4444-8444-444444444444"),
+                                 .title = "Noel", .authors = "Traditional", .ccliNumber = "999"}};
+        QVERIFY(addSongUsage(*lib.library, {inLibrary, deleted}).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QVERIFY2(result.problems.isEmpty(), qPrintable(result.problems.join('\n')));
+        QCOMPARE(result.songUsage, 2);
+        const QJsonObject manifest = readObject(result.folder + "/library.visualis-export.json");
+        QCOMPARE(manifest["counts"]["songUsage"].toInt(), 2);
+        const QJsonArray entries = QJsonDocument::fromJson(readAll(result.folder + "/song-usage.json")).array();
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries[0]["songId"].toString(), joy.id.toString(QUuid::WithoutBraces));
+        QCOMPARE(entries[0]["ccliNumber"].toString(), QString());
+        QCOMPARE(entries[0]["lastShownAt"].toString(), QString("2026-12-20T10:00:00.000Z"));
+        QCOMPARE(entries[1].toObject(),
+                 (QJsonObject{{"id", "22222222-2222-4222-8222-222222222222"},
+                              {"shownAt", "2026-12-20T09:01:00.000Z"},
+                              {"lastShownAt", "2026-12-20T09:01:00.000Z"},
+                              {"day", "2026-12-20"},
+                              {"serviceId", "44444444-4444-4444-8444-444444444444"},
+                              {"songId", "33333333-3333-4333-8333-333333333333"},
+                              {"title", "Noel"},
+                              {"authors", "Traditional"},
+                              {"ccliNumber", "999"}}));
     }
 
     void presentationsAreWrittenWithTheirSlides()

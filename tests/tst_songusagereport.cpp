@@ -60,6 +60,16 @@ private slots:
         QCOMPARE(report()->songs().size(), 2);
     }
 
+    // A library import (#565) can add entries while the report is open.
+    void entriesALibraryImportAddsShowInTheOpenReport()
+    {
+        QVERIFY(report()->setRange("2026-12-01", "2026-12-31"));
+        QCOMPARE(report()->songs().size(), 0);
+        use("Joy", {2026, 12, 20});
+        m_songs->notifyItemsImported();
+        QCOMPARE(report()->songs().size(), 1);
+    }
+
     void eachSongHasItsNumberCountAndDates()
     {
         QVERIFY(m_services->createService("Sunday Morning"));

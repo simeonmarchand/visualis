@@ -61,6 +61,7 @@ SongUsageReport::SongUsageReport(SongLibrary *songs, QObject *parent)
     , m_songs(songs)
 {
     connect(songs, &SongLibrary::libraryChanged, this, &SongUsageReport::load);
+    connect(songs, &SongLibrary::itemsImported, this, &SongUsageReport::load);
 }
 
 SongUsageReport *SongUsageReport::create(QQmlEngine *qml, QJSEngine *)
