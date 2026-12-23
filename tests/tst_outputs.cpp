@@ -5,6 +5,7 @@
 #include "output/stagelayout.h"
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
+#include "background/backgroundsource.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -111,6 +112,27 @@ LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
     return liveItem(item, s, templateSet({tmpl}), {});
 }
 
+// A 2-minute video that decodes nothing and stays where the test seeks it.
+class FakeVideo : public BackgroundSource
+{
+public:
+    void load(const QString &) override
+    {
+        QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection);
+    }
+    void stop() override {}
+    qint64 position() const override { return m_position; }
+    qint64 duration() const override { return 120'000; }
+    void seek(qint64 ms) override
+    {
+        m_position = ms;
+        emit positionChanged();
+    }
+
+private:
+    qint64 m_position = 0;
+};
+
 int pixelSize(const QObject *text)
 {
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
@@ -149,6 +171,7 @@ private slots:
     {
         m_windows.clear();
         m_engine.reset();
+        m_fakePlayer.reset();
         m_media.clear();
         QSettings().clear();
     }
@@ -807,6 +830,46 @@ private slots:
         QVERIFY(m_live->stageTimer()->clear());
         QTRY_COMPARE(text(stage, "stageText_timer"), QString());
         QVERIFY(!findItem(stage, "stageFill_timer")->isVisible());
+    }
+
+    // The time left in the audience's video (#563) appears in its box on the stage and on no other
+    // output. When no video has an end, the box draws nothing, not even its fill.
+    void aVideosTimeLeftShowsOnTheStageOnly()
+    {
+        m_fakePlayer = std::make_unique<BackgroundPlayer>(
+            m_live, [](MediaAsset::Kind) { return std::make_unique<FakeVideo>(); });
+        QVERIFY(m_engine->setExternalSingletonInstance("Visualis.Ui", "BackgroundPlayer", m_fakePlayer.get()));
+        openLibrary();
+        Template t;
+        t.name = "Walk on";
+        t.kind = TemplateKind::Stage;
+        TextRegion box = newStageRegion(RegionSource::VideoTimeLeft);
+        box.style.fill.enabled = true;
+        t.regions << box;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        const QUuid video = addMedia(MediaAsset::Kind::Video, "/synthetic/opener.mp4");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(video), {}));
+        QTRY_COMPARE(m_fakePlayer->showing().mediaAsset(), video);
+        m_fakePlayer->seek(18'000);
+        QTRY_VERIFY(findItem(stage, "stageText_video_time_left"));
+        QCOMPARE(text(stage, "stageText_video_time_left"), QString());   // it loops
+        QVERIFY(!findItem(stage, "stageFill_video_time_left")->isVisible());
+
+        m_fakePlayer->setAtEnd(video, MediaAsset::AtEnd::Hold);
+        QTRY_COMPARE(text(stage, "stageText_video_time_left"), QStringLiteral("1:42"));
+        QVERIFY(findItem(stage, "stageFill_video_time_left")->isVisible());
+        QVERIFY(!anyTextContains(audience->contentItem(), "1:42"));
+        QVERIFY(!anyTextContains(livestream->contentItem(), "1:42"));
+
+        m_live->clearBackground();
+        QTRY_COMPARE(text(stage, "stageText_video_time_left"), QString());
+        QVERIFY(!findItem(stage, "stageFill_video_time_left")->isVisible());
     }
 
     // The stage draws its template's background color and a fixed-text box's text (#395), and
@@ -1984,6 +2047,7 @@ private:
     static constexpr int kLongFadeMs = 2000;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     LiveState *m_live = nullptr;
+    std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
     std::vector<std::unique_ptr<QObject>> m_windows;
     QTemporaryDir m_files;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;

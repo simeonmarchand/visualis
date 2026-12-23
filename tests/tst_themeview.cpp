@@ -1367,6 +1367,19 @@ private slots:
         QTRY_COMPARE(findItem(preview, "stageText_fixed_text")->property("text").toString(), QStringLiteral("NEXT"));
     }
 
+    // The box for a video's time left (#563) shows a sample on the canvas, with its caption.
+    void theVideoTimeLeftBoxShowsASample()
+    {
+        QVERIFY(openThemeView());
+        m_editor->create("Band", "stage");
+        QQuickItem *preview = nullptr;
+        QTRY_VERIFY((preview = themeItem("stageTemplatePreview")));
+        m_editor->addRegion("video_time_left");
+        QTRY_VERIFY(findItem(preview, "stageText_video_time_left"));
+        QTRY_COMPARE(findItem(preview, "stageText_video_time_left")->property("text").toString(), QStringLiteral("1:42"));
+        QVERIFY(themeItem("stageCaption_video_time_left")->isVisible());
+    }
+
     // #217 review: pressing another box takes focus out of a field first, so a value being typed
     // lands on the box it was typed for, and the next Enter can't apply it to the other box.
     void aValueBeingTypedStaysWithItsBox()

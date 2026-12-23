@@ -17,6 +17,8 @@
 #include <QElapsedTimer>
 #include <QtTest>
 
+#include <utility>
+
 #include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -45,9 +47,12 @@ public:
     }
     QImage image() const override { return running && kind == MediaAsset::Kind::Image ? QImage(4, 4, QImage::Format_RGB32) : QImage(); }
     bool paused() const override { return isPaused; }
+    bool hasEnded() const override { return isEnded; }
     void setPaused(bool p) override
     {
         isPaused = p;
+        if (!p && std::exchange(isEnded, false))
+            at = 0;   // Play starts it over
         emit transportChanged();
     }
     qint64 position() const override { return at; }
@@ -56,6 +61,8 @@ public:
     {
         at = ms;
         emit positionChanged();
+        if (std::exchange(isEnded, false))
+            emit transportChanged();
     }
     void setPlayOnce(bool once) override { playOnce = once; }
     void setVolume(double v) override
@@ -67,13 +74,25 @@ public:
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
-    void end() { emit ended(); }
+    // The last position a player reports can be just short of the length, so `at` stays as it is.
+    void end()
+    {
+        isEnded = true;
+        emit transportChanged();
+        emit ended();
+    }
+    void setLength(qint64 ms)
+    {
+        length = ms;
+        emit transportChanged();
+    }
 
     const MediaAsset::Kind kind;
     QString path;
     bool running = false;
     int loads = 0;
     bool isPaused = false;
+    bool isEnded = false;
     bool playOnce = false;
     double volume = 0;
     QList<double> volumes;   // every volume set, so a test sees a blip between event loop turns
@@ -1556,6 +1575,179 @@ private slots:
         m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
         QVERIFY(!showing->playOnce);
         QVERIFY(sourceFor("/media/b")->playOnce);
+    }
+
+    // A video that plays once shows its time left, rounded up like the stage timers (#563).
+    // The text changes once per second shown, however often the position changes.
+    void aVideoThatPlaysOnceShowsItsTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a");
+        m_playOnce << a;
+        QCOMPARE(m_player->timeLeft(), QString());
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::timeLeftChanged);
+        show(a, kCut);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+        QCOMPARE(changed.count(), 1);
+
+        for (int ms = 100; ms < 1'000; ms += 100)
+            m_player->seek(ms);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+        QCOMPARE(changed.count(), 1);
+        m_player->seek(1'000);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:29"));
+        QCOMPARE(changed.count(), 2);
+
+        m_player->seek(29'999);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:01"));
+        m_player->seek(12'000);   // a scrub back
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:18"));
+
+        sourceFor("/media/a")->setLength(4'000'000);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("1:06:28"));
+    }
+
+    // A looping video has no end, and neither does a still or a color (#563).
+    void onlyAVideoWithAnEndShowsItsTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a"), still = add(false, "/media/still");
+        show(a, kCut);
+        QCOMPARE(m_player->timeLeft(), QString());
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);   // the loop button, while it plays
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Loop);
+        QCOMPARE(m_player->timeLeft(), QString());
+
+        m_player->setAtEnd(a, MediaAsset::AtEnd::Hold);
+        show(still, kCut);
+        QCOMPARE(m_player->timeLeft(), QString());
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), kCut));
+        QCOMPARE(m_player->timeLeft(), QString());
+    }
+
+    void aPausedVideoKeepsItsTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a");
+        m_playOnce << a;
+        show(a, kCut);
+        m_player->seek(10'000);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:20"));
+        m_player->seek(25'000);   // scrubbed while paused
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:05"));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:05"));
+    }
+
+    // After the last frame there is no time left, even if the position stopped just short of the
+    // length. Scrubbing back or playing the video again brings the time left back.
+    void anEndedVideoShowsNoTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a");
+        m_playOnce << a;
+        show(a, kCut);
+        m_player->seek(29'960);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:01"));
+        sourceFor("/media/a")->end();
+        QCOMPARE(m_player->timeLeft(), QString());
+
+        m_player->seek(10'000);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:20"));
+        sourceFor("/media/a")->end();
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+    }
+
+    void aVideoWithNoKnownLengthShowsNoTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a");
+        m_playOnce << a;
+        show(a, kCut);
+        sourceFor("/media/a")->setLength(0);
+        QCOMPARE(m_player->timeLeft(), QString());
+        m_player->seek(2'000);
+        QCOMPARE(m_player->timeLeft(), QString());
+        sourceFor("/media/a")->setLength(30'000);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:28"));
+    }
+
+    // A cleared video keeps playing unseen, so its time left disappears at once. When it comes back,
+    // it matches the video's current position.
+    void aClearedVideoShowsNoTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kFade);
+        m_live->clearBackground();
+        QCOMPARE(m_player->timeLeft(), QString());
+        m_player->seek(10'000);
+        QCOMPARE(m_player->timeLeft(), QString());
+        m_live->showBackground();
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:20"));
+
+        // A pick shows the layer again, but never the cleared video's time left.
+        m_live->clearBackground();
+        QTRY_COMPARE(m_player->opacity(), 0.0);
+        QSignalSpy changed(m_player.get(), &BackgroundPlayer::timeLeftChanged);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QTRY_VERIFY(sourceFor("/media/b"));
+        QCOMPARE(m_player->timeLeft(), QString());
+        QCOMPARE(changed.count(), 0);
+        sourceFor("/media/b")->length = 60'000;
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("1:00"));
+    }
+
+    // Black and the logo cover the video but don't stop it, so it is still about to end.
+    void blackAndTheLogoKeepTheTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a"), logo = add(false, "/media/logo");
+        m_playOnce << a;
+        show(a, kCut);
+        QVERIFY(m_live->goToBlack());
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+        QVERIFY(!sourceFor("/media/a")->isPaused);
+        m_player->seek(5'000);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:25"));
+        m_live->setLogo(logo);
+        QVERIFY(m_live->goToLogo());
+        QCOMPARE(m_live->cover(), LiveState::Cover::Logo);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:25"));
+        QVERIFY(!sourceFor("/media/a")->isPaused);
+    }
+
+    // The time left is for the video on screen. A video that is still loading, or that a dip hasn't
+    // brought in yet, doesn't show one.
+    void theTimeLeftFollowsTheVideoOnScreen()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), Transition{TransitionKind::Dip, 400}));
+        sourceFor("/media/b")->length = 90'000;
+        sourceFor("/media/b")->seek(0);
+        QCOMPARE(m_player->timeLeft(), QStringLiteral("0:30"));
+        sourceFor("/media/b")->becomeReady();
+        QCOMPARE(front().opacity, 0.0);
+        QCOMPARE(m_player->timeLeft(), QString());
+        QTRY_COMPARE(m_player->timeLeft(), QStringLiteral("1:30"));
+        QVERIFY(front().opacity > 0);
+    }
+
+    // A fade shows the new video from its start, so the box on the stage never blinks empty between two
+    // videos that play once (#563).
+    void aFadeGoesStraightToTheNewVideosTimeLeft()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        m_playOnce << a << b;
+        show(a, kCut);
+        QStringList shown;
+        connect(m_player.get(), &BackgroundPlayer::timeLeftChanged, this, [&] { shown << m_player->timeLeft(); });
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kFade));
+        sourceFor("/media/b")->length = 90'000;
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        QTRY_VERIFY(!m_player->changing());
+        QCOMPARE(shown, QStringList{"1:30"});
     }
 
     // #361: fade_background clears and shows the layer with a fade as long as the layer's

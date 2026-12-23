@@ -1,5 +1,7 @@
 #include "avfoundationtestsupport.h"
+#include "background/backgroundplayer.h"
 #include "background/backgroundsource.h"
+#include "live/livestate.h"
 #include "output/platformdisplay.h"
 #include "video/videoengine.h"
 #include "video/videoplayer.h"
@@ -21,6 +23,7 @@
 #include <cstdio>
 
 using namespace std::chrono_literals;
+using namespace visualis;
 
 // Under load, tests that played through AVFoundation hit Qt Test's function timeout with the GUI
 // thread stuck inside AVFoundation (#459). On macOS, Qt Test prints no stack. On any fatal error,
@@ -414,10 +417,12 @@ private slots:
         player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
+        QVERIFY(!source.hasEnded());
 
         player->finish();
         QCOMPARE(ended.count(), 1);
         QVERIFY(source.paused());
+        QVERIFY(source.hasEnded());
 
         source.setPaused(true);    // the layer, put back paused
         source.setPaused(false);   // Play
@@ -425,6 +430,67 @@ private slots:
         player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
+    }
+
+    // Reaching the end changes what paused() and hasEnded() return, and so does scrubbing away from
+    // it, so both are transport changes. Each signal is emitted once the new state can be read.
+    void endingAndScrubbingBackAreTransportChanges()
+    {
+        VideoSource source(fakeBackend());
+        QVideoSink sink;
+        source.addTarget(&sink);
+        source.setPlayOnce(true);
+        source.load(kClip.toLocalFile());
+        FakePlayer *player = fakePlayer();
+        player->deliverFrame();
+        QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
+        QList<bool> ended;
+        connect(&source, &BackgroundSource::transportChanged, this, [&] { ended << source.hasEnded(); });
+
+        player->finish();
+        QCOMPARE(ended, QList<bool>{true});
+        source.seek(500);
+        QCOMPARE(ended, (QList<bool>{true, false}));
+        QCOMPARE(player->position(), 500);
+        source.seek(900);   // an ordinary scrub changes only the position
+        QCOMPARE(ended.size(), 2);
+    }
+
+    // Stopping the engine's player reports a transport change. The background player can be destroyed
+    // with a video on screen, for example when the app quits. It must not act on that change, because
+    // its slots are already being destroyed.
+    void aBackgroundPlayerGoesAwayWhileItsVideoPlays()
+    {
+        const auto shown = pickVideo(MediaAsset::AtEnd::Loop);
+        QVERIFY(fakePlayer());
+        fakePlayer()->deliverFrame();
+        QTRY_COMPARE(shown->player->showing().mediaAsset(), shown->video);
+        shown->player.reset();
+        QVERIFY(!fakePlayer());
+    }
+
+    // The time left that the stage shows, from the player's own position, length and end (#563).
+    void theTimeLeftFollowsThePlayer()
+    {
+        const auto shown = pickVideo(MediaAsset::AtEnd::Hold);
+        const BackgroundPlayer &background = *shown->player;
+        FakePlayer *player = fakePlayer();
+        QVERIFY(player);
+        player->setDuration(0);   // not read from the file yet
+        player->deliverFrame();
+        QTRY_COMPARE(background.showing().mediaAsset(), shown->video);
+        QCOMPARE(background.timeLeft(), QString());
+
+        player->setDuration(90'000);
+        QCOMPARE(background.timeLeft(), QStringLiteral("1:30"));
+        player->setPosition(89'500);
+        QCOMPARE(background.timeLeft(), QStringLiteral("0:01"));
+        player->finish();
+        QCOMPARE(background.timeLeft(), QString());
+        QVERIFY(shown->live.background().paused);
+
+        shown->player->seek(60'000);
+        QCOMPARE(background.timeLeft(), QStringLiteral("0:30"));
     }
 
     // #495: a video that ended while the layer had moved on is still unpaused. Picking it again
@@ -696,6 +762,34 @@ private:
 
     // The engine's player, or null while the engine has none.
     FakePlayer *fakePlayer() const { return m_player.data(); }
+
+    // A background player that uses the fake video player.
+    struct ShownVideo
+    {
+        const QUuid video = QUuid::createUuid();
+        LiveState live;
+        QVideoSink slotA, slotB;
+        std::unique_ptr<BackgroundPlayer> player;   // goes first
+    };
+
+    // Picks a video with `atEnd` as the background. It's on screen once its first frame is delivered.
+    std::unique_ptr<ShownVideo> pickVideo(MediaAsset::AtEnd atEnd)
+    {
+        auto shown = std::make_unique<ShownVideo>();
+        shown->live.setMediaCheck([atEnd](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Ok;
+            c.kind = MediaAsset::Kind::Video;
+            c.atEnd = atEnd;
+            c.path = kClip.toLocalFile();
+            return c;
+        });
+        shown->player = std::make_unique<BackgroundPlayer>(
+            &shown->live, [this](MediaAsset::Kind) { return std::make_unique<VideoSource>(fakeBackend()); });
+        shown->player->addOutput(&shown->slotA, &shown->slotB);
+        shown->live.setBackground(BackgroundRef::media(shown->video), {});
+        return shown;
+    }
 
     // Counted on whichever thread delivers the frame.
     std::shared_ptr<std::atomic<int>> countFrames(QVideoSink *sink)

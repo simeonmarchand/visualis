@@ -287,6 +287,7 @@ private slots:
             {RegionSource::NextSlideImage, "next_slide_image"},
             {RegionSource::AudienceOutput, "audience_output"},
             {RegionSource::FixedText, "fixed_text"},
+            {RegionSource::VideoTimeLeft, "video_time_left"},
         };
         Template t;
         t.name = "Stage";
@@ -475,6 +476,14 @@ private slots:
         const TextRegion after = newStageRegion(RegionSource::NextArrangementGroup);
         QCOMPARE(after.style.weight, stage.region("group")->style.weight);
         QCOMPARE(after.style.frame, QRectF(0.3, 0.4, 0.4, 0.2));
+
+        // A video's time left reads like a timer (#563), but Default has no box for it.
+        const TextRegion left = newStageRegion(RegionSource::VideoTimeLeft);
+        QCOMPARE(left.name, QStringLiteral("Video time left"));
+        QCOMPARE(left.style.color, stage.region("timer")->style.color);
+        QCOMPARE(left.style.fontFamily, stage.region("timer")->style.fontFamily);
+        for (const TextRegion &r : stage.regions)
+            QVERIFY(r.source != RegionSource::VideoTimeLeft);
 
         const TextRegion label = newStageRegion(RegionSource::FixedText);
         QCOMPARE(label.id, QStringLiteral("fixed_text"));
@@ -1292,6 +1301,7 @@ private slots:
         QTest::newRow("next slide image") << RegionSource::NextSlideImage;
         QTest::newRow("audience output") << RegionSource::AudienceOutput;
         QTest::newRow("fixed text") << RegionSource::FixedText;   // #395
+        QTest::newRow("video time left") << RegionSource::VideoTimeLeft;   // #563
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {
