@@ -2204,6 +2204,45 @@ private slots:
             QVERIFY(!serviceTile(window, 0, i)->property("isSelected").toBool());
     }
 
+    // Edit holds an edit that the library was too busy for, and a right-click on the selection saves it
+    // (#567). That ends the selection, but the menu still opens for the slides that were selected.
+    void aRightClickThatSavesAHeldEditKeepsTheSelectionsMenu_data()
+    {
+        QTest::addColumn<int>("editedItem");
+        QTest::newRow("the selected song's edit") << 1;
+        QTest::newRow("another song's edit") << 0;
+    }
+    void aRightClickThatSavesAHeldEditKeepsTheSelectionsMenu()
+    {
+        QFETCH(int, editedItem);
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *menu = window->findChild<QObject *>("showSlideMenu");
+        auto *session = window->findChild<SongEditor *>();
+        auto *selection = window->findChild<ShowSelection *>();
+        QVERIFY(m_services->goLive(1, 0));
+        session->setSongId(itemField(editedItem, "songId"));
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        const QString songId = itemField(1, "songId");
+        const QStringList keys = selection->keysOf(songId);
+        QCOMPARE(keys.size(), 3);
+        QQuickItem *tile = serviceTile(window, 1, 1);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            // Each try lengthens the wait before the retry, so the retry can't run before the click.
+            for (int i = 0; i < 5; ++i)
+                session->setTitle(QStringLiteral("Title %1").arg(i));
+        }
+        QCOMPARE(selection->count(), 3);
+        QVERIFY(clickCentre(window, tile, Qt::RightButton));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(m_songs->loadSong(QUuid::fromString(itemField(editedItem, "songId")))->title, QStringLiteral("Title 4"));
+        QCOMPARE(popupItem(menu, "showSlideMenuCount")->property("text").toString(), QStringLiteral("3 slides"));
+        QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
+        QCOMPARE(session->songId(), songId);
+        QCOMPARE(session->selectedKeys(), keys);
+    }
+
     // A left click picks a disabled slide without asking the session (#557). If the session then refuses
     // a key, Show says why. Show drops the pick once the held edit saves, because the slide's key then
     // names the new slide (#560).

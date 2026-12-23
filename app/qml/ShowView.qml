@@ -204,16 +204,19 @@ Rectangle {
             slideSelection.clear()
             return false
         }
-        const songId = slideSelection.songIds[0]
-        // The session holds one song. It edits the slides of one song, and SongLibrary those of several.
-        const refused = slideSelection.songCount === 1 && !view.selectSlides(songId, slideSelection.keysOf(songId))
+        // Copied first: selecting the slides can save an edit the session holds, which ends the selection.
+        const slides = slideSelection.keysBySong()
+        const slideCount = slideSelection.count
+        const songIds = Object.keys(slides)
         // An item's own background shows over the slides'.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
+        // The session holds one song. It edits the slides of one song, and SongLibrary those of several.
+        const refused = songIds.length === 1 && !view.selectSlides(songIds[0], slides[songIds[0]])
         slideMenu.openForSeveral({
-            slides: slideSelection.keysBySong(),
-            slideCount: slideSelection.count,
-            songCount: slideSelection.songCount,
+            slides: slides,
+            slideCount: slideCount,
+            songCount: songIds.length,
             refusal: refused ? view.session.slideRefusal() : "",
             itemBackground: covered
         })
