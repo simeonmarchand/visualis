@@ -8,6 +8,7 @@
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediajson.h"
+#include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationjson.h"
 #include "presentation/presentationstore.h"
@@ -37,8 +38,10 @@ namespace {
 
 using namespace exportfiles;
 
-// Writes a list, such as the stage messages, to `path`. Writes no file when the list is empty.
-// Sets `count` to the number of entries written. Returns false when it couldn't write the file.
+// Writes a list, such as the stage messages, to `path`. The entries that couldn't be read go after the
+// others, as stored, so a newer version can still import them. Writes no file when the list is empty.
+// Sets `count` to the number of entries that could be read. Returns false when it couldn't write the
+// file.
 template <typename T>
 bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QString &path, int &count,
                QStringList &problems)
@@ -46,8 +49,11 @@ bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QStr
     if (!list.error.isEmpty())
         problems << list.error;
     problems << list.warnings;
+    if (!list.skipped.isEmpty())
+        problems << QStringLiteral("The skipped %1 are in the export as stored, for a newer version to import.").arg(kind.many);
     count = int(list.items.size());
-    return list.items.isEmpty() || writeSynced(path, savedListToJson(kind, list.items).toUtf8());
+    return (list.items.isEmpty() && list.skipped.isEmpty())
+           || writeSynced(path, savedListToJson(kind, list.items, list.skipped).toUtf8());
 }
 
 // Does the same as writeList, for a list that the library saves as a setting.
@@ -204,6 +210,13 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         needFile(asset.file, QStringLiteral("Media \"%1\"").arg(asset.originalName));
     if (!writeSynced(out.filePath(kMediaList), mediaAssetsToJson(assets)))
         return fail(QStringLiteral("couldn't write the list of media"));
+    // A playlist can still list a file that was deleted from the library (mediaplaylist.h).
+    SavedList<MediaPlaylist> playlists = loadSavedList(library, savedMediaPlaylists());
+    const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
+    for (MediaPlaylist &playlist : playlists.items)
+        playlist.keepOnly(known);
+    if (!writeList(savedMediaPlaylists(), playlists, out.filePath(kMediaPlaylists), result.mediaPlaylists, result.problems))
+        return fail(QStringLiteral("couldn't write the media playlists"));
     if (stopped())
         return cancel();
 
@@ -246,6 +259,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"templates", result.templates},
                                {"presentations", result.presentations},
                                {"media", int(assets.size())},
+                               {"mediaPlaylists", result.mediaPlaylists},
                                {"stageMessages", result.stageMessages},
                                {"stageTimers", result.stageTimers},
                                {"slideLabels", result.slideLabels},

@@ -7,6 +7,7 @@
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
+#include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
 #include "service/servicejson.h"
@@ -23,6 +24,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QScopeGuard>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -252,6 +254,65 @@ private slots:
         QVERIFY2(none.ok(), qPrintable(none.error));
         QCOMPARE(none.slideLabels, 0);
         QVERIFY(!QFile::exists(none.folder + "/slide-labels.json"));
+    }
+
+    // Media playlists (#419) list files by id. The export leaves out a file deleted from the library.
+    void mediaPlaylistsAreWrittenInOneFile()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult none = lib.exportTo(out.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QCOMPARE(none.mediaPlaylists, 0);
+        QVERIFY(!QFile::exists(none.folder + "/media-playlists.json"));
+
+        const MediaAsset snow = lib.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = lib.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        MediaPlaylist loops{QUuid::createUuid(), "Loops", {snow.id, QUuid::createUuid(), art.id}, {}};
+        const MediaPlaylist empty{QUuid::createUuid(), "Christmas", {}, {}};
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, {loops, empty})).ok());
+        QTemporaryDir second;
+        const LibraryExportResult result = lib.exportTo(second.path());
+        QVERIFY2(result.ok() && result.problems.isEmpty(), qPrintable(result.error + result.problems.join('\n')));
+        QCOMPARE(result.mediaPlaylists, 2);
+        loops.media = {snow.id, art.id};
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/media-playlists.json"))).items,
+                 (QList<MediaPlaylist>{loops, empty}));
+    }
+
+    // A failed read of the library's files says nothing about which are gone, so the playlists keep theirs.
+    void aFailedReadOfTheMediaDoesntEmptyThePlaylists()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary lib;
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {QUuid::createUuid()}, {}};
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, {loops})).ok());
+        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE media_asset RENAME TO media_asset_gone"));
+        QTemporaryDir out;
+        const LibraryExportResult result = lib.exportTo(out.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/media-playlists.json"))).items,
+                 QList<MediaPlaylist>{loops});
+    }
+
+    // A newer version may have stored an entry in a form this one can't read. The export has it as stored,
+    // for that version to import, also when it's the only one.
+    void entriesThisVersionCantReadAreExportedAsStored()
+    {
+        const QByteArray newer = R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":[]},"name":"Newer"}])";
+        TestLibrary lib;
+        QVERIFY(lib.library->setSetting(savedMediaPlaylists().setting, newer).ok());
+        QVERIFY(lib.library->setSetting(savedSlideLabels().setting, R"([{"name":"No id"}])").ok());
+        QTemporaryDir out;
+        const LibraryExportResult result = lib.exportTo(out.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(result.mediaPlaylists, 0);
+        // Each list has a line on what was skipped, and one that says it's in the export after all.
+        QCOMPARE(result.problems.size(), 4);
+        QCOMPARE(result.problems.filter("are in the export as stored").size(), 2);
+        QCOMPARE(readAll(result.folder + "/media-playlists.json"), newer);
+        QCOMPARE(readAll(result.folder + "/slide-labels.json"), QByteArray(R"([{"name":"No id"}])"));
     }
 
     // An entry is exported as it was recorded, even when its song and service are gone. The report

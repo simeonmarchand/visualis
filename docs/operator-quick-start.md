@@ -79,6 +79,15 @@ An image or video with a different shape from the screen either fills the screen
 
 When a media item in the service goes live, it changes only the background. The text on screen stays.
 
+### Media playlists
+
+A playlist holds the images and videos for one purpose, such as "Announcements", in the order you'll use them. A file can be in several playlists.
+
+- To open a playlist, click the button at the top of the media pane and pick one. The button reads **All Media** at first. The same menu creates, renames and deletes playlists. Deleting a playlist doesn't delete its files.
+- To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, the app adds them to the end of that playlist.
+- To change the order, drag a file onto another one to put it in that place. You can also right-click the file and choose **Move Earlier** or **Move Later**. You can't change the order while the filter has text.
+- To remove a file from the open playlist, right-click it and choose **Remove from Playlist**. The file stays in the library. You can also click the file and press Delete (⌫), but in Show mode the click puts the file on screen. To delete it from the library, right-click it and choose **Delete from Library…**.
+
 ## Transitions
 
 Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.
@@ -214,13 +223,14 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘A | Select all. While you type, ⌘A selects all the text. When you aren't typing, it selects all the slides in Edit mode, or the current item's slides in Show mode. In Show mode, press ⌘A again to select the slides of every song in the service. |
 | ⌘-click | Add a slide to the selection in Show and Edit modes, or take it out of the selection. In Show mode, a ⌘-click doesn't take the slide live. |
 | ⌥ Up Arrow / ⌥ Down Arrow | Move the selected item up or down in the service. This doesn't work while you type, or in Edit or Theme mode. |
-| Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. This doesn't work while you type. |
+| Delete (⌫) | Delete the last thing you clicked. This can be a service item, a slide, a template, a template's box, a song, media, a presentation, or a service. In Settings, it can be a mapping. In an open media playlist, Delete only removes the file from the playlist. Delete doesn't work while you type. |
 
 Visualis asks you to confirm before it deletes anything, except:
 
 - a mapping
 - a template's box
 - a service item that isn't live
+- a file in an open media playlist, which stays in the library
 - a slide in Edit mode, if deleting it doesn't change what's on screen
 
 In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘V and ⌘D ignore that slide. To delete or copy it, right-click it and choose **Delete** or **Copy**. A disabled slide can't go live, so you can click it and then use these keys. The keys also ignore slides you selected with ⌘A.

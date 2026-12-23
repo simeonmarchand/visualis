@@ -8,6 +8,8 @@ SavedListModel::SavedListModel(SongLibrary *songs, QObject *parent)
     : QAbstractListModel(parent)
     , m_songs(songs)
 {
+    // This is connected before any binding, so a binding reads the new revision.
+    connect(this, &SavedListModel::listChanged, this, [this] { ++m_revision; });
     if (!m_songs)
         return;
     connect(m_songs, &SongLibrary::libraryChanged, this, [this] {

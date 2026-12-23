@@ -227,6 +227,7 @@ ColumnLayout {
                         id: mediaPane
                         anchors.fill: parent
                         visible: leftRail.mediaKind === "media" || dragging
+                        onTop: leftRail.tab === "media" && leftRail.mediaKind === "media"
                     }
 
                     PresentationsPane {
