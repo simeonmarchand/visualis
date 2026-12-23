@@ -77,10 +77,10 @@ Rectangle {
     function removeStep(index: int, groupId: string, label: string) {
         removeStepDialog.active = true
         const question = removeStepDialog.item as AirEditDialog
-        // Planning Center's order for the day goes live under the item's id.
-        const arrangementId = editor.activeIsCustom ? bar.itemId : editor.activeArrangementId
+        const itemOrder = editor.activeIsCustom   // Planning Center's order for the day
         question.run("Remove \"" + label + "\" from the order?", "Remove",
-                     air => air.removingStep(bar.songId, arrangementId, groupId),
+                     air => itemOrder ? air.removingItemStep(bar.songId, bar.itemId, groupId, editor.sequence)
+                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence),
                      () => {
                          if (editor.sequence[index]?.groupId === groupId)
                              editor.removeStep(index)

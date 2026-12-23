@@ -4,6 +4,8 @@
 
 #include <QQmlEngine>
 
+#include <algorithm>
+
 using namespace visualis;
 
 namespace {
@@ -26,6 +28,20 @@ QString nameOf(const LiveState &live)
             return text;
     }
     return live.songTitle();
+}
+
+// A Planning Center order goes live as an arrangement with its item's id.
+bool playsOwnOrder(const LiveItem &item)
+{
+    return !item.arrangement.isNull() && item.arrangement == item.id();
+}
+
+// Whether the order has one step of the group.
+bool isLastStep(const QVariantList &sequence, const QString &groupId)
+{
+    return std::count_if(sequence.cbegin(), sequence.cend(), [&](const QVariant &step) {
+               return step.toMap().value(QStringLiteral("groupId")).toString() == groupId;
+           }) == 1;
 }
 
 } // namespace
@@ -71,18 +87,23 @@ bool OnAir::removingGroup(const QString &id, const QString &groupId) const
     return live && live->currentSlide() && id == songId && live->currentSlide()->groupId == QUuid::fromString(groupId);
 }
 
-bool OnAir::removingStep(const QString &id, const QString &arrangementId, const QString &groupId) const
+bool OnAir::removingStep(const QString &id, const QString &arrangementId, const QString &groupId,
+                         const QVariantList &sequence) const
 {
-    if (!removingGroup(id, groupId))
+    if (!removingGroup(id, groupId) || !isLastStep(sequence, groupId))
         return false;
     const LiveItem &item = live->item();
-    const QUuid played = item.arrangement, edited = QUuid::fromString(arrangementId);
-    // A Planning Center order goes live as an arrangement with its item's id, and only that item plays it. So
-    // that order, or one the live song doesn't have, never stands for the song's default.
-    const bool exact = (!played.isNull() && played == item.id()) || (!edited.isNull() && !item.song.arrangement(edited));
-    const bool isLive = exact ? edited == played
-                              : arrangementPlayed(item.song, edited) == arrangementPlayed(item.song, played);
-    return isLive && item.song.playOrder(played).count(QUuid::fromString(groupId)) == 1;
+    if (playsOwnOrder(item))   // an edit to the song's arrangements doesn't change it
+        return false;
+    // An arrangement the live copy doesn't have yet falls back to the one it plays, so this returns true.
+    return arrangementPlayed(item.song, QUuid::fromString(arrangementId)) == arrangementPlayed(item.song, item.arrangement);
+}
+
+bool OnAir::removingItemStep(const QString &id, const QString &itemId, const QString &groupId,
+                             const QVariantList &sequence) const
+{
+    return removingGroup(id, groupId) && isLastStep(sequence, groupId) && playsOwnOrder(live->item())
+           && live->item().id() == QUuid::fromString(itemId);
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

@@ -67,7 +67,7 @@ ColumnLayout {
     function removeStep(index: int, groupId: string, label: string) {
         const songId = panel.session.songId, arrangementId = panel.session.arrangementId
         airEditDialog.run("Remove \"" + label + "\" from the order?", "Remove",
-                          air => air.removingStep(songId, arrangementId, groupId),
+                          air => air.removingStep(songId, arrangementId, groupId, panel.session.sequence),
                           () => {
                               if (panel.session.sequence[index]?.groupId === groupId)
                                   panel.session.removeStep(index)
