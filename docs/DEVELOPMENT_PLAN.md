@@ -107,7 +107,8 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
 - Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
 - More than one stage screen, each with its own layout switchable from the right rail (#510).
-- An output in a window instead of a whole display (#424), an on-screen overlay that shows frame rate and dropped frames (#425), and test patterns for checking projector focus, color, and edges (#426).
+- An output in a window instead of a whole display (#424), and an on-screen overlay that shows frame rate and dropped frames (#425).
+- Done early: test patterns for checking a projector's focus, color and edges, in Settings under Displays (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.
 - CCLI SongSelect import, which depends on partner access (see 7.1, #369).
 - Planning Center OAuth sign-in for other churches (7.5).

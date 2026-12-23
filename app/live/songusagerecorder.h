@@ -13,6 +13,7 @@
 
 class OutputController;
 class SongLibrary;
+class TestPattern;
 
 namespace visualis {
 class LiveState;
@@ -31,8 +32,9 @@ public:
     SongUsageRecorder(SongLibrary *songs, visualis::LiveState *live,
                       int minimumMs = visualis::SongUsageCounter::kMinimumMs, QObject *parent = nullptr);
 
-    // Counts only while the audience output is on a display and not turned off.
-    void followOutputs(OutputController *outputs);
+    // Counts time only while the audience output is on a display, is turned on, and has no test
+    // pattern (#426) over it.
+    void followOutputs(OutputController *outputs, TestPattern *pattern);
     void setAudienceShowing(bool showing);
 
     // Counts the time up to now, and saves the songs that are due shortly afterwards. It runs inside

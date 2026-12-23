@@ -5,7 +5,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Settings (⌘,, #260): what's set up once and then left alone, out of the operator window.
-// Nothing here changes the live output.
+// Nothing here changes the live state. A test pattern (#426) covers an output only until Settings
+// closes.
 Window {
     id: settingsWindow
     objectName: "settingsWindow"
@@ -34,8 +35,10 @@ Window {
     // Each time the window opens, as the dialogs did on opening; not on picking a tab, which
     // would empty what's being typed.
     onVisibleChanged: {
-        if (!visible)
+        if (!visible) {
+            displaysPane.settingsClosed()
             return
+        }
         searchField.clear()
         planningCenterPane.shown()
         biblesPane.shown()
@@ -219,6 +222,7 @@ Window {
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             DisplaysPane {
+                id: displaysPane
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
             MidiPane {

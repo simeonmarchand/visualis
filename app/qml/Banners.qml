@@ -20,6 +20,7 @@ Rectangle {
                                       || LiveState.heldBack !== ""
                                       || SongLibrary.error !== ""
                                       || bannersStrip.backgroundAlertMessage !== ""
+                                      || TestPattern.status !== ""
                                       || OutputController.identicalDisplays.length > 0
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
@@ -145,6 +146,25 @@ Rectangle {
             compact: true
             icon: "alert-triangle"
             text: bannersStrip.backgroundAlertMessage
+        }
+
+        // A test pattern (#426) hides what's live on the outputs it covers, so tell the operator it's up.
+        VCallout {
+            objectName: "testPatternBanner"
+            Layout.fillWidth: true
+            visible: text !== ""
+            compact: true
+            icon: "monitor"
+            text: TestPattern.status
+
+            VButton {
+                objectName: "testPatternStop"
+                text: "Stop"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: TestPattern.stop()
+            }
         }
 
         // Identical displays warning: stays visible even when the right rail is collapsed.

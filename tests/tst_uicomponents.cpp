@@ -751,7 +751,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(open, "open"));
         QTRY_COMPARE(openDialogs->property("count").toInt(), 2);
 
-        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelColorPickers"));
+        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelUnattended"));
         QTRY_VERIFY(!open->property("visible").toBool());
         QCOMPARE(rejected.count(), 1);
         QCOMPARE(accepted.count(), 0);
@@ -783,7 +783,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(picker, "open"));
         QTRY_COMPARE(openDialogs->property("count").toInt(), 1);
 
-        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelColorPickers"));
+        QVERIFY(QMetaObject::invokeMethod(openDialogs, "cancelUnattended"));
         QVERIFY(QMetaObject::invokeMethod(picker, "accept"));
         QTRY_COMPARE(openDialogs->property("count").toInt(), 0);
         QTest::qWait(50);   // nothing to wait for: show that no late reject follows

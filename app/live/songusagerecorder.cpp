@@ -4,6 +4,7 @@
 #include "live/livestate.h"
 #include "live/songusagestore.h"
 #include "output/outputcontroller.h"
+#include "output/testpattern.h"
 
 #include <QCoreApplication>
 #include <QLoggingCategory>
@@ -31,11 +32,15 @@ SongUsageRecorder::SongUsageRecorder(SongLibrary *songs, LiveState *live, int mi
     connect(qApp, &QCoreApplication::aboutToQuit, this, &SongUsageRecorder::finish);
 }
 
-void SongUsageRecorder::followOutputs(OutputController *outputs)
+void SongUsageRecorder::followOutputs(OutputController *outputs, TestPattern *pattern)
 {
-    const auto follow = [this, outputs] { setAudienceShowing(outputs->isShowing(QStringLiteral("audience"))); };
+    const auto follow = [this, outputs, pattern] {
+        const QString audience = QStringLiteral("audience");
+        setAudienceShowing(outputs->isShowing(audience) && !pattern->covers(audience));
+    };
     connect(outputs, &OutputController::placementChanged, this, follow);
     connect(outputs, &OutputController::turnedOffChanged, this, follow);
+    connect(pattern, &TestPattern::changed, this, follow);
     follow();
 }
 

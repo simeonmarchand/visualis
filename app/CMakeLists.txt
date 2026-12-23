@@ -180,6 +180,8 @@ qt_add_qml_module(visualis_ui
         output/stagelayout.h output/stagelayout.cpp
         output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
+        output/testpattern.h output/testpattern.cpp
+        output/testpatternitem.h output/testpatternitem.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
@@ -277,6 +279,11 @@ target_include_directories(visualis_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMA
     ${CMAKE_CURRENT_SOURCE_DIR}/background ${CMAKE_CURRENT_SOURCE_DIR}/midi ${CMAKE_CURRENT_SOURCE_DIR}/input ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 # GuiPrivate for QRhi: the video hub's own GPU context (ADR 0001, kept in videoengine.cpp).
 target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network Qt6::GuiPrivate visualis_core)
+# A new stage box must say here whether it draws something live, or a test pattern would cover it
+# without asking (#426).
+if(NOT MSVC)
+    set_source_files_properties(output/testpattern.cpp PROPERTIES COMPILE_OPTIONS "-Werror=switch")
+endif()
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(visualis_ui PRIVATE

@@ -576,6 +576,76 @@ private slots:
         }
     }
 
+    // A test pattern (#426) ends when a slide goes live. Each way to take a slide live must send the
+    // signal once, after changed().
+    void everySlideTakeIsReported()
+    {
+        const Song song = arranged();
+        const QList<LiveItem> items{liveItem(songItem(song), song, templateSet({}), {})};
+        LiveState live;
+        live.setService(QUuid::createUuid(), items);
+        const QList<std::pair<const char *, std::function<bool()>>> takes{
+            {"next, starting the service", [&] { return live.next(); }},
+            {"next", [&] { return live.next(); }},
+            {"previous", [&] { return live.previous(); }},
+            {"the current slide again", [&] { return live.goToSlide(live.slideIndex()); }},
+            {"a group", [&] { return live.goToGroupWithHotKey("c"); }},
+            {"a service item", [&] { return live.goToItem(0, 3); }},
+            {"another service's item", [&] { return live.goToServiceItem(QUuid::createUuid(), items, {}, 0, 1); }},
+            {"a library song", [&] { return live.show(libraryItem(sample()), 0); }},
+        };
+        for (const auto &[what, take] : takes) {
+            QStringList order;
+            const auto changed = connect(&live, &LiveState::changed, this, [&order] { order << "changed"; });
+            const auto went = connect(&live, &LiveState::slideWentLive, this, [&order] { order << "went live"; });
+            QVERIFY2(take(), what);
+            QVERIFY2(order == QStringList({"changed", "went live"}), what);
+            disconnect(changed);
+            disconnect(went);
+        }
+    }
+
+    void onlySlideTakesAreReported()
+    {
+        Song song = arranged();
+        song.id = QUuid::createUuid();
+        LiveState live;
+        QVERIFY(live.restore(libraryItem(song), 5, false));
+        QSignalSpy went(&live, &LiveState::slideWentLive);
+        live.setLogo(QUuid::createUuid());
+        live.goToBlack();
+        live.goToLogo();
+        live.clearText();
+        live.clearAll();
+        live.pickBackground("#112233");
+        live.showBackground();
+        QVERIFY(live.update(libraryItem(song)));
+        live.setService(QUuid::createUuid(), {liveItem(songItem(song), song, templateSet({}), {})});
+        QVERIFY(live.restore(libraryItem(song), 6, false));
+        QVERIFY(!live.next());                              // already at the end
+        QVERIFY(!live.show(libraryItem(sample()), 99));     // live, but with no slide showing
+        QCOMPARE(went.count(), 0);
+    }
+
+    // Clear All ends a test pattern (#426) even when nothing is live. No other command that takes
+    // something off the screen ends it.
+    void onlyClearAllIsReportedAsClearAll()
+    {
+        LiveState live;
+        QSignalSpy cleared(&live, &LiveState::allCleared);
+        live.show(libraryItem(arranged()), 0);
+        live.setLogo(QUuid::createUuid());
+        for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "black", "logo"})
+            QVERIFY2(runCommand(live, command), command);
+        QCOMPARE(cleared.count(), 0);
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(cleared.count(), 1);
+        QSignalSpy changed(&live, &LiveState::changed);
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(cleared.count(), 2);
+        QCOMPARE(changed.count(), 0);
+    }
+
     // Clear All is the panic key. Nothing shows after it, with or without a cover.
     void clearAllUncoversButTheOtherClearsDont()
     {

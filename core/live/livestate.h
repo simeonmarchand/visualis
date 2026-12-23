@@ -412,6 +412,13 @@ public:
 
 signals:
     void changed();
+    // Sent when Next, a click, a cue or any other command takes a slide live, even if that slide was
+    // already live. It comes after changed(). Clearing, covering, editing the live item and restore()
+    // don't send it. It ends a test pattern (#426).
+    void slideWentLive();
+    // Sent when Clear All runs, even if everything was already clear and changed() isn't sent. Clear All
+    // is the panic action, so it also ends a test pattern (#426), which isn't live state.
+    void allCleared();
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);

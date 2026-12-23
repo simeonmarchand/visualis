@@ -226,6 +226,11 @@ QVariantList OutputController::roles() const
     return list;
 }
 
+QStringList OutputController::roleNames() const
+{
+    return kRoles;
+}
+
 QList<visualis::OutputCheck> OutputController::outputChecks() const
 {
     QList<visualis::OutputCheck> outputs;
