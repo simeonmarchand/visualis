@@ -133,6 +133,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
     qCInfo(lcLive).noquote()
         << QStringLiteral("live [%1]: \"%2\" (%3)").arg(liveItemKindName(m_live), title, where);
     emit changed();
+    if (hasSlide())
+        emit slideWentLive();
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
@@ -364,6 +366,7 @@ bool LiveState::moveTo(int n)
     m_index = n;
     enterSlide();
     emit changed();
+    emit slideWentLive();
     return true;
 }
 

@@ -395,6 +395,10 @@ public:
 
 signals:
     void changed();
+    // A slide was taken live, by Next, a click, a cue or any other command, even the slide that was
+    // live already. Comes after changed(). Clearing, covering, editing the live item and restore()
+    // don't send it. A test pattern ends on it (#426).
+    void slideWentLive();
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
