@@ -52,6 +52,8 @@ EditorCanvas {
             return ""
         if (!LiveTemplates.editsReachLive)
             return "What's live stays as it is until something else goes live."
+        if (LiveTemplates.ids[0] !== editor.templateId)
+            return "The live reading uses only its reference box."
         // LiveState changes the background only when a slide goes live.
         return LiveTemplates.backgroundId === editor.templateId ? "A new background shows with the next slide." : ""
     }

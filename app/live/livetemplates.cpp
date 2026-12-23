@@ -33,8 +33,9 @@ void LiveTemplates::update()
             if (item.referenceTmpl)
                 ids << item.referenceTmpl->id.toString(QUuid::WithoutBraces);
             ids.removeDuplicates();
-            // LiveState::setService renders the live item again only if the service still has it.
-            editsReachLive = m_live->heldBack().isEmpty() && (!item.source || m_live->itemIndex() >= 0);
+            // SongLibrary renders a library song again from the copy on screen. LiveState::setService renders
+            // a service item again only if the service still has it, and from its song as it is now.
+            editsReachLive = !item.source || (m_live->heldBack().isEmpty() && m_live->itemIndex() >= 0);
             const bool usesTemplates = slide.content && (!item.source || item.source->kind != ServiceItem::Kind::Presentation);
             if (usesTemplates && (!slide.background || slide.background->source == SlideBackground::Source::Template))
                 backgroundId = own;

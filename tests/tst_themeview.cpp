@@ -3,6 +3,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "output/stagelayout.h"
+#include "scripture/itempassage.h"
 #include "template/templatejson.h"
 
 #include <QQuickItem>
@@ -118,6 +119,31 @@ private slots:
         m_editor->setStyle({{"color", "#ff0000"}});
         QVERIFY(m_editor->flush());
         QCOMPARE(m_live->content(), before);
+    }
+
+    // A reading can take its reference from a second template (#417), and nothing else from it.
+    void aReferenceTemplateSaysWhatTheReadingUses()
+    {
+        QVERIFY(openThemeView());
+        m_editor->select(idText(builtInScriptureTemplateId()));
+        const QString verses = m_editor->duplicate(), reference = m_editor->duplicate();
+        ServiceItem reading;
+        reading.id = QUuid::createUuid();
+        reading.kind = ServiceItem::Kind::Scripture;
+        reading.overrides = {{"template", verses}};
+        itempassage::setReferenceTemplate(reading.passage, QUuid::fromString(reference));
+        Song song;
+        song.id = QUuid::createUuid();
+        song.groups = {Group{QUuid::createUuid(), "Romans 8:28", {}, {"And we know"}}};
+        m_live->setService(QUuid::createUuid(), {liveItem(reading, song, m_templates->templates(), {})}, {});
+        QVERIFY(m_live->goToItem(0));
+
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QStringLiteral("The live reading uses only its reference box."));
+        m_editor->select(verses);
+        QTRY_COMPARE(note->property("detail").toString(), QStringLiteral("A new background shows with the next slide."));
     }
 
     // Viewers of the livestream see an edit at once, even if the room doesn't.

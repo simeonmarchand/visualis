@@ -152,7 +152,21 @@ private slots:
         QVERIFY(!templates.editsReachLive());
     }
 
-    void aSlideThatIsHeldBackTakesNoEdit()
+    // SongLibrary renders a library song again from the copy on screen, which can always be shown.
+    void aLibrarySongThatIsHeldBackStillTakesAnEdit()
+    {
+        const LiveItem song = liveSong(twoSlides(kSongs.id), {}, all(), {});
+        LiveItem disabled = song;
+        disabled.slides.clear();
+        LiveState live;
+        const LiveTemplates templates(&live);
+        QVERIFY(live.show(song));
+        QVERIFY(live.update(disabled));   // every slide was disabled
+        QVERIFY(!live.heldBack().isEmpty());
+        QVERIFY(templates.editsReachLive());
+    }
+
+    void aServiceItemThatIsHeldBackTakesNoEdit()
     {
         const LiveItem song = item(Kind::Song, twoSlides(kSongs.id));
         LiveItem gone = song;

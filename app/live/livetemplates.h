@@ -20,13 +20,13 @@ class LiveTemplates : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The template ids, without braces. Empty when no slide is live, or when the live slide is a media
-    // item's, which draws no boxes.
+    // The template ids, without braces, with the slide's own template first. Empty when no slide is live,
+    // or when the live slide is a media item's, which draws no boxes.
     Q_PROPERTY(QStringList ids READ ids NOTIFY changed)
     // Whether an edit to one of them changes the live slide at once. A library song's slide always changes.
-    // A service item's changes only while the item is in the running service. A looked-up passage, an item
-    // removed from its service and a slide held back (LiveState::heldBack) stay as they are until something
-    // else goes live. False when `ids` is empty.
+    // A service item's slide changes only while the item is in the running service. A looked-up passage, an
+    // item removed from its service and a service item held back (LiveState::heldBack) stay as they are
+    // until something else goes live. False when `ids` is empty.
     Q_PROPERTY(bool editsReachLive READ editsReachLive NOTIFY changed)
     // The one of `ids` whose own background the live slide's item shows, or would show if it had one. ""
     // if there is none: a lower third and a presentation don't use a template's background, a reference
