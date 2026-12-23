@@ -23,6 +23,8 @@ Dialog {
     property real squeezedHeight: 200
     // False hides the header's close button, for a dialog that ends only through its own buttons.
     property bool closable: true
+    // Whether the live keys keep working while the dialog is open (#580). See ConfirmDialog.
+    property bool liveKeysGoOn: false
 
     modal: true
     parent: Overlay.overlay
@@ -31,7 +33,11 @@ Dialog {
     height: parent ? Math.min(implicitHeight, Math.max(squeezedHeight, parent.height - 48)) : implicitHeight
     padding: 20
 
-    CountsAsOpen { open: dialog.visible }
+    CountsAsOpen {
+        open: dialog.visible
+        liveKeysGoOn: dialog.liveKeysGoOn
+        question: dialog
+    }
     SecondClickGuard { popup: dialog }
 
     Overlay.modal: Rectangle {

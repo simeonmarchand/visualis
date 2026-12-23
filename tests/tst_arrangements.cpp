@@ -262,6 +262,32 @@ private slots:
         QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1", "Bridge"}));
     }
 
+    // The question before an arrangement is deleted names the items that lose it (#580).
+    void theOpenServiceSaysWhichItemsUseAnArrangement()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Joy"));
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+        const QString main = editor.createArrangement(QStringLiteral("Main"));
+        const QString brief = editor.createArrangement(QStringLiteral("Brief"));
+        QVERIFY(!main.isEmpty() && !brief.isEmpty());
+        QCOMPARE(m_services->arrangementUse(songId, brief, false), QString());   // no service is open
+
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        QCOMPARE(m_services->arrangementUse(songId, brief, false), QString());
+        QCOMPARE(m_services->arrangementUse(songId, main, true),
+                 QStringLiteral("2 items in the open service use it: \"Joy\"."));
+
+        const QString second = m_services->items()[1].toMap().value("id").toString();
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), second, brief));
+        QCOMPARE(m_services->arrangementUse(songId, brief, false), QStringLiteral("\"Joy\" uses it in the open service."));
+        QCOMPARE(m_services->arrangementUse(songId, main, true), QStringLiteral("\"Joy\" uses it in the open service."));
+    }
+
     // SQLite Lock::NowOrBusy fails soft with a clear error message instead of blocking the GUI.
     void busyDatabaseFailsSoftWithoutBlocking()
     {
@@ -424,6 +450,30 @@ private slots:
         click(window, masterBridge);
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)),
                      (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
+
+        // Deleting that arrangement asks first, whatever is live, and says that the service uses it (#580).
+        QCOMPARE(m_live->slideIndex(), -1);
+        const auto askToDelete = [&]() -> QObject * {
+            click(window, findItem(bar, "deleteArrangementButton"));
+            auto *question = bar->findChild<QObject *>("arrangementDeleteDialog");
+            return question && QTest::qWaitFor([question] { return question->property("opened").toBool(); }) ? question : nullptr;
+        };
+        const QString name = bar->property("activeArrangementName").toString();
+        QTRY_VERIFY(findItem(bar, "deleteArrangementButton")->isVisible());
+        QObject *question = askToDelete();
+        QVERIFY(question);
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Delete the arrangement \"%1\"?").arg(name));
+        QCOMPARE(question->property("message").toString(),
+                 QStringLiteral("\"Service Bar Song\" uses it in the open service. This can't be undone."));
+        saveSnapshot(window, "arrangement-delete");
+        QTest::keyClick(window, Qt::Key_Return);   // Cancel is the default
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QCOMPARE(bar->property("activeArrangementName").toString(), name);
+
+        QVERIFY(askToDelete());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+        QVERIFY(bar->property("activeArrangementName").toString() != name);
     }
 };
 

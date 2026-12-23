@@ -50,6 +50,20 @@ Rectangle {
         }
     }
 
+    // Loaded on first use, because each song in the whole-service grid has a bar.
+    Loader {
+        id: deleteDialog
+        active: false
+        sourceComponent: ArrangementDeleteDialog {
+            objectName: "arrangementDeleteDialog"
+            undoNote: "This can't be undone."
+            onAccepted: {
+                if (bar.songId === songId)
+                    editor.deleteArrangement(arrangementId)
+            }
+        }
+    }
+
     // Inline create / rename state ("" | "create" | "rename").
     property string nameMode: ""
 
@@ -463,7 +477,12 @@ Rectangle {
                     iconName: "trash"
                     tooltipText: "Delete arrangement"
                     focusPolicy: Qt.NoFocus
-                    onClicked: editor.deleteArrangement(editor.activeArrangementId)
+                    onClicked: {
+                        deleteDialog.active = true
+                        const question = deleteDialog.item as ArrangementDeleteDialog
+                        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName,
+                                     editor.activeIsDefault)
+                    }
                 }
             }
 

@@ -285,6 +285,13 @@ protected:
         }, 2000);
     }
 
+    // Saves a picture of the window as `name`.png in VISUALIS_SNAPSHOT_DIR, if that is set.
+    static void saveSnapshot(QQuickWindow *window, const QString &name)
+    {
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(QStringLiteral("%1/%2.png").arg(dir, name));
+    }
+
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
 
     // Opens the menu of row `row` in a rail list of `count` rows named `list`<N>, such as

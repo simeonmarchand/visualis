@@ -22,6 +22,7 @@ Rectangle {
     signal regionPicked(string regionId)
     signal regionCleared()
     signal labelSettingsRequested()   // the list of slide labels in Settings
+    signal slideEnabledRequested(bool enabled)   // for the selected slides
 
     // Collapsed section keys ("<occurrenceIndex>:<groupId>") for the current document.
     property var collapsedSections: ({})
@@ -42,7 +43,7 @@ Rectangle {
     // Used by the menu's Delete Slide and by the Delete key (#557). It asks first only when the
     // deletion would change what's on air.
     function deleteSlide(slideKey: string) {
-        if (!AirGuard.allows("delete", strip.session.documentId, slideKey))
+        if (AirQuestions.deletingChangesAir(strip.session.documentId, slideKey))
             deleteLiveDialog.ask(slideKey)
         else
             strip.removeSlide(slideKey)
@@ -101,6 +102,8 @@ Rectangle {
             slideText = textOf(key)
             open()
         }
+        duringService: true
+        needed: AirQuestions.revision >= 0 && AirQuestions.deletingChangesAir(strip.session.documentId, slideKey)
         title: "Delete this slide?"
         message: "Deleting it changes the slide that's on screen now. Undo brings it back."
         // A restore from Settings can put a different slide under the same key while this is open.
@@ -212,10 +215,7 @@ Rectangle {
         VMenuItem {
             objectName: "toggleSlideEnabledItem"
             text: slideContextMenu.targetEnabled ? "Disable Slide" : "Enable Slide"
-            onTriggered: {
-                strip.beforeMutate()
-                strip.session.setSlideEnabled(!slideContextMenu.targetEnabled)
-            }
+            onTriggered: strip.slideEnabledRequested(!slideContextMenu.targetEnabled)
         }
         SlideLabelMenu {
             objectName: "slideStripLabelMenu"

@@ -112,6 +112,10 @@ qt_add_qml_module(visualis_ui
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
         qml/DeleteConfirm.qml
+        qml/QuitDialog.qml
+        qml/AudienceOffDialog.qml
+        qml/ArrangementDeleteDialog.qml
+        qml/AirEditDialog.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
@@ -192,6 +196,7 @@ qt_add_qml_module(visualis_ui
         output/livestreamlook.h output/livestreamlook.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp
+        output/airquestions.h output/airquestions.cpp
         output/performancestats.h output/performancestats.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
@@ -313,6 +318,7 @@ if(APPLE)
         midi/midibackend_mac.mm
         output/platformdisplay_mac.mm
         pco/credentialstore_mac.cpp
+        ui/sessionend_mac.mm
     )
     target_link_libraries(visualis_ui PRIVATE
         "-framework AVFoundation"
@@ -338,6 +344,7 @@ else()
         midi/midibackend_other.cpp
         output/platformdisplay_other.cpp
         pco/credentialstore_other.cpp
+        ui/sessionend_other.cpp
     )
 endif()
 

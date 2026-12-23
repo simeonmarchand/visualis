@@ -56,6 +56,41 @@ ColumnLayout {
         panel.session.setCredits(panel.typedCredits())
     }
 
+    // Each of these asks first if it would take the live slide's group off the screen (#580).
+    function removeGroup(groupId: string, label: string) {
+        const songId = panel.session.songId
+        airEditDialog.run("Remove the group \"" + label + "\"?",
+                          "Removing it changes the slide that's on screen now. Undo brings it back.", "Remove",
+                          () => AirQuestions.removingGroupChangesAir(songId, groupId),
+                          () => panel.session.removeGroup(groupId))
+    }
+
+    function removeStep(index: int, groupId: string, label: string) {
+        const songId = panel.session.songId, arrangementId = panel.session.arrangementId
+        airEditDialog.run("Remove \"" + label + "\" from the order?",
+                          "Removing it changes the slide that's on screen now. Undo brings it back.", "Remove",
+                          () => AirQuestions.removingStepChangesAir(songId, arrangementId, groupId),
+                          () => {
+                              if (panel.session.sequence[index]?.groupId === groupId)
+                                  panel.session.removeStep(index)
+                          })
+    }
+
+    AirEditDialog {
+        id: airEditDialog
+        objectName: "removeLiveGroupDialog"
+    }
+
+    ArrangementDeleteDialog {
+        id: arrangementDeleteDialog
+        objectName: "editArrangementDeleteDialog"
+        undoNote: "Undo brings it back."
+        onAccepted: {
+            if (panel.session.songId === songId)
+                panel.session.removeArrangement(arrangementId)
+        }
+    }
+
     component GroupRow: RowLayout {
         required property var modelData
         required property int index
@@ -341,10 +376,11 @@ ColumnLayout {
                     }
                 }
                 VIconButton {
+                    objectName: "removeGroup_" + groupRow.index
                     iconName: "x"
                     compact: true
                     tooltipText: "Remove the group"
-                    onClicked: panel.session.removeGroup(groupRow.modelData.id)
+                    onClicked: panel.removeGroup(groupRow.modelData.id, groupRow.modelData.label)
                 }
             }
         }
@@ -375,7 +411,16 @@ ColumnLayout {
                 enabled: arrangementChoice.currentIndex >= 0 && !panel.session.arrangements[arrangementChoice.currentIndex].isDefault
                 onClicked: panel.session.makeDefaultArrangement(panel.session.arrangementId)
             }
-            VButton { text: "Del"; compact: true; enabled: arrangementChoice.currentIndex >= 0; onClicked: panel.session.removeArrangement(panel.session.arrangementId) }
+            VButton {
+                objectName: "deleteArrangementInEdit"
+                text: "Del"
+                compact: true
+                enabled: arrangementChoice.currentIndex >= 0
+                onClicked: {
+                    const chosen = panel.session.arrangements[arrangementChoice.currentIndex]
+                    arrangementDeleteDialog.ask(panel.session.songId, chosen.id, chosen.name, chosen.isDefault)
+                }
+            }
         }
 
         TextField {
@@ -412,7 +457,13 @@ ColumnLayout {
                     Label { Layout.fillWidth: true; text: (step.index + 1) + ".  " + step.modelData.label; color: Theme.groupLabelTextOn(step.color); font: Theme.fontBodyMedium; elide: Text.ElideRight }
                     VIconButton { iconName: "chevron-up"; compact: true; tooltipText: "Earlier"; enabled: step.index > 0; onClicked: panel.session.moveStep(step.index, -1) }
                     VIconButton { iconName: "chevron-down"; compact: true; tooltipText: "Later"; enabled: step.index < panel.session.sequence.length - 1; onClicked: panel.session.moveStep(step.index, 1) }
-                    VIconButton { iconName: "x"; compact: true; tooltipText: "Remove from the order"; onClicked: panel.session.removeStep(step.index) }
+                    VIconButton {
+                        objectName: "removeStep_" + step.index
+                        iconName: "x"
+                        compact: true
+                        tooltipText: "Remove from the order"
+                        onClicked: panel.removeStep(step.index, step.modelData.groupId, step.modelData.label)
+                    }
                 }
             }
         }

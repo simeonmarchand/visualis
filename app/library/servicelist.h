@@ -293,6 +293,10 @@ public:
     // serializing items() maps). Returns false if `serviceId` isn't open or `itemId` isn't in it.
     bool itemArrangementInfo(const QString &serviceId, const QString &itemId,
                              QString *arrangementId, QStringList *customSequence) const;
+    // Says which items of the open service play arrangement `arrangementId` of song `songId`, for the question
+    // before it's deleted (#580), or "" if none does. `isDefault` says whether it is the song's default,
+    // which items with no arrangement of their own play.
+    Q_INVOKABLE QString arrangementUse(const QString &songId, const QString &arrangementId, bool isDefault) const;
     // For media the preflight found broken (#100): points the item's own media (a media
     // item's asset, or its background in this service) at another asset, or removes it (a
     // media item leaves the service; a background goes, so the song's own show). A song's or

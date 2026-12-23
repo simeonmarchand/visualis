@@ -134,12 +134,15 @@ QString TestPattern::question(Kind kind, const QString &role) const
     if (kind == None || !m_outputs)
         return {};
     QStringList asking = role.isEmpty() ? m_outputs->roleNames() : QStringList{role};
-    asking.removeIf([this](const QString &r) {
-        return covers(r) || !m_outputs->isShowing(r) || !drawsSomething(r);
-    });
+    asking.removeIf([this](const QString &r) { return !showsLive(r); });
     if (asking.isEmpty())
         return {};
     return QStringLiteral("The %1 will see the pattern instead of what's on now.").arg(listed(asking));
+}
+
+bool TestPattern::showsLive(const QString &role) const
+{
+    return m_outputs && !covers(role) && m_outputs->isShowing(role) && drawsSomething(role);
 }
 
 bool TestPattern::drawsSomething(const QString &role) const

@@ -62,6 +62,26 @@ FocusScope {
         slideStrip.run(command, slideKey)
     }
 
+    // Enables or disables the selected slides. It asks first if that would take the live slide off the
+    // screen (#580).
+    function setSlideEnabled(enabled: bool) {
+        const several = shell.session.selectedKeys.length > 1
+        airEditDialog.run(several ? "Disable these slides?" : "Disable this slide?",
+                          "Disabling " + (several ? "them" : "it") + " changes the slide that's on screen now. Undo brings it back.",
+                          "Disable",
+                          () => !enabled && AirQuestions.disablingChangesAir(shell.session.documentId, shell.session.selectedKeys),
+                          () => {
+                              stageCanvas.commitInlineEdit()
+                              inspector.applyPendingFields()
+                              shell.session.setSlideEnabled(enabled)
+                          })
+    }
+
+    AirEditDialog {
+        id: airEditDialog
+        objectName: "disableLiveSlideDialog"
+    }
+
     // For the document panel's background pickers too.
     function pickBackground(currentId: string, onChosen: var) {
         backgroundPicker.pick(currentId, onChosen)
@@ -109,6 +129,7 @@ FocusScope {
                 stageCanvas.commitInlineEdit()
                 inspector.applyPendingFields()
             }
+            onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
             onRegionPicked: id => {
                 if (shell.session.activeSlideKey === "")
                     return
@@ -176,6 +197,7 @@ FocusScope {
                 inspector.applyPendingFields()
             }
             onBackgroundPickRequested: (currentId, onChosen, mixed) => backgroundPicker.pick(currentId, onChosen, mixed)
+            onSlideEnabledRequested: enabled => shell.setSlideEnabled(enabled)
             onDoneRequested: {
                 stageCanvas.commitInlineEdit()
                 inspector.applyPendingFields()

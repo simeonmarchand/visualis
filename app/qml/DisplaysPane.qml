@@ -40,7 +40,15 @@ ScrollView {
     // The operator went back to a window the output keys drive. An open question would block them.
     Connections {
         target: OpenDialogs
-        function onCancelUnattended() { patternQuestion.close() }
+        function onCancelUnattended() {
+            patternQuestion.close()
+            audienceOffQuestion.close()
+        }
+    }
+
+    AudienceOffDialog {
+        id: audienceOffQuestion
+        objectName: "displaysAudienceOffDialog"
     }
 
     ConfirmDialog {
@@ -151,7 +159,7 @@ ScrollView {
                         variant: "secondary"
                         compact: true
                         focusPolicy: Qt.NoFocus
-                        onClicked: OutputController.toggle(roleBlock.modelData.role)
+                        onClicked: audienceOffQuestion.toggle(roleBlock.modelData.role)
                     }
                 }
 

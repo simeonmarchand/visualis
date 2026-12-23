@@ -3,12 +3,16 @@ pragma Singleton
 import QtQuick
 
 // The dialogs open now, across the app. Main ignores its output keys, the shortcuts that control
-// the output, while `count` is above zero (#280). VDialog, VColorDialog, VMenu and VComboBox count
-// themselves. Any other item that should block the output keys while it's open declares a
-// CountsAsOpen instead of calling track(). Main also closes dialogs left open in another window with
-// cancelUnattended() (#442).
+// the output, while `stopsLiveKeys` is true (#280), and its other keys while `count` is above zero.
+// VDialog, VColorDialog, VMenu and VComboBox count themselves. Any other item that should block the
+// output keys while it's open declares a CountsAsOpen instead of calling track(). Main also closes
+// dialogs left open in another window with cancelUnattended() (#442).
 QtObject {
     readonly property int count: _open.length
+    // Whether one of them stops the live keys. The questions that can come up during a service don't (#580).
+    readonly property bool stopsLiveKeys: _open.some(d => !d.liveKeysGoOn)
+    // The last such question opened, or null. Esc and Return cancel it, and the other live keys work.
+    readonly property var question: _open.filter(d => d.liveKeysGoOn).pop()?.question ?? null
 
     // It's a set rather than a counter, so a repeated call can't push `count` below the number of
     // open dialogs. A close followed by the destruction is one such repeat. The code replaces the

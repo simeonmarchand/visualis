@@ -31,6 +31,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QQmlEngine>
 #include <QTimer>
@@ -1123,6 +1124,30 @@ bool ServiceList::itemArrangementInfo(const QString &serviceId, const QString &i
     if (customSequence)
         *customSequence = m_open->items[idx].customSequence;
     return true;
+}
+
+QString ServiceList::arrangementUse(const QString &songId, const QString &arrangementId, bool isDefault) const
+{
+    const QUuid song = QUuid::fromString(songId), arrangement = QUuid::fromString(arrangementId);
+    if (!m_open || song.isNull() || arrangement.isNull())
+        return {};
+    QStringList titles;
+    int count = 0;
+    for (const ServiceItem &item : m_open->items) {
+        // Planning Center's order for the day replaces the arrangement.
+        if (item.kind != ServiceItem::Kind::Song || item.ref != song || !item.customSequence.isEmpty())
+            continue;
+        if (item.arrangement != arrangement && !(isDefault && item.arrangement.isNull()))
+            continue;
+        ++count;
+        if (const QString title = QStringLiteral("\"%1\"").arg(item.title); !titles.contains(title))
+            titles << title;
+    }
+    if (count == 0)
+        return {};
+    const QString names = QLocale(QLocale::English).createSeparatedList(titles);
+    return count == 1 ? QStringLiteral("%1 uses it in the open service.").arg(names)
+                      : QStringLiteral("%1 items in the open service use it: %2.").arg(count).arg(names);
 }
 
 bool ServiceList::isOpenService(const QUuid &id) const
