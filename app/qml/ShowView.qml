@@ -60,8 +60,8 @@ Rectangle {
         return service ? "Live: " + service.title : ""
     }
 
-    // The song slides that ⌘A and ⌘-click select, for the slide menu to change together (#567).
-    // Selecting never changes what's live, and Esc clears the output and not the selection.
+    // The song slides that ⌘A and ⌘-click select. The slide menu changes them together (#567).
+    // Selecting never changes what's live. Esc clears the output and keeps the selection.
     ShowSelection {
         id: slideSelection
     }
@@ -71,24 +71,25 @@ Rectangle {
     readonly property string selectionText: {
         const slides = slideSelection.count === 1 ? "1 slide selected" : slideSelection.count + " slides selected"
         const songs = slideSelection.songCount > 1 ? " in " + slideSelection.songCount + " songs" : ""
-        // Readings, text items, presentations and media, whose slides have no settings of their own.
+        // These are readings, text items, presentations and media. Their slides have no settings of their own.
         const others = slideSelection.skipped > 0 ? " \u00b7 " + slideSelection.skipped + " left out" : ""
         return slides + songs + others
     }
 
-    // Selects the current item's slides, or the whole service's if they're already selected.
+    // Selects the current item's slides, or the whole service's if the item's are already selected.
     function selectAllSlides() {
         DeleteKey.pickKey("", view)   // Delete, Cut, Copy, Paste and Duplicate act on one picked thing
         const items = view.listedSlides()
         const current = view.showsService ? serviceGrid.itemToSelect() : 0
         slideSelection.selectAll(items[current] ?? [], [].concat(...items))
     }
-    // The slides Show lists, in a list per item. A library song counts as one item.
+    // The slides Show lists, as one list per item. A library song counts as one item.
     function listedSlides(): var {
         return view.showsService ? serviceGrid.slidesByItem() : slideGrid.passage ? [] : [Array.from(slideGrid.slides)]
     }
 
-    // The selection ends when Show lists something else or is left, and when one slide is picked.
+    // The selection ends when Show lists something else, when the operator leaves Show, and when one slide
+    // is picked.
     readonly property string listed: showsService ? "service:" + ServiceList.openId
         : slideGrid.passage ? "passage" : "song:" + SongLibrary.selectedId
     onListedChanged: slideSelection.clear()
@@ -105,7 +106,7 @@ Rectangle {
     }
     Connections {
         target: view.session
-        // Show listed the stored song until now, so a key can name another slide (#560).
+        // Show listed the stored song until now, so a key can name a different slide (#560).
         function onHeldEditSaved() { slideSelection.clear() }
     }
 
@@ -190,20 +191,20 @@ Rectangle {
         }
     }
 
-    // One listed slide, as ShowSelection.keysBySong() gives several. A slide that isn't a song slide has
-    // no key, so it gives {}.
+    // One listed slide, in the format ShowSelection.keysBySong() uses for several. A slide that isn't a
+    // song slide has no key, so the result is {}.
     function slidesOf(slide: var): var {
         return (slide.slideKey ?? "") !== "" ? { [slide.songId]: [slide.slideKey] } : ({})
     }
 
-    // Selects `slides` in the session for the slide menu or a key, if they're all in one song, because the
-    // session holds one. Returns why the session refused, or "".
+    // Selects `slides` in the session, for the slide menu or a key. It does this only if they're all in one
+    // song, because the session holds one song. Returns why the session refused, or "".
     function selectForMenu(slides: var): string {
         const songIds = Object.keys(slides)
         return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
-    // Opens the slide menu for the selection (#567), if the right-clicked `slide` is one of several
+    // Opens the slide menu for the selection (#567) if the right-clicked `slide` is one of several
     // selected. Otherwise it ends the selection and returns false, and the menu opens for `slide` alone.
     function openSelectionMenu(slide: var): bool {
         if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? "")) {
@@ -211,10 +212,10 @@ Rectangle {
             return false
         }
         const slides = slideSelection.keysBySong()
-        // An item's own background shows over the slides'.
+        // An item's own background shows instead of the slides' backgrounds.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
-        // This comes last, because it can save an edit the session holds, which ends the selection.
+        // This comes last, because it can save an edit the session holds, and that ends the selection.
         slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides) })
         return true
     }
@@ -311,7 +312,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        // The selection has a line of its own, so it fits however narrow the pane is (#567).
+        // The selection has its own line, so it fits in a pane of any width (#567).
         readonly property int selectionHeight: slideSelection.count > 0 ? lineHeight : 0
         height: selectionHeight + (stacked ? 2 * lineHeight : lineHeight)
 
@@ -418,7 +419,7 @@ Rectangle {
         anchors.top: liveElsewhere.visible ? liveElsewhere.bottom : parent.top
         anchors.margins: Theme.md
         title: passage ? PassageLookup.title : SongLibrary.selectedTitle
-        // Empty while the service is listed, so an edit to the selected song doesn't rebuild hidden tiles.
+        // This is empty while the service is listed, so an edit to the selected song doesn't rebuild hidden tiles.
         slides: view.showsService ? [] : passage ? PassageLookup.slides : SongLibrary.selectedSlides
         songId: passage ? "" : SongLibrary.selectedId
         addable: passage

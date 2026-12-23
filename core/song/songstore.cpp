@@ -295,7 +295,7 @@ SongStore::Result SongStore::saveSlideOverrides(Song &song, Library::Transaction
 SongStore::Result SongStore::saveSlideOverrides(QList<Song> &songs, Library::Transaction::Lock lock)
 {
     const bool one = songs.size() == 1;
-    // The limits' errors don't name the song.
+    // The errors for the limits don't name the song.
     const auto overLimit = [one](const Song &song, const QString &error) {
         return Result{false, one ? error : QStringLiteral("\"%1\": %2").arg(song.title, error)};
     };
@@ -312,7 +312,7 @@ SongStore::Result SongStore::saveSlideOverrides(QList<Song> &songs, Library::Tra
     QSqlDatabase db = m_library.database();
     const QDateTime now = QDateTime::currentDateTimeUtc();
     for (Song &song : saved) {
-        // Under the lock, against what's stored now.
+        // This runs under the lock and checks against what's stored now.
         if (const QString tooBig = overrideLimitError(song, storedOverrides(db, song.id)); !tooBig.isEmpty())
             return overLimit(song, tooBig);
         const auto fail = [&song](const QString &error) {
@@ -325,7 +325,7 @@ SongStore::Result SongStore::saveSlideOverrides(QList<Song> &songs, Library::Tra
         if (rows != 1)
             return {false, QStringLiteral("\"%1\" isn't in the library.").arg(song.title)};
         for (const Group &g : std::as_const(song.groups)) {
-            // Only while its slides are the ones the overrides were made for.
+            // Save only if the song still has the slides that the overrides were made for.
             if (const QString err = run(db, "UPDATE song_group SET slide_overrides = ? WHERE id = ? AND song_id = ? AND slides = ?",
                                         {overridesJson(g.slideOverrides), key(g.id), key(song.id), slidesJson(g.slides)}, &rows);
                 !err.isEmpty())

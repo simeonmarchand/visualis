@@ -130,7 +130,7 @@ ApplicationWindow {
             SongLibrary.removeSong(songId)
     }
 
-    // Selects slides of song `songId` in the song session, for slides Show mode acts on: a drop (#513)
+    // Selects slides of song `songId` in the song session, before Show mode acts on them for a drop (#513)
     // or the right-click menu (#514, and #567 for several). This replaces an earlier pick in the sidebar or a
     // reading that Edit showed. Returns false and changes nothing if the session refused it.
     function selectSlides(songId: string, slideKeys: list<string>): bool {

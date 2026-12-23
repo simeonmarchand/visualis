@@ -219,8 +219,8 @@ private slots:
         QCOMPARE(texts(editor).size(), 3);
     }
 
-    // #567. Select All in Show selects slides and changes nothing on screen. No key acts on the
-    // selection or on what was picked before it, and Esc clears the output and not the selection.
+    // #567. Select All in Show selects slides and doesn't change the output. No key acts on the selection
+    // or on what was picked before it. Esc clears the output and keeps the selection.
     void selectAllInShowLeavesTheOutputAndTheKeysAlone()
     {
         QQuickWindow *window = serviceOperatorWindow();

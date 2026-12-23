@@ -122,10 +122,10 @@ public:
     visualis::SongStore::Result saveSlideOverrides(visualis::Song &song,
                                                    visualis::Library::Transaction::Lock lock = visualis::Library::Transaction::Lock::NowOrBusy);
 
-    // Show's slide menu changes slides of several songs at once (#567). `slides` has a list of slide
-    // keys per song id, as ShowSelection::keysBySong gives them, and `change` is a SlideChange. It saves
-    // every song or none, without waiting on another program, and returns "" or why not, for the
-    // operator. Undo doesn't cover it, because an undo history belongs to one song.
+    // Changes slides of several songs at once, for Show's slide menu (#567). `slides` has a list of slide
+    // keys per song id, as ShowSelection::keysBySong gives them. `change` is a SlideChange. It saves every
+    // song or none, and doesn't wait for another program. It returns "", or the reason it failed, worded
+    // for the operator. Undo doesn't cover it, because an undo history belongs to one song.
     Q_INVOKABLE QString changeSlides(const QVariantMap &slides, const QVariantMap &change);
     // Those slides' SlideSettings, as stored.
     Q_INVOKABLE QVariantMap slideSettings(const QVariantMap &slides) const;
@@ -171,12 +171,12 @@ signals:
     void storedSongsChanged();
     // See notifyItemsImported(). The lists of services, media, presentations and templates follow it.
     void itemsImported();
-    // Only these songs' slide overrides were saved (Edit mode's style, notes and box text, and
-    // Show's changes to several songs). The song list doesn't change, so it's apart from
+    // Only these songs' slide overrides were saved. Edit mode's style, notes and box text do this, and so
+    // do Show's changes to several songs. The song list doesn't change, so this signal is separate from
     // storedSongsChanged.
     void slideOverridesSaved(const QList<visualis::Song> &songs);
-    // Before a change to slides of several songs (#567): the song editor saves the edits it holds to a
-    // song in `slides`, and sets `refusal` if the change can't go on top of them.
+    // Emitted before a change to slides of several songs (#567). The song editor saves the edits it holds
+    // to a song in `slides`, and sets `refusal` if the change can't be made on top of them.
     void slidesEditWanted(const QVariantMap &slides, QString *refusal);
     void selectionChanged();
     // For saveHeldEdits: an editor saves the edits it holds, and adds its song's title or
@@ -231,7 +231,8 @@ private:
     // Re-renders the grid's previews and a song taken live from the library after its
     // template or the license changes.
     void renderAgain();
-    // After the songs' overrides were saved: what's live, the selected song, and the signal.
+    // Runs after the songs' overrides were saved. It updates what's live and the selected song, and emits
+    // the signal.
     void overridesSaved(const QList<visualis::Song> &songs);
     // Updates LiveState in place when `song` is live from the library (not a service),
     // pinning the live slide by (groupId, indexInGroup).

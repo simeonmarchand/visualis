@@ -617,8 +617,8 @@ QString SongLibrary::changeSlides(const QVariantMap &slides, const QVariantMap &
 {
     if (!m_store)
         return QStringLiteral("The song library isn't open.");
-    // Unlike SongEditor::editSlides, this checks no rules between a region's properties. No SlideChange
-    // sets one, so none can break a rule.
+    // Unlike SongEditor::editSlides, this doesn't check the rules between a region's properties. No
+    // SlideChange sets a region's property, so none can break a rule.
     const SlideChange wanted = slideChange(change, templates());
     if (!wanted.edit) {
         qCWarning(lcLibrary).noquote() << wanted.why;

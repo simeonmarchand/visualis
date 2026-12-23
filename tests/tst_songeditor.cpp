@@ -3013,7 +3013,7 @@ private slots:
         QVERIFY(overrideTemplateId(stored().group(chorus)->slideOverride(0)).isNull());
     }
 
-    // If one of the slides is gone, none is selected and Edit stays as it was (#567).
+    // If one of the slides no longer exists, none is selected and Edit stays as it was (#567).
     void severalSlidesAreSelectedTogetherOrNotAtAll()
     {
         const QString first = m_editor->songId();
@@ -3034,7 +3034,7 @@ private slots:
         QCOMPARE(m_editor->selectedKeys(), QStringList{slideKey(0)});
     }
 
-    // The busy library and the #560 rule hold for each slide's group.
+    // The busy library rule and the #560 rule apply to each slide's group.
     void severalSlidesAreRefusedWhileAnEditIsHeld()
     {
         QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nVerse 2\nTwo\n\nThree\n"));
@@ -3057,8 +3057,8 @@ private slots:
     }
 
     // Show's ⌘A can select slides of several songs (#567). A theme for them is saved on every song, and
-    // the live slide stays on screen in the new theme. The background layer stays exactly as it was, so
-    // the player doesn't load it again, and a new background for the live slide waits for the next move.
+    // the live slide stays on screen in the new theme. The background layer doesn't change, so the player
+    // doesn't load it again. A new background for the live slide shows only after the next move.
     void aThemeForSeveralSongsKeepsTheLiveSlideOn()
     {
         const QStringList ids = twoSongs();
@@ -3093,8 +3093,8 @@ private slots:
         QVERIFY(!choices.value("templateMixed").toBool());
     }
 
-    // The song that Edit has open follows the change, so its next style edit doesn't write its old
-    // overrides over it (#567).
+    // The song that Edit has open gets the change too, so its next style edit doesn't overwrite the change
+    // with its old overrides (#567).
     void theOpenSongKeepsAChangeToSeveralSongs()
     {
         const QStringList ids = twoSongs();
@@ -3111,7 +3111,7 @@ private slots:
         QCOMPARE(overrides::overriddenProperties(stored.groups[2].slideOverride(0), "main"), (QStringList{"color", "weight"}));
         QVERIFY(m_editor->canUndo());   // its own save leaves its history alone
 
-        // A change to other songs isn't this session's.
+        // A change to other songs doesn't affect this session.
         QCOMPARE(m_songs->changeSlides({{ids[1], firstSlides(ids).value(ids[1])}}, {{"enabled", false}}), QString());
         QVERIFY(m_editor->canUndo());
     }
@@ -3148,14 +3148,14 @@ private slots:
         QCOMPARE(stored(), before);
         QCOMPARE(saved.count(), 0);
 
-        // The open song has an edit the library refused. The change would drop it, so it's refused too.
+        // The open song has an edit the library refused. The change would discard it, so the change is refused too.
         m_editor->applyLyrics("Verse 1\n" + QString(songlimits::kCharactersPerSlide + 1, 'a'));
         const QString refused = m_songs->changeSlides(slides, {{"enabled", false}});
         QVERIFY2(refused.contains("Undo it in Edit"), qPrintable(refused));
         QCOMPARE(stored(), before);
     }
 
-    // The menu's other changes to several songs, and what it shows for them (#567).
+    // The menu's other changes to several songs, and what the menu shows for them (#567).
     void severalSongsTakeEachOfTheMenusChanges()
     {
         const QStringList ids = twoSongs();

@@ -20,7 +20,8 @@ RowLayout {
     property bool groupStart: false
     property bool isCurrent: false
     property bool isNext: false
-    // In Show mode's selection of several slides (#567). The check shows beside a LIVE or NEXT badge.
+    // Whether the slide is in Show mode's selection of several slides (#567). The check shows beside a LIVE
+    // or NEXT badge.
     property bool inSelection: false
     readonly property string hotKey: groupStart && GroupLibrary.revision >= 0 ? GroupLibrary.hotKeyFor(groupLabel) : ""
 

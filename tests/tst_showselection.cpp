@@ -10,7 +10,7 @@ QVariantMap slide(const QString &song, const QString &key)
     return {{"songId", song}, {"slideKey", key}, {"text", "words"}};
 }
 
-// A reading's or a deck's slide has no ids.
+// A slide of a reading or a deck has no ids.
 QVariantMap otherSlide() { return slide("", ""); }
 
 const QVariantList kSong1{slide("one", "v/0"), slide("one", "c/0"), slide("one", "v/1"), slide("one", "c/0")};
@@ -54,7 +54,7 @@ private slots:
         QCOMPARE(changed.count(), 0);
     }
 
-    // The current item can move while the selection is up, for example when Next goes to another song.
+    // The current item can change while slides are selected, for example when Next goes to another song.
     void aPressOnAnotherItemSelectsThatItem()
     {
         ShowSelection s;
@@ -100,7 +100,7 @@ private slots:
         QCOMPARE(s.count(), 4);
     }
 
-    // Only a ⌘-click keeps the slide off screen, also on a slide that can't be selected.
+    // Only a ⌘-click keeps the slide from going live, even if the slide can't be selected.
     void aCommandClickTogglesAndAPlainClickEndsTheSelection()
     {
         ShowSelection s;

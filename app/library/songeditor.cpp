@@ -195,8 +195,8 @@ void SongEditor::followLibrary()
             *refusal = QStringLiteral("\"%1\": %2").arg(m_song.title, held->reason);
     });
     // Show changed slides of this song along with other songs (#567). Without this, the session's next
-    // style edit would write its old overrides over the change. After the session's own save, the songs
-    // match.
+    // style edit would overwrite the change with its old overrides. After the session's own save, the
+    // two songs already match.
     connect(lib, &SongLibrary::slideOverridesSaved, this, [this](const QList<Song> &songs) {
         for (const Song &song : songs) {
             if (song.id == m_song.id && !sameContent(song, m_song))
@@ -1563,8 +1563,8 @@ SongEditor::Refusal SongEditor::libraryBusy()
 
 std::optional<SongEditor::Refusal> SongEditor::settleForEdit(const QStringList &keys)
 {
-    // While the library holds or refused an edit, the open song isn't the stored one the tile
-    // showed. That edit may have removed the slide, so a missing slide is reported last.
+    // While the library holds an edit or has refused one, the open song differs from the stored song that
+    // the tile showed. That edit may have removed the slide, so a missing slide is reported last.
     flush();
     const std::optional<QList<SlideRef>> slides = slidesIn(m_song, keys);
     if (!retryKeepsSlides(slides))

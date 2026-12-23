@@ -221,13 +221,13 @@ ListView {
             ServiceList.goLive(itemIndex, liveIndex)
     }
 
-    // Every item's slides, those of collapsed items too, for ⌘A (#567).
+    // Every item's slides, including those of collapsed items, for ⌘A (#567).
     function slidesByItem(): var {
         return ServiceList.items.map((item, index) => ServiceList.slidesFor(index))
     }
 
-    // The item ⌘A selects first: the one picked in the sidebar, else the live one, else the one at the
-    // top of the view. -1 for none.
+    // The item whose slides ⌘A selects first. It's the one picked in the sidebar, else the live one, else
+    // the one at the top of the view. It's -1 if there is none.
     function itemToSelect(): int {
         return pickedItem >= 0 ? pickedItem : liveItem >= 0 ? liveItem : topItem()
     }

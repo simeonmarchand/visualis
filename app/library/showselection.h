@@ -9,9 +9,9 @@
 
 #include <utility>
 
-// The song slides that ⌘A and ⌘-click select in Show mode (#567), for the slide menu to change
-// together. It holds song slides and not tiles, so a slide that's listed twice is selected in both
-// places. Nothing here goes live or edits a song.
+// The song slides that ⌘A and ⌘-click select in Show mode (#567). The slide menu changes them
+// together. The selection holds song slides, not tiles, so a slide that's listed twice is selected in
+// both places. Nothing here takes a slide live or edits a song.
 class ShowSelection : public QObject
 {
     Q_OBJECT
@@ -22,7 +22,7 @@ class ShowSelection : public QObject
     Q_PROPERTY(QStringList songIds READ songIds NOTIFY changed)
     // How many slides the last selectAll left out because they aren't song slides.
     Q_PROPERTY(int skipped READ skipped NOTIFY changed)
-    // Goes up with each change. A binding that calls contains() reads it first, to run again.
+    // Increases by one with each change. A binding that calls contains() reads it first, so that the
     Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
@@ -34,18 +34,19 @@ public:
     int skipped() const { return m_skipped; }
     int revision() const { return m_revision; }
 
+    // binding runs again after a change.
     // Both lists hold slide maps from ServiceList::slidesFor or SongLibrary::selectedSlides. The first
-    // call selects the slides of `current`. The next one, or the first if `current` has no song
-    // slides, selects those of `everything`.
+    // call selects the slides of `current`. The second call selects the slides of `everything`. If
+    // `current` has no song slides, the first call does that instead.
     Q_INVOKABLE void selectAll(const QVariantList &current, const QVariantList &everything);
-    // Selects the slide, or takes it out of the selection.
+    // Selects the slide, or deselects it if it's already selected.
     Q_INVOKABLE void toggle(const QString &songId, const QString &slideKey);
     Q_INVOKABLE void clear();
-    // A left click on a slide. With ⌘ it toggles the slide and returns true, and the caller must not
-    // take the slide live. Any other click ends the selection. The key is "" for a slide that isn't a
+    // Handles a left click on a slide. With ⌘ it toggles the slide and returns true, and the caller must
+    // not take the slide live. Any other click ends the selection. The key is "" for a slide that isn't a
     // song slide.
     Q_INVOKABLE bool clicked(const QString &songId, const QString &slideKey, int modifiers);
-    // Drops the slides that aren't in `listed`.
+    // Deselects the slides that aren't in `listed`.
     Q_INVOKABLE void keepOnly(const QVariantList &listed);
     Q_INVOKABLE bool contains(const QString &songId, const QString &slideKey) const;
     // The song's selected slide keys, in the order they were listed.

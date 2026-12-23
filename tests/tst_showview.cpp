@@ -1338,8 +1338,8 @@ private slots:
         QCOMPARE(session->selectedKeys(), selected);
     }
 
-    // ⌘A selects the current item's slides, and then the whole service's (#567). ⌘-click takes a slide
-    // out, and the × ends the selection. None of them changes what's live, and a plain click still does.
+    // ⌘A selects the current item's slides, and then the whole service's (#567). ⌘-click deselects a slide,
+    // and the × ends the selection. None of them changes what's live. A plain click still does.
     void commandASelectsTheItemsSlidesThenTheServices()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1383,7 +1383,7 @@ private slots:
         QCOMPARE(selection->count(), 0);
     }
 
-    // A row of the list and text views takes a ⌘-click too, on its thumbnail and beside it (#567).
+    // A row of the list and text views also accepts a ⌘-click, on its thumbnail and beside it (#567).
     void commandClickSelectsARowWithoutGoingLive_data() { rowViews(); }
     void commandClickSelectsARowWithoutGoingLive()
     {
@@ -1440,7 +1440,7 @@ private slots:
         QVERIFY(clear->mapToScene(QPointF(clear->width(), 0)).x() <= window->width());
     }
 
-    // Leaving Show ends the selection, so it isn't there unseen when the operator is back (#567).
+    // Leaving Show ends the selection, so no old selection remains when the operator returns (#567).
     void leavingShowEndsTheSelection()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1451,8 +1451,8 @@ private slots:
         QTRY_COMPARE(selection->count(), 0);
     }
 
-    // The slide menu changes every slide of one selected item, as one step for Undo in Edit (#567). The
-    // items that act on one slide are off.
+    // The slide menu changes every slide of one selected item, as one undo step in Edit (#567). The items
+    // that act on one slide are disabled.
     void theSlideMenuChangesAnItemsSelectedSlides()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1494,7 +1494,7 @@ private slots:
         QTRY_COMPARE(m_services->slidesFor(0).value(2).toMap().value("liveIndex").toInt(), -1);
         QTRY_VERIFY(!menu->property("visible").toBool());
 
-        // A right-click on a slide outside the selection is for that slide alone.
+        // A right-click on a slide outside the selection opens the menu for that slide alone.
         QVERIFY(openSlideMenu(window, 1, 1));
         QCOMPARE(selection->count(), 0);
         QCOMPARE(session->selectedKeys().size(), 1);
@@ -1540,7 +1540,7 @@ private slots:
         QCOMPARE(m_live->slideKey(), liveKey);
         QVERIFY(!m_live->textCleared());
 
-        // The transition's edits wait for Done, and then the question.
+        // The transition's edits are saved only after Done and then a yes to the question.
         auto *transition = window->findChild<QObject *>("showSlideTransitionDialog");
         const auto faded = [&] {
             const Song song = *m_songs->loadSong(QUuid::fromString(itemField(4, "songId")));
@@ -1561,7 +1561,7 @@ private slots:
         QTRY_VERIFY(!ask->property("visible").toBool());
     }
 
-    // A slide can go live while the question is open, from MIDI for example. Then it isn't disabled (#567).
+    // A slide can go live while the question is open, for example from MIDI. Then it isn't disabled (#567).
     void aSlideThatGoesLiveBeforeTheAnswerIsntDisabled()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -2204,7 +2204,7 @@ private slots:
             QVERIFY(!serviceTile(window, 0, i)->property("isSelected").toBool());
     }
 
-    // Edit holds an edit that the library was too busy for, and a right-click on the selection saves it
+    // Edit holds an edit that the library was too busy to save, and a right-click on the selection saves it
     // (#567). That ends the selection, but the menu still opens for the slides that were selected.
     void aRightClickThatSavesAHeldEditKeepsTheSelectionsMenu_data()
     {
@@ -2374,8 +2374,8 @@ private:
                && QTest::qWaitFor([menu] { return menu->property("opened").toBool(); });
     }
 
-    // Picks a theme in the open slide menu, then closes the menu. Offscreen, clicking a submenu's item
-    // doesn't trigger it.
+    // Picks a theme in the open slide menu, then closes the menu. On the offscreen platform, clicking a
+    // submenu's item doesn't trigger it.
     [[nodiscard]] static bool pickTheme(QQuickWindow *window, const QString &templateId)
     {
         auto *menu = window->findChild<QObject *>("showSlideMenu");

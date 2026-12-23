@@ -27,7 +27,7 @@ Item {
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
     // In Show mode, the first slide of the item picked in the sidebar (#512).
     property bool isSelected: false
-    // See SlideLabelRow. The live border hides the selected one, so the label bar shows it too.
+    // See SlideLabelRow. The live border hides the selection border, so the label bar shows the selection too.
     property bool inSelection: false
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.

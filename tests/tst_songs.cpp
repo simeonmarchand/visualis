@@ -361,7 +361,7 @@ private slots:
         QCOMPARE(*store.load(s.id), s);
     }
 
-    // Show changes the slides of a whole service at once (#567), so either every song is saved or none is.
+    // Show can change the slides of a whole service at once (#567), so every song is saved or none is.
     void savingSeveralSongsOverridesIsAllOrNothing()
     {
         SongStore store(*m_lib);
@@ -392,7 +392,7 @@ private slots:
         QVERIFY2(refused.error.contains("\"Two\" changed in the library"), qPrintable(refused.error));
         QCOMPARE(stored(), before);
 
-        // The third is over a limit. The error names it.
+        // The third song is over a limit. The error names it.
         QList<Song> big = songs;
         big[2].groups[0].slideOverrides[0] = {{"later", QString(songlimits::kSlideOverrideBytes, 'x')}};
         const SongStore::Result tooBig = store.saveSlideOverrides(big);
