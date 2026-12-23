@@ -8,6 +8,7 @@
 
 #include <QPointer>
 #include <QSettings>
+#include <QtMath>
 #include <QVideoSink>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -246,6 +247,71 @@ private slots:
         const QImage tall = w->grabWindow();
         QVERIFY(isAll(tall.copy(0, 0, 640, 199), Qt::black));
         QVERIFY(isAll(tall.copy(0, 561, 640, 199), Qt::black));
+    }
+
+    void aFittedPicturesBarsMeetItAtAnOddSize_data()
+    {
+        QTest::addColumn<QSize>("image");
+        QTest::addColumn<QSize>("window");
+        for (const QSize window : {QSize(701, 433), QSize(503, 640)}) {
+            QTest::addRow("tall in %dx%d", window.width(), window.height()) << QSize(90, 160) << window;
+            QTest::addRow("wide in %dx%d", window.width(), window.height()) << QSize(333, 100) << window;
+        }
+    }
+    // A file on Fit has black bars (#420). A window can have any size, so the picture's edges can fall
+    // between pixels. While the file fades in over blue, every pixel must darken at the rate of the fade. A
+    // gap between the file and its bars would stay blue, and an overlap would be too dark.
+    void aFittedPicturesBarsMeetItAtAnOddSize()
+    {
+        QFETCH(QSize, image);
+        QFETCH(QSize, window);
+        QImage red(image, QImage::Format_RGB32);
+        red.fill(Qt::red);
+        QTemporaryDir in;
+        QVERIFY(red.save(in.filePath("fitted.png")));
+        const QString still = importFile(in.filePath("fitted.png"));
+        QVERIFY(media()->setScaling(still, "fit"));
+        auto *player = m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+
+        QQuickWindow *w = open(loadOperatorWindow(), "audience");
+        w->resize(window);
+        QQuickItem *shown = item(w, "outputInWindowPicture");
+        QTRY_VERIFY(qFuzzyCompare(shown->width(), window.width()) || qFuzzyCompare(shown->height(), window.height()));
+        const QRectF picture = shown->mapRectToScene(QRectF({}, shown->size()));
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#0000FF"), {}));
+        QTRY_COMPARE(w->grabWindow().pixelColor(window.width() / 2, window.height() / 2), QColor(Qt::blue));
+        QVERIFY(m_live->setBackground(BackgroundRef::media(QUuid::fromString(still)),
+                                      visualis::Transition{visualis::TransitionKind::Fade, 1500}));
+
+        // The lines through the middle, inside the picture's own edges.
+        const int left = qCeil(picture.left()) + 1, right = qFloor(picture.right()) - 1;
+        const int top = qCeil(picture.top()) + 1, bottom = qFloor(picture.bottom()) - 1;
+        const QPoint middle = picture.center().toPoint();
+        QList<QPoint> points;
+        for (int x = left; x < right; ++x)
+            points << QPoint(x, middle.y());
+        for (int y = top; y < bottom; ++y)
+            points << QPoint(middle.x(), y);
+
+        int partway = 0;
+        QTRY_VERIFY_WITH_TIMEOUT(player->changing(), 5000);
+        while (player->changing()) {
+            const double opacity = (player->frontSlot() == 0 ? player->slotA() : player->slotB()).opacity;
+            const QImage frame = w->grabWindow();
+            for (const QPoint &p : std::as_const(points)) {
+                const QColor c = frame.pixelColor(p);
+                QVERIFY2(qAbs(c.blue() - 255 * (1 - opacity)) < 12,
+                         qPrintable(QStringLiteral("at %1, pixel %2,%3 is %4").arg(opacity).arg(p.x()).arg(p.y()).arg(c.name())));
+            }
+            partway += opacity > 0.05 && opacity < 0.95;
+            QTest::qWait(20);
+        }
+        QVERIFY(partway > 0);
+        const QImage done = w->grabWindow();
+        QCOMPARE(done.pixelColor(middle), QColor(Qt::red));
+        QCOMPARE(done.pixelColor(left + 1, top + 1), QColor(Qt::black));   // in a bar
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            done.save(QStringLiteral("%1/%2.png").arg(dir, QString::fromLatin1(QTest::currentDataTag()).replace(' ', '-')));
     }
 
     // OutputPicture draws both this window and the output's own window. tst_outputs checks what it draws.
