@@ -76,7 +76,7 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 
-**Live mark**: the word on the live slide's tile or row, and on its item's header, in Show mode (#577). It says LIVE while the audience sees the slide, else CLEARED, BLACK or LOGO. `LiveMark` in `app/live/livemark.h` decides it from the live state. The mark on the slide that Next goes to is NEXT, and it doesn't depend on clears or the cover.
+**Live mark**: the word on the live slide's tile or row, and on its item's header, in Show mode (#577). It says LIVE while the audience sees the slide, else CLEARED, BLACK, LOGO, or STREAM for a lower third that only the livestream shows. `LiveMark` in `app/live/livemark.h` decides it from the live state. The mark on the slide that Next goes to is NEXT, and it doesn't depend on clears or the cover.
 
 **Background player**: the app module that plays the background layer. It plays a media asset through the video adapter or the still adapter, or it draws a solid color. It uses two slots so that a fade can overlap them. The type is `BackgroundPlayer` in `app/background/`.
 

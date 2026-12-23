@@ -1,3 +1,5 @@
+#include "live/liveitem.h"
+#include "live/livestate.h"
 #include "song/lyricspaste.h"
 
 #include <QColor>
@@ -1349,6 +1351,11 @@ private slots:
     void slideTilesMarkLiveNextAndSelectedApart()
     {
         QQmlApplicationEngine engine;
+        visualis::Song song;
+        song.id = QUuid::createUuid();
+        song.groups = {visualis::Group{QUuid::createUuid(), "Verse 1", "", {"Amazing grace"}}};
+        QVERIFY(engine.singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState")
+                    ->show(visualis::liveSong(song, {}, visualis::templateSet({}), {})));
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &w) { warnings += w; });
 

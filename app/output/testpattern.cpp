@@ -1,7 +1,7 @@
 #include "output/testpattern.h"
 
 #include "background/backgroundplayer.h"
-#include "live/livemark.h"
+#include "live/audienceview.h"
 #include "live/livestate.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
@@ -29,8 +29,8 @@ QString listed(const QStringList &names)
 // StageView.
 bool audienceDrawsSomething(const LiveState &live)
 {
-    if (live.cover() != LiveState::Cover::None)   // a logo with no file shows black
-        return live.cover() == LiveState::Cover::Logo && !live.logoSource().isEmpty();
+    if (const LiveState::Cover cover = audienceCover(live); cover != LiveState::Cover::None)
+        return cover == LiveState::Cover::Logo;
     const Content content = live.content(), lowerThird = live.lowerThird();
     return (!live.textCleared() && (hasText(content) || !content.image.isEmpty()))
            || (!live.backgroundCleared() && !live.background().background.isNull())

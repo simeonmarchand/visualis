@@ -52,12 +52,12 @@ Item {
     property bool rightClickable: false
 
     readonly property color accentColor: Theme.groupFill(groupColor)
-    readonly property bool onScreen: isCurrent && LiveMark.state === LiveMark.Live
+    readonly property bool onScreen: isCurrent && LiveMark.onScreen
     // The live border is orange and thicker, and grey while the audience doesn't see the slide (#577).
     // The next border is teal, and the selection border is blue, so no two states look alike.
     readonly property int borderWidth: tile.isCurrent ? 3 : (tile.isSelected || tile.isNext || tile.dropHighlighted) ? 2 : 1
     readonly property color borderColor: tile.dropHighlighted ? Theme.accent
-                                        : tile.isCurrent ? (tile.onScreen ? Theme.live : Theme.textSecondary)
+                                        : tile.isCurrent ? (tile.onScreen ? Theme.live : Theme.offScreen)
                                         : tile.isSelected ? Theme.accent
                                         : tile.isNext ? Theme.next
                                         : tile.idleBorderColor

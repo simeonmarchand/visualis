@@ -21,9 +21,12 @@ class LiveMark : public QObject
     Q_PROPERTY(State state READ state NOTIFY changed)
     // The word for `state`, such as "CLEARED".
     Q_PROPERTY(QString text READ text NOTIFY changed)
+    // Whether the audience sees the slide, so the mark says LIVE.
+    Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
 
 public:
-    enum State { Live, Cleared, Black, Logo };
+    // Stream: a lower third whose route sends it only to the livestream (#387).
+    enum State { Live, Cleared, Black, Logo, Stream };
     Q_ENUM(State)
 
     explicit LiveMark(visualis::LiveState *live, QObject *parent = nullptr);
@@ -31,6 +34,7 @@ public:
 
     State state() const { return m_state; }
     QString text() const;
+    bool onScreen() const { return m_state == Live; }
 
 signals:
     void changed();
@@ -39,8 +43,5 @@ private:
     void update();
 
     QPointer<visualis::LiveState> m_live;
-    State m_state = Live;
+    State m_state = Cleared;
 };
-
-// Whether any of the layer's boxes has text. An empty box draws nothing.
-bool hasText(const visualis::Content &layer);

@@ -33,21 +33,45 @@ LiveItem mediaItem(const QUuid &asset)
     return liveItem(item, std::nullopt, templateSet({}), {});
 }
 
+LiveItem lowerThirdItem(const QString &route)
+{
+    return textItem("Jane Doe", {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)},
+                                 {"lowerThirdRoute", route}});
+}
+
+LiveItem onBackground(LiveItem item)
+{
+    item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, SlideBackground::Source::Slide};
+    return item;
+}
+
 // The item each row takes live, by name.
 LiveItem itemNamed(const QString &name)
 {
-    LiveItem item = textItem(name == "text" || name == "text on a background" ? "Welcome!" : "");
+    if (name == "text")
+        return textItem("Welcome!");
+    if (name == "text on a background")
+        return onBackground(textItem("Welcome!"));
+    if (name == "blank")
+        return textItem("");
+    if (name == "blank on a background")
+        return onBackground(textItem(""));
+    if (name == "presentation") {
+        LiveItem item = textItem("");
+        item.slides[0].content->image = "/media/deck/slide-1.png";
+        return item;
+    }
     if (name == "media")
         return mediaItem(kPicture);
     if (name == "missing media")
         return mediaItem(kMissing);
-    if (name == "lower third")
-        return textItem("Jane Doe", {{"template", builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)}});
-    if (name == "presentation")
-        item.slides[0].content->image = "/media/deck/slide-1.png";
-    if (name.endsWith("on a background"))
-        item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, SlideBackground::Source::Slide};
-    return item;
+    if (name == "lower third on both")
+        return lowerThirdItem("both");
+    if (name == "lower third on main")
+        return lowerThirdItem("main");
+    if (name == "lower third on livestream")
+        return lowerThirdItem("livestream");
+    qFatal("no item %s", qPrintable(name));
 }
 
 void run(LiveState &live, const QString &action)
@@ -126,9 +150,6 @@ private slots:
         row("media", {"other background"}, "CLEARED");
         row("media", {"black"}, "BLACK");
         row("missing media", {}, "CLEARED");
-        row("lower third", {"clear text"}, "LIVE");
-        row("lower third", {"clear lower third"}, "CLEARED");
-        row("lower third", {"clear all"}, "CLEARED");
         row("blank", {}, "LIVE");
         row("blank", {"clear background"}, "LIVE");
         row("blank", {"clear all"}, "CLEARED");
@@ -136,6 +157,26 @@ private slots:
         row("blank on a background", {"other background"}, "LIVE");
         row("blank on a background", {"clear background"}, "CLEARED");
         row("blank on a background", {"clear all"}, "CLEARED");
+
+        // A lower third's route decides which outputs draw it (#387). A clear and a cover take it off
+        // the livestream too, so they win over STREAM.
+        const std::pair<const char *, const char *> routes[] = {
+            {"lower third on both", "LIVE"}, {"lower third on main", "LIVE"}, {"lower third on livestream", "STREAM"}};
+        for (const auto &[item, up] : routes) {
+            row(item, {}, up);
+            row(item, {"clear text"}, up);
+            row(item, {"clear background"}, up);
+            row(item, {"clear lower third"}, "CLEARED");
+            row(item, {"clear lower third", "slide live"}, up);
+            row(item, {"clear all"}, "CLEARED");
+            row(item, {"black"}, "BLACK");
+            row(item, {"black", "black"}, up);
+            row(item, {"clear lower third", "black"}, "BLACK");
+            row(item, {"logo"}, "LOGO");
+            row(item, {"logo", "logo"}, up);
+            row(item, {"clear lower third", "logo"}, "LOGO");
+            row(item, {"lose the logo file", "logo"}, "BLACK");
+        }
     }
     void theMarkSaysWhatTheAudienceSees()
     {
@@ -178,6 +219,11 @@ private slots:
         LiveState live;
         const LiveMark mark(&live);
         QVERIFY(!live.show(textItem("Welcome!"), 5));
+        QCOMPARE(mark.state(), LiveMark::Cleared);
+
+        LiveItem noSlides = textItem("Welcome!");
+        noSlides.slides.clear();
+        QVERIFY(!live.show(noSlides));
         QCOMPARE(mark.state(), LiveMark::Cleared);
     }
 

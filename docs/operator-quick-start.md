@@ -70,6 +70,7 @@ The slide you took live, and its item's header, are marked **LIVE** while the au
 
 - **CLEARED**: the slide's text is off the screen. If you clear only the background, the slide stays **LIVE**. For a slide with no text, such as an image or a video, it means the picture is off the screen.
 - **BLACK** or **LOGO**: black or the logo covers the audience output. If the logo's file is gone, the mark says **BLACK**, because that's what the audience sees.
+- **STREAM**: the slide is a lower third set to **Livestream only**, so the livestream shows it and the audience doesn't.
 
 The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
 

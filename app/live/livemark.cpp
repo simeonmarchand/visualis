@@ -1,47 +1,47 @@
 #include "live/livemark.h"
 
-#include <QQmlEngine>
+#include "live/audienceview.h"
 
-#include <algorithm>
+#include <QQmlEngine>
 
 using namespace visualis;
 
 namespace {
 
-// Whether what the live slide put on screen is still up, under any cover.
-bool slideIsUp(const LiveState &live)
+// The mark for the live slide itself, under any cover.
+LiveMark::State slideMark(const LiveState &live)
 {
+    const auto upIf = [](bool up) { return up ? LiveMark::Live : LiveMark::Cleared; };
     const int index = live.slideIndex();
     if (index < 0)
-        return live.slideCount() == 0;   // with nothing live, no slide has the mark
+        return LiveMark::Cleared;
     const LiveSlide &slide = live.slides().at(index);
-    if (slide.lowerThird)
-        return !live.lowerThirdCleared();
+    if (slide.lowerThird) {
+        if (live.lowerThirdCleared())
+            return LiveMark::Cleared;
+        return slide.lowerThird->showsOnMain() ? LiveMark::Live : LiveMark::Stream;
+    }
     if (slide.content && (hasText(*slide.content) || !slide.content->image.isEmpty()))
-        return !live.textCleared();
+        return upIf(!live.textCleared());
     const BackgroundLayer &background = live.storedBackground();
     // A media item is only its picture, so another background replaces it.
     if (!slide.content)
-        return !background.cleared && slide.background && slide.background->background == background.background;
+        return upIf(!background.cleared && slide.background && slide.background->background == background.background);
     // A blank slide shows only its background. With none of its own, all it has is its empty text layer.
-    return slide.background ? !background.cleared : !live.textCleared();
+    return upIf(slide.background ? !background.cleared : !live.textCleared());
 }
 
 LiveMark::State markFor(const LiveState &live)
 {
-    if (live.cover() == LiveState::Cover::Logo && !live.logoSource().isEmpty())
-        return LiveMark::Logo;
-    if (live.cover() != LiveState::Cover::None)   // a logo with no file shows black
-        return LiveMark::Black;
-    return slideIsUp(live) ? LiveMark::Live : LiveMark::Cleared;
+    switch (audienceCover(live)) {
+    case LiveState::Cover::Black: return LiveMark::Black;
+    case LiveState::Cover::Logo: return LiveMark::Logo;
+    case LiveState::Cover::None: break;
+    }
+    return slideMark(live);
 }
 
 } // namespace
-
-bool hasText(const Content &layer)
-{
-    return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
-}
 
 LiveMark::LiveMark(LiveState *live, QObject *parent)
     : QObject(parent)
@@ -63,6 +63,7 @@ QString LiveMark::text() const
     case Cleared: return QStringLiteral("CLEARED");
     case Black: return QStringLiteral("BLACK");
     case Logo: return QStringLiteral("LOGO");
+    case Stream: return QStringLiteral("STREAM");
     }
     return {};
 }
