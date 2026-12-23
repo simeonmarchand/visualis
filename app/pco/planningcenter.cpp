@@ -38,14 +38,13 @@ PlanningCenter::PlanningCenter(std::shared_ptr<const CredentialStore> store, QOb
     : QObject(parent)
     , m_store(std::move(store))
 {
-    m_keychain.setMaxThreadCount(1);
     struct Loaded {
         std::optional<PcoCredentials> credentials;
         QString error;
     };
-    onKeychain([](const CredentialStore &s) {
+    m_keychain.read([store = m_store] {
         Loaded l;
-        l.credentials = s.load(&l.error);
+        l.credentials = store->load(&l.error);
         return l;
     }, [this](const Loaded &l) {
         m_loading = false;
@@ -59,16 +58,6 @@ PlanningCenter::PlanningCenter(std::shared_ptr<const CredentialStore> store, QOb
         else
             setStatus(l.error);
         emit loadingChanged();
-    });
-}
-
-template<typename Work, typename Done>
-void PlanningCenter::onKeychain(Work work, Done done)
-{
-    m_keychain.start([this, store = m_store, work, done] {
-        auto result = work(*store);
-        // Queued to this object: dropped if it's gone by then.
-        QMetaObject::invokeMethod(this, [done, result] { done(result); }, Qt::QueuedConnection);
     });
 }
 
@@ -104,7 +93,8 @@ void PlanningCenter::testConnection()
 
 void PlanningCenter::signOut()
 {
-    onKeychain([](const CredentialStore &s) { return s.remove(); }, [this](const CredentialStore::Result &r) {
+    m_keychain.write(QStringLiteral("remove the Planning Center sign-in"), [store = m_store] { return store->remove(); },
+                     [this](const CredentialStore::Result &r) {
         if (!r.ok) {
             setStatus(r.error);
             return;
@@ -157,8 +147,9 @@ void PlanningCenter::check(const PcoCredentials &credentials, bool saveIfAccepte
             connected();
             return;
         }
-        onKeychain([credentials](const CredentialStore &s) { return s.save(credentials); },
-                   [this, connected](const CredentialStore::Result &saved) {
+        m_keychain.write(QStringLiteral("save the Planning Center sign-in"),
+                         [store = m_store, credentials] { return store->save(credentials); },
+                         [this, connected](const CredentialStore::Result &saved) {
             if (!saved.ok) {
                 // Whatever was signed in before still is: the store kept it.
                 m_busy = false;

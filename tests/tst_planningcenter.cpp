@@ -222,8 +222,7 @@ private slots:
         QVERIFY(CredentialStore(m_service).save({"app", "secret"}).ok);
         auto gated = std::make_shared<GatedLoads>(m_service);
         PlanningCenter pco(gated);
-        // Declared after pco, so its destructor runs first. pco's destructor waits for the held
-        // read.
+        // Declared after pco, so its destructor runs first and the read ends inside this test.
         const auto release = qScopeGuard([gated] { gated->release(); });
         QSignalSpy loadingChanged(&pco, &PlanningCenter::loadingChanged);
         QVERIFY(pco.loading());
@@ -235,6 +234,17 @@ private slots:
         QTRY_VERIFY(!pco.loading());
         QVERIFY(pco.signedIn());
         QCOMPARE(loadingChanged.size(), 1);
+    }
+
+    // #576: the startup read waits for as long as a Keychain dialog stays open.
+    void quittingDoesntWaitForAKeychainDialog()
+    {
+        const auto held = std::make_shared<HeldCall>();
+        const auto release = qScopeGuard([held] { held->release(); });
+        auto pco = std::make_unique<PlanningCenter>(std::make_shared<HeldLoads>(held));
+        QVERIFY(held->waitUntilStarted());
+        pco.reset();
+        QVERIFY(!held->ended());
     }
 
     void signingOutRemovesTheToken()
