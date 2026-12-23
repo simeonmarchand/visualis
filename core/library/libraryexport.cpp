@@ -49,6 +49,8 @@ bool writeList(const JsonListKind<T> &kind, const SavedList<T> &list, const QStr
     if (!list.error.isEmpty())
         problems << list.error;
     problems << list.warnings;
+    if (!list.skipped.isEmpty())
+        problems << QStringLiteral("The skipped %1 are in the export as stored, for a newer version to import.").arg(kind.many);
     count = int(list.items.size());
     return (list.items.isEmpty() && list.skipped.isEmpty())
            || writeSynced(path, savedListToJson(kind, list.items, list.skipped).toUtf8());

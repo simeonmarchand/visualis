@@ -308,7 +308,9 @@ private slots:
         const LibraryExportResult result = lib.exportTo(out.path());
         QVERIFY2(result.ok(), qPrintable(result.error));
         QCOMPARE(result.mediaPlaylists, 0);
-        QCOMPARE(result.problems.size(), 2);
+        // Each list has a line on what was skipped, and one that says it's in the export after all.
+        QCOMPARE(result.problems.size(), 4);
+        QCOMPARE(result.problems.filter("are in the export as stored").size(), 2);
         QCOMPARE(readAll(result.folder + "/media-playlists.json"), newer);
         QCOMPARE(readAll(result.folder + "/slide-labels.json"), QByteArray(R"([{"name":"No id"}])"));
     }

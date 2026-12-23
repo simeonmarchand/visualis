@@ -68,7 +68,9 @@ struct LibraryExportResult {
     int stageTimers = 0;
     int slideLabels = 0;
     int songUsage = 0;    // song usage entries
-    // What couldn't be exported, one line each, for the operator. Everything else was exported.
+    // What couldn't be exported, one line each, for the operator. Everything else was exported. Entries of
+    // a saved list that this version can't read are here too, with a line that says they are in the export
+    // as stored.
     QStringList problems;
     bool ok() const { return error.isEmpty() && !cancelled; }
 };
