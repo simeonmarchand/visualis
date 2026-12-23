@@ -280,15 +280,18 @@ ApplicationWindow {
 
     // Cmd+Shift+1 and Cmd+Shift+2 turn the audience and stage outputs off and on (#422).
     // ProPresenter uses Cmd+1 and Cmd+2 for this, but here those keys switch modes.
+    // Held down, they and Cmd+Shift+L switch the output only once, so it doesn't flicker (#587).
     Shortcut {
         sequence: "Ctrl+Shift+1"
         context: Qt.ApplicationShortcut
+        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("audience")
     }
     Shortcut {
         sequence: "Ctrl+Shift+2"
         context: Qt.ApplicationShortcut
+        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen
         onActivated: OutputController.toggle("stage")
     }
@@ -297,6 +300,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+L"
         context: Qt.ApplicationShortcut
+        autoRepeat: false
         enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
         onActivated: OutputController.toggle("livestream")
     }

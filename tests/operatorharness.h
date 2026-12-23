@@ -259,6 +259,15 @@ protected:
     // so a row found before the wait may be gone (#270).
     static void click(QQuickWindow *window, const QString &name) { click(window, item(window, name)); }
 
+    // Presses the key, repeats it `repeats` times as macOS does while it's held, and releases it.
+    static void holdKey(QQuickWindow *window, Qt::Key key, int repeats, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        QTest::keyPress(window, key, modifiers);
+        for (int i = 0; i < repeats; ++i)
+            QTest::simulateEvent(window, true, key, modifiers, QString(), /*repeat=*/true, 1);
+        QTest::keyRelease(window, key, modifiers);
+    }
+
     // Waits up to 2 seconds until a layout has placed its rows, named `name`0 to `name``count - 1`.
     // Any change to the model rebuilds the rows. Until the layout runs, the rows overlap, so a click
     // meant for one row can hit another.
