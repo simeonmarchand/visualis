@@ -135,6 +135,18 @@ private:
     qint64 m_position = 0;
 };
 
+// A FakeVideo that keeps the list of sinks it would deliver frames to.
+class SinkListingVideo : public FakeVideo
+{
+public:
+    explicit SinkListingVideo(QList<QPointer<QVideoSink>> *sinks) : m_sinks(sinks) {}
+    void addTarget(QVideoSink *sink) override { m_sinks->append(sink); }
+    void removeTarget(QVideoSink *sink) override { m_sinks->removeOne(sink); }
+
+private:
+    QList<QPointer<QVideoSink>> *m_sinks;
+};
+
 int pixelSize(const QObject *text)
 {
     return text->property("fontInfo").value<QJSValue>().property("pixelSize").toInt();
@@ -1686,13 +1698,12 @@ private slots:
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
     }
 
-    // Turning an output off (#422) cuts to the window's offColor. Main.qml sets the livestream's
-    // offColor to its background color, because black over a keyed stream would hide the camera.
-    // tst_outputdisplays checks that setting.
-    void turningTheLivestreamOffShowsItsOffColor()
+    // Turning the livestream off (#422) cuts to its background color, because black over a keyed stream
+    // would hide the camera.
+    void turningTheLivestreamOffShowsItsBackgroundColor()
     {
         livestreamLook()->setKeyed(true);
-        QQuickWindow *w = output("livestream", {{"offColor", QColor(Qt::green)}});
+        QQuickWindow *w = output("livestream");
         m_live->show(plainLyrics(), 1);
         QTRY_VERIFY(!isAll(w->grabWindow(), Qt::green));
         outputs()->setTurnedOff("livestream", true);
@@ -1720,6 +1731,94 @@ private slots:
         m_live->show(libraryItem(sample()), 2);
         QQuickWindow *w = output("audience");
         QTRY_COMPARE(shownLyrics(w), QStringLiteral("Let earth receive her King"));
+    }
+
+    // #424: the picture of an output in a window keeps the output's shape, 16:9 with no display connected.
+    // It's centered on black when the window has another shape.
+    void anOutputInAWindowKeepsItsShape()
+    {
+        QQuickWindow *w = inWindow("audience");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(addStill(Qt::red)), {}));
+        QQuickItem *picture = findItem(w, "outputInWindowPicture");
+        QVERIFY(picture);
+        for (const auto &[window, expected] : {std::pair{QSize(960, 540), QRectF(0, 0, 960, 540)},
+                                               std::pair{QSize(1200, 450), QRectF(200, 0, 800, 450)},
+                                               std::pair{QSize(640, 760), QRectF(0, 200, 640, 360)}}) {
+            w->resize(window);
+            QTRY_COMPARE(sceneRect(w, "outputInWindowPicture"), expected);
+            QTRY_VERIFY_WITH_TIMEOUT(isAll(w->grabWindow().copy(expected.toRect().adjusted(1, 1, -1, -1)), Qt::red), 5000);
+        }
+        const QImage tall = w->grabWindow();
+        QVERIFY(isAll(tall.copy(0, 0, 640, 199), Qt::black));
+        QVERIFY(isAll(tall.copy(0, 561, 640, 199), Qt::black));
+    }
+
+    // #424: the window shows what people would see, and changes with it.
+    void anOutputInAWindowShowsWhatTheOutputShows()
+    {
+        QQuickWindow *audience = inWindow("audience");
+        QQuickWindow *stage = inWindow("stage");
+        m_live->show(plainLyrics(), 1);
+        QTRY_VERIFY(!shownLyrics(audience).isEmpty());
+        QTRY_VERIFY(!isAll(audience->grabWindow(), Qt::black));
+        QTRY_VERIFY(!isAll(stage->grabWindow(), Qt::black));
+
+        QVERIFY(m_live->goToBlack());
+        QVERIFY(isAll(audience->grabWindow(), Qt::black));
+        QVERIFY(!isAll(stage->grabWindow(), Qt::black));   // the stage keeps the slide
+        m_live->setLogo(addStill(Qt::blue));
+        QVERIFY(m_live->goToLogo());
+        QTRY_VERIFY(isMostly(audience->grabWindow(), Qt::blue));
+
+        testPattern()->choose(TestPattern::White, "audience");
+        QVERIFY(isAll(audience->grabWindow(), Qt::white));
+        QVERIFY(!isAll(stage->grabWindow(), Qt::white));
+        outputs()->setTurnedOff("audience", true);
+        QVERIFY(isAll(audience->grabWindow(), Qt::black));
+        outputs()->setTurnedOff("audience", false);
+        // Identify names a display on a real output. This isn't one.
+        testPattern()->choose(TestPattern::Identify, "");
+        QCOMPARE(findItem(audience, "testPattern")->property("displayName").toString(), QStringLiteral("In a window"));
+    }
+
+    void theLivestreamInAWindowShowsItsKeyColor()
+    {
+        livestreamLook()->setKeyed(true);
+        QQuickWindow *w = inWindow("livestream");
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+        outputs()->setTurnedOff("livestream", true);
+        QVERIFY(isAll(w->grabWindow(), Qt::green));
+    }
+
+    // #424: a video is decoded once, for every view of it. Opening an output in a window while it plays
+    // only adds sinks, one for each background slot. Closing the window takes them out while they still
+    // exist, because the decoder thread delivers to them.
+    void anOutputInAWindowOnlyAddsSinksToAPlayingVideo()
+    {
+        QList<QPointer<QVideoSink>> sinks;
+        m_fakePlayer = std::make_unique<BackgroundPlayer>(
+            m_live, [&sinks](MediaAsset::Kind) { return std::make_unique<SinkListingVideo>(&sinks); });
+        QVERIFY(m_engine->setExternalSingletonInstance("Visualis.Ui", "BackgroundPlayer", m_fakePlayer.get()));
+        output("audience");
+        const QUuid video = addMedia(MediaAsset::Kind::Video, "/synthetic/loop.mp4");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(video), {}));
+        QTRY_COMPARE(m_fakePlayer->showing().mediaAsset(), video);
+        const auto before = sinks;
+        QCOMPARE(before.size(), 2);
+        QSignalSpy slots_(m_fakePlayer.get(), &BackgroundPlayer::slotsChanged);
+
+        QQuickWindow *w = inWindow("audience");
+        for (int i = 0; i < 3; ++i) {
+            QTRY_COMPARE(sinks.size(), 4);
+            QVERIFY(w->close());
+            QTRY_COMPARE(sinks, before);
+            w->show();
+        }
+        QTRY_COMPARE(sinks.size(), 4);
+        QCOMPARE(slots_.count(), 0);
+        QCOMPARE(m_fakePlayer->showing().mediaAsset(), video);
+        m_windows.clear();   // the windows go while the video plays
+        QVERIFY(sinks.isEmpty());
     }
 
     // #385: a lower third shows above the content layer on both the audience and livestream outputs,
@@ -2072,15 +2171,19 @@ private:
                            [&part](QQuickItem *child) { return anyTextContains(child, part); });
     }
 
-    QQuickWindow *output(const QString &role, QVariantMap properties = {})
+    QQuickWindow *output(const QString &role) { return openWindow("OutputWindow", role, {1920, 1080}); }
+
+    // The window that shows the output on the operator screen (#424).
+    QQuickWindow *inWindow(const QString &role) { return openWindow("OutputInWindow", role, {960, 540}); }
+
+    QQuickWindow *openWindow(const char *type, const QString &role, QSize size)
     {
-        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
-        properties.insert("role", role);
-        std::unique_ptr<QObject> obj(component.createWithInitialProperties(properties));
+        QQmlComponent component(m_engine.get(), "Visualis.Ui", type);
+        std::unique_ptr<QObject> obj(component.createWithInitialProperties({{"role", role}}));
         auto *w = qobject_cast<QQuickWindow *>(obj.get());
         if (!w)
             qFatal("%s", qPrintable(component.errorString()));
-        w->setGeometry(0, 0, 1920, 1080);
+        w->setGeometry(QRect({}, size));
         w->show();
         if (!QTest::qWaitForWindowExposed(w))
             qFatal("output window not exposed");

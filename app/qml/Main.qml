@@ -173,7 +173,7 @@ ApplicationWindow {
     // The keys are application-wide, so only the windows listed here may drive them: typing in
     // any other (Settings, #260) mustn't change the output. The outputs can take focus too.
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
-                                              || livestreamOutput.active
+                                              || livestreamOutput.active || outputsInWindows.front !== null
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
     readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
@@ -293,6 +293,7 @@ ApplicationWindow {
     menuBar: AppMenuBar {
         operatorWindow: root
         settingsWindow: settings
+        outputInWindow: outputsInWindows.front
         // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
         // keep an imported service, as for the Services +.
         libraryActionsEnabled: !root.dialogOpen && SongLibrary.error === ""
@@ -363,6 +364,7 @@ ApplicationWindow {
     SettingsWindow {
         id: settings
         operatorWindow: root
+        onOutputWindowRequested: role => outputsInWindows.open(role)
     }
     AboutDialog { id: aboutDialog }
     ConverterDialog {
@@ -442,9 +444,8 @@ ApplicationWindow {
 
     OutputWindow { id: audienceOutput; role: "audience" }
     OutputWindow { id: stageOutput; role: "stage" }
-    // When off, it shows its own background, because black over a keyed stream would hide the
-    // camera (#386).
-    OutputWindow { id: livestreamOutput; role: "livestream"; offColor: LivestreamLook.backgroundColor }
+    OutputWindow { id: livestreamOutput; role: "livestream" }
+    OutputsInWindows { id: outputsInWindows; operatorWindow: root }
 
     // The song being edited, shared by the Edit and Reflow modes. Once it's deleted there's
     // nothing to edit: back to Show.

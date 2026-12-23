@@ -10,6 +10,8 @@ MenuBar {
 
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
+    // The output in a window that has focus (#424), or null.
+    property Window outputInWindow: null
 
     // Whether the File items that add to or read the library are enabled. Main disables them while a
     // dialog is open or if the library couldn't open.
@@ -34,9 +36,10 @@ MenuBar {
     signal importLibraryRequested()
     signal songUsageReportRequested()
 
-    // The window with focus that has menus to act on: the operator window or Settings, not an output.
+    // The window with focus that has menus to act on: the operator window, Settings or an output in a
+    // window, but not an output itself.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
-                                          : settingsWindow.active ? settingsWindow : null
+                                          : settingsWindow.active ? settingsWindow : outputInWindow
     // The text field with focus in that window, for the Edit menu; else null. A TextInput or a
     // TextEdit, which share no type with these methods.
     readonly property var focusedText: {
@@ -137,13 +140,13 @@ MenuBar {
             onTriggered: bar.settingsWindow.bringToFront("Mappings")
         }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
-        // Only Settings closes this way: closing the operator window quits the app.
+        // Only Settings and an output in a window close this way: closing the operator window quits the app.
         Action {
             objectName: "closeWindowAction"
             text: "Close Window"
             shortcut: StandardKey.Close
-            enabled: bar.settingsWindow.active
-            onTriggered: bar.settingsWindow.close()
+            enabled: bar.frontWindow !== null && bar.frontWindow !== bar.operatorWindow
+            onTriggered: bar.frontWindow.close()
         }
         Action {
             text: "Quit Visualis"

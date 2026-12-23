@@ -17,6 +17,8 @@ ScrollView {
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
     ScrollBar.vertical: VScrollBar {}
 
+    signal outputWindowRequested(string role)
+
     // Closing Settings ends a test pattern (#426) and closes any question about one.
     function settingsClosed() {
         patternQuestion.close()
@@ -166,9 +168,23 @@ ScrollView {
                     wrapMode: Text.WordWrap
                 }
 
-                OutputDisplayChoice {
+                RowLayout {
                     Layout.fillWidth: true
-                    output: roleBlock.modelData
+                    spacing: Theme.sm
+
+                    OutputDisplayChoice {
+                        Layout.fillWidth: true
+                        output: roleBlock.modelData
+                    }
+
+                    VButton {
+                        objectName: roleBlock.modelData.role + "InWindowButton"
+                        text: "Show in a Window"
+                        variant: "secondary"
+                        compact: true
+                        focusPolicy: Qt.NoFocus
+                        onClicked: pane.outputWindowRequested(roleBlock.modelData.role)
+                    }
                 }
 
                 // The stage's template (#140): it shows what's drawn, and why when that isn't the choice.

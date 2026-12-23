@@ -391,6 +391,18 @@ QVariantMap OutputController::assignments() const
     return map;
 }
 
+QVariantMap OutputController::aspects() const
+{
+    QVariantMap map;
+    for (const QString &role : kRoles) {
+        const OutputPlacement p = m_placements.value(role);
+        const QSize size = p.isPlaced() ? p.display.geometry.size() : QSize();
+        map[role] = size.isEmpty() ? 16.0 / 9.0 : qreal(size.width()) / size.height();
+    }
+    map[QStringLiteral("audience")] = m_audienceAspect;
+    return map;
+}
+
 QStringList OutputController::onDisplay() const
 {
     QStringList roles;

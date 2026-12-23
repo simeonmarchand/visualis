@@ -107,7 +107,8 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - NDI or Syphon output to streaming software. NDI SDK licensing needs to be checked before committing [Unverified].
 - Multiple simultaneous audience outputs with different looks (e.g. a lobby screen; #375).
 - More than one stage screen, each with its own layout switchable from the right rail (#510).
-- An output in a window instead of a whole display (#424), and an on-screen overlay that shows frame rate and dropped frames (#425).
+- An on-screen overlay that shows frame rate and dropped frames (#425).
+- Done early: an output in a window on the operator screen, as an extra view of it, opened in Settings under Displays (#424).
 - Done early: test patterns for checking a projector's focus, color and edges, in Settings under Displays (#426).
 - Planning Center write-back, such as marking items or uploading media, and webhook-driven auto-refresh.
 - CCLI SongSelect import, which depends on partner access (see 7.1, #369).
@@ -371,7 +372,8 @@ The key rule is that **outputs are views of one live state**. The live state hol
 ### 5.5 Audience, stage, and lower-third outputs
 
 - **Output roles:** `audience`, `stage`, `livestream`. Each lower-third template has a route setting: `main`, `livestream`, or `both`, overridable per service item. The `livestream` output renders the lower-third layer over a configurable background (solid key color for chroma keying, or black), optionally with the lyrics layer too, so it can feed a capture card or streaming encoder. Later: key/fill output pairs and NDI/Syphon.
-- **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits or goes to a preview window and is never placed on the operator screen.
+- **Display assignment:** saved by stable display identity (name, resolution, and position, plus OS display ID where available). The operator window must never be covered by an output window. If an assigned display is missing, its output waits and is never placed on the operator screen.
+- **Output in a window:** Settings, under Displays, can show any output in a normal window on the operator screen (#424), to rehearse or to check a stage layout with no second display connected. The window is an extra view of the live state. The output's display, status and warnings don't change. It isn't reopened at the next launch.
 - **Stage layout:** boxes for the current and next slide's text, item title, group, clock, timer, speaker notes, and a message line. The ProPresenter comparison added these refinements:
   - The stage draws every style its template holds, including box fill, shadow, opacity, and text styles. Theme mode sets them all with the same controls as Edit's inspector, including Copy Style and Paste Style (#390).
   - Every "next" box looks ahead across the service. At a song's last slide it shows the next item's first slide, or the next item's title when that item's first slide has no text. Next-slide notes, the next group, and the next group in the arrangement are also box sources (#391).

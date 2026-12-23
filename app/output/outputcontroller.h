@@ -75,6 +75,9 @@ class OutputController : public QObject
     // display's shape instead of going back to 16:9. A projector that drops out mid-service then
     // doesn't make ServiceList split the readings again.
     Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
+    // Role -> the output's width divided by its height, for a window that shows the output (#424). The
+    // audience has audienceAspect. The others have their display's shape, or 16:9 while they aren't on one.
+    Q_PROPERTY(QVariantMap aspects READ aspects NOTIFY placementChanged)
 
 public:
     explicit OutputController(QObject *parent = nullptr);
@@ -112,6 +115,7 @@ public:
     QVariantList missingOutputs() const;
     QStringList turnedOff() const { return m_turnedOff; }
     qreal audienceAspect() const { return m_audienceAspect; }
+    QVariantMap aspects() const;
     // Each output, in order, for the pre-service check (#354).
     QList<visualis::OutputCheck> outputChecks() const;
 
