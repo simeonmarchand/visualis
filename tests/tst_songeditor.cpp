@@ -3057,7 +3057,8 @@ private slots:
     }
 
     // Show's ⌘A can select slides of several songs (#567). A theme for them is saved on every song, and
-    // the live slide stays on screen in the new theme.
+    // the live slide stays on screen in the new theme. The background layer stays exactly as it was, so
+    // the player doesn't load it again, and a new background for the live slide waits for the next move.
     void aThemeForSeveralSongsKeepsTheLiveSlideOn()
     {
         const QStringList ids = twoSongs();
@@ -3065,6 +3066,8 @@ private slots:
         m_songs->select(ids[1]);
         QVERIFY(m_songs->goLive(1));   // Verse 1
         QCOMPARE(m_live->slideKey(), slides.value(ids[1]).toStringList().first());
+        QVERIFY(m_live->setBackground(BackgroundRef::solid("#112233"), Transition{TransitionKind::Fade, 700}));
+        const BackgroundLayer background = m_live->storedBackground();
         Template bold = saveTemplate("Bold");
         bold.region("main")->style.color = "#ffcc00";
         QVERIFY(m_templates->save(bold).ok);
@@ -3082,6 +3085,8 @@ private slots:
         QCOMPARE(m_live->slideKey(), slides.value(ids[1]).toStringList().first());
         QCOMPARE(m_live->content().regions.value("main").style.color, QStringLiteral("#ffcc00"));
         QVERIFY(live.count() > 0);
+        QCOMPARE(m_songs->changeSlides(slides, {{"background", "#445566"}}), QString());
+        QVERIFY(m_live->storedBackground() == background);
 
         const QVariantMap choices = m_songs->slideSettings(slides);
         QCOMPARE(choices.value("templateId").toString(), idText(bold.id));
