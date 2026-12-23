@@ -181,7 +181,14 @@ ApplicationWindow {
     readonly property bool editCommandsEnabled: active && !dialogOpen
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
-    onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelUnattended()
+    // Going back also ends MIDI learn mode (#382), so a Learn left on in Settings can't take a live cue.
+    // Switching to Ableton to send the cue doesn't end it.
+    onKeysWindowActiveChanged: {
+        if (!keysWindowActive)
+            return
+        OpenDialogs.cancelUnattended()
+        InputMappings.cancelLearn()
+    }
     onModeChanged: {
         OpenDialogs.cancelUnattended()
         root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
@@ -221,13 +228,19 @@ ApplicationWindow {
         sequence: "Alt+Up"
         context: Qt.ApplicationShortcut
         enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex > 0
-        onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
+        onActivated: {
+            root.bringForward()
+            ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex - 1)
+        }
     }
     Shortcut {
         sequence: "Alt+Down"
         context: Qt.ApplicationShortcut
         enabled: root.keysEnabled && !root.editorFillsWindow && ServiceList.selectedIndex >= 0
-        onActivated: ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
+        onActivated: {
+            root.bringForward()
+            ServiceList.moveItem(ServiceList.selectedIndex, ServiceList.selectedIndex + 1)
+        }
     }
     // Theme mode deletes a template's box itself (#553), so clicking a box leaves nothing picked here.
     DeleteShortcut { target: root }
@@ -255,7 +268,10 @@ ApplicationWindow {
             sequence: "Ctrl+" + (index + 1)
             context: Qt.ApplicationShortcut
             enabled: root.keysWindowActive && !root.dialogOpen
-            onActivated: root.setMode(modelData.name)
+            onActivated: {
+                root.bringForward()
+                root.setMode(modelData.name)
+            }
         }
     }
 
@@ -287,7 +303,10 @@ ApplicationWindow {
         sequence: "Ctrl+F"
         context: Qt.ApplicationShortcut
         enabled: root.keysWindowActive && !root.dialogOpen
-        onActivated: toolbar.focusSearch()
+        onActivated: {
+            root.bringForward()   // from an output, or what's typed would run the live keys
+            toolbar.focusSearch()
+        }
     }
 
     menuBar: AppMenuBar {

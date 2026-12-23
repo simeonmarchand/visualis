@@ -1,6 +1,7 @@
 #include "operatorharness.h"
 #include "background/backgroundplayer.h"
 #include "background/backgroundsource.h"
+#include "input/inputmappings.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
 #include "output/testpattern.h"
@@ -162,6 +163,70 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(close, "trigger"));
         QTRY_VERIFY(!stage->isVisible());
         QVERIFY(window->isVisible() && settings->isVisible());
+    }
+
+    // These keys change something in the operator window, so from an output they bring that window to the
+    // front (#424 review). Otherwise what's typed after ⌘F would go to the output's window.
+    void keysForTheOperatorWindowBringItToTheFront()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        displaysPage(window);
+        QQuickWindow *real = window->findChild<QQuickWindow *>("stageOutput");
+        QTRY_VERIFY(real->isVisible());
+        for (const bool inItsWindow : {false, true}) {
+            const auto pressFromTheOutput = [&](Qt::Key key, Qt::KeyboardModifiers modifiers) {
+                QQuickWindow *front = inItsWindow ? open(window, "stage") : real;
+                front->requestActivate();
+                QVERIFY(QTest::qWaitForWindowActive(front));
+                QTest::keyClick(front, key, modifiers);
+                QTRY_VERIFY(window->isActive());
+            };
+            pressFromTheOutput(Qt::Key_F, Qt::ControlModifier);
+            QTRY_VERIFY(window->property("editingText").toBool());
+            QTest::keyClick(window, Qt::Key_L);   // types, and doesn't show the logo
+            QCOMPARE(m_live->cover(), LiveState::Cover::None);
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_VERIFY(!window->property("editingText").toBool());
+
+            pressFromTheOutput(Qt::Key_4, Qt::ControlModifier);
+            QCOMPARE(window->property("mode").toString(), QStringLiteral("theme"));
+            pressFromTheOutput(Qt::Key_1, Qt::ControlModifier);
+            QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+
+            const QString first = itemField(0, "id");
+            pressFromTheOutput(Qt::Key_Down, Qt::AltModifier);
+            QCOMPARE(itemField(1, "id"), first);
+            pressFromTheOutput(Qt::Key_Up, Qt::AltModifier);
+            QCOMPARE(itemField(0, "id"), first);
+        }
+    }
+
+    // Learn (#382) ends when the operator goes to an output, or to its window, to carry on with the
+    // service. Otherwise the next live cue would overwrite the mapping. Going to another app to send the
+    // cue doesn't end it. tst_operator checks the operator window.
+    void goingToAnOutputEndsMidiLearn()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        QQuickWindow *settings = displaysPage(window);
+        QQuickWindow *real = window->findChild<QQuickWindow *>("stageOutput");
+        QTRY_VERIFY(real->isVisible());
+        QQuickWindow elsewhere;   // like another app, it takes focus from every window of Visualis
+        elsewhere.show();
+        for (QQuickWindow *front : {real, open(window, "stage")}) {
+            QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings"));
+            QVERIFY(QTest::qWaitForWindowActive(settings));
+            QVERIFY(QMetaObject::invokeMethod(item(settings, "addMidiMapping"), "clicked"));
+            const int row = mappings->rowCount() - 1;
+            mappings->learn(row);
+            elsewhere.requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(&elsewhere));
+            QTRY_VERIFY(!settings->isActive());
+            QCOMPARE(mappings->learningRow(), row);
+            front->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(front));
+            QTRY_COMPARE(mappings->learningRow(), -1);
+        }
     }
 
     // The picture keeps the output's shape, which is 16:9 for an output with no display. When the window
