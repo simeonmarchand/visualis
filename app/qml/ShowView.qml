@@ -66,9 +66,9 @@ Rectangle {
     // selection.
     ShowSelection {
         id: slideSelection
-        onRangeRequested: (item, index) => {
+        onRangeRequested: (itemId, index) => {
             DeleteKey.pickKey("", view)   // as selectAllSlides does
-            selectTo(view.listedSlides(), item, index)
+            selectTo(view.showsService ? ServiceList.items.map(item => item.id) : [""], view.listedSlides(), itemId, index)
         }
     }
     readonly property bool canSelectSlides: showsService

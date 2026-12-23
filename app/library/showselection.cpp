@@ -68,13 +68,13 @@ void ShowSelection::reset()
     clear();
 }
 
-bool ShowSelection::clicked(const QString &songId, const QString &slideKey, int item, int index, int modifiers)
+bool ShowSelection::clicked(const QString &songId, const QString &slideKey, const QString &itemId, int index, int modifiers)
 {
     if ((modifiers & Qt::ShiftModifier) && !(modifiers & Qt::ControlModifier)) {
-        emit rangeRequested(item, index);
+        emit rangeRequested(itemId, index);
         return true;
     }
-    m_lastClick = Click{{songId, slideKey}, item, index};
+    m_lastClick = Click{{songId, slideKey}, itemId, index};
     if (modifiers & Qt::ControlModifier) {   // ⌘ on macOS
         toggle(songId, slideKey);
         return true;
@@ -83,44 +83,42 @@ bool ShowSelection::clicked(const QString &songId, const QString &slideKey, int 
     return false;
 }
 
-std::optional<qsizetype> ShowSelection::rangeStart(const QVariantList &listed, std::optional<qsizetype> clicked) const
+std::optional<qsizetype> ShowSelection::rangeStart(const QVariantList &listed, const QHash<QString, Span> &spans) const
 {
     if (!m_lastClick)
         return std::nullopt;
     const auto isClickedSlide = [this](const QVariant &map) { return slideOf(map) == m_lastClick->slide; };
-    if (clicked && isClickedSlide(listed[*clicked]))
+    const bool itemListed = spans.contains(m_lastClick->itemId);
+    const Span span = spans.value(m_lastClick->itemId, {0, listed.size()});
+    const qsizetype clicked = span.first + m_lastClick->index;
+    if (itemListed && m_lastClick->index < span.count && isClickedSlide(listed[clicked]))
         return clicked;
     if (m_lastClick->slide.second.isEmpty())
         return std::nullopt;   // it wasn't a song slide, so nothing tells it from the others
-    const auto moved = std::find_if(listed.cbegin(), listed.cend(), isClickedSlide);
-    return moved == listed.cend() ? std::nullopt : std::optional(moved - listed.cbegin());
+    const auto from = listed.cbegin() + span.first, to = from + span.count;
+    const auto moved = std::find_if(from, to, isClickedSlide);
+    return moved == to ? std::nullopt : std::optional(moved - listed.cbegin());
 }
 
-void ShowSelection::selectTo(const QVariantList &items, int item, int index)
+void ShowSelection::selectTo(const QStringList &itemIds, const QVariantList &items, const QString &itemId, int index)
 {
     QVariantList listed;
-    QList<qsizetype> itemStarts;
-    for (const QVariant &slides : items) {
-        itemStarts << listed.size();
-        listed += slides.toList();
+    QHash<QString, Span> spans;
+    for (qsizetype i = 0; i < std::min(itemIds.size(), items.size()); ++i) {
+        const QVariantList slides = items[i].toList();
+        spans.insert(itemIds[i], {listed.size(), slides.size()});
+        listed += slides;
     }
-    itemStarts << listed.size();
-    const auto placeOf = [&itemStarts](int item, int index) -> std::optional<qsizetype> {
-        if (item < 0 || item >= itemStarts.size() - 1 || index < 0 || itemStarts[item] + index >= itemStarts[item + 1])
-            return std::nullopt;
-        return itemStarts[item] + index;
-    };
-
-    const std::optional<qsizetype> end = placeOf(item, index);
-    if (!end)
+    const Span span = spans.value(itemId);
+    if (index < 0 || index >= span.count)
         return;
-    std::optional<qsizetype> start = rangeStart(listed, m_lastClick ? placeOf(m_lastClick->item, m_lastClick->index)
-                                                                    : std::nullopt);
+    const qsizetype end = span.first + index;
+    std::optional<qsizetype> start = rangeStart(listed, spans);
     if (!start) {
         start = end;
-        m_lastClick = Click{slideOf(listed[*end]), item, index};
+        m_lastClick = Click{slideOf(listed[end]), itemId, index};
     }
-    const auto [first, last] = std::minmax(*start, *end);
+    const auto [first, last] = std::minmax(*start, end);
     const Listed range = read(listed.mid(first, last - first + 1));
     set(range.slides, range.skipped);
 }

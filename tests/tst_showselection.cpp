@@ -16,6 +16,7 @@ QVariantMap otherSlide() { return slide("", ""); }
 const QVariantList kSong1{slide("one", "v/0"), slide("one", "c/0"), slide("one", "v/1"), slide("one", "c/0")};
 const QVariantList kSong2{slide("two", "v/0")};
 const QVariantList kLongSong{slide("long", "v/0"), slide("long", "v/1"), slide("long", "v/2"), slide("long", "v/3")};
+const QStringList kIds{"a", "b", "c"};   // the items' ids, in the order they're listed
 const QVariantList kReading{otherSlide(), otherSlide()};
 
 } // namespace
@@ -105,11 +106,11 @@ private slots:
     void aCommandClickTogglesAndAPlainClickEndsTheSelection()
     {
         ShowSelection s;
-        QVERIFY(s.clicked("one", "v/0", 0, 0, Qt::ControlModifier));
+        QVERIFY(s.clicked("one", "v/0", "a", 0, Qt::ControlModifier));
         QVERIFY(s.contains("one", "v/0"));
-        QVERIFY(s.clicked("", "", 1, 0, Qt::ControlModifier));
+        QVERIFY(s.clicked("", "", "b", 0, Qt::ControlModifier));
         QCOMPARE(s.count(), 1);
-        QVERIFY(!s.clicked("one", "v/0", 0, 0, Qt::NoModifier));
+        QVERIFY(!s.clicked("one", "v/0", "a", 0, Qt::NoModifier));
         QCOMPARE(s.count(), 0);
     }
 
@@ -118,10 +119,10 @@ private slots:
     {
         ShowSelection s;
         QSignalSpy asked(&s, &ShowSelection::rangeRequested);
-        QVERIFY(s.clicked("one", "v/1", 0, 2, Qt::ShiftModifier));
+        QVERIFY(s.clicked("one", "v/1", "a", 2, Qt::ShiftModifier));
         QCOMPARE(asked.count(), 1);
-        QCOMPARE(asked.first(), (QVariantList{0, 2}));
-        QVERIFY(s.clicked("", "", 1, 0, Qt::ShiftModifier));   // a reading's slide
+        QCOMPARE(asked.first(), (QVariantList{"a", 2}));
+        QVERIFY(s.clicked("", "", "b", 0, Qt::ShiftModifier));   // a reading's slide
         QCOMPARE(asked.count(), 2);
         QCOMPARE(s.count(), 0);
     }
@@ -130,13 +131,13 @@ private slots:
     {
         const QVariantList service{QVariant(kLongSong), QVariant(kReading), QVariant(kSong2)};
         ShowSelection s;
-        s.clicked("long", "v/1", 0, 1, Qt::NoModifier);
-        s.selectTo(service, 0, 3);
+        s.clicked("long", "v/1", "a", 1, Qt::NoModifier);
+        s.selectTo(kIds, service, "a", 3);
         QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2", "v/3"}));
-        s.selectTo(service, 0, 0);   // back past the click, in the order they're listed
+        s.selectTo(kIds, service, "a", 0);   // back past the click, in the order they're listed
         QCOMPARE(s.keysOf("long"), (QStringList{"v/0", "v/1"}));
         // The range covers several songs and leaves out the reading's slides.
-        s.selectTo(service, 2, 0);
+        s.selectTo(kIds, service, "c", 0);
         QCOMPARE(s.songIds(), (QStringList{"long", "two"}));
         QCOMPARE(s.count(), 4);
         QCOMPARE(s.skipped(), 2);
@@ -146,15 +147,15 @@ private slots:
     {
         const QVariantList service{QVariant(kLongSong), QVariant(kReading), QVariant(kSong2)};
         ShowSelection s;
-        s.clicked("long", "v/0", 0, 0, Qt::NoModifier);
-        s.clicked("long", "v/2", 0, 2, Qt::ControlModifier);
-        s.selectTo(service, 0, 3);
+        s.clicked("long", "v/0", "a", 0, Qt::NoModifier);
+        s.clicked("long", "v/2", "a", 2, Qt::ControlModifier);
+        s.selectTo(kIds, service, "a", 3);
         QCOMPARE(s.keysOf("long"), (QStringList{"v/2", "v/3"}));
-        s.clicked("", "", 1, 1, Qt::NoModifier);
-        s.selectTo(service, 2, 0);
+        s.clicked("", "", "b", 1, Qt::NoModifier);
+        s.selectTo(kIds, service, "c", 0);
         QCOMPARE(s.songIds(), QStringList{"two"});
         QCOMPARE(s.skipped(), 1);
-        s.selectTo(service, 1, 0);   // only the reading's slides
+        s.selectTo(kIds, service, "b", 0);   // only the reading's slides
         QCOMPARE(s.count(), 0);
     }
 
@@ -163,13 +164,13 @@ private slots:
     {
         const QVariantList service{QVariant(kLongSong), QVariant(kSong2)};
         ShowSelection s;
-        s.selectTo(service, 0, 2);
+        s.selectTo(kIds, service, "a", 2);
         QCOMPARE(s.keysOf("long"), QStringList{"v/2"});
-        s.selectTo(service, 0, 1);
+        s.selectTo(kIds, service, "a", 1);
         QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2"}));
         s.reset();
         QCOMPARE(s.count(), 0);
-        s.selectTo(service, 0, 3);
+        s.selectTo(kIds, service, "a", 3);
         QCOMPARE(s.keysOf("long"), QStringList{"v/3"});
     }
 
@@ -177,23 +178,48 @@ private slots:
     void aRangeStartsAtTheClickedCopyOfARepeatedSlide()
     {
         ShowSelection s;
-        s.clicked("one", "c/0", 0, 3, Qt::NoModifier);
-        s.selectTo({QVariant(kSong1)}, 0, 2);
+        s.clicked("one", "c/0", "a", 3, Qt::NoModifier);
+        s.selectTo(kIds, {QVariant(kSong1)}, "a", 2);
         QCOMPARE(s.keysOf("one"), (QStringList{"v/1", "c/0"}));
     }
 
-    // The service changed after the click.
+    // The service changed after the click. An item moved, and then the clicked slide moved in its item.
     void aRangeFindsAClickedSlideThatMoved()
     {
         ShowSelection s;
-        s.clicked("two", "v/0", 0, 0, Qt::NoModifier);
-        s.selectTo({QVariant(kLongSong), QVariant(kSong2)}, 0, 3);
+        s.clicked("two", "v/0", "b", 0, Qt::NoModifier);
+        s.selectTo({"new", "b"}, {QVariant(kLongSong), QVariant(kSong2)}, "new", 3);
         QCOMPARE(s.songIds(), (QStringList{"long", "two"}));
         QCOMPARE(s.count(), 2);
-        s.clicked("gone", "v/0", 0, 0, Qt::NoModifier);
-        s.selectTo({QVariant(kLongSong)}, 0, 3);
-        QCOMPARE(s.keysOf("long"), QStringList{"v/3"});
-        s.selectTo({QVariant(kLongSong)}, 5, 0);   // a place that isn't listed
+        s.clicked("long", "v/2", "a", 0, Qt::NoModifier);
+        s.selectTo(kIds, {QVariant(kLongSong)}, "a", 3);
+        QCOMPARE(s.keysOf("long"), (QStringList{"v/2", "v/3"}));
+        s.selectTo(kIds, {QVariant(kLongSong)}, "gone", 0);   // a place that isn't listed
+        QCOMPARE(s.count(), 2);
+    }
+
+    // A song can be listed twice. The range starts in the copy that was clicked, even if an item was added
+    // above it or its slides changed.
+    void aRangeStartsInTheClickedCopyOfASong()
+    {
+        const QVariantList longer = QVariantList{slide("long", "new/0")} + kLongSong;
+        ShowSelection s;
+        s.clicked("long", "v/1", "c", 1, Qt::NoModifier);
+        s.selectTo({"a", "new", "b", "c"}, {QVariant(kLongSong), QVariant(kSong1), QVariant(kSong2), QVariant(longer)}, "c", 4);
+        QCOMPARE(s.songIds(), QStringList{"long"});
+        QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2", "v/3"}));
+    }
+
+    // If the clicked item was removed, the slide counts wherever it's still listed. If it isn't listed,
+    // there's nowhere to start.
+    void aRangeOutlivesTheClickedItemIfTheSlideIsListedElsewhere()
+    {
+        ShowSelection s;
+        s.clicked("long", "v/1", "gone", 1, Qt::NoModifier);
+        s.selectTo({"a"}, {QVariant(kLongSong)}, "a", 2);
+        QCOMPARE(s.keysOf("long"), (QStringList{"v/1", "v/2"}));
+        s.clicked("two", "v/0", "gone", 0, Qt::NoModifier);
+        s.selectTo({"a"}, {QVariant(kLongSong)}, "a", 3);
         QCOMPARE(s.keysOf("long"), QStringList{"v/3"});
     }
 

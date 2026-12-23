@@ -208,7 +208,7 @@ ListView {
     // click picks a slide only if the slide is disabled. `index` also counts the disabled slides.
     function tileClicked(itemIndex: int, index: int, slide: var, target: DeleteTarget, modifiers: int) {
         list.forceActiveFocus()   // out of any text field, so keys drive slides again
-        if (list.selection.clicked(slide.songId, slide.slideKey, itemIndex, index, modifiers))
+        if (list.selection.clicked(slide.songId, slide.slideKey, ServiceList.items[itemIndex].id, index, modifiers))
             return
         const liveIndex = slide.liveIndex
         if (liveIndex < 0) {

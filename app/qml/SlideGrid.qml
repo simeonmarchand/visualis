@@ -218,7 +218,7 @@ Rectangle {
                     isNext: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex + 1
                     onClicked: modifiers => {
                         pane.forceActiveFocus()   // out of the search field, so keys drive slides again
-                        if (pane.selection.clicked(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "", 0, tile.index, modifiers))
+                        if (pane.selection.clicked(tile.modelData.songId ?? "", tile.modelData.slideKey ?? "", "", tile.index, modifiers))
                             return
                         if (tile.liveIndex >= 0)
                             pane.tileClicked(tile.liveIndex)
