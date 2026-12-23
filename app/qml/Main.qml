@@ -224,10 +224,11 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // Keys for the service (#51). Return takes the selected item live, unless it is already live (#579).
-    // If Return closes a dialog and is still held, it doesn't take the item live. Option+Up/Down moves
-    // the item, except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme
-    // mode, Option also turns off snapping while a box is dragged.
+    // Keys for the service (#51). Return takes the selected item live. For an item that is already live,
+    // see ServiceList::takeSelectedLive (#579). If Return closes a dialog and is still held, it doesn't
+    // take the item live. Option+Up/Down moves the item, except in Edit and Theme modes, where the
+    // service is off screen (#554, #557). In Theme mode, Option also turns off snapping while a box is
+    // dragged.
     PressShortcut {
         sequences: ["Return", "Enter"]
         enabled: root.liveKeysEnabled && ServiceList.inGrid

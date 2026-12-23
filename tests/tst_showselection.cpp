@@ -220,8 +220,8 @@ private slots:
         QCOMPARE(s.keysOf("one"), (QStringList{"c/0", "v/2"}));
     }
 
-    // If the clicked item was removed, the slide counts wherever it's still listed. If it isn't listed,
-    // there's nowhere to start.
+    // If the clicked item was removed, the range starts wherever the slide is still listed. If the slide
+    // isn't listed, the range has no start.
     void aRangeOutlivesTheClickedItemIfTheSlideIsListedElsewhere()
     {
         ShowSelection s;

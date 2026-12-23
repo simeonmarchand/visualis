@@ -339,9 +339,9 @@ public:
     // is already live, the result depends on the slide's LiveMark. For LIVE and STREAM it does nothing.
     // For CLEARED, BLACK and LOGO it brings the slide back. A picture item is also CLEARED when another
     // picture has replaced it, so Return brings back the item's own picture. The mark ignores test
-    // patterns, so `patternOnAudience` says whether one covers the audience output. If so, Return takes
-    // the slide live again whatever the mark is, which ends the pattern. Returns whether it took a slide
-    // live.
+    // patterns, so `patternOnAudience` says whether one covers the audience output. If one does, Return
+    // takes the slide live again whatever the mark is, and that ends the pattern. This returns whether it
+    // took a slide live.
     Q_INVOKABLE bool takeSelectedLive(bool patternOnAudience = false);
     // Refreshes LiveState's running service from the library without changing which service
     // is open (used after a Planning Center import and library edits).

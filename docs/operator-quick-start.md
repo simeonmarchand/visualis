@@ -105,7 +105,7 @@ When a media item in the service goes live, it changes only the background. The 
 
 Two buttons above the files, on the right, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. In the grid, a slider sets the thumbnail size. In either view, if a name or detail doesn't fit, hover over the file to read it.
 
-Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and the file's tooltip says so. While black or the logo is on, a clicked file shows only after you turn that off. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
+Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and the file's tooltip says so. If black, the logo or a test pattern covers the audience output, the file appears only after you turn that off. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
 
 ### Media playlists
 
@@ -226,7 +226,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | --- | --- |
 | Right Arrow, Down Arrow, Space, Page Down | Next slide |
 | Left Arrow, Up Arrow, Page Up | Previous slide |
-| Return | Take the item selected in the sidebar live. If that item is already marked **LIVE** or **STREAM**, Return does nothing. |
+| Return | Take the item selected in the sidebar live. If that item is already marked **LIVE** or **STREAM**, Return does nothing, unless a test pattern covers the audience output. |
 | Shift + letter | Next group with that hot key |
 | Esc | Clear All |
 | C | Clear Text |

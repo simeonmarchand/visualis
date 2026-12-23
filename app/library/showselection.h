@@ -87,10 +87,10 @@ private:
         qsizetype first = 0;
         qsizetype count = 0;
     };
-    // Where in `listed` the next range starts, or nothing if no clicked slide is still listed. If the
-    // slide has moved, this finds its new place, the one closest to the click. It looks in the clicked item
-    // only, because the same song can be listed again. If that item is gone, it takes the slide's first
-    // place in the whole list.
+    // Returns where in `listed` the next range starts, or nothing if no clicked slide is still listed. If
+    // the slide has moved, this finds its new place, the one closest to the click. It looks only in the
+    // clicked item, because the same song can be listed again. If that item is gone, it takes the slide's
+    // first place in the whole list.
     std::optional<qsizetype> rangeStart(const QVariantList &listed, const QHash<QString, Span> &spans) const;
     static Listed read(const QVariantList &maps);
     void set(const QList<Slide> &slides, int skipped);

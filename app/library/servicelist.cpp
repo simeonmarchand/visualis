@@ -1544,7 +1544,7 @@ bool ServiceList::takeSelectedLive(bool patternOnAudience)
     // was deleted.
     if (!m_live->goToSlide(m_live->slideIndex()))
         return false;
-    // The title and slide number only, as LiveState logs them (#355).
+    // This logs only the title and slide number, as LiveState does (#355).
     const QString title = m_live->songTitle().isEmpty() ? QStringLiteral("(untitled)") : m_live->songTitle();
     qCInfo(lcServices).noquote() << QStringLiteral("live: \"%1\" (slide %2/%3), Return pressed")
                                         .arg(title, QString::number(m_live->slideIndex() + 1),
