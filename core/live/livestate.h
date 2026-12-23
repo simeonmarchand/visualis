@@ -399,6 +399,9 @@ signals:
     // live already. Comes after changed(). Clearing, covering, editing the live item and restore()
     // don't send it. A test pattern ends on it (#426).
     void slideWentLive();
+    // Clear All ran, even if everything was clear already, when there's no changed(). It's the panic
+    // action, so it also ends what isn't live state, a test pattern (#426).
+    void allCleared();
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);

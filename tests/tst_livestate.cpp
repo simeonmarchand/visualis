@@ -604,6 +604,25 @@ private slots:
         QCOMPARE(went.count(), 0);
     }
 
+    // Clear All ends a test pattern (#426) even with nothing live to clear. No other command that
+    // takes something off the screen does.
+    void onlyClearAllIsReportedAsClearAll()
+    {
+        LiveState live;
+        QSignalSpy cleared(&live, &LiveState::allCleared);
+        live.show(libraryItem(arranged()), 0);
+        live.setLogo(QUuid::createUuid());
+        for (const char *command : {"clear_text", "clear_lower_third", "clear_background", "black", "logo"})
+            QVERIFY2(runCommand(live, command), command);
+        QCOMPARE(cleared.count(), 0);
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(cleared.count(), 1);
+        QSignalSpy changed(&live, &LiveState::changed);
+        QVERIFY(runCommand(live, "clear_all"));
+        QCOMPARE(cleared.count(), 2);
+        QCOMPARE(changed.count(), 0);
+    }
+
     // Clear All is the panic key. Nothing shows after it, with or without a cover.
     void clearAllUncoversButTheOtherClearsDont()
     {

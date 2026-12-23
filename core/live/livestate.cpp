@@ -731,15 +731,16 @@ void LiveState::clearLowerThird()
 
 void LiveState::clearAll()
 {
-    if (m_textCleared && m_background.cleared && m_lowerThirdCleared && m_cover == Cover::None)
-        return;
-    m_cover = Cover::None;
-    m_textCleared = true;
-    m_lowerThirdCleared = true;
-    if (!m_background.cleared)
-        m_background.forceFade = false;
-    m_background.cleared = true;
-    emit changed();
+    if (!m_textCleared || !m_background.cleared || !m_lowerThirdCleared || m_cover != Cover::None) {
+        m_cover = Cover::None;
+        m_textCleared = true;
+        m_lowerThirdCleared = true;
+        if (!m_background.cleared)
+            m_background.forceFade = false;
+        m_background.cleared = true;
+        emit changed();
+    }
+    emit allCleared();
 }
 
 bool LiveState::goToBlack()
