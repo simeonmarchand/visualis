@@ -33,7 +33,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ## Running the service
 
-1. **Go live.** Click a slide tile to send it to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If that item is already live, what Return does depends on the item's mark. If the mark says **LIVE** or **STREAM**, Return does nothing. If it says **CLEARED**, **BLACK** or **LOGO**, Return brings back the slide you were on. A picture or video item also says **CLEARED** after you pick another background. In that case, Return brings back the item's own picture or video. The **Live Output** preview in the right rail shows what the audience sees.
+1. **Go live.** Click a slide tile to send it to the audience and stage outputs at once. You can also click an item in the sidebar and press Return to take its first slide live. If that item is already live, what Return does depends on the item's mark. If the mark says **LIVE** or **STREAM**, Return does nothing. If it says **CLEARED**, **BLACK** or **LOGO**, Return brings back the slide you were on. A picture or video item also says **CLEARED** after you pick another background. In that case, Return brings back the item's own picture or video. If a test pattern covers the audience output, Return removes it and shows the slide you were on. The **Live Output** preview in the right rail shows what the audience sees.
 2. **Step through slides.** Use these keys:
    - Next slide: Right Arrow, Down Arrow, Space or Page Down
    - Previous slide: Left Arrow, Up Arrow or Page Up
@@ -105,7 +105,7 @@ When a media item in the service goes live, it changes only the background. The 
 
 Two buttons above the files, on the right, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. In the grid, a slider sets the thumbnail size. In either view, if a name or detail doesn't fit, hover over the file to read it.
 
-Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and the file's tooltip says so. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
+Clicking, right-clicking, dragging and pressing Delete work the same in both views. In Show mode, clicking a file puts it on screen, and the file's tooltip says so. While black or the logo is on, a clicked file shows only after you turn that off. In the other modes, a click only selects the file. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
 
 ### Media playlists
 

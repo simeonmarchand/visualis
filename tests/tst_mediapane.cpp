@@ -493,8 +493,11 @@ private slots:
         QTRY_VERIFY(outlineIs("live"));
         QVERIFY(m_live->goToBlack());
         QTRY_VERIFY(outlineIs("offScreen"));
+        // A click wouldn't put a file on screen now, so the tooltip doesn't say so.
+        QVERIFY(!mediaTile(window, cross)->property("tooltip").toString().contains("Click"));
         QVERIFY(m_live->goToBlack());
         QTRY_VERIFY(outlineIs("live"));
+        QVERIFY(mediaTile(window, cross)->property("tooltip").toString().contains("Click"));
     }
 
     // A list row runs the same actions as a tile, and shows the details that a tile has in its tooltip.
