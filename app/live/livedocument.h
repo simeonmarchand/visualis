@@ -42,6 +42,11 @@ public:
     bool live() const { return m_isLive; }
     int row() const { return m_row; }
 
+    // Whether saving a lyrics edit to song `songId` changes what's live (#581). True only while a service item
+    // of the running service plays it. LiveTemplates::editsReachLive says no for an item held back
+    // (LiveState::heldBack), but a lyrics edit can make that item show again, so here it counts.
+    static bool editsReachLive(const visualis::LiveState &live, const QString &songId);
+
 signals:
     void documentIdChanged();
     void slidesChanged();

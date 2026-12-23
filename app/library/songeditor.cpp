@@ -27,6 +27,8 @@ Q_LOGGING_CATEGORY(lcSongEditor, "visualis.songs.editor")
 namespace {
 
 constexpr int kMaxRetryMs = 2000;   // how far retries back off while the library is busy
+const QString kNothingToUndo = QStringLiteral(
+    "This song was changed outside the editor, so there's nothing to undo. It shows that version now.");
 
 // Returns the background a setter got (#399). When `id` isn't a background, it logs that and
 // returns nullopt, so a bad value never clears a saved background.
@@ -1832,7 +1834,7 @@ void SongEditor::undo()
     if (hasRefusedEdit()) {
         m_history.breakMerge();
         showStep(History::Step{m_history.baseline(), m_selected});
-    } else if (m_history.canUndo() && !takeOutsideChange()) {
+    } else if (m_history.canUndo() && !takeOutsideChange(kNothingToUndo)) {
         showStep(m_history.undo({m_song, m_selected}));
     }
 }
@@ -1851,7 +1853,7 @@ void SongEditor::redo()
         keepStoreFields(last, m_song);
         m_song = std::move(last);
     }
-    if (!takeOutsideChange())
+    if (!takeOutsideChange(kNothingToUndo))
         showStep(m_history.redo({m_song, m_selected}));
 }
 
@@ -1870,7 +1872,13 @@ void SongEditor::showStep(std::optional<History::Step> step)
     emit lyricsReset();
 }
 
-bool SongEditor::takeOutsideChange()
+void SongEditor::refreshFromLibrary()
+{
+    if (loaded())
+        takeOutsideChange({});
+}
+
+bool SongEditor::takeOutsideChange(const QString &changed)
 {
     flush();
     // With an unsaved edit the copies differ anyway. The pending save writes the whole song, as it
@@ -1882,8 +1890,7 @@ bool SongEditor::takeOutsideChange()
     if (stored && sameContent(*stored, m_song))
         return false;
     qCInfo(lcSongEditor).noquote() << QStringLiteral("\"%1\" changed outside the editor; its undo history is cleared").arg(m_song.title);
-    showStored(stored, stored ? QStringLiteral("This song was changed outside the editor, so there's nothing to undo. It shows that version now.")
-                              : QStringLiteral("That song is no longer in the library."));
+    showStored(stored, stored ? changed : QStringLiteral("That song is no longer in the library."));
     return true;
 }
 

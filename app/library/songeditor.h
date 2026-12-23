@@ -282,6 +282,10 @@ public:
     // it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
+    // Shows the library's copy if something outside the editor changed or deleted the song, and resets
+    // the history then. Reflow's held typing calls it before it applies (#581), so it never overwrites a
+    // newer copy. Does nothing while an edit here isn't saved yet.
+    void refreshFromLibrary();
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
     // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.
@@ -398,8 +402,9 @@ private:
     void resetHistory();   // another song, or another copy of this one
     void showStep(std::optional<History::Step> step);
     // Saves a pending edit, then compares the library's copy with m_song. If something outside the
-    // editor changed or deleted the song, shows the library's copy and returns true.
-    bool takeOutsideChange();
+    // editor changed or deleted the song, shows the library's copy and returns true. `changed` is the
+    // error to show for a changed song.
+    bool takeOutsideChange(const QString &changed);
     // Shows the library's copy with `error` and resets the history. If the library has no copy,
     // the song was deleted.
     void showStored(const std::optional<visualis::Song> &stored, const QString &error);

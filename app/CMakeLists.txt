@@ -265,6 +265,7 @@ qt_add_qml_module(visualis_ui
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
         library/songeditor.h library/songeditor.cpp
+        library/heldtyping.h library/heldtyping.cpp
         library/songusagereportqml.h library/songusagereportqml.cpp
         library/servicelist.h library/servicelist.cpp
         library/templateeditor.cpp
