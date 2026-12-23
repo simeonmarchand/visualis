@@ -32,6 +32,14 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
 
+### Slide labels
+
+A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output. It doesn't change what's on screen, so you can label the live slide.
+
+- To label a slide, right-click it, choose **Label**, then pick a label. To remove the label, pick **None**. In Edit mode, you can also use **Label** in the Slide tab.
+- To label several slides at once, press ⌘A in Show mode first. See "All keys" below.
+- To change the list, open Settings (⌘,) and choose **Labels**, or choose **Edit labels…** in the menu. You can add, rename, color, move and delete labels. A new name or color shows on every slide with that label. If you delete a label, its slides keep the name but lose the color.
+
 ## Clearing the screen
 
 Each button is in the right rail under the preview. The keys work in Show mode.
@@ -214,7 +222,7 @@ In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘
 To change many slides at once in Show mode:
 
 1. Press ⌘A. This selects the slides of the item you last clicked in the sidebar. If you haven't clicked one, it selects the slides of the live item. Press ⌘A again to select the slides of every song in the service.
-2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**.
+2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**.
 3. To end the selection, click the × next to the slide count. Clicking a slide also ends the selection, and takes that slide live. Esc clears the screen as usual and keeps the selection.
 
 Selecting slides never changes what's on screen. A slide's theme belongs to its song, so a theme change appears in every service that uses the song. If the selected slides are in one song, you can undo the change with Undo in Edit mode. If they're in several songs, you can't undo the change, so Visualis asks you to confirm first. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A leaves them out.

@@ -802,14 +802,14 @@ ColumnLayout {
             // The kind of template the item draws with, from templateKindFor.
             readonly property string kind: itemMenu.item?.templateKind ?? "lyrics"
             chosen: itemMenu.item?.templateId ?? ""
-            ownText: ({ scripture: "The reading's default", title: "The built-in Title" })[kind] ?? "The song's own"
-            ownObjectName: "itemTemplateOwn"
+            noneText: ({ scripture: "The reading's default", title: "The built-in Title" })[kind] ?? "The song's own"
+            noneObjectName: "itemTemplateOwn"
             entryObjectNamePrefix: "itemTemplate_"
             canChoose: itemMenu.itemId !== ""
             // Lists templates of the item's own kind, so a reading's attribution has a region to go in.
             // The menu also lists and checks a template of another kind if the item already uses it,
             // so the operator sees it. A text item made before title templates existed can use one (#363).
-            templates: {
+            entries: {
                 const kind = templateMenu.kind
                 // The "The built-in Title" entry above is already that template. Text items can
                 // also use a lower-third template to show on the lower-third layer (#385).
@@ -874,13 +874,13 @@ ColumnLayout {
             title: "Reference"
             enabled: itemMenu.item?.kind === "scripture"
             chosen: itemMenu.item?.referenceTemplateId ?? ""
-            ownText: "Same as the verse"
-            ownObjectName: "itemReferenceOwn"
+            noneText: "Same as the verse"
+            noneObjectName: "itemReferenceOwn"
             entryObjectNamePrefix: "itemReference_"
             canChoose: itemMenu.itemId !== ""
             // Scripture templates with a reference region. The one already chosen is listed and
             // checked even if it can't draw the reference now, so the operator sees what's chosen.
-            templates: TemplateLibrary.scriptureEntries.filter(t => t.hasReference)
+            entries: TemplateLibrary.scriptureEntries.filter(t => t.hasReference)
             allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries)
             onChose: templateId => ServiceList.setReadingReferenceTemplate(itemMenu.serviceId, itemMenu.itemId,
                                                                            templateId)

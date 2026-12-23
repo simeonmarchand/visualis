@@ -3,6 +3,7 @@
 #include "presentation/presentationsong.h"
 #include "scripture/itempassage.h"
 #include "song/songjson.h"
+#include "song/songlimits.h"
 #include "template/overrides.h"
 #include "template/template.h"
 
@@ -1148,6 +1149,30 @@ private slots:
         QJsonObject itemOv;
         overrides::setBackground(itemOv, BackgroundRef::media(QUuid::createUuid()));
         QCOMPARE(own(liveItem(songItem(song, itemOv), song, templateSet({}), {})), (QList<bool>{true, true, true}));
+    }
+
+    // The operator's tiles read a slide's label (#405) from the song. A blank step that the service's
+    // sequence adds has no label.
+    void slideLabelsAreReadFromTheSong()
+    {
+        Song song = sample();
+        song.groups[0].fitSlideOverrides();
+        const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Repeat")};
+        QCOMPARE(overrides::setSlideLabel(song.groups[0].slideOverrides[0], label), QString());
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Song;
+        item.customSequence = {QStringLiteral("Instrumental"), song.groups[0].label};
+        const LiveItem live = liveItem(item, song, templateSet({}), {});
+        QVERIFY(live.slides.size() > 1);
+        QCOMPARE(songSlideFields(live, live.slides[0], song.id)["label"].toMap(), QVariantMap());
+        QCOMPARE(songSlideFields(live, live.slides[1], song.id)["label"].toMap(),
+                 (QVariantMap{{"id", label.id.toString(QUuid::WithoutBraces)}, {"name", label.name}}));
+
+        // A slide whose override is too large to show has no label either.
+        song.groups[0].slideOverrides[0]["future"] = QString(songlimits::kSlideOverrideBytes, 'a');
+        const LiveItem large = liveItem(item, song, templateSet({}), {});
+        QCOMPARE(songSlideFields(large, large.slides[1], song.id)["label"].toMap(), QVariantMap());
     }
 
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.

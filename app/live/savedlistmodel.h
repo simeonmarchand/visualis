@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/listdiff.h"
 #include "library/songlibrary.h"
 #include "live/savedliststore.h"
 
@@ -11,9 +12,9 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h), as the right rail shows and edits it. The list is
-// the stage messages (#373) or the stage timers (#372). It reloads when another library opens. QML
-// sees only this class. SavedListModelOf holds the items.
+// One of the library's saved lists (savedlist.h), which the right rail or Settings shows and edits.
+// The list is the stage messages (#373), the stage timers (#372) or the slide labels (#405). It
+// reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
 // An edit that can't be made or saved changes nothing, returns false, and puts the reason in
@@ -22,9 +23,9 @@ class SavedListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages or StageTimers")
+    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers or SlideLabels")
     Q_PROPERTY(int count READ rowCount NOTIFY listChanged)
-    // Why the last edit failed, or why the saved list couldn't be read. The rail shows it.
+    // Why the last edit failed, or why the saved list couldn't be read. The rail or Settings shows it.
     // It's empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -85,6 +86,7 @@ protected:
     }
 
     const QList<T> &items() const { return m_saved.items; }
+    qsizetype rowOf(const QString &id) const override;
     // Before an edit, picks up items that an import or another program added. When the read fails,
     // refuses the edit, returns false and keeps the list as shown.
     bool refresh();
@@ -97,7 +99,7 @@ protected:
 private:
     void sync() override;
     QString readError() const override { return m_saved.error; }
-    qsizetype rowOf(const QString &id) const override;
+    // Shows `saved` and replaces only the rows that changed, so a field keeps its focus during typing.
     void show(const visualis::SavedList<T> &saved);
 
     const visualis::SavedListKind<T> &m_kind;
@@ -138,9 +140,28 @@ template <typename T>
 void SavedListModelOf<T>::show(const visualis::SavedList<T> &saved)
 {
     const QString before = report();
-    beginResetModel();
+    const QList<T> was = m_saved.items;
+    const QList<T> &now = saved.items;
+    const auto [first, last] = keptEnds(was, now, [](const T &a, const T &b) { return a.id == b.id; });
+    if (const qsizetype gone = was.size() - first - last; gone > 0) {
+        beginRemoveRows({}, int(first), int(first + gone - 1));
+        m_saved.items.remove(first, gone);
+        endRemoveRows();
+    }
+    const qsizetype added = now.size() - first - last;
+    if (added > 0)
+        beginInsertRows({}, int(first), int(first + added - 1));
     m_saved = saved;
-    endResetModel();
+    if (added > 0)
+        endInsertRows();
+    const auto showRow = [&](qsizetype old, qsizetype row) {
+        if (was[old] != now[row])
+            emit dataChanged(index(int(row)), index(int(row)));
+    };
+    for (qsizetype i = 0; i < first; ++i)
+        showRow(i, i);
+    for (qsizetype i = last; i > 0; --i)
+        showRow(was.size() - i, now.size() - i);
     emit listChanged();
     if (report() != before)
         emit reportChanged();

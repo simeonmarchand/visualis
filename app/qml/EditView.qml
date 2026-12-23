@@ -24,6 +24,7 @@ SongSessionView {
 
     signal showRequested()
     signal themeRequested()
+    signal labelSettingsRequested()   // as SlideEditorShell's
 
     // Main calls this on leaving what Edit shows: another mode or item, or quitting.
     function commitPending() {
@@ -92,6 +93,7 @@ SongSessionView {
             }
         }
         onShowRequested: view.showRequested()
+        onLabelSettingsRequested: view.labelSettingsRequested()
     }
 
     // A reading: its slides come from the Bible, so they're shown, not edited; the Reading tab

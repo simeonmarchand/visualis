@@ -1,6 +1,8 @@
 #include "library/libraryexport.h"
 #include "library/libraryfiles.h"
 #include "library/library.h"
+#include "live/savedliststore.h"
+#include "live/slidelabel.h"
 #include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
@@ -229,6 +231,26 @@ private slots:
         QVERIFY(result.problems.isEmpty());
         QCOMPARE(result.stageTimers, 2);
         QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/stage-timers.json"))).items, timers);
+    }
+
+    // A library that never saved a list exports the built-in labels (#405). An emptied list writes no file.
+    void slideLabelsAreWrittenInOneFile()
+    {
+        const SavedListKind<SlideLabel> &kind = savedSlideLabels();
+        TestLibrary lib;
+        QTemporaryDir out;
+        const LibraryExportResult builtIn = lib.exportTo(out.path());
+        QVERIFY2(builtIn.ok() && builtIn.problems.isEmpty(), qPrintable(builtIn.error));
+        QCOMPARE(builtIn.slideLabels, 4);
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(builtIn.folder + "/slide-labels.json"))).items,
+                 builtInSlideLabels());
+
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, {})).ok());
+        QTemporaryDir second;
+        const LibraryExportResult none = lib.exportTo(second.path());
+        QVERIFY2(none.ok(), qPrintable(none.error));
+        QCOMPARE(none.slideLabels, 0);
+        QVERIFY(!QFile::exists(none.folder + "/slide-labels.json"));
     }
 
     // An entry is exported as it was recorded, even when its song and service are gone. The report
@@ -535,7 +557,7 @@ private slots:
         QVERIFY(!QFileInfo::exists(missing));
     }
 
-    void anEmptyLibraryExportsJustTheManifest()
+    void anEmptyLibraryExportsJustTheManifestAndTheBuiltInLabels()
     {
         TestLibrary lib;
         QTemporaryDir out;
@@ -543,7 +565,7 @@ private slots:
         const LibraryExportResult result = lib.exportTo(out.path());
 
         QVERIFY2(result.ok(), qPrintable(result.error));
-        QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json"}));
+        QCOMPARE(filesIn(result.folder), (QStringList{"library.visualis-export.json", "media.json", "slide-labels.json"}));
         QVERIFY(result.problems.isEmpty());
     }
 };

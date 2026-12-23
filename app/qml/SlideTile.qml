@@ -22,17 +22,18 @@ Item {
     readonly property string duration: background.duration ?? ""
     property string groupLabel
     property string groupColor
+    property var slideLabel: ({})   // see SlideHeaderRow
     property bool isCurrent: false
     property bool isNext: false
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
     // In Show mode, the first slide of the item picked in the sidebar (#512).
     property bool isSelected: false
-    // See SlideLabelRow. The live border hides the selection border, so the label bar shows the selection too.
+    // See SlideHeaderRow. The live border hides the selection border, so the label bar shows the selection too.
     property bool inSelection: false
     property int overrideCount: 0
     // Optional 1-based slide index shown in the label bar when > 0.
     property int slideNumber: 0
-    // Whether this tile shows its group's hot key. See SlideLabelRow.
+    // Whether this tile shows its group's hot key. See SlideHeaderRow.
     property bool groupStart: false
     // In Show mode, a disabled slide's preview is dimmed (#533).
     property bool dimmed: false
@@ -96,7 +97,7 @@ Item {
             }
         }
 
-        // Compact header bar: slide number, group label, and LIVE / NEXT status badge.
+        // The header bar, with the slide number, group label, slide label, and LIVE or NEXT badge.
         Item {
             id: labelBar
             anchors.top: accentBar.bottom
@@ -110,7 +111,7 @@ Item {
                 color: Theme.accentMuted
             }
 
-            SlideLabelRow {
+            SlideHeaderRow {
                 id: labelRow
                 anchors.fill: parent
                 anchors.leftMargin: Theme.sm
@@ -119,6 +120,7 @@ Item {
                 groupColor: tile.groupColor
                 slideNumber: tile.slideNumber
                 groupStart: tile.groupStart
+                slideLabel: tile.slideLabel
                 isCurrent: tile.isCurrent
                 isNext: tile.isNext
                 inSelection: tile.inSelection

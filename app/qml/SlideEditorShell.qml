@@ -31,6 +31,7 @@ FocusScope {
     Component.onCompleted: _trackedDocumentId = session.documentId
 
     signal showRequested()
+    signal labelSettingsRequested()   // the list of slide labels in Settings
 
     readonly property int activeSlideIndex: {
         const slides = shell.session.previewSlides
@@ -128,6 +129,7 @@ FocusScope {
                 stageCanvas.commitInlineEdit()
                 shell.objectSelected = false
             }
+            onLabelSettingsRequested: shell.labelSettingsRequested()
         }
 
         // Pane 2: interactive WYSIWYG 16:9 stage canvas + bottom status bar.
@@ -181,6 +183,7 @@ FocusScope {
                 shell.objectSelected = false
             }
             onShowRequested: shell.showRequested()
+            onLabelSettingsRequested: shell.labelSettingsRequested()
         }
     }
 }

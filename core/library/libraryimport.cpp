@@ -287,10 +287,11 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // An older export has no stage messages (#373), stage timers (#372) or song usage entries
-    // (#565), and has no counts for them.
+    // An older export has no stage messages (#373), stage timers (#372), slide labels (#405) or song
+    // usage entries (#565), and has no counts for them.
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
+    out.slideLabels = readSavedList(r, in, kSlideLabels, savedSlideLabels(), manifest.counts, "slideLabels");
     out.songUsage = readSongUsage(r, in, manifest.counts);
 
     // The files to copy, each file once, with the first item that uses it, for the report.
@@ -551,6 +552,10 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
     if (!contents.stageTimers.isEmpty())
         s.jobs << [&s, items = contents.stageTimers] {
             s.writeSavedList(savedStageTimers(), items, &LibraryImportCounts::stageTimers);
+        };
+    if (!contents.slideLabels.isEmpty())
+        s.jobs << [&s, items = contents.slideLabels] {
+            s.writeSavedList(savedSlideLabels(), items, &LibraryImportCounts::slideLabels);
         };
     for (qsizetype i = 0; i < contents.songUsage.size(); i += kUsagePerWrite)
         s.jobs << [&s, entries = contents.songUsage.mid(i, kUsagePerWrite)] { s.writeSongUsage(entries); };

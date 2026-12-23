@@ -2,6 +2,7 @@
 #include "library/library.h"
 #include "library/libraryfiles.h"
 #include "live/savedliststore.h"
+#include "live/slidelabel.h"
 #include "live/songusagestore.h"
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
@@ -165,6 +166,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         return fail(QStringLiteral("couldn't write the stage messages"));
     if (!writeSavedList(library, savedStageTimers(), out.filePath(kStageTimers), result.stageTimers, result.problems))
         return fail(QStringLiteral("couldn't write the stage timers"));
+    if (!writeSavedList(library, savedSlideLabels(), out.filePath(kSlideLabels), result.slideLabels, result.problems))
+        return fail(QStringLiteral("couldn't write the slide labels"));
     if (!writeList(exportedSongUsage(), recordedSongUsage(library), out.filePath(kSongUsage), result.songUsage,
                    result.problems))
         return fail(QStringLiteral("couldn't write the song usage entries"));
@@ -245,6 +248,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
                                {"media", int(assets.size())},
                                {"stageMessages", result.stageMessages},
                                {"stageTimers", result.stageTimers},
+                               {"slideLabels", result.slideLabels},
                                {"songUsage", result.songUsage}}},
     };
     if (!writeSynced(out.filePath(kManifest), QJsonDocument(manifest).toJson()))

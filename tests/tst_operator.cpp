@@ -27,6 +27,7 @@
 #include "song/songstore.h"
 #include "live/commands.h"
 #include "live/livestate.h"
+#include "live/slidelabels.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
 #include "ui/secondclickfilter.h"
@@ -4599,7 +4600,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General", "Backup"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "Labels", "General", "Backup"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -5074,6 +5075,175 @@ private slots:
         QTRY_VERIFY(findItem(pane, "groupPresetRemove" + QString::number(before)));
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetRemove" + QString::number(before)), "clicked"));
         QCOMPARE(groups->groups().size(), before);
+        settings->close();
+    }
+
+    // A color dialog left open on the Groups page closes when another library opens, so OK can't color a
+    // group in that library (#405).
+    void settingsGroupsCancelsItsColorDialogWhenAnotherLibraryOpens()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));   // the operator window becoming active also cancels it
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QTRY_VERIFY(findItem(pane, "groupPresetColor0"));
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetColor0"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        settings->close();
+    }
+
+    // The Labels pane in Settings edits the list of slide labels (#405). tst_slidelabels covers the edits.
+    void settingsLabelsEditsTheSlideLabels()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        const auto names = [labels] {
+            QStringList out;
+            for (const SlideLabel &label : labels->labels())
+                out << label.name;
+            return out;
+        };
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Labels")));
+        QQuickItem *pane = findItem(settings->contentItem(), "slideLabelsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QTRY_VERIFY(findItem(pane, "slideLabelName3"));
+
+        QQuickItem *name = findItem(pane, "slideLabelName2");
+        QQuickItem *next = findItem(pane, "slideLabelName3");
+        name->setProperty("text", "Again");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(names(), (QStringList{"Blank Slide", "Instrumental", "Again", "Spoken Word"}));
+        QCOMPARE(findItem(pane, "slideLabelName3"), next);   // so Tab keeps the field it moved to
+        // When a name is refused, the field shows the old name again and the pane shows the reason.
+        name->setProperty("text", "Spoken Word");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Again");
+        QVERIFY(findItem(pane, "slideLabelListReport")->property("text").toString().contains("Spoken Word"));
+
+        // Clicking OK in the color dialog without choosing a color leaves a label without a color.
+        auto *dialog = pane->findChild<QObject *>("slideLabelColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor0"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(labels->labels().first().color, "");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor0"), "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(labels->labels().first().color, "#336699");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelClearColor0"), "clicked"));
+        QCOMPARE(labels->labels().first().color, "");
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelDown0"), "clicked"));
+        QCOMPARE(names(), (QStringList{"Instrumental", "Blank Slide", "Again", "Spoken Word"}));
+        QTRY_VERIFY(findItem(pane, "slideLabelUp1"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelUp1"), "clicked"));
+        QCOMPARE(names(), (QStringList{"Blank Slide", "Instrumental", "Again", "Spoken Word"}));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addSlideLabel"), "clicked"));
+        QCOMPARE(names().last(), "New Label");
+        QTRY_VERIFY(findItem(pane, "slideLabelRemove4"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelRemove4"), "clicked"));
+        QCOMPARE(names().size(), 4);
+        settings->close();
+    }
+
+    // Clicking a row's trash button leaves the focus in its name field (#405). The row must go without
+    // reporting the name that was being typed as a change to a label that isn't in the list.
+    void settingsDeletesARowWhileItsNameIsTyped_data()
+    {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("pane");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("trash");
+        QTest::addColumn<QString>("report");
+        QTest::addColumn<QString>("typed");
+        for (const QString typed : {"Solo", "", "Instrumental"}) {
+            QTest::addRow("label '%s'", qPrintable(typed)) << "Labels" << "slideLabelsPane" << "slideLabelName2"
+                << "slideLabelRemove2" << "slideLabelListReport" << typed;
+        }
+        for (const QString typed : {"Strophe", "", "Verse"}) {
+            QTest::addRow("group '%s'", qPrintable(typed)) << "Groups" << "groupsPane" << "groupPresetName2"
+                << "groupPresetRemove2" << "groupListReport" << typed;
+        }
+    }
+
+    void settingsDeletesARowWhileItsNameIsTyped()
+    {
+        QFETCH(QString, page);
+        QFETCH(QString, pane);
+        QFETCH(QString, field);
+        QFETCH(QString, trash);
+        QFETCH(QString, report);
+        QFETCH(QString, typed);
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, page)));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *paneItem = findItem(settings->contentItem(), pane);
+        QTRY_VERIFY(findItem(paneItem, trash));
+        QQuickItem *stack = paneItem->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        const auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        const auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        const auto count = [&] { return page == "Labels" ? labels->labels().size() : groups->groups().size(); };
+        const qsizetype rows = count();
+        QQuickItem *name = findItem(paneItem, field);
+        click(settings, name);
+        QTRY_VERIFY(name->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(name, "selectAll"));
+        if (typed.isEmpty())
+            QTest::keyClick(settings, Qt::Key_Backspace);
+        for (const QChar ch : typed)
+            QTest::keyClick(settings, ch.toLatin1());
+        QCOMPARE(name->property("text").toString(), typed);
+        click(settings, findItem(paneItem, trash));
+
+        QTRY_COMPARE(count(), rows - 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // the removed row goes
+        QCOMPARE(findItem(paneItem, report)->property("text").toString(), "");
+        settings->close();
+    }
+
+    // Two libraries share the built-in labels' ids, so the page keeps their rows when another library opens.
+    // Each field must then show that library's name, and never save the first library's name into it (#405).
+    void settingsLabelsFollowTheOpenLibrary()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Labels")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));   // the operator window becoming active also cancels it
+        QQuickItem *pane = findItem(settings->contentItem(), "slideLabelsPane");
+        QTRY_VERIFY(findItem(pane, "slideLabelName2"));
+        const auto field = [&] { return findItem(pane, "slideLabelName2"); };
+        const auto swatch = [&] { return findItem(pane, "slideLabelColor2")->property("color").value<QColor>(); };
+        field()->setProperty("text", "Again");
+        QVERIFY(QMetaObject::invokeMethod(field(), "editingFinished"));
+        QCOMPARE(labels->labels()[2].name, "Again");
+        const QString id = labels->labels()[2].id.toString();
+        QVERIFY(labels->setColor(id, "#336699"));
+        QCOMPARE(swatch(), QColor("#336699"));
+        auto *dialog = pane->findChild<QObject *>("slideLabelColorDialog");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor2"), "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+
+        QVERIFY(m_songs->openLibrary(m_dir.filePath(QString::number(++m_libraries))));
+        QCOMPARE(field()->property("text").toString(), "Repeat");
+        QCOMPARE(swatch(), QColor(Qt::transparent));
+        QTRY_VERIFY(!dialog->property("visible").toBool());   // it was choosing for the other library
+        QVERIFY(QMetaObject::invokeMethod(field(), "editingFinished"));
+        QCOMPARE(labels->labels(), builtInSlideLabels());
+        QVERIFY(m_songs->library()->setting(savedSlideLabels().setting).isEmpty());
+
+        // The field must also show a name that changes in the open library, such as by an import.
+        QVERIFY(labels->setName(id, "Once more"));
+        QCOMPARE(field()->property("text").toString(), "Once more");
         settings->close();
     }
 

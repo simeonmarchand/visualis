@@ -571,6 +571,7 @@ ApplicationWindow {
                 ShowView {
                     id: showView
                     onEditRequested: songId => root.editSong(songId)
+                    onLabelSettingsRequested: settings.bringToFront("Labels")
                     onReadingEditRequested: itemId => root.editReading(itemId, "edit")
                     onSlideBackgroundDropped: (songId, slideKey, assetId) => root.setSlideBackground(songId, slideKey, assetId)
                     selectSlides: (songId, slideKeys) => root.selectSlides(songId, slideKeys)
@@ -584,6 +585,7 @@ ApplicationWindow {
                     aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
                         ? audienceOutput.width / audienceOutput.height : 16 / 9
                     onThemeRequested: root.setMode("theme")
+                    onLabelSettingsRequested: settings.bringToFront("Labels")
                     onShowRequested: root.setMode("show")
                 }
                 ReflowView {

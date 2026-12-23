@@ -42,6 +42,9 @@
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
 //    Fed to Stage Display templates with a RegionSource::Notes region.
+//  - "label": {"id": "<uuid>", "name": "Instrumental"} on a slide (#405). This is its slide label, for
+//    the operator only. The slide shows the entry with that id in the library's list
+//    (live/slidelabel.h), or this name when the list has no such entry.
 //  - "regions": {"<id>": {"text": "..."}} on a slide (#504): the slide's own text for a
 //    fixed-text box, in place of the template's text. "" is a blank box on that slide. This is
 //    content, not style, so it isn't a region property and resetAll keeps it.
@@ -52,6 +55,7 @@
 namespace visualis::overrides {
 
 constexpr int kMaxNotesLength = 2000;
+constexpr int kMaxSlideLabelNameLength = 60;
 constexpr int kMaxRegionTextLength = 1000;
 
 // Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
@@ -73,9 +77,9 @@ int propertyCount(const QJsonObject &overrides);
 QString setProperty(QJsonObject &overrides, const QString &regionId, const QString &path, const QJsonValue &value);
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);
-// Removes every region property, the transition, and the template choice. The background and
-// a slide's region text aren't style, so they stay, as do keys outside "regions" that Visualis
-// doesn't know.
+// Removes every region property, the transition, and the template choice. The background, notes,
+// label and region text of a slide aren't style, so they stay. Keys outside "regions" that Visualis
+// doesn't know also stay.
 void resetAll(QJsonObject &overrides);
 
 // Sets a service item's or slide's template. A null id removes the choice.
@@ -105,6 +109,22 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes);
 // `notes` cut to kMaxNotesLength, never between the two halves of a surrogate pair, for notes
 // that come from elsewhere, such as a deck's (#346).
 QString notesWithinLimit(const QString &notes);
+
+// A slide's label (#405), as the slide stores it.
+struct SlideLabelRef {
+    QUuid id;
+    QString name;   // the label's name when it was set
+    bool operator==(const SlideLabelRef &) const = default;
+};
+// Returns a label's name as it is stored, which is trimmed. Returns nothing when the name is empty or
+// longer than kMaxSlideLabelNameLength.
+std::optional<QString> slideLabelName(const QString &name);
+// Returns nothing if the slide has no label, or if the label has no id or no name. A name longer than
+// kMaxSlideLabelNameLength is cut.
+std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides);
+// Nullopt removes the label. Returns an error string and leaves `overrides` unchanged when the label has
+// no id, or its name is empty or too long.
+QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef> &label);
 
 // Whether a slide can set its own text for `region` (#504). Only a fixed-text box added to the
 // template can take it.

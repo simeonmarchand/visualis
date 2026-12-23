@@ -128,6 +128,7 @@ void PassageEditor::reload()
         map.insert("hasBackground", false);
         map.insert("notes", QString());
         map.insert("hasNotes", false);
+        map.insert("label", QVariantMap());
         m_slides[i] = map;
     }
     // A re-split keeps the slides whose first verse stayed (expansion.h), so they stay selected.

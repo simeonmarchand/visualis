@@ -1,5 +1,7 @@
 #include "library/servicegridmodel.h"
 
+#include "library/listdiff.h"
+
 #include <algorithm>
 
 namespace {
@@ -71,14 +73,9 @@ QList<ServiceGridModel::Row> ServiceGridModel::pack(const Snapshot &snapshot)
 void ServiceGridModel::show(Snapshot next)
 {
     const QList<Row> rows = pack(next);
-    const auto same = [](const Row &a, const Row &b) { return a.itemId == b.itemId && a.firstSlide == b.firstSlide; };
-    const qsizetype common = std::min(m_rows.size(), rows.size());
-    qsizetype prefix = 0;
-    while (prefix < common && same(m_rows[prefix], rows[prefix]))
-        ++prefix;
-    qsizetype suffix = 0;
-    while (suffix < common - prefix && same(m_rows[m_rows.size() - 1 - suffix], rows[rows.size() - 1 - suffix]))
-        ++suffix;
+    const auto [prefix, suffix] = keptEnds(m_rows, rows, [](const Row &a, const Row &b) {
+        return a.itemId == b.itemId && a.firstSlide == b.firstSlide;
+    });
 
     if (const qsizetype gone = m_rows.size() - prefix - suffix; gone > 0) {
         beginRemoveRows({}, int(prefix), int(prefix + gone - 1));

@@ -574,6 +574,7 @@ QVariantList SongEditor::slidesOf(const Song &song, const QUuid &arrangement) co
         map.insert("hasBackground", !slideBg.isEmpty());
         map.insert("notes", slides[i].notes);
         map.insert("hasNotes", !slides[i].notes.trimmed().isEmpty());
+        map.insert("label", toVariantMap(overrides::slideLabel(shown)));
         list[i] = map;
     }
     return list;

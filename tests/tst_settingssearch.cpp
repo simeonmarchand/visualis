@@ -28,7 +28,7 @@ private slots:
     {
         const QStringList tabs = SettingsSearch::tabNames();
         QCOMPARE(tabs, QStringList({"Planning Center", "Bibles", "Displays", "MIDI",
-                                    "Mappings", "Groups", "General", "Backup"}));
+                                    "Mappings", "Groups", "Labels", "General", "Backup"}));
     }
 
     void everyIndexedTabIsValidAndEveryTabIsSearchable()
@@ -76,6 +76,7 @@ private slots:
             {QStringLiteral("cue log"), QStringLiteral("MIDI"), QStringLiteral("Cue log")},
             {QStringLiteral("shortcut"), QStringLiteral("Mappings"), QStringLiteral("mappings")},
             {QStringLiteral("group color"), QStringLiteral("Groups"), QStringLiteral("Groups")},
+            {QStringLiteral("slide label"), QStringLiteral("Labels"), QStringLiteral("Slide labels")},
             {QStringLiteral("personal access token"), QStringLiteral("Planning Center"), QStringLiteral("Planning Center")},
             {QStringLiteral("restore"), QStringLiteral("Backup"), QStringLiteral("Restore")},
             {QStringLiteral("backup schedule"), QStringLiteral("Backup"), QStringLiteral("schedule")},
