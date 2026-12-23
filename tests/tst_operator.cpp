@@ -1126,6 +1126,21 @@ private slots:
         }
     }
 
+    // tst_servicelive tests what Return does after Clear, Black and Logo (#579).
+    void returnOnTheLiveItemKeepsTheSlide()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QTest::keyClick(window, Qt::Key_Period);
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // #93: editing a template in the library shows at once in the open service and on what's
     // live, at the same slide; deleting it falls back to the built-in with a warning.
     void aTemplateEditReachesTheServiceAndWhatsLive()

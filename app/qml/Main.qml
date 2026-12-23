@@ -216,7 +216,7 @@ ApplicationWindow {
         enabled: root.keysWindowActive && root.editingText && !root.dialogOpen
         onActivated: root.leaveTextFields()
     }
-    // Keys for the service (#51). Return takes the selected item live. Option+Up/Down moves it,
+    // Keys for the service (#51). Return takes the selected item live, unless it already is (#579). Option+Up/Down moves it,
     // except in Edit and Theme modes, where the service is off screen (#554, #557). In Theme mode,
     // Option also turns off snapping while a box is dragged.
     Shortcut {
@@ -224,7 +224,7 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         autoRepeat: false   // Return held after it closes a dialog mustn't take the item live (#579)
         enabled: root.liveKeysEnabled && ServiceList.inGrid
-        onActivated: ServiceList.goLive(ServiceList.selectedIndex)
+        onActivated: ServiceList.takeSelectedLive()
     }
     Shortcut {
         sequence: "Alt+Up"

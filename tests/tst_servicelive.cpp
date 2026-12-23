@@ -2,6 +2,7 @@
 
 #include "library/medialibrary.h"
 #include "library/songeditor.h"
+#include "live/commands.h"
 #include "live/livejournal.h"
 #include "live/recovery.h"
 
@@ -18,7 +19,7 @@ using namespace visualis;
 // reach. A tile click calls ServiceList::goLive. When the tile is in the live item, the click
 // runs the goto_slide command, which is LiveState::goToSlide. Space and Left run next_slide and
 // prev_slide, which are LiveState::next and LiveState::previous. Return calls
-// ServiceList::goLive(selectedIndex). Show's grid shows ServiceList::slidesFor.
+// ServiceList::takeSelectedLive. Show's grid shows ServiceList::slidesFor.
 class ServiceLiveTest : public LibraryHarness
 {
     Q_OBJECT
@@ -180,16 +181,68 @@ private slots:
         QVERIFY(m_services->addSong(songs[1]));
 
         m_services->select(0);   // the header
-        QVERIFY(!m_services->goLive(m_services->selectedIndex()));
+        QVERIFY(!m_services->takeSelectedLive());
         QCOMPARE(m_live->serviceIdString(), sunday);
         QCOMPARE(m_live->liveServiceIdString(), sunday);
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 1"));
 
         m_services->select(1);   // Song 2
-        QVERIFY(m_services->goLive(m_services->selectedIndex()));
+        QVERIFY(m_services->takeSelectedLive());
         QCOMPARE(m_live->serviceIdString(), evening);
         QCOMPARE(m_live->liveServiceIdString(), evening);
         QCOMPARE(m_live->songTitle(), QStringLiteral("Song 2"));
+    }
+
+    // #579: a stray Return mustn't jump the song on screen back to its first slide.
+    void returnOnTheLiveItemDoesNothingWhileTheAudienceSeesIt()
+    {
+        makeSundayService();
+        QVERIFY(m_services->goLive(0, 1));
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        QVERIFY(!m_services->takeSelectedLive());
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(wentLive.count(), 0);
+
+        m_services->select(1);   // any other item starts at its first slide
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    void returnBringsBackTheSlideThatWasLive_data()
+    {
+        QTest::addColumn<QString>("command");
+        for (const char *command : {"clear_text", "clear_all", "black", "logo"})
+            QTest::newRow(command) << QString(command);
+    }
+    void returnBringsBackTheSlideThatWasLive()
+    {
+        QFETCH(QString, command);
+        makeSundayService();
+        m_live->setLogo(QUuid(importStill("Logo.png")));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(visualis::runCommand(*m_live, command));
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_live->textCleared());
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+        QVERIFY(!m_services->takeSelectedLive());
+    }
+
+    // A song can be in two services. The open service's copy isn't the one on screen.
+    void returnOnAnotherServicesItemStartsAtItsFirstSlide()
+    {
+        const QStringList songs = makeSongs({"Song 1"});
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(m_services->createService("Evening"));
+        QVERIFY(m_services->addSong(songs[0]));
+        m_services->select(0);
+        QVERIFY(m_services->takeSelectedLive());
+        QCOMPARE(m_live->liveServiceIdString(), m_services->openId());
+        QCOMPARE(m_live->slideIndex(), 0);
     }
 
     // #163: editing a song used by the live service updates what's live, even while another

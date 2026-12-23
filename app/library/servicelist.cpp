@@ -11,6 +11,7 @@
 #include "library/songlibrary.h"
 #include "live/itemtiming.h"
 #include "live/liveitem.h"
+#include "live/livemark.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "pco/songlink.h"
@@ -1529,6 +1530,19 @@ bool ServiceList::goLive(int index, int slide)
     // Always the items as shown, even when this service is already live: another program
     // may have changed it since LiveState last took its items (#176).
     return m_live->goToServiceItem(m_open->id, m_liveItems, m_open->defaultBackground, index, slide);
+}
+
+bool ServiceList::takeSelectedLive()
+{
+    if (!m_open || !m_live || m_selected < 0)
+        return false;
+    const bool isLive = m_live->liveServiceId() == m_open->id && m_live->itemId() == m_open->items[m_selected].id;
+    if (!isLive || m_live->slideIndex() < 0)
+        return goLive(m_selected);
+    if (LiveMark(m_live).onScreen())
+        return false;
+    // The item can have fewer slides now than when it went live. Its last one is then the closest.
+    return goLive(m_selected, m_live->slideIndex()) || goLive(m_selected, -1);
 }
 
 void ServiceList::syncLiveService()
