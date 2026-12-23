@@ -3,13 +3,13 @@ import QtQml
 import QtQuick
 import Visualis.Ui
 
-// The windows that show the outputs on the operator screen (#424), one for each output. All are closed at
-// launch.
+// The outputs in windows on the operator screen (#424), one window for each output. All of them are
+// closed at launch.
 Instantiator {
     id: root
     required property Window operatorWindow
 
-    // The one with focus, or null.
+    // The window that has focus, or null.
     readonly property OutputInWindow front: find(window => window.active)
 
     // Opens the window for the output `role`, or brings it to the front.

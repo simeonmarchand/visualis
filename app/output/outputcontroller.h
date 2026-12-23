@@ -75,9 +75,10 @@ class OutputController : public QObject
     // display's shape instead of going back to 16:9. A projector that drops out mid-service then
     // doesn't make ServiceList split the readings again.
     Q_PROPERTY(qreal audienceAspect READ audienceAspect NOTIFY placementChanged)
-    // Role -> the output's display's width divided by its height, for a window that shows the output
-    // (#424). Every role is in it. Like audienceAspect, it's the last display's shape while the output waits,
-    // and 16:9 before the first. Only the audience's is kept from one launch to the next.
+    // The aspect ratio of each output's display, width divided by height, by role. A window that shows
+    // the output uses it (#424). Every role has an entry. Like audienceAspect, an entry keeps the last
+    // display's ratio while the output waits for a display, and is 16:9 before the first display. Only the
+    // audience's ratio is saved between launches.
     Q_PROPERTY(QVariantMap aspects READ aspects NOTIFY placementChanged)
 
 public:

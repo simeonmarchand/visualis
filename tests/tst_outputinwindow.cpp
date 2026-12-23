@@ -51,9 +51,9 @@ bool isAll(const QImage &image, const QColor &color)
 
 } // namespace
 
-// An output in a window on the operator screen (#424). Runs on the offscreen platform with the three
-// displays in fixtures/displays/three-displays.json. The operator window is on A, the audience on B and
-// the stage on C. The livestream has no display.
+// Tests an output in a window on the operator screen (#424). It runs on the offscreen platform with the
+// three displays in fixtures/displays/three-displays.json. The operator window is on A, the audience is
+// on B and the stage is on C. The livestream has no display.
 class OutputInWindowTest : public OperatorHarness
 {
     Q_OBJECT
@@ -71,8 +71,8 @@ private slots:
         m_fakePlayer.reset();
     }
 
-    // Show in a Window on the Displays page opens a window for that output on the operator screen. It's
-    // only another view: the output stays where it is, and nothing live changes.
+    // Show in a Window on the Displays page opens a window for that output on the operator screen. The
+    // window is only another view, so the output stays where it is and nothing live changes.
     void eachOutputOpensFromTheDisplaysPage()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -109,8 +109,8 @@ private slots:
         QVERIFY(window->isVisible());
     }
 
-    // The button brings an open window to the front as the operator left it: moved, zoomed or in full
-    // screen. A minimized one comes back.
+    // The button brings an open window to the front as the operator left it, even if it was moved, zoomed
+    // or in full screen. It restores a minimized window.
     void theButtonBringsAnOpenWindowToTheFront()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -138,8 +138,8 @@ private slots:
         QCOMPARE(stage->visibility(), QWindow::Windowed);
     }
 
-    // With one of these windows in front, the live keys work as they do from an output, and Close Window
-    // (⌘W) closes that window only.
+    // With one of these windows in front, the live keys work as they do from an output's own window. Close
+    // Window (⌘W) closes only the window in front.
     void theLiveKeysWorkFromTheWindow()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -164,8 +164,8 @@ private slots:
         QVERIFY(window->isVisible() && settings->isVisible());
     }
 
-    // The picture keeps the output's shape, which is 16:9 for an output with no display. It's centered on
-    // black when the window has another shape.
+    // The picture keeps the output's shape, which is 16:9 for an output with no display. When the window
+    // has another shape, the picture is centered on black.
     void thePictureKeepsTheOutputsShape()
     {
         m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook")->setKeyed(true);
@@ -183,7 +183,7 @@ private slots:
         QVERIFY(isAll(tall.copy(0, 561, 640, 199), Qt::black));
     }
 
-    // OutputPicture draws the window, as it draws the output. tst_outputs checks what it draws.
+    // OutputPicture draws both this window and the output's own window. tst_outputs checks what it draws.
     void theWindowShowsWhatTheOutputShows()
     {
         const QString still = importStill("red.png", Qt::red);
@@ -198,14 +198,14 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::black));
         outputs()->setTurnedOff("audience", false);
 
-        // Identify names the display of a real output. This window isn't on one.
+        // Identify names the display that an output is on. This window isn't an output on a display.
         m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern")->choose(TestPattern::Identify, "");
         QCOMPARE(item(w, "testPattern")->property("displayName").toString(), QStringLiteral("In a window"));
     }
 
-    // A video is decoded once, for every view of it. Opening a window while it plays only adds sinks, one
-    // for each background slot. Closing the window takes them out while they still exist, because the
-    // decoder thread delivers to them.
+    // A video is decoded once for all of its views. Opening a window while the video plays only adds
+    // sinks, one for each background slot. Closing the window removes the sinks before they are destroyed,
+    // because the decoder thread delivers frames to them.
     void theWindowOnlyAddsSinksToAPlayingVideo()
     {
         QList<QPointer<QVideoSink>> sinks;
@@ -265,7 +265,7 @@ private:
         return found;
     }
 
-    // Opens the output's window with its button on the Displays page, which may be closed.
+    // Opens the output's window with its button on the Displays page. The page may be closed.
     static QQuickWindow *open(QQuickWindow *window, const QString &role)
     {
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");

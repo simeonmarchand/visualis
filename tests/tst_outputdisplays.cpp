@@ -288,8 +288,8 @@ private slots:
         QCOMPARE(waiting.controller.audienceAspect(), 1000.0 / 700.0);
     }
 
-    // An output's window on the operator screen (#424) has the shape of the output's display, or of its last
-    // display once that's unplugged. It's 16:9 until the output has been on a display.
+    // An output in a window (#424) has the shape of the output's display. After that display is unplugged,
+    // it keeps the same shape. It's 16:9 until the output has been on a display.
     void eachOutputsAspectIsTheShapeOfItsDisplay()
     {
         Outputs outputs;
@@ -304,7 +304,7 @@ private slots:
         QCOMPARE(aspect("stage"), 1000.0 / 700.0);
     }
 
-    // Only the audience's shape is kept for the next launch.
+    // Only the audience's shape is saved for the next launch.
     void theStagesAspectIsNotKeptForTheNextLaunch()
     {
         saveChoice("stage", "Fake C");

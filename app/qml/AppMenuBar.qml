@@ -10,7 +10,7 @@ MenuBar {
 
     required property Window operatorWindow
     required property SettingsWindow settingsWindow
-    // The output in a window that has focus (#424), or null.
+    // The output in a window (#424) that has focus, or null.
     property Window outputInWindow: null
 
     // Whether the File items that add to or read the library are enabled. Main disables them while a
@@ -36,8 +36,8 @@ MenuBar {
     signal importLibraryRequested()
     signal songUsageReportRequested()
 
-    // The window with focus that has menus to act on: the operator window, Settings or an output in a
-    // window, but not an output itself.
+    // The focused window that the menus act on. It is the operator window, Settings or an output in a
+    // window. It is never an output's own window.
     readonly property Window frontWindow: operatorWindow.active ? operatorWindow
                                           : settingsWindow.active ? settingsWindow : outputInWindow
     // The text field with focus in that window, for the Edit menu; else null. A TextInput or a
@@ -140,7 +140,8 @@ MenuBar {
             onTriggered: bar.settingsWindow.bringToFront("Mappings")
         }
         // No separator here: on macOS Settings… moves to the app menu, which would leave two in a row.
-        // Only Settings and an output in a window close this way: closing the operator window quits the app.
+        // Only Settings and an output in a window close this way, because closing the operator window quits
+        // the app.
         Action {
             objectName: "closeWindowAction"
             text: "Close Window"

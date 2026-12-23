@@ -2,7 +2,7 @@ import QtQuick
 import Visualis.Ui
 
 // The window of an audience, stage or livestream output. It covers a whole display. OutputController
-// places, shows, and hides it.
+// places, shows and hides it.
 Window {
     id: root
     required property string role

@@ -3,7 +3,8 @@ import Visualis.Ui
 
 // Go to black and go to logo (#360). This covers every layer of the audience output while
 // LiveState.cover is set. It is a view of the live state, like the layers under it. The next
-// slide or a second press uncovers it. It is not #422's output off, which OutputPicture draws itself.
+// slide or a second press uncovers it. Turning an output off (#422) is separate, and OutputPicture
+// draws that.
 Rectangle {
     id: cover
     // False where the cover doesn't apply, as on the stage display.

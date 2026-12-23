@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// An output in a window (#424): a second view of an output, for a rehearsal or for checking a stage
-// layout with no other display connected. The output itself, its display and its status don't change.
+// An output in a window (#424). It is a second view of an output, for a rehearsal or for checking a
+// stage layout with no other display connected. It doesn't change the output, its display or its status.
 SideWindow {
     id: root
     required property string role
