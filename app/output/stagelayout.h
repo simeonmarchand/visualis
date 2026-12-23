@@ -56,6 +56,8 @@ public:
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
+    // The sources of the boxes that aren't hidden, in drawing order.
+    QList<visualis::RegionSource> sources() const;
     // Whether a box that isn't hidden shows `source`.
     bool shows(visualis::RegionSource source) const;
     bool showsMessages() const { return shows(visualis::RegionSource::Message); }

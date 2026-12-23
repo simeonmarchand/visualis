@@ -1,8 +1,10 @@
 #include "output/testpattern.h"
 
+#include "background/backgroundplayer.h"
 #include "live/livestate.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/stagelayout.h"
 
 #include <QLocale>
 #include <QQmlEngine>
@@ -28,35 +30,65 @@ bool hasText(const Content &layer)
     return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
 }
 
-// Whether the output `role` draws anything live now. This must match what StageView, SlideImage and
-// LivestreamDisplay draw.
-bool showsSomething(const QString &role, const LiveState &live, const LivestreamLook &livestream)
+// What each output draws from the live state. These must match SlideImage, LivestreamDisplay and
+// StageView.
+bool audienceDrawsSomething(const LiveState &live)
 {
-    // The stage still shows the slide, dimmed, when its text is cleared. Black and the logo don't cover it.
-    if (role == QLatin1String("stage"))
-        return live.hasSlide() || !live.stageMessage()->live().isNull() || !live.stageTimer()->live().isNull();
-
-    const bool audience = role == QLatin1String("audience");
-    if (live.cover() != LiveState::Cover::None)
-        return audience && live.cover() == LiveState::Cover::Logo;
+    if (live.cover() != LiveState::Cover::None)   // a logo with no file shows black
+        return live.cover() == LiveState::Cover::Logo && !live.logoSource().isEmpty();
     const Content content = live.content(), lowerThird = live.lowerThird();
-    if (!live.lowerThirdCleared() && hasText(lowerThird)
-        && (audience ? lowerThird.showsOnMain() : lowerThird.showsOnLivestream()))
-        return true;
-    const bool showsText = !live.textCleared() && hasText(content);
-    if (!audience)
-        return showsText && livestream.showsLyrics();
-    return showsText || (!live.textCleared() && !content.image.isEmpty())
-           || (!live.backgroundCleared() && !live.background().background.isNull());
+    return (!live.textCleared() && (hasText(content) || !content.image.isEmpty()))
+           || (!live.backgroundCleared() && !live.background().background.isNull())
+           || (!live.lowerThirdCleared() && lowerThird.showsOnMain() && hasText(lowerThird));
+}
+
+bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)
+{
+    if (live.cover() != LiveState::Cover::None)
+        return false;
+    const Content lowerThird = live.lowerThird();
+    return (look.showsLyrics() && !live.textCleared() && hasText(live.content()))
+           || (!live.lowerThirdCleared() && lowerThird.showsOnLivestream() && hasText(lowerThird));
+}
+
+// Whether a stage box with this source draws something live. Black, the logo and cleared text don't
+// matter here, because the stage keeps showing the slide, dimmed when its text is cleared.
+bool stageBoxDrawsSomething(RegionSource source, const LiveState &live, const OutputController &outputs,
+                            const BackgroundPlayer &player)
+{
+    switch (source) {
+    case RegionSource::CurrentSlide: return !live.currentText().isEmpty();
+    case RegionSource::CurrentSlideImage:
+    case RegionSource::NextSlideImage: return live.hasSlide();
+    case RegionSource::NextSlide:   // at the end, it says so
+        return live.hasSlide() && (live.nextSlideIndex() < 0 || !live.nextText().isEmpty());
+    case RegionSource::AudienceOutput: return !outputs.turnedOff().contains("audience") && audienceDrawsSomething(live);
+    case RegionSource::ItemTitle: return !live.songTitle().isEmpty();
+    case RegionSource::GroupName: return !live.groupLabel().isEmpty();
+    case RegionSource::NextSlideGroup: return !live.nextSlideGroupLabel().isEmpty();
+    case RegionSource::NextArrangementGroup: return !live.nextArrangementGroupLabel().isEmpty();
+    case RegionSource::Notes: return !live.currentNotes().isEmpty();
+    case RegionSource::NextSlideNotes: return !live.nextSlideNotes().isEmpty();
+    case RegionSource::Message: return !live.stageMessage()->live().isNull();
+    case RegionSource::Timer: return !live.stageTimer()->live().isNull();
+    case RegionSource::VideoTimeLeft: return !player.timeLeft().isEmpty();
+    case RegionSource::Clock:
+    case RegionSource::FixedText:
+    case RegionSource::Unknown: return false;
+    }
+    return false;
 }
 
 } // namespace
 
-TestPattern::TestPattern(OutputController *outputs, LiveState *live, LivestreamLook *livestream, QObject *parent)
+TestPattern::TestPattern(OutputController *outputs, LiveState *live, StageLayout *stage, LivestreamLook *livestream,
+                         BackgroundPlayer *player, QObject *parent)
     : QObject(parent)
     , m_outputs(outputs)
     , m_live(live)
+    , m_stage(stage)
     , m_livestream(livestream)
+    , m_player(player)
 {
     connect(live, &LiveState::slideWentLive, this, &TestPattern::stop);
     connect(live, &LiveState::allCleared, this, &TestPattern::stop);
@@ -72,7 +104,9 @@ TestPattern *TestPattern::create(QQmlEngine *qml, QJSEngine *)
 {
     return new TestPattern(qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController"),
                            qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"),
-                           qml->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook"));
+                           qml->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout"),
+                           qml->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook"),
+                           qml->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer"));
 }
 
 void TestPattern::choose(Kind kind, const QString &role)
@@ -103,15 +137,29 @@ void TestPattern::stop()
 
 QString TestPattern::question(Kind kind, const QString &role) const
 {
-    if (kind == None || !m_outputs || !m_live || !m_livestream)
+    if (kind == None || !m_outputs)
         return {};
     QStringList asking = role.isEmpty() ? m_outputs->roleNames() : QStringList{role};
     asking.removeIf([this](const QString &r) {
-        return covers(r) || !m_outputs->isShowing(r) || !showsSomething(r, *m_live, *m_livestream);
+        return covers(r) || !m_outputs->isShowing(r) || !drawsSomething(r);
     });
     if (asking.isEmpty())
         return {};
     return QStringLiteral("The %1 will see the pattern instead of what's on now.").arg(listed(asking));
+}
+
+bool TestPattern::drawsSomething(const QString &role) const
+{
+    if (!m_outputs || !m_live || !m_stage || !m_livestream || !m_player)
+        return false;
+    if (role == QLatin1String("audience"))
+        return audienceDrawsSomething(*m_live);
+    if (role == QLatin1String("livestream"))
+        return livestreamDrawsSomething(*m_live, *m_livestream);
+    const QList<RegionSource> boxes = m_stage->sources();
+    return std::any_of(boxes.cbegin(), boxes.cend(), [this](RegionSource source) {
+        return stageBoxDrawsSomething(source, *m_live, *m_outputs, *m_player);
+    });
 }
 
 QVariantList TestPattern::kinds() const

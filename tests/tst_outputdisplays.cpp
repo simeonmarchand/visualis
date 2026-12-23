@@ -1,4 +1,5 @@
 #include "operatorharness.h"
+#include "background/backgroundplayer.h"
 #include "library/librarylocation.h"
 #include "live/songusagerecorder.h"
 #include "live/songusagestore.h"
@@ -104,7 +105,7 @@ private slots:
         StageLayout layout(nullptr);   // draws Default, which has a Message and a Timer box
         visualis::StageMessageState message;
         LivestreamLook look;
-        TestPattern pattern(&outputs.controller, m_live, &look);
+        TestPattern pattern(&outputs.controller, m_live, &layout, &look, player());
         StageStatus status(&layout, &outputs.controller, &message, &pattern);
         QSignalSpy changed(&status, &StageStatus::changed);
         QTRY_VERIFY(outputs.controller.onDisplay().contains("stage"));
@@ -170,8 +171,9 @@ private slots:
         m_songs->goLive(0);
         Outputs outputs;
         QTRY_VERIFY(outputs.controller.onDisplay().contains("audience"));
+        StageLayout layout(nullptr);
         LivestreamLook look;
-        TestPattern pattern(&outputs.controller, m_live, &look);
+        TestPattern pattern(&outputs.controller, m_live, &layout, &look, player());
         QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
         SongUsageRecorder recorder(m_songs, m_live);
         recorder.setClock([&now] { return now; });
@@ -195,7 +197,7 @@ private slots:
         QCOMPARE(recorded(), 0);
 
         Outputs back;
-        TestPattern backPattern(&back.controller, m_live, &look);
+        TestPattern backPattern(&back.controller, m_live, &layout, &look, player());
         recorder.followOutputs(&back.controller, &backPattern);
         wait(4);
         QCOMPARE(recorded(), 1);
@@ -208,8 +210,9 @@ private slots:
         m_songs->goLive(0);
         Outputs outputs;
         QTRY_VERIFY(outputs.controller.onDisplay().contains("audience"));
+        StageLayout layout(nullptr);
         LivestreamLook look;
-        TestPattern pattern(&outputs.controller, m_live, &look);
+        TestPattern pattern(&outputs.controller, m_live, &layout, &look, player());
         QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
         SongUsageRecorder recorder(m_songs, m_live);
         recorder.setClock([&now] { return now; });
@@ -661,6 +664,28 @@ private slots:
         QCOMPARE(kind->property("displayText").toString(), QStringLiteral("White"));
     }
 
+    // The question would keep blocking the output keys, so going back to the operator window closes it
+    // unanswered. A pattern that's up already stays up until the operator acts.
+    void goingBackToTheOperatorWindowClosesTheQuestion()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickWindow *settings = openDisplaysPage(window);
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        testPattern()->choose(TestPattern::White, "stage");
+        choose(findItem(settings->contentItem(), "testPatternOutput"), "Audience");
+        auto *question = settings->findChild<QObject *>("testPatternQuestion");
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(dialogOpen(window));
+
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QCOMPARE(testPattern()->kind(), TestPattern::White);
+        QCOMPARE(testPattern()->coveredRoles(), QStringList{"stage"});
+        QTest::keyClick(window, Qt::Key_Space);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
     // Closing Settings ends the pattern and closes an unanswered question.
     void closingSettingsEndsTheTestPattern()
     {
@@ -733,6 +758,11 @@ private slots:
     }
 
 private:
+    BackgroundPlayer *player() const
+    {
+        return m_engine->singletonInstance<BackgroundPlayer *>("Visualis.Ui", "BackgroundPlayer");
+    }
+
     TestPattern *testPattern() const
     {
         return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");

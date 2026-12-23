@@ -7,10 +7,12 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+class BackgroundPlayer;
 class LivestreamLook;
 class OutputController;
 class QJSEngine;
 class QQmlEngine;
+class StageLayout;
 
 namespace visualis {
 class LiveState;
@@ -21,8 +23,8 @@ class LiveState;
 //
 // The pattern isn't part of the live state. The slide, the background and the crash journal carry
 // on under it, and ending it shows what's there. It ends when a slide goes live, so it can't
-// hide a service. It also ends on Clear All, which leaves nothing on screen. It is never saved. An
-// output that's off (#422) stays off.
+// hide a service. It also ends on Clear All, the panic action. It is never saved. An output that's
+// off (#422) stays off.
 class TestPattern : public QObject
 {
     Q_OBJECT
@@ -45,8 +47,8 @@ public:
     enum Kind { None, Identify, FocusGrid, ColorBars, GraySteps, White };
     Q_ENUM(Kind)
 
-    TestPattern(OutputController *outputs, visualis::LiveState *live, LivestreamLook *livestream,
-                QObject *parent = nullptr);
+    TestPattern(OutputController *outputs, visualis::LiveState *live, StageLayout *stage, LivestreamLook *livestream,
+                BackgroundPlayer *player, QObject *parent = nullptr);
     static TestPattern *create(QQmlEngine *qml, QJSEngine *);
 
     // Puts `kind` up on the output `role`, or on every output if `role` is "". None ends the pattern.
@@ -69,9 +71,14 @@ signals:
     void changed();
 
 private:
+    // Whether the output `role` draws anything live now.
+    bool drawsSomething(const QString &role) const;
+
     QPointer<OutputController> m_outputs;
     QPointer<visualis::LiveState> m_live;
+    QPointer<StageLayout> m_stage;
     QPointer<LivestreamLook> m_livestream;
+    QPointer<BackgroundPlayer> m_player;
     Kind m_kind = None;
     QString m_role;
 };

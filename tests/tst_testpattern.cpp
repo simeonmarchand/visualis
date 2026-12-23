@@ -1,8 +1,13 @@
+#include "background/backgroundplayer.h"
+#include "background/backgroundsource.h"
+#include "library/songlibrary.h"
+#include "library/templatelibrary.h"
 #include "live/commands.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/stagelayout.h"
 #include "output/testpattern.h"
 #include "output/testpatternitem.h"
 
@@ -33,6 +38,16 @@ LiveItem songOf(const QStringList &slides)
 LiveItem song() { return songOf({"Joy to the world", "Let earth receive her King"}); }
 LiveItem blankSlide() { return songOf({""}); }
 
+// A 2-minute video that decodes nothing.
+class FakeVideo : public BackgroundSource
+{
+public:
+    void load(const QString &) override { QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection); }
+    void stop() override {}
+    qint64 position() const override { return 0; }
+    qint64 duration() const override { return 120'000; }
+};
+
 // Sets the outputs as they are at launch. The operator is on Fake A, the audience is on Fake B, the
 // stage is on Fake C, and the livestream has no display.
 struct Room
@@ -44,7 +59,12 @@ struct Room
     OutputController outputs;
     LiveState live;
     LivestreamLook look;
-    TestPattern pattern{&outputs, &live, &look};
+    BackgroundPlayer player{&live, [](MediaAsset::Kind) { return std::make_unique<FakeVideo>(); }};
+    QTemporaryDir library;
+    SongLibrary songs;
+    TemplateLibrary templates{&songs};
+    StageLayout layout{&templates};   // draws Default until setStageBoxes
+    TestPattern pattern{&outputs, &live, &layout, &look, &player};
 
     Room()
     {
@@ -54,6 +74,25 @@ struct Room
         outputs.addOutput("stage", &stage);
         outputs.addOutput("livestream", &livestream);
     }
+
+    // Puts a stage template on the stage with only these boxes.
+    void setStageBoxes(const QList<RegionSource> &sources)
+    {
+        if (!songs.library() && !songs.openLibrary(library.path()))
+            qFatal("library didn't open");
+        Template t;
+        t.name = "Boxes";
+        t.kind = TemplateKind::Stage;
+        for (const RegionSource source : sources) {
+            t.regions << newStageRegion(source);
+            if (source == RegionSource::FixedText)
+                t.regions.last().text = "Welcome";
+        }
+        if (const TemplateStore::Result r = templates.save(t); !r.ok)
+            qFatal("%s", qPrintable(r.error));
+        layout.choose(t.id.toString(QUuid::WithoutBraces));
+    }
+    bool stageAsks() const { return !pattern.question(TestPattern::White, "stage").isEmpty(); }
 
     // Moves the stage's display to the livestream.
     void putTheLivestreamOnADisplay()
@@ -228,6 +267,79 @@ private slots:
         }
     }
 
+    // The stage draws only its template's boxes. A clock or fixed text isn't live.
+    void theStageAsksOnlyForWhatItsTemplateDraws()
+    {
+        const StageMessage wrapUp{.id = QUuid::createUuid(), .text = "Wrap up"};
+        const StageTimer sermon{.id = QUuid::createUuid(), .name = "Sermon"};
+        Room room;
+        room.live.stageMessage()->setSaved({wrapUp});
+        room.live.stageTimer()->setSaved({sermon});
+        const auto asksFor = [&room](RegionSource box) {
+            room.setStageBoxes({box});
+            return room.stageAsks();
+        };
+
+        QVERIFY(room.live.stageMessage()->show(wrapUp.id));
+        QVERIFY(asksFor(RegionSource::Message));
+        QVERIFY(!asksFor(RegionSource::Timer));
+        room.live.stageMessage()->clear();
+        QVERIFY(room.live.stageTimer()->start(sermon.id));
+        QVERIFY(asksFor(RegionSource::Timer));
+        QVERIFY(!asksFor(RegionSource::Message));
+        QVERIFY(room.live.stageTimer()->clear());
+
+        room.live.show(song(), 0);
+        QVERIFY(!asksFor(RegionSource::Clock));
+        QVERIFY(!asksFor(RegionSource::FixedText));
+        for (const RegionSource box : {RegionSource::CurrentSlide, RegionSource::CurrentSlideImage, RegionSource::NextSlide,
+                                       RegionSource::NextSlideImage, RegionSource::ItemTitle, RegionSource::GroupName})
+            QVERIFY2(asksFor(box), qPrintable(regionSourceName(box)));
+        QVERIFY(!asksFor(RegionSource::Notes));   // the slide has none
+        QVERIFY(!asksFor(RegionSource::NextSlideNotes));
+        room.live.clearText();
+        QVERIFY(asksFor(RegionSource::CurrentSlide));   // dimmed
+        room.live.show(blankSlide(), 0);
+        QVERIFY(!asksFor(RegionSource::CurrentSlide));
+    }
+
+    // The mirror draws what the audience output does, so it needs no slide, and it's black while the
+    // audience output is off.
+    void theStageAsksForItsAudienceMirror()
+    {
+        Room room;
+        room.setStageBoxes({RegionSource::AudienceOutput});
+        room.live.pickBackground("#112233");
+        QVERIFY(room.stageAsks());
+        room.live.goToBlack();
+        QVERIFY(!room.stageAsks());
+        room.live.goToBlack();
+        room.outputs.setTurnedOff("audience", true);
+        QVERIFY(!room.stageAsks());
+        room.outputs.setTurnedOff("audience", false);
+        room.live.clearBackground();
+        QVERIFY(!room.stageAsks());
+    }
+
+    // A countdown video before the service has no slide, but the stage shows its time left.
+    void theStageAsksForAVideosTimeLeft()
+    {
+        Room room;
+        room.live.setMediaCheck([](const QUuid &) {
+            return MediaCheck{.status = MediaStatus::Ok, .path = "/synthetic/countdown.mp4", .kind = MediaAsset::Kind::Video};
+        });
+        room.setStageBoxes({RegionSource::VideoTimeLeft});
+        const QUuid video = QUuid::createUuid();
+        QVERIFY(room.live.setBackground(BackgroundRef::media(video), {}));
+        QTRY_COMPARE(room.player.showing().mediaAsset(), video);
+        QVERIFY(!room.stageAsks());   // it loops, so it has no end to count to
+        room.player.setAtEnd(video, MediaAsset::AtEnd::Hold);
+        QTRY_VERIFY(!room.player.timeLeft().isEmpty());
+        QVERIFY(room.stageAsks());
+        room.setStageBoxes({RegionSource::Clock});
+        QVERIFY(!room.stageAsks());
+    }
+
     // After the text is cleared, the background is still up.
     void theAudienceAsksForABackgroundUnderClearedText()
     {
@@ -252,6 +364,9 @@ private slots:
         QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());
         room.live.setLogo(QUuid::createUuid());
         QVERIFY(room.live.goToLogo());
+        QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());   // with no file, it shows black
+        room.live.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Ok, .path = "/synthetic/logo.png"}; });
+        room.live.recheckLogo();
         QCOMPARE(room.pattern.question(TestPattern::White, ""), "The audience" + what);
         room.live.clearAll();
 

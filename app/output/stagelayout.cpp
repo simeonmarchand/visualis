@@ -53,11 +53,19 @@ StageLayout *StageLayout::create(QQmlEngine *qml, QJSEngine *)
     return new StageLayout(qml->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary"));
 }
 
+QList<RegionSource> StageLayout::sources() const
+{
+    QList<RegionSource> sources;
+    for (const TextRegion &r : m_drawn.regions) {
+        if (!r.hidden)
+            sources << r.source;
+    }
+    return sources;
+}
+
 bool StageLayout::shows(RegionSource source) const
 {
-    return std::any_of(m_drawn.regions.cbegin(), m_drawn.regions.cend(), [source](const TextRegion &r) {
-        return r.source == source && !r.hidden;
-    });
+    return sources().contains(source);
 }
 
 void StageLayout::choose(const QString &templateId)
