@@ -288,6 +288,7 @@ private slots:
             {RegionSource::AudienceOutput, "audience_output"},
             {RegionSource::FixedText, "fixed_text"},
             {RegionSource::VideoTimeLeft, "video_time_left"},
+            {RegionSource::ItemTime, "item_time"},
         };
         Template t;
         t.name = "Stage";
@@ -484,6 +485,14 @@ private slots:
         QCOMPARE(left.style.fontFamily, stage.region("timer")->style.fontFamily);
         for (const TextRegion &r : stage.regions)
             QVERIFY(r.source != RegionSource::VideoTimeLeft);
+
+        // So does a service item's time (#562).
+        const TextRegion itemTime = newStageRegion(RegionSource::ItemTime);
+        QCOMPARE(itemTime.name, QStringLiteral("Item time"));
+        QCOMPARE(itemTime.style.color, stage.region("timer")->style.color);
+        QCOMPARE(itemTime.style.fontFamily, stage.region("timer")->style.fontFamily);
+        for (const TextRegion &r : stage.regions)
+            QVERIFY(r.source != RegionSource::ItemTime);
 
         const TextRegion label = newStageRegion(RegionSource::FixedText);
         QCOMPARE(label.id, QStringLiteral("fixed_text"));
@@ -1302,6 +1311,7 @@ private slots:
         QTest::newRow("audience output") << RegionSource::AudienceOutput;
         QTest::newRow("fixed text") << RegionSource::FixedText;   // #395
         QTest::newRow("video time left") << RegionSource::VideoTimeLeft;   // #563
+        QTest::newRow("item time") << RegionSource::ItemTime;   // #562
     }
     void aStageTemplateWithOneLiveSourceDraws()
     {

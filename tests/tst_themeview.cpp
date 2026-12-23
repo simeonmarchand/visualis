@@ -1380,6 +1380,19 @@ private slots:
         QVERIFY(themeItem("stageCaption_video_time_left")->isVisible());
     }
 
+    // So does the box for the live item's time (#562).
+    void theItemTimeBoxShowsASample()
+    {
+        QVERIFY(openThemeView());
+        m_editor->create("Band", "stage");
+        QQuickItem *preview = nullptr;
+        QTRY_VERIFY((preview = themeItem("stageTemplatePreview")));
+        m_editor->addRegion("item_time");
+        QTRY_VERIFY(findItem(preview, "stageText_item_time"));
+        QTRY_COMPARE(findItem(preview, "stageText_item_time")->property("text").toString(), QStringLiteral("3:10 / 5:00"));
+        QVERIFY(themeItem("stageCaption_item_time")->isVisible());
+    }
+
     // #217 review: pressing another box takes focus out of a field first, so a value being typed
     // lands on the box it was typed for, and the next Enter can't apply it to the other box.
     void aValueBeingTypedStaysWithItsBox()

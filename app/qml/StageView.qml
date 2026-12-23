@@ -12,6 +12,9 @@ StageRegions {
     readonly property string endText: !LiveState.hasSlide || root.hasNext ? ""
                                     : LiveState.nextIsEndOfService ? "(end of service)" : "(end of song)"
 
+    // On its own, so `texts` is rebuilt when the reading changes and not on every tick of `now`.
+    readonly property string itemTime: LiveState.itemTiming.text(root.now)
+
     texts: ({
         current_slide: LiveState.currentText,
         next_slide: root.hasNext ? LiveState.nextText : root.endText,
@@ -26,7 +29,8 @@ StageRegions {
         next_slide_group: LiveState.nextSlideGroupLabel,
         next_arrangement_group: LiveState.nextArrangementGroupLabel,
         message: LiveState.stageMessage.text,
-        video_time_left: BackgroundPlayer.timeLeft
+        video_time_left: BackgroundPlayer.timeLeft,
+        item_time: root.itemTime
     })
     groupColors: ({
         group_name: LiveState.groupColor,
