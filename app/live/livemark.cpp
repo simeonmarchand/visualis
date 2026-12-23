@@ -30,17 +30,16 @@ LiveMark::State slideMark(const LiveState &live)
     // A picture set on the slide or its item is what the slide shows, so another background replaces it.
     // An inherited background is only behind the slide.
     const bool replaced = slide.background->own() && slide.background->background != background.background;
-    return upIf(!background.cleared && !replaced);
+    return upIf(!background.cleared && !background.background.isNull() && !replaced);
 }
 
-// The mark for everything that's on, ignoring any cover.
+// The mark for everything that's on, ignoring any cover. A blank slide that is itself live draws
+// nothing and still counts.
 LiveMark::State layersMark(const LiveState &live)
 {
-    if (live.hasContent() || (!live.backgroundCleared() && !live.storedBackground().background.isNull()))
+    if (audienceDrawsLayers(live) || slideMark(live) == LiveMark::Live)
         return LiveMark::Live;
-    if (!live.hasLowerThird())
-        return LiveMark::Cleared;
-    return live.lowerThird().showsOnMain() ? LiveMark::Live : LiveMark::Stream;
+    return live.hasLowerThird() && !live.lowerThird().showsOnMain() ? LiveMark::Stream : LiveMark::Cleared;
 }
 
 // The mark for a cover, or `under` when nothing covers the audience output.

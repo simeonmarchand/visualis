@@ -31,10 +31,7 @@ bool audienceDrawsSomething(const LiveState &live)
 {
     if (const LiveState::Cover cover = audienceCover(live); cover != LiveState::Cover::None)
         return cover == LiveState::Cover::Logo;
-    const Content content = live.content(), lowerThird = live.lowerThird();
-    return (!live.textCleared() && (hasText(content) || !content.image.isEmpty()))
-           || (!live.backgroundCleared() && !live.background().background.isNull())
-           || (!live.lowerThirdCleared() && lowerThird.showsOnMain() && hasText(lowerThird));
+    return audienceDrawsLayers(live);
 }
 
 bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)

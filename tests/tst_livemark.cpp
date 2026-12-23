@@ -2,6 +2,8 @@
 #include "live/livemark.h"
 #include "live/livestate.h"
 
+#include <QLoggingCategory>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -63,6 +65,8 @@ LiveItem itemNamed(const QString &name)
         return onBackground(textItem(""), SlideBackground::Source::Slide, kMissing);
     if (name == "blank on its song's background")
         return onBackground(textItem(""), SlideBackground::Source::Song);
+    if (name == "blank on its song's missing background")
+        return onBackground(textItem(""), SlideBackground::Source::Song, kMissing);
     if (name == "presentation") {
         LiveItem item = textItem("");
         item.slides[0].content->image = "/media/deck/slide-1.png";
@@ -107,6 +111,8 @@ void run(LiveState &live, const QString &action)
         live.showBackground();
     else if (action == "other background")
         live.setBackground(BackgroundRef::media(kOther), {});
+    else if (action == "no background")
+        live.pickBackground("");
     else if (action == "black")
         live.goToBlack();
     else if (action == "logo")
@@ -188,6 +194,8 @@ private slots:
         row("blank on its song's background", {"other background"}, "LIVE");
         row("blank on its song's background", {"clear background"}, "CLEARED");
         row("blank on its song's background", {"clear all"}, "CLEARED");
+        row("blank on its song's background", {"no background"}, "CLEARED");
+        row("blank on its song's missing background", {}, "CLEARED");
 
         // A lower third's route decides which outputs draw it (#387). A clear or a cover also removes it
         // from the livestream, so their words replace STREAM.
@@ -258,6 +266,10 @@ private slots:
         row({"text", stream}, {"clear text"}, "STREAM");
         row({stream, "text"}, {}, "LIVE");
         row({stream, "text"}, {"clear text"}, "STREAM");   // the lower third is still on the livestream
+        row({"blank"}, {}, "LIVE");
+        // The empty text layer that a blank slide leaves up draws nothing.
+        row({"blank", stream}, {}, "STREAM");
+        row({"blank", "media"}, {"clear background"}, "CLEARED");
     }
     void theOutputsWordCountsEverythingThatIsOn()
     {
@@ -273,6 +285,68 @@ private slots:
         for (const QString &action : std::as_const(actions))
             run(live, action);
         QCOMPARE(liveMark.outputText(), word);
+    }
+
+    // Goes through every mix of an item, the item before it with every layer cleared or none, clears,
+    // no background, and a cover. Neither word is LIVE while the audience output draws nothing. The one exception is a
+    // blank slide with no background, which is LIVE until its text is cleared, because blank is what the
+    // operator took live.
+    void neitherWordIsLiveOverABlackScreen()
+    {
+        QLoggingCategory::setFilterRules("visualis.live.info=false");   // or it logs every item
+        const auto restoreLog = qScopeGuard([] { QLoggingCategory::setFilterRules({}); });
+        QMap<QString, LiveItem> items;
+        for (const char *name : {"text", "text on a background", "blank", "blank with its own picture",
+                                 "blank with a missing picture", "blank on its song's background",
+                                 "blank on its song's missing background", "presentation", "media", "missing media",
+                                 "lower third on both", "lower third on main", "lower third on livestream"})
+            items[name] = itemNamed(name);
+        const QStringList clears{"clear text", "clear background", "clear lower third"};
+        const auto clear = [&](LiveState &live, int mask) {
+            for (int i = 0; i < clears.size(); ++i) {
+                if (mask & (1 << i))
+                    run(live, clears[i]);
+            }
+        };
+        const QList<QStringList> covers{{}, {"black"}, {"logo"}, {"lose the logo file", "logo"}};
+        const QStringList before = QStringList{""} + items.keys();
+
+        int drawn = 0, black = 0;
+        for (const QString &first : before) {
+            for (auto item = items.cbegin(); item != items.cend(); ++item) {
+                for (int mix = 0; mix < 2 * 8 * 2 * int(covers.size()); ++mix) {
+                    const int clearsBefore = mix % 2 ? 7 : 0, clearsAfter = mix / 2 % 8;
+                    const bool noBackground = mix / 16 % 2;
+                    const QStringList cover = covers[mix / 32];
+                    LiveState live;
+                    prepare(live);
+                    const LiveMark mark(&live);
+                    if (!first.isEmpty())
+                        live.show(items[first]);
+                    clear(live, clearsBefore);
+                    live.show(*item);
+                    clear(live, clearsAfter);
+                    if (noBackground)
+                        run(live, "no background");
+                    for (const QString &action : cover)
+                        run(live, action);
+
+                    const auto text = [](const Content &layer) { return !layer.regions.value("main").text.isEmpty(); };
+                    const bool draws = cover.isEmpty()
+                        && ((!live.textCleared() && (text(live.content()) || !live.content().image.isEmpty()))
+                            || (!live.backgroundCleared() && !live.backgroundId().isEmpty())
+                            || (!live.lowerThirdCleared() && text(live.lowerThird()) && live.lowerThird().showsOnMain()));
+                    const bool liveBlank = cover.isEmpty() && item.key() == "blank" && !live.textCleared();
+                    ++(draws ? drawn : black);
+                    const QString what = QStringLiteral("%1 (clears %2) then %3 (clears %4)%5 %6: %7, output %8")
+                        .arg(first).arg(clearsBefore).arg(item.key()).arg(clearsAfter)
+                        .arg(noBackground ? ", no background" : "", cover.join(", "), mark.text(), mark.outputText());
+                    QVERIFY2(draws || liveBlank || mark.text() != "LIVE", qPrintable(what));
+                    QVERIFY2((mark.outputText() == "LIVE") == (draws || liveBlank), qPrintable(what));
+                }
+            }
+        }
+        QVERIFY(drawn > 1000 && black > 1000);   // the mixes reach both sides
     }
 
     // A media item leaves the previous lyrics up. The mark is about the item's picture, and clearing

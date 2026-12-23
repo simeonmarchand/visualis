@@ -15,3 +15,11 @@ bool hasText(const Content &layer)
 {
     return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
 }
+
+bool audienceDrawsLayers(const LiveState &live)
+{
+    const Content content = live.content(), lowerThird = live.lowerThird();
+    return (!live.textCleared() && (hasText(content) || !content.image.isEmpty()))
+           || (!live.backgroundCleared() && !live.background().background.isNull())
+           || (!live.lowerThirdCleared() && lowerThird.showsOnMain() && hasText(lowerThird));
+}
