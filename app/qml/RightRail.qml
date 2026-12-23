@@ -127,9 +127,10 @@ Rectangle {
 
             VBadge {
                 objectName: "livePreviewBadge"
+                // Lit when anything is on, even a background with no slide, so only a cover changes it.
                 visible: rightRail.anyLive
-                text: "LIVE"
-                tone: "live"
+                text: LiveMark.covered ? LiveMark.text : "LIVE"
+                tone: LiveMark.covered ? "neutral" : "live"
                 showDot: true
             }
         }
@@ -254,19 +255,15 @@ Rectangle {
 
                     // Draws the live border in an overlay at the top z-order so BackgroundView never paints over it.
                     Rectangle {
+                        objectName: "livePreviewBorder"
                         anchors.fill: parent
                         z: 3
                         radius: Theme.radiusMd
                         color: "transparent"
                         border.width: 1
-                        border.color: rightRail.anyLive ? Theme.live : Theme.borderDefault
-
-                        Behavior on border.color {
-                            ColorAnimation {
-                                duration: Theme.durationFast
-                                easing.type: Theme.easingType
-                            }
-                        }
+                        border.color: !rightRail.anyLive ? Theme.borderDefault
+                                    : LiveMark.covered ? Theme.offScreen
+                                    : Theme.live
                     }
                 }
             }

@@ -143,11 +143,9 @@ Rectangle {
                     onRequested: sources.serviceDeleteRequested(serviceRow.serviceId, serviceRow.modelData.title)
                 }
 
-                VBadge {
+                LiveBadge {
+                    objectName: "serviceLiveBadge"
                     visible: serviceRow.isLive
-                    text: "LIVE"
-                    tone: "live"
-                    filled: true
                 }
 
                 VIconButton {

@@ -4138,6 +4138,37 @@ private slots:
         QTRY_VERIFY(!stageLoader->property("active").toBool());
     }
 
+    // #577: under Black or Logo the rail's badge and preview border stop saying LIVE. Without a cover
+    // they're lit when anything is on, such as a background with the text cleared.
+    void theRailsLiveBadgeFollowsTheCover()
+    {
+        const QString sunrise = importImage("Sunrise");
+        QQuickWindow *window = liveOperatorWindow();
+        QVERIFY(m_live->pickBackground(sunrise));
+        m_live->clearText();
+        QQuickItem *badge = item(window, "livePreviewBadge");
+        QQuickItem *border = item(window, "livePreviewBorder");
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto borderIs = [&](const char *token) {
+            return border->property("border").value<QObject *>()->property("color").value<QColor>()
+                   == theme->property(token).value<QColor>();
+        };
+        QTRY_VERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QVERIFY(borderIs("live"));
+
+        QTest::keyClick(window, Qt::Key_Period);
+        QVERIFY(badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("BLACK"));
+        QCOMPARE(badge->property("tone").toString(), QStringLiteral("neutral"));
+        QVERIFY(borderIs("offScreen"));
+
+        QTest::keyClick(window, Qt::Key_Period);
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+        QVERIFY(borderIs("live"));
+        QVERIFY(item(window, "clearAllButton")->property("layerActive").toBool());
+    }
+
     // #145: tactile layer clear pills reflect live layer state, clear/restore layers on
     // click, and keep focus off themselves so Space still drives slides.
     void layerClearButtonsClearAndRestoreWithoutStealingFocus()

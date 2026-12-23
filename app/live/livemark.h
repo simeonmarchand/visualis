@@ -23,6 +23,8 @@ class LiveMark : public QObject
     Q_PROPERTY(QString text READ text NOTIFY changed)
     // Whether the audience sees the slide, so the mark says LIVE.
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
+    // Whether black or the logo covers the audience output, whatever is live.
+    Q_PROPERTY(bool covered READ covered NOTIFY changed)
 
 public:
     // Stream: a lower third whose route sends it only to the livestream (#387).
@@ -35,6 +37,7 @@ public:
     State state() const { return m_state; }
     QString text() const;
     bool onScreen() const { return m_state == Live; }
+    bool covered() const { return m_state == Black || m_state == Logo; }
 
 signals:
     void changed();

@@ -72,6 +72,8 @@ The slide you took live, and its item's header, are marked **LIVE** while the au
 - **BLACK** or **LOGO**: black or the logo covers the audience output. If the logo's file is gone, the mark says **BLACK**, because that's what the audience sees.
 - **STREAM**: the slide is a lower third set to **Livestream only**, so the livestream shows it and the audience doesn't.
 
+In the sidebar, the live service shows the same word, and the live item's bar and icon turn grey. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on.
+
 The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
 
 Taking any slide live also turns off black or the logo. Black and the logo never cover the slides on the stage output. If the stage template has a box that mirrors the audience output, that box shows black or the logo, as the audience sees it.
