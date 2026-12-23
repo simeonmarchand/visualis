@@ -279,6 +279,11 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
             timer["pausedMs"] = *s.stageTimer.pausedMs;
         o["stageTimer"] = timer;
     }
+    if (!s.itemTiming.isNull()) {
+        o["itemTiming"] = QJsonObject{{"item", s.itemTiming.item.toString(QUuid::WithoutBraces)},
+                                      {"startedAt", s.itemTiming.startedAt.toUTC().toString(Qt::ISODateWithMs)},
+                                      {"plannedSeconds", s.itemTiming.plannedSeconds}};
+    }
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
@@ -359,6 +364,16 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
         } else {
             s.warnings << QStringLiteral("the stage timer: %1").arg(problem);
         }
+    }
+    if (o.contains("itemTiming")) {
+        const QJsonValue stored = o.value("itemTiming");
+        const LiveItemTiming timing{QUuid::fromString(stored["item"].toString()),
+                                    QDateTime::fromString(stored["startedAt"].toString(), Qt::ISODateWithMs),
+                                    validPlannedSeconds(stored["plannedSeconds"].toInt()).value_or(0)};
+        if (!timing.item.isNull() && timing.startedAt.isValid())
+            s.itemTiming = timing;
+        else
+            s.warnings << QStringLiteral("the service item's time can't be read");
     }
     s.savedAt = QDateTime::fromString(o.value("savedAt").toString(), Qt::ISODateWithMs);
     return {s, {}};

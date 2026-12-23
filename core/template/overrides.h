@@ -35,6 +35,9 @@
 //    overrides the group's and song's defaults.
 //  - "lowerThirdRoute": "main", "livestream", or "both" on a service item (#387), overriding the
 //    lower-third template's route for that item. Omitted when following the template.
+//  - "plannedSeconds": the operator's planned length for a service item (#562), in place of
+//    Planning Center's. It is in whole seconds, from 1 second to 24 hours. It is omitted when the
+//    item follows Planning Center. It isn't style, so resetAll keeps it.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -89,6 +92,11 @@ void setBackground(QJsonObject &overrides, const BackgroundRef &background);
 // appends a warning and returns nullopt.
 std::optional<LowerThirdRoute> lowerThirdRoute(const QJsonObject &overrides, QStringList *warnings = nullptr);
 void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRoute> &route);
+// The operator's planned length for a service item (#562), or none. live/itemtiming.h has the length
+// in effect, which falls back to Planning Center's.
+std::optional<int> ownPlannedSeconds(const QJsonObject &overrides);
+// `seconds` must be valid (validPlannedSeconds in service/service.h). Nullopt removes the override.
+void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

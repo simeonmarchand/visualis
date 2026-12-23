@@ -22,6 +22,7 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QScreen>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -870,6 +871,50 @@ private slots:
         m_live->clearBackground();
         QTRY_COMPARE(text(stage, "stageText_video_time_left"), QString());
         QVERIFY(!findItem(stage, "stageFill_video_time_left")->isVisible());
+    }
+
+    // The live service item's time (#562) appears in its box on the stage, even over black. It
+    // appears on no other output.
+    void anItemsTimeShowsOnTheStageOnly()
+    {
+        openLibrary();
+        Template t;
+        t.name = "On time";
+        t.kind = TemplateKind::Stage;
+        TextRegion box = newStageRegion(RegionSource::ItemTime);
+        box.style.fill.enabled = true;
+        t.regions << box;
+        auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+        QVERIFY(templates->save(t).ok);
+        stageLayout()->choose(t.id.toString(QUuid::WithoutBraces));
+
+        QQuickWindow *stage = output("stage");
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        QTRY_VERIFY(findItem(stage, "stageText_item_time"));
+        QCOMPARE(text(stage, "stageText_item_time"), QString());
+        QVERIFY(!findItem(stage, "stageFill_item_time")->isVisible());
+
+        // The item went live 3:10 ago. The checks must finish before its time reaches 3:20.
+        ServiceItem welcome{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Text, .title = "Welcome"};
+        welcome.body = "Good morning";
+        welcome.importSnapshot = {{"lengthSeconds", 300}};
+        const QDateTime start = QDateTime::currentDateTimeUtc().addSecs(-190);
+        m_live->setClock([start] { return start; });
+        m_live->setService(QUuid::createUuid(), {liveItem(welcome, std::nullopt, templateSet({}), {})});
+        QVERIFY(m_live->goToItem(0));
+        const QRegularExpression reading("^3:1\\d / 5:00$");
+        QTRY_VERIFY(reading.match(text(stage, "stageText_item_time")).hasMatch());
+        QVERIFY(findItem(stage, "stageFill_item_time")->isVisible());
+        QTRY_VERIFY(anyTextContains(audience->contentItem(), "Good morning"));
+        for (QQuickWindow *other : {audience, livestream})
+            QVERIFY(!anyTextContains(other->contentItem(), "5:00"));
+
+        QVERIFY(m_live->goToBlack());
+        QCoreApplication::processEvents();
+        QVERIFY(text(stage, "stageText_item_time").endsWith(" / 5:00"));
+        for (QQuickWindow *other : {audience, livestream})
+            QVERIFY(!anyTextContains(other->contentItem(), "5:00"));
     }
 
     // The stage draws its template's background color and a fixed-text box's text (#395), and

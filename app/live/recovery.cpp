@@ -123,6 +123,8 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
                               s.heldLowerThird, s.lowerThirdCleared);
             }
             disconnect(onRefused);
+            if (refusal.isEmpty() && !s.itemTiming.isNull() && !live->restoreItemTiming(s.itemTiming))
+                qCWarning(lcRecovery) << "the journal's service item time isn't from the last day; not restored";
             const bool message = live->stageMessage()->restore(s.stageMessage);
             const bool timer = live->stageTimer()->restore(s.stageTimer);
             if (!refusal.isEmpty()) {   // the song stays out; its background needn't
@@ -181,6 +183,7 @@ void Recovery::write()
     s.cover = m_live->cover();
     s.stageMessage = m_live->stageMessage()->live();
     s.stageTimer = m_live->stageTimer()->live();
+    s.itemTiming = m_live->itemTiming();
     s.savedAt = QDateTime::currentDateTimeUtc();
 
     if (s.isEmpty() && !s.background.cleared) {

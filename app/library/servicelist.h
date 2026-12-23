@@ -274,6 +274,10 @@ public:
     // Which outputs draw a lower-third item in this service (#387): "main", "livestream", "both",
     // or "" to follow the item's template. Never waits on another program's lock.
     Q_INVOKABLE bool setItemLowerThirdRoute(const QString &serviceId, const QString &itemId, const QString &route);
+    // Sets the item's planned length in this service (#562), in seconds, up to 24 hours. 0 goes
+    // back to Planning Center's length. A header is refused. This never waits for another
+    // program's lock.
+    Q_INVOKABLE bool setItemPlannedLength(const QString &serviceId, const QString &itemId, int seconds);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is
     // an asset id or a color "#RRGGBB" (#399). Anything else is refused, and the refusal goes in
@@ -569,7 +573,8 @@ private:
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
     // goes live (#176): its service was reloaded, after another program may have changed it.
-    // Only an edit of that item, or a Planning Center import, takes in the stored one.
+    // Only an edit of that item other than its planned length (#562), or a Planning Center import,
+    // takes in the stored one.
     QUuid m_keptLive;
     // The live reading kept as it went live through a Bibles change (#205); null once
     // something else goes live.

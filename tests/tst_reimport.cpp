@@ -1,3 +1,4 @@
+#include "live/itemtiming.h"
 #include "pco/planimport.h"
 #include "pco/reimport.h"
 
@@ -94,6 +95,24 @@ private slots:
         QCOMPARE(kinds(r), QList<CK>{CK::Changed});
         QCOMPARE(r.service.defaultBackground, mine.defaultBackground);
         QCOMPARE(overrideBackground(r.service.items[0].overrides).mediaAsset(), overrideBackground(mine.items[0].overrides).mediaAsset());
+    }
+
+    // Planning Center's new length applies (#562), but the operator's own length still overrides it.
+    void aChangedLengthAppliesAndTheOperatorsStays()
+    {
+        PcoItem welcome = plain("1", "Welcome"), sermon = plain("2", "Sermon");
+        welcome.lengthSeconds = 120;
+        sermon.lengthSeconds = 1800;
+        Service mine = local({welcome, sermon});
+        overrides::setOwnPlannedSeconds(mine.items[1].overrides, 1500);
+        welcome.lengthSeconds = 180;
+        sermon.lengthSeconds = 2100;
+        const ReimportResult r = mergeReimport(mine, import({welcome, sermon}));
+        QCOMPARE(plannedSeconds(r.service.items[0]), 180);
+        QCOMPARE(plannedSeconds(r.service.items[1]), 1500);
+        ServiceItem followsPlan = r.service.items[1];
+        overrides::setOwnPlannedSeconds(followsPlan.overrides, std::nullopt);
+        QCOMPARE(plannedSeconds(followsPlan), 2100);
     }
 
     void anotherSongInItsPlaceNeedsASongAgain()

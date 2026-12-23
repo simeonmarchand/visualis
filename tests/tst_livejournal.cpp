@@ -133,6 +133,31 @@ private slots:
         QCOMPARE(badPause.warnings.size(), 1);
     }
 
+    // The live service item's time (#562).
+    void theItemTimingRoundTrips()
+    {
+        LiveSnapshot s;
+        s.itemTiming = {QUuid::createUuid(), QDateTime(QDate(2026, 12, 20), QTime(10, 30, 0, 250), QTimeZone::UTC), 300};
+        QVERIFY(s.isEmpty());   // on its own it's nothing to come back to
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->itemTiming, s.itemTiming);
+        s.itemTiming.plannedSeconds = 0;
+        QCOMPARE(snapshotFromJson(snapshotToJson(s)).snapshot->itemTiming, s.itemTiming);
+
+        const auto read = [](const QByteArray &fields) {
+            return *snapshotFromJson("{\"format\":\"visualis-live\",\"version\":1" + fields + "}").snapshot;
+        };
+        const LiveSnapshot older = read("");
+        QVERIFY(older.itemTiming.isNull());
+        QVERIFY(older.warnings.isEmpty());
+        const QByteArray item = "\"item\":\"0d9a7c52-6a0e-4f0b-8a49-5e4a0f7b1c22\"";
+        for (const QByteArray &bad : {QByteArray("7"), "{" + item + "}", "{" + item + ",\"startedAt\":\"x\"}",
+                                      QByteArray("{\"startedAt\":\"2026-12-20T10:30:00.250Z\"}")}) {
+            const LiveSnapshot unreadable = read(",\"itemTiming\":" + bad);
+            QVERIFY2(unreadable.itemTiming.isNull(), bad.constData());
+            QCOMPARE(unreadable.warnings.size(), 1);
+        }
+    }
+
     // #93: the live item's service item and template, so recovery can render it again.
     void roundTripsTheServiceItemAndTemplate()
     {

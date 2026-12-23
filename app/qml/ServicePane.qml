@@ -897,6 +897,13 @@ ColumnLayout {
                                       id => ServiceList.setItemBackground(serviceId, itemId, id))
             }
         }
+        // The length that the stage's Item time box counts against (#562).
+        VMenuItem {
+            objectName: "itemPlannedLength"
+            text: "Planned length…"
+            enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
+            onTriggered: plannedLengthDialog.openFor(itemMenu.serviceId, itemMenu.item)
+        }
         // The item's own media is missing or damaged (#100). A song's or group's own background
         // is changed in the song editor.
         VMenuSeparator {}
@@ -1016,6 +1023,8 @@ ColumnLayout {
                 pane.pendingChoice(name, body)
         }
     }
+
+    PlannedLengthDialog { id: plannedLengthDialog }
 
     DeleteConfirm {
         id: deleteDialog

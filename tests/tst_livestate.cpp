@@ -7,6 +7,7 @@
 #include <QJsonValue>
 #include <QSet>
 #include <QSignalSpy>
+#include <QTimeZone>
 #include <QtTest>
 
 using namespace visualis;
@@ -83,6 +84,28 @@ QList<LiveItem> service()
             liveItem(songItem(b), b, templateSet({}), {}), liveItem(textItem("Welcome", "Welcome!"), std::nullopt, templateSet({}), {})};
 }
 
+// service(), already open, with a clock that the test sets. Planning Center's planned lengths are
+// 5:00 for the first song and 2:00 for the text slide.
+struct TimedService {
+    TimedService()
+    {
+        setPlanned(1, 300);
+        setPlanned(4, 120);
+        live.setClock([this] { return now; });
+        live.setService(id, items, {});
+    }
+    void setPlanned(int item, int seconds) { items[item].source->importSnapshot["lengthSeconds"] = seconds; }
+    QString textAfter(int seconds)
+    {
+        now = now.addSecs(seconds);
+        return live.itemTiming().text(now);
+    }
+
+    QDateTime now{QDate(2026, 12, 20), QTime(10, 0), QTimeZone::UTC};
+    QUuid id = QUuid::createUuid();
+    QList<LiveItem> items = service();
+    LiveState live;
+};
 
 // One group of `slides` slides, played `steps` times: structurally small, huge expanded.
 Song repeated(int slides, int steps)
@@ -2721,6 +2744,124 @@ private slots:
         joy.title = "Joy!";
         QVERIFY(live.update(libraryItem(joy)));
         QCOMPARE(live.content().song, (LayerSong{joy.id, {}, "Joy!", "Isaac Watts", "24016"}));
+    }
+
+    // The live service item's time (#562). tst_itemtiming has the cases for going back to an item.
+    void anItemsTimeStartsWhenItGoesLive()
+    {
+        TimedService t;
+        QVERIFY(t.live.itemTiming().isNull());
+        QVERIFY(t.live.next());   // the first song
+        QCOMPARE(t.live.itemTiming().item, t.items[1].id());
+        QCOMPARE(t.textAfter(10), QStringLiteral("0:10 / 5:00"));
+        t.live.goToItem(3, 6);   // at its last slide
+        QCOMPARE(t.textAfter(5), QStringLiteral("0:05"));   // it has no planned length
+        t.live.next();
+        QCOMPARE(t.textAfter(1), QStringLiteral("0:01 / 2:00"));
+        t.live.previous();   // back within a minute
+        QCOMPARE(t.textAfter(0), QStringLiteral("0:06"));
+    }
+
+    // The crash journal is written from changed(), so the new item's time must be set by then.
+    void anItemsTimeIsSetBeforeChanged()
+    {
+        TimedService t;
+        QList<QUuid> seen;
+        connect(&t.live, &LiveState::changed, this, [&] { seen << t.live.itemTiming().item; });
+        t.live.goToItem(1);
+        t.live.goToItem(4);
+        QCOMPARE(seen, (QList<QUuid>{t.items[1].id(), t.items[4].id()}));
+    }
+
+    void slidesClearsAndCoversLeaveTheItemsTimeAlone()
+    {
+        TimedService t;
+        t.live.setLogo(QUuid::createUuid());
+        t.live.goToItem(1);
+        const LiveItemTiming started = t.live.itemTiming();
+        t.now = t.now.addSecs(90);
+        t.live.next();
+        t.live.previous();
+        t.live.goToSlide(3);
+        t.live.clearText();
+        t.live.clearAll();
+        t.live.goToBlack();
+        t.live.goToLogo();
+        t.live.goToItem(1, 0);   // clicked again
+        QCOMPARE(t.live.itemTiming(), started);
+    }
+
+    void somethingFromOutsideTheServiceLeavesTheItemsTimeRunning()
+    {
+        TimedService t;
+        t.live.goToItem(1);
+        const LiveItemTiming started = t.live.itemTiming();
+        t.now = t.now.addSecs(10);
+        t.live.show(libraryItem(sample()), 0);
+        QCOMPARE(t.live.itemTiming(), started);
+        t.now = t.now.addSecs(200);
+        t.live.show(liveItem(textItem("John 3:16", "For God so loved the world"), std::nullopt, templateSet({}), {}), 0);
+        QVERIFY(t.live.fromNoService());
+        t.now = t.now.addSecs(200);
+        t.live.goToItem(1);
+        QCOMPARE(t.live.itemTiming(), started);
+    }
+
+    void serviceChangesLeaveTheItemsTimeRunning()
+    {
+        TimedService t;
+        t.live.goToItem(1);
+        const LiveItemTiming started = t.live.itemTiming();
+        t.now = t.now.addSecs(90);
+        QList<LiveItem> reordered = t.items;
+        reordered.move(1, 4);
+        t.live.setService(t.id, reordered, {});
+        QCOMPARE(t.live.itemTiming(), started);
+        reordered.removeLast();   // removed while live
+        t.live.setService(t.id, reordered, {});
+        QCOMPARE(t.live.itemTiming(), started);
+        t.live.setService(QUuid::createUuid(), service(), {});   // another service opened
+        QCOMPARE(t.live.itemTiming(), started);
+    }
+
+    void aNewPlannedLengthShowsWithoutRestarting()
+    {
+        TimedService t;
+        t.live.goToItem(1, 2);
+        t.now = t.now.addSecs(90);
+        t.setPlanned(1, 240);
+        t.live.setService(t.id, t.items, {});
+        QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 4:00"));
+        QCOMPARE(t.live.slideIndex(), 2);
+
+        t.live.show(libraryItem(sample()), 0);
+        t.setPlanned(1, 200);
+        t.live.setService(t.id, t.items, {});
+        QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 3:20"));
+
+        // A reload doesn't change what's on screen until the item is taken live again.
+        t.setPlanned(1, 100);
+        t.live.reloadService(t.id, t.items, {});
+        QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 3:20"));
+        t.live.goToItem(1);
+        QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 1:40"));
+    }
+
+    void aJournalsItemTimeIsRestoredWhenItCanBeRight()
+    {
+        TimedService t;
+        const LiveItemTiming timing{t.items[1].id(), t.now.addSecs(-190), 300};
+        QSignalSpy changed(&t.live, &LiveState::changed);
+        LiveItemTiming old = timing;
+        old.startedAt = t.now.addDays(-2);
+        QVERIFY(!t.live.restoreItemTiming(old));
+        QVERIFY(!t.live.restoreItemTiming({}));
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(t.live.restoreItemTiming(timing));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(t.textAfter(0), QStringLiteral("3:10 / 5:00"));
+        t.live.goToItem(1);   // the same item again
+        QCOMPARE(t.live.itemTiming(), timing);
     }
 };
 

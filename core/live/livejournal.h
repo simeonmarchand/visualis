@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/stagemessage.h"
@@ -56,6 +57,9 @@ struct LiveSnapshot
     LiveStageMessage stageMessage;
     // The stage timer (#372). Older journals don't have it.
     LiveStageTimer stageTimer;
+    // The live service item's time (#562). It means nothing when nothing is live, so isEmpty()
+    // ignores it. Older journals don't have it.
+    LiveItemTiming itemTiming;
     // Parts of the journal that couldn't be read and were skipped or fell back to defaults;
     // the caller logs them.
     QStringList warnings;

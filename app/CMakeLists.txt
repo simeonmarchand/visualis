@@ -32,6 +32,7 @@ qt_add_qml_module(visualis_ui
         qml/components/VObjectRow.qml
         qml/components/VInspectorRow.qml
         qml/components/VStepper.qml
+        qml/components/VLengthField.qml
         qml/components/VSlider.qml
         qml/components/VCheckBox.qml
         qml/components/VRadioButton.qml
@@ -98,6 +99,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/PlannedLengthDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml

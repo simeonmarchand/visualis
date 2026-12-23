@@ -38,7 +38,8 @@ Rectangle {
         switch (source) {
         case "clock":
         case "timer":
-        case "video_time_left": return "clock"
+        case "video_time_left":
+        case "item_time": return "clock"
         case "current_slide_image":
         case "next_slide_image": return "image"
         case "audience_output": return "monitor"
