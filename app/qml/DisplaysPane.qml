@@ -355,5 +355,30 @@ ScrollView {
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
         }
+
+        VSectionHeader {
+            Layout.fillWidth: true
+            title: "Performance"
+        }
+
+        VCheckBox {
+            objectName: "performanceStatsOn"
+            Layout.fillWidth: true
+            text: "Show performance statistics on the outputs"
+            checked: PerformanceStats.on
+            onToggled: {
+                PerformanceStats.on = checked
+                checked = Qt.binding(() => PerformanceStats.on)
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: "The audience sees them too, and so does a keyed livestream. They show in a corner of every output"
+                  + " until you turn them off or quit Visualis."
+            font: Theme.fontCaption
+            color: Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
     }
 }

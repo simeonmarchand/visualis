@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Everything one output shows, including a test pattern and the color of an output that's off. Both the
+// Everything one output shows, including a test pattern, the color of an output that's off, and the
+// performance statistics. Both the
 // output's own window and the output in a window (#424) draw it. It shows LiveState (plan 5.2) and has
 // no state of its own.
 Item {
@@ -62,5 +63,15 @@ Item {
         anchors.fill: parent
         color: root.offColor
         visible: OutputController.turnedOff.includes(root.role)
+    }
+
+    // The performance statistics (#425) are on top of everything, even on an output that's off.
+    Loader {
+        anchors.fill: parent
+        active: PerformanceStats.on
+        sourceComponent: PerformancePanel {
+            objectName: "performancePanel"
+            picture: root
+        }
     }
 }

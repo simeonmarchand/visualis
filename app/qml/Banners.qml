@@ -21,6 +21,7 @@ Rectangle {
                                       || SongLibrary.error !== ""
                                       || bannersStrip.backgroundAlertMessage !== ""
                                       || TestPattern.status !== ""
+                                      || PerformanceStats.on
                                       || OutputController.identicalDisplays.length > 0
                                       || OutputController.missingOutputs.length > 0
                                       || OutputController.settling
@@ -164,6 +165,25 @@ Rectangle {
                 compact: true
                 focusPolicy: Qt.NoFocus
                 onClicked: TestPattern.stop()
+            }
+        }
+
+        // The audience sees the performance statistics (#425), so they mustn't stay on by accident.
+        VCallout {
+            objectName: "performanceStatsBanner"
+            Layout.fillWidth: true
+            visible: PerformanceStats.on
+            compact: true
+            icon: "monitor"
+            text: "Performance statistics are on every output. The audience sees them too."
+
+            VButton {
+                objectName: "performanceStatsOff"
+                text: "Turn Off"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: PerformanceStats.on = false
             }
         }
 

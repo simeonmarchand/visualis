@@ -3,6 +3,7 @@
 #include "live/livestate.h"
 #include "media/mediaasset.h"
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -153,6 +154,12 @@ public:
     double volume() const { return m_volume; }
     void setVolume(double volume);
 
+    // For the performance statistics (#425). Whether a video is on screen and playing, so that every
+    // output that shows it should draw new frames.
+    bool videoMoving() const;
+    // The sinks that draw the slot in front, one for each addOutput().
+    QList<QVideoSink *> frontSinks() const;
+
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.
     QString whyInUse(const QUuid &asset) const;
@@ -271,6 +278,7 @@ private:
 
     QPointer<visualis::LiveState> m_live;
     std::array<std::unique_ptr<Slot>, 2> m_slots;
+    QList<std::array<QPointer<QVideoSink>, 2>> m_outputs;   // as addOutput() got them
     int m_front = 0;
     visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;

@@ -191,12 +191,31 @@ void BackgroundPlayer::addOutput(QVideoSink *slotA, QVideoSink *slotB)
 {
     m_slots[0]->video->addTarget(slotA);
     m_slots[1]->video->addTarget(slotB);
+    m_outputs.removeIf([](const auto &output) { return !output[0] && !output[1]; });
+    m_outputs.push_back(std::array<QPointer<QVideoSink>, 2>{slotA, slotB});
 }
 
 void BackgroundPlayer::removeOutput(QVideoSink *slotA, QVideoSink *slotB)
 {
     m_slots[0]->video->removeTarget(slotA);
     m_slots[1]->video->removeTarget(slotB);
+    m_outputs.removeIf([=](const auto &output) { return output[0] == slotA && output[1] == slotB; });
+}
+
+bool BackgroundPlayer::videoMoving() const
+{
+    const BackgroundSource *t = transport();
+    return t && !t->paused() && m_opacity > 0 && m_slots[m_front]->opacity > 0;
+}
+
+QList<QVideoSink *> BackgroundPlayer::frontSinks() const
+{
+    QList<QVideoSink *> sinks;
+    for (const auto &output : m_outputs) {
+        if (QVideoSink *sink = output[m_front])
+            sinks.append(sink);
+    }
+    return sinks;
 }
 
 void BackgroundPlayer::setFillMode(const QString &mode)

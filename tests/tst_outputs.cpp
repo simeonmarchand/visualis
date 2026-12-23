@@ -4,6 +4,7 @@
 #include "output/latencyprobe.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
+#include "output/performancestats.h"
 #include "output/stagelayout.h"
 #include "output/testpattern.h"
 #include "service/servicestore.h"
@@ -1389,6 +1390,69 @@ private slots:
         QVERIFY(isAll(w->grabWindow(), Qt::white));
     }
 
+    // The performance statistics (#425) show on every output, over the slide, black, a test pattern
+    // and an output that's off. Off, they leave nothing behind.
+    void thePerformanceStatisticsShowOnTopWhileTheyreOn()
+    {
+        livestreamLook()->setKeyed(true);
+        for (const char *role : {"audience", "stage", "livestream"}) {
+            QQuickWindow *w = output(role);
+            testPattern()->choose(TestPattern::White, "");
+            QVERIFY(!findItem(w, "performancePanel"));
+            QVERIFY(isAll(w->grabWindow(), Qt::white));
+
+            performanceStats()->setOn(true);
+            QVERIFY(findItem(w, "performancePanel"));
+            const QImage overPattern = w->grabWindow();
+            QVERIFY(isMostly(overPattern, Qt::white));
+            QVERIFY(!isAll(overPattern, Qt::white));
+            snapshot(w, QStringLiteral("performance-%1").arg(role));
+
+            const QColor offColor = qstrcmp(role, "livestream") == 0 ? Qt::green : Qt::black;
+            outputs()->setTurnedOff(role, true);
+            const QImage overOff = w->grabWindow();
+            QVERIFY(isMostly(overOff, offColor));
+            QVERIFY(!isAll(overOff, offColor));
+
+            performanceStats()->setOn(false);
+            QVERIFY(isAll(w->grabWindow(), offColor));
+            QVERIFY(!findItem(w, "performancePanel"));
+            outputs()->setTurnedOff(role, false);
+            testPattern()->stop();
+        }
+    }
+
+    // Unlike a test pattern, they stay for a rehearsal.
+    void thePerformanceStatisticsStayWhenASlideGoesLiveAndOnClearAll()
+    {
+        QQuickWindow *w = output("audience");
+        performanceStats()->setOn(true);
+        m_live->show(plainLyrics(), 1);
+        QVERIFY(findItem(w, "performancePanel"));
+        m_live->clearAll();
+        QVERIFY(performanceStats()->on());
+        QVERIFY(findItem(w, "performancePanel"));
+    }
+
+    // The statistics find the video that the output draws. The livestream draws none.
+    void thePerformanceStatisticsMeasureTheVideoOnTheOutput()
+    {
+        m_fakePlayer = std::make_unique<BackgroundPlayer>(
+            m_live, [](MediaAsset::Kind) { return std::make_unique<FakeVideo>(); });
+        QVERIFY(m_engine->setExternalSingletonInstance("Visualis.Ui", "BackgroundPlayer", m_fakePlayer.get()));
+        QQuickWindow *audience = output("audience");
+        QQuickWindow *livestream = output("livestream");
+        const QUuid loop = addMedia(MediaAsset::Kind::Video, "/synthetic/loop.mp4");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(loop), {}));
+        QTRY_COMPARE(m_fakePlayer->showing().mediaAsset(), loop);
+        performanceStats()->setOn(true);
+        const auto text = [](QQuickWindow *w) { return findItem(w, "performanceText")->property("text").toString(); };
+        QVERIFY(text(audience).startsWith("1920 × 1080"));
+        QTRY_VERIFY(text(audience).contains("Video"));
+        QTRY_VERIFY(!text(livestream).contains("Measuring"));
+        QVERIFY(!text(livestream).contains("Video"));
+    }
+
     // The window draws each pattern, and each one looks different from the one before.
     void eachTestPatternDraws()
     {
@@ -2047,6 +2111,11 @@ private:
     TestPattern *testPattern() const
     {
         return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+    }
+
+    PerformanceStats *performanceStats() const
+    {
+        return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
     }
 
     LivestreamLook *livestreamLook() const
