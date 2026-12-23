@@ -47,7 +47,8 @@ Rectangle {
         deleteLiveDialog.run("Delete this slide?", "Delete",
                              air => air.removing(strip.session.documentId, slideKey),
                              () => {
-                                 // A restore from Settings can put a different slide under the same key while it asks.
+                                 // A restore from Settings can put a different slide under the same key
+                                 // while the question is open.
                                  if (strip.textOf(slideKey) === slideText)
                                      strip.removeSlide(slideKey)
                              })

@@ -3711,7 +3711,7 @@ private slots:
     }
 
     // The strip's menu and the Slide tab's checkbox ask before they take the live slide off the screen (#580),
-    // as Delete does. Undo works on an accepted change.
+    // as Delete does. Undo reverts a change the operator accepted.
     void disablingTheLiveSlideAsksFirst()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -3742,7 +3742,7 @@ private slots:
         QVERIFY(clickCentre(main, check));
         QTRY_VERIFY(question->property("opened").toBool());
         QVERIFY(windowEditor->slideEnabled() && check->property("checked").toBool());
-        // Nothing is live any more, so there's nothing to ask, and nothing changes.
+        // Nothing is live any more, so the question closes and nothing changes.
         m_live->clearAll();
         QTRY_VERIFY(!question->property("visible").toBool());
         QVERIFY(windowEditor->slideEnabled());
@@ -3757,8 +3757,8 @@ private slots:
         QVERIFY(windowEditor->slideEnabled());
     }
 
-    // The Song tab asks before the live slide's group leaves the song or the order, and before it deletes an
-    // arrangement (#580).
+    // The Song tab asks before it removes the live slide's group from the song or the order. It also asks
+    // before it deletes an arrangement (#580).
     void takingTheLiveGroupOffAsksFirst()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());

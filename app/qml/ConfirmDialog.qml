@@ -15,7 +15,7 @@ VDialog {
     property string acceptVariant: "primary"
     property string acceptIcon: ""
 
-    // Whether there is still something to ask. When this turns false, the question closes and does nothing.
+    // Whether there is still something to ask. When this turns false, the dialog closes and does nothing.
     property bool needed: true
 
     // During a service, Cancel is the default, so Return and Esc both cancel.

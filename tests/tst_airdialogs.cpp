@@ -10,9 +10,9 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The questions before the audience loses the picture (#580), in the operator window. tst_airquestions tests
-// when they're asked. It runs on three offscreen displays, as tst_outputdisplays does, so the audience and the
-// stage are each on one.
+// Tests the questions before an output closes or goes black (#580), in the operator window. tst_airquestions
+// tests when they're asked. This test runs on three offscreen displays, as tst_outputdisplays does, so the
+// audience and the stage each have one.
 class AirDialogsTest : public OperatorHarness
 {
     Q_OBJECT
@@ -28,8 +28,8 @@ private slots:
 
     void cleanup() { m_engine.reset(); }
 
-    // Every way to quit asks first while something is live (#580), and an unanswered question closes no
-    // output. This test never answers Quit. tst_airquestions covers that answer.
+    // Every way to quit asks first while something is live (#580). No output closes while the question is
+    // unanswered. This test never answers Quit. tst_airquestions covers that answer.
     void everyWayToQuitAsksFirst_data()
     {
         QTest::addColumn<QString>("way");
@@ -65,7 +65,7 @@ private slots:
         QVERIFY(!m_live->textCleared());
     }
 
-    // The service goes on while a question is open (#580), even if the operator was typing.
+    // The live keys work while a question is open (#580), even if the operator was typing.
     void theLiveKeysWorkWhileAQuestionIsOpen()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -90,12 +90,12 @@ private slots:
         QTest::keyClick(window, Qt::Key_Period);
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
 
-        // Esc is the question's, so it doesn't clear the screen.
+        // Esc cancels the question, so it doesn't clear the screen.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!question->property("visible").toBool());
         QVERIFY(!m_live->textCleared());
 
-        // The text follows what's live, and the question closes once nothing is.
+        // The text follows what's live, and the question closes once nothing is live.
         QVERIFY(ask());
         QVERIFY(m_songs->createFromPaste("Joy to the World", kLyrics));
         QVERIFY(m_songs->goLive(0));
@@ -106,7 +106,7 @@ private slots:
         QVERIFY(window->isVisible());
     }
 
-    // With an output's window in front, Esc and Return still belong to the question.
+    // Esc and Return still cancel the question when an output's window is in front.
     void anOutputsWindowCancelsTheQuestionToo()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -125,8 +125,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
-    // The pill, the key and the Displays page each ask before the audience goes dark (#580). Turning it back
-    // on doesn't ask, and the stage never does.
+    // The pill, the key and the Displays page each ask before turning the audience output off (#580). Turning
+    // it back on doesn't ask. Turning the stage off or on never asks.
     void turningTheAudienceOffAsksFirst_data()
     {
         QTest::addColumn<QString>("way");

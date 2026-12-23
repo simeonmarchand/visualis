@@ -49,8 +49,8 @@ FocusScope {
 
     readonly property var activeSlide: activeSlideIndex >= 0 ? shell.session.previewSlides[activeSlideIndex] : null
 
-    // Applies what's typed in but not yet applied: the canvas's inline text and the inspector's
-    // fields (the document panel's too).
+    // Applies text that has been typed but not applied yet. It can be in the canvas's inline text, the
+    // inspector's fields or the document panel's fields.
     function applyTyping() {
         stageCanvas.commitInlineEdit()
         inspector.applyPendingFields()

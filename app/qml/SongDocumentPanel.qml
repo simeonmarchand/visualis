@@ -394,7 +394,7 @@ ColumnLayout {
                 textRole: "name"
                 valueRole: "id"
                 displayText: currentIndex < 0 ? "Groups in order" : currentText + (panel.session.arrangements[currentIndex].isDefault ? " (default)" : "")
-                // Reads the list itself: when a song opens, the id can change before the model does.
+                // Reads the list itself, because the id can change before the model does when a song opens.
                 function resync() {
                     currentIndex = Qt.binding(() => panel.session.arrangements.findIndex(a => a.id === panel.session.arrangementId))
                 }

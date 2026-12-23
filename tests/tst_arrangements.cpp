@@ -451,7 +451,8 @@ private slots:
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)),
                      (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
 
-        // Deleting that arrangement asks first, whatever is live, and says that the service uses it (#580).
+        // Deleting that arrangement always asks first, whatever is live. The question says that the service
+        // uses the arrangement (#580).
         QCOMPARE(m_live->slideIndex(), -1);
         const auto askToDelete = [&]() -> QObject * {
             click(window, findItem(bar, "deleteArrangementButton"));

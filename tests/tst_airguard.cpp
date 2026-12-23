@@ -62,7 +62,7 @@ private slots:
         QVERIFY(!on.removingGroup(another, verse));
     }
 
-    // Only the arrangement that's live matters, and only once it has no step of the live group left.
+    // Only an edit to the live arrangement counts, and only if it leaves no step of the live group.
     void takingAStepOutChangesAirOnlyIfItWasTheLastOne()
     {
         LiveState live;
@@ -79,7 +79,7 @@ private slots:
         QVERIFY(live.show(taken(song, song.arrangements[1].id), 0));
         QVERIFY(guard.onAir().removingStep(id, brief, verse));
 
-        // With no arrangement, the groups play in order, and the editor makes one for its first change.
+        // With no arrangement, the groups play in order. The editor makes an arrangement for its first change.
         song.arrangements.clear();
         QVERIFY(live.show(taken(song), 2));
         QVERIFY(guard.onAir().removingStep(id, "", chorus));
@@ -116,7 +116,7 @@ private slots:
             QVERIFY(agrees(song, id));
     }
 
-    // Once nothing of the slide is up, it isn't on air, although the stage still shows it, dimmed.
+    // Once no part of the slide is up, it isn't on air, although the stage still shows it, dimmed.
     void aClearedSlideIsntOnAir()
     {
         LiveState live;
@@ -143,7 +143,7 @@ private slots:
         QVERIFY(!onAir());
     }
 
-    // The slide's own background is part of it, but a background the operator picked isn't.
+    // The slide's own background is part of the slide, but a background the operator picked isn't.
     void aSlideWhoseBackgroundIsUpIsOnAir()
     {
         LiveState live;
@@ -159,7 +159,7 @@ private slots:
         QVERIFY(!guard.onAir().removing(id, key));
     }
 
-    // Under black the slide is only on the stage, and it comes back on the audience output afterwards.
+    // Under black only the stage shows the slide. The audience output shows it again afterwards.
     void aCoveredSlideIsStillOnAir()
     {
         LiveState live;
@@ -177,7 +177,7 @@ private slots:
         QVERIFY(!guard.onAir().removing(id, key));
     }
 
-    // The audience doesn't see it, but the livestream does.
+    // The audience doesn't see it, but the livestream shows it.
     void aLowerThirdOnlyOnTheLivestreamIsOnAir()
     {
         LiveState live;

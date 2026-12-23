@@ -1,8 +1,8 @@
 import QtQuick
 import Visualis.Ui
 
-// A question before something live goes away (#580). Its text follows what's live. When `question` turns
-// "", there's nothing left to ask, so it closes and does nothing.
+// Asks before something live is removed (#580). Its text follows what's live. When `question` turns "",
+// there's nothing left to ask, so the dialog closes and does nothing.
 ConfirmDialog {
     id: dialog
 
@@ -15,7 +15,7 @@ ConfirmDialog {
     iconColor: Theme.warning
     acceptVariant: "secondary"
 
-    // The last question stays while the dialog closes.
+    // The last question stays visible while the dialog closes.
     Binding on title {
         when: dialog.needed
         value: dialog.question

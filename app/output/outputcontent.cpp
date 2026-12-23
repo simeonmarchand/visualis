@@ -31,9 +31,9 @@ bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)
            || (!live.lowerThirdCleared() && lowerThird.showsOnLivestream() && hasText(lowerThird));
 }
 
-// Whether a stage box with this source draws something live. Black, the logo and cleared text matter
-// only to the audience mirror. The other boxes keep showing the slide, dimmed when its text is cleared.
-// This switch has no default, so a source it leaves out is a compile error (app/CMakeLists.txt).
+// Whether a stage box with this source draws something live. Black, the logo and cleared text affect
+// only the audience mirror. The other boxes keep showing the slide, dimmed when its text is cleared.
+// This switch has no default, so a missing source is a compile error (app/CMakeLists.txt).
 bool stageBoxDrawsSomething(RegionSource source, const LiveState &live, const OutputController &outputs,
                             const BackgroundPlayer &player)
 {
@@ -83,7 +83,7 @@ bool OutputContent::hasSomethingLive(const QString &role) const
         return false;
     if (role != QLatin1String("stage") || LiveMark::uncoveredOutputStateOf(*live) != LiveMark::Cleared)
         return true;
-    // Every layer is cleared, so only a message or a timer is live.
+    // Every layer is cleared, so only a message or a timer can be live.
     const QList<RegionSource> boxes = stage->sources();
     return std::any_of(boxes.cbegin(), boxes.cend(), [this](RegionSource source) {
         return (source == RegionSource::Message || source == RegionSource::Timer)

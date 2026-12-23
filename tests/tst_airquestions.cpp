@@ -31,7 +31,7 @@ Song joy()
 
 LiveItem taken(const Song &song) { return liveSong(song, {}, templateSet({}), {}); }
 
-// The outputs as they are at launch, as in tst_testpattern: the operator is on Fake A, the audience on
+// The outputs as they are at launch, as in tst_testpattern. The operator is on Fake A, the audience on
 // Fake B and the stage on Fake C. The livestream has no display.
 struct Room
 {
@@ -69,7 +69,7 @@ struct Room
 
 } // namespace
 
-// Tests when the app asks before something live goes away, and what it asks (#580).
+// Tests when the app asks before something live is removed, and what it asks (#580).
 class AirQuestionsTest : public QObject
 {
     Q_OBJECT
@@ -94,7 +94,7 @@ private slots:
         QCOMPARE(room.questions.quitMessage(), QString());
     }
 
-    // With no display for an output, nobody sees what it draws. Turned off, it draws black.
+    // If an output has no display, nobody sees what it draws. If it is turned off, it draws black.
     void onlyAnOutputPeopleCanSeeCounts()
     {
         Room room;
@@ -119,7 +119,7 @@ private slots:
         QVERIFY(room.live.pickBackground("#112233"));
         QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a background is on screen?"));
 
-        // The slide's text is cleared, so only the background is left of it.
+        // The slide's text is cleared, so only its background is left.
         QVERIFY(room.live.show(taken(joy())));
         room.live.clearText();
         QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while a background is on screen?"));
@@ -168,7 +168,7 @@ private slots:
         QCOMPARE(room.questions.audienceOffMessage(), QString());
     }
 
-    // The service goes on while a question is open.
+    // What's live can change while a question is open.
     void theQuestionFollowsWhatsLive()
     {
         Room room;
@@ -181,7 +181,7 @@ private slots:
         QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while \"Amazing Grace\" is on screen?"));
     }
 
-    // Qt answers a Quit event by closing every window, the newest first, so the outputs would close first.
+    // Qt handles a Quit event by closing every window, the newest first, so the outputs would close first.
     void aQuitEventClosesNothingUntilTheOperatorAnswers()
     {
         Room room;
@@ -204,7 +204,7 @@ private slots:
         QCOMPARE(asked.count(), 2);
     }
 
-    // A slide can go live between the answer and the end of the app. Quitting doesn't ask again.
+    // A slide can go live after the app starts to quit and before it exits. Quitting doesn't ask then.
     void quittingWithNothingLiveNeverAsks()
     {
         Room room;

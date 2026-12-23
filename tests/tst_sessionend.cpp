@@ -5,7 +5,7 @@
 #import <CoreServices/CoreServices.h>
 #import <Foundation/Foundation.h>
 
-// Handles the quit event as AppKit does, and asks why it came while it's being handled.
+// Handles the quit event as AppKit does, and reads the reason for it during the handling.
 @interface QuitHandler : NSObject
 @property(nonatomic) BOOL endingSession;
 - (void)handleQuit:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)reply;
@@ -19,7 +19,7 @@
 }
 @end
 
-// Tests that the app can tell a logout, restart or shutdown from any other quit (#580). It hands quit
+// Tests that the app can tell a logout, restart or shutdown from any other quit (#580). It sends quit
 // events to this process's own handler, so nothing quits. It can't show which reason macOS itself sends.
 class SessionEndTest : public QObject
 {

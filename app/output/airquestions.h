@@ -16,14 +16,14 @@ class TestPattern;
 
 // Decides what to ask the operator before quitting or turning the audience output off (#580). Something is
 // live while the audience, the stage or the livestream shows it, by the same rules as LiveMark and
-// TestPattern. After Clear All nothing is live, so nothing asks. The dialogs are LiveQuestionDialogs, whose
-// text follows these properties while they're open. AirGuard decides about edits.
+// TestPattern. After Clear All nothing is live, so there is no question. The dialogs are LiveQuestionDialogs.
+// Their text follows these properties while they're open. AirGuard decides about edits.
 class AirQuestions : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The question before quitting, which names what's on and the outputs that show it. Both are "" when
+    // The question before quitting. It names what's live and the outputs that show it. Both are "" when
     // no output on a display shows anything live.
     Q_PROPERTY(QString quitTitle READ quitTitle NOTIFY changed)
     Q_PROPERTY(QString quitMessage READ quitMessage NOTIFY changed)
@@ -38,8 +38,8 @@ public:
                  QObject *parent = nullptr);
     static AirQuestions *create(QQmlEngine *qml, QJSEngine *);
 
-    // Asks to quit. Returns true if the app can quit now, and from then on, because it is quitting. If the
-    // operator has to be asked first, this returns false and sends quitAsked().
+    // Asks to quit. Returns true if the app can quit now. Every later call then returns true too, because the
+    // app is quitting. If the operator has to be asked first, this returns false and sends quitAsked().
     Q_INVOKABLE bool requestQuit();
     // The operator chose Quit, or a test script did at launch, so requestQuit() returns true from now on.
     Q_INVOKABLE void quitAnyway() { m_quitting = true; }
@@ -49,8 +49,8 @@ public:
     QString audienceOffTitle() const { return m_audienceOffTitle; }
     QString audienceOffMessage() const { return m_audienceOffMessage; }
 
-    // Catches the app's Quit event, which a quit from the Dock, a logout or Qt.quit() sends. Qt answers it by
-    // closing every window, the newest first, so the outputs would go dark before the operator window could ask.
+    // Catches the app's Quit event, which a quit from the Dock, a logout or Qt.quit() sends. Qt handles it by
+    // closing every window, the newest first. The outputs would close before the operator window could ask.
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:

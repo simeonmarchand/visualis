@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// Makes an edit, and asks first if it would change what's on air (#580).
+// Makes an edit, and asks first if the edit would change what's on air (#580).
 LiveQuestionDialog {
     id: dialog
 
@@ -10,7 +10,7 @@ LiveQuestionDialog {
     property var changesAir: air => false
     property var edit: () => {}
 
-    // `question` is the title. `changesAir` takes AirGuard.onAir and says whether the edit changes it.
+    // `question` is the title. `changesAir` takes AirGuard.onAir and returns whether the edit changes it.
     function run(question: string, acceptText: string, changesAir: var, edit: var) {
         if (!changesAir(AirGuard.onAir)) {
             edit()

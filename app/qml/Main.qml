@@ -29,7 +29,7 @@ ApplicationWindow {
         Qt.quit()   // visible output windows would otherwise keep the app running
     }
 
-    // The questions before the audience loses the picture (#580). They open in this window, which may be
+    // The questions before an output closes or goes black (#580). They open in this window, which may be
     // behind Settings or minimized.
     LiveQuestionDialog {
         id: quitDialog
@@ -203,7 +203,7 @@ ApplicationWindow {
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
                                               || livestreamOutput.active || outputsInWindows.front !== null
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
-    // A question that can come up during a service leaves these on (#580), except Esc and Return, which cancel it.
+    // These keep working during a question that can come up in a service (#580). Esc and Return cancel it.
     readonly property bool liveKeysEnabled: mode === "show" && keysWindowActive && !editingText && !OpenDialogs.stopsLiveKeys
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
     // keys don't work from an output. The live keys do.
@@ -246,7 +246,7 @@ ApplicationWindow {
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
     }
-    // The question's own keys work only while its window has the focus, not an output's.
+    // The question's own keys work only while its window has the focus, not while an output's window does.
     PressShortcut {
         sequences: ["Esc", "Return", "Enter"]
         enabled: root.keysWindowActive && !root.active && OpenDialogs.question !== null

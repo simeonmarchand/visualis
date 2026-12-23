@@ -9,7 +9,8 @@ QtObject {
     id: tracker
 
     property bool open: false
-    // The dialog, if the live keys keep working while it's open and Return and Esc cancel it (#580). Else null.
+    // The dialog, if the live keys keep working while it's open and Return and Esc cancel it (#580).
+    // Otherwise null.
     property var liveQuestion: null
 
     onOpenChanged: OpenDialogs.track(tracker, open)

@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// Always asks before deleting an arrangement (#580). Used by Show's Arrangements bar and by Edit's Song tab.
+// Always asks before deleting an arrangement (#580). Show's Arrangements bar and Edit's Song tab use it.
 DeleteConfirm {
     id: dialog
 

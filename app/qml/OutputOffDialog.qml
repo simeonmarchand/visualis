@@ -1,7 +1,7 @@
 import QtQuick
 import Visualis.Ui
 
-// Every button and key that turns an output off or on goes through toggle(). It asks before turning the
+// Every button and key that turns an output off or on calls toggle(). It asks before turning the
 // audience output off while the audience sees something live (#580).
 LiveQuestionDialog {
     id: dialog

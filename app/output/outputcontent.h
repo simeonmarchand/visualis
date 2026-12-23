@@ -19,8 +19,8 @@ struct OutputContent
     QPointer<LivestreamLook> livestream;
     QPointer<BackgroundPlayer> player;
 
-    // Whether the output `role` draws anything from the live state. The stage still draws a slide that has
-    // been cleared, dimmed.
+    // Whether the output `role` draws anything from the live state. The stage still draws a cleared slide,
+    // dimmed.
     bool drawsAnything(const QString &role) const;
     // The same, but a cleared slide on the stage doesn't count (#580).
     bool hasSomethingLive(const QString &role) const;
