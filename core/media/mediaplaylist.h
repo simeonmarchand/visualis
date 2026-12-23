@@ -2,6 +2,7 @@
 
 #include "live/savedlist.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QSet>
@@ -22,9 +23,13 @@ struct MediaPlaylist {
     // edit to the playlist's files removes it.
     QList<QUuid> media;
     QJsonObject extra;   // stored fields this version doesn't use, so saving the list keeps them
+    // Entries of the stored `media` that this version can't read, such as a newer version's. Saving the
+    // list writes them back after the files.
+    QJsonArray unread = {};
 
-    // Adds the file at the end. Returns false for a null id or a file that's already in the playlist.
-    bool add(const QUuid &asset);
+    // Adds the files at the end, in this order. Leaves out null ids and files that are already in the
+    // playlist. Returns how many it added.
+    qsizetype add(const QList<QUuid> &assets);
     // Moves the file to position `to`, or to the nearest end. Returns false when it isn't in the playlist.
     bool move(const QUuid &asset, qsizetype to);
     // Removes the files that aren't in `known`, which is the library's asset ids (MediaStore::ids()).
@@ -35,7 +40,8 @@ struct MediaPlaylist {
 };
 
 // The saved list of media playlists, for savedlist.h and savedliststore.h. Each playlist is stored as
-// {"id", "name", "media": ["<asset id>", …]} and its `extra`.
+// {"id", "name", "media": ["<asset id>", …]} and its `extra`. If `media` isn't an array, this version
+// skips the playlist, and saving the list keeps it as stored.
 const SavedListKind<MediaPlaylist> &savedMediaPlaylists();
 
 } // namespace visualis

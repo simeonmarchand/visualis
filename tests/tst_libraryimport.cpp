@@ -391,6 +391,28 @@ private slots:
         QCOMPARE(importLibrary(folder, *third.library).problems.size(), 1);
     }
 
+    // Both are kept, as two songs with the same title are, and the report says so.
+    void aPlaylistWithANameTheLibraryHasIsAWarning()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaPlaylist theirs{QUuid::createUuid(), "Announcements", {}, {}};
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {theirs, loops})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaPlaylist own{QUuid::createUuid(), "announcements", {}, {}};
+        QVERIFY(to.library->setSetting(kind.setting, savedListToJson(kind, {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join('\n')));
+        QCOMPARE(r.imported.mediaPlaylists, 2);
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("\"Announcements\"") && r.warnings[0].contains("both are kept"), qPrintable(r.warnings[0]));
+        QVERIFY(importLibrary(folder, *to.library).warnings.isEmpty());   // it's there already
+    }
+
     // The library can have an exported file under a different id. The playlist then lists the library's id.
     void anImportedPlaylistListsTheLibrarysOwnFiles()
     {

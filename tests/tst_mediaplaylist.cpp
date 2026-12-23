@@ -61,6 +61,28 @@ private slots:
         QCOMPARE(list.warnings.size(), 3);
     }
 
+    // A newer version may store files in another form (#574 could add a length). This version doesn't show
+    // them, but writes them back, so an edit here never loses them.
+    void filesThisVersionCantReadAreKept()
+    {
+        const QString json = QStringLiteral(
+            R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10","media":[{"id":"x","seconds":5},"%1",7,"%2"],"name":"Loops"},)"
+            R"({"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":[]},"name":"Newer"}])")
+                                 .arg(m_b.toString(QUuid::WithoutBraces), m_a.toString(QUuid::WithoutBraces));
+        SavedList<MediaPlaylist> list = savedListFromJson(savedMediaPlaylists(), json);
+        QCOMPARE(list.items.size(), 1);
+        QCOMPARE(list.items[0].media, (QList<QUuid>{m_b, m_a}));
+        QCOMPARE(list.warnings.size(), 2);
+        list.items[0].name = "Renamed";
+        const QJsonArray saved = QJsonDocument::fromJson(
+            savedListToJson(savedMediaPlaylists(), list.items, list.skipped).toUtf8()).array();
+        const QJsonArray stored = QJsonDocument::fromJson(json.toUtf8()).array();
+        const QJsonArray files = stored[0]["media"].toArray();
+        // The files that can be read keep their order. The others follow them.
+        QCOMPARE(saved[0]["media"].toArray(), (QJsonArray{files[1], files[3], files[0], files[2]}));
+        QCOMPARE(saved[1], stored[1]);
+    }
+
     void badFilesInAPlaylistAreLeftOut_data()
     {
         QTest::addColumn<QString>("media");
@@ -70,7 +92,6 @@ private slots:
         const QString b = '"' + m_b.toString(QUuid::WithoutBraces) + '"';
         QTest::newRow("unreadable") << "[" + a + R"(, "x", 7, null, )" + b + "]" << QList<QUuid>{m_a, m_b} << 1;
         QTest::newRow("repeated") << "[" + a + ", " + b + ", " + a + "]" << QList<QUuid>{m_a, m_b} << 1;
-        QTest::newRow("not a list") << a << QList<QUuid>{} << 1;
         QTest::newRow("empty") << "[]" << QList<QUuid>{} << 0;
     }
     void badFilesInAPlaylistAreLeftOut()
@@ -86,10 +107,9 @@ private slots:
     void aFileIsInAPlaylistOnce()
     {
         MediaPlaylist playlist;
-        QVERIFY(playlist.add(m_b));
-        QVERIFY(playlist.add(m_a));
-        QVERIFY(!playlist.add(m_b));
-        QVERIFY(!playlist.add(QUuid()));
+        QCOMPARE(playlist.add({m_b, QUuid(), m_b}), 1);
+        QCOMPARE(playlist.add({m_b, m_a}), 1);
+        QCOMPARE(playlist.add({m_a}), 0);
         QCOMPARE(playlist.media, (QList<QUuid>{m_b, m_a}));
     }
 

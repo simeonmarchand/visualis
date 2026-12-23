@@ -24,6 +24,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QScopeGuard>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -278,6 +279,21 @@ private slots:
         loops.media = {snow.id, art.id};
         QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/media-playlists.json"))).items,
                  (QList<MediaPlaylist>{loops, empty}));
+    }
+
+    // A failed read of the library's files says nothing about which are gone, so the playlists keep theirs.
+    void aFailedReadOfTheMediaDoesntEmptyThePlaylists()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary lib;
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {QUuid::createUuid()}, {}};
+        QVERIFY(lib.library->setSetting(kind.setting, savedListToJson(kind, {loops})).ok());
+        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE media_asset RENAME TO media_asset_gone"));
+        QTemporaryDir out;
+        const LibraryExportResult result = lib.exportTo(out.path());
+        QVERIFY2(result.ok(), qPrintable(result.error));
+        QCOMPARE(savedListFromJson(kind, QString::fromUtf8(readAll(result.folder + "/media-playlists.json"))).items,
+                 QList<MediaPlaylist>{loops});
     }
 
     // An entry is exported as it was recorded, even when its song and service are gone. The report

@@ -86,7 +86,7 @@ A playlist holds the images and videos for one purpose, such as "Announcements",
 - To open a playlist, click the button at the top of the media pane and pick one. The button reads **All Media** at first. The same menu creates, renames and deletes playlists. Deleting a playlist doesn't delete its files.
 - To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, the app adds them to the end of that playlist.
 - To change the order, drag a file onto another one to put it in that place. You can also right-click the file and choose **Move Earlier** or **Move Later**. You can't change the order while the filter has text.
-- To remove a file from the open playlist, click it and press Delete (⌫), or right-click it and choose **Remove from Playlist**. The file stays in the library. To delete it from the library, right-click it and choose **Delete from Library…**.
+- To remove a file from the open playlist, right-click it and choose **Remove from Playlist**. The file stays in the library. You can also click the file and press Delete (⌫), but in Show mode the click puts the file on screen. To delete it from the library, right-click it and choose **Delete from Library…**.
 
 ## Transitions
 

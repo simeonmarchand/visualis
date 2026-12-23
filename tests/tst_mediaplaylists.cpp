@@ -181,6 +181,22 @@ private slots:
         QCOMPARE(stored(), 2);
     }
 
+    // A library that a newer version saved. This version can't read how it stored the files, and must not
+    // lose them in an edit to any playlist.
+    void anEditKeepsWhatANewerVersionStored()
+    {
+        const QString files = importStills({"a.png"})[0];
+        const QString setting = savedMediaPlaylists().setting;
+        const QString newer = R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10","media":[{"id":"%1","seconds":5}],"name":"Loops"},)"
+                              R"({"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":["%1"]},"name":"Newer"}])";
+        QVERIFY(m_songs->library()->setSetting(setting, newer.arg(files)).ok());
+        m_songs->notifyItemsImported();
+        const QString other = m_playlists->add("Other");
+        QVERIFY(m_playlists->rename("6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10", "Backgrounds"));
+        QVERIFY(m_playlists->remove(other));
+        QCOMPARE(m_songs->library()->setting(setting), newer.arg(files).replace("Loops", "Backgrounds"));
+    }
+
     // An import or another program can change the list while the app shows it.
     void anEditKeepsWhatWasAddedMeanwhile()
     {
@@ -263,9 +279,12 @@ private slots:
         writeStill(in.filePath("b.png"), Qt::darkGreen);
         QSemaphore second;
         std::atomic_int read = 0;
+        std::atomic_bool resumed = false;
         media()->setWorkerPause([&] {
-            if (++read == 2)
+            if (++read == 2) {
                 second.acquire();
+                resumed = true;
+            }
         });
         QSignalSpy finished(media(), &MediaLibrary::importFinished);
         QVERIFY(m_playlists->importFiles(loops, {QUrl::fromLocalFile(in.path())}));
@@ -274,6 +293,7 @@ private slots:
         media()->stopImport();
         const bool ended = finished.wait(10'000);
         second.release();
+        QTRY_VERIFY(resumed);   // the abandoned worker uses this function's variables until then
         QVERIFY(saved && ended);
         QCOMPARE(names(loops), QStringList{"a.png"});
         QTest::qWait(50);   // the abandoned thread deletes itself

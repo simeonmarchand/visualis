@@ -6,13 +6,20 @@
 #include <QQmlEngine>
 #include <QSet>
 
-#include <utility>
 
 using namespace visualis;
 
 namespace {
 
 QString text(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
+
+QList<QUuid> uuids(const QStringList &ids)
+{
+    QList<QUuid> out;
+    for (const QString &id : ids)
+        out << QUuid::fromString(id);
+    return out;
+}
 
 QVariantMap entry(const MediaPlaylist &playlist)
 {
@@ -120,8 +127,7 @@ QString MediaPlaylists::add(const QString &name, const QStringList &assets)
     if (!usable)
         return {};
     MediaPlaylist playlist{QUuid::createUuid(), *usable, {}, {}};
-    for (const QString &asset : assets)
-        playlist.add(QUuid::fromString(asset));
+    playlist.add(uuids(assets));
     playlist.keepOnly(knownFiles());
     return commit(items() + QList<MediaPlaylist>{playlist}) ? text(playlist.id) : QString();
 }
@@ -137,10 +143,7 @@ bool MediaPlaylists::rename(const QString &id, const QString &name)
 
 bool MediaPlaylists::addMedia(const QString &id, const QStringList &assets)
 {
-    QList<QUuid> files;
-    for (const QString &asset : assets)
-        files << QUuid::fromString(asset);
-    return addFiles(id, files).has_value();
+    return addFiles(id, uuids(assets)).has_value();
 }
 
 std::optional<qsizetype> MediaPlaylists::addFiles(const QString &id, const QList<QUuid> &files)
@@ -150,8 +153,7 @@ std::optional<qsizetype> MediaPlaylists::addFiles(const QString &id, const QList
         return std::nullopt;
     const std::optional<QSet<QUuid>> known = knownFiles();
     MediaPlaylist wanted;
-    for (const QUuid &file : files)
-        wanted.add(file);
+    wanted.add(files);
     wanted.keepOnly(known);
     if (wanted.media.isEmpty()) {
         refuse(tr("The file is no longer in the library, so it wasn't added to the playlist."));
@@ -160,8 +162,7 @@ std::optional<qsizetype> MediaPlaylists::addFiles(const QString &id, const QList
     qsizetype added = 0;
     const bool saved = change(row, [&](MediaPlaylist &playlist) {
         playlist.keepOnly(known);
-        for (const QUuid &file : std::as_const(wanted.media))
-            added += playlist.add(file) ? 1 : 0;
+        added = playlist.add(wanted.media);
     });
     return saved ? std::optional(added) : std::nullopt;
 }
