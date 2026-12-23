@@ -459,6 +459,26 @@ private slots:
         QCOMPARE(grid->property("columns").toInt(), 3);
     }
 
+    // In Show mode a click puts the file on screen, and the tooltip says so (#579). In the other modes
+    // a click only selects.
+    void theTooltipSaysWhatAClickDoes_data()
+    {
+        QTest::addColumn<int>("view");
+        QTest::newRow("grid") << int(MediaPaneSettings::Grid);
+        QTest::newRow("list") << int(MediaPaneSettings::List);
+    }
+    void theTooltipSaysWhatAClickDoes()
+    {
+        QFETCH(int, view);
+        const QString cross = importImage("Cross");
+        settings()->setView(MediaPaneSettings::View(view));
+        QQuickWindow *window = liveOperatorWindow();
+        const auto tooltip = [&] { return mediaTile(window, cross)->property("tooltip").toString(); };
+        QVERIFY(tooltip().endsWith("Click to put it on screen"));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QVERIFY(!tooltip().contains("Click"));
+    }
+
     // A list row runs the same actions as a tile, and shows the details that a tile has in its tooltip.
     void aListRowTakesTheSameClicksAsATile()
     {
@@ -477,8 +497,9 @@ private slots:
         const QQuickItem *picture = findItem(row, "libraryTilePicture");
         QCOMPARE(QSizeF(picture->width(), picture->height()), QSizeF(57, 32));   // small, beside the text
         QVERIFY(details->mapToItem(row, QPointF()).x() > picture->mapToItem(row, QPointF(57, 0)).x());
-        QCOMPARE(row->property("tooltip").toString(), QString());   // the row shows everything
-        QCOMPARE(mediaTile(window, loop)->property("tooltip").toString(), longName);
+        const QString hint = QStringLiteral("Click to put it on screen");
+        QCOMPARE(row->property("tooltip").toString(), hint);   // the row shows everything else
+        QCOMPARE(mediaTile(window, loop)->property("tooltip").toString(), longName + "\n" + hint);
 
         rightClick(window, row);
         QTRY_VERIFY(menu->property("opened").toBool());
@@ -499,6 +520,8 @@ private slots:
         const QString loop = importStill(name);
         settings()->setView(MediaPaneSettings::List);
         QQuickWindow *window = liveOperatorWindow();
+        // In Show mode the tooltip also says what a click does.
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
         QQuickItem *row = mediaTile(window, loop);
         QCOMPARE(row->property("tooltip").toString(), name);
         const QObject *tooltip = row->findChild<QObject *>("libraryTileTooltip");
