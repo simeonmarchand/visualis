@@ -379,6 +379,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
   - The operator can switch the active stage display's layout from the right rail during a service (#396).
   - The Message box shows the stage message the operator put up (#373). Clear All, black, the logo, new slides and service changes don't clear the message, because they act on the audience output. After a crash, the restart brings the message back for the time it had left.
   - The Timer box shows the stage timer that's up (#372). The same clears and changes leave it running. The timer follows the Mac's clock, so a restart after a crash brings it back where it would have been.
+  - The Video time left box shows how much is left of a video that plays once (#563). It keeps its reading while the video is paused, and keeps counting under black and the logo, which don't stop the video. It is empty for a looping video, after the last frame, and while the background is cleared.
 - **Frame pacing:** outputs render on vsync. Transitions are GPU animations. Measure dropped frames in every benchmark.
 - **Mac specifics to verify:** fullscreen windows vs. borderless windows sized to the display, macOS Spaces/Mission Control behavior, and "Displays have separate Spaces" settings [Unverified; P1 tests both modes].
 
