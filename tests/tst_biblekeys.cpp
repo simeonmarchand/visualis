@@ -75,16 +75,20 @@ private:
     mutable QList<QThread *> m_threads;
 };
 
-// A store whose saves wait until the test lets them go, as with a Keychain dialog open. It never
+// A store whose read waits until the test lets it go, as with a Keychain dialog open. It never
 // reaches a Keychain.
-class HeldSaves : public CredentialStore
+class HeldKeyRead : public CredentialStore
 {
 public:
-    explicit HeldSaves(std::shared_ptr<HeldCall> save) : CredentialStore("held"), m_save(std::move(save)) {}
-    Result saveSecret(const QByteArray &) const override { return {m_save->run(), {}}; }
+    explicit HeldKeyRead(std::shared_ptr<HeldCall> read) : CredentialStore("held"), m_read(std::move(read)) {}
+    std::optional<QByteArray> loadSecret(QString *) const override
+    {
+        m_read->run();
+        return std::nullopt;
+    }
 
 private:
-    std::shared_ptr<HeldCall> m_save;
+    std::shared_ptr<HeldCall> m_read;
 };
 
 QVariantMap provider(const BibleKeys &keys, const QString &id)
@@ -252,19 +256,14 @@ private slots:
         QVERIFY(provider(*k, "esv").value("status").toString().contains("No key"));
     }
 
-    // #576: a Keychain dialog can hold a save for as long as it stays open.
+    // #576: a Keychain dialog can hold a read for as long as it stays open.
     void quittingDoesntWaitForAKeychainDialog()
     {
-        auto held = std::make_shared<HeldCall>();
+        const auto held = std::make_shared<HeldCall>();
         const auto release = qScopeGuard([held] { held->release(); });
-        auto k = std::make_unique<BibleKeys>([held](const QString &) { return std::make_shared<HeldSaves>(held); });
-        k->setKeychainQuitWait(std::chrono::milliseconds(1));
-        k->saveKey("esv", kKey);
+        auto k = std::make_unique<BibleKeys>([held](const QString &) { return std::make_shared<HeldKeyRead>(held); });
+        k->testKey("esv");
         QVERIFY(held->waitUntilStarted());
-
-        QTest::failOnWarning();   // so the message can't be longer than this, or name the key
-        QTest::ignoreMessage(QtWarningMsg,
-                             "gave up waiting for the Keychain; this may not have been done: save the esv key");
         k.reset();
         QVERIFY(!held->ended());
     }

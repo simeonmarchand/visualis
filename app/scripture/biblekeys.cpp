@@ -68,11 +68,15 @@ void BibleKeys::setBaseUrl(const QString &provider, const QUrl &url)
         p->baseUrl = url;
 }
 
-template<typename Done>
-auto BibleKeys::whileBusy(Done done)
+void BibleKeys::beginBusy()
 {
     ++m_pending;
     emit changed();
+}
+
+template<typename Done>
+auto BibleKeys::endBusyAfter(Done done)
+{
     return [this, done = std::move(done)](const auto &result) {
         --m_pending;
         done(result);
@@ -87,11 +91,12 @@ void BibleKeys::refresh()
         QString error;
     };
     for (const Provider &p : std::as_const(m_providers)) {
+        beginBusy();
         m_keychain.read([store = m_stores(p.id)] {
             Loaded l;
             l.hasKey = store->loadSecret(&l.error).has_value();
             return l;
-        }, whileBusy([this, id = p.id](const Loaded &l) {
+        }, endBusyAfter([this, id = p.id](const Loaded &l) {
             Provider *p = find(id);
             p->hasKey = l.hasKey;
             if (!l.error.isEmpty())
@@ -116,9 +121,10 @@ void BibleKeys::saveKey(const QString &provider, const QString &key)
         emit keySaved(provider, false);
         return;
     }
+    beginBusy();
     m_keychain.write(QStringLiteral("save the %1 key").arg(provider),
                      [store = m_stores(provider), secret] { return store->saveSecret(secret); },
-                     whileBusy([this, provider](const CredentialStore::Result &r) {
+                     endBusyAfter([this, provider](const CredentialStore::Result &r) {
         Provider *p = find(provider);
         if (r.ok) {
             p->hasKey = true;
@@ -135,9 +141,10 @@ void BibleKeys::removeKey(const QString &provider)
 {
     if (!find(provider))
         return;
+    beginBusy();
     m_keychain.write(QStringLiteral("remove the %1 key").arg(provider),
                      [store = m_stores(provider)] { return store->remove(); },
-                     whileBusy([this, provider](const CredentialStore::Result &r) {
+                     endBusyAfter([this, provider](const CredentialStore::Result &r) {
         Provider *p = find(provider);
         if (r.ok) {
             p->hasKey = false;
@@ -157,11 +164,12 @@ void BibleKeys::testKey(const QString &provider)
         std::optional<QByteArray> key;
         QString error;
     };
+    beginBusy();
     m_keychain.read([store = m_stores(provider)] {
         Loaded l;
         l.key = store->loadSecret(&l.error);
         return l;
-    }, whileBusy([this, provider](const Loaded &l) {
+    }, endBusyAfter([this, provider](const Loaded &l) {
         Provider *p = find(provider);
         p->hasKey = l.key.has_value();
         if (!l.key) {

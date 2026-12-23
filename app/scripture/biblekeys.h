@@ -10,7 +10,6 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
-#include <chrono>
 #include <memory>
 
 class QJSEngine;
@@ -56,8 +55,6 @@ public:
 
     // For tests: another address for a provider's API.
     void setBaseUrl(const QString &provider, const QUrl &url);
-    // For tests: how long the destructor waits for the Keychain.
-    void setKeychainQuitWait(std::chrono::milliseconds wait) { m_keychain.setQuitWait(wait); }
 
 signals:
     void changed();
@@ -76,9 +73,10 @@ private:
     Provider *find(const QString &id);
     void setStatus(Provider &p, const QString &status);
     void send(const QString &provider, const QByteArray &key);
-    // Wraps what to do with a Keychain call's result, so busy() is true until it's done.
+    // busy() is true from beginBusy() until the wrapped `done` has run.
+    void beginBusy();
     template<typename Done>
-    auto whileBusy(Done done);
+    auto endBusyAfter(Done done);
 
     StoreFor m_stores;
     QList<Provider> m_providers;

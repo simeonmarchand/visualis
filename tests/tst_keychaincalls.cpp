@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QRegularExpression>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QStringList>
 #include <QThread>
 #include <QtTest>
@@ -24,6 +25,37 @@ namespace {
 struct Owner : QObject {
     KeychainCalls calls{this};
 };
+
+// The calls that ran, noted from the Keychain thread.
+class Names
+{
+public:
+    void add(const QString &name)
+    {
+        const std::lock_guard lock(m_mutex);
+        m_names << name;
+    }
+    QStringList all() const
+    {
+        const std::lock_guard lock(m_mutex);
+        return m_names;
+    }
+
+private:
+    mutable std::mutex m_mutex;
+    QStringList m_names;
+};
+
+// Releases `call` from another thread, once the owner's destructor is most likely waiting for it.
+std::unique_ptr<QThread> releaseSoon(const std::shared_ptr<HeldCall> &call)
+{
+    std::unique_ptr<QThread> thread(QThread::create([call] {
+        QThread::msleep(50);
+        call->release();
+    }));
+    thread->start();
+    return thread;
+}
 
 // Long enough that a call that isn't held always finishes, even on a loaded Mac.
 constexpr auto kPlenty = 30s;
@@ -54,17 +86,10 @@ class KeychainCallsTest : public QObject
 private slots:
     void resultsComeBackInTheOrderMade()
     {
-        Owner owner;
+        const auto ran = std::make_shared<Names>();
         QStringList log;
-        std::mutex mutex;
-        QStringList ran;
-        const auto work = [&](const QString &name) {
-            return [&, name] {
-                const std::lock_guard lock(mutex);
-                ran << name;
-                return name;
-            };
-        };
+        Owner owner;
+        const auto work = [ran](const QString &name) { return [ran, name] { ran->add(name); return name; }; };
         const auto done = [&](const QString &name) {
             QCOMPARE(QThread::currentThread(), thread());
             log << name;
@@ -74,35 +99,38 @@ private slots:
         owner.calls.write("remove", work("remove"), done);
         const QStringList order{"save", "load", "remove"};
         QTRY_COMPARE(log, order);
-        QCOMPARE(ran, order);
+        QCOMPARE(ran->all(), order);
     }
 
     void onlyOneCallRunsAtATime()
     {
-        HeldCall held;
-        std::atomic_bool secondRan = false;
+        const auto held = std::make_shared<HeldCall>();
+        const auto secondRan = std::make_shared<std::atomic_bool>(false);
+        const auto release = qScopeGuard([held] { held->release(); });
         Owner owner;
-        owner.calls.setQuitWait(kPlenty);
-        const auto release = qScopeGuard([&] { held.release(); });
-        owner.calls.read([&] { return held.run(); }, [](bool) {});
-        owner.calls.read([&] { return secondRan = true; }, [](bool) {});
-        QVERIFY(held.waitUntilStarted());
+        owner.calls.read([held] { return held->run(); }, [](bool) {});
+        owner.calls.read([secondRan] { return secondRan->exchange(true); }, [](bool) {});
+        QVERIFY(held->waitUntilStarted());
         QTest::qWait(50);
-        QVERIFY(!secondRan);
-        held.release();
-        QTRY_VERIFY(secondRan);
+        QVERIFY(!*secondRan);
+        held->release();
+        QTRY_VERIFY(*secondRan);
     }
 
-    // #576: a Keychain dialog holds the call until someone answers it.
-    void destroyingTheOwnerDoesntWaitForAHeldCall()
+    // #576: a Keychain dialog holds the call until someone answers it. A read has nothing to lose,
+    // so there's no wait for it at all, however long the limit.
+    void destroyingTheOwnerDoesntWaitForAHeldRead()
     {
-        auto held = std::make_shared<HeldCall>();
+        const auto held = std::make_shared<HeldCall>();
+        const auto secondRan = std::make_shared<std::atomic_bool>(false);
         bool doneRan = false;
         auto owner = std::make_unique<Owner>();
-        owner->calls.setQuitWait(1ms);
+        owner->calls.setQuitWait(kPlenty);
         owner->calls.read([held] { return held->run(); }, [&](bool) { doneRan = true; });
+        owner->calls.read([secondRan] { return secondRan->exchange(true); }, [](bool) {});
         QVERIFY(held->waitUntilStarted());
 
+        QTest::failOnWarning();   // nothing lost, nothing logged
         owner.reset();
         QVERIFY(!held->ended());
 
@@ -111,46 +139,102 @@ private slots:
         QVERIFY(held->waitUntilEnded());
         QTest::qWait(50);
         QVERIFY(!doneRan);
+        QVERIFY(!*secondRan);
+    }
+
+    void destroyingTheOwnerDoesntWaitForAHeldSave()
+    {
+        const auto held = std::make_shared<HeldCall>();
+        const auto release = qScopeGuard([held] { held->release(); });
+        auto owner = std::make_unique<Owner>();
+        owner->calls.setQuitWait(1ms);
+        owner->calls.write("save a key", [held] { return held->run(); }, [](bool) {});
+        QVERIFY(held->waitUntilStarted());
+
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Keychain.*save a key"));
+        owner.reset();
+        QVERIFY(!held->ended());
+    }
+
+    // The wait is for saves and removals only, so a read made after them doesn't run in it.
+    void aReadStillWaitingDoesntStartOnceTheOwnerIsGoing()
+    {
+        const auto save = std::make_shared<HeldCall>();
+        const auto read = std::make_shared<HeldCall>();
+        auto owner = std::make_unique<Owner>();
+        owner->calls.setQuitWait(kPlenty);
+        owner->calls.write("save a key", [save] { return save->run(); }, [](bool) {});
+        owner->calls.read([read] { return read->run(); }, [](bool) {});
+        QVERIFY(save->waitUntilStarted());
+
+        const auto releaser = releaseSoon(save);
+        owner.reset();
+        QVERIFY(save->ended());
+        QVERIFY(!read->hasStarted());
+        releaser->wait();
+    }
+
+    // The owner goes away while its call is ending on the Keychain thread. Mostly for asan.
+    void theOwnerCanGoAtTheMomentACallEnds()
+    {
+        constexpr int kRounds = 2000;
+        for (int i = 0; i < kRounds; ++i) {
+            const auto go = std::make_shared<std::atomic_bool>(false);
+            const auto started = std::make_shared<QSemaphore>();
+            const auto alive = std::make_shared<bool>(true);   // only this thread uses it
+            auto owner = std::make_unique<Owner>();
+            owner->calls.read([go, started] {
+                started->release();
+                while (!*go) { }
+                return QByteArray(64, 'x');
+            }, [alive](const QByteArray &) { QVERIFY(*alive); });
+            started->acquire();
+            *go = true;
+            // Sweeps the destructor across the end of the call.
+            for (std::atomic_int spin = (i % 100) * 20; spin > 0; --spin) { }
+            owner.reset();
+            *alive = false;
+            QCoreApplication::processEvents();
+        }
     }
 
     void aSaveThatFinishesInTimeIsKept()
     {
-        auto held = std::make_shared<HeldCall>();
-        std::atomic_bool saved = false;
+        const auto held = std::make_shared<HeldCall>();
+        const auto saved = std::make_shared<std::atomic_bool>(false);
         auto owner = std::make_unique<Owner>();
         owner->calls.setQuitWait(kPlenty);
-        owner->calls.write("save a key", [&, held] { held->run(); return saved = true; }, [](bool) {});
+        owner->calls.write("save a key", [held, saved] { return saved->exchange(held->run()); }, [](bool) {});
         QVERIFY(held->waitUntilStarted());
 
-        const std::unique_ptr<QThread> releaser(QThread::create([held] { QThread::msleep(50); held->release(); }));
-        releaser->start();
+        const auto releaser = releaseSoon(held);
         QTest::failOnWarning();   // nothing was given up
         owner.reset();
-        QVERIFY(saved);
+        QVERIFY(*saved);
         releaser->wait();
     }
 
-    void aCallThatNeverStartedIsDropped()
+    void aSaveBehindAHeldReadIsDroppedAndLogged()
     {
-        auto held = std::make_shared<HeldCall>();
-        auto secondRan = std::make_shared<std::atomic_bool>(false);
+        const auto held = std::make_shared<HeldCall>();
+        const auto saved = std::make_shared<std::atomic_bool>(false);
         auto owner = std::make_unique<Owner>();
         owner->calls.setQuitWait(1ms);
         owner->calls.read([held] { return held->run(); }, [](bool) {});
-        owner->calls.read([secondRan] { return secondRan->exchange(true); }, [](bool) {});
+        owner->calls.write("save a key", [saved] { return saved->exchange(true); }, [](bool) {});
         QVERIFY(held->waitUntilStarted());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Keychain.*save a key"));
         owner.reset();
 
         held->release();
         QVERIFY(held->waitUntilEnded());
         QTest::qWait(50);
-        QVERIFY(!*secondRan);
+        QVERIFY(!*saved);
     }
 
-    // Reads lose nothing, so only saves and removals are logged.
-    void givenUpSavesAndRemovalsAreLogged()
+    void onlySavesAndRemovalsGivenUpAreLogged()
     {
-        auto held = std::make_shared<HeldCall>();
+        const auto held = std::make_shared<HeldCall>();
         const auto release = qScopeGuard([held] { held->release(); });
         auto owner = std::make_unique<Owner>();
         owner->calls.setQuitWait(1ms);

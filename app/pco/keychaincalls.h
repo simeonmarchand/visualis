@@ -1,11 +1,15 @@
 #pragma once
 
+#include <QFuture>
+#include <QList>
+#include <QPromise>
 #include <QString>
 #include <QThreadPool>
 
+#include <atomic>
 #include <chrono>
-#include <functional>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 class QObject;
@@ -14,13 +18,13 @@ class QObject;
 // to its owner as a member.
 //
 // A call can block for as long as a Keychain dialog stays open, and nothing can cancel it. So the
-// destructor waits only a short time for calls to finish, then gives up (#576): calls that haven't
-// started are dropped, and one that's still running is left behind on its thread, cut off from the
-// owner. Each save or removal given up this way is logged.
+// destructor never waits for a read, which has nothing to lose, and waits only a short time for
+// saves and removals (#576). Then it drops the calls that haven't started and leaves a running one
+// behind on its thread. Each save or removal given up this way is logged.
 class KeychainCalls
 {
 public:
-    // Long enough for calls that aren't waiting on a dialog.
+    // Long enough for a save that isn't waiting on a dialog.
     static constexpr std::chrono::milliseconds kQuitWait{2000};
 
     explicit KeychainCalls(QObject *owner);
@@ -32,32 +36,48 @@ public:
     template<typename Work, typename Done>
     void read(Work work, Done done)
     {
-        start({}, std::move(work), std::move(done));
+        start([quitting = m_quitting] { return !*quitting; }, std::move(work), std::move(done));
     }
     // The same for a save or removal. `what` names it in the log, so never put a secret in it.
     template<typename Work, typename Done>
     void write(const QString &what, Work work, Done done)
     {
-        start(what, std::move(work), std::move(done));
+        m_writes.removeIf([](const Write &w) { return w.call.isFinished(); });
+        m_writes.append({what, QFuture<void>(start([] { return true; }, std::move(work), std::move(done)))});
     }
 
-    // For tests: a shorter wait in the destructor.
+    // For tests: another limit on the destructor's wait.
     void setQuitWait(std::chrono::milliseconds wait) { m_quitWait = wait; }
 
 private:
-    struct Shared;
+    struct Write {
+        QString what;
+        QFuture<void> call;
+    };
 
-    template<typename Work, typename Done>
-    void start(const QString &write, Work work, Done done)
+    // `wanted()` is asked on the Keychain thread, just before the work.
+    template<typename Wanted, typename Work, typename Done>
+    auto start(Wanted wanted, Work work, Done done)
     {
-        enqueue(write, [work = std::move(work), done = std::move(done)]() -> std::function<void()> {
-            return [done, result = work()] { done(result); };
+        using Result = std::invoke_result_t<Work>;
+        auto promise = std::make_shared<QPromise<Result>>();
+        QFuture<Result> call = promise->future();
+        // Safe even if the owner is destroyed just as the call ends: Qt keeps the two apart.
+        call.then(m_owner, [done = std::move(done)](const Result &result) { done(result); });
+        // Work that never runs destroys the promise, which cancels the call.
+        m_pool->start([promise, wanted = std::move(wanted), work = std::move(work)] {
+            if (!wanted())
+                return;
+            promise->start();
+            promise->addResult(work());
+            promise->finish();
         });
+        return call;
     }
-    // `call` does the work and returns what to run on the owner's thread. `write` is empty for a read.
-    void enqueue(const QString &write, std::function<std::function<void()>()> call);
 
-    std::shared_ptr<Shared> m_shared;
+    QObject *m_owner;
     std::unique_ptr<QThreadPool> m_pool;
+    QList<Write> m_writes;   // in the order made
+    std::shared_ptr<std::atomic_bool> m_quitting = std::make_shared<std::atomic_bool>(false);
     std::chrono::milliseconds m_quitWait = kQuitWait;
 };

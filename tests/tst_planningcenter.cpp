@@ -9,7 +9,6 @@
 #include <QThread>
 #include <QtTest>
 
-#include "heldcall.h"
 #include "testkeychain.h"
 #include "testpco.h"
 #include "testsettings.h"
@@ -62,23 +61,6 @@ class FailingSaves : public CredentialStore
 public:
     using CredentialStore::CredentialStore;
     Result save(const PcoCredentials &) const override { return {false, "Couldn't save to the Keychain: test"}; }
-};
-
-// Its reads wait until the test lets them go, as with a Keychain dialog open. It never reaches a
-// Keychain.
-class HeldLoads : public CredentialStore
-{
-public:
-    explicit HeldLoads(std::shared_ptr<HeldCall> load) : CredentialStore("held"), m_load(std::move(load)) {}
-    std::optional<PcoCredentials> load(QString *) const override
-    {
-        m_load->run();
-        return std::nullopt;
-    }
-    Result remove() const override { return {}; }
-
-private:
-    std::shared_ptr<HeldCall> m_load;
 };
 
 // The real store, noting the thread of every call.
@@ -240,8 +222,7 @@ private slots:
         QVERIFY(CredentialStore(m_service).save({"app", "secret"}).ok);
         auto gated = std::make_shared<GatedLoads>(m_service);
         PlanningCenter pco(gated);
-        // Declared after pco, so its destructor runs first. Otherwise pco's destructor gives up on
-        // the held read only after its full wait (#576).
+        // Declared after pco, so its destructor runs first, and the read ends inside this test.
         const auto release = qScopeGuard([gated] { gated->release(); });
         QSignalSpy loadingChanged(&pco, &PlanningCenter::loadingChanged);
         QVERIFY(pco.loading());
@@ -258,16 +239,10 @@ private slots:
     // #576: the startup read waits for as long as a Keychain dialog stays open.
     void quittingDoesntWaitForAKeychainDialog()
     {
-        auto held = std::make_shared<HeldCall>();
+        const auto held = std::make_shared<HeldCall>();
         const auto release = qScopeGuard([held] { held->release(); });
         auto pco = std::make_unique<PlanningCenter>(std::make_shared<HeldLoads>(held));
-        pco->setKeychainQuitWait(std::chrono::milliseconds(1));
-        pco->signOut();   // waits behind the read, so it never starts
         QVERIFY(held->waitUntilStarted());
-
-        QTest::failOnWarning();
-        QTest::ignoreMessage(QtWarningMsg, "gave up waiting for the Keychain; this may not have been done: "
-                                           "remove the Planning Center sign-in");
         pco.reset();
         QVERIFY(!held->ended());
     }

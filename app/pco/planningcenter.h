@@ -12,7 +12,6 @@
 class QQmlEngine;
 class QJSEngine;
 
-#include <chrono>
 #include <memory>
 
 // The Planning Center connection for the operator (#52): sign in with a Personal Access
@@ -68,8 +67,6 @@ public:
     // For tests, sets the store that the next QML instance uses, such as one whose startup read waits (#284).
     // Passing null restores the app's own store.
     static void setQmlStore(std::shared_ptr<const CredentialStore> store);
-    // For tests: how long the destructor waits for the Keychain.
-    void setKeychainQuitWait(std::chrono::milliseconds wait) { m_keychain.setQuitWait(wait); }
 
 signals:
     void changed();

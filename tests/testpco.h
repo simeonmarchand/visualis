@@ -1,15 +1,20 @@
 #pragma once
 
 #include "pco/planningcenter.h"
+#include "heldcall.h"
 #include "testkeychain.h"
 
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QtTest>
 
+#include <memory>
+#include <optional>
+
 // A Planning Center store whose reads wait until the test calls release(), like a Keychain
-// read that a macOS access prompt delays (#284). Call release() before destroying the
-// PlanningCenter. Otherwise its destructor waits its full time, then leaves the read behind (#576).
+// read that a macOS access prompt delays (#284). Then they read the test Keychain. Call release()
+// before destroying the PlanningCenter. Otherwise the read is left behind on its thread (#576) and
+// goes on to the test Keychain while a later test uses it.
 class GatedLoads : public CredentialStore
 {
 public:
@@ -28,6 +33,22 @@ public:
 
 private:
     mutable QSemaphore m_gate;
+};
+
+// The same for a test that destroys the PlanningCenter during the read. This store never reaches a
+// Keychain, so a read left behind can't disturb later tests.
+class HeldLoads : public CredentialStore
+{
+public:
+    explicit HeldLoads(std::shared_ptr<HeldCall> load) : CredentialStore("held"), m_load(std::move(load)) {}
+    std::optional<visualis::PcoCredentials> load(QString *) const override
+    {
+        m_load->run();
+        return std::nullopt;
+    }
+
+private:
+    std::shared_ptr<HeldCall> m_load;
 };
 
 // Holds the startup Keychain read of the next PlanningCenter that QML creates until the test calls
