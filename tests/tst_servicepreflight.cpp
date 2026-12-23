@@ -992,18 +992,25 @@ private slots:
     // slide's background needs them too. The open grid rereads its slides when a file's scaling changes.
     void tilesFollowTheirFilesScaling()
     {
-        const QStringList ids = importImages({"Sunrise.png", "Cross.png"});
+        const QStringList ids = importImages({"Sunrise.png", "Cross.png", "Dove.png", "Dawn.png"});
         QVERIFY(m_services->createService("Easter Sunday"));
         const QString service = m_services->openId();
         QVERIFY(m_services->addMedia(service, ids[0], "Sunrise", -1));
         QVERIFY(m_services->addText(service, "Welcome", "Welcome to Easter Sunday"));
         QVERIFY(m_services->setItemBackground(service, itemId(1), ids[1]));
+        QVERIFY(m_services->addText(service, "Offering", "Offering"));
+        QVERIFY(m_services->setServiceBackground(service, ids[3]));
         QTRY_VERIFY(!m_services->preflightChecking());
         QCOMPARE(drawnAsset(0).value("scaling").toString(), QStringLiteral("default"));
         QCOMPARE(drawnAsset(1).value("scaling").toString(), QStringLiteral("default"));
         QCOMPARE(drawnAsset(1).value("kind").toString(), QStringLiteral("image"));
 
+        // No tile draws a file that isn't in the service, or one that's only its default background.
         QSignalSpy changed(m_services, &ServiceList::serviceChanged);
+        QVERIFY(m_media->setScaling(ids[2], "fit"));
+        QVERIFY(m_media->setScaling(ids[3], "fit"));
+        QCOMPARE(changed.count(), 0);
+
         QVERIFY(m_media->setScaling(ids[1], "fit"));
         QCOMPARE(changed.count(), 1);
         QCOMPARE(drawnAsset(0).value("scaling").toString(), QStringLiteral("default"));
