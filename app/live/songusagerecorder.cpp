@@ -36,12 +36,11 @@ void SongUsageRecorder::followOutputs(OutputController *outputs, TestPattern *pa
 {
     const auto follow = [this, outputs, pattern] {
         const QString audience = QStringLiteral("audience");
-        setAudienceShowing(outputs->isShowing(audience) && !(pattern && pattern->coveredRoles().contains(audience)));
+        setAudienceShowing(outputs->isShowing(audience) && !pattern->covers(audience));
     };
     connect(outputs, &OutputController::placementChanged, this, follow);
     connect(outputs, &OutputController::turnedOffChanged, this, follow);
-    if (pattern)
-        connect(pattern, &TestPattern::changed, this, follow);
+    connect(pattern, &TestPattern::changed, this, follow);
     follow();
 }
 

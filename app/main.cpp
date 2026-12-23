@@ -170,9 +170,10 @@ int main(int argc, char *argv[])
     }
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
-    if (songs && live && outputs) {
+    auto *pattern = engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+    if (songs && live && outputs && pattern) {
         usage.emplace(songs, live);
-        usage->followOutputs(outputs, engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern"));
+        usage->followOutputs(outputs, pattern);
     }
 
     // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;

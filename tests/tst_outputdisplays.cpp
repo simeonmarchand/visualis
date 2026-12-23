@@ -103,7 +103,9 @@ private slots:
         Outputs outputs;
         StageLayout layout(nullptr);   // draws Default, which has a Message and a Timer box
         visualis::StageMessageState message;
-        StageStatus status(&layout, &outputs.controller, &message);
+        LivestreamLook look;
+        TestPattern pattern(&outputs.controller, m_live, &look);
+        StageStatus status(&layout, &outputs.controller, &message, &pattern);
         QSignalSpy changed(&status, &StageStatus::changed);
         QTRY_VERIFY(outputs.controller.onDisplay().contains("stage"));
         QCOMPARE(status.messageProblem(), QString());
@@ -115,6 +117,17 @@ private slots:
         QVERIFY2(status.messageProblem().contains("off"), qPrintable(status.messageProblem()));
         QCOMPARE(status.timerProblem(), status.messageProblem());
         outputs.controller.setTurnedOff("stage", false);
+        QCOMPARE(status.messageProblem(), QString());
+
+        // A test pattern (#426) on the stage covers both. One on the audience doesn't.
+        changed.clear();
+        pattern.choose(TestPattern::White, "audience");
+        QCOMPARE(status.messageProblem(), QString());
+        pattern.choose(TestPattern::White, "stage");
+        QVERIFY(changed.size() > 0);
+        QCOMPARE(status.messageProblem(), QStringLiteral("a test pattern is up"));
+        QCOMPARE(status.timerProblem(), status.messageProblem());
+        pattern.stop();
         QCOMPARE(status.messageProblem(), QString());
 
         changed.clear();
@@ -157,6 +170,8 @@ private slots:
         m_songs->goLive(0);
         Outputs outputs;
         QTRY_VERIFY(outputs.controller.onDisplay().contains("audience"));
+        LivestreamLook look;
+        TestPattern pattern(&outputs.controller, m_live, &look);
         QDateTime now(QDate(2026, 12, 20), QTime(9, 0));
         SongUsageRecorder recorder(m_songs, m_live);
         recorder.setClock([&now] { return now; });
@@ -170,7 +185,7 @@ private slots:
         const auto recorded = [&] { return visualis::songUsage(*m_songs->library(), now.date(), now.date()).entries.size(); };
 
         outputs.controller.setTurnedOff("audience", true);
-        recorder.followOutputs(&outputs.controller);
+        recorder.followOutputs(&outputs.controller, &pattern);
         wait(20);
         QCOMPARE(recorded(), 0);
         outputs.controller.setTurnedOff("audience", false);
@@ -180,7 +195,8 @@ private slots:
         QCOMPARE(recorded(), 0);
 
         Outputs back;
-        recorder.followOutputs(&back.controller);
+        TestPattern backPattern(&back.controller, m_live, &look);
+        recorder.followOutputs(&back.controller, &backPattern);
         wait(4);
         QCOMPARE(recorded(), 1);
     }
@@ -587,9 +603,7 @@ private slots:
     // ends it. Nothing is live, so there's no question.
     void aTestPatternIsPutUpFromTheDisplaysPage()
     {
-        QQuickWindow *window = liveOperatorWindow();
-        m_live->clearAll();
-        QQuickWindow *settings = openDisplaysPage(window);
+        QQuickWindow *settings = openDisplaysPage(serviceOperatorWindow());
         QQuickItem *kind = findItem(settings->contentItem(), "testPatternChoice");
         QQuickItem *output = findItem(settings->contentItem(), "testPatternOutput");
         QVERIFY(kind && output);
@@ -633,7 +647,7 @@ private slots:
         choose(kind, "White");
         QTRY_VERIFY(question->property("opened").toBool());
         QCOMPARE(question->property("message").toString(),
-                 QStringLiteral("The audience and stage will see the pattern instead of the slide."));
+                 QStringLiteral("The audience and stage will see the pattern instead of what's on now."));
         QCOMPARE(testPattern()->kind(), TestPattern::None);
         QVERIFY(QMetaObject::invokeMethod(question, "reject"));
         QTRY_VERIFY(!question->property("visible").toBool());
@@ -666,28 +680,56 @@ private slots:
         QTRY_VERIFY(!question->property("visible").toBool());
     }
 
-    // While a pattern is up, the operator window says so in a banner with a Stop button, and over
-    // the preview of an output it covers.
+    // While a pattern is up, the operator window says so in a banner with a Stop button, and in the
+    // preview's badge for an output it covers.
     void theOperatorWindowSaysATestPatternIsUp()
     {
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *banner = item(window, "testPatternBanner");
-        QQuickItem *overPreview = item(window, "previewTestPattern");
-        QVERIFY(!banner->isVisible() && !overPreview->isVisible());
+        QQuickItem *badge = item(window, "previewDisplayBadge");
+        const auto badgeText = [badge] { return badge->property("text").toString(); };
+        QVERIFY(!banner->isVisible());
+        QCOMPARE(badgeText(), QStringLiteral("Display"));
 
         testPattern()->choose(TestPattern::ColorBars, "stage");
         QTRY_VERIFY(banner->isVisible());
         QCOMPARE(banner->property("text").toString(), QStringLiteral("The Color bars test pattern is up on Stage."));
-        QVERIFY(!overPreview->isVisible());   // the preview shows the audience
+        QCOMPARE(badgeText(), QStringLiteral("Display"));   // the preview shows the audience
         testPattern()->choose(TestPattern::ColorBars, "");
-        QVERIFY(overPreview->isVisible());
+        QCOMPARE(badgeText(), QStringLiteral("Test pattern"));
+        QVERIFY(badge->isVisible());
+        auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+        outputs->setTurnedOff("audience", true);   // an output that's off shows no pattern
+        QCOMPARE(badgeText(), QStringLiteral("Off"));
+        outputs->setTurnedOff("audience", false);
 
-        QTRY_VERIFY(item(window, "testPatternStop")->width() > 0);
-        QTest::qWait(50);   // the strip's layout, so the click lands on the button
-        click(window, item(window, "testPatternStop"));
+        // Until the banner is laid out, the button isn't inside it, and a click would miss.
+        QQuickItem *stop = item(window, "testPatternStop");
+        const auto inScene = [](const QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
+        QTRY_VERIFY(!inScene(stop).isEmpty() && inScene(banner).contains(inScene(stop)));
+        click(window, stop);
         QTRY_COMPARE(testPattern()->kind(), TestPattern::None);
         QTRY_VERIFY(!banner->isVisible());
-        QVERIFY(!overPreview->isVisible());
+        QCOMPARE(badgeText(), QStringLiteral("Display"));
+    }
+
+    // Clear All is the panic action, so it ends a pattern with nothing live under it, and its buttons
+    // don't look idle while there's one to end.
+    void clearAllEndsATestPattern()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        m_live->clearAll();
+        QQuickItem *toolbarButton = item(window, "toolbarClearAll");
+        QQuickItem *railButton = item(window, "clearAllButton");
+        QTRY_VERIFY(!toolbarButton->property("active").toBool() && !railButton->property("layerActive").toBool());
+
+        testPattern()->choose(TestPattern::White, "stage");
+        QVERIFY(toolbarButton->property("active").toBool());
+        QVERIFY(railButton->property("layerActive").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(testPattern()->kind(), TestPattern::None);
+        QVERIFY(!toolbarButton->property("active").toBool());
+        QVERIFY(!railButton->property("layerActive").toBool());
     }
 
 private:

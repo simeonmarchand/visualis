@@ -34,7 +34,7 @@ public:
 
     // Counts only while the audience output is on a display, not turned off, and not under a test
     // pattern (#426).
-    void followOutputs(OutputController *outputs, TestPattern *pattern = nullptr);
+    void followOutputs(OutputController *outputs, TestPattern *pattern);
     void setAudienceShowing(bool showing);
 
     // Counts the time up to now, and saves the songs that are due shortly afterwards. It runs inside

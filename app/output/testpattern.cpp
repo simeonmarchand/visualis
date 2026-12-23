@@ -7,6 +7,8 @@
 #include <QLocale>
 #include <QQmlEngine>
 
+#include <algorithm>
+
 using namespace visualis;
 
 namespace {
@@ -20,35 +22,32 @@ QString listed(const QStringList &names)
     return QLocale(QLocale::English).createSeparatedList(names);
 }
 
-QStringList allRoles(const OutputController &outputs)
+// Whether any of the layer's boxes has text. An empty box draws nothing.
+bool hasText(const Content &layer)
 {
-    QStringList roles;
-    for (const QVariant &r : outputs.roles())
-        roles << r.toMap().value("role").toString();
-    return roles;
+    return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
 }
 
-// What the output `role` draws from the live state now.
-enum class OnAir { Nothing, Slide, Other };
-
-OnAir onAir(const QString &role, const LiveState &live, const LivestreamLook &livestream)
+// Whether the output `role` draws anything live now, by what StageView, SlideImage and
+// LivestreamDisplay draw.
+bool showsSomething(const QString &role, const LiveState &live, const LivestreamLook &livestream)
 {
-    if (role == QLatin1String("stage")) {   // black and the logo don't cover the stage
-        if (live.hasSlide() && !live.textCleared())
-            return OnAir::Slide;
-        return live.stageMessage()->live().isNull() && live.stageTimer()->live().isNull() ? OnAir::Nothing : OnAir::Other;
-    }
+    // The stage keeps the slide, dimmed, when its text is cleared. Black and the logo don't cover it.
+    if (role == QLatin1String("stage"))
+        return live.hasSlide() || !live.stageMessage()->live().isNull() || !live.stageTimer()->live().isNull();
+
     const bool audience = role == QLatin1String("audience");
     if (live.cover() != LiveState::Cover::None)
-        return audience && live.cover() == LiveState::Cover::Logo ? OnAir::Other : OnAir::Nothing;
-    const Content lowerThird = live.lowerThird();
-    const bool shows = audience
-        ? live.hasContent() || (!live.background().background.isNull() && !live.backgroundCleared())
-              || (live.hasLowerThird() && lowerThird.showsOnMain())
-        : (live.hasContent() && livestream.showsLyrics()) || (live.hasLowerThird() && lowerThird.showsOnLivestream());
-    if (!shows)
-        return OnAir::Nothing;
-    return live.hasSlide() ? OnAir::Slide : OnAir::Other;
+        return audience && live.cover() == LiveState::Cover::Logo;
+    const Content content = live.content(), lowerThird = live.lowerThird();
+    if (!live.lowerThirdCleared() && hasText(lowerThird)
+        && (audience ? lowerThird.showsOnMain() : lowerThird.showsOnLivestream()))
+        return true;
+    const bool showsText = !live.textCleared() && hasText(content);
+    if (!audience)
+        return showsText && livestream.showsLyrics();
+    return showsText || (!live.textCleared() && !content.image.isEmpty())
+           || (!live.backgroundCleared() && !live.background().background.isNull());
 }
 
 } // namespace
@@ -60,6 +59,7 @@ TestPattern::TestPattern(OutputController *outputs, LiveState *live, LivestreamL
     , m_livestream(livestream)
 {
     connect(live, &LiveState::slideWentLive, this, &TestPattern::stop);
+    connect(live, &LiveState::allCleared, this, &TestPattern::stop);
     const auto outputsChanged = [this] {
         if (m_kind != None)
             emit changed();
@@ -105,22 +105,13 @@ QString TestPattern::question(Kind kind, const QString &role) const
 {
     if (kind == None || !m_outputs || !m_live || !m_livestream)
         return {};
-    const QStringList covered = coveredRoles();
-    QStringList asking;
-    bool onlySlides = true;
-    for (const QString &r : role.isEmpty() ? allRoles(*m_outputs) : QStringList{role}) {
-        if (covered.contains(r) || !m_outputs->isShowing(r))
-            continue;
-        const OnAir now = onAir(r, *m_live, *m_livestream);
-        if (now == OnAir::Nothing)
-            continue;
-        asking << r;
-        onlySlides = onlySlides && now == OnAir::Slide;
-    }
+    QStringList asking = role.isEmpty() ? m_outputs->roleNames() : QStringList{role};
+    asking.removeIf([this](const QString &r) {
+        return covers(r) || !m_outputs->isShowing(r) || !showsSomething(r, *m_live, *m_livestream);
+    });
     if (asking.isEmpty())
         return {};
-    return QStringLiteral("The %1 will see the pattern instead of %2.")
-        .arg(listed(asking), onlySlides ? QStringLiteral("the slide") : QStringLiteral("what's on now"));
+    return QStringLiteral("The %1 will see the pattern instead of what's on now.").arg(listed(asking));
 }
 
 QVariantList TestPattern::kinds() const
@@ -133,9 +124,9 @@ QVariantList TestPattern::kinds() const
 
 QStringList TestPattern::coveredRoles() const
 {
-    if (m_kind == None || !m_outputs)
-        return {};
-    return m_role.isEmpty() ? allRoles(*m_outputs) : QStringList{m_role};
+    QStringList roles = m_outputs ? m_outputs->roleNames() : QStringList();
+    roles.removeIf([this](const QString &role) { return !covers(role); });
+    return roles;
 }
 
 QStringList TestPattern::shownOn() const

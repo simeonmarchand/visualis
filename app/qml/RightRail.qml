@@ -109,17 +109,18 @@ Rectangle {
             iconName: "monitor"
 
             VBadge {
-                id: displayBadge
                 objectName: "previewDisplayBadge"
                 // The output this preview represents.
                 readonly property string role: PreviewLayout.shownId === "" ? "audience" : "stage"
                 // An output that's off (#422) shows black on its display, whatever the preview shows.
                 readonly property bool outputOff: OutputController.turnedOff.includes(role)
+                // A test pattern (#426) covers what the preview shows.
+                readonly property bool patternUp: TestPattern.shownOn.includes(role)
                 // A stage template is on a display only if it's the one the stage output draws.
                 visible: OutputController.onDisplay.includes(role)
                          && (role === "audience" || PreviewLayout.shownId === StageLayout.drawnId)
-                text: outputOff ? "Off" : "Display"
-                tone: outputOff ? "warning"
+                text: outputOff ? "Off" : patternUp ? "Test pattern" : "Display"
+                tone: outputOff || patternUp ? "warning"
                     : role === "audience" ? "success" : "next"   // teal marks the stage display in use
                 showDot: true
             }
@@ -251,26 +252,6 @@ Rectangle {
                         }
                     }
 
-                    // The preview keeps showing the live state, which returns when the test pattern
-                    // (#426) ends.
-                    Rectangle {
-                        objectName: "previewTestPattern"
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 1
-                        height: 24
-                        visible: displayBadge.visible && TestPattern.shownOn.includes(displayBadge.role)
-                        color: Theme.bgElevated
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "Test pattern up"
-                            font: Theme.fontCaption
-                            color: Theme.warning
-                        }
-                    }
-
                     // Draws the live border in an overlay at the top z-order so BackgroundView never paints over it.
                     Rectangle {
                         anchors.fill: parent
@@ -299,8 +280,9 @@ Rectangle {
                     objectName: "clearAllButton"
                     labelText: "Clear All"
                     shortcutHint: "Esc"
-                    // Clear All removes a cover too (#360).
+                    // Clear All removes a cover (#360) and a test pattern (#426) too.
                     layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
+                                 || TestPattern.kind !== TestPattern.None
                     onClicked: Commands.run("clear_all")
                 }
 

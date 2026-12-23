@@ -1,3 +1,4 @@
+#include "live/commands.h"
 #include "live/livestate.h"
 #include "live/recovery.h"
 #include "output/livestreamlook.h"
@@ -18,15 +19,19 @@ using namespace visualis;
 
 namespace {
 
-LiveItem song()
+// A library song with these slides.
+LiveItem songOf(const QStringList &slides)
 {
     Song s;
     s.id = QUuid::createUuid();
     s.title = "Joy to the World";   // public domain
-    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {"Joy to the world", "Let earth receive her King"}}};
+    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", slides}};
     s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {s.groups[0].id}, {}}};
     return liveSong(s, {}, templateSet({}), {});
 }
+
+LiveItem song() { return songOf({"Joy to the world", "Let earth receive her King"}); }
+LiveItem blankSlide() { return songOf({""}); }
 
 // The outputs as they are at launch: the operator on Fake A, the audience on Fake B, the stage on
 // Fake C, and no display for the livestream.
@@ -135,12 +140,25 @@ private slots:
         Room room;
         room.live.show(song(), 0);
         room.pattern.choose(TestPattern::FocusGrid, "stage");
-        room.live.goToBlack();
-        room.live.clearText();
         room.live.pickBackground("#112233");
-        room.live.clearAll();
+        room.live.setLogo(QUuid::createUuid());
+        for (const char *command : {"black", "logo", "clear_text", "clear_lower_third", "clear_background"})
+            QVERIFY2(runCommand(room.live, command), command);
         QCOMPARE(room.pattern.kind(), TestPattern::FocusGrid);
         QVERIFY(room.live.next());
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+    }
+
+    // Clear All is the panic action, so it leaves no pattern up, even with nothing live under it.
+    void clearAllEndsIt()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        room.pattern.choose(TestPattern::White, "");
+        QVERIFY(runCommand(room.live, "clear_all"));
+        QCOMPARE(room.pattern.kind(), TestPattern::None);
+        room.pattern.choose(TestPattern::White, "");
+        QVERIFY(runCommand(room.live, "clear_all"));
         QCOMPARE(room.pattern.kind(), TestPattern::None);
     }
 
@@ -166,18 +184,18 @@ private slots:
                  QStringLiteral("The Color bars test pattern is on, but no output it's for is showing."));
     }
 
-    // During a service, the operator is asked before a pattern hides a slide.
+    // During a service, the operator is asked before a pattern hides what's live.
     void aLiveOutputAsksFirst()
     {
         Room room;
         QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());   // nothing is live
         room.live.show(song(), 0);
         QCOMPARE(room.pattern.question(TestPattern::White, "audience"),
-                 QStringLiteral("The audience will see the pattern instead of the slide."));
+                 QStringLiteral("The audience will see the pattern instead of what's on now."));
         QCOMPARE(room.pattern.question(TestPattern::White, "stage"),
-                 QStringLiteral("The stage will see the pattern instead of the slide."));
+                 QStringLiteral("The stage will see the pattern instead of what's on now."));
         QCOMPARE(room.pattern.question(TestPattern::White, ""),
-                 QStringLiteral("The audience and stage will see the pattern instead of the slide."));
+                 QStringLiteral("The audience and stage will see the pattern instead of what's on now."));
         QCOMPARE(room.pattern.question(TestPattern::None, ""), QString());
         QCOMPARE(room.pattern.kind(), TestPattern::None);   // asking puts nothing up
     }
@@ -192,9 +210,35 @@ private slots:
         room.outputs.setTurnedOff("audience", false);
         room.live.goToBlack();
         QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
-        QVERIFY(!room.pattern.question(TestPattern::White, "stage").isEmpty());   // black doesn't cover the stage
         room.live.clearAll();
-        QCOMPARE(room.pattern.question(TestPattern::White, ""), QString());
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
+        room.live.show(blankSlide(), 0);   // such as an intro, with no background
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
+    }
+
+    // The stage keeps the slide's text through black and Clear All, dimmed once it's cleared, with
+    // the title, the notes and the next slide.
+    void theStageAsksWhileItHasASlide()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        for (const char *command : {"black", "clear_text", "clear_all"}) {
+            QVERIFY2(runCommand(room.live, command), command);
+            QVERIFY2(!room.pattern.question(TestPattern::White, "stage").isEmpty(), command);
+        }
+    }
+
+    // With the text cleared, the background is still up.
+    void theAudienceAsksForABackgroundUnderClearedText()
+    {
+        Room room;
+        room.live.show(song(), 0);
+        room.live.pickBackground("#112233");
+        room.live.clearText();
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"),
+                 QStringLiteral("The audience will see the pattern instead of what's on now."));
+        room.live.clearBackground();
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
     }
 
     // The logo, a background, or a stage message is live without a slide.
@@ -224,8 +268,43 @@ private slots:
         room.putTheLivestreamOnADisplay();
         room.live.show(song(), 0);
         QCOMPARE(room.pattern.question(TestPattern::White, "livestream"),
-                 QStringLiteral("The livestream will see the pattern instead of the slide."));
+                 QStringLiteral("The livestream will see the pattern instead of what's on now."));
+        room.live.goToBlack();
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
+        room.live.goToBlack();
         room.look.setShowsLyrics(false);
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
+    }
+
+    // The stream draws no background, and no picture of a presentation slide (#345).
+    void theLivestreamDoesntAskForAPicture()
+    {
+        Room room;
+        room.putTheLivestreamOnADisplay();
+        LiveItem picture = blankSlide();
+        picture.slides[0].content->image = "/slide.png";
+        room.live.show(picture, 0);
+        room.live.pickBackground("#112233");
+        QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
+        room.live.clearBackground();
+        QVERIFY(!room.pattern.question(TestPattern::White, "audience").isEmpty());   // it draws the picture
+    }
+
+    // A lower third asks on the outputs it's routed to (#387), whatever the stream's text setting.
+    void aLowerThirdAsksWhereItShows()
+    {
+        Room room;
+        room.putTheLivestreamOnADisplay();
+        room.look.setShowsLyrics(false);
+        LiveItem item = song();
+        for (LiveSlide &s : item.slides) {
+            s.lowerThird = std::exchange(s.content, std::nullopt);
+            s.lowerThird->route = LowerThirdRoute::Livestream;
+        }
+        room.live.show(item, 0);
+        QVERIFY(!room.pattern.question(TestPattern::White, "livestream").isEmpty());
+        QCOMPARE(room.pattern.question(TestPattern::White, "audience"), QString());
+        room.live.clearLowerThird();
         QCOMPARE(room.pattern.question(TestPattern::White, "livestream"), QString());
     }
 
@@ -237,7 +316,7 @@ private slots:
         room.pattern.choose(TestPattern::White, "audience");
         QCOMPARE(room.pattern.question(TestPattern::ColorBars, "audience"), QString());
         QCOMPARE(room.pattern.question(TestPattern::ColorBars, ""),
-                 QStringLiteral("The stage will see the pattern instead of the slide."));
+                 QStringLiteral("The stage will see the pattern instead of what's on now."));
     }
 
     // The live state, the crash journal and the settings know nothing of a pattern, so a relaunch

@@ -98,6 +98,8 @@ public:
 
     QVariantList displays();
     QVariantList roles() const;
+    // The `role` of each entry of `roles`, in order.
+    QStringList roleNames() const;
     QVariantMap assignments() const;
     QStringList onDisplay() const;
     // True when the output is on a display and not turned off, so the audience or the stage sees it.

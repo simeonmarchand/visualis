@@ -328,7 +328,7 @@ ScrollView {
 
         Label {
             Layout.fillWidth: true
-            text: "Checks focus, color and edges before a service. It ends when a slide goes live or Settings closes."
+            text: "Checks focus, color and edges before a service. It ends on Clear All, when a slide goes live, or when Settings closes."
             font: Theme.fontCaption
             color: Theme.textSecondary
             wrapMode: Text.WordWrap

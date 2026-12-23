@@ -376,7 +376,7 @@ Rectangle {
                 objectName: "toolbarClearAll"
                 iconName: "clear-all"
                 danger: true
-                active: toolbar.anyLive
+                active: toolbar.anyLive || TestPattern.kind !== TestPattern.None   // it ends a pattern too (#426)
                 compact: true
                 focusPolicy: Qt.NoFocus
                 tooltipText: "Clear All"

@@ -21,7 +21,8 @@ class LiveState;
 //
 // It isn't part of the live state, so the slide, the background and the crash journal carry on
 // under it, and ending it shows what's there. It ends when a slide goes live, so it can't hide a
-// service, and it is never saved. An output that's off (#422) stays off.
+// service, and on Clear All, which leaves nothing on screen. It is never saved. An output that's off
+// (#422) stays off.
 class TestPattern : public QObject
 {
     Q_OBJECT
@@ -58,6 +59,8 @@ public:
     QVariantList kinds() const;
     Kind kind() const { return m_kind; }
     QString role() const { return m_role; }
+    // Whether the pattern is for the output `role`. If it is, nobody sees what the output draws.
+    bool covers(const QString &role) const { return m_kind != None && (m_role.isEmpty() || m_role == role); }
     QStringList coveredRoles() const;
     QStringList shownOn() const;
     QString status() const;
