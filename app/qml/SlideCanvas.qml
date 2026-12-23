@@ -167,8 +167,7 @@ FocusScope {
         anchors.fill: parent
         aspect: canvas.aspect
         problems: canvas.problems
-        onScreenText: canvas.live ? LiveMark.sentence : ""
-        onScreenLit: LiveMark.onScreen
+        onScreenBar.live: canvas.live
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY
         frame: canvas.activeFrame

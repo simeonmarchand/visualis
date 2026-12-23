@@ -24,21 +24,19 @@ Song repeatingSong()
     return song;
 }
 
-QString key(const Song &song, int group, int slide = 0)
+// The slides as Edit lists them, in the song's own arrangement with its disabled slides.
+QVariantList listed(const Song &song)
 {
-    return slideKey(song.groups[group].id, slide);
+    QVariantList out;
+    for (const LiveSlide &s : liveSong(song, {}, templateSet({}), {}, /*includeDisabled=*/true).slides)
+        out << QVariantMap{{"key", slideKey(s.slide.groupId, s.slide.indexInGroup)}, {"text", s.slide.text}};
+    return out;
 }
 
-// The keys as Edit lists them, in the song's own arrangement.
-QStringList listed(const Song &song)
-{
-    return {key(song, 0), key(song, 1, 0), key(song, 1, 1), key(song, 2), key(song, 1, 0), key(song, 1, 1)};
-}
-
-LiveItem serviceItem(const Song &song)
+LiveItem serviceItem(const Song &song, const QUuid &id = QUuid::createUuid())
 {
     ServiceItem item;
-    item.id = QUuid::createUuid();
+    item.id = id;
     item.kind = ServiceItem::Kind::Song;
     item.ref = song.id;
     return liveItem(item, song, templateSet({}), {});
@@ -70,13 +68,12 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(listed(song));
+        document.setSlides(listed(song));
         QVERIFY(!document.live());
         QCOMPARE(document.row(), -1);
 
         QVERIFY(live.show(serviceItem(song), 3));
         QVERIFY(document.live());
-        QCOMPARE(document.slideKey(), key(song, 2));
         QCOMPARE(document.row(), 3);
 
         QVERIFY(live.show(liveSong(song, {}, templateSet({}), {}), 0));
@@ -90,12 +87,11 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(listed(song));
+        document.setSlides(listed(song));
         QVERIFY(live.show(serviceItem(song)));
         QVERIFY(document.live());
         QVERIFY(live.show(serviceItem(other)));
         QVERIFY(!document.live());
-        QCOMPARE(document.slideKey(), QString());
         QCOMPARE(document.row(), -1);
     }
 
@@ -116,29 +112,28 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(listed(song));
+        document.setSlides(listed(song));
         QVERIFY(live.show(serviceItem(song), 2));
         QCOMPARE(document.row(), 2);
         QVERIFY(live.goToSlide(5));
         QCOMPARE(document.row(), 5);
-        QCOMPARE(document.slideKey(), key(song, 1, 1));
     }
 
     // The service can play the song in another order than Edit lists it.
     void aServicesOwnOrderFindsTheSlideInEditsOrder()
     {
         Song song = repeatingSong();
-        const QStringList inEdit = listed(song);
+        const QVariantList inEdit = listed(song);
         song.arrangements[0].sequence = {song.groups[2].id, song.groups[1].id, song.groups[1].id, song.groups[1].id};
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(inEdit);
+        document.setSlides(inEdit);
         QVERIFY(live.show(serviceItem(song), 0));
         QCOMPARE(document.row(), 3);   // Verse 2
         QVERIFY(live.goToSlide(5));    // the third Chorus, where Edit lists two
         QCOMPARE(document.row(), 4);
-        document.setSlideKeys({key(song, 0)});   // an arrangement in Edit without the Chorus
+        document.setSlides(inEdit.first(1));   // an arrangement in Edit without the Chorus
         QCOMPARE(document.row(), -1);
         QVERIFY(document.live());
     }
@@ -151,10 +146,69 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(listed(song));
+        document.setSlides(listed(song));
         QVERIFY(live.show(serviceItem(song), 1));
         QCOMPARE(live.currentText(), QStringLiteral("Louder"));
         QCOMPARE(document.row(), 2);
+    }
+
+    // Edits to a song while it's live, in a group of slides "A", "B" and so on. A song live from the library
+    // stays as it went live (#44), so a slide is marked only if its text is what the audience sees. A
+    // service's live copy takes the edit, and the mark stays on the slide it shows then.
+    void anEditMarksOnlyTheTextTheAudienceSees_data()
+    {
+        QTest::addColumn<QStringList>("before");
+        QTest::addColumn<int>("live");
+        QTest::addColumn<QStringList>("after");
+        QTest::addColumn<int>("fromLibrary");
+        QTest::addColumn<int>("fromService");
+
+        QTest::newRow("nothing near it") << QStringList{"A", "B"} << 0 << QStringList{"A", "B2"} << 0 << 0;
+        QTest::newRow("a slide before it is split") << QStringList{"A", "B"} << 1 << QStringList{"A1", "A2", "B"} << -1 << 1;
+        QTest::newRow("a slide before it is removed") << QStringList{"A", "B", "C"} << 1 << QStringList{"B", "C"} << -1 << 1;
+        QTest::newRow("it moves") << QStringList{"A", "B"} << 1 << QStringList{"B", "A"} << -1 << 1;
+        QTest::newRow("its own text") << QStringList{"A", "B"} << 1 << QStringList{"A", "B2"} << -1 << 1;
+        QTest::newRow("it's the last and is removed") << QStringList{"A", "B"} << 1 << QStringList{"A"} << -1 << 0;
+        QTest::newRow("text on two slides, the first removed")
+            << QStringList{"B", "B", "C"} << 1 << QStringList{"B", "C"} << -1 << 1;
+        // Either slide has the text that the audience sees.
+        QTest::newRow("text on two slides, one added before")
+            << QStringList{"B", "B"} << 1 << QStringList{"A", "B", "B"} << 1 << 1;
+    }
+    void anEditMarksOnlyTheTextTheAudienceSees()
+    {
+        QFETCH(QStringList, before);
+        QFETCH(int, live);
+        QFETCH(QStringList, after);
+        QFETCH(int, fromLibrary);
+        QFETCH(int, fromService);
+        Song song;
+        song.id = QUuid::createUuid();
+        song.groups = {Group{QUuid::createUuid(), "Verse 1", {}, before}};
+        Song edited = song;
+        edited.groups[0].slides = after;
+
+        LiveState library;
+        LiveDocument document(&library);
+        document.setDocumentId(idText(song.id));
+        document.setSlides(listed(song));
+        QVERIFY(library.show(liveSong(song, {}, templateSet({}), {}), live));
+        QCOMPARE(document.row(), live);
+        document.setSlides(listed(edited));
+        QCOMPARE(document.row(), fromLibrary);
+        QVERIFY(document.live());   // the bar stays
+
+        LiveState service;
+        LiveDocument inService(&service);
+        inService.setDocumentId(idText(song.id));
+        inService.setSlides(listed(song));
+        const LiveItem item = serviceItem(song);
+        QVERIFY(service.show(item, live));
+        QCOMPARE(inService.row(), live);
+        inService.setSlides(listed(edited));
+        QVERIFY(service.update(serviceItem(edited, item.id())));
+        QCOMPARE(inService.row(), fromService);
+        QCOMPARE(inService.slides().at(inService.row()).toMap().value("text").toString(), service.currentText());
     }
 
     // PassageEditor names a reading by its service item, and each slide by its group's id alone.
@@ -164,7 +218,8 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(item.id()));
-        document.setSlideKeys({idText(QUuid::createUuid()), idText(item.slides[0].slide.groupId)});
+        document.setSlides({QVariantMap{{"key", idText(QUuid::createUuid())}, {"text", "Hello"}},
+                            QVariantMap{{"key", idText(item.slides[0].slide.groupId)}, {"text", "Hello"}}});
         QVERIFY(live.show(item));
         QVERIFY(document.live());
         QCOMPARE(document.row(), 1);
@@ -177,7 +232,7 @@ private slots:
         LiveState live;
         LiveDocument document(&live);
         document.setDocumentId(idText(song.id));
-        document.setSlideKeys(listed(song));
+        document.setSlides(listed(song));
         QSignalSpy changed(&document, &LiveDocument::changed);
         QVERIFY(live.show(serviceItem(song)));
         QCOMPARE(changed.count(), 1);

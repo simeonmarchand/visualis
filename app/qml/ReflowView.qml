@@ -48,13 +48,17 @@ SongSessionView {
     readonly property string cursorKey: view.session.groups.length > 0
         ? view.session.slideKeyAt(lyricsArea.text, lyricsArea.cursorPosition) : ""
 
-    // Which slide of the song or reading is live (#578).
+    // Which slide of the song, and of the reading, is live (#578).
     LiveDocument {
-        id: liveDocument
-        documentId: view.showsReading ? view.readingSession.documentId : view.session.documentId
-        slideKeys: view.showsReading ? view.readingSession.previewSlides.map(s => s.key) : []
+        id: songLive
+        documentId: view.session.documentId
+        slides: songPreview.slides
     }
-    readonly property string onScreenText: liveDocument.live ? LiveMark.sentence : ""
+    LiveDocument {
+        id: readingLive
+        documentId: view.readingSession.documentId
+        slides: view.readingSession.previewSlides
+    }
 
     Connections {
         target: view.session
@@ -90,8 +94,7 @@ SongSessionView {
             OnScreenBar {
                 id: songBar
                 objectName: "reflowOnScreenBar"
-                text: view.onScreenText
-                lit: LiveMark.onScreen
+                live: songLive.live
             }
         }
         Label {
@@ -142,10 +145,10 @@ SongSessionView {
                     // and not in it, so the text, the caret and the scroll place don't change.
                     LiveBadge {
                         objectName: "reflowLive"
-                        // Through `groups` too, as cursorKey is.
-                        readonly property int start: liveDocument.slideKey !== "" && view.visible
-                                                     && !view.showsReading && view.session.groups.length > 0
-                            ? view.session.slideStart(lyricsArea.text, liveDocument.slideKey) : -1
+                        readonly property string key: songPreview.slides[songLive.row]?.key ?? ""
+                        // Through `groups` too, as cursorKey is, so it's found again once a typing pause applies the text.
+                        readonly property int start: view.visible && view.session.groups.length > 0
+                            ? view.session.slideStart(lyricsArea.text, key) : -1
                         // Read again when the lines wrap differently.
                         readonly property rect line: start >= 0 && lyricsArea.contentHeight > 0 && lyricsArea.width > 0
                             ? lyricsArea.positionToRectangle(start) : Qt.rect(0, 0, 0, 0)
@@ -153,23 +156,24 @@ SongSessionView {
                         x: lyricsArea.width - width - Theme.md
                         y: Math.round(line.y + (line.height - height) / 2)
                     }
-                    // Never shown: the width of the longest mark.
+                    // Never shown. It's as wide as the widest mark.
                     VBadge {
                         id: liveMetrics
                         visible: false
-                        text: "CLEARED"
+                        text: LiveMark.longestText
                     }
                 }
             }
 
             SongPreview {
+                id: songPreview
                 objectName: "reflowPreview"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 slides: view.session.groupSlides   // each group once, as the text has them
                 currentKey: view.cursorKey
-                liveKey: view.showsReading ? "" : liveDocument.slideKey
+                liveRow: songLive.row
             }
         }
     }
@@ -191,8 +195,7 @@ SongSessionView {
             }
             OnScreenBar {
                 objectName: "readingOnScreenBar"
-                text: view.onScreenText
-                lit: LiveMark.onScreen
+                live: readingLive.live
             }
             VButton {
                 objectName: "resetReadingBreaks"
@@ -245,7 +248,7 @@ SongSessionView {
                     // Beside the text and out of the layout, so the verses don't move (#578).
                     LiveBadge {
                         objectName: "verseSlideLive"
-                        visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === liveDocument.row
+                        visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === readingLive.row
                         anchors.left: parent.right
                         anchors.leftMargin: Theme.sm
                         anchors.verticalCenter: parent.verticalCenter

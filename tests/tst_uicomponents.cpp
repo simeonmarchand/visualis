@@ -563,6 +563,29 @@ private slots:
         QVERIFY(buttonStart.x() + button->width() <= callout->width());
     }
 
+    // #578: at oneLineWidth the whole message shows on one line, and any less cuts it off.
+    void aCalloutKnowsTheWidthOfItsMessage()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\n"
+                          "import Visualis.Ui\n"
+                          "VCallout {\n"
+                          "    property real by: 0\n"
+                          "    width: oneLineWidth - by; height: 24; compact: true; singleLine: true; icon: 'monitor'\n"
+                          "    text: 'Live, but covered by the logo'\n"
+                          "}\n",
+                          QUrl("qrc:/tst_uicomponents/calloutwidth.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QQuickItem *label = findItem(qobject_cast<QQuickItem *>(root.get()), "calloutText");
+        QVERIFY(label);
+        QTRY_VERIFY(label->width() > 0);
+        QTRY_VERIFY(!label->property("truncated").toBool());
+        root->setProperty("by", 2);
+        QTRY_VERIFY(label->property("truncated").toBool());
+    }
+
     // #320: without buttons, the icon stays beside the first line of a message that wraps. The preflight
     // card in the narrow sidebar has this layout. With buttons, the icon is centred on the row.
     void aCalloutIconSitsByTheFirstLineUnlessThereAreButtons()

@@ -277,6 +277,12 @@ private slots:
         QCOMPARE(mark.offScreenReason(), QStringLiteral("on the livestream only"));
     }
 
+    // Reflow keeps this much space free.
+    void theLongestWordIsKnown()
+    {
+        QCOMPARE(LiveMark::longestText(), QStringLiteral("CLEARED"));
+    }
+
     // The word for the whole output, which the right rail shows. It counts everything that's on,
     // whichever slide put it there.
     void theOutputsWordCountsEverythingThatIsOn_data()

@@ -89,6 +89,16 @@ QString LiveMark::text() const
     return wordFor(m_state);
 }
 
+QString LiveMark::longestText()
+{
+    QString longest;
+    for (const State state : {Live, Cleared, Black, Logo, Stream}) {
+        if (const QString word = wordFor(state); word.size() > longest.size())
+            longest = word;
+    }
+    return longest;
+}
+
 QString LiveMark::offScreenReason() const
 {
     switch (m_state) {

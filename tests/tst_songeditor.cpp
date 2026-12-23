@@ -201,6 +201,10 @@ private slots:
         // Lines typed above it, not applied yet, move it down.
         const QString typed = QString(text).replace("[Intro]", "[Intro]\nnew line");
         QCOMPARE(m_editor->slideStart(typed, keys[2]), int(typed.indexOf("[Chorus]")));
+        // Until a slide typed in the same group is applied, the group's keys can name other slides.
+        const QString split = QString(text).replace("That saved", "new slide\n\nThat saved");
+        QCOMPARE(m_editor->slideStart(split, keys[1]), -1);
+        QCOMPARE(m_editor->slideStart(split, keys[2]), int(split.indexOf("[Chorus]")));
     }
 
     void titleAndCreditsSave()

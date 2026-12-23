@@ -134,6 +134,11 @@ private slots:
         // It's in the space over the slide, not on it.
         QVERIFY(bar->mapRectToScene(bar->boundingRect()).bottom() <= canvasBefore.top());
 
+        // A click on the bar reaches the canvas under it, which deselects.
+        session(window)->selectSlide(session(window)->previewSlides().value(1).toMap().value("key").toString(), false);
+        click(window, bar);
+        QTRY_VERIFY(session(window)->selectedKeys().isEmpty());
+
         m_live->clearText();
         QTRY_COMPARE(badge->property("text").toString(), QStringLiteral("CLEARED"));
         QCOMPARE(bar->property("text").toString(), QStringLiteral("Live, but cleared"));

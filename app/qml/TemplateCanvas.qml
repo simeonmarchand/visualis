@@ -34,14 +34,19 @@ EditorCanvas {
 
     problems: [editor.error].concat(editor.warnings).filter(s => s !== "").join("\n")
     note: editor.builtIn ? "The built-in template can't be changed. Duplicate it to make one you can." : ""
-    // A new background waits for the next slide, because LiveState changes the background only when a slide
-    // goes live.
-    onScreenText: onStage ? "On the stage now" + (changesShow ? ". Changes show at once." : "")
-                : !onSlide ? ""
-                : !LiveMark.onScreen ? "Used by the live slide, but " + LiveMark.offScreenReason
-                : "Used on screen now"
-                  + (changesShow ? ". Changes show at once, except the background." : "")
-    onScreenLit: onStage || LiveMark.onScreen
+    onScreenBar.text: {
+        const changes = changesShow ? ". Changes show at once." : ""
+        if (onStage)
+            return "On the stage now" + changes
+        if (!onSlide)
+            return ""
+        if (!LiveMark.onScreen)
+            return "Used by the live slide, but " + LiveMark.offScreenReason
+        return "Used on screen now" + changes
+    }
+    // LiveState changes the background only when a slide goes live.
+    onScreenBar.detail: onSlide && LiveMark.onScreen && changesShow ? "A new background shows with the next slide." : ""
+    onScreenBar.lit: onStage || LiveMark.onScreen
     safeAreaX: editor.safeAreaX
     safeAreaY: editor.safeAreaY
     frame: regionFrame.dragFrame

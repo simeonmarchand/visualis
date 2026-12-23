@@ -16,9 +16,8 @@ Item {
     property string problems: ""
     // A note under the problems, such as why nothing here can be changed.
     property string note: ""
-    // What the audience or the stage sees of this, over the canvas (#578). See OnScreenBar.
-    property string onScreenText: ""
-    property bool onScreenLit: false
+    // Says whether the audience or the stage sees this (#578). The editor sets its `live`, or its text.
+    readonly property alias onScreenBar: onScreenBar
     property real safeAreaX: 0
     property real safeAreaY: 0
     // The selected box that the status bar describes, as fractions of the artboard.
@@ -183,6 +182,7 @@ Item {
                 // It's in the margin over the artboard, on the viewport and not its content, so nothing
                 // moves when it comes or goes. On a zoomed canvas, scrolling to the top clears the slide of it.
                 OnScreenBar {
+                    id: onScreenBar
                     objectName: "canvasOnScreenBar"
                     parent: stageViewport
                     anchors.top: parent.top
@@ -190,8 +190,6 @@ Item {
                     anchors.right: parent.right
                     anchors.margins: 2
                     z: 1
-                    text: canvas.onScreenText
-                    lit: canvas.onScreenLit
                 }
 
                 Item {

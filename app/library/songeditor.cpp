@@ -408,25 +408,29 @@ QString SongEditor::slideKeyAt(const QString &text, int position) const
 
 int SongEditor::slideStart(const QString &text, const QString &key) const
 {
-    if (key.isEmpty())
+    const std::optional<SlideRef> slide = parseSlideKey(key);
+    if (!slide)
         return -1;
-    for (int group = 0; group < m_song.groups.size(); ++group) {
-        const Group &g = m_song.groups[group];
-        for (int slide = 0; slide < g.slides.size(); ++slide) {
-            if (slideKey(g.id, slide) != key)
-                continue;
-            // Slides come in order in the text, so a binary search over its lines reads it only a few times.
-            QList<int> lines{0};
-            for (qsizetype at = text.indexOf(QLatin1Char('\n')); at >= 0; at = text.indexOf(QLatin1Char('\n'), at + 1))
-                lines << int(at + 1);
-            const auto start = std::partition_point(lines.cbegin(), lines.cend(), [&](int line) {
-                const LyricsPosition at = lyricsPositionAt(text, line);
-                return std::pair(at.group, at.slide) < std::pair(group, slide);
-            });
-            return start != lines.cend() && slideKeyAt(text, *start) == key ? *start : -1;
-        }
-    }
-    return -1;
+    const auto g = std::find_if(m_song.groups.cbegin(), m_song.groups.cend(),
+                                [&](const Group &group) { return group.id == slide->group; });
+    const int group = int(g - m_song.groups.cbegin());
+
+    QList<int> lines{0};
+    for (qsizetype at = text.indexOf(QLatin1Char('\n')); at >= 0; at = text.indexOf(QLatin1Char('\n'), at + 1))
+        lines << int(at + 1);
+    // Slides come in order in the text, so a binary search over its lines reads it only a few times.
+    const auto firstLineOf = [&](int wantedGroup, int wantedSlide) {
+        return std::partition_point(lines.cbegin(), lines.cend(), [&](int line) {
+            const LyricsPosition at = lyricsPositionAt(text, line);
+            return std::pair(at.group, at.slide) < std::pair(wantedGroup, wantedSlide);
+        });
+    };
+    const auto start = firstLineOf(group, slide->index);
+    if (start == lines.cend() || slideKeyAt(text, *start) != key)
+        return -1;
+    // While the group has another number of slides in the text, the key can name another slide there.
+    const int lastLine = *std::prev(firstLineOf(group + 1, 0));
+    return lyricsPositionAt(text, lastLine).slide + 1 == g->slides.size() ? *start : -1;
 }
 
 QVariantList SongEditor::groups() const

@@ -66,7 +66,7 @@ FocusScope {
     LiveDocument {
         id: liveDocument
         documentId: shell.session.documentId
-        slideKeys: slideStrip.slideRows.map(r => r.slide.key)
+        slides: slideStrip.slideRows.map(r => r.slide)
     }
 
     // For the document panel's background pickers too.

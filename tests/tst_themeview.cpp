@@ -67,9 +67,11 @@ private slots:
         QVERIFY(m_songs->goLive(0));   // a library song takes its new template then
         QTRY_VERIFY(note->isVisible());
         QCOMPARE(note->property("text").toString(),
-                 QStringLiteral("Used on screen now. Changes show at once, except the background."));
+                 QStringLiteral("Used on screen now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QStringLiteral("A new background shows with the next slide."));
         m_live->goToBlack();
         QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used by the live slide, but black"));
+        QCOMPARE(note->property("detail").toString(), QString());
 
         auto *stage = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
         const QString stageId = m_editor->create("Our stage", "stage");
