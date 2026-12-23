@@ -150,8 +150,9 @@ ColumnLayout {
             height: grid.cellHeight
             asRow: grid.listView
             stacked: grid.columns === 1
-            // Black and the logo stay on, so the audience wouldn't see the file yet.
-            clickHint: pane.clicksGoLive && !LiveMark.covered ? "Click to put it on screen" : ""
+            // Black, the logo and a test pattern stay on, so the audience wouldn't see the file yet.
+            clickHint: pane.clicksGoLive && !LiveMark.covered && !TestPattern.coveredRoles.includes("audience")
+                ? "Click to put it on screen" : ""
             playlistId: pane.playlistId
             isSelected: modelData.id === pane.selectedId
             acceptsMoves: pane.canReorder && pane.onTop
