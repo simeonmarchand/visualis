@@ -832,8 +832,8 @@ private slots:
         QVERIFY(!findItem(stage, "stageFill_timer")->isVisible());
     }
 
-    // The time left in the audience's video (#563) appears in the stage's box for it, and on no other
-    // output. With no video that ends, the box draws nothing, not even its fill.
+    // The time left in the audience's video (#563) appears in its box on the stage and on no other
+    // output. When no video has an end, the box draws nothing, not even its fill.
     void aVideosTimeLeftShowsOnTheStageOnly()
     {
         m_fakePlayer = std::make_unique<BackgroundPlayer>(

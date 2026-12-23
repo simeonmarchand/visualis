@@ -115,8 +115,8 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Remote control from a phone on the local network, and a stage view for musicians' phones or tablets. Both are web pages, because mobile apps are out of scope (3.4; #374).
 
 **Running a service**
-- Stage timers are done (#372). They count down from a duration, count down to a time of day, or count up. The operator starts, pauses, restarts and clears them from a saved list in the right rail. Only one can be up at a time, and the stage template's Timer box shows it. Service-item timing is still to come (#562).
-- The stage can show how much is left of a video that plays once (#563), in the stage template's Video time left box. The Default stage layout has no such box.
+- Stage timers are done (#372). A timer counts down from a duration, counts down to a time of day, or counts up. The operator starts, pauses, restarts and clears timers from a saved list in the right rail. Only one timer can be up at a time, and the stage template's Timer box shows it. Service-item timing is not done yet (#562).
+- The stage can show how much is left of a video that plays once (#563). The time appears in the stage template's Video time left box. The Default template doesn't have this box.
 - Stage messages such as "Wrap up" are done (#373). The operator shows and clears them from a saved list in the right rail. A message can include the clock and the stage timer in its text and can clear itself after a set time. The stage template's Message box sets its look. Keys or MIDI cues that show a message are still to come.
 - Props, announcement loops (#376), and masks (#436), each a layer with its own clear button (5.2). Slide timers advance a slide or item automatically and move to the next service item when the item ends (#377).
 - Macros: one button, key, or MIDI cue runs several commands (#428). Next and previous background commands, and a command that shows a slide on stage screens only (#423).
@@ -379,7 +379,7 @@ The key rule is that **outputs are views of one live state**. The live state hol
   - The operator can switch the active stage display's layout from the right rail during a service (#396).
   - The Message box shows the stage message the operator put up (#373). Clear All, black, the logo, new slides and service changes don't clear the message, because they act on the audience output. After a crash, the restart brings the message back for the time it had left.
   - The Timer box shows the stage timer that's up (#372). The same clears and changes leave it running. The timer follows the Mac's clock, so a restart after a crash brings it back where it would have been.
-  - The Video time left box shows how much is left of a video that plays once (#563). It keeps its reading while the video is paused, and keeps counting under black and the logo, which don't stop the video. It is empty for a looping video, after the last frame, and while the background is cleared.
+  - The Video time left box shows how much is left of a video that plays once (#563). It keeps its reading while the video is paused. It keeps counting under black and the logo, because they don't stop the video. It is empty for a looping video, after the last frame, and while the background is cleared.
 - **Frame pacing:** outputs render on vsync. Transitions are GPU animations. Measure dropped frames in every benchmark.
 - **Mac specifics to verify:** fullscreen windows vs. borderless windows sized to the display, macOS Spaces/Mission Control behavior, and "Displays have separate Spaces" settings [Unverified; P1 tests both modes].
 

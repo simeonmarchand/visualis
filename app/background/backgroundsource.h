@@ -39,7 +39,7 @@ public:
 
     // A video's transport (#361), in milliseconds. A still has no transport and ignores these calls.
     virtual bool paused() const { return false; }
-    // Whether a video set to play once reached its end and holds its last frame.
+    // Whether a video set to play once has reached its end and is holding its last frame.
     virtual bool hasEnded() const { return false; }
     virtual void setPaused(bool) {}
     virtual qint64 position() const { return 0; }

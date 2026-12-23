@@ -84,11 +84,11 @@ The stage output shows the musicians and the speaker what comes next. For exampl
 
 ### A video's time left
 
-The stage can show how much of the video on screen is left, such as `1:42`, so the people on stage know when to walk on. The built-in Default template doesn't have a box for it. Add one to a stage template of your own in **Edit Stage…**: click **+** (Add box), then pick **Video time left**.
+The stage can show how much of the video on screen is left, such as `1:42`, so the people on stage know when to walk on. The built-in Default template doesn't have a box for this. To add one to your own stage template, open **Edit Stage…**, click **+** (Add box), then pick **Video time left**.
 
-- Only a video that plays once has a time left. A looping video never ends, so the box stays empty. To make a video play once, click the loop button on the background card.
-- The time stops while the video is paused, and follows when you drag the scrub bar.
-- Black and the logo don't stop the video, so the time keeps counting. If you clear the background, the time goes away.
+- Only a video that plays once has a time left. The box stays empty for a looping video, because it never ends. To make a video play once, click the loop button on the background card.
+- The time stops while the video is paused. It updates when you drag the scrub bar and let go.
+- Black and the logo don't stop the video, so the time keeps counting. If you clear the background, the box goes empty.
 
 ### Stage messages
 

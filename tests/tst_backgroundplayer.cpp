@@ -74,7 +74,7 @@ public:
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
-    // The last position a player reports can fall just short of the length, so `at` stays as it is.
+    // The last position a player reports can be just short of the length, so `at` stays as it is.
     void end()
     {
         isEnded = true;
@@ -1577,8 +1577,8 @@ private slots:
         QVERIFY(sourceFor("/media/b")->playOnce);
     }
 
-    // #563: a video that plays once shows how much of it is left, rounded up as the stage timers are.
-    // It changes once per second shown, however often the position does.
+    // A video that plays once shows its time left, rounded up like the stage timers (#563).
+    // The text changes once per second shown, however often the position changes.
     void aVideoThatPlaysOnceShowsItsTimeLeft()
     {
         const QUuid a = add(true, "/media/a");
@@ -1606,7 +1606,7 @@ private slots:
         QCOMPARE(m_player->timeLeft(), QStringLiteral("1:06:28"));
     }
 
-    // #563: a video that loops has no end. Neither has a still or a color.
+    // A looping video has no end, and neither does a still or a color (#563).
     void onlyAVideoWithAnEndShowsItsTimeLeft()
     {
         const QUuid a = add(true, "/media/a"), still = add(false, "/media/still");
@@ -1638,8 +1638,8 @@ private slots:
         QCOMPARE(m_player->timeLeft(), QStringLiteral("0:05"));
     }
 
-    // After the last frame there is nothing left, even if the position stopped just short of the
-    // length. Scrubbing back or playing it again brings the reading back.
+    // After the last frame there is no time left, even if the position stopped just short of the
+    // length. Scrubbing back or playing the video again brings the time left back.
     void anEndedVideoShowsNoTimeLeft()
     {
         const QUuid a = add(true, "/media/a");
@@ -1670,7 +1670,8 @@ private slots:
         QCOMPARE(m_player->timeLeft(), QStringLiteral("0:28"));
     }
 
-    // A cleared video plays on unseen, so its reading goes at once and comes back where the video is.
+    // A cleared video keeps playing unseen, so its time left disappears at once. When it comes back,
+    // it matches the video's current position.
     void aClearedVideoShowsNoTimeLeft()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -1683,7 +1684,7 @@ private slots:
         m_live->showBackground();
         QCOMPARE(m_player->timeLeft(), QStringLiteral("0:20"));
 
-        // A pick shows the layer again, but never the cleared video's reading.
+        // A pick shows the layer again, but never the cleared video's time left.
         m_live->clearBackground();
         QTRY_COMPARE(m_player->opacity(), 0.0);
         QSignalSpy changed(m_player.get(), &BackgroundPlayer::timeLeftChanged);
@@ -1714,8 +1715,8 @@ private slots:
         QVERIFY(!sourceFor("/media/a")->isPaused);
     }
 
-    // The reading belongs to the video on screen: not to one still loading, nor to one a dip hasn't
-    // brought in yet.
+    // The time left is for the video on screen. A video that is still loading, or that a dip hasn't
+    // brought in yet, doesn't show one.
     void theTimeLeftFollowsTheVideoOnScreen()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");

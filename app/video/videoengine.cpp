@@ -45,8 +45,8 @@ VideoEngine::VideoEngine(Backend backend, QObject *parent)
 
 VideoEngine::~VideoEngine()
 {
-    // Stopping the player signals. The engine's owner may be partway through its own destruction, so
-    // it must not hear that.
+    // Stopping the player emits a signal. The engine's owner may be partway through its own
+    // destruction, so it must not receive that signal.
     const QSignalBlocker quiet(this);
     // The player is a child, which QObject would delete after the hub and its GPU context.
     stopPlayer();

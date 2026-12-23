@@ -90,8 +90,8 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
-    // How much of the video on screen is left, for the stage (#563), for example "1:42". Empty unless
-    // the video plays once, since a looping video has no end.
+    // The time left in the video on screen, for the stage (#563), for example "1:42". Empty unless
+    // the video plays once, because a looping video has no end.
     Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY timeLeftChanged)
     // The background on screen, in LiveState.backgroundId's format. The loop button reads it (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)

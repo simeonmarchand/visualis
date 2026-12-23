@@ -644,11 +644,11 @@ QString BackgroundPlayer::timeText() const
 
 void BackgroundPlayer::updateTimeLeft()
 {
-    // Black and the logo cover the video but don't stop it, so it keeps its reading.
+    // Black and the logo cover the video but don't stop it, so the time left still shows.
     const Slot &front = *m_slots[m_front];
     const BackgroundSource *t = transport();
     const bool ends = t && front.playsOnce && !t->hasEnded();
-    // The duration is 0 until it's known, which leaves nothing to show.
+    // The duration is 0 until it's known. Until then there is no time left to show.
     const qint64 left = ends && !m_cleared && front.opacity > 0 ? t->duration() - t->position() : 0;
     const QString text = left > 0 ? formatReading(left, true) : QString();
     if (text == m_timeLeft)

@@ -34,8 +34,8 @@ namespace visualis {
 //     "source": "current_slide",   // what a stage region shows: current_slide|current_slide_image|
 //                                  // next_slide|next_slide_image|audience_output|item_title|
 //                                  // group_name|next_slide_group|next_arrangement_group|clock|timer|
-//                                  // video_time_left|notes|next_slide_notes|message|fixed_text;
-//                                  // absent is current_slide
+//                                  // video_time_left|notes|next_slide_notes|message|fixed_text.
+//                                  // If absent, it is current_slide.
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
 //     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",

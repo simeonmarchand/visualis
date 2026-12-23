@@ -432,8 +432,8 @@ private slots:
         QVERIFY(!source.paused());
     }
 
-    // Reaching the end, and leaving it by a scrub, change what paused() and hasEnded() say, so both are
-    // transport changes. Each is signalled once the new state can be read.
+    // Reaching the end changes what paused() and hasEnded() return, and so does scrubbing away from
+    // it, so both are transport changes. Each signal is emitted once the new state can be read.
     void endingAndScrubbingBackAreTransportChanges()
     {
         VideoSource source(fakeBackend());
@@ -456,9 +456,9 @@ private slots:
         QCOMPARE(ended.size(), 2);
     }
 
-    // Stopping the engine's player reports a transport change. When the background player goes away
-    // with a video on screen, as when the app quits, it must not act on that one: its slots are
-    // already being destroyed.
+    // Stopping the engine's player reports a transport change. The background player can be destroyed
+    // with a video on screen, for example when the app quits. It must not act on that change, because
+    // its slots are already being destroyed.
     void aBackgroundPlayerGoesAwayWhileItsVideoPlays()
     {
         const auto shown = pickVideo(MediaAsset::AtEnd::Loop);
@@ -469,7 +469,7 @@ private slots:
         QVERIFY(!fakePlayer());
     }
 
-    // #563: the time left that the stage shows, from the player's own position, length and end.
+    // The time left that the stage shows, from the player's own position, length and end (#563).
     void theTimeLeftFollowsThePlayer()
     {
         const auto shown = pickVideo(MediaAsset::AtEnd::Hold);
@@ -763,7 +763,7 @@ private:
     // The engine's player, or null while the engine has none.
     FakePlayer *fakePlayer() const { return m_player.data(); }
 
-    // A background player over the fake video player.
+    // A background player that uses the fake video player.
     struct ShownVideo
     {
         const QUuid video = QUuid::createUuid();
