@@ -62,6 +62,8 @@ qt_add_library(visualis_core STATIC
     media/mediafiles.h
     media/mediajson.cpp
     media/mediajson.h
+    media/mediaplaylist.cpp
+    media/mediaplaylist.h
     media/mediaresolve.cpp
     media/mediaresolve.h
     media/mediasearch.cpp

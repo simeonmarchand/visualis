@@ -8,6 +8,7 @@
 #include "live/stagemessage.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
+#include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
 #include "service/servicestore.h"
@@ -360,6 +361,129 @@ private slots:
         QCOMPARE(moved.alreadyThere.slideLabels, 0);
         QCOMPARE(loadSavedList(*fresh.library, kind).items, list);
         QCOMPARE(importLibrary(folder, *fresh.library).imported.slideLabels, 0);
+    }
+
+    // Media playlists (#419) import by id. If the library already has a playlist, it keeps its own version.
+    void mediaPlaylistsTheLibraryLacksAreAdded()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {snow.id, art.id}, {{"color", "#112233"}}};
+        const MediaPlaylist christmas{QUuid::createUuid(), "Christmas", {snow.id}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {loops, christmas})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaPlaylist own{christmas.id, "Advent", {}, {}};
+        QVERIFY(to.library->setSetting(kind.setting, savedListToJson(kind, {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.mediaPlaylists, 1);
+        QCOMPARE(r.alreadyThere.mediaPlaylists, 1);
+        QCOMPARE(loadSavedList(*to.library, kind).items, (QList<MediaPlaylist>{own, loops}));
+        QCOMPARE(importLibrary(folder, *to.library).imported.mediaPlaylists, 0);
+
+        QVERIFY(QFile::remove(folder + "/media-playlists.json"));   // the manifest still lists two
+        TestLibrary third;
+        QCOMPARE(importLibrary(folder, *third.library).problems.size(), 1);
+    }
+
+    // Both are kept, as two songs with the same title are, and the report says so.
+    void aPlaylistWithANameTheLibraryHasIsAWarning()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaPlaylist theirs{QUuid::createUuid(), "Announcements", {}, {}};
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {theirs, loops})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaPlaylist own{QUuid::createUuid(), "announcements", {}, {}};
+        QVERIFY(to.library->setSetting(kind.setting, savedListToJson(kind, {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join('\n')));
+        QCOMPARE(r.imported.mediaPlaylists, 2);
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("\"Announcements\"") && r.warnings[0].contains("both are kept"), qPrintable(r.warnings[0]));
+        QVERIFY(importLibrary(folder, *to.library).warnings.isEmpty());   // it's there already
+
+        // Two in the export can have the same name too.
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {theirs, own})).ok());
+        QTemporaryDir second;
+        TestLibrary empty;
+        QCOMPARE(importLibrary(from.exportTo(second.path()), *empty.library).warnings.size(), 1);
+    }
+
+    // Adding the export's version would put it ahead of the library's own, and a newer version would then
+    // skip its own as a repeat.
+    void aPlaylistTheLibraryHasInANewerFormStaysAsItIs()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaPlaylist loops{QUuid("6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11"), "Loops", {}, {}};
+        const MediaPlaylist other{QUuid::createUuid(), "Other", {}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {loops, other})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const QString newer = R"([{"id":"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11","media":{"files":[]},"name":"Newer"}])";
+        QVERIFY(to.library->setSetting(kind.setting, newer).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QCOMPARE(r.imported.mediaPlaylists, 1);
+        QCOMPARE(r.problems.size(), 1);
+        QVERIFY2(r.problems[0].contains("\"Loops\""), qPrintable(r.problems[0]));
+        const SavedList<MediaPlaylist> saved = loadSavedList(*to.library, kind);
+        QCOMPARE(saved.items, QList<MediaPlaylist>{other});
+        QCOMPARE(saved.skipped, QJsonDocument::fromJson(newer.toUtf8()).array());
+    }
+
+    // The library can have an exported file under a different id. The playlist then lists the library's id.
+    void anImportedPlaylistListsTheLibrarysOwnFiles()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {art.id, snow.id}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {loops})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        TestLibrary to;
+        const MediaAsset mine = to.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow (mine).mp4"));
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.problems.isEmpty(), qPrintable(r.problems.join('\n')));
+        QCOMPARE(loadSavedList(*to.library, kind).items.value(0).media, (QList<QUuid>{art.id, mine.id}));
+    }
+
+    void filesThatWerentImportedAreLeftOutOfTheirPlaylists()
+    {
+        const SavedListKind<MediaPlaylist> &kind = savedMediaPlaylists();
+        TestLibrary from;
+        const MediaAsset snow = from.addMedia("snow video", QStringLiteral("mp4"), QStringLiteral("Snow.mp4"));
+        const MediaAsset art = from.addMedia("album art", QStringLiteral("jpg"), QStringLiteral("Art.jpg"));
+        const MediaPlaylist loops{QUuid::createUuid(), "Loops", {snow.id, art.id}, {}};
+        const MediaPlaylist stills{QUuid::createUuid(), "Stills", {art.id}, {}};
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, {loops, stills})).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        QVERIFY(QFile::remove(folder + "/media/" + snow.file));
+
+        TestLibrary to;
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QCOMPARE(r.imported.mediaPlaylists, 2);
+        const QStringList lines = r.problems.filter("Media playlist \"Loops\"");
+        QCOMPARE(lines.size(), 1);
+        QVERIFY(r.problems.filter("Stills").isEmpty());
+        const QList<MediaPlaylist> saved = loadSavedList(*to.library, kind).items;
+        QCOMPARE(saved.value(0).media, QList<QUuid>{art.id});
+        QCOMPARE(saved.value(1).media, QList<QUuid>{art.id});
     }
 
     void badSlideLabelsInAnExportAreReported()

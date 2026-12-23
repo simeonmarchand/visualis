@@ -182,6 +182,20 @@ struct MediaLibrary::ImportRun {
     QList<MediaImportFile> pending;   // finished by the worker, not yet saved, in order
     bool waitingForLock = false;
     SongLibrary::ImportSummary summary;
+    QList<QUuid> assets;      // of the files now in the library, for `imported`
+    ImportedInto imported;
+
+    // Records a file that is in the library as `asset`, whether it was just added or already there.
+    void fileImported(const MediaImportFile &file, const QUuid &asset)
+    {
+        summary.imported << file.name;
+        assets << asset;
+    }
+    void alreadyThere(const MediaImportFile &file, const MediaAsset &existing)
+    {
+        summary.skipped << std::pair{file.name, QStringLiteral("already in the library as \"%1\"").arg(existing.originalName)};
+        assets << existing.id;
+    }
 };
 
 MediaLibrary::MediaLibrary(SongLibrary *songs, QObject *parent)
@@ -250,7 +264,7 @@ void MediaLibrary::libraryChanged()
         saveFinishedFiles();
 }
 
-bool MediaLibrary::importFiles(const QList<QUrl> &urls)
+bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
 {
     if (!m_store || !m_songs || !m_songs->library() || m_import)
         return false;
@@ -293,6 +307,7 @@ bool MediaLibrary::importFiles(const QList<QUrl> &urls)
     m_import->state = state;
     m_import->mediaFolder = mediaFolder;
     m_import->summary.noun = QStringLiteral("files");
+    m_import->imported = std::move(imported);
     connect(thread, &QThread::finished, this, [this] {
         m_import->threadDone = true;
         saveFinishedFiles();
@@ -376,7 +391,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
         const QFileInfo there(containedPath(m_import->mediaFolder, existing->file));
         if (there.isFile() && there.size() == QFileInfo(f.partial).size()) {
             removePartials(f);
-            summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
+            m_import->alreadyThere(f, *existing);
             return true;
         }
         // A crash or power loss left the row without its whole file (#113). This copy has the
@@ -387,7 +402,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
             summary.failed << std::pair{f.name, published.error};
             return true;
         }
-        summary.imported << f.name;
+        m_import->fileImported(f, existing->id);
         summary.warnings << QStringLiteral("%1: replaced the library's missing or damaged copy of \"%2\"")
                                 .arg(f.name, existing->originalName);
         return true;
@@ -430,7 +445,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
     if (!r.ok) {
         // Another Visualis saved the same content first (the hash is unique): a skip.
         if (const std::optional<MediaAsset> existing = m_store->findByHash(asset.contentHash)) {
-            summary.skipped << std::pair{f.name, QStringLiteral("already in the library as \"%1\"").arg(existing->originalName)};
+            m_import->alreadyThere(f, *existing);
             return true;
         }
         // Unlink only a file this import put there and no row uses. One that was already
@@ -444,7 +459,7 @@ bool MediaLibrary::saveOne(MediaImportFile &f)
                                                    : r.error};
         return true;
     }
-    summary.imported << f.name;
+    m_import->fileImported(f, asset.id);
     for (const QString &w : std::as_const(f.warnings))
         summary.warnings << QStringLiteral("%1: %2").arg(f.name, w);
     return true;
@@ -488,6 +503,8 @@ void MediaLibrary::finishImport()
         summary.filesDone = run->state->done;
         summary.filesTotal = run->state->total;   // -1 if stopped before the files were counted
         summary.stopped = run->state->stop && (summary.filesTotal < 0 || summary.filesDone < summary.filesTotal);
+        if (run->imported && !run->assets.isEmpty())
+            summary.addedTo = run->imported(run->assets);
         setReport(SongLibrary::importReport(summary));
     }
     emit importingChanged();
@@ -644,6 +661,17 @@ QVariantMap MediaLibrary::asset(const QString &id) const
             return assetMap(a);
     }
     return {};
+}
+
+QVariantList MediaLibrary::assetsIn(const QStringList &ids, const QString &search) const
+{
+    QVariantList out;
+    for (const QString &id : ids) {
+        const auto asset = m_snapshot.assets.constFind(QUuid::fromString(id));
+        if (asset != m_snapshot.assets.cend() && SongLibrary::matches(asset->originalName, search))
+            out << assetMap(*asset);
+    }
+    return out;
 }
 
 QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const

@@ -285,12 +285,31 @@ private slots:
         QCOMPARE(byDefault->property("text").toString(), QStringLiteral("Default (Fill)"));
         QVERIFY(byDefault->property("chosen").toBool());
         QVERIFY(!fit->property("chosen").toBool());
-        // Setting VISUALIS_SNAPSHOT_DIR saves a picture of the menu there, for a person to check.
-        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
-            window->grabWindow().save(dir + "/media-tile-menu.png");
+        snapshot(window, "media-tile-menu");
 
         QVERIFY(QMetaObject::invokeMethod(fit, "triggered"));
         QCOMPARE(media->asset(cross).value("scaling"), QVariant("fit"));
+    }
+
+    // The same drag still adds the file to the service. During the drag, the playlist's grid stays shown
+    // beneath the service and accepts no drops there.
+    void aPlaylistTileDragsIntoTheService()
+    {
+        const QStringList files{importImage("Cross"), importImage("Dove")};
+        const QString loops = playlists()->add("Loops", files);
+        QQuickWindow *window = serviceOperatorWindow();   // Song 1, Song 2, Offering, Song 3, Song 4
+        QQuickItem *onto = item(window, "serviceItem1");
+        const QPoint end = centre(onto);
+        openPlaylist(window, loops);
+        QVERIFY(findItem(mediaTile(window, files[1]), "playlistReorderDrop")->isEnabled());
+        const bool sprangOpen = carryViaServicesTab(window, mediaTile(window, files[0]), end);
+        QQuickItem *beneath = findMediaTile(window, files[1]);
+        const bool takesDrops = beneath && findItem(beneath, "playlistReorderDrop")->isEnabled();
+        QTest::mouseRelease(window, Qt::LeftButton, {}, end);
+        QVERIFY(sprangOpen && beneath);
+        QVERIFY(!takesDrops);
+        QTRY_COMPARE(m_services->items().size(), 6);
+        QCOMPARE(playlists()->mediaIn(loops), files);
     }
 
     // #495: the loop button in the background transport changes the end action of the background on
@@ -1731,55 +1750,6 @@ private:
         if (!tile)
             qFatal("no presentation tile");
         return tile;
-    }
-
-    // Imports a one-color image as `title`; returns its asset id. Each call uses a new color,
-    // because the media library dedups by content.
-    QString importImage(const QString &title)
-    {
-        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
-        QTemporaryDir in;
-        QImage image(16, 9, QImage::Format_RGB32);
-        image.fill(QColor::fromHsv((media->assets().size() * 47) % 360, 255, 255));
-        const QString file = in.filePath(title + ".png");
-        if (!image.save(file))
-            qFatal("couldn't write the test image");
-        QSignalSpy finished(media, &MediaLibrary::importFinished);
-        if (!media->importFiles({QUrl::fromLocalFile(file)}) || !finished.wait(10'000))
-            qFatal("the test image didn't import");
-        for (const QVariant &a : media->assets())
-            if (a.toMap().value("name").toString() == title + ".png")
-                return a.toMap().value("id").toString();
-        qFatal("no imported asset %s", qPrintable(title));
-    }
-
-    // The Media tab's tile for asset `id`, after showing the tab; fails when there's none
-    // within 2 s (the grid's delegates can come a frame after the tab shows).
-    static QQuickItem *mediaTile(QQuickWindow *window, const QString &id)
-    {
-        click(window, item(window, "mediaTab"));
-        for (int waited = 0; waited < 2000; waited += 20) {
-            if (QQuickItem *tile = findMediaTile(window, id))
-                return tile;
-            QTest::qWait(20);
-        }
-        qFatal("no media tile for %s", qPrintable(id));
-    }
-
-    // Returns the Media tab's tile for asset `id` without waiting, or null when there is none.
-    static QQuickItem *findMediaTile(QQuickWindow *window, const QString &id)
-    {
-        for (int i = 0;; ++i) {
-            QQuickItem *tile = findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(i));
-            if (!tile || tile->property("modelData").toMap().value("id").toString() == id)
-                return tile;
-        }
-    }
-
-    static void rightClick(QQuickWindow *window, QQuickItem *item)
-    {
-        const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-        QTest::mouseClick(window, Qt::RightButton, {}, centre.toPoint());
     }
 
     QQuickWindow *activeOperatorWindow()

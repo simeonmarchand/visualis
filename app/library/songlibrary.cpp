@@ -484,6 +484,8 @@ QString SongLibrary::importReport(const ImportSummary &s)
         lines << QStringLiteral("The import was stopped after %1 of %2 files.").arg(s.filesDone).arg(s.filesTotal);
     lines << (s.source.isEmpty() ? QStringLiteral("Imported %1 %2.").arg(s.imported.size()).arg(s.noun)
                                  : QStringLiteral("Imported %1 %2 %3.").arg(s.imported.size()).arg(s.noun, s.source));
+    if (!s.addedTo.isEmpty())
+        lines << s.addedTo;
     // Skips grouped by reason, in the order first seen, each file named so it can be found.
     QStringList reasons;
     QHash<QString, QStringList> files;

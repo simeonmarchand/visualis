@@ -240,6 +240,19 @@ std::optional<QSet<QString>> MediaStore::contentHashes() const
     return out;
 }
 
+std::optional<QSet<QUuid>> MediaStore::ids() const
+{
+    QSqlQuery q(m_library.database());
+    if (!q.exec("SELECT id FROM media_asset"))
+        return std::nullopt;
+    QSet<QUuid> out;
+    while (q.next())
+        out.insert(QUuid::fromString(q.value(0).toString()));
+    if (q.lastError().isValid())   // a read that stopped part way
+        return std::nullopt;
+    return out;
+}
+
 MediaStore::Result MediaStore::remove(const QUuid &id)
 {
     const std::optional<MediaAsset> asset = load(id);

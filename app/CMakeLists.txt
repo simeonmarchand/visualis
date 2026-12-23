@@ -129,6 +129,9 @@ qt_add_qml_module(visualis_ui
         qml/PresentationDrag.qml
         qml/SongDrag.qml
         qml/MediaPane.qml
+        qml/MediaTileMenu.qml
+        qml/MediaPlaylistBar.qml
+        qml/AddToPlaylistMenu.qml
         qml/PresentationsPane.qml
         qml/PercentField.qml
         qml/RegionFrameOverlay.qml
@@ -239,6 +242,8 @@ qt_add_qml_module(visualis_ui
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
+        library/mediaplaylists.cpp
+        library/mediaplaylists.h
         library/mediapreflight.cpp
         library/mediapreflight.h
         library/presentationlibrary.h library/presentationlibrary.cpp

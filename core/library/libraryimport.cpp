@@ -23,8 +23,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace visualis {
 
@@ -287,8 +289,9 @@ LibraryExportContents readLibraryExport(const QString &folder, const QString &me
         return out;
     }
 
-    // An older export has no stage messages (#373), stage timers (#372), slide labels (#405) or song
-    // usage entries (#565), and has no counts for them.
+    // An older export has no media playlists (#419), stage messages (#373), stage timers (#372), slide
+    // labels (#405) or song usage entries (#565), and has no counts for them.
+    out.mediaPlaylists = readSavedList(r, in, kMediaPlaylists, savedMediaPlaylists(), manifest.counts, "mediaPlaylists");
     out.stageMessages = readSavedList(r, in, kStageMessages, savedStageMessages(), manifest.counts, "stageMessages");
     out.stageTimers = readSavedList(r, in, kStageTimers, savedStageTimers(), manifest.counts, "stageTimers");
     out.slideLabels = readSavedList(r, in, kSlideLabels, savedSlideLabels(), manifest.counts, "slideLabels");
@@ -388,9 +391,10 @@ struct LibraryImportWriter::State {
     void writeSong(ImportFile file);
     void writePresentation(Presentation presentation);
     void writeService(Service service);
-    // Each saved list is one setting, so one write saves it.
+    void writeMediaPlaylists(QList<MediaPlaylist> playlists);
+    // Each saved list is one setting, so one write saves it. Returns whether that worked.
     template <typename T>
-    void writeSavedList(const SavedListKind<T> &kind, const QList<T> &items, int LibraryImportCounts::*count);
+    bool writeSavedList(const SavedListKind<T> &kind, const QList<T> &items, int LibraryImportCounts::*count);
     void writeSongUsage(const QList<SongUsage> &entries);
 };
 
@@ -510,7 +514,7 @@ void LibraryImportWriter::State::writeService(Service service)
 }
 
 template <typename T>
-void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, const QList<T> &items,
+bool LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, const QList<T> &items,
                                                 int LibraryImportCounts::*count)
 {
     const AddedToSavedList r = addToSavedList(library, kind, items);
@@ -518,6 +522,52 @@ void LibraryImportWriter::State::writeSavedList(const SavedListKind<T> &kind, co
         result.problems << QStringLiteral("%1: %2").arg(capitalized(kind.many), r.error);
     result.imported.*count = r.added;
     result.alreadyThere.*count = r.alreadyThere;
+    return r.error.isEmpty();
+}
+
+void LibraryImportWriter::State::writeMediaPlaylists(QList<MediaPlaylist> playlists)
+{
+    const std::optional<QSet<QUuid>> known = MediaStore(library).ids();
+    const SavedList<MediaPlaylist> own = loadSavedList(library, savedMediaPlaylists());
+    QSet<QUuid> ownIds;
+    QSet<QString> names;   // of the library's playlists and those added, in one case, as the app compares them
+    for (const MediaPlaylist &playlist : own.items) {
+        ownIds.insert(playlist.id);
+        names.insert(playlist.name.toCaseFolded());
+    }
+    // The library can have a playlist in a newer version's form. Adding the export's copy would put it
+    // first, and the newer version would then skip the library's own as a repeat.
+    QSet<QUuid> unreadable;
+    for (const QJsonValue &stored : own.skipped)
+        unreadable.insert(QUuid::fromString(stored["id"].toString()));
+    playlists.removeIf([&](const MediaPlaylist &playlist) {
+        if (ownIds.contains(playlist.id) || !unreadable.contains(playlist.id))
+            return false;
+        result.problems << QStringLiteral("Media playlist \"%1\": the library already has it in a form this version "
+                                          "can't read, so it wasn't imported").arg(playlist.name);
+        return true;
+    });
+    QStringList sameName;
+    for (MediaPlaylist &playlist : playlists) {
+        for (QUuid &id : playlist.media)
+            id = remapped(id);
+        const qsizetype left = playlist.keepOnly(known);
+        // Two of the export's assets can match the same library asset. add() then adds it only once.
+        playlist.add(std::exchange(playlist.media, {}));
+        if (ownIds.contains(playlist.id))
+            continue;
+        if (left > 0)
+            result.problems << QStringLiteral("Media playlist \"%1\": %2 left out, because the import didn't add %3")
+                                   .arg(playlist.name, left == 1 ? QStringLiteral("1 file was") : QStringLiteral("%1 files were").arg(left),
+                                        left == 1 ? QStringLiteral("it") : QStringLiteral("them"));
+        if (const QString name = playlist.name.toCaseFolded(); !names.contains(name))
+            names.insert(name);
+        else
+            sameName << QStringLiteral("Media playlist \"%1\": the library already has a playlist with this name; "
+                                       "both are kept").arg(playlist.name);
+    }
+    if (writeSavedList(savedMediaPlaylists(), playlists, &LibraryImportCounts::mediaPlaylists))
+        result.warnings << sameName;
 }
 
 void LibraryImportWriter::State::writeSongUsage(const QList<SongUsage> &entries)
@@ -545,6 +595,8 @@ LibraryImportWriter::LibraryImportWriter(Library &library, LibraryExportContents
         s.jobs << [&s, presentation] { s.writePresentation(presentation); };
     for (const Service &service : std::as_const(contents.services))
         s.jobs << [&s, service] { s.writeService(service); };
+    if (!contents.mediaPlaylists.isEmpty())
+        s.jobs << [&s, items = contents.mediaPlaylists] { s.writeMediaPlaylists(items); };
     if (!contents.stageMessages.isEmpty())
         s.jobs << [&s, items = contents.stageMessages] {
             s.writeSavedList(savedStageMessages(), items, &LibraryImportCounts::stageMessages);
