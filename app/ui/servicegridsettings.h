@@ -1,7 +1,8 @@
 #pragma once
 
+#include "ui/viewsetting.h"
+
 #include <QObject>
-#include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
 // How Show mode shows the open service (#410). It shows a grid of tiles, a list of thumbnails with
@@ -28,15 +29,12 @@ public:
     static constexpr int kDefaultTileWidth = 220;
 
     explicit ServiceGridSettings(QObject *parent = nullptr);
-    // Saves a width that hasn't been saved yet.
-    ~ServiceGridSettings() override;
 
     View view() const { return m_view; }
     // Ignores a number that isn't a View.
     void setView(View view);
-    int tileWidth() const { return m_tileWidth; }
-    // Clamps `width` to [minTileWidth, maxTileWidth]. A slider drag sets the width many times a
-    // second, so it's saved only after it stops changing for a moment.
+    int tileWidth() const { return m_tileWidth.value(); }
+    // Clamps `width` to [minTileWidth, maxTileWidth].
     void setTileWidth(int width);
     static int minTileWidth() { return kMinTileWidth; }
     static int maxTileWidth() { return kMaxTileWidth; }
@@ -47,9 +45,6 @@ signals:
     void tileWidthChanged();
 
 private:
-    void saveTileWidth();
-
-    QTimer m_saveTileWidth;
-    View m_view = Grid;
-    int m_tileWidth = kDefaultTileWidth;
+    View m_view;
+    TileWidthSetting m_tileWidth;
 };
