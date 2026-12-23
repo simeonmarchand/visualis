@@ -122,6 +122,8 @@ target_compile_definitions(tst_songjson PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SO
 visualis_add_test(tst_livestate visualis_core)
 visualis_add_test(tst_liveitem visualis_core)
 visualis_add_test(tst_livejournal visualis_core)
+visualis_add_test(tst_livemark Qt6::Quick visualis_ui visualis_core)
+target_include_directories(tst_livemark PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_stagemessage visualis_core)
 visualis_add_test(tst_stagetimer visualis_core)
 visualis_add_test(tst_itemtiming visualis_core)

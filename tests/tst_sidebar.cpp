@@ -130,6 +130,32 @@ private slots:
         QVERIFY(!edgeBar(item(window, "librarySong1")));
     }
 
+    // #577: the live item's bar and icon, and its service's badge, match the mark in Show.
+    void theLiveItemAndServiceFollowClearsAndCovers()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->goLive(1));
+        QTRY_VERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "live"));
+        const auto *theme = m_engine->singletonInstance<QObject *>("Visualis.Ui", "Theme");
+        const auto iconColor = [&] { return item(window, "itemIcon1")->property("color").value<QColor>(); };
+        QCOMPARE(iconColor(), theme->property("live").value<QColor>());
+
+        m_live->clearText();
+        QVERIFY(edgeBarIs(item(window, "serviceItem1"), 3, "offScreen"));
+        QCOMPARE(iconColor(), theme->property("offScreen").value<QColor>());
+
+        click(window, item(window, "drillBack"));
+        QTRY_VERIFY(shown(window, "serviceRows"));
+        QQuickItem *badge = findItem(serviceRow(window, m_services->openId()), "serviceLiveBadge");
+        QVERIFY(badge && badge->isVisible());
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("CLEARED"));
+        QVERIFY(!badge->property("filled").toBool());
+        m_live->goToBlack();
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("BLACK"));
+        m_live->goToSlide(0);
+        QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
+    }
+
     // #263: switching to other tabs leaves the Services tab unchanged, so returning to it shows
     // the service.
     void theServicesTabRemembersItsService()

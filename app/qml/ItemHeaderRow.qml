@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // One service item's header in Show mode's whole-service grid (#156): collapse, title, slide
-// count, LIVE when it's on screen, inline Arrangements bar (#189), and Edit… for a song, a
+// count, LiveBadge when it's live, inline Arrangements bar (#189), and Edit… for a song, a
 // reading (#206), or a text item (#507). A header has a color and a settings menu (#412).
 Item {
     id: header
@@ -102,11 +102,9 @@ Item {
                     filled: true   // unfilled, its text is too faint on the bar
                     text: "Not in library"
                 }
-                VBadge {
+                LiveBadge {
+                    objectName: "gridHeaderLive" + header.itemIndex
                     visible: header.live
-                    tone: "live"
-                    filled: true
-                    text: "LIVE"
                 }
 
                 // Counts the slides that can go live, as the tiles are numbered, and notes the

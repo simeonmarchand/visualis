@@ -172,12 +172,14 @@ ColumnLayout {
                 selected: row.isSelected
                 hovered: rowHover.hovered
                 live: row.isLive
+                liveColor: LiveMark.onScreen ? Theme.live : Theme.offScreen
                 restColor: row.isHeader ? Theme.bgSurface : "transparent"
             }
 
             // Leading kind icon (hidden on section headers).
             VIcon {
                 id: kindIcon
+                objectName: "itemIcon" + row.itemIndex
                 visible: !row.isHeader
                 anchors.left: rowBg.left
                 anchors.leftMargin: Theme.sm + 2
@@ -185,7 +187,7 @@ ColumnLayout {
                 name: pane.iconForKind(row.modelData.kind)
                 size: 13
                 color: row.modelData.kind === "placeholder" ? Theme.warning
-                     : (row.isLive ? Theme.live
+                     : (row.isLive ? rowBg.liveColor
                      : (row.isSelected ? Theme.accent
                      : (rowHover.hovered ? Theme.textSecondary : Theme.textTertiary)))
             }

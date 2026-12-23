@@ -1,0 +1,106 @@
+#include "live/livemark.h"
+
+#include "live/audienceview.h"
+
+#include <QQmlEngine>
+
+using namespace visualis;
+
+namespace {
+
+// The mark for the live slide itself, ignoring any cover.
+LiveMark::State slideMark(const LiveState &live)
+{
+    const auto upIf = [](bool up) { return up ? LiveMark::Live : LiveMark::Cleared; };
+    const int index = live.slideIndex();
+    if (index < 0)
+        return LiveMark::Cleared;
+    const LiveSlide &slide = live.slides().at(index);
+    // A blank lower third with a background follows the background, below.
+    if (slide.lowerThird && (hasText(*slide.lowerThird) || !slide.background)) {
+        if (live.lowerThirdCleared())
+            return LiveMark::Cleared;
+        return slide.lowerThird->showsOnMain() ? LiveMark::Live : LiveMark::Stream;
+    }
+    if (slide.content && (hasText(*slide.content) || !slide.content->image.isEmpty()))
+        return upIf(!live.textCleared());
+    // A slide with no text shows only a background. If it has none, all it put up is an empty text layer.
+    if (!slide.background)
+        return upIf(slide.content && !live.textCleared());
+    const BackgroundLayer &background = live.storedBackground();
+    // A picture set on the slide or its item is what the slide shows, so another background replaces it.
+    // An inherited background is only behind the slide.
+    const bool replaced = slide.background->own() && slide.background->background != background.background;
+    return upIf(!background.cleared && !background.background.isNull() && !replaced);
+}
+
+// The mark for everything that's on, ignoring any cover. A blank slide that is itself live draws
+// nothing and still counts, but one left up under a later slide doesn't.
+LiveMark::State layersMark(const LiveState &live)
+{
+    const LiveMark::State slide = slideMark(live);
+    if (audienceDrawsLayers(live) || slide == LiveMark::Live)
+        return LiveMark::Live;
+    const Content lowerThird = live.lowerThird();
+    const bool streams = !live.lowerThirdCleared() && !lowerThird.showsOnMain() && hasText(lowerThird);
+    return streams || slide == LiveMark::Stream ? LiveMark::Stream : LiveMark::Cleared;
+}
+
+// The mark for a cover, or `under` when nothing covers the audience output.
+LiveMark::State coverOr(const LiveState &live, LiveMark::State under)
+{
+    switch (audienceCover(live)) {
+    case LiveState::Cover::Black: return LiveMark::Black;
+    case LiveState::Cover::Logo: return LiveMark::Logo;
+    case LiveState::Cover::None: break;
+    }
+    return under;
+}
+
+QString wordFor(LiveMark::State state)
+{
+    switch (state) {
+    case LiveMark::Live: return QStringLiteral("LIVE");
+    case LiveMark::Cleared: return QStringLiteral("CLEARED");
+    case LiveMark::Black: return QStringLiteral("BLACK");
+    case LiveMark::Logo: return QStringLiteral("LOGO");
+    case LiveMark::Stream: return QStringLiteral("STREAM");
+    }
+    return {};
+}
+
+} // namespace
+
+LiveMark::LiveMark(LiveState *live, QObject *parent)
+    : QObject(parent)
+    , m_live(live)
+{
+    connect(live, &LiveState::changed, this, &LiveMark::update);
+    update();
+}
+
+LiveMark *LiveMark::create(QQmlEngine *qml, QJSEngine *)
+{
+    return new LiveMark(qml->singletonInstance<LiveState *>("Visualis.Ui", "LiveState"));
+}
+
+QString LiveMark::text() const
+{
+    return wordFor(m_state);
+}
+
+QString LiveMark::outputText() const
+{
+    return wordFor(m_outputState);
+}
+
+void LiveMark::update()
+{
+    const State state = coverOr(*m_live, slideMark(*m_live));
+    const State outputState = coverOr(*m_live, layersMark(*m_live));
+    if (state == m_state && outputState == m_outputState)
+        return;
+    m_state = state;
+    m_outputState = outputState;
+    emit changed();
+}
