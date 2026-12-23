@@ -135,7 +135,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 **Scripture and media**
 - Install more translations, each with a recorded license basis (7.1, #418).
 - Media playlists are done (#419). A playlist is a named list of images and videos in an order the operator sets. A file can be in several playlists.
-- A list view and a thumbnail size slider in the media pane (#575).
+- The media pane's list view and thumbnail size slider are done (#575). Visualis remembers the view and the thumbnail size on this Mac, and uses them for All Media and every playlist. Sorting and tags are not done.
 - How long a still shows, and whether it then goes to the next item or loops (#574). Media playlists (#419) now give the items an order. The library doesn't record which playlist a live file was started from, so #574 has to decide how to find the next item.
 
 **Library and files**

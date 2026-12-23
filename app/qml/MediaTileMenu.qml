@@ -15,10 +15,10 @@ ServiceMenu {
 
     // Set by popupFor().
     property var file: ({})           // as MediaLibrary.assets has it
-    property string mediaTitle: ""    // the file's name without its extension
     property int place: -1            // the tile's place in the grid
 
     property string assetId: file.id ?? ""
+    property string mediaTitle: file.title ?? ""
     property bool isVideo: file.kind === "video"
 
     signal newPlaylistRequested()
@@ -26,9 +26,8 @@ ServiceMenu {
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
 
-    function popupFor(tileFile: var, title: string, tilePlace: int) {
+    function popupFor(tileFile: var, tilePlace: int) {
         file = tileFile
-        mediaTitle = title
         place = tilePlace
         addToPlaylist.listFor(tileFile.id)
         popup()

@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The library's images and videos (#97): a thumbnail grid, filtered by the sidebar's
+// Shows the library's images and videos (#97) in a grid or a list (#575), filtered by the sidebar's
 // filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
 // Clicking a tile in Show mode puts it on the background layer (#164). The live tile has an
 // orange border and the selected tile has a blue border.
@@ -64,132 +64,108 @@ ColumnLayout {
         onPressed: pane.forceActiveFocus()
     }
 
+    RowLayout {
+        objectName: "mediaViewControls"
+        Layout.alignment: Qt.AlignRight
+        Layout.leftMargin: Theme.sm
+        Layout.rightMargin: Theme.sm
+        spacing: Theme.sm
+
+        ThumbnailSizeControl {
+            // The sizes at which the grid has one more column and one fewer column.
+            readonly property int forMoreColumns: Math.floor(grid.width / (grid.columns + 1))
+            readonly property int forFewerColumns: Math.floor(grid.width / grid.columns) + 1
+            namePrefix: "media"
+            visible: !grid.listView
+            from: MediaPaneSettings.minTileWidth
+            // Any size above the one that gives one column would look the same.
+            to: Math.max(from, Math.min(MediaPaneSettings.maxTileWidth, Math.floor(grid.width / 2) + 1))
+            value: MediaPaneSettings.tileWidth   // can be above `to`, if it was set in a wider pane
+            smaller: forMoreColumns >= from ? forMoreColumns : value
+            larger: forFewerColumns <= to ? forFewerColumns : value
+            onMoved: size => grid.keepPlace(() => MediaPaneSettings.tileWidth = size)
+        }
+        VSegmentedControl {
+            compact: true
+            // Not focusable, so the keys still control the output after a click here.
+            segmentFocusPolicy: Qt.NoFocus
+            model: [
+                { icon: "show", tooltip: "Grid", value: MediaPaneSettings.Grid, objectName: "mediaViewGrid" },
+                { icon: "list", tooltip: "List", value: MediaPaneSettings.List, objectName: "mediaViewList" }
+            ]
+            currentIndex: model.findIndex(entry => entry.value === MediaPaneSettings.view)
+            onActivated: index => grid.keepPlace(() => MediaPaneSettings.view = model[index].value)
+        }
+    }
+
+    // Shows both views. The list is a grid with one column of short rows, so the two views share the
+    // tiles, the scroll position and every operator action.
     GridView {
         id: grid
         objectName: "mediaGrid"
         readonly property var files: !pane.inPlaylist ? MediaLibrary.assets
             : MediaLibrary.revision >= 0 ? MediaLibrary.assetsIn(pane.playlistMedia, MediaLibrary.search) : []
+        readonly property bool listView: MediaPaneSettings.view === MediaPaneSettings.List
+        readonly property int columns: listView ? 1 : Math.max(1, Math.floor(width / MediaPaneSettings.tileWidth))
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.leftMargin: Theme.xs
         Layout.rightMargin: Theme.xs
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        cellWidth: Math.max(80, Math.floor(width / 2))
-        cellHeight: Math.round((cellWidth - Theme.sm) * 9 / 16) + 30
+        cellWidth: Math.max(MediaPaneSettings.minTileWidth, Math.floor(width / columns))
+        cellHeight: listView ? 40 : Math.round((cellWidth - Theme.sm) * 9 / 16) + 30
         // A new model scrolls the grid to the top, which is correct when the grid shows another list. After
         // an edit to the current list, such as moving a file, the grid returns to its previous position.
         property string shownList: ""
         function showFiles() {
             const list = pane.playlistId + "\n" + MediaLibrary.search
-            const y = list === shownList ? contentY : 0
+            // Measured from originY, because the grid moves its origin when the columns change.
+            const y = list === shownList ? contentY - originY : 0
             shownList = list
             model = files
             forceLayout()
-            contentY = Math.max(0, Math.min(y, contentHeight - height))
+            contentY = originY + Math.max(0, Math.min(y, contentHeight - height))
+        }
+        // Runs `change`, which can move the tiles, and keeps one file visible. That is the selected file
+        // if it was visible, otherwise the file at the top.
+        function keepPlace(change: var) {
+            const selected = files.findIndex(f => f.id === pane.selectedId)
+            const tile = itemAtIndex(selected)
+            const inSight = tile !== null && tile.y + tile.height > contentY && tile.y < contentY + height
+            const kept = inSight ? selected : indexAt(0, contentY + 1)
+            const before = cellHeight   // it changes whenever the view or the columns do
+            change()
+            if (cellHeight === before)
+                return
+            forceLayout()
+            positionViewAtIndex(kept, inSight ? GridView.Contain : GridView.Beginning)
         }
         onFilesChanged: showFiles()
         Component.onCompleted: showFiles()
         ScrollBar.vertical: VScrollBar {}
 
-        delegate: LibraryTile {
-            id: tile
-            required property var modelData
-            required property int index
-            objectName: "mediaTile" + index
-            readonly property bool isSelected: modelData.id === pane.selectedId
-            readonly property bool isLive: modelData.id === LiveState.backgroundId && !LiveState.backgroundCleared
+        delegate: MediaTile {
             width: grid.cellWidth
             height: grid.cellHeight
-            thumbnail: modelData.thumbnail
-            caption: modelData.name
-            details: modelData.details
-            highlight: isLive ? Theme.live : isSelected ? Theme.accent : "transparent"
-            overlays: Rectangle {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: Theme.xs
-                visible: tile.modelData.kind === "video"
-                width: 20
-                height: 16
-                radius: Theme.radiusSm
-                color: Theme.scrim
-                border.width: 1
-                border.color: Theme.borderDefault
-
-                VIcon {
-                    anchors.centerIn: parent
-                    name: "video"
-                    size: 10
-                    color: Theme.textPrimary
-                }
+            asRow: grid.listView
+            stacked: grid.columns === 1
+            playlistId: pane.playlistId
+            isSelected: modelData.id === pane.selectedId
+            acceptsMoves: pane.canReorder && pane.onTop
+            onDraggingChanged: pane.dragging = dragging
+            // A reload during a drag rebuilds the row. The drag then ends without a change.
+            Component.onDestruction: if (dragging) pane.dragging = false
+            onPressed: pane.forceActiveFocus()
+            onPicked: {
+                pane.selectedId = modelData.id
+                if (pane.clicksGoLive)
+                    LiveState.pickBackground(modelData.id)
             }
-
-            // Drags the tile into the service (#99). A drag that has started doesn't count as a
-            // click, so dropping media on the service never takes it live.
-            MediaDrag {
-                id: dragged
-                anchors.fill: parent
-                assetId: tile.modelData.id
-                mediaTitle: pane.titleOf(tile.modelData.name)
-                thumbnail: tile.modelData.thumbnail
-                kind: tile.modelData.kind
-                ghostWidth: tile.frame.width
-                ghostHeight: tile.frame.height
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                onDraggingChanged: pane.dragging = dragging
-                // A reload mid-drag rebuilds the row, and its drag then ends without a change.
-                Component.onDestruction: if (dragging) pane.dragging = false
-                onPressed: pane.forceActiveFocus()
-                onClicked: mouse => {
-                    if (mouse.button !== Qt.RightButton) {
-                        pane.selectedId = tile.modelData.id
-                        DeleteKey.pick(deleteTarget)
-                        if (pane.clicksGoLive)
-                            LiveState.pickBackground(tile.modelData.id)
-                        return
-                    }
-                    tileMenu.popupFor(tile.modelData, dragged.mediaTitle, tile.index)
-                }
-            }
-            DeleteTarget {
-                id: deleteTarget
-                anchors.fill: parent
-                // The key includes the playlist, so a click in one list never counts in another.
-                key: pane.inPlaylist ? "playlistMedia:" + pane.playlistId + ":" + tile.modelData.id
-                                     : "media:" + tile.modelData.id
-                onRequested: pane.removeTile(tile.modelData)
-            }
-            // Accepts another tile of the open playlist and moves its file to this tile's place (#419).
-            DropArea {
-                id: reorderDrop
-                objectName: "playlistReorderDrop"
-                property int from: -1   // the dragged tile's place
-                anchors.fill: parent
-                enabled: pane.canReorder && pane.onTop
-                keys: ["application/x-visualis-library-item"]   // LibraryDrag's
-                onEntered: drag => {
-                    const media = drag.source as MediaDrag
-                    from = media ? grid.files.findIndex(f => f.id === media.assetId) : -1
-                    drag.accepted = from >= 0 && from !== tile.index
-                }
-                onDropped: drop => {
-                    // The move rebuilds the grid, so it waits until the drag has ended.
-                    Qt.callLater(pane.moveInPlaylist, (drop.source as MediaDrag).assetId, tile.index)
-                    drop.accept()
-                }
-
-                Rectangle {
-                    objectName: "playlistDropLine"
-                    visible: reorderDrop.containsDrag
-                    // A file moved later goes after this one, and a file moved earlier goes before it.
-                    x: reorderDrop.from < tile.index ? parent.width - width : 0
-                    width: 3
-                    height: parent.height
-                    radius: width / 2
-                    color: Theme.accent
-                }
-            }
+            onMenuRequested: tileMenu.popupFor(modelData, index)
+            onRemoveRequested: pane.removeTile(modelData)
+            // The move rebuilds the grid, so it waits until the drag has ended.
+            onMoveRequested: (assetId, to) => Qt.callLater(pane.moveInPlaylist, assetId, to)
         }
 
         LibraryEmptyState {
@@ -289,11 +265,6 @@ ColumnLayout {
 
         VMenuItem { text: "Images and videos…"; onTriggered: filesDialog.open() }
         VMenuItem { text: "Folder…"; onTriggered: folderDialog.open() }
-    }
-
-    // A media item's title: the file's name without its extension.
-    function titleOf(name: string): string {
-        return name.replace(/\.[^.]*$/, "")
     }
 
     MediaTileMenu {
