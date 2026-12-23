@@ -88,6 +88,7 @@ qt_add_qml_module(visualis_ui
         qml/GeneralPane.qml
         qml/BackupPane.qml
         qml/GroupsPane.qml
+        qml/SlideLabelsPane.qml
         qml/PlanPickerDialog.qml
         qml/PreserviceCallout.qml
         qml/PreserviceDialog.qml
@@ -183,6 +184,7 @@ qt_add_qml_module(visualis_ui
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
         live/stagetimers.h live/stagetimers.cpp
+        live/slidelabels.h live/slidelabels.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp

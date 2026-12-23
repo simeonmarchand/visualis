@@ -337,6 +337,41 @@ private slots:
         QCOMPARE(overrides::slideNotes(parse("{'notes': 42}")), QString());
     }
 
+    // #405: a slide's label is content, so a style reset keeps it.
+    void slideLabelMetadata()
+    {
+        const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Instrumental")};
+        QJsonObject o = parse("{'future': 1}");
+        QCOMPARE(overrides::slideLabel(o), std::nullopt);
+        QCOMPARE(overrides::setSlideLabel(o, label), QString());
+        QCOMPARE(overrides::slideLabel(o), std::optional(label));
+        QCOMPARE(o.value("label").toObject(),
+                 (QJsonObject{{"id", label.id.toString(QUuid::WithoutBraces)}, {"name", "Instrumental"}}));
+        QCOMPARE(overrides::propertyCount(o), 0);
+        overrides::setProperty(o, "main", "color", "#ffcc00");
+        overrides::resetAll(o);
+        QCOMPARE(overrides::slideLabel(o), std::optional(label));
+
+        // A refused label changes nothing.
+        const QJsonObject before = o;
+        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{QUuid(), "Repeat"}).isEmpty());
+        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, "  "}).isEmpty());
+        const QString tooLong(overrides::kMaxSlideLabelNameLength + 1, 'a');
+        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, tooLong}).isEmpty());
+        QCOMPARE(o, before);
+
+        QCOMPARE(overrides::setSlideLabel(o, std::nullopt), QString());
+        QCOMPARE(o, parse("{'future': 1}"));
+
+        // Malformed stored labels fail soft.
+        QCOMPARE(overrides::slideLabel(parse("{'label': 'Repeat'}")), std::nullopt);
+        QCOMPARE(overrides::slideLabel(parse("{'label': {'name': 'Repeat'}}")), std::nullopt);
+        o = {{"label", QJsonObject{{"id", label.id.toString()}, {"name", 42}}}};
+        QCOMPARE(overrides::slideLabel(o), std::nullopt);
+        o = {{"label", QJsonObject{{"id", label.id.toString()}, {"name", tooLong}}}};
+        QCOMPARE(overrides::slideLabel(o)->name.size(), overrides::kMaxSlideLabelNameLength);
+    }
+
     // #504: a slide's own text for an added box.
     void aSlidesRegionTextIsSetReadAndReset()
     {

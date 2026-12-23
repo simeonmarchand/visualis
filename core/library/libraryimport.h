@@ -2,6 +2,7 @@
 
 #include "live/songusage.h"
 #include "live/stagemessage.h"
+#include "live/slidelabel.h"
 #include "live/stagetimer.h"
 #include "media/mediaasset.h"
 #include "presentation/presentation.h"
@@ -25,13 +26,14 @@ class Library;
 
 // Imports a library export (libraryexport.h, #352) into an open library (#540, plan 5.9). An
 // import adds the export's items to the library and never changes what's there. It skips an item
-// whose id the library already has. A restore (backup.h) is different. It replaces the library.
+// whose id the library already has, except that an exported slide label replaces the built-in with its id
+// if the library has never saved its own list (addToSavedList). A restore (backup.h) is different. It replaces the library.
 //
 // It runs in two steps. readLibraryExport reads the export's files and copies its media into the
 // library's media folder. It needs no library connection, so it runs on a worker thread. Then a
 // LibraryImportWriter writes the items one at a time on the library's thread, in this order: media,
 // templates, songs, presentations, services, all the stage messages at once, all the stage timers at
-// once, and the song usage entries a few hundred at a time. Songs and services keep their ids, so
+// once, all the slide labels at once, and the song usage entries a few hundred at a time. Songs and services keep their ids, so
 // the entries still refer to the right ones. The import skips an entry when the library already has
 // one for the same song, service and usage day, even if the times differ.
 
@@ -43,6 +45,7 @@ struct LibraryImportCounts {
     int media = 0;
     int stageMessages = 0;
     int stageTimers = 0;
+    int slideLabels = 0;
     int songUsage = 0;
     bool operator==(const LibraryImportCounts &) const = default;
 };
@@ -77,6 +80,7 @@ struct LibraryExportContents {
     QList<Service> services;
     StageMessageList stageMessages;
     QList<StageTimer> stageTimers;
+    QList<SlideLabel> slideLabels;
     QList<SongUsage> songUsage;
 };
 

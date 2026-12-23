@@ -27,6 +27,7 @@
 #include "song/songstore.h"
 #include "live/commands.h"
 #include "live/livestate.h"
+#include "live/slidelabels.h"
 #include "propresenterbytes.h"
 #include "song/songlimits.h"
 #include "ui/secondclickfilter.h"
@@ -4599,7 +4600,7 @@ private slots:
         QTRY_VERIFY(settings->isVisible());
 
         QQuickItem *tabs = item(settings, "settingsTabs");
-        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "General", "Backup"}));
+        QCOMPARE(tabs->property("model").toStringList(), QStringList({"Planning Center", "Bibles", "Displays", "MIDI", "Mappings", "Groups", "Labels", "General", "Backup"}));
         QQuickItem *pco = findItem(settings->contentItem(), "planningCenterPane");
         QQuickItem *bibles = findItem(settings->contentItem(), "biblesPane");
         QVERIFY(pco && bibles);
@@ -5074,6 +5075,62 @@ private slots:
         QTRY_VERIFY(findItem(pane, "groupPresetRemove" + QString::number(before)));
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "groupPresetRemove" + QString::number(before)), "clicked"));
         QCOMPARE(groups->groups().size(), before);
+        settings->close();
+    }
+
+    // The Labels pane in Settings edits the list of slide labels (#405). tst_slidelabels covers the edits.
+    void settingsLabelsEditsTheSlideLabels()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        const auto names = [labels] {
+            QStringList out;
+            for (const SlideLabel &label : labels->labels())
+                out << label.name;
+            return out;
+        };
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Labels")));
+        QQuickItem *pane = findItem(settings->contentItem(), "slideLabelsPane");
+        QVERIFY(pane);
+        QTRY_VERIFY(pane->isVisible());
+        QTRY_VERIFY(findItem(pane, "slideLabelName3"));
+
+        QQuickItem *name = findItem(pane, "slideLabelName2");
+        QQuickItem *next = findItem(pane, "slideLabelName3");
+        name->setProperty("text", "Again");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(names(), (QStringList{"Blank Slide", "Instrumental", "Again", "Spoken Word"}));
+        QCOMPARE(findItem(pane, "slideLabelName3"), next);   // so Tab keeps the field it moved to
+        // A refused name restores the field and shows the reason.
+        name->setProperty("text", "Spoken Word");
+        QVERIFY(QMetaObject::invokeMethod(name, "editingFinished"));
+        QCOMPARE(name->property("text").toString(), "Again");
+        QVERIFY(findItem(pane, "slideLabelListReport")->property("text").toString().contains("Spoken Word"));
+
+        // OK on the color dialog of a label with no color, without choosing one, keeps no color.
+        auto *dialog = pane->findChild<QObject *>("slideLabelColorDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor0"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(labels->labels().first().color, "");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelColor0"), "clicked"));
+        dialog->setProperty("selectedColor", QColor("#336699"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+        QCOMPARE(labels->labels().first().color, "#336699");
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelClearColor0"), "clicked"));
+        QCOMPARE(labels->labels().first().color, "");
+
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelDown0"), "clicked"));
+        QCOMPARE(names(), (QStringList{"Instrumental", "Blank Slide", "Again", "Spoken Word"}));
+        QTRY_VERIFY(findItem(pane, "slideLabelUp1"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelUp1"), "clicked"));
+        QCOMPARE(names(), (QStringList{"Blank Slide", "Instrumental", "Again", "Spoken Word"}));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addSlideLabel"), "clicked"));
+        QCOMPARE(names().last(), "New Label");
+        QTRY_VERIFY(findItem(pane, "slideLabelRemove4"));
+        QVERIFY(QMetaObject::invokeMethod(findItem(pane, "slideLabelRemove4"), "clicked"));
+        QCOMPARE(names().size(), 4);
         settings->close();
     }
 

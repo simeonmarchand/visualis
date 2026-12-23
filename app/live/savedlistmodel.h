@@ -11,8 +11,8 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h), as the right rail shows and edits it. The list is
-// the stage messages (#373) or the stage timers (#372). It reloads when another library opens. QML
+// One of the library's saved lists (savedlist.h), as the right rail or Settings shows and edits it. The list is
+// the stage messages (#373), the stage timers (#372) or the slide labels (#405). It reloads when another library opens. QML
 // sees only this class. SavedListModelOf holds the items.
 //
 // Each edit names its item by id. It saves immediately and doesn't wait on another program's lock.
@@ -22,9 +22,9 @@ class SavedListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages or StageTimers")
+    QML_UNCREATABLE("SavedListModel is an interface: use StageMessages, StageTimers or SlideLabels")
     Q_PROPERTY(int count READ rowCount NOTIFY listChanged)
-    // Why the last edit failed, or why the saved list couldn't be read. The rail shows it.
+    // Why the last edit failed, or why the saved list couldn't be read. The rail or Settings shows it.
     // It's empty after a successful edit.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
 
@@ -98,6 +98,7 @@ private:
     void sync() override;
     QString readError() const override { return m_saved.error; }
     qsizetype rowOf(const QString &id) const override;
+    // Shows `saved`, replacing only the rows that changed, so a field being typed in keeps its focus.
     void show(const visualis::SavedList<T> &saved);
 
     const visualis::SavedListKind<T> &m_kind;
@@ -138,9 +139,32 @@ template <typename T>
 void SavedListModelOf<T>::show(const visualis::SavedList<T> &saved)
 {
     const QString before = report();
-    beginResetModel();
-    m_saved = saved;
-    endResetModel();
+    const auto sameId = [](const T &a, const T &b) { return a.id == b.id; };
+    const QList<T> was = m_saved.items;
+    const QList<T> &now = saved.items;
+    // The rows to keep at each end. Those in between are taken out, and the new ones put in.
+    const qsizetype start = std::mismatch(was.cbegin(), was.cend(), now.cbegin(), now.cend(), sameId).first - was.cbegin();
+    const qsizetype most = std::min(was.size(), now.size()) - start;
+    qsizetype end = 0;
+    while (end < most && sameId(was[was.size() - 1 - end], now[now.size() - 1 - end]))
+        ++end;
+    if (const qsizetype gone = was.size() - start - end; gone > 0) {
+        beginRemoveRows({}, int(start), int(start + gone - 1));
+        m_saved.items.remove(start, gone);
+        endRemoveRows();
+    }
+    if (const qsizetype added = now.size() - start - end; added > 0) {
+        beginInsertRows({}, int(start), int(start + added - 1));
+        m_saved = saved;
+        endInsertRows();
+    } else {
+        m_saved = saved;
+    }
+    for (qsizetype row = 0; row < now.size(); ++row) {
+        const bool kept = row < start || row >= now.size() - end;
+        if (kept && now[row] != was[row < start ? row : row - now.size() + was.size()])
+            emit dataChanged(index(int(row)), index(int(row)));
+    }
     emit listChanged();
     if (report() != before)
         emit reportChanged();
@@ -177,6 +201,7 @@ bool SavedListModelOf<T>::commit(const QList<T> &next)
     setReport({});
     visualis::SavedList<T> saved = m_saved;
     saved.items = next;
+    saved.unsaved = false;
     show(saved);
     return true;
 }

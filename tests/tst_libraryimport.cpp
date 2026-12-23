@@ -4,6 +4,8 @@
 #include "otherprogram.h"
 #include "live/songusagestore.h"
 #include "live/stagemessage.h"
+#include "live/savedliststore.h"
+#include "live/slidelabel.h"
 #include "live/stagetimer.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -327,6 +329,62 @@ private slots:
         QCOMPARE(none.imported.stageTimers, 0);
     }
 
+    // Slide labels (#405) import by id. The library's own version of a label stays.
+    void slideLabelsTheLibraryLacksAreAdded()
+    {
+        const SavedListKind<SlideLabel> &kind = savedSlideLabels();
+        QList<SlideLabel> list = builtInSlideLabels();
+        list[1].color = "#112233";
+        list << SlideLabel{QUuid::createUuid(), "Solo", "#445566", {}};
+        TestLibrary from;
+        QVERIFY(from.library->setSetting(kind.setting, savedListToJson(kind, list)).ok());
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+
+        SlideLabel own = list[1];
+        own.name = "Band only";
+        TestLibrary to;
+        QVERIFY(to.library->setSetting(kind.setting, savedListToJson(kind, {own})).ok());
+        const LibraryImportResult r = importLibrary(folder, *to.library);
+        QVERIFY2(r.ok() && r.problems.isEmpty(), qPrintable(r.error + r.problems.join('\n')));
+        QCOMPARE(r.imported.slideLabels, 4);
+        QCOMPARE(r.alreadyThere.slideLabels, 1);
+        QCOMPARE(loadSavedList(*to.library, kind).items, (QList<SlideLabel>{own, list[0], list[2], list[3], list[4]}));
+
+        // A library that never saved a list takes the export's versions of the built-in labels.
+        TestLibrary fresh;
+        const LibraryImportResult moved = importLibrary(folder, *fresh.library);
+        QCOMPARE(moved.imported.slideLabels, 2);
+        QCOMPARE(moved.alreadyThere.slideLabels, 0);
+        QCOMPARE(loadSavedList(*fresh.library, kind).items, list);
+        QCOMPARE(importLibrary(folder, *fresh.library).imported.slideLabels, 0);
+    }
+
+    void badSlideLabelsInAnExportAreReported()
+    {
+        TestLibrary from;
+        QTemporaryDir out;
+        const QString folder = from.exportTo(out.path());
+        const QString file = folder + "/slide-labels.json";
+        const auto import = [&folder](int *imported) {
+            TestLibrary to;
+            const LibraryImportResult r = importLibrary(folder, *to.library);
+            *imported = r.imported.slideLabels;
+            return r.problems;
+        };
+        int imported = 0;
+        // One of the four is usable, without its color.
+        writeFile(file, "[{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"name\":\"A\",\"color\":\"red\"},"
+                        "{\"name\":\"B\"}, 7, {\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11\",\"name\":\" \"}]");
+        QCOMPARE(import(&imported).size(), 4);
+        QCOMPARE(imported, 1);
+        writeFile(file, "not json");
+        QCOMPARE(import(&imported).size(), 1);
+        QCOMPARE(imported, 0);
+        QVERIFY(QFile::remove(file));   // the manifest still lists four
+        QCOMPARE(import(&imported).size(), 1);
+    }
+
     void badStageTimersInAnExportAreReported()
     {
         const SavedListKind<StageTimer> &kind = savedStageTimers();
@@ -612,6 +670,7 @@ private slots:
         TestLibrary to;
         LibraryImportWriter writer(*to.library, readLibraryExport(folder, to.library->mediaPath()));
         QVERIFY(writer.writeNext());   // the song
+        QVERIFY(writer.writeNext());   // the slide labels
         QVERIFY(writer.writeNext());
         const int first = writer.result().imported.songUsage;
         QVERIFY2(first > 0 && first < 1200, qPrintable(QString::number(first)));

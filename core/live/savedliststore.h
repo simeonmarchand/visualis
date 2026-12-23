@@ -11,14 +11,21 @@ namespace visualis {
 // app's list, the export and the import all read and write it here, so they treat a damaged list
 // alike.
 
-// Returns an empty list when nothing is saved, and an error when the read fails.
+// Returns the kind's built-ins when the library has never saved the list, and an error when the read
+// fails. A list saved without items stays empty.
 template <typename T>
 SavedList<T> loadSavedList(const Library &library, const SavedListKind<T> &kind)
 {
     const Library::SettingRead stored = library.readSetting(kind.setting);
     if (!stored.error.isEmpty())
         return {{}, {}, {}, QStringLiteral("The saved %1 couldn't be read: %2").arg(kind.many, stored.error)};
-    return stored.value.isEmpty() ? SavedList<T>{} : savedListFromJson(kind, stored.value);
+    if (!stored.value.isEmpty())
+        return savedListFromJson(kind, stored.value);
+    SavedList<T> list;
+    list.unsaved = true;
+    if (kind.builtIns)
+        list.items = kind.builtIns();
+    return list;
 }
 
 // Replaces the items in `loaded` with `items` and saves them, along with the entries that couldn't
@@ -39,25 +46,35 @@ struct AddedToSavedList {
     int alreadyThere = 0;   // the library has their ids, and its own are left as they are
     QString error;          // nothing was added
 };
-// Adds the items the library lacks after its own.
+// Adds the items the library lacks after its own. If the library has never saved the list, an item
+// that differs from the built-in with its id replaces it, because the operator hasn't chosen that
+// built-in. Otherwise a move to a new Mac would lose the operator's changes to the built-ins. An item
+// that is the same as the built-in isn't counted.
 template <typename T>
 AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, const QList<T> &items)
 {
     const SavedList<T> own = loadSavedList(library, kind);
     AddedToSavedList result;
     QList<T> all = own.items;
+    int added = 0;
     for (const T &item : items) {
-        if (std::any_of(own.items.cbegin(), own.items.cend(), [&item](const T &o) { return o.id == item.id; }))
-            ++result.alreadyThere;
-        else
+        const auto same = std::find_if(all.begin(), all.end(), [&item](const T &o) { return o.id == item.id; });
+        if (same == all.end()) {
             all << item;
+            ++added;
+        } else if (!own.unsaved) {
+            ++result.alreadyThere;
+        } else if (*same != item) {
+            *same = item;
+            ++added;
+        }
     }
-    if (all.size() == own.items.size())
+    if (added == 0)
         return result;
     if (const Library::WriteNow w = saveSavedList(library, kind, own, all); !w.ok())
         result.error = w.busy() ? QStringLiteral("the library is in use by another program") : w.error;
     else
-        result.added = int(all.size() - own.items.size());
+        result.added = added;
     return result;
 }
 
