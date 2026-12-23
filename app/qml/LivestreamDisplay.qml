@@ -9,9 +9,16 @@ Rectangle {
     id: root
     color: LivestreamLook.backgroundColor
 
+    // Works like SlideImage.textChanging(). Black and the logo hide both layers.
+    function textChanging(): bool {
+        return LiveState.cover === LiveState.None
+               && (lowerThird.changing || ((lyrics.item as AudienceLyrics)?.changing ?? false))
+    }
+
     // Go to black and go to logo (#360) take the text off the stream and leave the key color, so the
     // stream shows only the camera. The logo is for the room's screens.
     Loader {
+        id: lyrics
         anchors.fill: parent
         active: LivestreamLook.showsLyrics
         visible: LiveState.cover === LiveState.None
@@ -23,6 +30,7 @@ Rectangle {
 
     // Lower-third layer (#385, #387), above the text; hidden while black or logo covers the output.
     AudienceLyrics {
+        id: lowerThird
         objectName: "livestreamLowerThird"
         layerPrefix: "lowerThird"
         liveLayer: "lowerThird"

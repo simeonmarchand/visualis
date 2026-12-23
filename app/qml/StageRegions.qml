@@ -49,6 +49,18 @@ Item {
         return title + "   " + position + " / " + count
     }
 
+    // The items that the picture boxes draw now, one for each box.
+    function pictures(): var {
+        const items = []
+        for (let i = 0; i < boxes.count; ++i) {
+            const picture = root.pictureIn(boxes.itemAt(i))
+            if (picture)
+                items.push(picture)
+        }
+        return items
+    }
+    function pictureIn(box: var): var { return box?.picture ?? null }
+
     Timer {
         // While a timer counts, this runs often enough that the text never skips a second.
         interval: root.timerCounting ? 100 : 500
@@ -63,11 +75,13 @@ Item {
     }
 
     Repeater {
+        id: boxes
         model: root.regions
 
         delegate: Item {
             id: region
             required property var modelData
+            property alias picture: image.item
             readonly property string regionId: modelData.id
             readonly property string source: modelData.source
             readonly property regionStyle textStyle: modelData.style

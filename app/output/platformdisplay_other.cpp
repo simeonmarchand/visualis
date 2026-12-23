@@ -7,6 +7,11 @@ std::optional<QString> displayKey(const QScreen *screen)
     return screen->name();
 }
 
+std::optional<quint64> videoMemoryInUse()
+{
+    return std::nullopt;
+}
+
 void raiseAboveMenuBar(QWindow *) {}
 
 bool DisplaySleepBlocker::setActive(bool)

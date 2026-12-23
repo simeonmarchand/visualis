@@ -7,6 +7,7 @@
 #include <QtAudio>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
+#include <QQuickItem>
 #include <QSettings>
 
 #include <algorithm>
@@ -127,6 +128,8 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
         m_opacity = value.toDouble();
         emit opacityChanged();
     });
+    for (const QVariantAnimation *a : {&m_change, &m_clearFade})
+        connect(a, &QVariantAnimation::stateChanged, this, &BackgroundPlayer::motionChanged);
     connect(&m_soundFade, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         // Setting the start or end of the stopped fade emits the last fade's end value (#529).
         if (m_soundFade.state() != QAbstractAnimation::Running)
@@ -159,7 +162,13 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
     layerChanged();
 }
 
-BackgroundPlayer::~BackgroundPlayer() = default;
+BackgroundPlayer::~BackgroundPlayer()
+{
+    // An animation that's destroyed while it runs still reports that it stopped. Its listeners would
+    // then read members that are already destroyed.
+    m_change.disconnect(this);
+    m_clearFade.disconnect(this);
+}
 
 BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
 {
@@ -187,16 +196,46 @@ BackgroundPlayer *BackgroundPlayer::create(QQmlEngine *qml, QJSEngine *)
     return player;
 }
 
-void BackgroundPlayer::addOutput(QVideoSink *slotA, QVideoSink *slotB)
+void BackgroundPlayer::addOutput(QQuickItem *view, QVideoSink *slotA, QVideoSink *slotB)
 {
     m_slots[0]->video->addTarget(slotA);
     m_slots[1]->video->addTarget(slotB);
+    std::erase_if(m_outputs, [](const Output &o) { return !o.sinks[0] && !o.sinks[1]; });
+    m_outputs.push_back({view, {slotA, slotB}});
+    emit motionChanged();
 }
 
 void BackgroundPlayer::removeOutput(QVideoSink *slotA, QVideoSink *slotB)
 {
     m_slots[0]->video->removeTarget(slotA);
     m_slots[1]->video->removeTarget(slotB);
+    std::erase_if(m_outputs, [=](const Output &o) { return o.sinks[0] == slotA && o.sinks[1] == slotB; });
+    emit motionChanged();
+}
+
+const BackgroundPlayer::Output *BackgroundPlayer::outputIn(const QQuickItem *picture) const
+{
+    const auto it = std::find_if(m_outputs.cbegin(), m_outputs.cend(), [picture](const Output &o) {
+        return o.view && o.view->isVisible() && picture->isAncestorOf(o.view);
+    });
+    return it == m_outputs.cend() ? nullptr : &*it;
+}
+
+QVideoSink *BackgroundPlayer::movingVideoIn(const QQuickItem *picture) const
+{
+    const BackgroundSource *t = transport();
+    if (!t || t->paused() || m_opacity == 0 || m_slots[m_front]->opacity == 0)
+        return nullptr;
+    const Output *output = outputIn(picture);
+    return output ? output->sinks[m_front].data() : nullptr;
+}
+
+bool BackgroundPlayer::animatesIn(const QQuickItem *picture) const
+{
+    // A cut can also run as a change, but only its sound ramps (#525).
+    const bool animates = (changing() && m_changeKind != TransitionKind::Cut)
+                          || m_clearFade.state() == QAbstractAnimation::Running;
+    return animates && outputIn(picture);
 }
 
 void BackgroundPlayer::setFillMode(const QString &mode)

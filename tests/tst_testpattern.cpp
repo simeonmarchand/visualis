@@ -1,5 +1,5 @@
+#include "fakevideo.h"
 #include "background/backgroundplayer.h"
-#include "background/backgroundsource.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "live/commands.h"
@@ -37,16 +37,6 @@ LiveItem songOf(const QStringList &slides)
 
 LiveItem song() { return songOf({"Joy to the world", "Let earth receive her King"}); }
 LiveItem blankSlide() { return songOf({""}); }
-
-// A 2-minute video that decodes nothing.
-class FakeVideo : public BackgroundSource
-{
-public:
-    void load(const QString &) override { QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection); }
-    void stop() override {}
-    qint64 position() const override { return 0; }
-    qint64 duration() const override { return 120'000; }
-};
 
 // Sets the outputs as they are at launch. The operator is on Fake A, the audience is on Fake B, the
 // stage is on Fake C, and the livestream has no display.

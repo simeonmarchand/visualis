@@ -32,6 +32,12 @@ Item {
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
+    // Returns whether a text layer's fade, dip or push draws now, for the performance statistics (#425).
+    // It's a function, so nothing evaluates it while they're off.
+    function textChanging(): bool {
+        return lyrics.changing || ((lowerThird.item as AudienceLyrics)?.changing ?? false)
+    }
+
     clip: true
 
     Rectangle {
@@ -77,6 +83,7 @@ Item {
 
     // Lower-third layer (#385), above the content layer and below the cover.
     Loader {
+        id: lowerThird
         anchors.fill: parent
         active: root.mirrorsAudience
         sourceComponent: AudienceLyrics {

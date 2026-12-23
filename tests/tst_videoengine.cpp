@@ -786,7 +786,7 @@ private:
         });
         shown->player = std::make_unique<BackgroundPlayer>(
             &shown->live, [this](MediaAsset::Kind) { return std::make_unique<VideoSource>(fakeBackend()); });
-        shown->player->addOutput(&shown->slotA, &shown->slotB);
+        shown->player->addOutput(nullptr, &shown->slotA, &shown->slotB);
         shown->live.setBackground(BackgroundRef::media(shown->video), {});
         return shown;
     }
