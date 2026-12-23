@@ -19,6 +19,7 @@ Rectangle {
                                       || liveRefusal.reason !== ""
                                       || LiveState.heldBack !== ""
                                       || SongLibrary.error !== ""
+                                      || HeldTyping.deletedMessage !== ""
                                       || bannersStrip.backgroundAlertMessage !== ""
                                       || TestPattern.status !== ""
                                       || PerformanceStats.on
@@ -105,6 +106,33 @@ Rectangle {
             tone: "danger"
             icon: "alert-circle"
             text: "The song library couldn't be opened: " + SongLibrary.error
+        }
+
+        // A deleted song's typing that Reflow held (#581). It stays until it's dismissed.
+        VCallout {
+            objectName: "deletedTyping"
+            Layout.fillWidth: true
+            visible: text !== ""
+            compact: true
+            icon: "alert-triangle"
+            text: HeldTyping.deletedMessage
+
+            VButton {
+                objectName: "copyDeletedTyping"
+                text: "Copy the text"
+                variant: "secondary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: HeldTyping.copyDeleted()
+            }
+            VButton {
+                objectName: "dismissDeletedTyping"
+                text: "Dismiss"
+                variant: "ghost"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: HeldTyping.dismissDeleted()
+            }
         }
 
         VCallout {

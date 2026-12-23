@@ -82,6 +82,8 @@ ApplicationWindow {
         const next = viewFor(m)
         if (m === mode || !next || !next.available)
             return
+        if (m === "edit" && !editingReading && heldTypingDialog.ask(songSession.songId))
+            return   // it opens Edit once it's answered
         viewFor(mode).commitPending()
         mode = m
         leaveTextFields()
@@ -149,6 +151,8 @@ ApplicationWindow {
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
+        if (m === "edit" && mode === "edit" && heldTypingDialog.ask(songId))
+            return
         showEditing(songId)
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
@@ -328,7 +332,9 @@ ApplicationWindow {
         // text field in the dialog keeps its own undo.
         editHistory: root.dialogOpen ? null
             : root.mode === "theme" ? themeView.templateEditor
-            : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
+            : root.editingReading ? null
+            : root.mode === "edit" ? songSession
+            : root.mode === "reflow" ? HeldTyping : null
         pickedSlide: PickedSlide {
             id: editMenuSlide
             session: songSession
@@ -393,6 +399,11 @@ ApplicationWindow {
         onOutputWindowRequested: role => outputsInWindows.open(role)
     }
     AboutDialog { id: aboutDialog }
+    HeldTypingDialog {
+        id: heldTypingDialog
+        objectName: "heldTypingDialog"
+        onSettled: songId => root.openSongIn(songId, "edit")
+    }
     ConverterDialog {
         id: converterDialog
         objectName: "converterDialog"

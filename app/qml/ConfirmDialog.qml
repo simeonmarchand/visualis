@@ -14,6 +14,9 @@ VDialog {
     property string acceptText: "OK"
     property string acceptVariant: "primary"
     property string acceptIcon: ""
+    // A second action, such as Discard. It gets a button when it has a text, and callers act in onAlternate.
+    property string alternateText: ""
+    signal alternate()
 
     contentItem: Label {
         text: dialog.message
@@ -32,6 +35,18 @@ VDialog {
         Item { Layout.fillWidth: true }
 
         VButton {
+            objectName: "dialogAlternate"
+            visible: dialog.alternateText !== ""
+            text: dialog.alternateText
+            variant: "secondary"
+            onClicked: {
+                dialog.close()
+                dialog.alternate()
+            }
+        }
+
+        VButton {
+            objectName: "dialogAccept"
             text: dialog.acceptText
             iconName: dialog.acceptIcon
             variant: dialog.acceptVariant
