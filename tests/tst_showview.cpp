@@ -1590,6 +1590,10 @@ private slots:
             // Only the kind is chosen, so the slides still keep their own lengths.
             QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"kind", "dip"}}))));
             QVERIFY(controls->property("mixed").toBool());
+            // A cut has no length, so choosing it settles the transition.
+            QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"kind", "cut"}}))));
+            QVERIFY(!controls->property("mixed").toBool());
+            QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"kind", "dip"}}))));
             QVERIFY(QMetaObject::invokeMethod(controls, "edited", Q_ARG(QVariant, (QVariantMap{{"ms", 500}}))));
             QVERIFY(!controls->property("mixed").toBool());
         }

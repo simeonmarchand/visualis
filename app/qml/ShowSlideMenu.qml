@@ -345,8 +345,8 @@ Item {
             maxMs: root.session.maxTransitionMs
             transition: Object.assign({}, root.settings.transition, transitionDialog.draft)
             overridden: root.settings.transitionOverridden === true || transitionDialog.drafted
-            // A kind or a length chosen alone leaves the slides' other values as they are.
-            mixed: root.settings.transitionMixed === true
+            // A kind or a length chosen alone leaves the slides' other values as they are. Cut has no length.
+            mixed: root.settings.transitionMixed === true && transitionDialog.draft.kind !== "cut"
                 && !(transitionDialog.draft.kind !== undefined && transitionDialog.draft.ms !== undefined)
             onEdited: change => {
                 if (root.severalSongs)
