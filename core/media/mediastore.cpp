@@ -23,7 +23,7 @@ QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
 const char *kColumns = "id, content_hash, file, original_name, kind, width, height, duration_ms, frame_rate, codec, "
-                       "created_at, end_action";
+                       "created_at, end_action, scaling";
 
 MediaAsset fromRow(const QSqlQuery &q)
 {
@@ -41,9 +41,10 @@ MediaAsset fromRow(const QSqlQuery &q)
     a.frameRate = q.value(8).toDouble();
     a.codec = q.value(9).toString();
     a.created = QDateTime::fromString(q.value(10).toString(), Qt::ISODateWithMs);
-    // A value that only a newer build knows loads as "loop", the safe default, instead of failing
-    // the row.
+    // A value that only a newer build knows loads as the safe default ("loop", "default") instead of
+    // failing the row.
     a.atEnd = atEndFromName(q.value(11).toString()).value_or(MediaAsset::AtEnd::Loop);
+    a.scaling = scalingFromName(q.value(12).toString()).value_or(MediaAsset::Scaling::Default);
     return a;
 }
 
@@ -85,7 +86,7 @@ MediaStore::MediaStore(Library &library)
 namespace {
 QString insertStatement()
 {
-    return QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(QLatin1String(kColumns));
+    return QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(QLatin1String(kColumns));
 }
 
 // Binds every column of `asset`, in kColumns' order.
@@ -94,7 +95,7 @@ void bindColumns(QSqlQuery &q, const MediaAsset &asset)
     for (const QVariant &v : QVariantList{key(asset.id), asset.contentHash, asset.file, text(asset.originalName),
                                           kindName(asset.kind), asset.width, asset.height, asset.durationMs,
                                           asset.frameRate, text(asset.codec), timestamp(asset.created),
-                                          atEndName(asset.atEnd)})
+                                          atEndName(asset.atEnd), scalingName(asset.scaling)})
         q.addBindValue(v);
 }
 } // namespace
@@ -113,7 +114,7 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
     q.prepare(isNew ? insertStatement()
                     : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
                                      "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
-                                     "created_at = ?, end_action = ? WHERE id = ?"));
+                                     "created_at = ?, end_action = ?, scaling = ? WHERE id = ?"));
     bindColumns(q, saved);
     if (!isNew)
         q.addBindValue(key(saved.id));
@@ -151,6 +152,20 @@ MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd
     if (rows == 0)
         return {false, load(id) ? QStringLiteral("Only a video can loop or play once.")
                                 : QStringLiteral("This media is no longer in the library.")};
+    return {};
+}
+
+MediaStore::Result MediaStore::setScaling(const QUuid &id, MediaAsset::Scaling scaling)
+{
+    QSqlQuery q(m_library.database());
+    q.prepare("UPDATE media_asset SET scaling = ? WHERE id = ?");
+    q.addBindValue(scalingName(scaling));
+    q.addBindValue(key(id));
+    int rows = 0;
+    if (Result r = write(m_library.database(), q, &rows); !r.ok)
+        return r;
+    if (rows == 0)
+        return {false, QStringLiteral("This media is no longer in the library.")};
     return {};
 }
 

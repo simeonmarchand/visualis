@@ -590,6 +590,92 @@ private slots:
         QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
+    // #420: every choice with every kind. Default is what a file did before it had a choice: an
+    // image follows the Still scaling setting, and a video fills.
+    void aFilesScalingDecidesWhetherItFits_data()
+    {
+        QTest::addColumn<MediaAsset::Scaling>("scaling");
+        QTest::addColumn<MediaAsset::Kind>("kind");
+        QTest::addColumn<bool>("stillsFit");
+        QTest::addColumn<bool>("expected");
+        using Kind = MediaAsset::Kind;
+        using Scaling = MediaAsset::Scaling;
+        QTest::newRow("default image, stills fill") << Scaling::Default << Kind::Image << false << false;
+        QTest::newRow("default image, stills fit") << Scaling::Default << Kind::Image << true << true;
+        QTest::newRow("default video, stills fill") << Scaling::Default << Kind::Video << false << false;
+        QTest::newRow("default video, stills fit") << Scaling::Default << Kind::Video << true << false;
+        QTest::newRow("fill image, stills fill") << Scaling::Fill << Kind::Image << false << false;
+        QTest::newRow("fill image, stills fit") << Scaling::Fill << Kind::Image << true << false;
+        QTest::newRow("fill video, stills fill") << Scaling::Fill << Kind::Video << false << false;
+        QTest::newRow("fill video, stills fit") << Scaling::Fill << Kind::Video << true << false;
+        QTest::newRow("fit image, stills fill") << Scaling::Fit << Kind::Image << false << true;
+        QTest::newRow("fit image, stills fit") << Scaling::Fit << Kind::Image << true << true;
+        QTest::newRow("fit video, stills fill") << Scaling::Fit << Kind::Video << false << true;
+        QTest::newRow("fit video, stills fit") << Scaling::Fit << Kind::Video << true << true;
+    }
+    void aFilesScalingDecidesWhetherItFits()
+    {
+        QFETCH(MediaAsset::Scaling, scaling);
+        QFETCH(MediaAsset::Kind, kind);
+        QFETCH(bool, stillsFit);
+        QTEST(fits(scaling, kind, stillsFit), "expected");
+    }
+
+    // #420: images and videos both have a scaling, stored by name in its own column.
+    void aFileKeepsItsScaling()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset still = asset("Baptism.jpg");
+        MediaAsset video = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        video.atEnd = MediaAsset::AtEnd::Hold;
+        QVERIFY(store.save(still).ok);
+        QVERIFY(store.save(video).ok);
+        QCOMPARE(store.load(still.id)->scaling, MediaAsset::Scaling::Default);
+
+        QVERIFY(store.setScaling(still.id, MediaAsset::Scaling::Fit).ok);
+        QVERIFY(store.setScaling(video.id, MediaAsset::Scaling::Fill).ok);
+        QCOMPARE(store.load(still.id)->scaling, MediaAsset::Scaling::Fit);
+        // The other columns, and the other file, stay as they were.
+        const std::optional<MediaAsset> loaded = store.load(video.id);
+        QCOMPARE(loaded->scaling, MediaAsset::Scaling::Fill);
+        QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(loaded->originalName, video.originalName);
+        QCOMPARE(loaded->contentHash, video.contentHash);
+
+        // A later save of the asset keeps its scaling.
+        still = *store.load(still.id);
+        still.originalName = "Baptism 2026.jpg";
+        QVERIFY(store.save(still).ok);
+        QCOMPARE(store.load(still.id)->scaling, MediaAsset::Scaling::Fit);
+
+        const MediaStore::Result gone = store.setScaling(QUuid::createUuid(), MediaAsset::Scaling::Fit);
+        QVERIFY(!gone.ok);
+        QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
+
+        QSqlQuery q(library->database());
+        q.prepare("SELECT scaling FROM media_asset WHERE id = ?");
+        q.addBindValue(still.id.toString(QUuid::WithoutBraces));
+        QVERIFY(q.exec() && q.next());
+        QCOMPARE(q.value(0).toString(), QStringLiteral("fit"));
+        // A choice that only a newer build knows loads as the default instead of failing.
+        QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET scaling = 'stretch'")));
+        QCOMPARE(store.load(still.id)->scaling, MediaAsset::Scaling::Default);
+    }
+
+    void scalingsHaveNames()
+    {
+        QCOMPARE(scalingName(MediaAsset::Scaling::Default), QStringLiteral("default"));
+        QCOMPARE(scalingName(MediaAsset::Scaling::Fill), QStringLiteral("fill"));
+        QCOMPARE(scalingName(MediaAsset::Scaling::Fit), QStringLiteral("fit"));
+        QCOMPARE(scalingFromName("default"), std::optional(MediaAsset::Scaling::Default));
+        QCOMPARE(scalingFromName("fill"), std::optional(MediaAsset::Scaling::Fill));
+        QCOMPARE(scalingFromName("fit"), std::optional(MediaAsset::Scaling::Fit));
+        QVERIFY(!scalingFromName("stretch"));
+        QVERIFY(!scalingFromName(""));
+    }
+
     // H1: another program holding the write lock makes a save fail at once with `busy`, so the
     // GUI thread retries later instead of waiting out the 5 s busy timeout.
     void aSaveWhileAnotherProgramWritesIsBusyAtOnce()
@@ -607,8 +693,10 @@ private slots:
             t.start();
             MediaAsset a = asset("Cross.png");
             const MediaStore::Result saved = store.save(a);
+            const MediaStore::Result scaled = store.setScaling(kept.id, MediaAsset::Scaling::Fit);
             const MediaStore::Result removed = store.remove(kept.id);
             QVERIFY(!saved.ok && saved.busy);
+            QVERIFY(!scaled.ok && scaled.busy);
             QVERIFY(!removed.ok && removed.busy);
             QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
 
@@ -862,6 +950,34 @@ private slots:
         QCOMPARE(loaded->atEnd, MediaAsset::AtEnd::Loop);
     }
 
+    // #420: files imported before they had a scaling keep today's behavior.
+    void mediaFromBeforeScalingIsOnTheDefault()
+    {
+        QTemporaryDir dir;
+        const std::vector<Migration> &all = Library::migrations();
+        const auto before = std::find_if(all.begin(), all.end(), [](const Migration &m) {
+            return m.statements.join(' ').contains("ADD COLUMN scaling");
+        });
+        QVERIFY(before != all.end());
+        MediaAsset still = asset("Cross.png");
+        {
+            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), before));
+            QVERIFY2(old.library, qPrintable(old.message));
+            QSqlQuery q(old.library->database());
+            q.prepare("INSERT INTO media_asset (id, content_hash, file, kind, created_at) VALUES (?, ?, ?, 'image', '')");
+            still.id = QUuid::createUuid();
+            q.addBindValue(still.id.toString(QUuid::WithoutBraces));
+            q.addBindValue(still.contentHash);
+            q.addBindValue(still.file);
+            QVERIFY(q.exec());
+        }
+        auto now = Library::open(dir.path());
+        QVERIFY2(now.library, qPrintable(now.message));
+        const std::optional<MediaAsset> loaded = MediaStore(*now.library).load(still.id);
+        QVERIFY(loaded);
+        QCOMPARE(loaded->scaling, MediaAsset::Scaling::Default);
+    }
+
     // #352. An export's media.json lists every asset, and its import (#540) reads them back.
     void mediaAssetsRoundTripThroughJson()
     {
@@ -877,6 +993,7 @@ private slots:
         video.frameRate = 29.97;
         video.codec = QStringLiteral("H.264");
         video.atEnd = MediaAsset::AtEnd::Hold;
+        video.scaling = MediaAsset::Scaling::Fit;
         video.created = QDateTime(QDate(2026, 12, 1), QTime(9, 0, 0, 500), QTimeZone::UTC);
         MediaAsset image;
         image.id = QUuid::createUuid();
@@ -902,8 +1019,27 @@ private slots:
         QCOMPARE(v.frameRate, 29.97);
         QCOMPARE(v.codec, video.codec);
         QCOMPARE(v.atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(v.scaling, MediaAsset::Scaling::Fit);
         QCOMPARE(v.created, video.created);
         QCOMPARE(read.assets[1].kind, MediaAsset::Kind::Image);
+        QCOMPARE(read.assets[1].scaling, MediaAsset::Scaling::Default);
+    }
+
+    // #420: an export from before scaling has no such key, and one from a later Visualis may have a
+    // choice this build doesn't know. Both import on the default.
+    void mediaJsonWithoutAKnownScalingReadsAsTheDefault()
+    {
+        MediaAsset image = asset("Candles.jpg");
+        image.id = QUuid::createUuid();
+        image.scaling = MediaAsset::Scaling::Fill;
+        const QByteArray json = mediaAssetsToJson({image});
+        QVERIFY(json.contains("\"scaling\": \"fill\""));
+        for (const QByteArray &other : {QByteArray("\"later\": \"fill\""), QByteArray("\"scaling\": \"stretch\"")}) {
+            const MediaJsonResult read = mediaAssetsFromJson(QByteArray(json).replace("\"scaling\": \"fill\"", other));
+            QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
+            QCOMPARE(read.assets.size(), 1);
+            QCOMPARE(read.assets.first().scaling, MediaAsset::Scaling::Default);
+        }
     }
 
     void mediaJsonSkipsAnAssetWhoseFileIsntItsHashs()

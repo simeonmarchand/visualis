@@ -313,6 +313,9 @@ const std::vector<Migration> &Library::migrations()
               " service_id TEXT NOT NULL DEFAULT '', song_id TEXT NOT NULL, title TEXT NOT NULL,"
               " authors TEXT NOT NULL DEFAULT '', ccli_number TEXT NOT NULL DEFAULT '',"
               " UNIQUE (day, service_id, song_id))"}},
+        // Each image's or video's scaling, 'default', 'fill' or 'fit' (#420). Media imported before
+        // this column existed is on the default. No CHECK constraint, as for end_action.
+        {18, {"ALTER TABLE media_asset ADD COLUMN scaling TEXT NOT NULL DEFAULT 'default'"}},
     };
     return all;
 }

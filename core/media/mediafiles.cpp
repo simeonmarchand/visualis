@@ -110,6 +110,37 @@ std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name)
     return std::nullopt;
 }
 
+QString scalingName(MediaAsset::Scaling scaling)
+{
+    switch (scaling) {
+    case MediaAsset::Scaling::Fill:
+        return QStringLiteral("fill");
+    case MediaAsset::Scaling::Fit:
+        return QStringLiteral("fit");
+    case MediaAsset::Scaling::Default:
+        break;
+    }
+    return QStringLiteral("default");
+}
+
+std::optional<MediaAsset::Scaling> scalingFromName(const QString &name)
+{
+    if (name == QLatin1String("default"))
+        return MediaAsset::Scaling::Default;
+    if (name == QLatin1String("fill"))
+        return MediaAsset::Scaling::Fill;
+    if (name == QLatin1String("fit"))
+        return MediaAsset::Scaling::Fit;
+    return std::nullopt;
+}
+
+bool fits(MediaAsset::Scaling scaling, MediaAsset::Kind kind, bool stillsFit)
+{
+    if (scaling == MediaAsset::Scaling::Default)
+        return kind == MediaAsset::Kind::Image && stillsFit;
+    return scaling == MediaAsset::Scaling::Fit;
+}
+
 QString durationText(qint64 ms)
 {
     const qint64 s = (ms + 500) / 1000;

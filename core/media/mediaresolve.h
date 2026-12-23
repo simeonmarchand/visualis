@@ -49,6 +49,7 @@ struct MediaCheck {
     QString path;   // absolute, set whenever the file is there (even when it's damaged)
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     MediaAsset::AtEnd atEnd = MediaAsset::AtEnd::Loop;   // the asset's (#495), whenever it's known
+    MediaAsset::Scaling scaling = MediaAsset::Scaling::Default;   // likewise (#420)
     QString message;   // for the operator; empty when Ok
     std::optional<KnownGood> verified;   // verifyMedia, when Ok
 
