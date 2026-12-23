@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/itemtiming.h"
 #include "live/liveitem.h"
 #include "live/stagemessagestate.h"
 #include "live/stagetimerstate.h"
@@ -9,6 +10,7 @@
 #include <QObject>
 #include <QUrl>
 
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -59,6 +61,8 @@ class LiveState : public QObject
     Q_PROPERTY(bool backgroundCleared READ backgroundCleared NOTIFY changed)
     Q_PROPERTY(bool lowerThirdCleared READ lowerThirdCleared NOTIFY changed)
     Q_PROPERTY(bool hasLowerThird READ hasLowerThird NOTIFY changed)
+    // How long the live service item has run (#562). Only the stage shows it.
+    Q_PROPERTY(visualis::LiveItemTiming itemTiming READ itemTiming NOTIFY changed)
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
@@ -258,6 +262,16 @@ public:
     StageMessageState *stageMessage() const { return m_stageMessage; }
     // The stage timer (#372). It's separate from the layers too.
     StageTimerState *stageTimer() const { return m_stageTimer; }
+
+    // The service item whose time is running (#562), for the stage only. It starts when the item goes
+    // live. Clears, covers and service changes leave it alone, and so does something live from outside
+    // the service.
+    const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
+    // Puts back the crash journal's timing, with the time the app was closed counted. Returns false
+    // and changes nothing for one that can't be right.
+    bool restoreItemTiming(const LiveItemTiming &timing);
+    // Replaces the Mac's clock for the item timing, so tests don't have to wait.
+    void setClock(std::function<QDateTime()> now) { m_now = std::move(now); }
 
     // The background layer (#98). A slide changes only the layers it carries (plan 5.2): one
     // carrying a background sets it as this does on each move; one carrying none leaves it,
@@ -490,6 +504,8 @@ private:
     QUuid m_logo;
     QUrl m_logoSource;
     QString m_logoAlert;
+    ItemClock m_itemClock;
+    std::function<QDateTime()> m_now = [] { return QDateTime::currentDateTimeUtc(); };
     StageMessageState *const m_stageMessage;
     StageTimerState *const m_stageTimer;
 };

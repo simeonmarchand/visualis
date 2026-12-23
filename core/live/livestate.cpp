@@ -121,6 +121,8 @@ void LiveState::enterItem(const LiveItem &item, int index)
     m_live = item;
     // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
+    if (!m_liveService.isNull())
+        m_itemClock.enter(m_liveService, *m_live.source, m_now());
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
@@ -168,6 +170,15 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
+bool LiveState::restoreItemTiming(const LiveItemTiming &timing)
+{
+    if (!timing.canRestore(m_now()))
+        return false;
+    m_itemClock.restore(timing);
+    emit changed();
+    return true;
+}
+
 void LiveState::takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground)
 {
     m_serviceId = id;
@@ -183,6 +194,12 @@ void LiveState::setService(const QUuid &id, const QList<LiveItem> &items, const 
     if (const int n = itemIndex(); n >= 0) {
         m_liveService = id;   // opened again
         replaceLive(m_items[n]);   // its song or template may have changed
+    }
+    // The item whose time runs may not be the live one, as while a library song is up.
+    const QUuid timed = m_itemClock.running().item;
+    for (const LiveItem &item : std::as_const(m_items)) {
+        if (!timed.isNull() && item.id() == timed)
+            m_itemClock.setPlanned(plannedSeconds(*item.source));
     }
     emit changed();
 }

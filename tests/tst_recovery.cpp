@@ -1052,6 +1052,54 @@ private slots:
         QVERIFY(!QFile::exists(m_path));
     }
 
+    // #562: so does the live service item's time.
+    void afterACrashTheItemsTimeIsStillRunning()
+    {
+        const QUuid service = QUuid::createUuid();
+        ServiceItem item{.id = QUuid::createUuid(), .kind = ServiceItem::Kind::Song, .title = "Joy to the World"};
+        item.importSnapshot = {{"lengthSeconds", 300}};
+        const LiveItem song = liveItem(item, sample(), templateSet({}), {});
+        LiveItemTiming running;
+        {
+            LiveState live;
+            const QDateTime threeMinutesAgo = QDateTime::currentDateTimeUtc().addSecs(-180);
+            live.setClock([threeMinutesAgo] { return threeMinutesAgo; });
+            Recovery recovery;
+            recovery.start(m_path, &live);
+            live.setService(service, {song});
+            QVERIFY(live.goToItem(0));
+            running = live.itemTiming();
+            QCOMPARE(running.startedAt, threeMinutesAgo);
+        }   // no finish(): the process died
+        {
+            LiveState live;
+            Recovery recovery;
+            QVERIFY(recovery.start(m_path, &live));
+            QCOMPARE(live.itemTiming(), running);
+            // The journal has it again, though nothing has moved since.
+            QCOMPARE(readJournal(m_path).snapshot->itemTiming, running);
+        }
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QCOMPARE(live.itemTiming(), running);
+        recovery.finish();   // a normal quit drops it with the journal
+        QVERIFY(!QFile::exists(m_path));
+    }
+
+    void anItemsTimeStaysDownWhenTheItemWasntRestored()
+    {
+        LiveSnapshot s;
+        s.savedAt = QDateTime::currentDateTimeUtc();
+        s.song = repeated(500, 1000);   // too big to bring back
+        s.itemTiming = {QUuid::createUuid(), QUuid::createUuid(), s.savedAt.addSecs(-60), 300};
+        QVERIFY(writeJournal(m_path, s));
+        LiveState live;
+        Recovery recovery;
+        QVERIFY(recovery.start(m_path, &live));
+        QVERIFY(live.itemTiming().isNull());
+    }
+
     void theBannerNamesTheStageThingsThatCameBack_data()
     {
         QTest::addColumn<bool>("message");
