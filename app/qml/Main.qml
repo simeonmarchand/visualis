@@ -181,9 +181,9 @@ ApplicationWindow {
     readonly property bool editCommandsEnabled: active && !dialogOpen
     // A colour picker left open would block the output keys (#442), so going back to a window the
     // keys drive cancels it. Changing mode does too, for a picker that never took the focus.
-    onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelColorPickers()
+    onKeysWindowActiveChanged: if (keysWindowActive) OpenDialogs.cancelUnattended()
     onModeChanged: {
-        OpenDialogs.cancelColorPickers()
+        OpenDialogs.cancelUnattended()
         root.forgetPickedSlide()   // typing in Reflow moves slides without a lyricsReset
     }
 

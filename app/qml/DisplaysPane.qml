@@ -35,6 +35,12 @@ ScrollView {
         patternQuestion.open()
     }
 
+    // The operator went back to a window the output keys drive. An open question would block them.
+    Connections {
+        target: OpenDialogs
+        function onCancelUnattended() { patternQuestion.close() }
+    }
+
     ConfirmDialog {
         id: patternQuestion
         objectName: "testPatternQuestion"
