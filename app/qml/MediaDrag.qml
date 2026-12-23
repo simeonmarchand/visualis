@@ -49,6 +49,7 @@ LibraryDrag {
             Text {
                 Layout.fillWidth: true
                 text: root.mediaTitle
+                textFormat: Text.PlainText
                 font: Theme.fontCaption
                 color: Theme.textPrimary
                 elide: Text.ElideRight

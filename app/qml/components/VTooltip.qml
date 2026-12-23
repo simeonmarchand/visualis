@@ -21,6 +21,7 @@ ToolTip {
         Text {
             Layout.maximumWidth: 320   // longer text wraps
             text: control.text
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
             font: control.font
             color: Theme.textPrimary

@@ -181,7 +181,6 @@ private slots:
 #endif
     }
 
-    // #403: asset(id) finds a song's artwork even when the search filters it out.
     void anAssetsTitleIsItsNameWithoutTheExtension()
     {
         QTemporaryDir in;
@@ -192,6 +191,7 @@ private slots:
         QCOMPARE(asset("Waves v2.1 final.cut.png").value("title").toString(), QStringLiteral("Waves v2.1 final.cut"));
     }
 
+    // #403: asset(id) finds a song's artwork even when the search filters it out.
     void assetIsFoundByIdOutsideTheSearch()
     {
         QTemporaryDir in;

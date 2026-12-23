@@ -5,6 +5,7 @@
 #include "library/mediaplaylists.h"
 #include "ui/mediapanesettings.h"
 
+#include <QFontMetricsF>
 #include <QImage>
 #include <QPointer>
 #include <QQmlProperty>
@@ -489,6 +490,28 @@ private slots:
         click(window, row);
         QCOMPARE(m_live->backgroundId(), cross);
         QVERIFY(row->property("isSelected").toBool());
+    }
+
+    // A name that looks like markup shows as it is, in the row and in the tooltip.
+    void aNameWithMarkupShowsAsWritten()
+    {
+        const QString name = QStringLiteral("Loop <b> blue background for the Easter service, wide crop.png");
+        const QString loop = importStill(name);
+        settings()->setView(MediaPaneSettings::List);
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *row = mediaTile(window, loop);
+        QCOMPARE(row->property("tooltip").toString(), name);
+        const QObject *tooltip = row->findChild<QObject *>("libraryTileTooltip");
+        QVERIFY(tooltip);
+        const auto *content = tooltip->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content && !content->childItems().isEmpty());
+        for (const QQuickItem *text : {findItem(row, "libraryTileCaption"), content->childItems().first()}) {
+            QVERIFY(text);
+            QCOMPARE(text->property("text").toString(), name);
+            // Markup would leave out the tag, and the text would be narrower.
+            const qreal written = QFontMetricsF(text->property("font").value<QFont>()).horizontalAdvance(name);
+            QCOMPARE_LT(std::abs(text->implicitWidth() - written), 3.0);
+        }
     }
 
     // When the tiles move, the selected file stays visible if it was visible before. Otherwise the

@@ -87,6 +87,7 @@ Item {
 
         Label {
             id: captionLabel
+            objectName: "libraryTileCaption"
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: frame.bottom
@@ -95,6 +96,7 @@ Item {
             anchors.rightMargin: Theme.xs + 2
             verticalAlignment: Text.AlignVCenter
             text: tile.caption
+            textFormat: Text.PlainText
             elide: Text.ElideMiddle
             font: Theme.fontCaption
             color: tile.hovered ? Theme.textPrimary : Theme.textSecondary
@@ -107,6 +109,7 @@ Item {
             anchors.right: captionLabel.right
             anchors.top: parent.verticalCenter
             text: tile.details
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             font: Theme.fontCaption
             color: Theme.textSecondary
@@ -114,6 +117,7 @@ Item {
     }
 
     VTooltip {
+        objectName: "libraryTileTooltip"
         visible: tile.hovered && tile.tooltip !== ""
         text: tile.tooltip
     }
