@@ -1,7 +1,6 @@
 #include "showselection.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 ShowSelection::Slide ShowSelection::slideOf(const QVariant &map)
 {
@@ -84,34 +83,45 @@ bool ShowSelection::clicked(const QString &songId, const QString &slideKey, int 
     return false;
 }
 
+std::optional<qsizetype> ShowSelection::rangeStart(const QVariantList &listed, std::optional<qsizetype> clicked) const
+{
+    if (!m_lastClick)
+        return std::nullopt;
+    const auto isClickedSlide = [this](const QVariant &map) { return slideOf(map) == m_lastClick->slide; };
+    if (clicked && isClickedSlide(listed[*clicked]))
+        return clicked;
+    if (m_lastClick->slide.second.isEmpty())
+        return std::nullopt;   // it wasn't a song slide, so nothing tells it from the others
+    const auto moved = std::find_if(listed.cbegin(), listed.cend(), isClickedSlide);
+    return moved == listed.cend() ? std::nullopt : std::optional(moved - listed.cbegin());
+}
+
 void ShowSelection::selectTo(const QVariantList &items, int item, int index)
 {
     QVariantList listed;
-    qsizetype start = -1, copy = -1, end = -1;
-    for (int i = 0; i < items.size(); ++i) {
-        const QVariantList slides = items[i].toList();
-        for (int j = 0; j < slides.size(); ++j) {
-            const qsizetype place = listed.size() + j;
-            if (i == item && j == index)
-                end = place;
-            if (!m_lastClick || slideOf(slides[j]) != m_lastClick->slide)
-                continue;
-            if (i == m_lastClick->item && j == m_lastClick->index)
-                start = place;
-            else if (copy < 0 && !m_lastClick->slide.second.isEmpty())
-                copy = place;   // where the slide is now, if it moved since the click
-        }
-        listed += slides;
+    QList<qsizetype> itemStarts;
+    for (const QVariant &slides : items) {
+        itemStarts << listed.size();
+        listed += slides.toList();
     }
-    if (end < 0)
+    itemStarts << listed.size();
+    const auto placeOf = [&itemStarts](int item, int index) -> std::optional<qsizetype> {
+        if (item < 0 || item >= itemStarts.size() - 1 || index < 0 || itemStarts[item] + index >= itemStarts[item + 1])
+            return std::nullopt;
+        return itemStarts[item] + index;
+    };
+
+    const std::optional<qsizetype> end = placeOf(item, index);
+    if (!end)
         return;
-    if (start < 0)
-        start = copy;
-    if (start < 0) {
+    std::optional<qsizetype> start = rangeStart(listed, m_lastClick ? placeOf(m_lastClick->item, m_lastClick->index)
+                                                                    : std::nullopt);
+    if (!start) {
         start = end;
-        m_lastClick = Click{slideOf(listed[end]), item, index};
+        m_lastClick = Click{slideOf(listed[*end]), item, index};
     }
-    const Listed range = read(listed.mid(std::min(start, end), std::abs(end - start) + 1));
+    const auto [first, last] = std::minmax(*start, *end);
+    const Listed range = read(listed.mid(first, last - first + 1));
     set(range.slides, range.skipped);
 }
 

@@ -1520,8 +1520,15 @@ private slots:
         auto *selection = window->findChild<ShowSelection *>();
         QVERIFY(commandClick(window, tile(window, 1)));
         QTRY_COMPARE(selection->count(), 1);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, centreOf(*tile(window, 2)));
+        const auto shiftClickLast = [&] {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, centreOf(*tile(window, 2)));
+        };
+        shiftClickLast();
         QTRY_COMPARE(selection->count(), 2);
+        QVERIFY(clickCentre(window, item(window, "clearSelection")));   // also forgets where the range started
+        QTRY_COMPARE(selection->count(), 0);
+        shiftClickLast();
+        QTRY_COMPARE(selection->count(), 1);
         QVERIFY(!m_live->hasSlide());
     }
 

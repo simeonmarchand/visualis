@@ -367,7 +367,7 @@ Rectangle {
                     compact: true
                     tooltipText: "Clear selection"
                     focusPolicy: Qt.NoFocus   // the arrow keys keep stepping through slides after a click
-                    onClicked: slideSelection.clear()
+                    onClicked: slideSelection.reset()
                 }
             }
         }

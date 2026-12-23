@@ -11,8 +11,8 @@
 #include <utility>
 
 // The song slides that ⌘A, ⌘-click (#567) and Shift-click (#579) select in Show mode. The slide menu
-// changes them together. The selection holds song slides, not tiles, so a slide that's listed twice is selected in
-// both places. Nothing here takes a slide live or edits a song.
+// changes them together. The selection holds song slides, not tiles, so a slide that's listed twice is
+// selected in both places. Nothing here takes a slide live or edits a song.
 class ShowSelection : public QObject
 {
     Q_OBJECT
@@ -21,7 +21,7 @@ class ShowSelection : public QObject
     Q_PROPERTY(int songCount READ songCount NOTIFY changed)
     // The songs' ids, in the order their slides are listed.
     Q_PROPERTY(QStringList songIds READ songIds NOTIFY changed)
-    // How many slides the last selectAll left out because they aren't song slides.
+    // How many slides the last selectAll or selectTo left out because they aren't song slides.
     Q_PROPERTY(int skipped READ skipped NOTIFY changed)
     // Increases by one with each change. A binding that calls contains() reads it first, so that the
     // binding runs again after a change.
@@ -79,6 +79,9 @@ private:
         int index = 0;
     };
     static Slide slideOf(const QVariant &map);
+    // Where in `listed` the next range starts, or nothing without a click that's still listed. `clicked`
+    // is the clicked place, if the list still has it. If the slide has moved, it's found again.
+    std::optional<qsizetype> rangeStart(const QVariantList &listed, std::optional<qsizetype> clicked) const;
     static Listed read(const QVariantList &maps);
     void set(const QList<Slide> &slides, int skipped);
 
