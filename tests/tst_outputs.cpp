@@ -1,3 +1,4 @@
+#include "fakevideo.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -9,7 +10,6 @@
 #include "output/testpattern.h"
 #include "service/servicestore.h"
 #include "background/backgroundplayer.h"
-#include "background/backgroundsource.h"
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/servicelist.h"
@@ -120,27 +120,6 @@ LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
     item.body = s.title;
     return liveItem(item, s, templateSet({tmpl}), {});
 }
-
-// A 2-minute video that decodes nothing and stays where the test seeks it.
-class FakeVideo : public BackgroundSource
-{
-public:
-    void load(const QString &) override
-    {
-        QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection);
-    }
-    void stop() override {}
-    qint64 position() const override { return m_position; }
-    qint64 duration() const override { return 120'000; }
-    void seek(qint64 ms) override
-    {
-        m_position = ms;
-        emit positionChanged();
-    }
-
-private:
-    qint64 m_position = 0;
-};
 
 int pixelSize(const QObject *text)
 {
@@ -1451,6 +1430,32 @@ private slots:
         QTRY_VERIFY(text(audience).contains("arrived"));   // the line about the playing video
         QTRY_VERIFY(!text(livestream).contains("Measuring"));
         QVERIFY(!text(livestream).contains("arrived"));
+    }
+
+    // A gap counts only while something moves, so a text fade has to reach the statistics on every
+    // output that draws it. On the stage, only an audience mirror does.
+    void thePerformanceStatisticsKnowWhenTheTextFades()
+    {
+        saveImageTemplate();
+        const auto slide = [](int ms) {
+            return throughTemplate(sample(), [ms](Template &t) { t.transitions.content = {TransitionKind::Fade, ms}; });
+        };
+        QList<OutputMeter *> meters;
+        performanceStats()->setOn(true);
+        for (const char *role : {"audience", "stage", "livestream"}) {
+            meters << output(role)->findChild<OutputMeter *>();
+            QVERIFY(meters.last());
+            QVERIFY(!meters.last()->textChanging());
+        }
+        m_live->show(slide(60'000), 1);
+        for (const OutputMeter *meter : meters)
+            QTRY_VERIFY(meter->textChanging());
+        m_live->goToBlack();   // hides the livestream's text, and only covers the audience's
+        QVERIFY(meters[0]->textChanging());
+        QVERIFY(!meters[2]->textChanging());
+        m_live->show(slide(1), 0);
+        for (const OutputMeter *meter : meters)
+            QTRY_VERIFY(!meter->textChanging());
     }
 
     // The window draws each pattern, and each one looks different from the one before.

@@ -7,10 +7,13 @@ import Visualis.Ui
 Item {
     id: root
     required property Item picture
+    required property bool textChanging
 
     OutputMeter {
         id: meter
         picture: root.picture
+        player: BackgroundPlayer
+        textChanging: root.textChanging
     }
 
     Rectangle {

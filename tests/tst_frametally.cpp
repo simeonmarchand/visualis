@@ -7,30 +7,35 @@ using namespace visualis;
 namespace {
 
 constexpr qint64 kMs = 1'000'000;
-constexpr qint64 kSecond = 1000 * kMs;
 
 // Draws frames on an output and moves the time by hand.
 struct Output
 {
-    qint64 now = 5 * kSecond;
-    FrameTally tally{now};
+    qint64 now = 5000 * kMs;
+    FrameTally frames{now};
+    VideoTally video{now};
 
-    void wait(double ms) { now += qint64(ms * kMs); }
+    void wait(int ms) { now += ms * kMs; }
+    void animate(bool on) { frames.setAnimating(on, now); }
     void draw()
     {
-        tally.syncStarting();
-        tally.synced();
-        tally.frameShown(now);
+        video.syncStarting();
+        frames.synced();
+        if (video.synced())
+            frames.drawsNewVideo();
+        frames.frameShown(now);
+        video.frameShown(now);
     }
     // Draws `count` frames, each one `ms` after the frame before it.
-    void draw(int count, double ms)
+    void draw(int count, int ms)
     {
         for (int i = 0; i < count; ++i) {
             wait(ms);
             draw();
         }
     }
-    FrameTally::Reading take() { return tally.take(now); }
+    FrameTally::Reading take() { return frames.take(now); }
+    double videoGapMs() { return double(video.takeLongestGap(now)) / kMs; }
 };
 
 } // namespace
@@ -49,9 +54,10 @@ private slots:
         QCOMPARE(r.longestGapMs, 0.0);
     }
 
-    void steadyFramesAreCountedWithTheTimeBetweenThem()
+    void anAnimationsFramesAreCountedWithTheTimeBetweenThem()
     {
         Output o;
+        o.animate(true);
         o.draw(50, 20);
         const auto r = o.take();
         QCOMPARE(r.frames, 50);
@@ -69,70 +75,66 @@ private slots:
     void eachReadingStartsAgain()
     {
         Output o;
+        o.animate(true);
+        o.draw(25, 20);
+        o.draw(1, 100);
         o.draw(20, 20);
-        o.wait(90);
-        o.draw(10, 20);
-        o.wait(310);
-        QCOMPARE(o.take().longestGapMs, 110.0);
+        QCOMPARE(o.take().longestGapMs, 100.0);
         o.draw(50, 20);
-        const auto r = o.take();
-        QCOMPARE(r.frames, 50);
-        QCOMPARE(r.longestGapMs, 20.0);
+        QCOMPARE(o.take().longestGapMs, 20.0);
+        o.animate(false);
         o.wait(1000);
-        QCOMPARE(o.take().frames, 0);
-    }
-
-    // A fade that hitches: frames before and after show that something was moving.
-    void aHitchInAFadeIsTheLongestGap()
-    {
-        Output o;
-        o.draw(10, 16);
-        o.wait(184);
-        o.draw(10, 16);
-        QCOMPARE(o.take().longestGapMs, 200.0);
-    }
-
-    // The stage clock ticks and slides are cut on their own time. Nothing moves between them.
-    void singleFramesCloseTogetherAreNotAGap()
-    {
-        Output o;
-        o.draw(2, 16);   // a cut that takes two frames
-        o.wait(150);
-        o.draw(2, 16);   // the clock
-        o.wait(200);
-        o.draw(2, 16);
-        o.wait(554);
         const auto r = o.take();
-        QCOMPARE(r.frames, 6);
+        QCOMPARE(r.frames, 0);
         QCOMPARE(r.longestGapMs, 0.0);
     }
 
-    // The time after a fade isn't a gap, whether one more frame or another fade follows it.
-    void theTimeAfterAFadeIsNotAGap()
+    // The GUI thread is held up in the middle of a fade.
+    void aLongStallInAFadeIsAGap()
     {
         Output o;
-        o.draw(20, 16);
-        o.wait(180);
-        o.draw();
-        o.wait(500);
-        o.draw(20, 16);
-        QCOMPARE(o.take().longestGapMs, 16.0);
+        o.animate(true);
+        o.draw(10, 16);
+        o.wait(384);
+        o.draw(10, 16);
+        QCOMPARE(o.take().longestGapMs, 400.0);
     }
 
-    // A playing video always moves, so a wait for its next frame is a gap, however long.
-    void aStalledVideoIsAGapWhileItLasts()
+    // The stall outlasts the fade, so the fade ends before the late frame is drawn.
+    void aStallAtTheEndOfAFadeIsAGap()
     {
         Output o;
-        o.tally.setVideoMoving(true);
-        o.draw(10, 40);
-        o.wait(600);
-        QCOMPARE(o.take().longestGapMs, 600.0);
-        o.wait(1000);
-        const auto stalled = o.take();
-        QCOMPARE(stalled.frames, 0);
-        QCOMPARE(stalled.longestGapMs, 1600.0);
-        o.draw(1, 100);
-        QCOMPARE(o.take().longestGapMs, 1700.0);
+        o.animate(true);
+        o.draw(10, 16);
+        o.wait(400);
+        o.animate(false);
+        o.draw();
+        QCOMPARE(o.take().longestGapMs, 400.0);
+    }
+
+    void aStallThatIsStillGoingOnIsAGap()
+    {
+        Output o;
+        o.animate(true);
+        o.draw(10, 16);
+        o.wait(700);
+        QCOMPARE(o.take().longestGapMs, 700.0);
+    }
+
+    // A slide cut, the stage clock and the wait before a fade are not gaps, however close together.
+    void stillnessIsNotAGap()
+    {
+        Output o;
+        o.draw(4, 16);
+        o.wait(150);
+        o.draw(4, 16);
+        o.wait(3000);
+        o.animate(true);
+        o.draw(10, 16);
+        o.animate(false);
+        o.wait(180);
+        o.draw(4, 16);
+        QCOMPARE(o.take().longestGapMs, 16.0);
     }
 
     void theStatisticsOwnRedrawIsNotCounted()
@@ -140,69 +142,67 @@ private slots:
         Output o;
         o.draw(1, 10);
         o.take();
-        o.tally.expectOwnRedraw();
-        o.wait(16);
-        o.draw();
+        o.frames.expectOwnRedraw();
+        o.draw(1, 16);
         o.wait(984);
         QCOMPARE(o.take().frames, 0);
-        o.draw(1, 10);   // the next one is a slide
-        QCOMPARE(o.take().frames > 0, true);
+        o.draw(1, 1000);   // the next one is a slide
+        QCOMPARE(o.take().frames, 1);
     }
 
-    // At 60 frames a second there is no extra frame: the statistics are drawn in one that was due.
+    // In an animation there is no extra frame: the statistics are drawn in one that was due.
     void aRedrawInAFrameThatWasDueAnywayIsCounted()
     {
         Output o;
-        o.tally.setRefreshRate(50);
+        o.animate(true);
         o.draw(25, 20);
-        o.tally.expectOwnRedraw();
+        o.frames.expectOwnRedraw();
         o.draw(25, 20);
         const auto r = o.take();
         QCOMPARE(r.frames, 50);
         QCOMPARE(r.longestGapMs, 20.0);
     }
 
-    // At 25 frames a second on a 50 Hz display, the redraw falls between two frames of the video.
-    void aRedrawBetweenTwoVideoFramesIsNotCounted()
+    // The redraw falls between two frames of the video, or in the same frame as one.
+    void aRedrawIsCountedOnlyWithANewVideoFrame()
     {
         Output o;
-        o.tally.setRefreshRate(50);
-        o.tally.setVideoMoving(true);
         for (int i = 0; i < 25; ++i) {
             o.wait(20);
             if (i == 12) {
-                o.tally.expectOwnRedraw();
+                o.frames.expectOwnRedraw();
                 o.draw();
             }
             o.wait(20);
-            o.tally.videoFrameArrived(40'000);
+            o.video.frameArrived(40'000);
             if (i == 20)
-                o.tally.expectOwnRedraw();   // drawn with the video's frame, so that frame counts
+                o.frames.expectOwnRedraw();
             o.draw();
         }
-        const auto r = o.take();
-        QCOMPARE(r.frames, 25);
-        QCOMPARE(r.longestGapMs, 40.0);
-        QCOMPARE(r.videoArrived, 25);
-        QCOMPARE(r.videoDrawn, 25);
-        QCOMPARE(r.videoRate, 25.0);
+        QCOMPARE(o.take().frames, 25);
+        QCOMPARE(o.videoGapMs(), 40.0);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->arrived, 25);
+        QCOMPARE(r->drawn, 25);
+        QCOMPARE(r->rate, 25.0);
     }
 
     // Two frames arrive before the output draws, so it draws only the newer one.
     void aVideoFrameReplacedBeforeItsDrawnIsDropped()
     {
         Output o;
-        o.tally.setVideoMoving(true);
         for (int i = 0; i < 25; ++i) {
             o.wait(40);
-            o.tally.videoFrameArrived(20'000);
-            o.tally.videoFrameArrived(20'000);
+            o.video.frameArrived(20'000);
+            o.video.frameArrived(20'000);
             o.draw();
         }
-        const auto r = o.take();
-        QCOMPARE(r.videoRate, 50.0);
-        QCOMPARE(r.videoArrived, 50);
-        QCOMPARE(r.videoDrawn, 25);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->rate, 50.0);
+        QCOMPARE(r->arrived, 50);
+        QCOMPARE(r->drawn, 25);
     }
 
     // A frame that arrives during a sync may be drawn now or in the next frame. It isn't dropped.
@@ -211,21 +211,56 @@ private slots:
         Output o;
         for (int i = 0; i < 25; ++i) {
             o.wait(40);
-            o.tally.syncStarting();
-            o.tally.videoFrameArrived(40'000);
-            o.tally.synced();
-            o.tally.frameShown(o.now);
+            o.video.syncStarting();
+            o.video.frameArrived(40'000);
+            o.video.synced();
+            o.video.frameShown(o.now);
         }
-        QCOMPARE(o.take().videoDrawn, 25);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->drawn, 25);
+    }
+
+    // The clock and a text fade draw frames too, but they don't move the video.
+    void otherFramesDontHideAStalledVideo()
+    {
+        Output o;
+        o.video.frameArrived(40'000);
+        o.draw(1, 40);
+        o.animate(true);
+        o.draw(30, 20);
+        QCOMPARE(o.take().longestGapMs, 20.0);
+        QCOMPARE(o.videoGapMs(), 600.0);
+        o.wait(1000);
+        QCOMPARE(o.videoGapMs(), 1600.0);   // it's still waiting
+    }
+
+    // A fraction of a second would turn one frame into hundreds a second.
+    void aVideoIsReadOnlyAfterHalfASecond()
+    {
+        Output o;
+        o.video.frameArrived(40'000);
+        o.draw(1, 5);
+        QVERIFY(!o.video.take(o.now));
+        for (int i = 0; i < 24; ++i) {
+            o.wait(40);
+            o.video.frameArrived(40'000);
+            o.draw();
+        }
+        o.wait(35);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->arrived, 25);   // the first one is in it
     }
 
     void aVideoWithoutFrameTimesHasNoRate()
     {
         Output o;
-        o.tally.videoFrameArrived(0);
-        o.wait(1000);
-        o.draw();
-        QCOMPARE(o.take().videoRate, 0.0);
+        o.video.frameArrived(0);
+        o.draw(1, 1000);
+        const auto r = o.video.take(o.now);
+        QVERIFY(r);
+        QCOMPARE(r->rate, 0.0);
     }
 };
 

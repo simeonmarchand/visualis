@@ -3,9 +3,8 @@ import QtQuick
 import Visualis.Ui
 
 // Everything one output shows, including a test pattern, the color of an output that's off, and the
-// performance statistics. Both the
-// output's own window and the output in a window (#424) draw it. It shows LiveState (plan 5.2) and has
-// no state of its own.
+// performance statistics. Both the output's own window and the output in a window (#424) draw it. It
+// shows LiveState (plan 5.2) and has no state of its own.
 Item {
     id: root
     required property string role
@@ -15,11 +14,19 @@ Item {
     // because black over a keyed stream would hide the camera (#386).
     readonly property color offColor: role === "livestream" ? LivestreamLook.backgroundColor : "black"
 
+    // As SlideImage.textChanging().
+    function textChanging(): bool {
+        return (audienceView.item as SlideImage)?.textChanging()
+               ?? (stageView.item as StageDisplay)?.textChanging()
+               ?? (livestreamView.item as LivestreamDisplay)?.textChanging() ?? false
+    }
+
     clip: true
 
     // Each role loads only its own view, because a background view takes video frames even while hidden.
     // The stage draws a background view only in a picture box (#392).
     Loader {
+        id: audienceView
         anchors.fill: parent
         active: root.role === "audience"
         sourceComponent: SlideImage {
@@ -31,6 +38,7 @@ Item {
     // The view for the people on stage (plan 5.5). Go to black and go to logo don't cover it, so the
     // musicians still see the slide.
     Loader {
+        id: stageView
         anchors.fill: parent
         active: root.role === "stage"
         sourceComponent: StageDisplay { objectName: "stageDisplay" }
@@ -38,6 +46,7 @@ Item {
 
     // The view the stream encoder captures (#386, plan 5.5).
     Loader {
+        id: livestreamView
         anchors.fill: parent
         active: root.role === "livestream"
         sourceComponent: LivestreamDisplay { objectName: "livestreamDisplay" }
@@ -72,6 +81,7 @@ Item {
         sourceComponent: PerformancePanel {
             objectName: "performancePanel"
             picture: root
+            textChanging: root.textChanging()
         }
     }
 }

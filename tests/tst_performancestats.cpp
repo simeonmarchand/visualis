@@ -1,5 +1,5 @@
+#include "fakevideo.h"
 #include "background/backgroundplayer.h"
-#include "background/backgroundsource.h"
 #include "live/livestate.h"
 #include "output/performancestats.h"
 
@@ -15,23 +15,6 @@ namespace {
 
 constexpr qint64 kMs = 1'000'000;
 
-// A video that decodes nothing. The test delivers its frames.
-class FakeVideo : public BackgroundSource
-{
-public:
-    void load(const QString &) override { QMetaObject::invokeMethod(this, &BackgroundSource::ready, Qt::QueuedConnection); }
-    void stop() override {}
-    bool paused() const override { return m_paused; }
-    void setPaused(bool paused) override
-    {
-        m_paused = paused;
-        emit transportChanged();
-    }
-
-private:
-    bool m_paused = false;
-};
-
 // An output whose window is never shown, so the only frames are the test's. The test moves the time.
 struct Output
 {
@@ -41,9 +24,8 @@ struct Output
     BackgroundPlayer player{&live, [](MediaAsset::Kind) { return std::make_unique<FakeVideo>(); }};
     QQuickWindow window;
     QQuickItem picture{window.contentItem()};
-    // As BackgroundView draws the player's two slots.
-    QQuickItem slotA{&picture}, slotB{&picture};
-    QVideoSink sinkA{&slotA}, sinkB{&slotB};
+    QQuickItem background{&picture};   // as BackgroundView
+    QVideoSink sinkA, sinkB;
     std::unique_ptr<OutputMeter> meter;
 
     Output()
@@ -56,14 +38,15 @@ struct Output
             return c;
         });
         picture.setSize({1280, 720});
-        player.addOutput(&sinkA, &sinkB);
+        player.addOutput(&background, &sinkA, &sinkB);
         turnOn();
     }
     void turnOn()
     {
         meter = std::make_unique<OutputMeter>(
-            &picture, OutputMeter::Backend{[this] { return now; }, [this](const QQuickWindow &) { return exposed; },
-                                           [] { return std::nullopt; }, &player});
+            &picture, &player,
+            OutputMeter::Backend{[this] { return now; }, [this](const QQuickWindow &) { return exposed; },
+                                 [] { return std::nullopt; }});
     }
     void playVideo()
     {
@@ -110,10 +93,7 @@ struct Output
     }
 };
 
-FrameTally::Reading reading(int frames, double gap, int arrived = 0, int drawn = 0, double rate = 0)
-{
-    return {frames, gap, arrived, drawn, rate};
-}
+using Video = std::optional<VideoTally::Reading>;
 
 } // namespace
 
@@ -136,39 +116,42 @@ private slots:
 
     void theTextForEachReading_data()
     {
-        QTest::addColumn<FrameTally::Reading>("read");
-        QTest::addColumn<bool>("video");
+        QTest::addColumn<FrameTally::Reading>("frames");
+        QTest::addColumn<Video>("video");
         QTest::addColumn<QStringList>("lines");
+        using Frames = FrameTally::Reading;
 
-        QTest::newRow("still") << reading(0, 0) << false << QStringList{"Idle: nothing is changing"};
-        QTest::newRow("a clock") << reading(1, 0) << false << QStringList{"1 frame drawn in the last second"};
-        QTest::newRow("a fade") << reading(60, 16.7) << false
+        QTest::newRow("still") << Frames{0, 0} << Video() << QStringList{"Idle: nothing is changing"};
+        QTest::newRow("a clock") << Frames{1, 0} << Video() << QStringList{"1 frame drawn in the last second"};
+        QTest::newRow("a fade") << Frames{60, 16.7} << Video()
                                 << QStringList{"60 frames drawn in the last second", "Longest gap: 17 ms"};
-        QTest::newRow("a video") << reading(30, 33.4, 30, 30, 29.97) << true
+        QTest::newRow("a stalled fade") << Frames{0, 900} << Video()
+                                        << QStringList{"0 frames drawn in the last second", "Longest gap: 900 ms"};
+        QTest::newRow("a video") << Frames{30, 33.4} << Video({30, 30, 29.97})
                                  << QStringList{"30 frames drawn in the last second", "Longest gap: 33 ms",
                                                 "Video at 29.97 fps: 30 frames arrived, 30 drawn"};
         QTest::newRow("a video that drops frames")
-            << reading(24, 80, 30, 24, 30) << true
+            << Frames{24, 80} << Video({30, 24, 30})
             << QStringList{"24 frames drawn in the last second", "Longest gap: 80 ms",
                            "Video at 30 fps: 30 frames arrived, 24 drawn, 6 dropped"};
-        QTest::newRow("a stalled video") << reading(0, 1600, 0, 0, 30) << true
+        QTest::newRow("a stalled video") << Frames{0, 1600} << Video({0, 0, 30})
                                          << QStringList{"0 frames drawn in the last second", "Longest gap: 1600 ms",
                                                         "Video at 30 fps: 0 frames arrived, 0 drawn"};
-        QTest::newRow("a video with no rate") << reading(1, 0, 1, 1) << true
-                                              << QStringList{"1 frame drawn in the last second",
-                                                             "Video: 1 frame arrived, 1 drawn"};
+        QTest::newRow("a video with no rate")
+            << Frames{1, 0} << Video({1, 1, 0})
+            << QStringList{"1 frame drawn in the last second", "Video: 1 frame arrived, 1 drawn"};
     }
 
     void theTextForEachReading()
     {
-        QFETCH(FrameTally::Reading, read);
-        QFETCH(bool, video);
-        QTEST(performanceLines({1920, 1080}, 59.94, read, video, {}).mid(1), "lines");
+        QFETCH(FrameTally::Reading, frames);
+        QFETCH(Video, video);
+        QTEST(performanceLines({1920, 1080}, 59.94, frames, video, {}).mid(1), "lines");
     }
 
     void theFirstLineIsTheResolutionAndTheRefreshRate()
     {
-        const auto first = [](double hz) { return performanceLines({1920, 1080}, hz, {}, false, {}).constFirst(); };
+        const auto first = [](double hz) { return performanceLines({1920, 1080}, hz, {}, {}, {}).constFirst(); };
         QCOMPARE(first(60), QStringLiteral("1920 × 1080 at 60 Hz"));
         QCOMPARE(first(59.94), QStringLiteral("1920 × 1080 at 59.94 Hz"));
         QCOMPARE(first(0), QStringLiteral("1920 × 1080"));
@@ -177,14 +160,14 @@ private slots:
     // The outputs share the GPU, so the number is for the whole app.
     void videoMemoryIsTheLastLineWhereTheSystemSays()
     {
-        const auto last = [](std::optional<quint64> bytes, bool video) {
-            return performanceLines({1920, 1080}, 60, reading(30, 33, 30, 30, 30), video, bytes).constLast();
+        const auto last = [](const Video &video, std::optional<quint64> bytes) {
+            return performanceLines({1920, 1080}, 60, {30, 33}, video, bytes).constLast();
         };
         const QString expected = QStringLiteral("Video memory: 312 MB for all of Visualis");
-        QCOMPARE(last(312'400'000, true), expected);
-        QCOMPARE(last(312'400'000, false), expected);
-        QCOMPARE(performanceLines({1920, 1080}, 60, {}, false, 312'400'000).constLast(), expected);   // idle
-        QCOMPARE(last({}, false), QStringLiteral("Longest gap: 33 ms"));
+        QCOMPARE(last(Video({30, 30, 30}), 312'400'000), expected);
+        QCOMPARE(last({}, 312'400'000), expected);
+        QCOMPARE(performanceLines({1920, 1080}, 60, {}, {}, 312'400'000).constLast(), expected);   // idle
+        QCOMPARE(last({}, {}), QStringLiteral("Longest gap: 33 ms"));
     }
 
     void itMeasuresTheWindowThatDrawsThePicture()
@@ -196,7 +179,38 @@ private slots:
         QCOMPARE(o.numbers(), QStringList{"Idle: nothing is changing"});
         o.draw();   // the panel's new text
         o.draw(50, 20);
-        QCOMPARE(o.numbers(), (QStringList{"50 frames drawn in the last second", "Longest gap: 20 ms"}));
+        QCOMPARE(o.numbers(), QStringList{"50 frames drawn in the last second"});
+    }
+
+    // While the text fades, a late frame is a gap. Afterwards, the output is still.
+    void aHitchInATextFadeIsAGap()
+    {
+        Output o;
+        o.meter->setTextChanging(true);
+        o.draw(10, 20);
+        o.wait(400);
+        o.draw(10, 20);
+        o.meter->setTextChanging(false);
+        o.wait(180);
+        QCOMPARE(o.numbers(), (QStringList{"20 frames drawn in the last second", "Longest gap: 420 ms"}));
+        o.draw();   // the panel's new text
+        o.draw(1, 700);
+        o.wait(300);
+        QCOMPARE(o.numbers(), QStringList{"1 frame drawn in the last second"});
+    }
+
+    void clearingTheBackgroundWithAFadeIsMeasured()
+    {
+        Output o;
+        o.playVideo();
+        o.live.setOperatorTransition(LiveState::Layer::Background, Transition{TransitionKind::Fade, 60'000});
+        o.live.clearBackground();
+        QVERIFY(o.player.animatesIn(&o.picture));
+        o.wait(1000);
+        o.live.setOperatorTransition(LiveState::Layer::Background, std::nullopt);
+        o.live.showBackground();
+        QVERIFY(!o.player.animatesIn(&o.picture));
+        QCOMPARE(o.numbers().at(1), QStringLiteral("Longest gap: 1000 ms"));
     }
 
     // Each change of the text draws a frame. On a still slide, that would keep it from ever being idle.
@@ -233,6 +247,22 @@ private slots:
                                            "Video at 25 fps: 25 frames arrived, 20 drawn, 5 dropped"}));
     }
 
+    // Two decoders run while one video fades into the next, so that's when a hitch is likely.
+    void aHitchWhileOneVideoFadesIntoTheNextIsAGap()
+    {
+        Output o;
+        o.playVideo();
+        o.drawVideo();
+        o.numbers();
+        const QUuid next = QUuid::createUuid();
+        QVERIFY(o.live.setBackground(BackgroundRef::media(next), {TransitionKind::Fade, 60'000}));
+        QTRY_COMPARE(o.player.showing().mediaAsset(), next);
+        QTRY_VERIFY((o.player.frontSlot() == 0 ? o.player.slotA() : o.player.slotB()).opacity > 0);
+        o.wait(300);
+        o.drawVideo();
+        QCOMPARE(o.numbers().at(1), QStringLiteral("Longest gap: 340 ms"));
+    }
+
     // A paused video holds its frame, so it's as still as a slide. The pause isn't a gap afterwards.
     void aPausedVideoIsIdle()
     {
@@ -255,8 +285,9 @@ private slots:
         Output o;
         o.playVideo();
         o.drawVideo();
+        o.numbers();
         o.live.clearBackground();
-        QTRY_VERIFY(!o.player.videoMoving());
+        QTRY_VERIFY(!o.player.movingVideoIn(&o.picture));
         for (int i = 0; i < 25; ++i)
             o.deliverVideoFrame();
         o.wait(1000);
@@ -268,9 +299,10 @@ private slots:
     {
         Output o;
         QQuickItem elsewhere;
-        o.slotA.setParentItem(&elsewhere);
-        o.slotB.setParentItem(&elsewhere);
-        o.playVideo();
+        o.background.setParentItem(&elsewhere);
+        QVERIFY(o.live.setBackground(BackgroundRef::media(QUuid::createUuid()), {TransitionKind::Fade, 60'000}));
+        QTRY_VERIFY(o.player.animatesIn(&elsewhere));
+        QTRY_VERIFY(o.player.movingVideoIn(&elsewhere));
         o.wait(1000);
         o.deliverVideoFrame();
         QCOMPARE(o.numbers(), QStringList{"Idle: nothing is changing"});

@@ -3,7 +3,6 @@
 #include "live/livestate.h"
 #include "media/mediaasset.h"
 
-#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -16,12 +15,15 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include <QVideoSink>
 
 class BackgroundSource;
 class QJSEngine;
 class QQmlEngine;
+class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 
 // One of the player's two slots, as an output draws it.
 struct BackgroundSlot {
@@ -116,8 +118,9 @@ public:
     // Also registers the "background" image provider the slots' images come from.
     static BackgroundPlayer *create(QQmlEngine *qml, QJSEngine *);
 
-    // An output's two video sinks, one per slot. Sinks that are destroyed drop out on their own.
-    Q_INVOKABLE void addOutput(QVideoSink *slotA, QVideoSink *slotB);
+    // A view that draws the slots, and its two video sinks, one per slot. Sinks that are destroyed
+    // drop out on their own.
+    Q_INVOKABLE void addOutput(QQuickItem *view, QVideoSink *slotA, QVideoSink *slotB);
     // Takes them out again before they're destroyed, as VideoEngine::removeTarget says.
     Q_INVOKABLE void removeOutput(QVideoSink *slotA, QVideoSink *slotB);
 
@@ -154,11 +157,12 @@ public:
     double volume() const { return m_volume; }
     void setVolume(double volume);
 
-    // For the performance statistics (#425). Whether a video is on screen and playing, so that every
-    // output that shows it should draw new frames.
-    bool videoMoving() const;
-    // The sinks that draw the slot in front, one for each addOutput().
-    QList<QVideoSink *> frontSinks() const;
+    // For the performance statistics (#425), about a view inside `picture`. motionChanged() says when
+    // to ask again.
+    // The sink of the video that plays there on screen, or null.
+    QVideoSink *movingVideoIn(const QQuickItem *picture) const;
+    // Whether a fade, dip or push draws there, or the layer fades in or out.
+    bool animatesIn(const QQuickItem *picture) const;
 
     // Why the asset's file mustn't be deleted now (it's showing, cleared, or loading), for
     // the operator; empty when it may be.
@@ -178,6 +182,9 @@ public:
 signals:
     void slotsChanged();
     void opacityChanged();
+    // A view came or went, or a change or a clear started or ended. movingVideoIn() also depends on
+    // slotsChanged(), opacityChanged() and transportChanged().
+    void motionChanged();
     void fillModeChanged();
     void statusChanged();
     void transportChanged();
@@ -278,7 +285,13 @@ private:
 
     QPointer<visualis::LiveState> m_live;
     std::array<std::unique_ptr<Slot>, 2> m_slots;
-    QList<std::array<QPointer<QVideoSink>, 2>> m_outputs;   // as addOutput() got them
+    // As addOutput() got them.
+    struct Output {
+        QPointer<QQuickItem> view;
+        std::array<QPointer<QVideoSink>, 2> sinks;
+    };
+    const Output *outputIn(const QQuickItem *picture) const;
+    std::vector<Output> m_outputs;
     int m_front = 0;
     visualis::BackgroundRef m_wanted;   // the layer's background last seen
     bool m_cleared = false;

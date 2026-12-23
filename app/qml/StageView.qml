@@ -51,6 +51,11 @@ StageRegions {
         audience_output: audienceImage
     })
 
+    // As SlideImage.textChanging(). The stage's own text always cuts, so only an audience mirror moves.
+    function textChanging(): bool {
+        return root.pictures().some(p => (p as SlideImage)?.textChanging() ?? false)
+    }
+
     // With an old `now`, a timer that just started would show too much time left.
     Connections {
         target: LiveState.stageTimer

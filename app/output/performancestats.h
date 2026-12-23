@@ -2,12 +2,15 @@
 
 #include "background/backgroundplayer.h"
 #include "output/frametally.h"
+#include "output/platformdisplay.h"
+#include "video/framewatchdog.h"
 
 #include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QQmlParserStatus>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QSize>
 #include <QStringList>
 #include <QTimer>
@@ -17,8 +20,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-
-class QQuickWindow;
 
 // The switch for the performance statistics (#425), which every output shows in a corner, for checking
 // before a service that the outputs and a background video run smoothly. The audience sees them too, so
@@ -53,56 +54,65 @@ class OutputMeter : public QObject, public QQmlParserStatus
     Q_INTERFACES(QQmlParserStatus)
     // Everything the output draws. Its size is the output's resolution.
     Q_PROPERTY(QQuickItem *picture MEMBER m_picture REQUIRED)
+    Q_PROPERTY(BackgroundPlayer *player MEMBER m_player REQUIRED)
+    // Whether the slide's text fades or moves in the picture now. The meter asks the player about the
+    // background.
+    Q_PROPERTY(bool textChanging READ textChanging WRITE setTextChanging NOTIFY textChangingChanged)
     Q_PROPERTY(QStringList lines READ lines NOTIFY linesChanged)
 
 public:
     // Tests set these, so they don't depend on this Mac's displays or speed.
     struct Backend
     {
-        std::function<qint64()> clock;   // monotonic nanoseconds, on any thread
-        std::function<bool(const QQuickWindow &)> isExposed;
-        std::function<std::optional<quint64>()> videoMemory;   // in bytes
-        QPointer<BackgroundPlayer> player;
+        visualis::FrameWatchdog::Clock clock = visualis::FrameWatchdog::steadyClock;
+        std::function<bool(const QQuickWindow &)> isExposed = [](const QQuickWindow &w) { return w.isExposed(); };
+        std::function<std::optional<quint64>()> videoMemory = videoMemoryInUse;   // in bytes
     };
 
     explicit OutputMeter(QObject *parent = nullptr);
-    OutputMeter(QQuickItem *picture, Backend backend, QObject *parent = nullptr);
+    OutputMeter(QQuickItem *picture, BackgroundPlayer *player, Backend backend, QObject *parent = nullptr);
     ~OutputMeter() override;
 
     void classBegin() override {}
     void componentComplete() override;
 
+    bool textChanging() const { return m_textChanging; }
+    void setTextChanging(bool changing);
     QStringList lines() const { return m_lines; }
     // The timer calls this once a second.
     void read();
 
 signals:
+    void textChangingChanged();
     void linesChanged();
 
 private:
-    // Starts over with a new tally, on the picture's window and the video it shows now.
+    // Starts over on the window that draws the picture now, or on the display it's on now.
     void start();
     void stop();
-    // The sink of the video that moves in the picture, or null.
-    QVideoSink *movingVideo() const;
-    // Starts over when the picture shows another video, or when its video starts or stops moving.
-    // Returns whether it did.
-    bool followVideo();
+    // Takes over what moves in the picture now: an animation, and a video.
+    void followMotion();
+    // Counts the frames of the video that `sink` draws from now on, or of none if it's null.
+    void measureVideo(QVideoSink *sink);
     // The picture's size in the display's own pixels.
     QSize pixels() const;
     void setLines(const QStringList &lines);
 
     QPointer<QQuickItem> m_picture;
+    QPointer<BackgroundPlayer> m_player;
     Backend m_backend;
     QTimer m_timer;
-    // The render and decoder threads hold it too while they report a frame.
-    std::shared_ptr<visualis::FrameTally> m_tally;
-    QList<QMetaObject::Connection> m_connections;   // that report to m_tally
-    QPointer<QVideoSink> m_video;
-    bool m_hasVideo = false;
+    // The render and decoder threads hold the tallies too while they report a frame.
+    std::shared_ptr<visualis::FrameTally> m_frames;    // null while nothing is measured
+    std::shared_ptr<visualis::VideoTally> m_video;     // null while no video moves in the picture
+    QPointer<QVideoSink> m_videoSink;                  // the one m_video counts
+    QList<QMetaObject::Connection> m_frameConnections, m_videoConnections;   // that report to them
+    bool m_textChanging = false;
     QStringList m_lines;
 };
 
-// The panel's text. `videoMoving` says that the output shows a playing video. `videoMemory` is in bytes.
-QStringList performanceLines(QSize pixels, double refreshRate, const visualis::FrameTally::Reading &reading,
-                             bool videoMoving, std::optional<quint64> videoMemory);
+// The panel's text. `video` is empty when the output shows no playing video, and `videoMemory`, in
+// bytes, where the system doesn't say.
+QStringList performanceLines(QSize pixels, double refreshRate, const visualis::FrameTally::Reading &frames,
+                             const std::optional<visualis::VideoTally::Reading> &video,
+                             std::optional<quint64> videoMemory);
