@@ -13,6 +13,7 @@
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
+#include "output/testpattern.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
@@ -1124,6 +1125,22 @@ private slots:
             QTest::qWait(300);
             window->grabWindow().save(dir + "/operator-service.png");
         }
+    }
+
+    // The live slide is marked LIVE under a test pattern, but the audience doesn't see it. Return removes
+    // the pattern, as a click on the slide's tile does (#579).
+    void returnOnTheLiveItemRemovesATestPattern()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        auto *pattern = m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
+        QVERIFY(m_services->goLive(0, 1));
+        pattern->choose(TestPattern::ColorBars, "stage");
+        QTest::keyClick(window, Qt::Key_Return);   // the audience still sees the slide
+        QCOMPARE(pattern->kind(), TestPattern::ColorBars);
+        pattern->choose(TestPattern::ColorBars, "audience");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(pattern->kind(), TestPattern::None);
+        QCOMPARE(m_live->slideIndex(), 1);
     }
 
     // tst_servicelive tests what Return does after Clear, Black and Logo (#579).

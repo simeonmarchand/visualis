@@ -231,7 +231,7 @@ ApplicationWindow {
     PressShortcut {
         sequences: ["Return", "Enter"]
         enabled: root.liveKeysEnabled && ServiceList.inGrid
-        onActivated: ServiceList.takeSelectedLive()
+        onActivated: ServiceList.takeSelectedLive(TestPattern.coveredRoles.includes("audience"))
     }
     Shortcut {
         sequence: "Alt+Up"
