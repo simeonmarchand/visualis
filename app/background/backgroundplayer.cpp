@@ -2,6 +2,7 @@
 
 #include "background/backgroundsource.h"
 #include "library/medialibrary.h"
+#include "live/stagetimer.h"
 
 #include <QtAudio>
 #include <QQmlEngine>
@@ -98,12 +99,18 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             // LiveState does nothing when a video ends after the layer has moved to another
             // background.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
+                updateTimeLeft();
                 if (m_live && isShowing(n, source))
                     m_live->backgroundEnded(m_slots[n]->background.mediaAsset());
             });
         }
         m_slots[n] = std::move(slot);
     }
+    // The status counts too: after a scrub back from the end, the position changes while the video
+    // still counts as ended, and only the status says when that is over.
+    for (auto signal : {&BackgroundPlayer::slotsChanged, &BackgroundPlayer::statusChanged,
+                        &BackgroundPlayer::transportChanged, &BackgroundPlayer::positionChanged})
+        connect(this, signal, this, &BackgroundPlayer::updateTimeLeft);
     m_change.setEndValue(1.0);
     connect(&m_change, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         // Setting the start or the duration of a stopped change emits too. Each caller draws the
@@ -240,6 +247,7 @@ void BackgroundPlayer::layerChanged()
         m_paused = layer.paused;
         emit transportChanged();
     }
+    updateTimeLeft();   // the layer may have been cleared or shown
 }
 
 void BackgroundPlayer::applyClear(const BackgroundLayer &layer, const Transition &drawn, bool replacesFront)
@@ -645,6 +653,21 @@ QString BackgroundPlayer::timeText() const
     return durationText(position()) + QStringLiteral(" / ") + durationText(duration());
 }
 
+void BackgroundPlayer::updateTimeLeft()
+{
+    // Black and the logo cover the video but don't stop it, so it keeps its reading.
+    const Slot &front = *m_slots[m_front];
+    const BackgroundSource *t = transport();
+    const bool ends = t && front.playsOnce && !t->hasEnded();
+    // The duration is 0 until it's known, which leaves nothing to show.
+    const qint64 left = ends && !m_cleared && front.opacity > 0 ? t->duration() - t->position() : 0;
+    const QString text = left > 0 ? formatReading(left, true) : QString();
+    if (text == m_timeLeft)
+        return;
+    m_timeLeft = text;
+    emit timeLeftChanged();
+}
+
 void BackgroundPlayer::seek(qint64 ms)
 {
     if (BackgroundSource *t = transport())
@@ -664,6 +687,7 @@ void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
     }
     applyAudio();
     reportShowing();
+    updateTimeLeft();
 }
 
 void BackgroundPlayer::reportShowing()

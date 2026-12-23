@@ -39,6 +39,8 @@ public:
 
     // A video's transport (#361), in milliseconds. A still has no transport and ignores these calls.
     virtual bool paused() const { return false; }
+    // Whether a video set to play once reached its end and holds its last frame.
+    virtual bool hasEnded() const { return false; }
     virtual void setPaused(bool) {}
     virtual qint64 position() const { return 0; }
     virtual qint64 duration() const { return 0; }
@@ -81,6 +83,7 @@ public:
     QString alert() const override { return m_engine.alert(); }
     // A video that played once to its end shows Play, like a paused one (#495).
     bool paused() const override { return m_engine.paused() || m_engine.hasEnded(); }
+    bool hasEnded() const override { return m_engine.hasEnded(); }
     void setPaused(bool paused) override { m_engine.setPaused(paused); }
     qint64 position() const override { return m_engine.position(); }
     qint64 duration() const override { return m_engine.duration(); }

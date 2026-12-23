@@ -90,6 +90,9 @@ class BackgroundPlayer : public QObject
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     // Position and duration as text, for example "0:05 / 0:30". Empty when there is no transport.
     Q_PROPERTY(QString timeText READ timeText NOTIFY positionChanged)
+    // How much of the video on screen is left, for the stage (#563), for example "1:42". Empty unless
+    // the video plays once, since a looping video has no end.
+    Q_PROPERTY(QString timeLeft READ timeLeft NOTIFY timeLeftChanged)
     // The background on screen, in LiveState.backgroundId's format. The loop button reads it (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
     // Whether the video on screen is muted (#506). LiveState owns muting through mute_background. A
@@ -127,6 +130,7 @@ public:
     qint64 position() const;
     qint64 duration() const;
     QString timeText() const;
+    QString timeLeft() const { return m_timeLeft; }
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
     // The background on screen: an asset id without braces or a color "#RRGGBB" (#399). Empty when
@@ -161,6 +165,8 @@ signals:
     void statusChanged();
     void transportChanged();
     void positionChanged();
+    // Emitted only when the text changes, so at most once per second while the video plays.
+    void timeLeftChanged();
     void mutedChanged();
     void volumeChanged();
 
@@ -236,6 +242,7 @@ private:
     bool isShowing(int n, const BackgroundSource *source) const;
     // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;
+    void updateTimeLeft();
     // Pauses or plays the front video to match the layer's paused state, if the video belongs to
     // the layer.
     void applyPaused();
@@ -272,6 +279,7 @@ private:
     bool m_audible = true;
     double m_sound = 1;
     QVariantAnimation m_soundFade;
+    QString m_timeLeft;
     bool m_mutedShown = true;   // muted(), last emitted
     double m_volume = 1;
     QString m_fillMode;

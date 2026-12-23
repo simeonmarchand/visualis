@@ -417,11 +417,12 @@ private slots:
         player->deliverFrame();
         QTRY_COMPARE(source.status(), QStringLiteral("Playing"));
         QVERIFY(!source.paused());
-
+        QVERIFY(!source.hasEnded());
 
         player->finish();
         QCOMPARE(ended.count(), 1);
         QVERIFY(source.paused());
+        QVERIFY(source.hasEnded());
 
         source.setPaused(true);    // the layer, put back paused
         source.setPaused(false);   // Play
@@ -455,6 +456,46 @@ private slots:
         QTRY_COMPARE(background->showing().mediaAsset(), video);
         background.reset();
         QVERIFY(!fakePlayer());
+    }
+
+    // #563: the time left that the stage shows, from the player's own position and end. A scrub back
+    // from the end moves the player before the engine leaves its ended state, and the reading still
+    // comes back.
+    void theTimeLeftFollowsThePlayer()
+    {
+        const QUuid video = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck([](const QUuid &) {
+            MediaCheck c;
+            c.status = MediaStatus::Ok;
+            c.kind = MediaAsset::Kind::Video;
+            c.atEnd = MediaAsset::AtEnd::Hold;
+            c.path = kClip.toLocalFile();
+            return c;
+        });
+        BackgroundPlayer background(&live, [this](MediaAsset::Kind) {
+            return std::make_unique<VideoSource>(fakeBackend());
+        });
+        QVideoSink a, b;
+        background.addOutput(&a, &b);
+        QVERIFY(live.setBackground(BackgroundRef::media(video), {}));
+        FakePlayer *player = fakePlayer();
+        QVERIFY(player);
+        player->setDuration(0);   // not read from the file yet
+        player->deliverFrame();
+        QTRY_COMPARE(background.showing().mediaAsset(), video);
+        QCOMPARE(background.timeLeft(), QString());
+
+        player->setDuration(90'000);
+        QCOMPARE(background.timeLeft(), QStringLiteral("1:30"));
+        player->setPosition(89'500);
+        QCOMPARE(background.timeLeft(), QStringLiteral("0:01"));
+        player->finish();
+        QCOMPARE(background.timeLeft(), QString());
+        QVERIFY(live.background().paused);
+
+        background.seek(60'000);
+        QCOMPARE(background.timeLeft(), QStringLiteral("0:30"));
     }
 
     // #495: a video that ended while the layer had moved on is still unpaused. Picking it again

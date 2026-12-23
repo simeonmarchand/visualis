@@ -25,7 +25,8 @@ StageRegions {
         next_slide_notes: LiveState.nextSlideNotes,
         next_slide_group: LiveState.nextSlideGroupLabel,
         next_arrangement_group: LiveState.nextArrangementGroupLabel,
-        message: LiveState.stageMessage.text
+        message: LiveState.stageMessage.text,
+        video_time_left: BackgroundPlayer.timeLeft
     })
     groupColors: ({
         group_name: LiveState.groupColor,
