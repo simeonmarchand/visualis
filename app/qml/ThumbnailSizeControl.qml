@@ -12,7 +12,7 @@ RowLayout {
     required property int value
     required property int from
     required property int to
-    // The sizes that the buttons go to. A button is off when its size is `value`.
+    // The sizes that the buttons set. A button is disabled when its size is `value`.
     property int smaller: Math.max(from, value - 30)
     property int larger: Math.min(to, value + 30)
     // Names the parts for tests: <namePrefix>ZoomOut, <namePrefix>ZoomSlider, <namePrefix>ZoomIn.
@@ -45,7 +45,7 @@ RowLayout {
         from: control.from
         to: control.to
         value: control.value
-        // The slider holds a value above its end to its end, and would stay there when the end moves up.
+        // The slider clamps a value above its maximum, and would stay there when the maximum increases.
         onToChanged: value = Qt.binding(() => control.value)
         focusPolicy: Qt.NoFocus
         onMoved: control.moved(Math.round(slider.value))

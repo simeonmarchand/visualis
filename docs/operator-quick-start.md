@@ -91,9 +91,9 @@ When a media item in the service goes live, it changes only the background. The 
 
 ### Grid and list in the media pane
 
-The two buttons at the right, above the files, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. In the grid, the slider sets the size of the thumbnails. To read a name or details that don't fit, hover over the file, in either view.
+Two buttons above the files, on the right, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. In the grid, a slider sets the thumbnail size. In either view, if a name or detail doesn't fit, hover over the file to read it.
 
-Clicking, right-clicking, dragging and Delete do the same in both. Visualis remembers the view and the size on this Mac, and uses them for All Media and every playlist.
+Clicking, right-clicking, dragging and pressing Delete work the same in both views. Visualis remembers the view and the thumbnail size on this Mac. It uses them for All Media and every playlist.
 
 ### Media playlists
 

@@ -5,7 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import Visualis.Ui
 
-// The library's images and videos (#97): a thumbnail grid or a list (#575), filtered by the sidebar's
+// Shows the library's images and videos (#97) in a grid or a list (#575), filtered by the sidebar's
 // filter, with import and delete. Drag a tile into the service, or right-click it to add it there (#99).
 // Clicking a tile in Show mode puts it on the background layer (#164). The live tile has an
 // orange border and the selected tile has a blue border.
@@ -72,13 +72,13 @@ ColumnLayout {
         spacing: Theme.sm
 
         ThumbnailSizeControl {
-            // The sizes at which the grid has one column more and one column fewer.
+            // The sizes at which the grid has one more column and one fewer column.
             readonly property int forMoreColumns: Math.floor(grid.width / (grid.columns + 1))
             readonly property int forFewerColumns: Math.floor(grid.width / grid.columns) + 1
             namePrefix: "media"
             visible: !grid.listView
             from: MediaPaneSettings.minTileWidth
-            // Sizes above the one that gives one column would all look the same.
+            // Any size above the one that gives one column would look the same.
             to: Math.max(from, Math.min(MediaPaneSettings.maxTileWidth, Math.floor(grid.width / 2) + 1))
             value: MediaPaneSettings.tileWidth   // can be above `to`, if it was set in a wider pane
             smaller: forMoreColumns >= from ? forMoreColumns : value
@@ -87,7 +87,7 @@ ColumnLayout {
         }
         VSegmentedControl {
             compact: true
-            // Not focusable, so the keys keep controlling the output after a click here.
+            // Not focusable, so the keys still control the output after a click here.
             segmentFocusPolicy: Qt.NoFocus
             model: [
                 { icon: "show", tooltip: "Grid", value: MediaPaneSettings.Grid, objectName: "mediaViewGrid" },
@@ -99,7 +99,7 @@ ColumnLayout {
     }
 
     // Shows both views. The list is a grid with one column of short rows, so the two views share the
-    // tiles, the scroll position and everything the operator can do.
+    // tiles, the scroll position and every operator action.
     GridView {
         id: grid
         objectName: "mediaGrid"
@@ -120,15 +120,15 @@ ColumnLayout {
         property string shownList: ""
         function showFiles() {
             const list = pane.playlistId + "\n" + MediaLibrary.search
-            // From originY, because the grid moves its origin when the columns change.
+            // Measured from originY, because the grid moves its origin when the columns change.
             const y = list === shownList ? contentY - originY : 0
             shownList = list
             model = files
             forceLayout()
             contentY = originY + Math.max(0, Math.min(y, contentHeight - height))
         }
-        // Runs `change`, which can move the tiles, and keeps one file in sight: the selected file if it
-        // was in sight, otherwise the one at the top.
+        // Runs `change`, which can move the tiles, and keeps one file visible. That is the selected file
+        // if it was visible, otherwise the file at the top.
         function keepPlace(change: var) {
             const selected = files.findIndex(f => f.id === pane.selectedId)
             const tile = itemAtIndex(selected)
@@ -154,7 +154,7 @@ ColumnLayout {
             isSelected: modelData.id === pane.selectedId
             acceptsMoves: pane.canReorder && pane.onTop
             onDraggingChanged: pane.dragging = dragging
-            // A reload mid-drag rebuilds the row, and its drag then ends without a change.
+            // A reload during a drag rebuilds the row. The drag then ends without a change.
             Component.onDestruction: if (dragging) pane.dragging = false
             onPressed: pane.forceActiveFocus()
             onPicked: {

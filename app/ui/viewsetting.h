@@ -5,16 +5,16 @@
 #include <QString>
 #include <QTimer>
 
-// What the settings of a pane with a view picker and a thumbnail size share (#410, #575). They live
-// in QSettings, so they belong to this Mac and not to the library.
+// Shared by the settings of each pane that has a view picker and a thumbnail size (#410, #575).
+// QSettings stores the values, so they belong to this Mac and not to the library.
 
-// Which of its views a pane shows. E is a Q_ENUM. The view is saved by name, so a person can read the
-// settings file and renumbering the enum doesn't change what's saved.
+// The view that a pane shows. E is a Q_ENUM. The view is saved by name, so a person can read the
+// settings file and renumbering the enum doesn't change the saved view.
 template <typename E>
 class ViewSetting
 {
 public:
-    // Reads the saved view, or takes `usual` when there is none that E still has.
+    // Reads the saved view. Uses `usual` when no view is saved or E no longer has the saved one.
     ViewSetting(const QString &key, E usual)
         : m_key(key)
         , m_value(usual)
@@ -43,8 +43,8 @@ private:
     E m_value;
 };
 
-// A grid's minimum tile width in px, held to [min, max]. A slider drag sets it many times a second,
-// so it's saved only after it stops changing for a moment, or when this is destroyed.
+// A grid's minimum tile width in px, clamped to [min, max]. A slider drag sets it many times a second,
+// so it's saved only after it stops changing for a moment, or when this object is destroyed.
 class TileWidthSetting
 {
 public:

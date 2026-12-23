@@ -3,14 +3,14 @@ import QtQuick
 import Visualis.Ui
 
 // One file in the media pane, as a tile of the grid or a row of the list (#575). LibraryTile draws
-// both. What the operator can do with the file is the same in both.
+// both. The operator can do the same things with the file in both.
 LibraryTile {
     id: tile
 
     required property var modelData   // as MediaLibrary.assets has it
     required property int index
 
-    // Set by the pane.
+    // The pane sets these.
     property string playlistId: ""     // the open playlist; "" for All Media
     property bool isSelected: false
     property bool acceptsMoves: false  // another tile can be dropped here to take this place
@@ -101,7 +101,7 @@ LibraryTile {
 
         Rectangle {
             objectName: "playlistDropLine"
-            // A file moved later goes after this one, and a file moved earlier goes before it.
+            // A file that moves later goes after this one. A file that moves earlier goes before it.
             readonly property bool after: reorderDrop.from < tile.index
             visible: reorderDrop.containsDrag
             x: after && !tile.stacked ? parent.width - width : 0

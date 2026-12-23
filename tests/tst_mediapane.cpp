@@ -19,7 +19,7 @@ using namespace visualis;
 
 // Tests for the media pane's playlists (#419) and its grid and list views (#575): each entry point,
 // and dragging a tile within a playlist. tst_mediaplaylists covers the edits, tst_mediapanesettings
-// the views' settings, and tst_sidebar dragging into the service.
+// covers the views' settings, and tst_sidebar covers dragging into the service.
 class MediaPaneTest : public OperatorHarness
 {
     Q_OBJECT
@@ -304,7 +304,7 @@ private slots:
             QQuickItem *line = findItem(findMediaTile(window, files[to]), "playlistDropLine");
             const bool showsPlace = line && line->isVisible();
             if (showsPlace) {
-                // It's between two rows of the list, and between two neighbours in the grid. It's on the
+                // It's between two rows in the list and between two neighbours in the grid. It's on the
                 // side of the tile where the file goes.
                 [&] {
                     QCOMPARE(line->width() > line->height(), list);
@@ -350,7 +350,7 @@ private slots:
         media()->setSearch("");
     }
 
-    // #575: the button switches the view, takes nothing live and leaves the focus where it was, so the
+    // #575: The button switches the view and takes nothing live. The focus stays where it was, so the
     // keys still control the output.
     void theViewButtonSwitchesBetweenTheGridAndTheList()
     {
@@ -376,13 +376,13 @@ private slots:
         click(window, "mediaViewGrid");
         QCOMPARE(settings()->view(), MediaPaneSettings::Grid);
         QCOMPARE(grid->property("columns").toInt(), 2);
-        // The tile is laid out as a tile again: the picture above the name, across the whole tile.
+        // The tile has its grid layout again. The picture is above the name and as wide as the tile.
         const QQuickItem *picture = findItem(item(window, "mediaTile0"), "libraryTilePicture");
         QCOMPARE(picture->width(), grid->property("cellWidth").toReal() - 8);
         QCOMPARE(picture->height(), std::round(picture->width() * 9 / 16));
     }
 
-    // The slider's steps move and scale the tiles. They keep their pictures as decoded.
+    // The slider's steps move and scale the tiles. The tiles don't decode their pictures again.
     void theSliderSetsTheThumbnailSize()
     {
         const QString cross = importImage("Cross");
@@ -403,12 +403,12 @@ private slots:
         QCOMPARE(picture->property("sourceSize"), decodedAt);
         QCOMPARE(window->activeFocusItem(), focused.data());
 
-        // The controls fit the sidebar at its narrowest, 220 px, inside the pane's margins.
+        // The controls fit inside the pane's margins when the sidebar is at its minimum width, 220 px.
         QCOMPARE_LE(item(window, "mediaViewControls")->implicitWidth(), 220 - 16);
     }
 
-    // Every click on a size button changes how many columns there are, and the slider ends at the size
-    // that gives one column. So neither has a stretch that does nothing.
+    // Every click on a size button changes the number of columns. The slider ends at the size that
+    // gives one column, because larger sizes would look the same.
     void everySizeStepChangesTheColumns()
     {
         importImage("Cross");
@@ -432,7 +432,7 @@ private slots:
         QVERIFY(!out->isEnabled());   // four columns would need tiles below the smallest size
     }
 
-    // A size set in a wide pane is kept while the pane is narrower, and counts again once it's wide.
+    // A size set in a wide pane is kept while the pane is narrower, and applies again once it's wide.
     void aNarrowPaneKeepsTheSizeOfAWideOne()
     {
         settings()->setTileWidth(190);
@@ -458,7 +458,7 @@ private slots:
         QCOMPARE(grid->property("columns").toInt(), 3);
     }
 
-    // A list row runs the same actions as a tile, and shows the details a tile has in its tooltip.
+    // A list row runs the same actions as a tile, and shows the details that a tile has in its tooltip.
     void aListRowTakesTheSameClicksAsATile()
     {
         const QString longName = QStringLiteral("A very long name for a background loop that no narrow pane can show in one line.png");
@@ -491,8 +491,8 @@ private slots:
         QVERIFY(row->property("isSelected").toBool());
     }
 
-    // A file the operator selected and can see stays in sight when the tiles move. Otherwise the
-    // file at the top does.
+    // When the tiles move, the selected file stays visible if it was visible before. Otherwise the
+    // file at the top stays visible.
     void switchingTheViewKeepsTheSelectedFileInSight()
     {
         const QString loops = playlists()->add("Loops", importStills(48));
@@ -500,7 +500,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));   // a click in Show takes it live
         openPlaylist(window, loops);
         QQuickItem *grid = item(window, "mediaGrid");
-        // findMediaTile looks from the first tile on, which the grid drops when it's far out of view.
+        // findMediaTile searches from the first tile. The grid drops that tile when it's far out of view.
         const auto tileAt = [&](int index) {
             return findItem(window->contentItem(), QStringLiteral("mediaTile%1").arg(index));
         };
@@ -535,7 +535,7 @@ private slots:
         click(window, "mediaViewList");
         QTRY_VERIFY(inSight(4));   // it was at the top
         QVERIFY(!inSight(3));
-        // Far down too, where the grid has long dropped its first tiles.
+        // The same applies far down the grid, where the grid has already dropped its first tiles.
         for (const int row : {5, 9, 16}) {
             click(window, "mediaViewGrid");
             scrollTo(grid->property("cellHeight").toReal() * row);
@@ -556,7 +556,7 @@ private:
         return m_engine->singletonInstance<MediaPaneSettings *>("Visualis.Ui", "MediaPaneSettings");
     }
 
-    // Imports `count` one-color images, "Still 00.png" and up, and returns their ids.
+    // Imports `count` one-color images, named "Still 00.png" and up, and returns their ids.
     QStringList importStills(int count)
     {
         QStringList files;

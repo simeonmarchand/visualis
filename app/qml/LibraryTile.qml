@@ -6,7 +6,7 @@ import Visualis.Ui
 // One tile of a library grid (#97, #491). It has a 16:9 thumbnail over a caption and shows the
 // details as a tooltip. As a row of a list (#575), it has a small thumbnail with the caption and the
 // details beside it. Children, such as the tile's drag, cover the whole tile. `overlays`, such as a
-// badge or a chip, cover the thumbnail.
+// badge or a chip, cover only the thumbnail.
 Item {
     id: tile
 
@@ -24,7 +24,7 @@ Item {
     readonly property string tooltip: [captionLabel.truncated ? caption : "",
                                        !asRow || detailsLabel.truncated ? details : ""].filter(t => t !== "").join("\n")
 
-    // The row's layout. The tile's is below.
+    // The row's layout. The tile's layout is below.
     states: State {
         when: tile.asRow
         PropertyChanges {

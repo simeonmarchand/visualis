@@ -3,7 +3,7 @@
 #include <QSettings>
 #include <QtTest>
 
-// The saving rules that the panes' view settings share (#410, #575). tst_servicegridsettings and
+// Tests the saving rules that the panes' view settings share (#410, #575). tst_servicegridsettings and
 // tst_mediapanesettings cover each pane's keys, range and first run.
 class ViewSettingTest : public QObject
 {
@@ -40,7 +40,7 @@ private slots:
     }
 
     // A drag sets the width many times a second. The width is saved once the operator stops
-    // dragging, without waiting for quit.
+    // dragging, without waiting for the app to quit.
     void aDraggedWidthIsSavedOnceItSettles()
     {
         TileWidthSetting width("width", 160, 340, 220);
@@ -58,7 +58,7 @@ private slots:
         QCOMPARE(TileWidthSetting("width", 160, 340, 220).value(), 300);
     }
 
-    // The slider's range is the only valid range. A width outside it is held to the nearest end.
+    // The slider's range is the only valid range. A width outside it is clamped to the nearest end.
     void aWidthOutsideTheRangeIsHeldToIt()
     {
         TileWidthSetting width("width", 160, 340, 220);
@@ -69,7 +69,7 @@ private slots:
         QCOMPARE(width.value(), 340);
     }
 
-    // A hand-edited or older settings file never leaves a grid unusable.
+    // A hand-edited or older settings file never makes a grid unusable.
     void anUnreadableWidthFallsBackToTheUsualOne()
     {
         QSettings().setValue("width", "wide");

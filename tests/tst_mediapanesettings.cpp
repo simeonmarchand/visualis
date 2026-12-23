@@ -4,7 +4,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-// How the media pane shows its files (#575). This Mac keeps the view and the minimum tile width from
+// Tests how the media pane shows its files (#575). This Mac keeps the view and the minimum tile width from
 // one run to the next. tst_viewsetting covers the saving rules.
 class MediaPaneSettingsTest : public QObject
 {

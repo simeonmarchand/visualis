@@ -5,9 +5,9 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 
-// How the media pane shows its files (#575): as a grid of thumbnails or as a list, and the grid's
+// The media pane's view (#575), which is a grid of thumbnails or a list, and the grid's
 // minimum tile width. All Media and every playlist share both. The app's settings store them, so the
-// next run opens the same way.
+// next run opens with the same view and width.
 class MediaPaneSettings : public QObject
 {
     Q_OBJECT
