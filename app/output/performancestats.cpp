@@ -46,8 +46,8 @@ QStringList performanceLines(QSize pixels, double refreshRate, const FrameTally:
     if (video) {
         QString line = video->rate > 0 ? QStringLiteral("Video at %1 fps").arg(rate(video->rate)) : QStringLiteral("Video");
         line += QStringLiteral(": %1 arrived, %2 drawn").arg(frameCount(video->arrived)).arg(video->drawn);
-        if (video->arrived > video->drawn)
-            line += QStringLiteral(", %1 dropped").arg(video->arrived - video->drawn);
+        if (video->dropped > 0)
+            line += QStringLiteral(", %1 dropped").arg(video->dropped);
         lines << line;
     }
     if (videoMemory)

@@ -164,8 +164,8 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
 
 BackgroundPlayer::~BackgroundPlayer()
 {
-    // An animation that's destroyed while it runs still reports that it stopped. By then the slots are
-    // gone.
+    // An animation that's destroyed while it runs still reports that it stopped. Its listeners would
+    // then read members that are already destroyed.
     m_change.disconnect(this);
     m_clearFade.disconnect(this);
 }

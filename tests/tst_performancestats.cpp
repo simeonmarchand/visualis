@@ -128,18 +128,21 @@ private slots:
                                 << QStringList{"60 frames drawn in the last second", "Longest gap: 17 ms"};
         QTest::newRow("a stalled fade") << Frames{0, 900} << Video()
                                         << QStringList{"0 frames drawn in the last second", "Longest gap: 900 ms"};
-        QTest::newRow("a video") << Frames{30, 33.4} << Video({30, 30, 29.97})
+        QTest::newRow("a video") << Frames{30, 33.4} << Video({30, 30, 0, 29.97})
                                  << QStringList{"30 frames drawn in the last second", "Longest gap: 33 ms",
                                                 "Video at 29.97 fps: 30 frames arrived, 30 drawn"};
         QTest::newRow("a video that drops frames")
-            << Frames{24, 80} << Video({30, 24, 30})
+            << Frames{24, 80} << Video({30, 24, 6, 30})
             << QStringList{"24 frames drawn in the last second", "Longest gap: 80 ms",
                            "Video at 30 fps: 30 frames arrived, 24 drawn, 6 dropped"};
-        QTest::newRow("a stalled video") << Frames{0, 1600} << Video({0, 0, 30})
+        QTest::newRow("a stalled video") << Frames{0, 1600} << Video({0, 0, 0, 30})
                                          << QStringList{"0 frames drawn in the last second", "Longest gap: 1600 ms",
                                                         "Video at 30 fps: 0 frames arrived, 0 drawn"};
+        QTest::newRow("a stalled output") << Frames{0, 1000} << Video({30, 0, 0, 30})
+                                          << QStringList{"0 frames drawn in the last second", "Longest gap: 1000 ms",
+                                                         "Video at 30 fps: 30 frames arrived, 0 drawn"};
         QTest::newRow("a video with no rate")
-            << Frames{1, 0} << Video({1, 1, 0})
+            << Frames{1, 0} << Video({1, 1, 0, 0})
             << QStringList{"1 frame drawn in the last second", "Video: 1 frame arrived, 1 drawn"};
     }
 
@@ -165,7 +168,7 @@ private slots:
             return performanceLines({1920, 1080}, 60, {30, 33}, video, bytes).constLast();
         };
         const QString expected = QStringLiteral("Video memory: 312 MB for all of Visualis");
-        QCOMPARE(last(Video({30, 30, 30}), 312'400'000), expected);
+        QCOMPARE(last(Video({30, 30, 0, 30}), 312'400'000), expected);
         QCOMPARE(last({}, 312'400'000), expected);
         QCOMPARE(performanceLines({1920, 1080}, 60, {}, {}, 312'400'000).constLast(), expected);   // idle
         QCOMPARE(last({}, {}), QStringLiteral("Longest gap: 33 ms"));

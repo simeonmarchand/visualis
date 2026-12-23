@@ -123,6 +123,7 @@ private slots:
     }
 
     // A slide cut, the stage clock and the wait before a fade are not gaps, however close together they
+    // are.
     void stillnessIsNotAGap()
     {
         Output o;
@@ -151,7 +152,6 @@ private slots:
         QCOMPARE(o.take().frames, 1);
     }
 
-    // are.
     // An animation needs no extra frame, because the statistics are drawn in a frame that was due.
     void aRedrawInAFrameThatWasDueAnywayIsCounted()
     {
@@ -205,6 +205,7 @@ private slots:
         QCOMPARE(r->rate, 50.0);
         QCOMPARE(r->arrived, 50);
         QCOMPARE(r->drawn, 25);
+        QCOMPARE(r->dropped, 25);
     }
 
     // A frame that arrives during a sync may be drawn now or in the next frame. It isn't dropped.
@@ -220,7 +221,55 @@ private slots:
         }
         const auto r = o.video.take(o.now);
         QVERIFY(r);
-        QCOMPARE(r->drawn, 25);
+        QCOMPARE(r->arrived, 25);
+        QCOMPARE(r->dropped, 0);
+    }
+
+    // The video is as steady as before, so the panel mustn't show a hitch. The frame that arrived during
+    // the sync asks for the next one, which comes on time.
+    void aVideoFrameThatArrivesDuringASyncIsNotAGap()
+    {
+        Output o;
+        for (int i = 0; i < 25; ++i) {
+            o.wait(i == 13 ? 30 : 40);
+            if (i == 12) {
+                o.video.syncStarting();
+                o.video.frameArrived(40'000);
+                o.frames.synced();
+                if (o.video.synced())
+                    o.frames.drawsNewVideo();
+                o.frames.frameShown(o.now);
+                o.video.frameShown(o.now);
+                o.wait(10);
+                o.draw();
+            } else {
+                o.video.frameArrived(40'000);
+                o.draw();
+            }
+        }
+        QCOMPARE(o.videoGapMs(), 50.0);   // drawn 10 ms late, not a whole frame late
+    }
+
+    // The output draws nothing for a second while the decoder plays on. The frames count as dropped once
+    // a newer one is drawn instead.
+    void framesThatArriveInAStallAreNotDrawn()
+    {
+        Output o;
+        for (int i = 0; i < 25; ++i) {
+            o.wait(40);
+            o.video.frameArrived(40'000);
+        }
+        const auto stalled = o.video.take(o.now);
+        QVERIFY(stalled);
+        QCOMPARE(stalled->arrived, 25);
+        QCOMPARE(stalled->drawn, 0);
+        QCOMPARE(stalled->dropped, 0);
+        o.draw(1, 1000);
+        const auto after = o.video.take(o.now);
+        QVERIFY(after);
+        QCOMPARE(after->arrived, 0);
+        QCOMPARE(after->drawn, 1);
+        QCOMPARE(after->dropped, 24);
     }
 
     // The clock and a text fade also draw frames, but they don't move the video.

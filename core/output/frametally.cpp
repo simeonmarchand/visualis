@@ -66,21 +66,19 @@ FrameTally::Reading FrameTally::take(qint64 nowNs)
 
 bool VideoTally::synced()
 {
-    // A frame that arrives during the sync may be drawn now or next time. Only the frames that arrived
-    // before the sync are sure to have been replaced.
-    const qint64 fresh = m_arrivedAtSync - m_seen;
+    // A frame that arrives during a sync may be drawn now or in the next frame, which it asks for. It
+    // counts as new then. Only the frames that arrived between two syncs are sure to have been replaced.
+    m_drawsNew = m_arrivedAtSync > std::exchange(m_arrivedAtLastSync, m_arrivedAtSync);
+    m_dropped += std::max<qint64>(m_arrivedAtSync - m_seen - 1, 0);
     m_seen = m_arrived.load();
-    if (fresh <= 0)
-        return false;
-    m_dropped += fresh - 1;
-    m_drawsNew = true;
-    return true;
+    return m_drawsNew;
 }
 
 void VideoTally::frameShown(qint64 nowNs)
 {
     if (!std::exchange(m_drawsNew, false))
         return;
+    ++m_drawn;
     m_longest.add(nowNs - m_lastDrawnNs.exchange(nowNs));
 }
 
@@ -104,9 +102,9 @@ std::optional<VideoTally::Reading> VideoTally::take(qint64 nowNs)
     m_takenNs = nowNs;
     const qint64 total = m_arrived.load();
     const qint64 arrived = total - std::exchange(m_arrivedTaken, total);
-    const qint64 drawn = std::max<qint64>(arrived - m_dropped.exchange(0), 0);
     const qint64 duration = m_durationUs.load();
-    return Reading{perSecond(arrived, elapsed), perSecond(drawn, elapsed), duration > 0 ? 1e6 / double(duration) : 0};
+    return Reading{perSecond(arrived, elapsed), perSecond(m_drawn.exchange(0), elapsed),
+                   perSecond(m_dropped.exchange(0), elapsed), duration > 0 ? 1e6 / double(duration) : 0};
 }
 
 } // namespace visualis

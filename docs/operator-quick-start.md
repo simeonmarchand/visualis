@@ -20,7 +20,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
    - The output's resolution and its display's refresh rate.
    - The frames drawn in the last second. A still slide says "Idle", because Visualis draws only when something changes. That's normal.
-   - The longest gap between two frames while something moved. For a 30 fps video, 33 to 50 ms is normal, because each frame waits for the display's next refresh. A fade on a 60 Hz display should stay near 17 ms.
+   - The longest gap between two frames while something moved. For a 30 fps video, 33 to 50 ms is normal, because each frame waits for the display's next refresh. With no video playing, a fade on a 60 Hz display should stay near 17 ms.
    - For a playing video, its own frame rate, the frames that arrived at this output, and the frames that the output drew. If far fewer frames arrive than the video's rate, the Mac can't play the file fast enough. A frame is dropped when the next one replaces it before the output draws it.
    - The video memory that all of Visualis uses.
 

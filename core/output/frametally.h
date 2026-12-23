@@ -10,8 +10,8 @@ namespace visualis {
 // These classes count frames for the performance statistics (#425). Every time is in monotonic
 // nanoseconds, and the caller passes it in. The render thread and the video decoder's thread report
 // frames, and the GUI thread takes a reading. They share only atomics, so counting never blocks a
-
 // frame.
+
 // The longest wait for a frame since the last time it was taken. Any thread can use it.
 class LongestGap
 {
@@ -75,11 +75,13 @@ private:
 class VideoTally
 {
 public:
-    // The counts are per second, as in FrameTally.
+    // The counts are per second, as in FrameTally. A frame can arrive in one reading and be drawn or
+    // dropped in the next, so they don't always add up.
     struct Reading
     {
         int arrived = 0;
-        int drawn = 0;     // the others were replaced by a newer frame before the output drew them
+        int drawn = 0;
+        int dropped = 0;   // replaced by a newer frame before the output drew them
         double rate = 0;   // the video's own frame rate, or 0 if its frames don't say
     };
 
@@ -103,13 +105,14 @@ public:
 
 private:
     std::atomic<qint64> m_arrived{0};   // since the start
-    std::atomic<qint64> m_dropped{0};   // since the last reading
+    std::atomic<qint64> m_drawn{0}, m_dropped{0};   // since the last reading
     std::atomic<qint64> m_durationUs{0};
     std::atomic<qint64> m_lastDrawnNs;
     LongestGap m_longest;
 
     // Only the render thread uses these.
     qint64 m_arrivedAtSync = 0;   // m_arrived when the sync started
+    qint64 m_arrivedAtLastSync = 0;
     qint64 m_seen = 0;            // m_arrived when the last sync ended
     bool m_drawsNew = false;
 
