@@ -250,7 +250,7 @@ void MediaLibrary::libraryChanged()
         saveFinishedFiles();
 }
 
-bool MediaLibrary::importFiles(const QList<QUrl> &urls)
+bool MediaLibrary::importFiles(const QList<QUrl> &urls, ImportedInto imported)
 {
     if (!m_store || !m_songs || !m_songs->library() || m_import)
         return false;
@@ -527,6 +527,7 @@ bool MediaLibrary::removeAsset(const QString &id)
         return false;
     }
     reloadAssets();
+    emit assetRemoved(QUuid::fromString(id));
     return true;
 }
 
@@ -644,6 +645,17 @@ QVariantMap MediaLibrary::asset(const QString &id) const
             return assetMap(a);
     }
     return {};
+}
+
+QVariantList MediaLibrary::assetsIn(const QStringList &ids) const
+{
+    QVariantList out;
+    for (const QString &id : ids) {
+        const auto asset = m_snapshot.assets.constFind(QUuid::fromString(id));
+        if (asset != m_snapshot.assets.cend() && SongLibrary::matches(asset->originalName, m_search))
+            out << assetMap(*asset);
+    }
+    return out;
 }
 
 QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const

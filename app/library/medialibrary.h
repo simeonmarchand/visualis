@@ -57,7 +57,13 @@ public:
 
     // Imports the files, and the images and videos directly inside any folders. One import
     // at a time: false, with nothing started, while one runs or when no library is open.
-    Q_INVOKABLE bool importFiles(const QList<QUrl> &urls);
+    Q_INVOKABLE bool importFiles(const QList<QUrl> &urls) { return importFiles(urls, {}); }
+    // Called once at the end of an import, before its report is made, with the assets of the files that
+    // are now in the library. They are in the order the files were read, and include those the library
+    // already had. Returns a line for the report, or "". Not called when there are no such files, or
+    // when another library was opened meanwhile.
+    using ImportedInto = std::function<QString(const QList<QUuid> &assets)>;
+    bool importFiles(const QList<QUrl> &urls, ImportedInto imported);
     // Stops after the file in hand; a file being copied is abandoned and its copy removed.
     Q_INVOKABLE void stopImport();
     // What uses the asset (MediaStore::usedBy), as the delete dialog names it: services by title,
@@ -66,6 +72,9 @@ public:
     // Returns one asset in the same form as `assets`, ignoring the search. Returns {} when no
     // asset has that id.
     Q_INVOKABLE QVariantMap asset(const QString &id) const;
+    // Returns these assets in this order and in the same form as `assets`, leaving out those that don't
+    // match the search and ids that no asset has. For a media playlist (#419).
+    Q_INVOKABLE QVariantList assetsIn(const QStringList &ids) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
     // Sets the video's end action to "loop" or "hold" (#495) and emits atEndChanged. The save fails
     // when the end action is unknown, the library is busy, or the asset was deleted or isn't a
@@ -128,6 +137,8 @@ signals:
     void importingChanged();
     void importProgressChanged();
     void importFinished();
+    // Emitted after removeAsset() deleted an asset.
+    void assetRemoved(const QUuid &asset);
     // Emitted when an asset's end action is saved. The background player applies it at once.
     void atEndChanged(const QUuid &asset, visualis::MediaAsset::AtEnd atEnd);
     // Emitted when an asset's scaling is saved. The background player applies it at once.

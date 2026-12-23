@@ -233,6 +233,8 @@ qt_add_qml_module(visualis_ui
         library/libraryrestore.h library/libraryrestore.cpp
         library/medialibrary.cpp
         library/medialibrary.h
+        library/mediaplaylists.cpp
+        library/mediaplaylists.h
         library/mediapreflight.cpp
         library/mediapreflight.h
         library/presentationlibrary.h library/presentationlibrary.cpp

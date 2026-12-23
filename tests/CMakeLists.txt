@@ -193,6 +193,8 @@ visualis_add_test(tst_stagetimers Qt6::Quick visualis_ui visualis_uiplugin visua
 target_include_directories(tst_stagetimers PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_slidelabels Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_slidelabels PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_mediaplaylists Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_mediaplaylists PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_modes Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_modes PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_menushortcuts Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
