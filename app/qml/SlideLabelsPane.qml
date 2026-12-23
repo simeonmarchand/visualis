@@ -131,7 +131,12 @@ ColumnLayout {
                 objectName: "slideLabelRemove" + row.index
                 iconName: "trash"
                 tooltipText: "Delete " + row.name + ". Slides that have it keep its name."
-                onClicked: SlideLabels.remove(row.labelId)
+                // The click leaves the focus in a name field. Saving it first keeps the removed row from
+                // reporting its name later.
+                onClicked: {
+                    forceActiveFocus()
+                    SlideLabels.remove(row.labelId)
+                }
             }
         }
     }

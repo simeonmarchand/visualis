@@ -5152,6 +5152,64 @@ private slots:
         settings->close();
     }
 
+    // Clicking a row's trash button leaves the focus in its name field (#405). The row must go without
+    // reporting the name that was being typed as a change to a label that isn't in the list.
+    void settingsDeletesARowWhileItsNameIsTyped_data()
+    {
+        QTest::addColumn<QString>("page");
+        QTest::addColumn<QString>("pane");
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("trash");
+        QTest::addColumn<QString>("report");
+        QTest::addColumn<QString>("typed");
+        for (const QString typed : {"Solo", "", "Instrumental"}) {
+            QTest::addRow("label '%s'", qPrintable(typed)) << "Labels" << "slideLabelsPane" << "slideLabelName2"
+                << "slideLabelRemove2" << "slideLabelListReport" << typed;
+        }
+        for (const QString typed : {"Strophe", "", "Verse"}) {
+            QTest::addRow("group '%s'", qPrintable(typed)) << "Groups" << "groupsPane" << "groupPresetName2"
+                << "groupPresetRemove2" << "groupListReport" << typed;
+        }
+    }
+
+    void settingsDeletesARowWhileItsNameIsTyped()
+    {
+        QFETCH(QString, page);
+        QFETCH(QString, pane);
+        QFETCH(QString, field);
+        QFETCH(QString, trash);
+        QFETCH(QString, report);
+        QFETCH(QString, typed);
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, page)));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *paneItem = findItem(settings->contentItem(), pane);
+        QTRY_VERIFY(findItem(paneItem, trash));
+        QQuickItem *stack = paneItem->parentItem();
+        QTRY_VERIFY(stack->mapToScene(QPointF(0, stack->height())).y() <= settings->height());
+
+        const auto *labels = m_engine->singletonInstance<SlideLabels *>("Visualis.Ui", "SlideLabels");
+        const auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        const auto count = [&] { return page == "Labels" ? labels->labels().size() : groups->groups().size(); };
+        const qsizetype rows = count();
+        QQuickItem *name = findItem(paneItem, field);
+        click(settings, name);
+        QTRY_VERIFY(name->hasActiveFocus());
+        QVERIFY(QMetaObject::invokeMethod(name, "selectAll"));
+        if (typed.isEmpty())
+            QTest::keyClick(settings, Qt::Key_Backspace);
+        for (const QChar ch : typed)
+            QTest::keyClick(settings, ch.toLatin1());
+        QCOMPARE(name->property("text").toString(), typed);
+        click(settings, findItem(paneItem, trash));
+
+        QTRY_COMPARE(count(), rows - 1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);   // the removed row goes
+        QCOMPARE(findItem(paneItem, report)->property("text").toString(), "");
+        settings->close();
+    }
+
     // Two libraries share the built-in labels' ids, so the page keeps their rows when another library opens.
     // Each field must then show that library's name, and never save the first library's name into it (#405).
     void settingsLabelsFollowTheOpenLibrary()

@@ -137,7 +137,12 @@ ColumnLayout {
                 objectName: "groupPresetRemove" + row.index
                 iconName: "trash"
                 tooltipText: "Remove " + row.name
-                onClicked: GroupLibrary.remove(row.index)
+                // The click leaves the focus in a name or key field. Saving it first keeps the removed row
+                // from reporting its text later.
+                onClicked: {
+                    forceActiveFocus()
+                    GroupLibrary.remove(row.index)
+                }
             }
         }
     }
