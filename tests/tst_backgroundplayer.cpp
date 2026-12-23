@@ -1579,6 +1579,21 @@ private slots:
         QVERIFY(sourceFor("/media/b")->playOnce);
     }
 
+    // The same for a pick that waits for the old video's sound to ramp out before it loads (#529).
+    void changingTheChoiceReachesAPickThatWaits()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b"), c = add(true, "/media/c");
+        m_playOnce << a;   // heard
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+        QVERIFY(!sourceFor("/media/c"));   // waiting
+        m_player->setAtEnd(c, MediaAsset::AtEnd::Hold);
+        QTRY_VERIFY(sourceFor("/media/c"));
+        QVERIFY(sourceFor("/media/c")->playOnce);
+    }
+
     // #420: each file's own scaling decides whether its slot fits, and the Still scaling setting
     // only decides for an image on the default. tst_media covers every combination.
     void aSlotFitsAsItsFileSays()

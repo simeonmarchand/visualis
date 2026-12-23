@@ -677,6 +677,8 @@ QString BackgroundPlayer::showingId() const
 
 void BackgroundPlayer::setAtEnd(const QUuid &asset, MediaAsset::AtEnd atEnd)
 {
+    if (m_pending && !asset.isNull() && m_pending->background.mediaAsset() == asset)
+        m_pending->check.atEnd = atEnd;   // a pick that waits loads with it
     for (const auto &s : m_slots) {
         if (!asset.isNull() && s->background.mediaAsset() == asset)
             s->setPlaysOnce(atEnd != MediaAsset::AtEnd::Loop);
