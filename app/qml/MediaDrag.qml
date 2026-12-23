@@ -11,6 +11,7 @@ LibraryDrag {
     property string mediaTitle: ""
     property url thumbnail: ""
     property string kind: ""
+    property int place: -1   // the tile's place in the media pane, for a drop on another tile there
 
     function addAt(at: int) {
         ServiceList.addMedia(ServiceList.openId, root.assetId, root.mediaTitle, at)

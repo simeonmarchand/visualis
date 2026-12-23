@@ -89,6 +89,12 @@ An image or video with a different shape from the screen either fills the screen
 
 When a media item in the service goes live, it changes only the background. The text on screen stays.
 
+### Grid and list in the media pane
+
+The two buttons at the right, above the files, switch the media pane between a grid and a list. The list shows one file per row, with its name, size, length and video format. If a name or the details don't fit, hover over the row to read them in full. In the grid, the slider sets the size of the thumbnails.
+
+Clicking, right-clicking, dragging and Delete do the same in both. Visualis remembers the view and the size on this Mac, and uses them for All Media and every playlist.
+
 ### Media playlists
 
 A playlist holds the images and videos for one purpose, such as "Announcements", in the order you'll use them. A file can be in several playlists.
