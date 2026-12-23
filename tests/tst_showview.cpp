@@ -744,8 +744,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #577: after a clear or a cover, the mark says so in place of LIVE, at once and with none of
-    // LIVE's orange. tst_livemark has the rule.
+    // #577: after a clear or a cover, the mark says so instead of LIVE. It changes at once and has
+    // none of LIVE's orange. tst_livemark tests the rule.
     void theLiveSlidesMarkFollowsClearsAndCovers_data()
     {
         rowViews();
@@ -764,7 +764,7 @@ private slots:
         QVERIFY(badge->isVisible());
         QCOMPARE(badge->property("text").toString(), QStringLiteral("LIVE"));
         QVERIFY(badge->property("filled").toBool());
-        // The frame drawn around the slide: the tile's, or in the text view the row's own.
+        // The frame drawn around the slide. It belongs to the tile, or to the row in the text view.
         QQuickItem *tileFrame = findItem(slide, "stateBorder");
         const auto frameColor = [&] {
             auto *border = (tileFrame ? tileFrame : slide)->property("border").value<QObject *>();

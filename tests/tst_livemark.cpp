@@ -45,7 +45,7 @@ LiveItem onBackground(LiveItem item)
     return item;
 }
 
-// The item each row takes live, by name.
+// Returns the item that a row names.
 LiveItem itemNamed(const QString &name)
 {
     if (name == "text")
@@ -102,7 +102,7 @@ void run(LiveState &live, const QString &action)
 
 } // namespace
 
-// The rule for the mark on the live slide (#577). tst_showview checks that Show draws it.
+// Tests the rule for the mark on the live slide (#577). tst_showview checks that Show draws it.
 class LiveMarkTest : public QObject
 {
     Q_OBJECT
@@ -126,7 +126,7 @@ private slots:
         row("text on a background", {"clear text"}, "CLEARED");
         row("text on a background", {"clear all", "show background"}, "CLEARED");
 
-        // A cover hides every layer, so it wins over a clear. Uncovering shows the clear again.
+        // A cover hides every layer, so its word replaces a clear's. Uncovering shows the clear's word again.
         row("text", {"black"}, "BLACK");
         row("text", {"logo"}, "LOGO");
         row("text", {"clear text", "black"}, "BLACK");
@@ -139,7 +139,7 @@ private slots:
         row("text", {"black", "clear all"}, "CLEARED");   // Clear All also uncovers
         row("text", {"lose the logo file", "logo"}, "BLACK");   // what the audience sees
 
-        // Slides with no text: the mark follows what the slide put up.
+        // For slides with no text, the mark depends on what the slide put up.
         row("presentation", {"clear background"}, "LIVE");
         row("presentation", {"clear text"}, "CLEARED");
         row("media", {}, "LIVE");
@@ -158,8 +158,8 @@ private slots:
         row("blank on a background", {"clear background"}, "CLEARED");
         row("blank on a background", {"clear all"}, "CLEARED");
 
-        // A lower third's route decides which outputs draw it (#387). A clear and a cover take it off
-        // the livestream too, so they win over STREAM.
+        // A lower third's route decides which outputs draw it (#387). A clear or a cover also removes it
+        // from the livestream, so their words replace STREAM.
         const std::pair<const char *, const char *> routes[] = {
             {"lower third on both", "LIVE"}, {"lower third on main", "LIVE"}, {"lower third on livestream", "STREAM"}};
         for (const auto &[item, up] : routes) {
@@ -199,8 +199,8 @@ private slots:
         QCOMPARE(liveMark.text(), mark);
     }
 
-    // A media item leaves the lyrics before it up. Clearing them doesn't touch its picture, and the
-    // mark is about its picture.
+    // A media item leaves the previous lyrics up. The mark is about the item's picture, and clearing
+    // the lyrics doesn't change that picture.
     void aMediaItemOverHeldTextFollowsItsPicture()
     {
         LiveState live;
@@ -227,7 +227,7 @@ private slots:
         QCOMPARE(mark.state(), LiveMark::Cleared);
     }
 
-    // changed() comes only when the word changes, so a slide move doesn't redraw the marks.
+    // changed() fires only when the word changes, so a slide move doesn't redraw the marks.
     void itReportsOnlyAChangeOfTheMark()
     {
         LiveState live;

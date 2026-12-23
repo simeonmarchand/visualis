@@ -101,7 +101,7 @@ RowLayout {
         visible: header.isCurrent
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
-        // In the narrowest tile, CLEARED fits beside every other mark only with less padding.
+        // In the narrowest tile, CLEARED fits beside all the other marks only with less padding.
         Layout.preferredWidth: header.width < 160 ? implicitWidth - Theme.xs : implicitWidth
     }
 

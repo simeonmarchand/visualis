@@ -2,8 +2,8 @@
 
 #include "live/livestate.h"
 
-// What the audience sees of the live state. The live mark (LiveMark) and the test patterns' question
-// (TestPattern) both ask here, so they can't disagree.
+// What the audience sees of the live state. LiveMark and TestPattern both read it here, so they
+// always agree.
 
 // The cover as the audience output draws it. A logo with no file shows black.
 visualis::LiveState::Cover audienceCover(const visualis::LiveState &live);

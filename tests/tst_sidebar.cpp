@@ -128,7 +128,7 @@ private slots:
         QVERIFY(!edgeBar(item(window, "librarySong1")));
     }
 
-    // #577: the live item's bar and icon, and its service's badge, follow the mark in Show.
+    // #577: the live item's bar and icon, and its service's badge, match the mark in Show.
     void theLiveItemAndServiceFollowClearsAndCovers()
     {
         QQuickWindow *window = serviceOperatorWindow();

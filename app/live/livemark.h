@@ -10,9 +10,9 @@
 class QJSEngine;
 class QQmlEngine;
 
-// What the mark on the live slide says (#577): LIVE while the audience sees the slide, else why they
-// don't. Every tile, row and item header reads it here, so they always agree. Which slide gets the
-// mark isn't decided here.
+// The word on the live slide's mark (#577). It is LIVE while the audience sees the slide. Otherwise it
+// says why they don't. Every tile, row and item header reads it here, so they always agree. Other code
+// decides which slide gets the mark.
 class LiveMark : public QObject
 {
     Q_OBJECT
@@ -21,13 +21,13 @@ class LiveMark : public QObject
     Q_PROPERTY(State state READ state NOTIFY changed)
     // The word for `state`, such as "CLEARED".
     Q_PROPERTY(QString text READ text NOTIFY changed)
-    // Whether the audience sees the slide, so the mark says LIVE.
+    // Whether the audience sees the slide. If they do, the mark says LIVE.
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)
 
 public:
-    // Stream: a lower third whose route sends it only to the livestream (#387).
+    // Stream is a lower third whose route sends it only to the livestream (#387).
     enum State { Live, Cleared, Black, Logo, Stream };
     Q_ENUM(State)
 

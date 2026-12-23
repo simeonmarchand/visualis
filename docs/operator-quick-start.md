@@ -66,13 +66,13 @@ Each button is in the right rail under the preview. The keys work in Show mode.
 | Go to black | **Black** | . (period) | Covers the audience output with black. Press again to turn it off. |
 | Go to the logo | **Logo** | F12 or L | Covers the audience output with the church logo. Press again to turn it off. |
 
-The slide you took live, and its item's header, are marked **LIVE** while the audience sees the slide. When they don't, the mark changes at once and loses its orange:
+The slide you took live and its item's header are marked **LIVE** while the audience sees the slide. When the audience stops seeing it, the mark immediately turns from orange to grey and shows one of these words:
 
-- **CLEARED**: the slide's text is off the screen. If you clear only the background, the slide stays **LIVE**. For a slide with no text, such as an image or a video, it means the picture is off the screen.
-- **BLACK** or **LOGO**: black or the logo covers the audience output. If the logo's file is gone, the mark says **BLACK**, because that's what the audience sees.
-- **STREAM**: the slide is a lower third set to **Livestream only**, so the livestream shows it and the audience doesn't.
+- **CLEARED** means the slide's text is off the screen. If you clear only the background, the slide stays **LIVE**. For a slide with no text, such as an image or a video, **CLEARED** means the picture is off the screen.
+- **BLACK** or **LOGO** means black or the logo covers the audience output. If the logo's file is missing, the mark says **BLACK**, because the audience sees black.
+- **STREAM** means the slide is a lower third set to **Livestream only**. The livestream shows it, but the audience doesn't see it.
 
-In the sidebar, the live service shows the same word, and the live item's bar and icon turn grey. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on.
+In the sidebar, the live service shows the same word. The live item's bar and icon are grey whenever the word isn't **LIVE**. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on.
 
 The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
 

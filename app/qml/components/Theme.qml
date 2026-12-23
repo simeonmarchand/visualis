@@ -63,7 +63,7 @@ QtObject {
     readonly property color liveGlowOuter: Qt.alpha(live, 0.125)   // the glow's fainter outer ring
     readonly property color liveMuted: Qt.alpha(live, 0.18)
     readonly property color liveBorder: Qt.alpha(live, 0.4)
-    // Takes the place of `live` while the audience doesn't see what's live (#577).
+    // Replaces `live` while the audience doesn't see what's live (#577).
     readonly property color offScreen: textSecondary
 
     // Marks the next slide and the stage display in use.

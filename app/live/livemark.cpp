@@ -8,7 +8,7 @@ using namespace visualis;
 
 namespace {
 
-// The mark for the live slide itself, under any cover.
+// The mark for the live slide itself, ignoring any cover.
 LiveMark::State slideMark(const LiveState &live)
 {
     const auto upIf = [](bool up) { return up ? LiveMark::Live : LiveMark::Cleared; };
@@ -27,7 +27,7 @@ LiveMark::State slideMark(const LiveState &live)
     // A media item is only its picture, so another background replaces it.
     if (!slide.content)
         return upIf(!background.cleared && slide.background && slide.background->background == background.background);
-    // A blank slide shows only its background. With none of its own, all it has is its empty text layer.
+    // A blank slide shows only its background. If it has none of its own, it has only an empty text layer.
     return upIf(slide.background ? !background.cleared : !live.textCleared());
 }
 

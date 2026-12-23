@@ -4138,7 +4138,7 @@ private slots:
         QTRY_VERIFY(!stageLoader->property("active").toBool());
     }
 
-    // #577: under Black or Logo the rail's badge and preview border stop saying LIVE. Without a cover
+    // #577: under Black or Logo, the rail's badge and preview border stop saying LIVE. Without a cover,
     // they're lit when anything is on, such as a background with the text cleared.
     void theRailsLiveBadgeFollowsTheCover()
     {

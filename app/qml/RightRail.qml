@@ -127,7 +127,7 @@ Rectangle {
 
             VBadge {
                 objectName: "livePreviewBadge"
-                // Lit when anything is on, even a background with no slide, so only a cover changes it.
+                // Lit when anything is on, even a background with no slide. Only a cover changes its word.
                 visible: rightRail.anyLive
                 text: LiveMark.covered ? LiveMark.text : "LIVE"
                 tone: LiveMark.covered ? "neutral" : "live"
