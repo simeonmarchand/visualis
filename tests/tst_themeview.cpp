@@ -85,6 +85,60 @@ private slots:
         QTRY_COMPARE(note->property("text").toString(), QStringLiteral("On the stage now"));
     }
 
+    // An item removed from its service while it's live, or whose service is deleted, stays on screen as it
+    // was. The note must not promise that an edit shows.
+    void theNoteSaysWhenAnEditDoesNotReachTheLiveSlide_data()
+    {
+        QTest::addColumn<bool>("wholeService");
+        QTest::newRow("the item is removed") << false;
+        QTest::newRow("the service is deleted") << true;
+    }
+    void theNoteSaysWhenAnEditDoesNotReachTheLiveSlide()
+    {
+        QFETCH(bool, wholeService);
+        QVERIFY(openThemeView());
+        const QString ours = m_editor->create("Ours");
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_services->createService("Sunday"));
+        QVERIFY(m_services->addSong(songs[0]));
+        QVERIFY(m_services->goLive(0));
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes show at once."));
+
+        const QString service = m_services->openId();
+        QVERIFY(wholeService ? m_services->removeService(service) : m_services->removeItem(service, itemField(0, "id")));
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on screen now. Changes don't show yet."));
+        QCOMPARE(note->property("detail").toString(),
+                 QStringLiteral("What's live stays as it is until something else goes live."));
+        const Content before = m_live->content();
+        m_editor->setStyle({{"color", "#ff0000"}});
+        QVERIFY(m_editor->flush());
+        QCOMPARE(m_live->content(), before);
+    }
+
+    // Viewers of the livestream see an edit at once, even if the room doesn't.
+    void aLivestreamOnlyLowerThirdSaysChangesShow()
+    {
+        QVERIFY(openThemeView());
+        m_editor->select(idText(builtInLowerThirdTemplateId()));
+        const QString ours = m_editor->duplicate();
+        m_editor->setLowerThirdRoute("livestream");
+        QVERIFY(m_editor->flush());
+        const QStringList songs = makeSongs({"Song 1"});
+        Song song = *m_songs->loadSong(QUuid::fromString(songs[0]));
+        song.defaultTemplate = QUuid::fromString(ours);
+        QVERIFY(m_songs->saveSong(song).ok);
+        QVERIFY(m_songs->goLive(0));
+        QQuickItem *note = themeItem("canvasOnScreenBar");
+        QVERIFY(note);
+        QTRY_COMPARE(note->property("text").toString(), QStringLiteral("Used on the livestream now. Changes show at once."));
+        QCOMPARE(note->property("detail").toString(), QString());   // it has no background
+    }
+
     // Checks what the note says: LiveState changes the background only when a slide goes live.
     void anEditReachesTheLiveSlideAtOnceButABackgroundWaits()
     {

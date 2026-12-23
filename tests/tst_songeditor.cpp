@@ -205,6 +205,9 @@ private slots:
         const QString split = QString(text).replace("That saved", "new slide\n\nThat saved");
         QCOMPARE(m_editor->slideStart(split, keys[1]), -1);
         QCOMPARE(m_editor->slideStart(split, keys[2]), int(split.indexOf("[Chorus]")));
+        // Nor can a group be told from one typed above it with the same label, until that is applied.
+        const QString twice = QString(text).replace("[Chorus]", "[Chorus]\nnew\n\n[Chorus]");
+        QCOMPARE(m_editor->slideStart(twice, keys[2]), -1);
     }
 
     void titleAndCreditsSave()

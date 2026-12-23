@@ -418,6 +418,9 @@ int SongEditor::slideStart(const QString &text, const QString &key) const
     QList<int> lines{0};
     for (qsizetype at = text.indexOf(QLatin1Char('\n')); at >= 0; at = text.indexOf(QLatin1Char('\n'), at + 1))
         lines << int(at + 1);
+    // A group is found by its place, so none can be told while one is added or removed.
+    if (lyricsPositionAt(text, int(text.size())).group + 1 != m_song.groups.size())
+        return -1;
     // The text has the slides in order, so a binary search over its lines finds one in a few reads.
     const auto firstLineOf = [&](int wantedGroup, int wantedSlide) {
         return std::partition_point(lines.cbegin(), lines.cend(), [&](int line) {

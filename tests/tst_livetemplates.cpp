@@ -125,6 +125,83 @@ private slots:
         QCOMPARE(templates.ids(), used);
     }
 
+    void anEditReachesOnlyWhatTheLiveStateRendersAgain()
+    {
+        const LiveItem song = item(Kind::Song, twoSlides(kSongs.id)), other = item(Kind::Text, std::nullopt);
+        const QUuid service = QUuid::createUuid();
+        LiveState live;
+        const LiveTemplates templates(&live);
+        QVERIFY(!templates.editsReachLive());   // nothing is live
+
+        QVERIFY(live.show(liveSong(twoSlides(kSongs.id), {}, all(), {})));
+        QVERIFY(templates.editsReachLive());   // a library song
+
+        live.setService(service, {song, other}, {});
+        QVERIFY(live.goToItem(0));
+        QVERIFY(templates.editsReachLive());
+        live.setService(service, {other}, {});   // removed from the service while live
+        QCOMPARE(templates.ids(), QStringList{idText(kSongs.id)});
+        QVERIFY(!templates.editsReachLive());
+
+        live.setService(service, {song, other}, {});   // Undo puts it back
+        QVERIFY(templates.editsReachLive());
+        live.clearService();   // the service was deleted
+        QVERIFY(!templates.editsReachLive());
+
+        QVERIFY(live.show(item(Kind::Scripture, twoSlides())));   // a looked-up passage, in no service
+        QVERIFY(!templates.editsReachLive());
+    }
+
+    void aSlideThatIsHeldBackTakesNoEdit()
+    {
+        const LiveItem song = item(Kind::Song, twoSlides(kSongs.id));
+        LiveItem gone = song;
+        gone.slides.clear();
+        LiveState live;
+        const LiveTemplates templates(&live);
+        const QUuid service = QUuid::createUuid();
+        live.setService(service, {song}, {});
+        QVERIFY(live.goToItem(0));
+        live.setService(service, {gone}, {});
+        QVERIFY(!live.heldBack().isEmpty());
+        QVERIFY(!templates.editsReachLive());
+    }
+
+    void theTemplateWhoseBackgroundTheItemShows_data()
+    {
+        QTest::addColumn<LiveItem>("shown");
+        QTest::addColumn<QString>("used");
+        const QString none;
+        const auto withBackground = [](Template t) {
+            t.background = BackgroundRef::solid("#336699");
+            return t;
+        };
+        const Template blue = withBackground(copyOf(builtInLyricsTemplate(), "Blue"));
+
+        QTest::newRow("the song's") << item(Kind::Song, twoSlides(kSongs.id)) << idText(kSongs.id);
+        QTest::newRow("one that has a background")
+            << liveSong(twoSlides(blue.id), {}, templateSet({blue}), {}) << idText(blue.id);
+        Song song = twoSlides(kSongs.id);
+        song.defaultBackground = BackgroundRef::solid("#112233");
+        QTest::newRow("none, when the song sets its own") << item(Kind::Song, song) << none;
+        QTest::newRow("none for a lower third") << item(Kind::Text, std::nullopt, picking(kLowerThird)) << none;
+        QTest::newRow("none for a presentation") << item(Kind::Presentation, twoSlides(kSongs.id)) << none;
+        QTest::newRow("none for a media item") << item(Kind::Media, std::nullopt, picking(kServices)) << none;
+        QJsonObject passage;
+        itempassage::setReferenceTemplate(passage, kReference.id);
+        QTest::newRow("the verses', not the reference's")
+            << item(Kind::Scripture, twoSlides(), picking(kVerses), passage) << idText(kVerses.id);
+    }
+    void theTemplateWhoseBackgroundTheItemShows()
+    {
+        QFETCH(LiveItem, shown);
+        QFETCH(QString, used);
+        LiveState live;
+        const LiveTemplates templates(&live);
+        QVERIFY(live.show(shown));
+        QCOMPARE(templates.backgroundId(), used);
+    }
+
     // Moving to a slide with the same template changes nothing in Theme mode.
     void itReportsOnlyAChange()
     {

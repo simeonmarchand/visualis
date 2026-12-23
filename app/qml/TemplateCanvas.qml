@@ -22,8 +22,12 @@ EditorCanvas {
     // Whether the live slide or the stage draws with this template (#578).
     readonly property bool onSlide: LiveTemplates.ids.includes(editor.templateId)
     readonly property bool onStage: stageKind && StageLayout.drawnId === editor.templateId
-    // A built-in template can't be changed, and a held-back slide (LiveState.heldBack) takes no changes.
-    readonly property bool changesShow: !editor.builtIn && (onStage || LiveState.heldBack === "")
+    // Whether the audience, or the livestream's viewers, see the live slide.
+    readonly property bool slideSeen: LiveMark.onScreen || LiveMark.state === LiveMark.Stream
+    // What the bar says about an edit. A built-in template can't be edited.
+    readonly property string changes: editor.builtIn ? ""
+                                    : onStage || LiveTemplates.editsReachLive ? ". Changes show at once."
+                                    : ". Changes don't show yet."
 
     // A press on a box or its frame, before the drag starts.
     signal boxPicked(string regionId)
@@ -35,17 +39,22 @@ EditorCanvas {
     problems: [editor.error].concat(editor.warnings).filter(s => s !== "").join("\n")
     note: editor.builtIn ? "The built-in template can't be changed. Duplicate it to make one you can." : ""
     onScreenBar.text: {
-        const changes = changesShow ? ". Changes show at once." : ""
         if (onStage)
             return "On the stage now" + changes
         if (!onSlide)
             return ""
-        if (!LiveMark.onScreen)
+        if (!slideSeen)
             return "Used by the live slide, but " + LiveMark.offScreenReason
-        return "Used on screen now" + changes
+        return (LiveMark.onScreen ? "Used on screen now" : "Used on the livestream now") + changes
     }
-    // LiveState changes the background only when a slide goes live.
-    onScreenBar.detail: onSlide && LiveMark.onScreen && changesShow ? "A new background shows with the next slide." : ""
+    onScreenBar.detail: {
+        if (onStage || !onSlide || !slideSeen || editor.builtIn)
+            return ""
+        if (!LiveTemplates.editsReachLive)
+            return "What's live stays as it is until something else goes live."
+        // LiveState changes the background only when a slide goes live.
+        return LiveTemplates.backgroundId === editor.templateId ? "A new background shows with the next slide." : ""
+    }
     onScreenBar.lit: onStage || LiveMark.onScreen
     safeAreaX: editor.safeAreaX
     safeAreaY: editor.safeAreaY
