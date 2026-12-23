@@ -126,7 +126,7 @@ These wait until v1 is done at the end of Phase 7, unless Simeon moves one earli
 - Free-form objects on slides: shapes, images, video, and web pages (5.4). Video and web objects are #438.
 - Rotate and flip boxes (#401).
 - Text with a fill behind each line only, scrolling ticker text, bulleted and numbered lists, and scaling up to fit as well as down (#402).
-- Slide labels such as Blank, Instrumental, Spoken Word, or custom ones, chosen from a list in Settings. Each label gives a slide a name and color, separate from its group (#405).
+- Slide labels are done (#405). A label such as Instrumental or Spoken Word gives a song slide a name and an optional color, for the operator only and separate from its group. The operator sets it from the slide's menu in Show or Edit, on one slide or many, and edits the list in Settings. Three parts are still to come: labels from a ProPresenter import, labels on slides that aren't song slides, and searching by label.
 
 **Scripture and media**
 - Install more translations, each with a recorded license basis (7.1, #418).
