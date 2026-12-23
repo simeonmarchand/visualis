@@ -3,11 +3,11 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A slide's label shows its number, its group's hot key and name, and a LIVE or NEXT badge.
-// SlideTile shows the label above the slide, and Show mode's text view shows it above the slide's
-// text (#410).
+// The bar over a slide. It shows the slide's number, its group's hot key and name, its slide
+// label (#405), and a LIVE or NEXT badge. SlideTile shows the bar above the slide. Show mode's text view
+// shows it above the slide's text (#410).
 RowLayout {
-    id: label
+    id: header
     spacing: Theme.xs + 2
 
     property string groupLabel
@@ -18,6 +18,8 @@ RowLayout {
     // jumps to the group with Shift (#429). The badge reads revision so it updates after an edit in
     // the Groups pane in Settings.
     property bool groupStart: false
+    // The slide's own label as {id, name}, or {} for none.
+    property var slideLabel: ({})
     property bool isCurrent: false
     property bool isNext: false
     // Whether the slide is in Show mode's selection of several slides (#567). The check shows beside a LIVE
@@ -27,7 +29,7 @@ RowLayout {
 
     Rectangle {
         objectName: "selectionCheck"
-        visible: label.inSelection
+        visible: header.inSelection
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredWidth: 16
         Layout.preferredHeight: 16
@@ -43,8 +45,8 @@ RowLayout {
     }
 
     Text {
-        visible: label.slideNumber > 0
-        text: String(label.slideNumber)
+        visible: header.slideNumber > 0
+        text: String(header.slideNumber)
         font: Theme.fontMonoCaption
         color: Theme.textTertiary
         Layout.alignment: Qt.AlignVCenter
@@ -52,27 +54,51 @@ RowLayout {
 
     VBadge {
         objectName: "hotKeyBadge"
-        visible: label.hotKey !== ""
+        visible: header.hotKey !== ""
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "custom"
-        customColor: Theme.groupFill(label.groupColor)
+        customColor: Theme.groupFill(header.groupColor)
         monospace: true
-        text: label.hotKey
+        text: header.hotKey
     }
 
-    Text {
+    // The group's name and the slide label share the space that the other parts leave. The group's name
+    // gets up to three quarters of that space, and the label gets the rest. In a narrow tile the label
+    // shrinks to a mark in its color.
+    RowLayout {
+        id: names
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        Layout.alignment: Qt.AlignVCenter
-        text: label.groupLabel
-        font: Theme.fontCaption
-        color: Theme.textPrimary
-        elide: Text.ElideRight
+        Layout.preferredWidth: 0   // whatever is left, however long the names are
+        spacing: header.spacing
+
+        Text {
+            id: groupName
+            objectName: "groupName"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.alignment: Qt.AlignVCenter
+            text: header.groupLabel
+            font: Theme.fontCaption
+            color: Theme.textPrimary
+            elide: Text.ElideRight
+        }
+
+        SlideLabelChip {
+            readonly property real space: names.width - names.spacing
+            objectName: "slideLabelChip"
+            slideLabel: header.slideLabel
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredHeight: 18
+            Layout.preferredWidth: Math.max(8, Math.min(implicitWidth,
+                Math.floor(space - Math.min(Math.ceil(groupName.implicitWidth), space * 0.75))))
+        }
     }
 
     VBadge {
-        visible: label.isCurrent
+        objectName: "liveBadge"
+        visible: header.isCurrent
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "live"
@@ -81,7 +107,7 @@ RowLayout {
     }
 
     VBadge {
-        visible: !label.isCurrent && label.isNext
+        visible: !header.isCurrent && header.isNext
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
         tone: "next"

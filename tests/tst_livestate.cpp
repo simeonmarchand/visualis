@@ -1,6 +1,7 @@
 #include "live/commands.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "live/slidechange.h"
 #include "template/templatejson.h"
 
 #include <QJsonValue>
@@ -2078,6 +2079,39 @@ private slots:
         QCOMPARE(live.background(), (BackgroundLayer{BackgroundRef::media(still), false, kFade}));
         live.clearAll();
         QCOMPARE(live.background().transition, kFade);
+    }
+
+    // A slide label (#405) is for the operator, so labelling the live slide changes no output.
+    void labellingTheLiveSlideChangesNoOutput()
+    {
+        const QUuid still = QUuid::createUuid();
+        Song song = sample();
+        song.id = QUuid::createUuid();
+        song.defaultBackground = BackgroundRef::media(still);
+        const ServiceItem item = songItem(song);
+        const QUuid service = QUuid::createUuid();
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{still}}.fn());
+        live.setService(service, {liveItem(item, song, templateSet({}), {})});
+        QVERIFY(live.goToItem(0, 1));
+        // The operator took the text off. Going live again would put it back.
+        live.clearText();
+        const Content content = live.content();
+        const BackgroundLayer background = live.background();
+        const QList<LiveSlide> slides = live.item().slides;
+
+        const SlideChange label = slideChange({{"label", QVariantMap{{"id", QUuid::createUuid().toString()}, {"name", "Repeat"}}}},
+                                              templateSet({}));
+        song.groups[1].fitSlideOverrides();
+        QCOMPARE(label.edit(song.groups[1].slideOverrides[0]), QString());
+        live.setService(service, {liveItem(item, song, templateSet({}), {})});
+
+        QCOMPARE(songSlideFields(live.item(), live.item().slides[1], song.id)["label"].toMap()["name"].toString(), "Repeat");
+        QCOMPARE(live.slideIndex(), 1);
+        QVERIFY(live.textCleared());
+        QCOMPARE(live.content(), content);
+        QCOMPARE(live.background(), background);
+        QCOMPARE(live.item().slides, slides);   // what the audience, stage and livestream outputs draw from
     }
 
     void aStillSurvivesEverySlideChange()

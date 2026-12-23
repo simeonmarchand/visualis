@@ -9,6 +9,7 @@
 #include "library/templatelibrary.h"
 #include "library/library.h"
 #include "live/livestate.h"
+#include "live/slidelabel.h"
 #include "song/slidelist.h"
 #include "song/songtext.h"
 #include "template/overrides.h"
@@ -2842,6 +2843,110 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
+    // Setting a slide's label (#405) is one undo step. A style reset or a template change keeps the label.
+    void aSlidesLabelIsSetUndoneAndKeptThroughAStyleReset()
+    {
+        const QString key0 = slideKey(0), key1 = slideKey(1);
+        const QVariantMap repeat{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"name", "Repeat"}};
+        m_editor->selectSlide(key1, false);
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
+        m_editor->changeSlides({{"label", repeat}});
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
+        QCOMPARE(previewSlide(1)["label"].toMap(), repeat);
+        QCOMPARE(previewSlide(1)["overrides"].toInt(), 0);
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(1)["label"].toObject().toVariantMap(), repeat);
+        m_editor->undo();
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
+        m_editor->redo();
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
+
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->resetSlides();
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
+        m_editor->setSlideTemplate(idText(builtInLyricsTemplateId()));
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
+        m_editor->setSlideTemplate({});
+
+        // With several slides, labels count as mixed only when their ids differ, so a rename in between
+        // doesn't count.
+        m_editor->selectSlide(key0, true);
+        QVERIFY(m_editor->slideSettings()["labelMixed"].toBool());
+        QVariantMap renamed = repeat;
+        renamed["name"] = "Again";
+        m_editor->selectSlide(key0, false);
+        m_editor->changeSlides({{"label", renamed}});
+        m_editor->selectSlide(key1, true);
+        QVERIFY(!m_editor->slideSettings()["labelMixed"].toBool());
+        m_editor->changeSlides({{"label", QVariantMap()}});
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(0), QJsonObject());
+        QCOMPARE(storedOverride(1), QJsonObject());
+
+        // A label that can't be stored is refused with a warning.
+        m_editor->changeSlides({{"label", QVariantMap{{"id", "not-an-id"}, {"name", "Repeat"}}}});
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
+    }
+
+    // The label stays with its slide through every edit that moves or copies the slide, as its notes do (#405).
+    void aSlidesLabelFollowsItsSlide()
+    {
+        QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo two\n\nChorus\nThree\n"));
+        m_editor->setSongId(m_songs->selectedId());
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->changeSlides({{"label", QVariantMap{{"id", id}, {"name", "Solo"}}}});
+        m_editor->setSlideNotes("Softly");
+        // Each slide's text, with "*" if it has the label. The notes must be on the same slides.
+        const auto slides = [this] {
+            QStringList out;
+            for (const QVariant &s : m_editor->previewSlides()) {
+                const QVariantMap slide = s.toMap();
+                const bool labelled = slide["label"].toMap()["name"] == "Solo";
+                if (labelled != (slide["notes"] == "Softly"))
+                    return QStringList{"the label and the notes differ on " + slide["text"].toString()};
+                out << slide["text"].toString() + (labelled ? "*" : "");
+            }
+            return out;
+        };
+        const QStringList start{"One", "Two two*", "Three"};
+        QCOMPARE(slides(), start);
+
+        // The lyrics edits are a typo fix, a slide added before the labelled one, and a reorder.
+        m_editor->applyLyrics("[Verse 1]\nOne\n\nTwo too\n\n[Chorus]\nThree");
+        QCOMPARE(slides(), (QStringList{"One", "Two too*", "Three"}));
+        m_editor->applyLyrics("[Verse 1]\nZero\n\nOne\n\nTwo too\n\n[Chorus]\nThree");
+        QCOMPARE(slides(), (QStringList{"Zero", "One", "Two too*", "Three"}));
+        m_editor->applyLyrics("[Verse 1]\nTwo too\n\nOne\n\n[Chorus]\nThree");
+        QCOMPARE(slides(), (QStringList{"Two too*", "One", "Three"}));
+        while (slides() != start && m_editor->canUndo())
+            m_editor->undo();
+        QCOMPARE(slides(), start);
+
+        const QString chorus = strings(m_editor->previewSlides(), "groupId")[2];
+        QVERIFY(!m_editor->splitSlideAt(slideKey(1), 3).isEmpty());
+        QCOMPARE(slides(), (QStringList{"One", "Two*", "two*", "Three"}));
+        m_editor->undo();
+        QVERIFY(m_editor->moveSlide(slideKey(1), chorus, 1));
+        QCOMPARE(slides(), (QStringList{"One", "Three", "Two two*"}));
+        m_editor->undo();
+        QVERIFY(!m_editor->duplicateSlide(slideKey(1)).isEmpty());
+        QCOMPARE(slides(), (QStringList{"One", "Two two*", "Two two*", "Three"}));
+        m_editor->undo();
+        QVERIFY(m_editor->cutSlide(slideKey(1)));
+        QCOMPARE(slides(), (QStringList{"One", "Three"}));
+        QVERIFY(!m_editor->pasteSlide(slideKey(1)).isEmpty());
+        QCOMPARE(slides(), (QStringList{"One", "Three", "Two two*"}));
+
+        // A paste into another song keeps the label too.
+        QVERIFY(m_editor->copySlide(slideKey(2)));
+        QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nA\n"));
+        m_editor->setSongId(m_songs->selectedId());
+        QVERIFY(!m_editor->pasteSlide(slideKey(0)).isEmpty());
+        QCOMPARE(slides(), (QStringList{"A", "Two two*"}));
+    }
+
     // Media dropped on a Show mode tile sets the background on that slide, in whichever song holds
     // the slide, as setting a background in Edit does (#513). The drop is one undo step.
     void aBackgroundDroppedOnASlideIsItsOwn()
@@ -3603,6 +3708,66 @@ private slots:
         QVERIFY(windowEditor->slideEnabled());
         QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
         QTRY_VERIFY(!windowEditor->slideEnabled());
+    }
+
+    // The strip's Label submenu and the inspector's Label button each set the slide's label (#405). The
+    // slide's tile in the strip shows the label. Edit labels… in each opens Settings.
+    void editsLabelMenusReachTheEditor()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *strip = findItem(view(main, "editView"), "slideStrip");
+        QQuickItem *inspector = findItem(view(main, "editView"), "editInspector");
+        QVERIFY(windowEditor && strip && inspector);
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        auto *stripLabels = strip->findChild<QObject *>("slideStripLabelMenu");
+        auto *inspectorLabels = inspector->findChild<QObject *>("slideInspectorLabelMenu");
+        auto *settings = main->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(menu && stripLabels && inspectorLabels && settings);
+        const QList<SlideLabel> labels = builtInSlideLabels();
+        const auto opened = [](QObject *popup) { return QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }); };
+        // On the offscreen platform, clicking a submenu's item doesn't trigger it.
+        const auto pick = [](QObject *popup, const QString &entry) {
+            QQuickItem *item = popupItem(popup, entry);
+            return item && QMetaObject::invokeMethod(item, "triggered") && QMetaObject::invokeMethod(popup, "close");
+        };
+
+        QTRY_VERIFY(slideTile(strip, 1));
+        QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*slideTile(strip, 1)));
+        QVERIFY(opened(menu));
+        QVERIFY(clickCentre(main, submenuItem(menu, stripLabels)));
+        QVERIFY(opened(stripLabels));
+        QVERIFY(popupItem(stripLabels, "slideLabelNone")->property("chosen").toBool());
+        QVERIFY(pick(stripLabels, "slideLabel_" + idText(labels[2].id)));
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap()["name"].toString(), labels[2].name);
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QQuickItem *chip = nullptr;
+        QTRY_VERIFY((chip = findItem(slideTile(strip, 1), "stripSlideLabel")) && chip->isVisible());
+        QCOMPARE(chip->property("name").toString(), labels[2].name);
+        // The whole name shows, inside the slide's own tile.
+        QTRY_VERIFY2(chip->width() >= chip->implicitWidth(), qPrintable(QString::number(chip->width())));
+        QTRY_VERIFY(chip->mapToItem(slideTile(strip, 1), QPointF(0, chip->height())).y() <= slideTile(strip, 1)->height());
+
+        QQuickItem *button = findItem(inspector, "slideLabelButton");
+        QTRY_VERIFY(button && button->isVisible());
+        QCOMPARE(button->property("text").toString(), labels[2].name);
+        QVERIFY(clickCentre(main, button));
+        QVERIFY(opened(inspectorLabels));
+        QVERIFY(popupItem(inspectorLabels, "slideLabel_" + idText(labels[2].id))->property("chosen").toBool());
+        QVERIFY(pick(inspectorLabels, "slideLabel_" + idText(labels[1].id)));
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap()["name"].toString(), labels[1].name);
+        QVERIFY(QMetaObject::invokeMethod(findItem(inspector, "reset_slideLabel"), "clicked"));
+        QCOMPARE(windowEditor->slideSettings()["label"].toMap(), QVariantMap());
+
+        for (QObject *labelMenu : {stripLabels, inspectorLabels}) {
+            QVERIFY(!settings->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(popupItem(labelMenu, "slideLabelEdit"), "triggered"));
+            QTRY_VERIFY(settings->isVisible());
+            QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
+            settings->close();
+            QTRY_VERIFY(!settings->isVisible());
+        }
     }
 
     // Delete deletes the slide clicked in the strip, and no other (#557). The key and the slide's menu

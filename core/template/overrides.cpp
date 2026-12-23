@@ -216,6 +216,35 @@ QString setSlideNotes(QJsonObject &overrides, const QString &notes)
     return {};
 }
 
+std::optional<QString> slideLabelName(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    if (trimmed.isEmpty() || trimmed.size() > kMaxSlideLabelNameLength)
+        return std::nullopt;
+    return trimmed;
+}
+
+std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides)
+{
+    const QJsonObject stored = overrides.value("label").toObject();
+    const SlideLabelRef label{QUuid::fromString(stored.value("id").toString()),
+                              withinLimit(stored.value("name").toString().trimmed(), kMaxSlideLabelNameLength)};
+    return label.id.isNull() || label.name.isEmpty() ? std::nullopt : std::optional(label);
+}
+
+QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef> &label)
+{
+    if (!label) {
+        overrides.remove("label");
+        return {};
+    }
+    const std::optional<QString> name = slideLabelName(label->name);
+    if (label->id.isNull() || !name)
+        return QStringLiteral("A slide label needs an id and a name of at most %1 characters.").arg(kMaxSlideLabelNameLength);
+    overrides["label"] = QJsonObject{{"id", label->id.toString(QUuid::WithoutBraces)}, {"name", *name}};
+    return {};
+}
+
 bool takesSlideText(const TextRegion &region)
 {
     return region.source == RegionSource::FixedText;

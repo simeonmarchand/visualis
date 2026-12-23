@@ -21,6 +21,8 @@ namespace visualis {
 //                                 when there are none.
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
 //                                 there are none.
+//   slide-labels.json             the slide labels (#405), see live/slidelabel.h. It has the built-in
+//                                 ones if the library never saved a list. Left out when there are none.
 //   song-usage.json               the song usage entries (#378, #565) as recorded, see
 //                                 live/songusage.h. Left out when there are no entries.
 //   media.json                    every media asset, see mediajson.h
@@ -37,6 +39,7 @@ inline constexpr int kVersion = 1;
 inline constexpr char kMediaList[] = "media.json";
 inline constexpr char kStageMessages[] = "stage-messages.json";
 inline constexpr char kStageTimers[] = "stage-timers.json";
+inline constexpr char kSlideLabels[] = "slide-labels.json";
 inline constexpr char kSongUsage[] = "song-usage.json";
 inline constexpr char kMediaFolder[] = "media";
 inline constexpr char kSongs[] = "songs";
@@ -59,6 +62,7 @@ struct LibraryExportResult {
     int media = 0;        // media assets exported with their files
     int stageMessages = 0;
     int stageTimers = 0;
+    int slideLabels = 0;
     int songUsage = 0;    // song usage entries
     // What couldn't be exported, one line each, for the operator. Everything else was exported.
     QStringList problems;

@@ -13,9 +13,9 @@
 
 namespace visualis {
 
-// The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372)
-// or the song usage entries (#378). The library also saves the stage messages and the stage timers in
-// this format, each as one setting (savedliststore.h).
+// The JSON for a list in a library export, such as the stage messages (#373), the stage timers (#372),
+// the slide labels (#405) or the song usage entries (#378). The library also saves the stage messages,
+// the stage timers and the slide labels in this format, each as one setting (savedliststore.h).
 
 // The list as read.
 template <typename T>
@@ -44,6 +44,9 @@ struct JsonListKind {
 template <typename T>
 struct SavedListKind : JsonListKind<T> {
     QString setting;   // the library setting that holds the list
+    // The items in a library that has never saved the list (#405). If this is null, there are none. Their
+    // ids are fixed, so they are the same in every library.
+    QList<T> (*builtIns)() = nullptr;
 };
 
 // `text` with a capital first letter, to start a line in a report.

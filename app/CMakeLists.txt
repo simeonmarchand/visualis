@@ -88,6 +88,7 @@ qt_add_qml_module(visualis_ui
         qml/GeneralPane.qml
         qml/BackupPane.qml
         qml/GroupsPane.qml
+        qml/SlideLabelsPane.qml
         qml/PlanPickerDialog.qml
         qml/PreserviceCallout.qml
         qml/PreserviceDialog.qml
@@ -97,6 +98,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
         qml/ServiceReportLine.qml
@@ -136,7 +138,9 @@ qt_add_qml_module(visualis_ui
         qml/SlideCanvas.qml
         qml/SlideEditorShell.qml
         qml/SlideInspector.qml
-        qml/SlideLabelRow.qml
+        qml/SlideHeaderRow.qml
+        qml/SlideLabelChip.qml
+        qml/SlideLabelMenu.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml
@@ -183,6 +187,7 @@ qt_add_qml_module(visualis_ui
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
         live/stagetimers.h live/stagetimers.cpp
+        live/slidelabels.h live/slidelabels.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp
         live/recovery.h live/recovery.cpp
@@ -215,6 +220,7 @@ qt_add_qml_module(visualis_ui
         library/globalsearch.cpp
         library/globalsearch.h
         library/grouplibrary.h library/grouplibrary.cpp
+        library/listdiff.h
         library/librarybackup.h library/librarybackup.cpp
         library/libraryexporter.h library/libraryexporter.cpp
         library/libraryimporter.h library/libraryimporter.cpp

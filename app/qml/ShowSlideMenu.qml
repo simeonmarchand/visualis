@@ -6,8 +6,8 @@ import Visualis.Ui
 
 // Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. It also opens
 // for several slides selected with ⌘A or ⌘-click (#567). Then only the items that make one choice for all
-// the slides are enabled. Three items aren't listed yet, because later issues add them: Go to Next Timer
-// (#377), Add Action (#428) and Label (#405). Edit's own slide menu is SlideStrip's slideContextMenu.
+// the slides are enabled. Two items aren't listed yet, because later issues add them. They are Go to
+// Next Timer (#377) and Add Action (#428). Edit's own slide menu is SlideStrip's slideContextMenu.
 // The song session holds one song. The items change slides of one song through the session, so Undo in
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
@@ -20,6 +20,7 @@ Item {
     required property SongEditor session
 
     signal editRequested(string songId)
+    signal labelSettingsRequested()   // the list of slide labels in Settings
 
     // The slides the items act on, as a list of slide keys per song id, the way ShowSelection.keysBySong()
     // gives them. It's {} for a slide that isn't a song slide.
@@ -219,10 +220,10 @@ Item {
             enabled: root.targetReady
             chosen: root.settings.templateId ?? ""
             mixed: root.settings.templateMixed === true
-            ownText: "The item's template"
-            ownObjectName: "showSlideMenuThemeOwn"
+            noneText: "The item's template"
+            noneObjectName: "showSlideMenuThemeOwn"
             entryObjectNamePrefix: "showSlideMenuTheme_"
-            templates: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
+            entries: TemplateLibrary.entries.filter(t => t.kind === "lyrics")
             onChose: templateId => root.change("Change the theme of", { template: templateId })
         }
         VMenuItem {
@@ -274,6 +275,15 @@ Item {
                     }
                 }
             }
+        }
+        // The slides' label, which only the operator sees (#405). It never changes what's on air, so the
+        // submenu is also enabled for the live slide.
+        SlideLabelMenu {
+            objectName: "showSlideMenuLabel"
+            enabled: root.targetReady
+            settings: root.settings
+            onChose: slideLabel => root.change("Change the label of", { label: slideLabel })
+            onEditLabelsRequested: root.labelSettingsRequested()
         }
         VMenuSeparator {}
         VMenuItem {

@@ -211,6 +211,7 @@ Rectangle {
                     groupColor: modelData.groupColor
                     slideNumber: liveIndex + 1
                     groupStart: modelData.groupStart
+                    slideLabel: modelData.label
                     dimmed: liveIndex < 0
                     rightClickable: pane.songId !== ""
                     isCurrent: pane.showingLive && liveIndex >= 0 && liveIndex === LiveState.slideIndex

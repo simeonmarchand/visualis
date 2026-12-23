@@ -62,6 +62,9 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
+    // The selected slides' SlideSettings (#567), for the slide menus and the label (#405). It is {} if the
+    // slides have none, as in a reading.
+    Q_PROPERTY(QVariantMap slideSettings READ slideSettings NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
     // Whether the selected region takes a slide's own text, and whether any selected slide has
     // its own text for it (#504).
@@ -99,6 +102,7 @@ public:
     virtual QString slideTemplateId() const { return {}; }
     virtual QString slideNotes() const = 0;
     virtual bool slideNotesMixed() const = 0;
+    virtual QVariantMap slideSettings() const { return {}; }
     virtual int maxSlideNotesLength() const = 0;
     virtual bool regionTakesSlideText() const = 0;
     virtual bool slideRegionTextOverridden() const = 0;
@@ -151,6 +155,9 @@ public:
     // An asset id, a color "#RRGGBB" (#399), or "" for none. Anything else changes nothing.
     Q_INVOKABLE virtual void setSlideBackground(const QString &backgroundId) = 0;
     Q_INVOKABLE virtual void setSlideNotes(const QString &notes) = 0;
+    // Makes a SlideChange to the selected slides, as one undo step. A refused change is logged and changes
+    // nothing.
+    Q_INVOKABLE virtual void changeSlides(const QVariantMap &) {}
 
     // Selects the slide alone, or with `extend` adds it to the selection or takes it out.
     Q_INVOKABLE virtual void selectSlide(const QString &key, bool extend) = 0;
@@ -172,7 +179,7 @@ signals:
 
 // A SlideSession whose slides are shown but not edited (slidesEditable is false), such as a
 // reading's, which come from the Bible: every slide edit is refused, and there is no slide
-// style, transition, background or notes to show. It has no slide edits to save.
+// style, transition, background, notes or label to show. It has no slide edits to save.
 class ReadOnlySlideSession : public SlideSession
 {
     Q_OBJECT

@@ -64,6 +64,11 @@ const std::vector<Entry> &entries()
          QStringLiteral("Manage church-wide song group names, colors, and Shift hot keys."),
          QStringLiteral("labels verse chorus bridge tag colors hotkeys")},
 
+        {QStringLiteral("Slide labels"),
+         QStringLiteral("Labels"),
+         QStringLiteral("Manage the labels that mark slides for the operator, each with a name and an optional color."),
+         QStringLiteral("blank instrumental repeat spoken word tag colors")},
+
         {QStringLiteral("Library folder"),
          QStringLiteral("General"),
          QStringLiteral("View or change where songs, services, media, and templates are stored on this Mac."),
@@ -111,7 +116,7 @@ QStringList SettingsSearch::tabNames()
 {
     return {QStringLiteral("Planning Center"), QStringLiteral("Bibles"), QStringLiteral("Displays"),
             QStringLiteral("MIDI"), QStringLiteral("Mappings"), QStringLiteral("Groups"),
-            QStringLiteral("General"), QStringLiteral("Backup")};
+            QStringLiteral("Labels"), QStringLiteral("General"), QStringLiteral("Backup")};
 }
 
 QVariantList SettingsSearch::search(const QString &query) const

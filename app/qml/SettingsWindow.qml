@@ -230,6 +230,9 @@ Window {
             GroupsPane {
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }
+            SlideLabelsPane {
+                enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
+            }
             GeneralPane {
                 enabled: !searchResultsContainer.searching && StackLayout.isCurrentItem
             }

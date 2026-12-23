@@ -67,9 +67,6 @@ class SongEditor : public SlideSession
     // Whether the slide clipboard holds a slide to paste (#530).
     Q_PROPERTY(bool hasCopiedSlide READ hasCopiedSlide NOTIFY slideClipboardChanged)
 
-    // The selected slides' SlideSettings, for Show's slide menu (#567).
-    Q_PROPERTY(QVariantMap slideSettings READ slideSettings NOTIFY selectionChanged)
-
 public:
     static constexpr int kSaveDelayMs = 150;   // style edits save at most this often
 
@@ -109,7 +106,7 @@ public:
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
     bool slidesResettable() const override;
-    QVariantMap slideSettings() const;
+    QVariantMap slideSettings() const override;
     QVariantMap slideTransition() const override;
     bool slideTransitionOverridden() const override;
     bool slideTransitionMixed() const override;
@@ -267,9 +264,8 @@ public:
     // the service item's template in every service. "" removes it. A template the library doesn't
     // have changes nothing.
     Q_INVOKABLE void setSlideTemplate(const QString &templateId);
-    // Makes a SlideChange to the selected slides, as one undo step. The five setters above call it.
-    // A refused change is logged and changes nothing.
-    Q_INVOKABLE void changeSlides(const QVariantMap &change);
+    // The five setters above call this.
+    void changeSlides(const QVariantMap &change) override;
     // Opens song `songId` and selects only its slides `slideKeys`. Show mode calls it before it acts on
     // slides, for media dropped on a tile (#513, then setSlideBackground) or the right-click menu (#514,
     // #567). The song doesn't change. The first slide becomes the active one. The "main" region is
