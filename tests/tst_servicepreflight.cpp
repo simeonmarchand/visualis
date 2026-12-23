@@ -999,20 +999,20 @@ private slots:
         QVERIFY(m_services->addText(service, "Welcome", "Welcome to Easter Sunday"));
         QVERIFY(m_services->setItemBackground(service, itemId(1), ids[1]));
         QTRY_VERIFY(!m_services->preflightChecking());
-        QCOMPARE(background(0).value("scaling").toString(), QStringLiteral("default"));
-        QCOMPARE(background(1).value("scaling").toString(), QStringLiteral("default"));
-        QCOMPARE(background(1).value("assetKind").toString(), QStringLiteral("image"));
+        QCOMPARE(drawnAsset(0).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(drawnAsset(1).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(drawnAsset(1).value("kind").toString(), QStringLiteral("image"));
 
         QSignalSpy changed(m_services, &ServiceList::serviceChanged);
         QVERIFY(m_media->setScaling(ids[1], "fit"));
         QCOMPARE(changed.count(), 1);
-        QCOMPARE(background(0).value("scaling").toString(), QStringLiteral("default"));
-        QCOMPARE(background(1).value("scaling").toString(), QStringLiteral("fit"));
+        QCOMPARE(drawnAsset(0).value("scaling").toString(), QStringLiteral("default"));
+        QCOMPARE(drawnAsset(1).value("scaling").toString(), QStringLiteral("fit"));
 
         // A color has no file.
         QVERIFY(m_services->setItemBackground(service, itemId(1), "#336699"));
-        QCOMPARE(background(1).value("scaling").toString(), QString());
-        QCOMPARE(background(1).value("assetKind").toString(), QString());
+        QCOMPARE(drawnAsset(1).value("scaling").toString(), QString());
+        QCOMPARE(drawnAsset(1).value("kind").toString(), QString());
     }
 
     // Show mode's tiles (#407) draw a media item's background from its thumbnail. A text slide's
@@ -1031,13 +1031,13 @@ private slots:
         const QVariantMap media = m_services->slidesFor(0).value(0).toMap();
         QVERIFY(media.value("media").toBool());
         QCOMPARE(background(0).value("id").toString(), ids[0]);
-        QCOMPARE(background(0).value("still").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
-        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QCOMPARE(drawnAsset(0).value("thumbnail").toUrl(), m_media->asset(ids[0]).value("thumbnail").toUrl());
+        QVERIFY(!drawnAsset(0).value("thumbnail").toUrl().isEmpty());
         QCOMPARE(background(0).value("trouble").toString(), QString());
         QCOMPARE(background(0).value("kind").toString(), QStringLiteral("image"));
         QVERIFY(!m_services->slidesFor(1).value(0).toMap().value("media").toBool());
         QCOMPARE(background(1).value("id").toString(), QString());
-        QCOMPARE(background(1).value("still").toUrl(), QUrl());
+        QCOMPARE(drawnAsset(1).value("thumbnail").toUrl(), QUrl());
 
         // The grid rereads the slides on serviceChanged.
         QSignalSpy changed(m_services, &ServiceList::serviceChanged);
@@ -1057,24 +1057,24 @@ private slots:
         const QString text = itemId(1);
         QVERIFY(m_services->setItemBackground(service, text, ids[2]));
         QCOMPARE(background(1).value("id").toString(), ids[2]);
-        QCOMPARE(background(1).value("still").toUrl(), m_media->asset(ids[2]).value("thumbnail").toUrl());
+        QCOMPARE(drawnAsset(1).value("thumbnail").toUrl(), m_media->asset(ids[2]).value("thumbnail").toUrl());
         QCOMPARE(background(1).value("trouble").toString(), QString());
         QVERIFY(m_services->setItemBackground(service, text, ids[1]));
         QTRY_COMPARE(background(1).value("trouble").toString(), QStringLiteral("Missing"));
         // A color (#399) has no still and no file that could be missing, so the tile draws the color.
         QVERIFY(m_services->setItemBackground(service, text, "#336699"));
         QCOMPARE(background(1).value("color").toString(), QStringLiteral("#336699"));
-        QCOMPARE(background(1).value("still").toUrl(), QUrl());
+        QCOMPARE(drawnAsset(1).value("thumbnail").toUrl(), QUrl());
         QCOMPARE(background(1).value("trouble").toString(), QString());
         QVERIFY(m_services->setItemBackground(service, text, QString()));
         QCOMPARE(background(1).value("id").toString(), QString());
         QCOMPARE(background(1).value("color").toString(), QString());
-        QCOMPARE(background(1).value("still").toUrl(), QUrl());
+        QCOMPARE(drawnAsset(1).value("thumbnail").toUrl(), QUrl());
 
         // A deleted asset's thumbnail goes with it; the tile no longer knows its kind.
-        QVERIFY(!background(0).value("still").toUrl().isEmpty());
+        QVERIFY(!drawnAsset(0).value("thumbnail").toUrl().isEmpty());
         QVERIFY(m_media->removeAsset(ids[0]));
-        QTRY_COMPARE(background(0).value("still").toUrl(), QUrl());
+        QTRY_COMPARE(drawnAsset(0).value("thumbnail").toUrl(), QUrl());
         QCOMPARE(background(0).value("kind").toString(), QString());
     }
 
@@ -1125,6 +1125,8 @@ private:
     {
         return m_services->slidesFor(index).value(0).toMap().value("background").toMap();
     }
+    // What the tile draws of the background's file: {thumbnail, scaling, kind}.
+    QVariantMap drawnAsset(int item) const { return background(item).value("asset").toMap(); }
 
     MediaLibrary *m_media = nullptr;
 };

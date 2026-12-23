@@ -68,15 +68,12 @@ StageRegions {
     Component {
         id: nextImage
         SlideImage {
-            readonly property var nextAsset: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== "" && backgroundColor === ""
-                                             ? MediaLibrary.asset(LiveState.nextBackgroundId) : {}
             content: LiveState.nextContent
             liveBackground: LiveState.nextBackgroundId !== "" && LiveState.nextBackgroundId === LiveState.backgroundId
                             && !LiveState.backgroundCleared
             backgroundColor: LiveState.nextBackgroundColor
-            backgroundStill: nextAsset.thumbnail ?? ""
-            backgroundScaling: nextAsset.scaling ?? ""
-            backgroundKind: nextAsset.kind ?? ""
+            backgroundAsset: MediaLibrary.revision >= 0 && LiveState.nextBackgroundId !== "" && backgroundColor === ""
+                             ? MediaLibrary.asset(LiveState.nextBackgroundId) : {}
         }
     }
 

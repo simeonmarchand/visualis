@@ -17,14 +17,12 @@ Item {
     // to black or logo (#360), and black while the audience output is off (#422). False always
     // shows the slide's text and cuts between slides, as a preview does.
     property bool mirrorsAudience: false
-    // True draws the background as the player plays it. False draws `backgroundStill`, if set, or
+    // True draws the background as the player plays it. False draws `backgroundAsset`, if set, or
     // `backgroundColor` ("#RRGGBB", #399), if set.
     property bool liveBackground: false
-    property url backgroundStill
-    // The scaling and kind of the file `backgroundStill` shows, as in MediaLibrary.asset(), so it's
-    // drawn as the output would draw the file (#420).
-    property string backgroundScaling
-    property string backgroundKind
+    // An image or video with the thumbnail, scaling and kind of MediaLibrary.asset(), or {} for none.
+    // It's drawn with its scaling, as the output draws the file (#420).
+    property var backgroundAsset: ({})
     property string backgroundColor
     // False leaves out the black under the picture, for a view that draws its own (a tile's
     // rounded preview).
@@ -60,9 +58,10 @@ Item {
         objectName: "slideStill"
         anchors.fill: parent
         visible: !root.liveBackground
-        source: root.liveBackground ? "" : root.backgroundStill
+        source: root.liveBackground ? "" : root.backgroundAsset.thumbnail ?? ""
         // Reading fillMode re-evaluates this when the setting changes.
-        fillMode: BackgroundPlayer.fillMode !== "" && BackgroundPlayer.fitsAsset(root.backgroundScaling, root.backgroundKind)
+        fillMode: BackgroundPlayer.fillMode !== ""
+                  && BackgroundPlayer.fitsAsset(root.backgroundAsset.scaling ?? "", root.backgroundAsset.kind ?? "")
                   ? Image.PreserveAspectFit : Image.PreserveAspectCrop
         asynchronous: true
     }

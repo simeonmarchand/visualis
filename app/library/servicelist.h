@@ -346,14 +346,14 @@ public:
     // LiveState steps through them, with the disabled slides in their places (#533). Returns an empty
     // list when no item has that index. Show mode's whole-service grid uses it (#155). For the grid's
     // tiles (#407), each slide also has `media`, which is true when the slide belongs to a media item
-    // and has no text. Each slide also has `background`, a map of {id, color, still, scaling,
-    // assetKind, trouble, kind, duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
+    // and has no text. Each slide also has `background`, a map of {id, color, asset, trouble, kind,
+    // duration} that its tile draws. On a media slide, `id` is the slide's asset. On a text slide,
     // `id` is the background set on the slide itself or on its service item, which the outputs show
     // (#513). The tile doesn't draw a background inherited from the song, its group or the
-    // service. `color` is a solid color's "#RRGGBB" (#399), when `id` is empty. `still` is the
-    // asset's thumbnail URL, `scaling` and `assetKind` are its scaling and kind as in
-    // MediaLibrary.asset() (#420), and `trouble` is mediaTrouble(). On a media
-    // slide, `kind` is "image" or "video", or "" when the asset isn't in the library.
+    // service. `color` is a solid color's "#RRGGBB" (#399), when `id` is empty. `asset` is what
+    // SlideImage draws: {thumbnail, scaling, kind} as in MediaLibrary.asset(), or {} when the asset
+    // isn't in the library (#420). `trouble` is mediaTrouble(). On a media slide, `kind` is "image"
+    // or "video", or "" when the asset isn't in the library.
     // `duration` is the item's duration. When the tile draws no background, every field is empty.
     // On a slide of a song item's stored song, `songId` is the song and `slideKey` names the slide
     // in the same format as SongEditor's slide keys. Both are "" on other slides (isStoredSongSlide).
@@ -555,9 +555,10 @@ private:
     QStringList m_collapsedShown;   // collapsed() as last announced by collapsedChanged
     QHash<QUuid, visualis::ItemPreflight> m_problems;   // each item's problems, as the preflight last found
     QHash<QUuid, QString> m_troubles;   // mediaTrouble() of each asset the service shows, when it has one
-    // Each asset's thumbnail URL as slidesFor last found it, empty for none. Every service change
-    // rereads every item's slides, and most share a background; cleared when the media changes.
-    mutable QHash<QUuid, QUrl> m_stills;
+    // Each asset's `background.asset` map as slidesFor last made it, empty for one that isn't in the
+    // library. Every service change rereads every item's slides, and most share a background;
+    // cleared when the media changes.
+    mutable QHash<QUuid, QVariantMap> m_drawnAssets;
     MediaPreflight *m_preflight = nullptr;
     QString m_summary;   // preflightSummary() as last announced by preflightChanged
     ServiceMediaCheck *m_otherCheck = nullptr;   // runPreflight on a service that isn't open

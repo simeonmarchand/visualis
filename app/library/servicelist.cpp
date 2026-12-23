@@ -168,7 +168,7 @@ ServiceList::ServiceList(SongLibrary *songs, LiveState *live, MediaLibrary *medi
         m_media = media->snapshot();
         connect(media, &MediaLibrary::snapshotChanged, this, [this, media] {
             const MediaSnapshot before = std::exchange(m_media, media->snapshot());
-            m_stills.clear();
+            m_drawnAssets.clear();
             if (!m_open)
                 return;
             // During an import the media library reports a change every 100 ms, so the rows
@@ -1984,23 +1984,26 @@ QVariantList ServiceList::slidesFor(int index) const
         const bool drawn = slide.background && (media || slide.background->own());
         const BackgroundRef background = drawn ? slide.background->background : BackgroundRef();
         const QUuid asset = background.mediaAsset();
-        auto still = m_stills.constFind(asset);
-        if (still == m_stills.constEnd()) {
-            const QString path = thumbnailPath(m_media, asset);
-            still = m_stills.insert(asset, path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path));
+        auto drawnAsset = m_drawnAssets.constFind(asset);
+        if (drawnAsset == m_drawnAssets.constEnd()) {
+            QVariantMap fields;
+            if (const auto known = m_media.assets.constFind(asset); known != m_media.assets.constEnd()) {
+                const QString path = thumbnailPath(m_media, asset);
+                fields = {{"thumbnail", path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path)},
+                          {"scaling", scalingName(known->scaling)},
+                          {"kind", kindName(known->kind)}};
+            }
+            drawnAsset = m_drawnAssets.insert(asset, fields);
         }
-        const auto known = m_media.assets.constFind(asset);
         QVariantMap map = slides[i].toMap();
         map.insert("media", media);
         map.insert(songSlideFields(item, slide, song ? item.source->ref : QUuid()));
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399
-                                     {"still", *still},
-                                     {"scaling", known != m_media.assets.constEnd() ? scalingName(known->scaling) : QString()},
-                                     {"assetKind", known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
+                                     {"asset", *drawnAsset},
                                      {"trouble", m_troubles.value(asset)},
-                                     {"kind", media && known != m_media.assets.constEnd() ? kindName(known->kind) : QString()},
+                                     {"kind", media ? drawnAsset->value("kind").toString() : QString()},
                                      {"duration", media && length > 0 ? durationText(length) : QString()},
                                  });
         slides[i] = map;
