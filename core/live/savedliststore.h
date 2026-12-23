@@ -42,10 +42,10 @@ struct AddedToSavedList {
     int alreadyThere = 0;   // the library has their ids, and its own are left as they are
     QString error;          // nothing was added
 };
-// Adds the items the library lacks after its own. If the library has never saved the list, an item
-// that differs from the built-in with its id replaces it, because the operator hasn't chosen that
-// built-in. Otherwise a move to a new Mac would lose the operator's changes to the built-ins. An item
-// that is the same as the built-in isn't counted.
+// Adds the items that the library lacks after the library's own. If the library has never saved the
+// list, an item replaces the built-in with the same id when the two differ, because the operator hasn't
+// chosen that built-in. Otherwise a move to a new Mac would lose the operator's changes to the
+// built-ins. An item that is the same as the built-in isn't counted.
 template <typename T>
 AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, const QList<T> &items)
 {

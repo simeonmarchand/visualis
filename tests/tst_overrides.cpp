@@ -337,7 +337,7 @@ private slots:
         QCOMPARE(overrides::slideNotes(parse("{'notes': 42}")), QString());
     }
 
-    // #405: a slide's label is content, so a style reset keeps it.
+    // A slide's label (#405) is content, so a style reset keeps it.
     void slideLabelMetadata()
     {
         const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Instrumental")};
@@ -367,7 +367,7 @@ private slots:
         QCOMPARE(overrides::setSlideLabel(o, std::nullopt), QString());
         QCOMPARE(o, parse("{'future': 1}"));
 
-        // Malformed stored labels fail soft.
+        // Malformed stored labels don't cause an error.
         QCOMPARE(overrides::slideLabel(parse("{'label': 'Repeat'}")), std::nullopt);
         QCOMPARE(overrides::slideLabel(parse("{'label': {'name': 'Repeat'}}")), std::nullopt);
         o = {{"label", QJsonObject{{"id", label.id.toString()}, {"name", 42}}}};

@@ -264,7 +264,7 @@ public:
     // the service item's template in every service. "" removes it. A template the library doesn't
     // have changes nothing.
     Q_INVOKABLE void setSlideTemplate(const QString &templateId);
-    // The five setters above call it.
+    // The five setters above call this.
     void changeSlides(const QVariantMap &change) override;
     // Opens song `songId` and selects only its slides `slideKeys`. Show mode calls it before it acts on
     // slides, for media dropped on a tile (#513, then setSlideBackground) or the right-click menu (#514,

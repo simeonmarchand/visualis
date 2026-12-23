@@ -8,8 +8,8 @@
 
 using namespace visualis;
 
-// Tests for the slide labels (#405) in the app: the list that Settings edits, and what a labelled slide
-// shows.
+// Tests for the slide labels (#405) in the app. They cover the list that Settings edits and what a
+// labelled slide shows.
 class SlideLabelsTest : public LibraryHarness
 {
     Q_OBJECT
@@ -98,8 +98,8 @@ private slots:
         QCOMPARE(reset.count(), 0);
     }
 
-    // A slide shows the list's name and color for its label's id. If the list has no such label, it shows
-    // the name it stored.
+    // A slide shows the list's name and color for its label's id. If the list has no such label, the slide
+    // shows the name it stored.
     void aSlideShowsTheListsNameAndColor()
     {
         const QVariantMap label{{"id", id(2)}, {"name", "Old name"}};
@@ -113,8 +113,9 @@ private slots:
         QCOMPARE(m_labels->shown({}), QVariantMap());
     }
 
-    // The label takes only the space that the row's other parts leave. In the narrowest tile, with every
-    // mark showing and long names, nothing is pushed out and the group's name keeps the larger part.
+    // The label uses only the space that the row's other parts leave. Even in the narrowest tile, with every
+    // mark showing and long names, every part stays inside the row. Where there's more room, the group's
+    // name isn't cut shorter than the label.
     void aLongLabelLeavesRoomForTheRestOfTheRow_data()
     {
         QTest::addColumn<int>("width");

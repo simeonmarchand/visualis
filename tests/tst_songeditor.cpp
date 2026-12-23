@@ -2843,7 +2843,7 @@ private slots:
         QCOMPARE(storedOverride(1), QJsonObject());
     }
 
-    // A slide's label (#405) is one undo step, and a style reset or a template change keeps it.
+    // Setting a slide's label (#405) is one undo step. A style reset or a template change keeps the label.
     void aSlidesLabelIsSetUndoneAndKeptThroughAStyleReset()
     {
         const QString key0 = slideKey(0), key1 = slideKey(1);
@@ -2868,7 +2868,8 @@ private slots:
         QCOMPARE(m_editor->slideSettings()["label"].toMap(), repeat);
         m_editor->setSlideTemplate({});
 
-        // Several slides. Their labels are mixed by id, so a rename in between doesn't count.
+        // With several slides, labels count as mixed only when their ids differ, so a rename in between
+        // doesn't count.
         m_editor->selectSlide(key0, true);
         QVERIFY(m_editor->slideSettings()["labelMixed"].toBool());
         QVariantMap renamed = repeat;
@@ -2888,7 +2889,7 @@ private slots:
         QCOMPARE(m_editor->slideSettings()["label"].toMap(), QVariantMap());
     }
 
-    // The label follows its slide through every edit that moves or copies the slide, as its notes do (#405).
+    // The label stays with its slide through every edit that moves or copies the slide, as its notes do (#405).
     void aSlidesLabelFollowsItsSlide()
     {
         QVERIFY(m_songs->createFromPaste("Short", "Verse 1\nOne\n\nTwo two\n\nChorus\nThree\n"));
@@ -2912,7 +2913,7 @@ private slots:
         const QStringList start{"One", "Two two*", "Three"};
         QCOMPARE(slides(), start);
 
-        // Lyrics edits: a typo fix, a slide added before it, and a reorder.
+        // The lyrics edits are a typo fix, a slide added before the labelled one, and a reorder.
         m_editor->applyLyrics("[Verse 1]\nOne\n\nTwo too\n\n[Chorus]\nThree");
         QCOMPARE(slides(), (QStringList{"One", "Two too*", "Three"}));
         m_editor->applyLyrics("[Verse 1]\nZero\n\nOne\n\nTwo too\n\n[Chorus]\nThree");
@@ -2938,7 +2939,7 @@ private slots:
         QVERIFY(!m_editor->pasteSlide(slideKey(1)).isEmpty());
         QCOMPARE(slides(), (QStringList{"One", "Three", "Two two*"}));
 
-        // A paste into another song keeps it too.
+        // A paste into another song keeps the label too.
         QVERIFY(m_editor->copySlide(slideKey(2)));
         QVERIFY(m_songs->createFromPaste("Other", "Verse 1\nA\n"));
         m_editor->setSongId(m_songs->selectedId());
@@ -3709,8 +3710,8 @@ private slots:
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
-    // The strip's Label submenu and the inspector's Label button each set the slide's label (#405), which
-    // shows on the slide's tile in the strip. Edit labels… in each opens Settings.
+    // The strip's Label submenu and the inspector's Label button each set the slide's label (#405). The
+    // slide's tile in the strip shows the label. Edit labels… in each opens Settings.
     void editsLabelMenusReachTheEditor()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());
@@ -3725,7 +3726,7 @@ private slots:
         QVERIFY(menu && stripLabels && inspectorLabels && settings);
         const QList<SlideLabel> labels = builtInSlideLabels();
         const auto opened = [](QObject *popup) { return QTest::qWaitFor([popup] { return popup->property("opened").toBool(); }); };
-        // Offscreen, clicking a submenu's item doesn't trigger it.
+        // On the offscreen platform, clicking a submenu's item doesn't trigger it.
         const auto pick = [](QObject *popup, const QString &entry) {
             QQuickItem *item = popupItem(popup, entry);
             return item && QMetaObject::invokeMethod(item, "triggered") && QMetaObject::invokeMethod(popup, "close");

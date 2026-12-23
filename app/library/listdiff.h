@@ -4,14 +4,14 @@
 
 #include <algorithm>
 
-// How many items at each end of a list stay when the list changes. A model takes out the rows in between
-// and puts the new ones in, so a view keeps its place and a field keeps its focus.
+// How many items at each end of a list stay when the list changes. A model removes the rows in between
+// and inserts the new ones, so a view keeps its scroll position and a field keeps its focus.
 struct KeptEnds {
     qsizetype first = 0;
     qsizetype last = 0;   // never overlaps `first`, in either list
 };
 
-// `same` says whether an old and a new item are the same row, even if its contents changed.
+// `same` says whether an old and a new item are the same row, even if the row's contents changed.
 template <typename T, typename Same>
 KeptEnds keptEnds(const QList<T> &was, const QList<T> &now, Same same)
 {

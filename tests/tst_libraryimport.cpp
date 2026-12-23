@@ -351,7 +351,7 @@ private slots:
         QCOMPARE(r.alreadyThere.slideLabels, 1);
         QCOMPARE(loadSavedList(*to.library, kind).items, (QList<SlideLabel>{own, list[0], list[2], list[3], list[4]}));
 
-        // A library that never saved a list takes the export's versions of the built-in labels.
+        // A library that never saved a list gets the export's versions of the built-in labels.
         TestLibrary fresh;
         const LibraryImportResult moved = importLibrary(folder, *fresh.library);
         QCOMPARE(moved.imported.slideLabels, 2);
@@ -373,7 +373,7 @@ private slots:
             return r.problems;
         };
         int imported = 0;
-        // One of the four is usable, without its color.
+        // One of the four labels is usable, without its color.
         writeFile(file, "[{\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a10\",\"name\":\"A\",\"color\":\"red\"},"
                         "{\"name\":\"B\"}, 7, {\"id\":\"6f1c2a8e-0b4f-4b0e-9a57-1d3f8c2e5a11\",\"name\":\" \"}]");
         QCOMPARE(import(&imported).size(), 4);

@@ -3,8 +3,8 @@ import QtQuick
 import Visualis.Ui
 
 // A submenu for one choice from a list, such as a template (TemplateChoiceMenu) or a slide label
-// (SlideLabelMenu). Its first entry means none. The chosen entry is checked. Items declared inside it go
-// after the list.
+// (SlideLabelMenu). Its first entry means none. The chosen entry is checked. Items declared inside the
+// submenu go after the list.
 VMenu {
     id: choiceMenu
 
@@ -14,12 +14,12 @@ VMenu {
     property string noneObjectName
     property string entryObjectNamePrefix   // followed by the entry's id
     property var entries: []     // each is {id, name}, with a `color` for a swatch
-    // What to list for `chosen`, checked and last, when `entries` doesn't have it.
+    // The entry to list for `chosen` when `entries` doesn't have it. It is checked and comes last.
     property var unlistedEntry: ({ id: chosen, name: "Missing" })
     property bool canChoose: true
 
-    // Kept apart from `entries`, so choosing one doesn't rebuild the list under the click: the
-    // rebuilt entries would leave the menu open.
+    // This is separate from `entries`, so choosing an entry doesn't rebuild the list during the click.
+    // Rebuilding the entries would leave the menu open.
     readonly property var unlistedChosen: mixed || chosen === "" || entries.some(e => e.id === chosen)
         ? [] : [unlistedEntry]
 

@@ -9,7 +9,7 @@ class QJSEngine;
 class QQmlEngine;
 
 // The library's slide labels (#405), which the Labels pane in Settings edits. The slide menus and the
-// slide inspector list them, and each labelled slide takes its label's name and color from here.
+// slide inspector list them. Each labelled slide gets its label's name and color from here.
 class SlideLabels
 #ifdef Q_MOC_RUN
     : public SavedListModel   // see SavedListModelOf
@@ -22,7 +22,7 @@ class SlideLabels
     QML_SINGLETON
     // Increases on every change to the list, so bindings that call shown() update.
     Q_PROPERTY(int revision READ revision NOTIFY listChanged)
-    // The labels as {id, name, color}, for the choice in the slide menus.
+    // The labels as {id, name, color}, for the slide menus to list.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY listChanged)
     Q_PROPERTY(int maxNameLength READ maxNameLength CONSTANT)
 
@@ -37,20 +37,20 @@ public:
     QVariantList entries() const;
     static int maxNameLength();
 
-    // The roles are labelId, name and color. `color` is "" for a label without one.
+    // The roles are labelId, name and color. `color` is "" for a label without a color.
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    // What a slide with `label`, {id, name} as the slide stores it, shows: {name, color}. That's the
-    // list's entry with the id. If the list has none, it's the stored name without a color. {} for a
-    // slide without a label.
+    // Returns the {name, color} that a slide shows for `label`, which is {id, name} as the slide stores
+    // it. They come from the list's entry with that id. If the list has no such entry, the result is the
+    // stored name without a color. The result is {} for a slide without a label.
     Q_INVOKABLE QVariantMap shown(const QVariantMap &label) const;
 
-    // Adds a label at the end with an unused name. False when it couldn't be saved.
+    // Adds a label at the end with an unused name. Returns false when the label couldn't be saved.
     Q_INVOKABLE bool add();
-    // Refuses a name that another label has, because the menus couldn't tell them apart.
+    // Refuses a name that another label has, because the operator couldn't tell them apart in the menus.
     Q_INVOKABLE bool setName(const QString &id, const QString &name);
-    // "" for no color.
+    // "" means no color.
     Q_INVOKABLE bool setColor(const QString &id, const QString &color);
 
 private:

@@ -50,7 +50,7 @@ private slots:
         QVERIFY(saveSavedList(*m_library, kind(), load(), {}).ok());
         const SavedList<SlideLabel> list = load();
         QVERIFY(list.items.isEmpty() && list.error.isEmpty());
-        // Labels added to it later don't bring the built-ins back.
+        // Adding labels to the list later doesn't bring the built-ins back.
         const SlideLabel solo{QUuid::createUuid(), "Solo", {}, {}};
         QCOMPARE(addToSavedList(*m_library, kind(), {solo}).added, 1);
         QCOMPARE(load().items, QList<SlideLabel>{solo});

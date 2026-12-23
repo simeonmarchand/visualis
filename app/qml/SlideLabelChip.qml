@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// A slide's label (#405) on its tile or row, with the name and color SlideLabels gives it. Hidden for a
-// slide without a label. If it's too narrow for text, only its color shows.
+// A slide's label (#405) on its tile or row, with the name and color from SlideLabels. It is hidden for
+// a slide without a label. If the chip is too narrow for text, it shows only the color.
 Rectangle {
     id: chip
 
@@ -14,7 +14,7 @@ Rectangle {
     readonly property string labelColor: shown.color ?? ""
 
     visible: name !== ""
-    // A whole number, because a layout rounds down and the name would lose its last letter.
+    // This is a whole number, because a layout rounds down and would cut the name's last letter.
     implicitWidth: Math.ceil(nameText.implicitWidth) + (Theme.xs + 1) * 2
     implicitHeight: 18
     radius: Theme.radiusSm

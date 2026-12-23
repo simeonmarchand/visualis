@@ -10,7 +10,7 @@ using namespace visualis;
 SlideLabels::SlideLabels(SongLibrary *songs, QObject *parent)
     : SavedListModelOf(songs, savedSlideLabels(), parent)
 {
-    // Connected before any binding, so a binding reads the new revision.
+    // This is connected before any binding, so a binding reads the new revision.
     connect(this, &SavedListModel::listChanged, this, [this] { ++m_revision; });
 }
 

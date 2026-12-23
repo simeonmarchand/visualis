@@ -1153,7 +1153,7 @@ private slots:
 
     // #180: Slide notes from slideOverrides reach LiveSlide::notes for the Stage Display.
     // The operator's tiles read a slide's label (#405) from the song. A blank step that the service's
-    // sequence adds has none.
+    // sequence adds has no label.
     void slideLabelsAreReadFromTheSong()
     {
         Song song = sample();
@@ -1170,7 +1170,7 @@ private slots:
         QCOMPARE(songSlideFields(live, live.slides[1], song.id)["label"].toMap(),
                  (QVariantMap{{"id", label.id.toString(QUuid::WithoutBraces)}, {"name", label.name}}));
 
-        // An override too large to show has no label either.
+        // A slide whose override is too large to show has no label either.
         song.groups[0].slideOverrides[0]["future"] = QString(songlimits::kSlideOverrideBytes, 'a');
         const LiveItem large = liveItem(item, song, templateSet({}), {});
         QCOMPARE(songSlideFields(large, large.slides[1], song.id)["label"].toMap(), QVariantMap());

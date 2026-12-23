@@ -464,7 +464,7 @@ Rectangle {
                             }
                         }
 
-                        // Slide number, slide label (#405) and subtle background/notes metadata indicators below
+                        // The slide number, the slide label (#405), and the background and notes indicators below
                         // the thumbnail.
                         RowLayout {
                             anchors.left: thumbBox.left

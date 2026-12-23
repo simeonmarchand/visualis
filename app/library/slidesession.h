@@ -62,8 +62,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QString slideTemplateId READ slideTemplateId NOTIFY selectionChanged)
     Q_PROPERTY(QString slideNotes READ slideNotes NOTIFY selectionChanged)
     Q_PROPERTY(bool slideNotesMixed READ slideNotesMixed NOTIFY selectionChanged)
-    // The selected slides' SlideSettings (#567), for the slide menus and the label (#405). {} if the slides
-    // have none, as in a reading.
+    // The selected slides' SlideSettings (#567), for the slide menus and the label (#405). It is {} if the
+    // slides have none, as in a reading.
     Q_PROPERTY(QVariantMap slideSettings READ slideSettings NOTIFY selectionChanged)
     Q_PROPERTY(int maxSlideNotesLength READ maxSlideNotesLength CONSTANT)
     // Whether the selected region takes a slide's own text, and whether any selected slide has

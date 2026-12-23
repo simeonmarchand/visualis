@@ -2,8 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// The choice of a slide's label (#405): None, the labels in the library's list, and Edit labels…. Show's
-// and Edit's slide menus have it as a submenu, and the slide inspector's Label button opens it.
+// The menu for choosing a slide's label (#405). It lists None, the labels in the library's list, and
+// Edit labels…. Show's and Edit's slide menus have it as a submenu, and the slide inspector's Label
+// button opens it.
 ChoiceMenu {
     id: labelMenu
 

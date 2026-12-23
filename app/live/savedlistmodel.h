@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-// One of the library's saved lists (savedlist.h), as the right rail or Settings shows and edits it.
+// One of the library's saved lists (savedlist.h), which the right rail or Settings shows and edits.
 // The list is the stage messages (#373), the stage timers (#372) or the slide labels (#405). It
 // reloads when another library opens. QML sees only this class. SavedListModelOf holds the items.
 //
@@ -99,7 +99,7 @@ protected:
 private:
     void sync() override;
     QString readError() const override { return m_saved.error; }
-    // Shows `saved`, replacing only the rows that changed, so a field being typed in keeps its focus.
+    // Shows `saved` and replaces only the rows that changed, so a field keeps its focus during typing.
     void show(const visualis::SavedList<T> &saved);
 
     const visualis::SavedListKind<T> &m_kind;

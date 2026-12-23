@@ -8,8 +8,8 @@ import Visualis.Ui
 ChoiceMenu {
     id: templateMenu
 
-    // Where the chosen template is found when `entries` doesn't list it, so the operator sees what the
-    // item uses: as "Missing template" if it isn't there.
+    // Where the menu finds the chosen template when `entries` doesn't list it, so the operator sees what
+    // the item uses. If the template isn't there either, the menu shows "Missing template".
     property var allTemplates: TemplateLibrary.entries.concat(TemplateLibrary.scriptureEntries,
                                                               TemplateLibrary.titleEntries,
                                                               TemplateLibrary.lowerThirdEntries)

@@ -6,8 +6,8 @@ import Visualis.Ui
 
 // Show mode's right-click menu on a slide (#514), with ProPresenter's items in its order. It also opens
 // for several slides selected with ⌘A or ⌘-click (#567). Then only the items that make one choice for all
-// the slides are enabled. Two items aren't listed yet, because later issues add them: Go to Next Timer
-// (#377) and Add Action (#428). Edit's own slide menu is SlideStrip's slideContextMenu.
+// the slides are enabled. Two items aren't listed yet, because later issues add them. They are Go to
+// Next Timer (#377) and Add Action (#428). Edit's own slide menu is SlideStrip's slideContextMenu.
 // The song session holds one song. The items change slides of one song through the session, so Undo in
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
@@ -276,8 +276,8 @@ Item {
                 }
             }
         }
-        // The slides' label, for the operator only (#405). It never changes what's on air, so it's also
-        // enabled for the live slide.
+        // The slides' label, which only the operator sees (#405). It never changes what's on air, so the
+        // submenu is also enabled for the live slide.
         SlideLabelMenu {
             objectName: "showSlideMenuLabel"
             enabled: root.targetReady

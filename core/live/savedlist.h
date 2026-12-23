@@ -44,8 +44,8 @@ struct JsonListKind {
 template <typename T>
 struct SavedListKind : JsonListKind<T> {
     QString setting;   // the library setting that holds the list
-    // The items in a library that has never saved the list (#405). None if null. Their ids are fixed,
-    // so two libraries agree on them.
+    // The items in a library that has never saved the list (#405). If this is null, there are none. Their
+    // ids are fixed, so they are the same in every library.
     QList<T> (*builtIns)() = nullptr;
 };
 

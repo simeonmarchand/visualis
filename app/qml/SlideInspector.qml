@@ -267,7 +267,7 @@ InspectorFrame {
                 width: parent.width
                 spacing: Theme.md
 
-                // Slide metadata: Enabled & per-slide Background override (#180), and Label (#405).
+                // Slide metadata: Enabled, the per-slide Background override (#180), and Label (#405).
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Theme.sm

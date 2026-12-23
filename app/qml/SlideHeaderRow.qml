@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The bar over a slide. It shows the slide's number, its group's hot key and name, its slide
-// label (#405), and a LIVE or NEXT badge. SlideTile shows it above the slide, and Show mode's text view
+// label (#405), and a LIVE or NEXT badge. SlideTile shows the bar above the slide. Show mode's text view
 // shows it above the slide's text (#410).
 RowLayout {
     id: header
@@ -63,8 +63,8 @@ RowLayout {
         text: header.hotKey
     }
 
-    // The group's name and the slide label share the space that the other parts leave. The group's name comes
-    // first: it keeps up to three quarters of it, and the label takes the rest. In a narrow tile the label
+    // The group's name and the slide label share the space that the other parts leave. The group's name
+    // gets up to three quarters of that space, and the label gets the rest. In a narrow tile the label
     // shrinks to a mark in its color.
     RowLayout {
         id: names

@@ -39,9 +39,9 @@
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
 //    Fed to Stage Display templates with a RegionSource::Notes region.
-//  - "label": {"id": "<uuid>", "name": "Instrumental"} on a slide (#405): its slide label, for the
-//    operator only. It shows as the entry with that id in the library's list (live/slidelabel.h), or
-//    by this name when the list has none.
+//  - "label": {"id": "<uuid>", "name": "Instrumental"} on a slide (#405). This is its slide label, for
+//    the operator only. The slide shows the entry with that id in the library's list
+//    (live/slidelabel.h), or this name when the list has no such entry.
 //  - "regions": {"<id>": {"text": "..."}} on a slide (#504): the slide's own text for a
 //    fixed-text box, in place of the template's text. "" is a blank box on that slide. This is
 //    content, not style, so it isn't a region property and resetAll keeps it.
@@ -75,8 +75,8 @@ QString setProperty(QJsonObject &overrides, const QString &regionId, const QStri
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);
 // Removes every region property, the transition, and the template choice. The background, notes,
-// label and region text of a slide aren't style, so they stay, as do keys outside "regions" that
-// Visualis doesn't know.
+// label and region text of a slide aren't style, so they stay. Keys outside "regions" that Visualis
+// doesn't know also stay.
 void resetAll(QJsonObject &overrides);
 
 // Sets a service item's or slide's template. A null id removes the choice.
@@ -108,13 +108,13 @@ struct SlideLabelRef {
     QString name;   // the label's name when it was set
     bool operator==(const SlideLabelRef &) const = default;
 };
-// A label's name as stored, which is trimmed. Nothing when it's empty or longer than
-// kMaxSlideLabelNameLength.
+// Returns a label's name as it is stored, which is trimmed. Returns nothing when the name is empty or
+// longer than kMaxSlideLabelNameLength.
 std::optional<QString> slideLabelName(const QString &name);
-// Nothing if the slide has no label, or one without an id or a name. A name over
+// Returns nothing if the slide has no label, or if the label has no id or no name. A name longer than
 // kMaxSlideLabelNameLength is cut.
 std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides);
-// Nullopt removes the label. Returns an error string without mutating `overrides` when the label has
+// Nullopt removes the label. Returns an error string and leaves `overrides` unchanged when the label has
 // no id, or its name is empty or too long.
 QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef> &label);
 

@@ -34,11 +34,11 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
 
 ### Slide labels
 
-A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output, and it doesn't change what's on screen, so you can label the live slide.
+A label marks a song slide for you, such as "Instrumental" or "Repeat". It shows on the slide's tile in Show and Edit mode. It never shows on an output. It doesn't change what's on screen, so you can label the live slide.
 
-- To label a slide, right-click it, choose **Label**, then pick one. **None** takes the label off. In Edit mode, you can also use **Label** in the Slide tab.
+- To label a slide, right-click it, choose **Label**, then pick a label. To remove the label, pick **None**. In Edit mode, you can also use **Label** in the Slide tab.
 - To label several slides at once, press ⌘A in Show mode first. See "All keys" below.
-- To change the list, open Settings (⌘,) and choose **Labels**, or choose **Edit labels…** in the menu. You can add, rename, color, move and delete labels. A new name or color shows on every slide with that label. If you delete a label, its slides keep the name without the color.
+- To change the list, open Settings (⌘,) and choose **Labels**, or choose **Edit labels…** in the menu. You can add, rename, color, move and delete labels. A new name or color shows on every slide with that label. If you delete a label, its slides keep the name but lose the color.
 
 ## Clearing the screen
 

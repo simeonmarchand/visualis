@@ -26,7 +26,7 @@ class Library;
 
 // Imports a library export (libraryexport.h, #352) into an open library (#540, plan 5.9). An
 // import adds the export's items to the library and never changes what's there. It skips an item
-// whose id the library already has. The one exception is a built-in slide label: the exported one
+// whose id the library already has. The one exception is a built-in slide label. The exported one
 // replaces it if the library has never saved its own list (addToSavedList). A restore (backup.h) is
 // different. It replaces the library.
 //

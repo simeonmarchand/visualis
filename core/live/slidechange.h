@@ -41,8 +41,8 @@ struct SlideSettings {
     bool transitionMixed = false;
     bool transitionOverridden = false;   // by any of the slides
     std::optional<overrides::SlideLabelRef> label;
-    // Set if the ids differ. Slides labelled before and after a rename store different names, but show
-    // the same one.
+    // This is set if the ids differ. Slides labelled before and after a rename store different names, but
+    // show the same one.
     bool labelMixed = false;
 };
 SlideSettings slideSettings(const QList<SlideSource> &slides, const TemplateSet &templates);

@@ -200,10 +200,10 @@ struct LiveItem {
 // the blank slide shown for a group with no slides.
 bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s);
 
-// What an operator's tile needs to act on `s`, one of the slides in `live`, as fields to add to its
-// slideMaps() entry: songId, slideKey, groupId and `label`, its slide label (#405) as {id, name}. All
-// are empty unless `s` is one of the slides of stored song `songId`. LiveSlide doesn't carry the label,
-// because no output shows it.
+// The fields that an operator's tile needs to act on `s`, one of the slides in `live`. The caller adds
+// them to the tile's slideMaps() entry. They are songId, slideKey, groupId and `label`, the slide label
+// (#405) as {id, name}. All are empty unless `s` is one of the slides of stored song `songId`. LiveSlide
+// doesn't have the label, because no output shows it.
 QVariantMap songSlideFields(const LiveItem &live, const LiveSlide &s, const QUuid &songId);
 
 // Whether slides[i] starts a group. A slide starts a group if it is the first slide, if its

@@ -21,7 +21,7 @@ namespace visualis {
 //                                 when there are none.
 //   stage-timers.json             the saved stage timers (#372), see live/stagetimer.h. Left out when
 //                                 there are none.
-//   slide-labels.json             the slide labels (#405), see live/slidelabel.h, with the built-in
+//   slide-labels.json             the slide labels (#405), see live/slidelabel.h. It has the built-in
 //                                 ones if the library never saved a list. Left out when there are none.
 //   song-usage.json               the song usage entries (#378, #565) as recorded, see
 //                                 live/songusage.h. Left out when there are no entries.

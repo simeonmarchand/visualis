@@ -97,7 +97,7 @@ Item {
             }
         }
 
-        // Compact header bar: slide number, group label, slide label, and LIVE / NEXT status badge.
+        // The header bar, with the slide number, group label, slide label, and LIVE or NEXT badge.
         Item {
             id: labelBar
             anchors.top: accentBar.bottom

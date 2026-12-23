@@ -7,8 +7,8 @@ import Visualis.Ui
 
 // The Labels pane in Settings (#405), modeled on ProPresenter's Slide Labels and laid out like
 // GroupsPane. It lists the labels that mark slides for the operator, each with an optional color. A new
-// name or color shows on every slide with the label. Deleting a label changes no song: its slides keep
-// the name they stored.
+// name or color shows on every slide with the label. Deleting a label changes no song, and its slides
+// keep the name they stored.
 ColumnLayout {
     id: pane
     objectName: "slideLabelsPane"
@@ -18,7 +18,7 @@ ColumnLayout {
         id: colorDialog
         objectName: "slideLabelColorDialog"
         property string labelId: ""
-        // As in GroupsPane: OK without choosing a color keeps the label without one.
+        // As in GroupsPane, clicking OK without choosing a color leaves the label without a color.
         property color placeholder: "transparent"
         onAccepted: {
             if (selectedColor.toString() !== placeholder.toString())
@@ -26,7 +26,7 @@ ColumnLayout {
         }
     }
 
-    // The color was being chosen for a label in the library that was open.
+    // The operator was choosing the color for a label in the library that was open before.
     Connections {
         target: SongLibrary
         function onLibraryChanged() {
@@ -97,8 +97,9 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: row.name
                 maximumLength: SlideLabels.maxNameLength
-                // The field always ends up showing the stored name. It stays bound to the name, because this
-                // row can outlive the library: every library's built-in labels have the same ids.
+                // After an edit, the field always shows the stored name. It stays bound to the name, because
+                // this row can remain when another library opens. Every library's built-in labels have the
+                // same ids.
                 onEditingFinished: {
                     if (text !== row.name)
                         SlideLabels.setName(row.labelId, text)

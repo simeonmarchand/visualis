@@ -1600,8 +1600,8 @@ private slots:
         }
     }
 
-    // The slide menu's Label submenu (#405) sets the label, and the slide's tile shows it. It's enabled for the
-    // live slide, which stays as it is on screen. Edit labels… opens Settings.
+    // The slide menu's Label submenu (#405) sets the label, and the slide's tile shows it. The submenu is
+    // enabled for the live slide, and the screen doesn't change. Edit labels… opens Settings.
     void theSlideMenuLabelsASlide()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -1637,8 +1637,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
         QCOMPARE(m_live->content(), content);
 
-        // A rename or a new color in Settings reaches the tile at once. A deleted label shows the name that
-        // the slide stored, and the menu still lists it, checked.
+        // The tile shows a rename or a new color from Settings at once. For a deleted label, the tile shows
+        // the name that the slide stored, and the menu still lists that name, checked.
         QVERIFY(labels->setName(repeat, "Again"));
         QVERIFY(labels->setColor(repeat, "#ffee88"));
         QCOMPARE(chip()->property("name").toString(), "Again");
@@ -1656,14 +1656,14 @@ private slots:
         QTRY_VERIFY(findItem(settings->contentItem(), "slideLabelsPane")->isVisible());
         settings->close();
 
-        // Only song slides take a label.
+        // Only song slides can have a label.
         QVERIFY(m_services->addMedia(m_services->openId(), importStill("Dawn.png", Qt::darkGreen), "Dawn", 5));
         QTRY_VERIFY(serviceTile(window, 5, 0));
         QVERIFY(openSlideMenu(window, 5, 0));
         QVERIFY(!labelMenu->property("enabled").toBool());
     }
 
-    // One label goes on the selected slides of several songs, after a question (#405).
+    // After a confirmation question, one label is set on the selected slides of several songs (#405).
     void theSlideMenuLabelsSlidesOfSeveralSongs()
     {
         QQuickWindow *window = serviceOperatorWindow();
