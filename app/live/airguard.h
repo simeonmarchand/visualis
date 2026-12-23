@@ -48,8 +48,8 @@ public:
     friend bool operator==(const OnAir &, const OnAir &) = default;
 };
 
-// Whether an edit would change what's on air (#514, #530, #558, #567, #580). Edit asks before such an edit.
-// Show's menus and the Edit menu's keys refuse it.
+// Whether an edit would change what's on air (#514, #530, #558, #567, #580). Edit and Show's Arrangements bar
+// ask before such an edit. Show's menus and the Edit menu's keys refuse it.
 class AirGuard : public QObject
 {
     Q_OBJECT

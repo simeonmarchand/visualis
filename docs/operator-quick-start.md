@@ -99,12 +99,15 @@ The toolbar also has a red **Clear All** icon near its right end.
 Visualis asks before you do any of these:
 
 - **Quit** while the audience, stage or livestream output shows something.
-- **Turn off the audience output** while the audience sees something. Visualis never asks when you turn it back on, or when you use the stage and livestream buttons.
+- **Turn off the audience output** while the audience sees something. Visualis doesn't ask when you turn it back on. It also doesn't ask when you use the stage and livestream buttons.
 - **Disable or delete the live slide** in Edit mode, or remove its group from the song or from the arrangement's order.
+- **Remove the live slide's group from the order** in Show mode's Arrangements bar, if the order has that group only once. Show mode has no Undo for this.
 
-After **Clear All**, Visualis doesn't ask before any of these, except that quitting still asks while the stage output shows a stage message or timer. In Show mode, you can then delete, cut or disable the slide you cleared. Under black or the logo, the slide still counts as live, because it comes back afterwards. Visualis always asks before you delete an arrangement.
+After **Clear All**, Visualis stops asking before these actions, with one exception. It still asks before you quit if the stage output shows a stage message or timer. In Show mode, you can then delete, cut or disable the slide you cleared.
 
-**Cancel** is the default, so Return and Esc both cancel. While the question is open in Show mode, the other live keys, a clicker and MIDI keep working. If you clear the screen, the question closes and Visualis does nothing else. A click outside the question only cancels it, so use the keys to change slides or clear.
+A slide hidden by black or the logo still counts as live, because it comes back afterwards. Visualis always asks before you delete an arrangement.
+
+**Cancel** is the default, so Return and Esc both cancel. While the question is open in Show mode, the other live keys, a clicker and MIDI keep working. If you clear the screen, the question closes and Visualis does nothing else. A click outside the question only cancels it. To change slides or clear the screen, use the keys.
 
 If you log out of the Mac, restart it or shut it down, Visualis quits without asking.
 

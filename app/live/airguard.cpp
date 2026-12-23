@@ -75,10 +75,14 @@ bool OnAir::removingStep(const QString &id, const QString &arrangementId, const 
 {
     if (!removingGroup(id, groupId))
         return false;
-    const Song &song = live->song();
-    const QUuid played = live->item().arrangement;
-    return arrangementPlayed(song, played) == arrangementPlayed(song, QUuid::fromString(arrangementId))
-           && song.playOrder(played).count(QUuid::fromString(groupId)) == 1;
+    const LiveItem &item = live->item();
+    const QUuid played = item.arrangement, edited = QUuid::fromString(arrangementId);
+    // A Planning Center order goes live as an arrangement with its item's id, and only that item plays it. So
+    // that order, or one the live song doesn't have, never stands for the song's default.
+    const bool exact = (!played.isNull() && played == item.id()) || (!edited.isNull() && !item.song.arrangement(edited));
+    const bool isLive = exact ? edited == played
+                              : arrangementPlayed(item.song, edited) == arrangementPlayed(item.song, played);
+    return isLive && item.song.playOrder(played).count(QUuid::fromString(groupId)) == 1;
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

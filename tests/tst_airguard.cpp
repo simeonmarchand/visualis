@@ -79,10 +79,58 @@ private slots:
         QVERIFY(live.show(taken(song, song.arrangements[1].id), 0));
         QVERIFY(guard.onAir().removingStep(id, brief, verse));
 
+        // The same goes for the song's default, and for a live item whose own arrangement was deleted.
+        song.defaultArrangement = song.arrangements[1].id;
+        QVERIFY(live.show(taken(song), 0));
+        QVERIFY(guard.onAir().removingStep(id, brief, verse));
+        QVERIFY(!guard.onAir().removingStep(id, main, verse));
+        QVERIFY(live.show(taken(song, QUuid::createUuid()), 0));
+        QVERIFY(guard.onAir().removingStep(id, brief, verse));
+
         // With no arrangement, the groups play in order. The editor makes an arrangement for its first change.
         song.arrangements.clear();
         QVERIFY(live.show(taken(song), 2));
         QVERIFY(guard.onAir().removingStep(id, "", chorus));
+    }
+
+    // A Planning Center order belongs to one service item, and goes live as an arrangement with the item's id.
+    void anItemsOwnOrderIsOnlyThatItems()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        const QString id = idText(song.id), chorus = idText(song.groups[1].id), main = idText(song.arrangements[0].id);
+        const auto itemWithOrder = [](const Song &song, const QStringList &order) {
+            ServiceItem item;
+            item.id = QUuid::createUuid();
+            item.kind = ServiceItem::Kind::Song;
+            item.ref = song.id;
+            item.customSequence = order;
+            return liveItem(item, song, templateSet({}), {});
+        };
+        const QString another = idText(QUuid::createUuid());
+
+        // The live item plays the default, and another item with this song has its own order.
+        const LiveItem plain = itemWithOrder(song, {});
+        QVERIFY(live.show(plain, 2));   // the chorus
+        QVERIFY(!guard.onAir().removingStep(id, another, chorus));
+        QVERIFY(guard.onAir().removingStep(id, main, chorus));
+
+        // The live item has its own order. Only an edit to that order counts.
+        const LiveItem ordered = itemWithOrder(song, {"Chorus", "Verse"});
+        QCOMPARE(ordered.arrangement, ordered.id());
+        QVERIFY(live.show(ordered, 0));
+        QVERIFY(guard.onAir().removingStep(id, idText(ordered.id()), chorus));
+        QVERIFY(!guard.onAir().removingStep(id, another, chorus));
+        QVERIFY(!guard.onAir().removingStep(id, main, chorus));
+
+        // The same for a song with no saved arrangements.
+        song.arrangements.clear();
+        const LiveItem only = itemWithOrder(song, {"Chorus", "Verse"});
+        QVERIFY(live.show(only, 0));
+        QVERIFY(guard.onAir().removingStep(id, idText(only.id()), chorus));
+        QVERIFY(!guard.onAir().removingStep(id, another, chorus));
+        QVERIFY(!guard.onAir().removingStep(id, "", chorus));
     }
 
     // arrangementPlayed copies the fallbacks of Song::playOrder, so they must agree.
