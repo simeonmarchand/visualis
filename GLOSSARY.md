@@ -76,6 +76,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Cover**: The cover puts black or the church logo over every layer of the audience output. It comes from #360, go to black and go to logo. The cover is live state, stored in `LiveState::cover`. The layers keep changing under it. A second press or any slide taken live removes it. The church logo is an image asset stored in the library setting `church_logo` through `ChurchLogo`. The stage display ignores the cover.
 
+**Live mark**: the word on the live slide's tile or row, on its item's header, and on its service in the sidebar (#577). It says LIVE while the audience sees the slide. Otherwise it says CLEARED, BLACK, LOGO, or STREAM. STREAM is for a lower third that only the livestream shows. `LiveMark` in `app/live/livemark.h` chooses the word from the live state. The slide that Next goes to is marked NEXT. Clears and the cover don't affect the NEXT mark.
+
 **Background player**: the app module that plays the background layer. It plays a media asset through the video adapter or the still adapter, or it draws a solid color. It uses two slots so that a fade can overlap them. The type is `BackgroundPlayer` in `app/background/`.
 
 **Scaling**: how an image or video is sized to an output of a different shape (#420). **Fill** covers the output and crops the edges. **Fit** shows the whole picture with black bars. Each file has its own setting, `MediaAsset::Scaling`, which the user sets in the media tile's menu. On **Default**, an image follows Still scaling in Settings > General, and a video uses Fill. Only `fits()` in `core/media/mediaasset.h` decides between Fill and Fit, for the outputs and for every slide preview. The church logo always shows whole.

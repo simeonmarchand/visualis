@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The bar over a slide. It shows the slide's number, its group's hot key and name, its slide
-// label (#405), and a LIVE or NEXT badge. SlideTile shows the bar above the slide. Show mode's text view
+// label (#405), and a LIVE (see LiveBadge) or NEXT badge. SlideTile shows the bar above the slide. Show mode's text view
 // shows it above the slide's text (#410).
 RowLayout {
     id: header
@@ -96,14 +96,13 @@ RowLayout {
         }
     }
 
-    VBadge {
+    LiveBadge {
         objectName: "liveBadge"
         visible: header.isCurrent
         Layout.alignment: Qt.AlignVCenter
         Layout.preferredHeight: 18
-        tone: "live"
-        filled: true
-        text: "LIVE"
+        // In the narrowest tile, CLEARED fits beside all the other marks only with less padding.
+        Layout.preferredWidth: header.width < 160 ? implicitWidth - Theme.xs : implicitWidth
     }
 
     VBadge {

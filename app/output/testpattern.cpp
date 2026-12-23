@@ -1,6 +1,7 @@
 #include "output/testpattern.h"
 
 #include "background/backgroundplayer.h"
+#include "live/audienceview.h"
 #include "live/livestate.h"
 #include "output/livestreamlook.h"
 #include "output/outputcontroller.h"
@@ -24,22 +25,13 @@ QString listed(const QStringList &names)
     return QLocale(QLocale::English).createSeparatedList(names);
 }
 
-// Whether any of the layer's boxes has text. An empty box draws nothing.
-bool hasText(const Content &layer)
-{
-    return std::any_of(layer.regions.cbegin(), layer.regions.cend(), [](const ContentRegion &r) { return !r.text.isEmpty(); });
-}
-
 // What each output draws from the live state. These must match SlideImage, LivestreamDisplay and
 // StageView.
 bool audienceDrawsSomething(const LiveState &live)
 {
-    if (live.cover() != LiveState::Cover::None)   // a logo with no file shows black
-        return live.cover() == LiveState::Cover::Logo && !live.logoSource().isEmpty();
-    const Content content = live.content(), lowerThird = live.lowerThird();
-    return (!live.textCleared() && (hasText(content) || !content.image.isEmpty()))
-           || (!live.backgroundCleared() && !live.background().background.isNull())
-           || (!live.lowerThirdCleared() && lowerThird.showsOnMain() && hasText(lowerThird));
+    if (const LiveState::Cover cover = audienceCover(live); cover != LiveState::Cover::None)
+        return cover == LiveState::Cover::Logo;
+    return audienceDrawsLayers(live);
 }
 
 bool livestreamDrawsSomething(const LiveState &live, const LivestreamLook &look)

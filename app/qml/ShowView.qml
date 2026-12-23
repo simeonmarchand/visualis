@@ -126,7 +126,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.margins: Theme.md
         compact: true
-        tone: "live"
+        tone: LiveMark.onScreen ? "live" : "neutral"
         icon: "monitor"
         text: view.liveElsewhereText
         font: Theme.fontBodyMedium

@@ -66,6 +66,16 @@ Each button is in the right rail under the preview. The keys work in Show mode.
 | Go to black | **Black** | . (period) | Covers the audience output with black. Press again to turn it off. |
 | Go to the logo | **Logo** | F12 or L | Covers the audience output with the church logo. Press again to turn it off. |
 
+The slide you took live and its item's header are marked **LIVE** while the audience sees the slide. When the audience stops seeing it, the mark immediately turns from orange to grey and shows one of these words:
+
+- **CLEARED** means the slide's text is off the screen. If you clear only the background, the slide stays **LIVE**. For a slide with no text, such as an image or a video, **CLEARED** means the picture is off the screen.
+- **BLACK** or **LOGO** means black or the logo covers the audience output. If the logo's file is missing, the mark says **BLACK**, because the audience sees black.
+- **STREAM** means the slide is a lower third set to **Livestream only**. The livestream shows it, but the audience doesn't see it.
+
+In the sidebar, the live service shows the same word. The live item's bar and icon are grey whenever the word isn't **LIVE**. In the right rail, the badge over the preview says **BLACK** or **LOGO** while one of them is on, and **STREAM** when only the livestream shows something.
+
+The mark doesn't change when an output is off or shows a test pattern. **NEXT** still marks the slide that the next-slide keys go to.
+
 Taking any slide live also turns off black or the logo. Black and the logo never cover the slides on the stage output. If the stage template has a box that mirrors the audience output, that box shows black or the logo, as the audience sees it.
 
 The **Logo** button reads **No Logo** until someone sets a logo in Settings, under General. If it reads **Logo Missing**, the logo's file is gone, and the audience output shows black instead of the logo.

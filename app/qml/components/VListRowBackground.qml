@@ -1,7 +1,7 @@
 import QtQuick
 
 // The background of a row in a sidebar list (#265). It draws the selected, pressed, hovered or resting
-// fill and one bar at the left edge. The bar is 3px live orange while the row is live, otherwise 2px
+// fill and one bar at the left edge. The bar is 3px `liveColor` while the row is live, otherwise 2px
 // accent blue while the row is selected. Place and size it like any background, and the bar moves with it.
 Rectangle {
     id: root
@@ -10,6 +10,7 @@ Rectangle {
     property bool hovered: false
     property bool down: false
     property bool live: false
+    property color liveColor: Theme.live
     property color restColor: "transparent"
 
     radius: Theme.radiusSm
@@ -34,7 +35,7 @@ Rectangle {
         anchors.bottomMargin: 4
         width: root.live ? 3 : 2
         radius: Theme.radiusPill
-        color: root.live ? Theme.live : Theme.accent
+        color: root.live ? root.liveColor : Theme.accent
         visible: root.live || root.selected
     }
 }
