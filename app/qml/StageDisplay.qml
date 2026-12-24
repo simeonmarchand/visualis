@@ -6,4 +6,5 @@ import Visualis.Ui
 StageView {
     regions: StageLayout.regions
     backgroundColor: StageLayout.backgroundColor
+    layoutAspect: StageLayout.layoutAspect
 }

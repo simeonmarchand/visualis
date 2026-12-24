@@ -105,9 +105,10 @@ Item {
         event.accepted = true
     }
 
-    // The canvas's width divided by its height. It matches the audience output, or the stage output,
-    // which is always 16:9.
-    readonly property real shape: editor.kind === "stage" ? 16 / 9 : aspect
+    // The canvas's width divided by its height. It matches the audience output. For a stage template, it
+    // matches the layout's own shape, or else the stage's screen (#437).
+    readonly property real shape: editor.kind !== "stage" ? aspect
+                                : editor.layoutAspect || OutputController.aspects.stage
     // The editor needs the canvas's width / height to place a turned box (#401).
     Binding {
         target: view.templateEditor

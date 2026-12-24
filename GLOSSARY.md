@@ -48,6 +48,8 @@ Terms used across the code, issues, and plan. Plan sections are in `docs/DEVELOP
 
 **Stage timer**: a timer for the people on stage, such as a 30-minute sermon countdown (#372). It counts down from a duration, counts down to a time of day, or counts up. The library saves a list of stage timers, and the operator starts one at a time from the right rail. The timer appears in the stage template's Timer box, never on the audience or livestream output. Past zero, a countdown keeps going and shows a minus sign.
 
+**Stage layout size**: the shape a stage template is drawn at, such as 4:3 (#437). It is a shape and not a number of pixels, because boxes are stored as shares of the layout. The default, **Stage screen**, has no shape of its own and fills the screen it is on. `StageShape` in `core/template/template.h` lists the shapes.
+
 **Planned length**: how long a service item is meant to run (#562). It comes from Planning Center, unless the operator sets another length from the item's menu. The operator's length is an override, so a re-import doesn't change it. An item can have no planned length. `plannedSeconds` in `core/live/itemtiming.h` returns the length in effect.
 
 **Item time**: how long the live service item has run, next to its planned length, such as `3:10 / 5:00` (#562). It starts when the item goes live, so the operator doesn't start anything. If the operator goes back to an item within a minute of leaving it, its time continues, and the items the operator went back over start again from 0:00. Item time appears in the stage template's Item time box, never on the audience or livestream output. `ItemClock` in `core/live/itemtiming.h` holds the rules.

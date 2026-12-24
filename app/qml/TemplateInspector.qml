@@ -194,6 +194,22 @@ InspectorFrame {
                 }
             }
 
+            // The shape a stage template is drawn at (#437).
+            RowLayout {
+                visible: inspector.stageKind
+                Layout.fillWidth: true
+                spacing: Theme.sm
+                Label { text: "Size"; color: Theme.textPrimary; font.bold: true; Layout.fillWidth: true }
+                VComboBox {
+                    objectName: "stageSize"
+                    model: inspector.editor.stageShapes
+                    textRole: "name"
+                    valueRole: "shape"
+                    currentIndex: indexOfValue(inspector.editor.stageShape)
+                    onActivated: inspector.editor.stageShape = currentValue
+                }
+            }
+
             // A lower third is an overlay on the live background, so it has no background (#535).
             ColumnLayout {
                 visible: !inspector.stageKind && !inspector.lowerThirdKind

@@ -179,6 +179,8 @@ Rectangle {
                         sourceComponent: StageView {
                             regions: PreviewLayout.regions
                             backgroundColor: PreviewLayout.backgroundColor
+                            // A layout with no shape shows at the stage screen's, as the monitor shows it.
+                            layoutAspect: PreviewLayout.layoutAspect || OutputController.aspects.stage
                         }
                     }
 

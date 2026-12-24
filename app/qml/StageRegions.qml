@@ -19,6 +19,9 @@ Item {
     property var regions: []
     // The template's background color (#395).
     property color backgroundColor: "black"
+    // The layout's width / height (#437). It is drawn whole, as large as fits, in the middle, with the
+    // background color around it. 0 fills the view.
+    property real layoutAspect: 0
     // Text by source name ("current_slide"). A source missing here, or one this version
     // doesn't know, shows nothing.
     property var texts: ({})
@@ -74,135 +77,147 @@ Item {
         color: root.backgroundColor
     }
 
-    Repeater {
-        id: boxes
-        model: root.regions
+    // The layout's own area (#437). The boxes, and every measure in them, are shares of it, not of the view.
+    Item {
+        id: layout
+        objectName: "stageLayout"
+        readonly property bool shaped: root.layoutAspect > 0
+        width: shaped ? Math.round(Math.min(root.width, root.height * root.layoutAspect)) : root.width
+        height: shaped ? Math.round(Math.min(root.height, root.width / root.layoutAspect)) : root.height
+        x: shaped ? Math.round((root.width - width) / 2) : 0
+        y: shaped ? Math.round((root.height - height) / 2) : 0
+        clip: shaped   // the layout's edge cuts a box off as the screen's edge does
 
-        delegate: Item {
-            id: region
-            required property var modelData
-            property alias picture: image.item
-            readonly property string regionId: modelData.id
-            readonly property string source: modelData.source
-            readonly property regionStyle textStyle: modelData.style
-            readonly property clockFormat clockFormat: modelData.clockFormat
-            readonly property string fixedText: modelData.text ?? ""
-            readonly property bool wraps: modelData.wraps ?? false
-            // Draw a group name on a pill in the group's color, the way the operator's slides show it.
-            readonly property bool onPill: modelData.onPill ?? false
-            // A box that shows the live slide keeps cleared audience text, dimmed with its fill.
-            readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
-            // The Component a picture source draws. Null draws its text.
-            readonly property Component imageView: root.imageViews[source] ?? null
-            readonly property real pillPadding: onPill ? root.height * 0.015 : 0
-            readonly property color pillFill: Theme.groupFill(root.groupColors[source] ?? "")
-            readonly property int targetPixelSize: Math.max(1, Math.round(root.height * textStyle.maxSize))
-            readonly property rect frame: regionId === root.frameOverrideRegionId
-                                          && root.frameOverride.width > 0 && root.frameOverride.height > 0
-                                          ? root.frameOverride : textStyle.frame
+        Repeater {
+            id: boxes
+            model: root.regions
 
-            x: root.width * frame.x
-            y: root.height * frame.y
-            width: root.width * frame.width
-            height: root.height * frame.height
-            visible: source !== ""
+            delegate: Item {
+                id: region
+                required property var modelData
+                property alias picture: image.item
+                readonly property string regionId: modelData.id
+                readonly property string source: modelData.source
+                readonly property regionStyle textStyle: modelData.style
+                readonly property clockFormat clockFormat: modelData.clockFormat
+                readonly property string fixedText: modelData.text ?? ""
+                readonly property bool wraps: modelData.wraps ?? false
+                // Draw a group name on a pill in the group's color, the way the operator's slides show it.
+                readonly property bool onPill: modelData.onPill ?? false
+                // A box that shows the live slide keeps cleared audience text, dimmed with its fill.
+                readonly property bool dimsWhenCleared: modelData.dimsWhenCleared ?? false
+                // The Component a picture source draws. Null draws its text.
+                readonly property Component imageView: root.imageViews[source] ?? null
+                readonly property real pillPadding: onPill ? layout.height * 0.015 : 0
+                readonly property color pillFill: Theme.groupFill(root.groupColors[source] ?? "")
+                readonly property int targetPixelSize: Math.max(1, Math.round(layout.height * textStyle.maxSize))
+                readonly property rect frame: regionId === root.frameOverrideRegionId
+                                              && root.frameOverride.width > 0 && root.frameOverride.height > 0
+                                              ? root.frameOverride : textStyle.frame
 
-            // Where an item `w` wide or `h` high sits in a space `space` wide or high, by the
-            // region's alignment. The space is the fill's inside, inset by its padding.
-            function alignedX(w: real, space: real): real {
-                return textStyle.horizontalAlignment === Text.AlignLeft ? 0
-                     : textStyle.horizontalAlignment === Text.AlignRight ? space - w
-                     : (space - w) / 2
-            }
-            function alignedY(h: real, space: real): real {
-                return textStyle.verticalAlignment === Text.AlignTop ? 0
-                     : textStyle.verticalAlignment === Text.AlignBottom ? space - h
-                     : (space - h) / 2
-            }
+                x: layout.width * frame.x
+                y: layout.height * frame.y
+                width: layout.width * frame.width
+                height: layout.height * frame.height
+                visible: source !== ""
 
-            RegionBox {
-                id: box
-                anchors.fill: parent
-                textStyle: region.textStyle
-                outputHeight: root.height
-                dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
-                hasContent: image.active || label.text !== ""
-                fillName: "stageFill_" + region.regionId
-                strokeName: "stageStroke_" + region.regionId
-                boxShadowName: "stageBoxShadow_" + region.regionId
-                shadowName: "stageShadow_" + region.regionId
-
-                Rectangle {
-                    objectName: "stagePill_" + region.regionId
-                    visible: region.onPill && label.text !== ""
-                    color: region.pillFill
-                    radius: root.height * 0.01
-                    height: parent.height
-                    width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
-                    x: region.alignedX(width, parent.width)
+                // Where an item `w` wide or `h` high sits in a space `space` wide or high, by the
+                // region's alignment. The space is the fill's inside, inset by its padding.
+                function alignedX(w: real, space: real): real {
+                    return textStyle.horizontalAlignment === Text.AlignLeft ? 0
+                         : textStyle.horizontalAlignment === Text.AlignRight ? space - w
+                         : (space - w) / 2
+                }
+                function alignedY(h: real, space: real): real {
+                    return textStyle.verticalAlignment === Text.AlignTop ? 0
+                         : textStyle.verticalAlignment === Text.AlignBottom ? space - h
+                         : (space - h) / 2
                 }
 
-                // The slide at the audience's shape, as large as fits, placed by the region's alignment.
-                Loader {
-                    id: image
-                    objectName: "stageImage_" + region.regionId
-                    active: region.imageView !== null
-                    sourceComponent: region.imageView
-                    width: Math.min(parent.width, parent.height * root.slideAspect)
-                    height: width / root.slideAspect
-                    x: region.alignedX(width, parent.width)
-                    y: region.alignedY(height, parent.height)
-                    opacity: box.contentOpacity
+                RegionBox {
+                    id: box
+                    anchors.fill: parent
+                    textStyle: region.textStyle
+                    outputHeight: layout.height
+                    dim: region.dimsWhenCleared && root.textCleared ? 0.35 : 1
+                    hasContent: image.active || label.text !== ""
+                    fillName: "stageFill_" + region.regionId
+                    strokeName: "stageStroke_" + region.regionId
+                    boxShadowName: "stageBoxShadow_" + region.regionId
+                    shadowName: "stageShadow_" + region.regionId
+
+                    Rectangle {
+                        objectName: "stagePill_" + region.regionId
+                        visible: region.onPill && label.text !== ""
+                        color: region.pillFill
+                        radius: layout.height * 0.01
+                        height: parent.height
+                        width: Math.min(parent.width, label.contentWidth + 2 * region.pillPadding)
+                        x: region.alignedX(width, parent.width)
+                    }
+
+                    // The slide at the audience's shape, as large as fits, placed by the region's alignment.
+                    Loader {
+                        id: image
+                        objectName: "stageImage_" + region.regionId
+                        active: region.imageView !== null
+                        sourceComponent: region.imageView
+                        width: Math.min(parent.width, parent.height * root.slideAspect)
+                        height: width / root.slideAspect
+                        x: region.alignedX(width, parent.width)
+                        y: region.alignedY(height, parent.height)
+                        opacity: box.contentOpacity
+                    }
+
+                    Text {
+                        id: label
+                        objectName: "stageText_" + region.regionId
+                        visible: !image.active
+                        anchors.fill: parent
+                        anchors.leftMargin: region.pillPadding
+                        anchors.rightMargin: region.pillPadding
+                        text: region.source === "clock" ? region.clockFormat.format(root.now)
+                            : region.source === "timer" ? root.timerText
+                            : region.source === "fixed_text" ? region.fixedText
+                            : region.source === "message"
+                              ? StageMessages.fillIn(root.texts.message ?? "", region.clockFormat.format(root.now), root.timerText)
+                            : root.texts[region.source] ?? ""
+                        opacity: box.contentOpacity
+                        horizontalAlignment: region.textStyle.horizontalAlignment
+                        verticalAlignment: region.textStyle.verticalAlignment
+                        textFormat: Text.PlainText
+                        wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
+                        // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
+                        fontSizeMode: Text.Fit
+                        font.pixelSize: region.targetPixelSize
+                        minimumPixelSize: Math.max(1, Math.round(layout.height * region.textStyle.minSize))
+                        elide: Text.ElideRight
+                        font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
+                        font.weight: region.textStyle.weight
+                        font.italic: region.textStyle.italic
+                        font.underline: region.textStyle.underline
+                        font.strikeout: region.textStyle.strikeout
+                        font.capitalization: region.textStyle.capitalization
+                        font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
+                        lineHeight: region.textStyle.lineHeight
+                        // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
+                        // A template's outline can lower that contrast, so a label on a pill has no outline.
+                        color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
+                        style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
+                        styleColor: region.textStyle.outline.color
+                    }
                 }
 
                 Text {
-                    id: label
-                    objectName: "stageText_" + region.regionId
-                    visible: !image.active
-                    anchors.fill: parent
-                    anchors.leftMargin: region.pillPadding
-                    anchors.rightMargin: region.pillPadding
-                    text: region.source === "clock" ? region.clockFormat.format(root.now)
-                        : region.source === "timer" ? root.timerText
-                        : region.source === "fixed_text" ? region.fixedText
-                        : region.source === "message"
-                          ? StageMessages.fillIn(root.texts.message ?? "", region.clockFormat.format(root.now), root.timerText)
-                        : root.texts[region.source] ?? ""
-                    opacity: box.contentOpacity
-                    horizontalAlignment: region.textStyle.horizontalAlignment
-                    verticalAlignment: region.textStyle.verticalAlignment
-                    textFormat: Text.PlainText
-                    wrapMode: region.wraps ? Text.WordWrap : Text.NoWrap
-                    // Shrink the text to fit the frame. At the smallest size, elide the text instead of overflowing.
-                    fontSizeMode: Text.Fit
-                    font.pixelSize: region.targetPixelSize
-                    minimumPixelSize: Math.max(1, Math.round(root.height * region.textStyle.minSize))
-                    elide: Text.ElideRight
-                    font.family: region.textStyle.fontFamily !== "" ? region.textStyle.fontFamily : Application.font.family
-                    font.weight: region.textStyle.weight
-                    font.italic: region.textStyle.italic
-                    font.underline: region.textStyle.underline
-                    font.strikeout: region.textStyle.strikeout
-                    font.capitalization: region.textStyle.capitalization
-                    font.letterSpacing: region.targetPixelSize * region.textStyle.letterSpacing
-                    lineHeight: region.textStyle.lineHeight
-                    // A label on a pill picks dark or light text from the pill's fill, like the operator UI's slide labels (#379).
-                    // A template's outline can lower that contrast, so a label on a pill has no outline.
-                    color: region.onPill ? Theme.textOn(region.pillFill) : region.textStyle.color
-                    style: !region.onPill && region.textStyle.outline.width > 0 ? Text.Outline : Text.Normal
-                    styleColor: region.textStyle.outline.color
+                    objectName: "stageCleared_" + region.regionId
+                    visible: region.dimsWhenCleared && root.hasSlide && root.textCleared
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    text: "TEXT CLEARED"
+                    color: "#e0b040"
+                    font.pixelSize: Math.round(layout.height * 0.035)
+                    font.weight: Font.Bold
                 }
-            }
-
-            Text {
-                objectName: "stageCleared_" + region.regionId
-                visible: region.dimsWhenCleared && root.hasSlide && root.textCleared
-                anchors.right: parent.right
-                anchors.top: parent.top
-                text: "TEXT CLEARED"
-                color: "#e0b040"
-                font.pixelSize: Math.round(root.height * 0.035)
-                font.weight: Font.Bold
             }
         }
     }
