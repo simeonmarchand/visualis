@@ -138,6 +138,12 @@ jobs:
     name: Build only (Windows)
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 200MB   # one full build takes about 75 MB
+      # Always run the preprocessor. The faster direct mode can miss a new header that now comes
+      # first in the include path, and that could hide a broken build.
+      CCACHE_NODIRECT: 1
     defaults:
       run:
         shell: msys2 {0}
@@ -151,7 +157,9 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-ccache
             mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-lld
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-declarative
@@ -159,8 +167,50 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-shadertools
             mingw-w64-ucrt-x86_64-zlib
 
-      - name: Configure
-        run: cmake --preset ci
+      # ccache reuses an object only if the source, every header, the flags and the compiler are the
+      # same, so a missing or old cache only makes the build slower. A saved cache can't be changed,
+      # so each run has its own key and restores the newest one with the prefix: this branch's, or
+      # else main's. GitHub doesn't let a branch read another issue branch's caches.
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-windows-
 
+      # By default ccache knows the compiler by the date and size of g++.exe, which only starts the
+      # real compiler and assembler. The package versions cover those too.
+      # ccache can't cache links, and GNU ld took 14 to 22 minutes for the 150 test programs. lld
+      # takes half a minute. The empty debug flags leave out -g, which nothing here needs and which
+      # makes the cache four times as big.
+      - name: Configure
+        run: |
+          compiler=$(pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils | tr '\n' ' ')
+          echo "CCACHE_COMPILERCHECK=string:$compiler" >> "$GITHUB_ENV"
+          ccache --zero-stats
+          cmake --preset ci -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_FLAGS_DEBUG= \
+            -DCMAKE_LINKER_TYPE=LLD
+
+      # Stops before the job's own limit, to leave time to save the cache.
       - name: Build
+        timeout-minutes: 55
         run: cmake --build --preset ci
+
+      # Also after a failed or cancelled build, so the next run doesn't start from zero. Below 70
+      # new objects, about a tenth of the build, a new copy isn't worth its share of the
+      # repository's 10 GB.
+      - name: Compiler cache statistics
+        id: ccache
+        if: always()
+        continue-on-error: true
+        run: |
+          ccache --show-stats --verbose
+          misses=$(ccache --print-stats | awk '$1 == "cache_miss" { print $2 }')
+          if [ "$misses" -ge 70 ]; then echo "save=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Save the compiler cache
+        if: always() && steps.ccache.outputs.save == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
