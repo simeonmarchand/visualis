@@ -49,10 +49,10 @@ private:
     double m_outputHeight;
 };
 
-// Returns the size at which AudienceLyrics starts `region`'s text. For text with <font size> tags, this is
-// the largest whole size from the style's largest to its smallest at which the text fits, with the tags at
-// their share of it, or the smallest when none fits. Other text starts at the style's largest size, and
-// Text.Fit shrinks it.
+// Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
+// the style's largest size, and Text.Fit shrinks it. Text with those tags starts at the largest whole size
+// at which it fits, between the style's largest and smallest sizes. The tags keep their share of each size.
+// If the text fits at none of these sizes, it starts at the smallest.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns whether the audience output cuts off the end of `region`'s text. This is C++ because laying out

@@ -93,7 +93,7 @@ private slots:
         QCOMPARE(m_measured, QStringList{"short"});
     }
 
-    // QRectF's == ignores a difference this small, so the two slides are the same key.
+    // QRectF's == ignores a difference this small, so the two slides have the same key.
     void aFrameThatDiffersOnlyByRoundingIsNotMeasuredAgain()
     {
         Content content = slide("short");

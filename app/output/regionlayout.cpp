@@ -77,15 +77,15 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
 
 namespace {
 
-// On a format, a <font size> tag's share of the size of the words around it.
+// This is a <font size> tag's share of the size of the words around it, stored on a format.
 constexpr int kShare = QTextFormat::UserProperty;
 
 struct MarkedText {
     QString text;
     QList<QTextLayout::FormatRange> formats;
 
-    // The formats for words of `pixelSize`. The tagged text is sized as StyledText sizes it, in floats. That
-    // rounds 70% of 45 and 85 px up, and a double would round it down.
+    // Returns the formats for words of `pixelSize`. The tagged text is sized in floats, as StyledText sizes
+    // it. A float rounds 70% of 45 and 85 px up, and a double would round it down.
     QList<QTextLayout::FormatRange> formatsAt(int pixelSize) const
     {
         QList<QTextLayout::FormatRange> sized = formats;
@@ -161,7 +161,7 @@ MarkedText readStyled(const QString &styled)
     return out;
 }
 
-// One region's text as the audience output lays it out.
+// This is one region's text, as the audience output lays it out.
 class RegionText
 {
 public:
@@ -176,7 +176,7 @@ public:
             m_marked = readStyled(region.text);
         else
             m_marked.text = QString(region.text).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
-        // Text draws no empty line after a break at the very end.
+        // Text doesn't draw an empty line after a break at the very end.
         if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
             m_marked.text.chop(1);
     }

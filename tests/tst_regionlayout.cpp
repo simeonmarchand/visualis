@@ -130,9 +130,10 @@ private slots:
     }
 
     // A verse number is 70% of the words' size and small capitals are 80%, however far the text shrinks
-    // (#592). So shrunk text measures the same as that text at that size in a style that can't shrink, and
-    // one pixel larger doesn't fit. Each row grows a reading word by word through the sizes. With close lines,
-    // Text.Fit wants up to a pixel more room than the text takes, for lyrics too.
+    // (#592). So shrunk text measures the same as that text at that size in a style that can't shrink.
+    // Text one pixel larger doesn't fit. Each row adds words to a reading one at a time, so the text
+    // shrinks through the sizes. With close lines, Text.Fit needs up to a pixel more room than the text
+    // takes. This is also true for lyrics.
     void sizeTagsShrinkWithTheText_data()
     {
         QTest::addColumn<RegionStyle>("style");
@@ -195,7 +196,7 @@ private slots:
         QCOMPARE(number.width, drawn(region("16", style)).width);
     }
 
-    // Qt rounds 70% of 45 and 85 px up, although a double puts them just under the half.
+    // Qt rounds 70% of 45 and 85 px up, although as doubles both are just under the half.
     void verseNumbersRoundAsQtRoundsThem_data()
     {
         QTest::addColumn<int>("pixelSize");
@@ -262,7 +263,7 @@ private slots:
     }
 
 private:
-    // How the audience output's text item draws a region, in pixels.
+    // This is how the audience output's text item draws a region, in pixels.
     struct TextDrawn {
         int pixelSize = 0;   // of the words
         double width = 0;

@@ -8,8 +8,9 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-// Gives AudienceLyrics the size at which to start StyledText. Text.Fit can't shrink <font size> tags (verse
-// numbers, small capitals), because Qt sizes them once, from the size that Fit starts at (#592).
+// Gives AudienceLyrics the size at which to start StyledText. Text.Fit can't shrink the text in <font size>
+// tags, such as verse numbers and small capitals. Qt sizes that text once, from the size at which Text.Fit
+// starts (#592).
 class RegionFit : public QObject
 {
     Q_OBJECT
@@ -19,7 +20,7 @@ class RegionFit : public QObject
 public:
     using QObject::QObject;
 
-    // Returns fittedPixelSize for StyledText `text` in `frame`, which replaces the style's own.
+    // Returns fittedPixelSize for StyledText `text`. `frame` replaces the style's own frame.
     Q_INVOKABLE static int pixelSize(const QString &text, const visualis::RegionStyle &style, const QRectF &frame,
                                      QSizeF outputSize);
 };
