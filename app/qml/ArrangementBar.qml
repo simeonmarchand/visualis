@@ -65,27 +65,62 @@ Rectangle {
     }
 
     Loader {
-        id: removeStepDialog
+        id: orderDialog
         active: false
         sourceComponent: AirEditDialog {
-            objectName: "arrangementRemoveStepDialog"
+            objectName: "arrangementOrderDialog"
             undoNote: "This can't be undone."
         }
     }
 
-    // Asks first if this would take the live slide's group out of the order, as Edit does (#580).
+    function stepGroupIds(): var {
+        return editor.sequence.map(step => step.groupId)
+    }
+
+    // Edits the order. Asks first if the edit takes the live slide off the screen (#580, #595).
+    // `groupIds` are the groups the edit leaves in the order. `removed` is the group it takes a step from, or "". Any
+    // edit to a Planning Center order drops its blank steps.
+    function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
+        orderDialog.active = true
+        const question = orderDialog.item as AirEditDialog
+        const order = () => [editor.activeArrangementId, ...stepGroupIds()].join()
+        const before = order()
+        const changesAir = air => {
+            if (editor.sequence.length === 0 && groupIds.length === 0)
+                return false   // still no steps, so the old slide stays up
+            // Also for a named arrangement: one that lost all its steps leaves the old slide up until the next edit.
+            if (air.changingItemOrder(bar.itemId, groupIds))
+                return true
+            return !editor.activeIsCustom && removed !== ""
+                   && air.removingStep(bar.songId, editor.activeArrangementId, removed, editor.sequence, editor.arrangements)
+        }
+        // The question closes if the order changes while it's open, because the edit is for the old order.
+        question.run(asked, acceptText, air => order() === before && changesAir(air), edit)
+    }
+
+    function insertStep(groupId: string, label: string, slot: int) {
+        changeOrder("Add \"" + label + "\" to the order?", "Add", [...stepGroupIds(), groupId], "",
+                    () => editor.insertStep(groupId, slot))
+    }
+
+    function moveStep(from: int, to: int, label: string) {
+        changeOrder("Move \"" + label + "\" in the order?", "Move", stepGroupIds(), "", () => editor.moveStep(from, to))
+    }
+
     function removeStep(index: int, groupId: string, label: string) {
-        removeStepDialog.active = true
-        const question = removeStepDialog.item as AirEditDialog
-        const itemOrder = editor.activeIsCustom   // Planning Center's order for the day
-        question.run("Remove \"" + label + "\" from the order?", "Remove",
-                     air => itemOrder ? air.removingItemStep(bar.songId, bar.itemId, groupId, editor.sequence)
-                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence,
-                                                         editor.arrangements),
-                     () => {
-                         if (editor.sequence[index]?.groupId === groupId)
-                             editor.removeStep(index)
-                     })
+        changeOrder("Remove \"" + label + "\" from the order?", "Remove", stepGroupIds().filter((id, i) => i !== index), groupId,
+                    () => editor.removeStep(index))
+    }
+
+    function resetOrder() {
+        changeOrder("Reset the order to all groups?", "Reset", editor.groups.map(group => group.id), "",
+                    () => editor.resetToMasterOrder())
+    }
+
+    // The new arrangement copies the order.
+    function createArrangement(name: string) {
+        changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
+                    stepGroupIds(), "", () => editor.createArrangement(name))
     }
 
     Loader {
@@ -115,7 +150,7 @@ Rectangle {
 
     // The whole-service grid can reuse this row for another item while a question is open, so it closes.
     function closeQuestions() {
-        for (const loader of [deleteDialog, removeStepDialog, defaultDialog])
+        for (const loader of [deleteDialog, orderDialog, defaultDialog])
             (loader.item as ConfirmDialog)?.close()
     }
 
@@ -168,14 +203,14 @@ Rectangle {
         const text = nameInput.text.trim()
         if (mode === "")
             return
-        if (mode === "create") {
-            editor.createArrangement(text)
-        } else if (mode === "rename" && text !== "") {
+        if (mode === "rename" && text !== "")
             editor.renameArrangement(editor.activeArrangementId, text)
-        }
         nameMode = ""
         nameInput.focus = false
         bar.focusRestored()
+        // This runs last because it can open a question, which takes the focus.
+        if (mode === "create")
+            createArrangement(text)
     }
 
     function resetTransientState() {
@@ -295,17 +330,18 @@ Rectangle {
         const src = dragState.source
         const gid = dragState.groupId
         const from = dragState.fromIndex
+        const label = dragState.label
         const slot = bar.dropSlot
         cancelDrag()
         if (slot < 0)
             return
         if (src === "master") {
-            editor.insertStep(gid, slot)
+            bar.insertStep(gid, label, slot)
         } else if (src === "sequence") {
             if (slot === from || slot === from + 1)
                 return
             const target = slot > from ? slot - 1 : slot
-            editor.moveStep(from, target)
+            bar.moveStep(from, target, label)
         }
     }
 
@@ -351,7 +387,7 @@ Rectangle {
                 didDrag = false
                 bar.finishDrag()
             } else if (area.clickAppends) {
-                editor.insertStep(area.groupId, -1)
+                bar.insertStep(area.groupId, area.chipLabel, -1)
             }
         }
         onCanceled: {
@@ -521,7 +557,7 @@ Rectangle {
                     iconName: "rotate-ccw"
                     tooltipText: "Reset to all groups in order"
                     focusPolicy: Qt.NoFocus
-                    onClicked: editor.resetToMasterOrder()
+                    onClicked: bar.resetOrder()
                 }
 
                 VIconButton {

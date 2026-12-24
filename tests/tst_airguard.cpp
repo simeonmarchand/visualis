@@ -66,7 +66,7 @@ QVariantList arrangementsOf(const Song &song)
 
 } // namespace
 
-// Tests which edits change what's on air (#514, #530, #558, #567, #580).
+// Tests which edits change what's on air (#514, #530, #558, #567, #580, #595).
 class AirGuardTest : public QObject
 {
     Q_OBJECT
@@ -154,7 +154,7 @@ private slots:
         song.arrangements = {made};
         QVERIFY(guard.onAir().removingStep(id, idText(made.id), chorus, sequenceOf(song), arrangementsOf(song)));
         // Another item's Planning Center order is never the live one.
-        QVERIFY(!guard.onAir().removingItemStep(id, idText(made.id), chorus, sequenceOf(song)));
+        QVERIFY(!guard.onAir().changingItemOrder(idText(QUuid::createUuid()), {}));
 
         // The live copy catches up, and the slide would indeed go.
         song.arrangements[0].sequence.removeFirst();
@@ -383,6 +383,21 @@ private slots:
             s.groups[0].fitSlideOverrides();
             overrides::setRegionText(s.groups[0].slideOverrides[0], "box", "Welcome");
         }, false);
+        // Without words, only a slide's own template or background tells it apart.
+        const auto looks = [](const QList<QJsonObject> &overrides) {
+            return SongEdit([overrides](Song &s) {
+                s.groups[0].slides = QStringList(overrides.size(), QString());
+                s.groups[0].slideOverrides = overrides;
+            });
+        };
+        const auto own = [](const char *key, const QUuid &id) { return QJsonObject{{key, idText(id)}}; };
+        const QJsonObject picture = own("background", kPicture), other = own("background", kOther);
+        const QJsonObject title = own("template", kPicture), closing = own("template", kOther);
+        row("moved in its group, both with only a background", 0, looks({picture, other}), looks({other, picture}), true);
+        row("moved in its group, both with only a template", 0, looks({title, closing}), looks({closing, title}), true);
+        row("its background, with no words", 0, looks({picture, other}), looks({{}, other}), false);
+        row("its background, the same as the next slide's now", 0, looks({picture, other}), looks({other, other}), false);
+        row("its template, with no words", 0, looks({title, closing}), looks({{}, closing}), false);
         row("its look", 0, none, [](Song &s) {
             s.groups[0].fitSlideOverrides();
             s.groups[0].slideOverrides[0] = QJsonObject{{"notes", "Softly"}};
@@ -524,30 +539,129 @@ private slots:
             return liveItem(item, song, templateSet({}), {});
         };
         const QString another = idText(QUuid::createUuid());
-        const QVariantList order{QVariantMap{{"groupId", chorus}}, QVariantMap{{"groupId", idText(song.groups[0].id)}}};
+        const QStringList verseOnly{idText(song.groups[0].id)}, both = verseOnly + QStringList{chorus};
 
         // The live item plays the default, and another item with this song has its own order.
         const LiveItem plain = itemWithOrder(song, {});
         QVERIFY(live.show(plain, 2));   // the chorus
-        QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
-        QVERIFY(!guard.onAir().removingItemStep(id, idText(plain.id()), chorus, order));
+        QVERIFY(!guard.onAir().changingItemOrder(another, verseOnly));
+        // Another program gave the live item an order, and the live copy is older. The edit replaces the live copy.
+        QVERIFY(guard.onAir().changingItemOrder(idText(plain.id()), verseOnly));
         QVERIFY(guard.onAir().removingStep(id, main, chorus, sequenceOf(song), arrangementsOf(song)));
 
         // The live item has its own order. Only an edit to that order counts.
         const LiveItem ordered = itemWithOrder(song, {"Chorus", "Verse"});
         QCOMPARE(ordered.arrangement, ordered.id());
         QVERIFY(live.show(ordered, 0));
-        QVERIFY(guard.onAir().removingItemStep(id, idText(ordered.id()), chorus, order));
-        QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
+        QVERIFY(guard.onAir().changingItemOrder(idText(ordered.id()), verseOnly));
+        QVERIFY(!guard.onAir().changingItemOrder(idText(ordered.id()), both));
+        QVERIFY(!guard.onAir().changingItemOrder(another, verseOnly));
         QVERIFY(!guard.onAir().removingStep(id, main, chorus, sequenceOf(song), arrangementsOf(song)));
 
         // The same for a song with no saved arrangements.
         song.arrangements.clear();
         const LiveItem only = itemWithOrder(song, {"Chorus", "Verse"});
         QVERIFY(live.show(only, 0));
-        QVERIFY(guard.onAir().removingItemStep(id, idText(only.id()), chorus, order));
-        QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
+        QVERIFY(guard.onAir().changingItemOrder(idText(only.id()), verseOnly));
+        QVERIFY(!guard.onAir().changingItemOrder(another, verseOnly));
         QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
+    }
+
+    // A stored arrangement can't hold a step that the song has no group for. Any edit to a Planning Center order
+    // drops that step (#595). If the step is live, the question has no words to quote.
+    void aBlankStepOfAnItemsOrderLeavesWithAnyEdit()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        const Song song = joy();
+        const LiveItem item = inService(song, {"Intro", "Verse", "Chorus"});
+        const QString itemId = idText(item.id());
+        const QStringList steps{idText(song.groups[1].id), idText(song.groups[0].id)};
+        QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));   // nothing is live
+        QVERIFY(live.show(item, 0));
+        QCOMPARE(live.currentText(), QString());
+        QVERIFY(guard.onAir().blankStep);
+        QVERIFY(guard.onAir().changingItemOrder(itemId, steps));
+        QVERIFY(!guard.onAir().changingItemOrder(idText(QUuid::createUuid()), steps));
+        live.clearAll();
+        QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
+
+        QVERIFY(live.show(item, 1));
+        QVERIFY(!guard.onAir().blankStep);
+        QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
+    }
+
+    // The next lyrics show at once if the text layer isn't cleared. A blank step puts up an empty text layer, so its
+    // background doesn't matter (#595).
+    void aBlankStepIsOnAirWhileItsTextLayerIsUp_data()
+    {
+        using Change = std::function<void(LiveState &)>;
+        QTest::addColumn<bool>("lowerThird");
+        QTest::addColumn<bool>("fileMissing");
+        QTest::addColumn<Change>("change");
+        QTest::addColumn<bool>("onAir");
+        const auto rows = [](const char *name, const Change &change, bool content, bool lowerThird) {
+            QTest::addRow("%s", name) << false << false << change << content;
+            QTest::addRow("%s, lower third", name) << true << false << change << lowerThird;
+        };
+        const Change none = [](LiveState &) {}, logo = [](LiveState &live) {
+            live.setLogo(QUuid::createUuid());
+            live.goToLogo();
+        };
+        rows("nothing cleared", none, true, true);
+        rows("background cleared", [](LiveState &live) { live.clearBackground(); }, true, true);
+        rows("background replaced", [](LiveState &live) { live.setBackground(BackgroundRef::media(kOther), {}); }, true, true);
+        QTest::newRow("background file missing") << false << true << none << true;
+        rows("text cleared", [](LiveState &live) { live.clearText(); }, false, true);
+        rows("lower third cleared", [](LiveState &live) { live.clearLowerThird(); }, true, false);
+        rows("black", [](LiveState &live) { live.goToBlack(); }, true, true);
+        rows("logo", logo, true, true);
+        rows("all cleared", [](LiveState &live) { live.clearAll(); }, false, false);
+    }
+
+    void aBlankStepIsOnAirWhileItsTextLayerIsUp()
+    {
+        QFETCH(bool, lowerThird);
+        QFETCH(bool, fileMissing);
+        QFETCH(std::function<void(LiveState &)>, change);
+        QFETCH(bool, onAir);
+        const Song song = joy();
+        LiveItem item = inService(song, {"Intro", "Verse"});
+        item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, SlideBackground::Source::Item};
+        if (lowerThird) {
+            for (LiveSlide &s : item.slides)
+                s.lowerThird = std::exchange(s.content, std::nullopt);
+        }
+        LiveState live;
+        AirGuard guard(&live);
+        if (fileMissing)
+            live.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Missing, .message = "The file is missing."}; });
+        QVERIFY(live.show(item, 0));
+        QCOMPARE(live.backgroundAlert().isEmpty(), !fileMissing);
+        change(live);
+        QCOMPARE(guard.onAir().blankStep, onAir);
+        QCOMPARE(guard.onAir().changingItemOrder(idText(item.id()), {idText(song.groups[0].id)}), onAir);
+    }
+
+    // A slide of the song's own that has no lyrics can still show box text or a picture. The question must not call it
+    // a blank step (#595).
+    void aStoredSlideWithoutLyricsIsntABlankStep()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        song.groups[0].slides = {"", ""};
+        song.groups[0].fitSlideOverrides();
+        overrides::setRegionText(song.groups[0].slideOverrides[0], "box", "Welcome");
+        overrides::setBackground(song.groups[0].slideOverrides[1], BackgroundRef::media(kPicture));
+        const LiveItem item = inService(song, {"Verse", "Intro"});
+        for (const int slide : {0, 1}) {
+            QVERIFY(live.show(item, slide));
+            QCOMPARE(guard.onAir().name, song.title);
+            QVERIFY(!guard.onAir().blankStep);
+        }
+        QVERIFY(live.show(item, 2));   // the order's Intro
+        QVERIFY(guard.onAir().blankStep);
     }
 
     // arrangementPlayed copies the fallbacks of Song::playOrder, so they must agree.
