@@ -72,6 +72,20 @@ bool dropsLiveGroup(const QStringList &groupIds, const LiveState &live)
     return live.currentSlide() && !groupIds.contains(live.currentSlide()->groupId.toString(QUuid::WithoutBraces));
 }
 
+// The slides the live item plays once it takes in `song`. Templates don't change which slides those are.
+QList<LiveSlide> slidesPlayed(const LiveItem &live, const Song &song)
+{
+    const TemplateSet templates = templateSet({});
+    return (live.source ? liveItem(*live.source, song, templates, {}) : liveSong(song, live.arrangement, templates, {})).slides;
+}
+
+bool plays(const QList<LiveSlide> &slides, const SongSlide &slide)
+{
+    return std::any_of(slides.cbegin(), slides.cend(), [&](const LiveSlide &s) {
+        return s.slide.groupId == slide.groupId && s.slide.indexInGroup == slide.indexInGroup;
+    });
+}
+
 } // namespace
 
 QUuid arrangementPlayed(const Song &song, const QUuid &id)
@@ -177,6 +191,40 @@ bool OnAir::changingItemArrangement(const QString &itemId, const QString &entryI
     if (groupIds.isEmpty() && picked == arrangementPlayed(live->item().song, live->item().arrangement))
         return false;
     return dropsLiveGroup(groupIds, *live);
+}
+
+bool OnAir::changingSong(const Song &before, const Song &after) const
+{
+    if (!live || !live->currentSlide() || before.id != QUuid::fromString(songId))
+        return false;
+    const LiveItem &item = live->item();
+    const SongSlide &onScreen = *live->currentSlide();
+    const QList<LiveSlide> was = slidesPlayed(item, before), now = slidesPlayed(item, after);
+    const bool played = plays(was, onScreen);
+    if (!plays(now, onScreen)) {
+        // With nothing to play, the live copy keeps its old slides, before and after the step.
+        if (was.isEmpty() && now.isEmpty())
+            return false;
+        // If a library song had lost the slide before this step, the step isn't what takes it away. For a service
+        // item, that means the live copy is older than the song. The step's save replaces that copy.
+        return played || was.isEmpty() || item.source;
+    }
+    const auto slidesOf = [&](const Song &song) {
+        const Group *group = song.group(onScreen.groupId);
+        return group ? group->slides : QStringList();
+    };
+    const QStringList oldSlides = slidesOf(before), newSlides = slidesOf(after);
+    const QString newText = newSlides.value(onScreen.indexInGroup);
+    if (newText == onScreen.text)
+        return false;
+    if (!played)
+        return item.source.has_value();
+    if (newText == oldSlides.value(onScreen.indexInGroup))
+        return false;
+    // The live slide is tracked by its place in the group (followLiveSlide). If the group has more or fewer slides
+    // now, or the same ones in another order, another slide has that place. Otherwise only the words changed.
+    return oldSlides.size() != newSlides.size()
+           || std::is_permutation(oldSlides.cbegin(), oldSlides.cend(), newSlides.cbegin());
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

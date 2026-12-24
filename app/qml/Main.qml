@@ -383,6 +383,8 @@ ApplicationWindow {
             : root.editingReading ? null
             : root.mode === "edit" ? songSession
             : root.mode === "reflow" ? reflowView.typing : null
+        onUndoRequested: editor => undoDialog.undo(editor)
+        onRedoRequested: editor => undoDialog.redo(editor)
         pickedSlide: PickedSlide {
             id: editMenuSlide
             session: songSession
@@ -447,6 +449,10 @@ ApplicationWindow {
         onOutputWindowRequested: role => outputsInWindows.open(role)
     }
     AboutDialog { id: aboutDialog }
+    UndoDialog {
+        id: undoDialog
+        objectName: "undoDialog"
+    }
     HeldTypingDialog {
         id: heldTypingDialog
         objectName: "heldTypingDialog"

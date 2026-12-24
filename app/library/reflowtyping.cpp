@@ -207,6 +207,16 @@ void ReflowTyping::redo()
         m_session->redo();
 }
 
+bool ReflowTyping::undoChangesAir(const OnAir &onAir) const
+{
+    return !m_history.canUndo() && !held() && m_session && m_session->undoChangesAir(onAir);
+}
+
+bool ReflowTyping::redoChangesAir(const OnAir &onAir) const
+{
+    return !m_history.canRedo() && !held() && m_session && m_session->redoChangesAir(onAir);
+}
+
 void ReflowTyping::showStep(const Typed &step)
 {
     take(step);

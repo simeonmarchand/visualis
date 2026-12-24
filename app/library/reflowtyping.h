@@ -63,6 +63,9 @@ public:
     Q_INVOKABLE void endTypingStep();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // As for SongEditor. The audience doesn't see held typing, so only the session's steps count (#594).
+    Q_INVOKABLE bool undoChangesAir(const OnAir &onAir) const;
+    Q_INVOKABLE bool redoChangesAir(const OnAir &onAir) const;
     // Calls HeldTyping::apply with what the bar tells the operator now.
     Q_INVOKABLE void apply();
     Q_INVOKABLE void discard();

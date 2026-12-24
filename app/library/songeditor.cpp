@@ -1875,6 +1875,18 @@ void SongEditor::undo()
     }
 }
 
+bool SongEditor::undoChangesAir(const OnAir &onAir) const
+{
+    const Song *after = hasRefusedEdit() ? &m_history.baseline() : m_history.nextUndo();   // as undo() picks it
+    return after && onAir.changingSong(m_song, *after);
+}
+
+bool SongEditor::redoChangesAir(const OnAir &onAir) const
+{
+    const Song *after = m_history.nextRedo();
+    return after && onAir.changingSong(m_song, *after);
+}
+
 void SongEditor::endTypingStep()
 {
     m_history.breakMerge();

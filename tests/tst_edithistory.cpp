@@ -39,6 +39,24 @@ private slots:
         QVERIFY(!h.redo({30, "now"}));
     }
 
+    // SongEditor asks before some steps (#594), so it has to see a step without taking it.
+    void theNextStepsCanBeReadWithoutTakingThem()
+    {
+        History h(sameTens, clock());
+        h.reset(10);
+        QVERIFY(!h.nextUndo());
+        QVERIFY(!h.nextRedo());
+        h.commit(20, "a", {});
+        h.commit(30, "b", {});
+        QVERIFY(h.nextUndo());
+        QCOMPARE(*h.nextUndo(), 20);
+        QCOMPARE(*h.nextUndo(), 20);
+        QVERIFY(!h.nextRedo());
+        QCOMPARE(undo(h, 30, "now"), (std::pair<int, QString>{20, "b"}));
+        QCOMPARE(*h.nextUndo(), 10);
+        QCOMPARE(*h.nextRedo(), 30);
+    }
+
     // A change to the fields the store sets on save isn't an edit.
     void onlyAChangedContentIsAStep()
     {

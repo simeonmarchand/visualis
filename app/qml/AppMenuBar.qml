@@ -49,6 +49,9 @@ MenuBar {
     // The editor for the operator window's current mode, which has its own undo history (#404),
     // or null. It is a SongEditor or a TemplateEditor, and the two share no type. Main sets it.
     property var editHistory: null
+    // Undo or Redo is for `editor`, the editHistory. Main asks first if the step changes what's on air (#594).
+    signal undoRequested(editor: var)
+    signal redoRequested(editor: var)
     readonly property var _history: frontWindow === operatorWindow ? editHistory : null
     // Undo and Redo act on the field being typed in while it has something to undo or redo, else
     // on that editor. This is null when neither has anything to undo or redo.
@@ -163,14 +166,14 @@ MenuBar {
             text: "Undo"
             shortcut: StandardKey.Undo
             enabled: bar._undoTarget !== null
-            onTriggered: bar._undoTarget.undo()
+            onTriggered: bar._undoTarget === bar.focusedText ? bar.focusedText.undo() : bar.undoRequested(bar._history)
         }
         Action {
             objectName: "redoAction"
             text: "Redo"
             shortcut: StandardKey.Redo
             enabled: bar._redoTarget !== null
-            onTriggered: bar._redoTarget.redo()
+            onTriggered: bar._redoTarget === bar.focusedText ? bar.focusedText.redo() : bar.redoRequested(bar._history)
         }
         MenuSeparator {}
         // These four act on the text while the operator types, and on slides otherwise (#558).

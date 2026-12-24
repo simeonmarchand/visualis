@@ -1,6 +1,7 @@
 #include "library/heldtyping.h"
 #include "library/reflowtyping.h"
 #include "library/songeditor.h"
+#include "live/airguard.h"
 #include "operatorharness.h"
 #include "song/songtext.h"
 
@@ -538,6 +539,25 @@ private slots:
         QVERIFY(m_typing->held());
         QVERIFY(m_typing->text().contains("First"));
         QCOMPARE(stored(song(0)), before);
+    }
+
+    // Undo in Reflow takes back held typing, which the audience doesn't see. With nothing held, it takes back the
+    // session's edits, and those can take the live slide off the screen (#594).
+    void onlyTheSessionsStepsChangeAir()
+    {
+        const AirGuard guard(m_live);
+        QVERIFY(!m_editor->addGroup("Tag").isEmpty());
+        QVERIFY(m_services->goLive(0, int(m_editor->previewSlides().size()) - 1));   // the Tag
+        QCOMPARE(m_live->groupLabel(), QStringLiteral("Tag"));
+        QVERIFY(m_typing->undoChangesAir(guard.onAir()));
+        type(song(0), "Amazing grace", "Typed");
+        QVERIFY(m_typing->held());
+        QVERIFY(!m_typing->undoChangesAir(guard.onAir()));
+        m_typing->undo();
+        QVERIFY(!m_typing->redoChangesAir(guard.onAir()));
+        QVERIFY(m_typing->undoChangesAir(guard.onAir()));
+        m_typing->undo();
+        QVERIFY(m_live->groupLabel() != QStringLiteral("Tag"));
     }
 
     // The history starts again when the song opens, but the held typing is still one step.

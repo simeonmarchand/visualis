@@ -1,9 +1,12 @@
 #include "live/airguard.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "template/overrides.h"
 
 #include <QSignalSpy>
 #include <QtTest>
+
+#include <functional>
 
 using namespace visualis;
 
@@ -27,6 +30,19 @@ Song joy()
 }
 
 LiveItem taken(const Song &song, const QUuid &arrangement = {}) { return liveSong(song, arrangement, templateSet({}), {}); }
+
+// The song as an item of a service. `order` is its Planning Center order.
+LiveItem inService(const Song &song, const QStringList &order = {})
+{
+    ServiceItem item;
+    item.id = QUuid::createUuid();
+    item.kind = ServiceItem::Kind::Song;
+    item.ref = song.id;
+    item.customSequence = order;
+    return liveItem(item, song, templateSet({}), {});
+}
+
+using SongEdit = std::function<void(Song &)>;
 
 // An arrangement's order as the editors list it.
 QVariantList sequenceOf(const Song &song, const QUuid &arrangement = {})
@@ -280,6 +296,148 @@ private slots:
         item.arrangement = QUuid::createUuid();
         QVERIFY(take(2));
         QVERIFY(changes());
+    }
+
+    // Undo and Redo in Edit can change anything in the song, so the rule compares the song before and after (#594).
+    // Each row's step goes from joy() with the edit `before` to joy() with the edit `after`.
+    void aStepThatTakesTheLiveSlideAwayChangesAir_data()
+    {
+        QTest::addColumn<int>("slide");   // joy() plays verse/0, verse/1, chorus/0, verse/0, verse/1
+        QTest::addColumn<SongEdit>("before");
+        QTest::addColumn<SongEdit>("after");
+        QTest::addColumn<bool>("changes");
+        const auto row = [](const char *name, int slide, const SongEdit &before, const SongEdit &after, bool changes) {
+            QTest::newRow(name) << slide << before << after << changes;
+        };
+        const SongEdit none = [](Song &) {};
+        const SongEdit shortIsDefault = [](Song &s) { s.defaultArrangement = s.arrangements[1].id; };
+        const SongEdit noChorusStep = [](Song &s) { s.arrangements[0].sequence.removeAt(1); };
+        const SongEdit noFirstStep = [](Song &s) { s.arrangements[0].sequence.removeAt(0); };
+        const SongEdit noSteps = [](Song &s) { s.arrangements[0].sequence.clear(); };
+        const SongEdit noFull = [](Song &s) { s.arrangements.removeFirst(); };
+        const SongEdit noChorus = [](Song &s) { s.removeGroup(s.groups[1].id); };
+        const SongEdit lastDisabled = [](Song &s) {
+            s.groups[0].fitSlideOverrides();
+            overrides::setSlideEnabled(s.groups[0].slideOverrides[1], false);
+        };
+        const SongEdit firstDeleted = [](Song &s) { s.groups[0].slides.removeAt(0); };
+        const SongEdit lastDeleted = [](Song &s) { s.groups[0].slides.removeAt(1); };
+        const SongEdit slideAdded = [](Song &s) { s.groups[0].slides.prepend("New"); };
+        const SongEdit swapped = [](Song &s) { s.groups[0].slides.move(0, 1); };
+
+        row("another default without it", 2, none, shortIsDefault, true);
+        row("another default with it", 0, none, shortIsDefault, false);
+        row("its only step", 2, none, noChorusStep, true);
+        row("one of its two steps", 0, none, noFirstStep, false);
+        row("every step", 0, none, noSteps, true);
+        row("another order", 2, none, [](Song &s) { s.arrangements[0].sequence.move(1, 0); }, false);
+        row("a step in an arrangement that doesn't play", 2, none, [](Song &s) { s.arrangements[1].sequence.clear(); }, false);
+        row("its arrangement", 2, none, noFull, true);
+        row("an added arrangement gone", 2, [](Song &s) {
+            s.arrangements = {Arrangement{QUuid::createUuid(), "All", {s.groups[0].id, s.groups[1].id}, {}}, s.arrangements[1]};
+        }, noFull, true);
+        row("its group", 2, none, noChorus, true);
+        row("another group", 0, none, noChorus, false);
+        row("another group back", 0, noChorus, none, false);
+        row("disabled", 1, none, lastDisabled, true);
+        row("another slide disabled", 0, none, lastDisabled, false);
+        row("another slide enabled", 0, lastDisabled, none, false);
+        row("deleted", 1, none, lastDeleted, true);
+        row("deleted, so the next slide takes its place", 0, none, firstDeleted, true);
+        row("the slide before it deleted", 1, none, firstDeleted, true);
+        row("the slide after it deleted", 0, none, lastDeleted, false);
+        row("a slide back before it", 0, firstDeleted, none, true);
+        row("a slide back after it", 0, lastDeleted, none, false);
+        row("an added slide gone from before it", 1, slideAdded, none, true);
+        row("an added slide gone while it's live", 0, slideAdded, none, true);
+        row("moved in its group", 0, none, swapped, true);
+        row("moved back in its group", 0, swapped, none, true);
+        row("deleted beside a slide with the same words", 0, [](Song &s) { s.groups[0].slides = {"Amen", "Amen"}; },
+            [](Song &s) { s.groups[0].slides = {"Amen"}; }, false);
+        row("its words", 0, none, [](Song &s) { s.groups[0].slides[0] = "Joy to the earth"; }, false);
+        row("all the words of its group", 0, none, [](Song &s) { s.groups[0].slides = {"One", "Two"}; }, false);
+        row("its look", 0, none, [](Song &s) {
+            s.groups[0].fitSlideOverrides();
+            s.groups[0].slideOverrides[0] = QJsonObject{{"notes", "Softly"}};
+            s.groups[0].defaultBackground = BackgroundRef::media(kPicture);
+        }, false);
+        row("the title", 0, none, [](Song &s) { s.title = "Joy"; }, false);
+    }
+
+    void aStepThatTakesTheLiveSlideAwayChangesAir()
+    {
+        QFETCH(int, slide);
+        QFETCH(SongEdit, before);
+        QFETCH(SongEdit, after);
+        QFETCH(bool, changes);
+        const Song song = joy();
+        Song from = song, to = song;
+        before(from);
+        after(to);
+        for (const LiveItem &item : {taken(from), inService(from)}) {
+            LiveState live;
+            AirGuard guard(&live);
+            QVERIFY(!guard.onAir().changingSong(from, to));   // nothing is live
+            QVERIFY(live.show(item, slide));
+            QCOMPARE(guard.onAir().changingSong(from, to), changes);
+            QVERIFY(live.show(taken(joy()), slide));   // another song
+            QVERIFY(!guard.onAir().changingSong(from, to));
+        }
+    }
+
+    // A service item with its own arrangement or a Planning Center order ignores the song's default. A Planning
+    // Center order finds its groups by their labels, so a rename can take one out.
+    void aStepCountsOnlyIfTheLiveItemPlaysIt()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        const Song song = joy();
+        Song brief = song, renamed = song;
+        brief.defaultArrangement = song.arrangements[1].id;
+        renamed.groups[1].label = "Tag";
+        QVERIFY(live.show(taken(song, song.arrangements[0].id), 2));   // the chorus
+        QVERIFY(!guard.onAir().changingSong(song, brief));
+        QVERIFY(!guard.onAir().changingSong(song, renamed));
+        QVERIFY(live.show(inService(song, {"Chorus", "Verse"}), 0));
+        QVERIFY(!guard.onAir().changingSong(song, brief));
+        QVERIFY(guard.onAir().changingSong(song, renamed));
+    }
+
+    // The live copy can be older than the song in Edit. A song from the library catches up later, and an item
+    // whose order lost all its steps keeps its old slides.
+    void aStepIsJudgedByWhatsOnScreen()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        const Song song = joy();
+        Song brief = song, briefRetitled, empty = song, emptyRetitled;
+        brief.arrangements[0].sequence.removeAt(1);   // no chorus
+        briefRetitled = brief;
+        briefRetitled.title = "Joy";
+        empty.arrangements[0].sequence.clear();
+        emptyRetitled = empty;
+        emptyRetitled.title = "Joy";
+        const auto changes = [&](const Song &from, const Song &to) { return guard.onAir().changingSong(from, to); };
+
+        QVERIFY(live.show(taken(song), 2));   // the chorus
+        QVERIFY(!changes(brief, song));            // the chorus comes back before it left
+        QVERIFY(!changes(brief, briefRetitled));   // it's leaving already, and not because of this step
+        for (const LiveItem &item : {taken(song), inService(song)}) {
+            QVERIFY(live.show(item, 2));
+            QVERIFY(!changes(empty, emptyRetitled));   // the old slides stay
+            QVERIFY(!changes(empty, song));
+            QVERIFY(changes(empty, brief));            // the order plays again, without the chorus
+        }
+        // A service item takes in every saved step at once, so this one replaces an older copy.
+        QVERIFY(changes(brief, briefRetitled));
+
+        // The words on screen are the old ones, and so is their slide.
+        Song reworded = song;
+        reworded.groups[1].slides[0] = "And heaven and angels sing";
+        QVERIFY(live.show(taken(song), 2));
+        QVERIFY(!changes(reworded, song));
+        reworded.title = "Joy";
+        QVERIFY(!changes(song, reworded));
     }
 
     // The bar's menu also picks the arrangement of one service item. If that item is live, its slide changes at once.

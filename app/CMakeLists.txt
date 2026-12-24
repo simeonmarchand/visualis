@@ -119,6 +119,7 @@ qt_add_qml_module(visualis_ui
         qml/ArrangementDeleteDialog.qml
         qml/ArrangementDefaultDialog.qml
         qml/AirEditDialog.qml
+        qml/UndoDialog.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml

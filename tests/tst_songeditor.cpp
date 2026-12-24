@@ -5,6 +5,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "song/songlimits.h"
+#include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "library/library.h"
@@ -835,6 +836,91 @@ private slots:
         m_editor->makeDefaultArrangement(brief);
         QVERIFY(!asks());   // it's the default already
         QVERIFY(!guard.onAir().changingDefault(m_editor->songId(), full, m_editor->arrangements()));
+    }
+
+    // Undo and Redo ask before the live item plays without the live slide (#594). A service item changes at once.
+    // A song taken live from the library changes later.
+    void undoAndRedoAskBeforeTheLiveSlideLeaves_data()
+    {
+        QTest::addColumn<bool>("inService");
+        QTest::newRow("service item") << true;
+        QTest::newRow("library song") << false;
+    }
+
+    void undoAndRedoAskBeforeTheLiveSlideLeaves()
+    {
+        QFETCH(bool, inService);
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        if (inService)
+            QVERIFY(services->createService("Sunday") && services->addSong(m_editor->songId()));
+        const AirGuard guard(m_live);
+        const auto goLive = [&](int slide) { return inService ? services->goLive(0, slide) : m_songs->goLive(slide); };
+        const auto undoAsks = [&] { return m_editor->undoChangesAir(guard.onAir()); };
+        const auto redoAsks = [&] { return m_editor->redoChangesAir(guard.onAir()); };
+        const auto defaultName = [&] {
+            for (const QVariant &a : m_editor->arrangements()) {
+                if (a.toMap().value("isDefault").toBool())
+                    return a.toMap().value("name").toString();
+            }
+            return QString();
+        };
+        const QString verse = strings(m_editor->groups(), "id")[1], chorus = strings(m_editor->groups(), "id")[2];
+        const QString full = m_editor->arrangementId(), fullName = defaultName(), brief = m_editor->addArrangement("Short");
+        m_editor->removeStep(0);   // no Intro
+        m_editor->makeDefaultArrangement(brief);
+        m_editor->makeDefaultArrangement(full);
+
+        QVERIFY(goLive(0));   // the Intro
+        QVERIFY(undoAsks());
+        QVERIFY(undoAsks());   // asking takes no step
+        QCOMPARE(defaultName(), fullName);
+        QVERIFY(m_editor->canUndo() && !m_editor->canRedo());
+        m_editor->undo();
+        QCOMPARE(defaultName(), QStringLiteral("Short"));
+        QCOMPARE(m_live->groupLabel(), inService ? QStringLiteral("Verse 1") : QStringLiteral("Intro"));
+        QVERIFY(goLive(0));   // Verse 1, which both have
+        QVERIFY(!redoAsks());
+        m_editor->redo();
+        QCOMPARE(m_live->groupLabel(), QStringLiteral("Verse 1"));
+
+        // The words and the look of the live slide.
+        QVERIFY(goLive(1));
+        QVERIFY(m_editor->setSlideText(verse + "/0", "Amazing grace"));
+        QVERIFY(!undoAsks());
+        m_editor->undo();
+        QVERIFY(!redoAsks());
+        m_editor->selectSlide(verse + "/0", false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(!undoAsks());
+        m_editor->undo();
+        QVERIFY(!redoAsks());
+
+        // The group is deleted, comes back, and is deleted again.
+        m_editor->removeGroup(chorus);
+        QVERIFY(!undoAsks());
+        m_editor->undo();
+        QVERIFY(!redoAsks());
+        QVERIFY(goLive(2));   // the Chorus
+        QVERIFY(redoAsks());
+    }
+
+    // The first undo after a refused edit drops only that edit, so only that edit counts (#594).
+    void theUndoOfARefusedEditDoesntAskAboutTheStepBefore()
+    {
+        const QString full = m_editor->arrangementId(), brief = m_editor->addArrangement("Short");
+        m_editor->removeStep(0);   // no Intro
+        m_editor->makeDefaultArrangement(brief);
+        m_editor->makeDefaultArrangement(full);
+        QVERIFY(m_songs->goLive(0));   // the Intro
+        const AirGuard guard(m_live);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QVERIFY(!m_editor->undoChangesAir(guard.onAir()));
+        m_editor->undo();
+        QVERIFY(m_editor->undoChangesAir(guard.onAir()));
     }
 
     void aSongWithoutAnArrangementGetsOneOnTheFirstStepChange()
@@ -3854,6 +3940,61 @@ private slots:
         QVERIFY(!shortIsDefault());
 
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(shortIsDefault());
+    }
+
+    // Edit > Undo and Redo, by the menu and by the key, ask before they take the live slide off the screen (#594).
+    void theMenusUndoAndRedoAskBeforeTheLiveSlideLeaves()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        auto *question = main->findChild<QObject *>("undoDialog");
+        QVERIFY(windowEditor && question);
+        const QString full = windowEditor->arrangementId(), brief = windowEditor->addArrangement("Short");
+        windowEditor->removeStep(0);   // no Intro
+        windowEditor->makeDefaultArrangement(brief);
+        windowEditor->makeDefaultArrangement(full);
+        QVERIFY(m_songs->goLive(0));   // the Intro, which has no words, so the question names the song
+        const auto shortIsDefault = [&] { return windowEditor->arrangements().last().toMap().value("isDefault").toBool(); };
+        const auto choose = [&](const char *action) {
+            auto *item = main->findChild<QObject *>(action);
+            return item && QTest::qWaitFor([&] { return item->property("enabled").toBool(); })
+                   && QMetaObject::invokeMethod(item, "trigger");
+        };
+        const auto cancelled = [&] {
+            QTest::keyClick(main, Qt::Key_Return);   // Cancel is the default
+            return QTest::qWaitFor([&] { return !question->property("visible").toBool(); });
+        };
+        main->contentItem()->forceActiveFocus();
+
+        QTest::keySequence(main, QKeySequence(QKeySequence::Undo));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Undo the last change?"));
+        QCOMPARE(question->property("message").toString(),
+                 QStringLiteral("The live slide, \"Amazing Grace\", will leave the screen."));
+        QCOMPARE(question->property("acceptText").toString(), QStringLiteral("Undo"));
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            main->grabWindow().save(dir + "/edit-undo.png");
+        QVERIFY(cancelled());
+        QVERIFY(!shortIsDefault());
+        QVERIFY(choose("undoAction"));   // the same step again
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(shortIsDefault());
+        QTRY_VERIFY(!question->property("visible").toBool());
+
+        QVERIFY(choose("undoAction"));   // the Intro plays again, so nothing asks
+        QVERIFY(!shortIsDefault());
+        QVERIFY(!question->property("visible").toBool());
+        QVERIFY(choose("redoAction"));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Redo the change?"));
+        QCOMPARE(question->property("acceptText").toString(), QStringLiteral("Redo"));
+        QVERIFY(cancelled());
+        QVERIFY(!shortIsDefault());
+        QTest::keySequence(main, QKeySequence(QKeySequence::Redo));   // another key offscreen than on macOS
         QTRY_VERIFY(question->property("opened").toBool());
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QVERIFY(shortIsDefault());
