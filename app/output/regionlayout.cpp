@@ -216,7 +216,7 @@ public:
             return m_full;
         const RegionLayout::Drawn atFull = drawnAt(m_full);
         if (!atFull.fits) {
-            // Text without size tags is left to Text.Fit. If no size fits, Text elides at the smallest.
+            // Text.Fit shrinks text without size tags. Text with them starts at the smallest size if none fits.
             return m_marked.hasSizeTags() ? largestThat([](const RegionLayout::Drawn &d) { return d.fits; }, m_smallest, m_full)
                                           : m_full;
         }
@@ -227,8 +227,8 @@ public:
     }
 
 private:
-    // Returns the largest size from `size` up to but not including `tooLarge` at which `suits` is true, or
-    // `size` if there is none.
+    // Returns the largest size at which `suits` is true, starting at `size` and stopping before `tooLarge`.
+    // Returns `size` if there is none.
     int largestThat(const std::function<bool(const RegionLayout::Drawn &)> &suits, int size, int tooLarge) const
     {
         while (tooLarge - size > 1) {

@@ -2518,7 +2518,7 @@ private slots:
         QCOMPARE(previewStyle(1).rotation, 30.0);
     }
 
-    // The Scaling control's choices on one slide (#402). Each is one undo step.
+    // The Scaling control's choices on one slide (#402). Each choice is one undo step.
     void aSlideChoosesHowItsTextScales()
     {
         const RegionStyle base = previewStyle(1);
@@ -2535,7 +2535,7 @@ private slots:
         QCOMPARE(previewStyle(1).minSize, base.maxSize);
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"minSize"});
 
-        // From a fixed size, the text can shrink again.
+        // When a fixed size changes to Fill the Box, the text can shrink again.
         m_editor->setSlideScaling("fill");
         QCOMPARE(previewStyle(1).minSize, base.minSize);
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"growToFit"});
@@ -2557,7 +2557,7 @@ private slots:
         QCOMPARE(previewStyle(1), base);
     }
 
-    // The selected slides get the same choice, each with its own text size, in one undo step (#402).
+    // The selected slides get the same choice in one undo step, and each keeps its own text size (#402).
     void selectedSlidesScaleTogether()
     {
         const RegionStyle base = previewStyle(1);
@@ -2600,7 +2600,7 @@ private slots:
         QCOMPARE(previewStyle(1), filled);
     }
 
-    // Paste Style copies the choice and the fill behind the lines (#402).
+    // Paste Style copies the Scaling choice and the fill behind the lines (#402).
     void pasteStyleCopiesGrowthAndTheLineFill()
     {
         m_editor->selectSlide(slideKey(1), false);

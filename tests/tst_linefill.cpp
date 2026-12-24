@@ -24,7 +24,7 @@ private slots:
         QSettings().clear();
     }
 
-    // The fill goes behind each line that has words, and the output shows between and beside them (#402).
+    // The fill goes behind each line that has words, and the output shows between and beside the bars (#402).
     void aLineFillLeavesTheRestOfTheBoxClear()
     {
         QQuickWindow *w = showBox("audience", lineFill(), QStringLiteral("Joy\n\nWorld of wonders"));
@@ -43,12 +43,12 @@ private slots:
         QVERIFY(qAbs(bars[1].top() - bars[0].top() - 2 * line) <= 2);
         snapshot(w, "audience-line-fill");
 
-        // Cleared, the bars go with the words.
+        // Clearing the words also removes the bars.
         m_live->clearText();
         QTRY_COMPARE(barsIn(w).size(), 0);
     }
 
-    // Bars that overlap are one shade, and their opacity is the fill's times the text's (#402).
+    // Overlapping bars are one shade. Their opacity is the fill's opacity times the text's (#402).
     void overlappingBarsAreOneShade()
     {
         RegionStyle style = lineFill();
@@ -66,7 +66,7 @@ private slots:
         }
     }
 
-    // The bars are where the words are, and never past the frame's sides (#402).
+    // The bars are where the words are, and never extend past the frame's sides (#402).
     void barsFollowTheTextsAlignment()
     {
         RegionStyle style = lineFill();
@@ -86,7 +86,7 @@ private slots:
         QTRY_COMPARE(barsIn(w).first().topLeft(), QPoint(480, 324));
         QCOMPARE(barsIn(w).last().left(), 480);
 
-        // Text that wraps to the full width, and text too long for the box, stay inside it as well.
+        // The bars also stay inside the box when the text wraps to the full width or is too long for the box.
         showBox("audience", style, QStringLiteral("World of wonders ").repeated(20));
         QTRY_VERIFY(visibleLyrics(w)->property("truncated").toBool());
         for (const QRect &bar : barsIn(w))
@@ -105,7 +105,7 @@ private slots:
         QTRY_COMPARE(barsIn(w).size(), 1);
         QTRY_COMPARE(barsIn(w).first().topRight(), QPoint(1439, 324));
 
-        // Turned a quarter clockwise about (960, 540), the box's top left corner is at the top right.
+        // After a quarter turn clockwise about (960, 540), the box's top left corner is at the top right.
         style.flipH = false;
         const QSize upright = barsIn(w).first().size();
         QVERIFY(upright.width() < 300 && upright.height() < 150);   // the bar, not the 960 by 432 box
@@ -193,7 +193,7 @@ private slots:
         }
     }
 
-    // The stage has no lines to put a fill behind, so a file that asks for it gets a filled box (#402).
+    // The stage has no lines to put a fill behind, so a file that sets this fill gets a filled box (#402).
     void aStageBoxFillsTheWholeBox()
     {
         QQuickWindow *w = showBox("stage", lineFill(), QStringLiteral("Joy"));
@@ -203,8 +203,9 @@ private slots:
         QTRY_VERIFY(qAbs(w->grabWindow().pixelColor(490, 334).red() - 128) <= 1);
     }
 
-    // On a GPU, a fill or stroke turned on inside a hidden parent is never drawn, not even by the shadow
-    // effect (#402). So the box stays visible while its shadow is on, and the effect alone draws it.
+    // On a GPU, Qt doesn't draw a fill or stroke that is turned on while its parent is hidden, not even
+    // through the shadow effect (#402). So the box stays visible while its shadow is on. BoxShape takes it out
+    // of the scene another way, and the shadow effect draws it.
     void aFillTurnedOnUnderTheBoxShadowIsShown()
     {
         RegionStyle style = lineFill();
@@ -231,7 +232,7 @@ private slots:
     }
 
 private:
-    // Returns plainBox with a half-clear orange fill behind each line, in a box from (480, 324) to
+    // Returns plainBox with a half-transparent orange fill behind each line, in a box from (480, 324) to
     // (1440, 756). The fill's padding is 11 pixels.
     static RegionStyle lineFill()
     {
@@ -242,7 +243,7 @@ private:
         s.fill = {true, QStringLiteral("#ff8800"), 0.5, 0.0, 0.01, true};
         return s;
     }
-    // Returns the bounds of each bar, or of each part of touching bars with the same ends.
+    // Returns the bounds of each bar. Where bars touch, returns the bounds of each part with the same ends.
     static QList<QRect> barsIn(QQuickWindow *w) { return pixelRows(w->grabWindow(), GroupRows::SameWidth, 40); }
 };
 

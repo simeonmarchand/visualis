@@ -25,7 +25,7 @@ inline LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
     return liveSong(song, arrangement, templateSet({}), {});
 }
 
-// Joy to the World (public domain): a blank intro, a two-slide verse, and a chorus.
+// Joy to the World (public domain), with a blank intro, a two-slide verse, and a chorus.
 inline Song sample()
 {
     Song s;
@@ -49,7 +49,7 @@ inline Song oneSlide(const QString &text)
     return s;
 }
 
-// `song` through a template of its own, made with `edit` from the built-in.
+// `song` through its own template, which `edit` makes from the built-in one.
 template <typename Edit>
 LiveItem throughTemplate(Song song, Edit edit)
 {
@@ -61,12 +61,12 @@ LiveItem throughTemplate(Song song, Edit edit)
     return liveSong(song, {}, templateSet({t}), {});
 }
 
-// Real output windows, rendered offscreen at 1920x1080, for the tests of what they show. Set
-// VISUALIS_SNAPSHOT_DIR to save a PNG of each check for a look by eye.
+// Real output windows, rendered offscreen at 1920x1080, for the tests that check what the windows show. Set
+// VISUALIS_SNAPSHOT_DIR to save a PNG of each check, so you can look at it.
 class OutputHarness
 {
 protected:
-    // Starts the QML engine and its LiveState. Returns whether both are there.
+    // Starts the QML engine and its LiveState. Returns whether both exist.
     bool startEngine()
     {
         m_engine = std::make_unique<QQmlApplicationEngine>();
@@ -100,7 +100,7 @@ protected:
             qFatal("library didn't open");
     }
 
-    // By the item tree: a Repeater's delegates aren't QObject children of the window.
+    // Searches the item tree, because a Repeater's delegates aren't QObject children of the window.
     static QQuickItem *findItem(QQuickWindow *w, const char *name) { return findItem(w->contentItem(), QLatin1String(name)); }
     static QQuickItem *findItem(QQuickItem *item, QLatin1String name)
     {
@@ -128,7 +128,7 @@ protected:
         return w;
     }
 
-    // The lyric Text that's fading in or shown (the other one is fading out).
+    // The lyric Text that is fading in or shown. The other one is fading out or hidden.
     static QObject *lyricsLayer(QQuickWindow *w)
     {
         auto *layer = w->findChild<QObject *>("audienceLyrics");
@@ -195,7 +195,7 @@ protected:
     }
 
     static constexpr int LyricsFadeWaitMs = 700;
-    // Long enough that a stalled CI runner can't overshoot a fade the test checks midway (#108).
+    // Long enough that a stalled CI runner can't overshoot a fade that the test checks midway (#108).
     static constexpr int kLongFadeMs = 2000;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     Template m_boxStage;   // showBox's stage template and window

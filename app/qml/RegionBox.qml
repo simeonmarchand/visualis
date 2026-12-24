@@ -18,7 +18,7 @@ Item {
     property real dim: 1
     // The box shows only when it has content.
     property bool hasContent: true
-    // Where a fill behind each line goes (BoxShape.bars).
+    // The place of each bar, for a fill behind each line (BoxShape.bars).
     property var bars: null
     property string fillName
     property string strokeName

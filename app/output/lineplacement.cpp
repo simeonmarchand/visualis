@@ -12,7 +12,7 @@ namespace visualis {
 
 namespace {
 
-// Places lines that Text draws on their own, without wrapping them.
+// Places a single line of text on its own, without wrapping it.
 class UnwrappedLine
 {
 public:
@@ -46,7 +46,7 @@ public:
         return line.naturalTextRect();
     }
 
-    // Returns the place of `line` with as much of its end as needed replaced by an ellipsis.
+    // Returns the place of `line` after an ellipsis replaces as much of its end as needed.
     QRectF elided(const QString &line) const
     {
         const auto shortened = [&](qsizetype kept) { return placed(line.first(kept) + QChar(0x2026)); };
@@ -91,7 +91,7 @@ QList<QRectF> placedLines(const RegionLayout &box, Qt::Alignment alignment, cons
         const QStringView words = QStringView(text).mid(from, length);
         QRectF rect = line.naturalTextRect();
         rect.setHeight(line.height());   // rounded up, as Text counts it
-        // Text stretches each line but a paragraph's last.
+        // Text stretches every line except the last one in a paragraph.
         const bool stretched = across.testFlag(Qt::AlignJustify) && from + length < text.size()
             && !words.endsWith(QChar(QChar::LineSeparator)) && words.trimmed().contains(QLatin1Char(' '));
         if (stretched)
@@ -103,9 +103,9 @@ QList<QRectF> placedLines(const RegionLayout &box, Qt::Alignment alignment, cons
     if (lines.isEmpty())
         return lines;
 
-    // Text ends the last line of cut text with an ellipsis. It leaves the ellipsis out on an empty line, and
-    // when all the text from that line on would fit on one line. The breaks in it then keep the rest from
-    // showing. A zero-width space stands in for each.
+    // Text ends the last line of cut text with an ellipsis. It omits the ellipsis on an empty line, and
+    // when all the text from that line on would fit on one line. In that case the line breaks in the text
+    // hide the rest of it. To measure that text on one line, a zero-width space stands in for each break.
     const UnwrappedLine last(box, across, pixelSize, formats, from);
     const QString rest = text.mid(from).replace(QChar(QChar::LineSeparator), QChar(0x200b));
     const bool cut = !allFit || (lines.size() == 1 && lines.first().width() > area.width());
@@ -115,8 +115,8 @@ QList<QRectF> placedLines(const RegionLayout &box, Qt::Alignment alignment, cons
         lines.last().setWidth(elided.width());
     }
 
-    // Text places the lines in the box by their height less the space its line height adds below the last
-    // one. It takes that space from the font at the size it starts from.
+    // Text places the lines in the box by their height, minus the space that its line height adds below the
+    // last line. It calculates that space from the font at the starting size.
     const double spare = area.height() - height
         - int((1 - box.lineHeight()) * std::ceil(QFontMetricsF(box.font(startSize)).height()));
     const double top = alignment.testFlag(Qt::AlignBottom) ? spare : alignment.testFlag(Qt::AlignVCenter) ? spare / 2 : 0;

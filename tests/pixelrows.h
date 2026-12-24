@@ -10,7 +10,7 @@ enum class GroupRows {
     SameWidth,   // a new rect where the left or right end changes too, such as at the next bar
 };
 
-// Returns the bounds of what is drawn in `shot` over black, from the top down. A pixel counts when any of its
+// Returns the bounds of what is drawn over black in `shot`, from the top down. A pixel counts when any of its
 // channels is over `threshold`.
 inline QList<QRect> pixelRows(const QImage &shot, GroupRows group, int threshold)
 {

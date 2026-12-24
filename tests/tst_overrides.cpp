@@ -316,7 +316,7 @@ private slots:
         QCOMPARE(*effectiveStyle(builtInLyricsTemplate(), "main", o), expected);
     }
 
-    // A slide can put its fill behind the lines and let its text grow, and everything else follows the
+    // A slide can put its fill behind the lines and let its text grow. Everything else still comes from the
     // template (#402).
     void lineFillAndGrowthOverrides()
     {
@@ -338,8 +338,8 @@ private slots:
         QCOMPARE(*effectiveStyle(t, "main", o), expected);
     }
 
-    // A slide's Scaling choice is stored only where it differs from the template, so a slide can turn off the
-    // growth its template sets, and turning it on again follows the template (#402).
+    // A slide's Scaling choice is stored only where it differs from the template. A slide can turn off the
+    // growth that its template sets, and turning it on again removes the override (#402).
     void aScalingChoiceOverridesOnlyWhatDiffers()
     {
         Template t = builtInLyricsTemplate();

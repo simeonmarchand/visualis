@@ -9,10 +9,11 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-// Gives AudienceLyrics what its Text can't tell it or do for itself. A fill behind the lines needs to know where
-// they are (#402), and lineplacement.h says why Text's own signal won't do. Text.Fit only shrinks text, so text that grows starts at the
-// size that fills its box. Text.Fit also can't shrink the text in <font size> tags, such as verse numbers and
-// small capitals: Qt sizes that text once, from the size at which Text.Fit starts (#592).
+// Calculates the line places and starting sizes that AudienceLyrics can't get from its Text. A fill behind the
+// lines needs the place of each line (#402). lineplacement.h explains why Text's own signal can't provide it.
+// Text.Fit only shrinks text, so text that grows starts at the size that fills its box. Text.Fit also can't
+// shrink the text in <font size> tags, such as verse numbers and small capitals. Qt sizes that text once, from
+// the size at which Text.Fit starts (#592).
 class RegionFit : public QObject
 {
     Q_OBJECT

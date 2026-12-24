@@ -232,7 +232,7 @@ Item {
             outputHeight: slot.height
             dim: slot.textOpacity
             hasContent: slot.text !== ""
-            // The bars follow the size that Text.Fit chose.
+            // The bars use the size that Text.Fit chose.
             bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines
                 ? RegionFit.lineBars(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
                                      Qt.size(slot.width, slot.height), slot.startPixelSize,

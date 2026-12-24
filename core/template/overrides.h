@@ -87,7 +87,7 @@ QString setProperties(QJsonObject &overrides, const QString &regionId, const QLi
 // Sets how the text of the box `regionId` gets its size (withTextScaling). It overrides minSize and growToFit
 // only where the result differs from `tmpl`, the template the slide uses.
 QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Template &tmpl, TextScaling scaling);
-// Removes both, so the text gets its size as the template says.
+// Removes both overrides, so the template decides how the text scales.
 void resetTextScaling(QJsonObject &overrides, const QString &regionId);
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);

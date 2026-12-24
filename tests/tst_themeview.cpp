@@ -550,7 +550,7 @@ private slots:
     }
 
     // The stage draws a fill behind the whole box and never grows text, so a stage template offers neither
-    // choice (#402). A style pasted from a lyrics template can still carry both.
+    // choice (#402). A style pasted from a lyrics template can still contain both.
     void aStageTemplateOffersNoLineFillOrGrowth()
     {
         QVERIFY(openThemeView());

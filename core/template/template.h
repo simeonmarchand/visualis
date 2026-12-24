@@ -74,7 +74,7 @@ public:
     double radius = 0.0;     // 0–0.25 of the output's height
     double padding = 0.0;    // 0–0.2 of the output's height
     // True puts the fill behind each line of the text instead of behind the whole box (#402). A stage
-    // region ignores it and fills the box.
+    // region ignores this and fills the box.
     bool lines = false;
 
     bool operator==(const BoxFill &) const = default;
@@ -133,8 +133,8 @@ public:
     QString fontFamily = QStringLiteral("Helvetica Neue");   // "" is the platform's font
     double maxSize = 0.085;         // of the output's height: the size short text gets
     double minSize = 0.035;         // shrink-to-fit stops here, then the last line elides
-    // Text that fits at maxSize gets the largest size that fits without adding a line break (#402). A stage
-    // region ignores it.
+    // True gives text that fits at maxSize the largest size that fits without adding a line break (#402). A
+    // stage region ignores this.
     bool growToFit = false;
     int weight = 400;               // 1–1000, as QFont::Weight (600 is DemiBold)
     bool italic = false;
@@ -466,15 +466,16 @@ std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSiz
 // usual minimum, or a little under `maxSize` when that value is smaller.
 double shrinkToFitMinSize(double maxSize);
 
-// How a region's text gets its size, as the Scaling control offers it (#402). ShrinkToFit is maxSize, or
-// smaller when the text doesn't fit. Fixed is always maxSize. FillBox also grows past maxSize.
+// How a region's text gets its size, as one of the Scaling control's choices (#402). ShrinkToFit is maxSize, or
+// smaller when the text doesn't fit. Fixed is always maxSize. FillBox is ShrinkToFit, and also
+// grows past maxSize.
 enum class TextScaling { ShrinkToFit, Fixed, FillBox };
 QString textScalingName(TextScaling scaling);   // "shrink", "fixed" or "fill"
 std::optional<TextScaling> textScalingFromName(const QString &name);
 TextScaling textScaling(const RegionStyle &style);
-// Returns `style` with its minSize and growToFit set for `scaling`. A fixed size that may shrink again gets
-// the minSize of `base`, the style under a slide's overrides, or shrinkToFitMinSize if that one is too
-// large. A template has no style under it, so it passes its own.
+// Returns `style` with its minSize and growToFit set for `scaling`. When a fixed size may shrink again, it gets
+// the minSize of `base`, which is the style under a slide's overrides. If that minSize is too large, it gets
+// shrinkToFitMinSize. A template has no style under it, so it passes its own style as `base`.
 RegionStyle withTextScaling(RegionStyle style, TextScaling scaling, const RegionStyle &base);
 
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).

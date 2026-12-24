@@ -30,7 +30,7 @@ ColumnLayout {
     property string colorNote: ""
     readonly property bool colorFixed: colorNote !== ""
 
-    // How the text gets its size (#402), a name in `scalings`.
+    // How the text gets its size (#402), as a name in `scalings`.
     property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
@@ -404,7 +404,7 @@ ColumnLayout {
         }
     }
 
-    // Scaling (Shrink to Fit, Fixed or Fill the Box). A choice sets minSize and growToFit.
+    // Scaling (Shrink to Fit, Fixed or Fill the Box). A choice can change minSize and growToFit.
     VInspectorRow {
         enabled: panel.editable
         Layout.fillWidth: true

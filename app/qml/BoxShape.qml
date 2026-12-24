@@ -15,7 +15,7 @@ Item {
     // Scales the fill's and the stroke's opacity, so the box fades and dims with its text.
     property real dim: 1
     // The rects to fill instead of the whole box, for a fill behind each line (#402). The owner sets them
-    // from RegionFit.lineBars when the style asks for that fill. Null fills the whole box.
+    // from RegionFit.lineBars when the style has that fill. Null fills the whole box.
     property var bars: null
     property string fillName
     property string strokeName
@@ -40,9 +40,9 @@ Item {
             antialiasing: shape.smoothEdges
         }
 
-        // The bars are opaque and share one layer, which gets the opacity. So where two overlap, the
-        // color is no darker. The layer is a pixel larger than the box, which leaves a clear edge that
-        // smooths the bars of a turned box.
+        // The bars are opaque and share one layer. The opacity applies to the layer, so the color is no
+        // darker where two bars overlap. The layer is a pixel larger than the box. That leaves a clear edge,
+        // which smooths the bars of a turned box.
         Loader {
             anchors.fill: parent
             anchors.margins: -1
@@ -83,8 +83,8 @@ Item {
     }
 
     // While the shadow is enabled, this takes the body out of the scene, and the effect below draws it. The
-    // body isn't hidden with `visible`, because on a GPU a fill or stroke turned on inside a hidden parent is
-    // never drawn. This item draws nothing itself.
+    // body isn't hidden with `visible`, because on a GPU, Qt doesn't draw a fill or stroke that is turned on
+    // while its parent is hidden. This item draws nothing itself.
     ShaderEffectSource {
         visible: false
         sourceItem: shape.boxStyle.boxShadow.enabled ? body : null
@@ -94,8 +94,8 @@ Item {
     // Created only while the shadow is enabled, so the effect itself is never hidden and shown again.
     // On a GPU, an effect that always existed drew nothing at all when the audience revealed its idle
     // layer and showed the effect in the same step, after a slide turned the shadow on. The box changes only
-    // when its frame or style changes, or when its bars do, so this effect redraws less often than the
-    // text's shadow, which redraws on every slide.
+    // when its frame, style or bars change. Without bars, this effect redraws less often than the text's
+    // shadow, which redraws on every slide.
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled

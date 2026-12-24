@@ -868,7 +868,7 @@ private slots:
     }
 
     // Templates saved before #402 have neither key. Their fill is behind the whole box, and their text
-    // doesn't grow. The built-in templates look as they did.
+    // doesn't grow. The built-in templates look the same as before.
     void aTemplateWithoutTheLineFillOrGrowthHasNeither()
     {
         const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{

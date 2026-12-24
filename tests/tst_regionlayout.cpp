@@ -111,7 +111,7 @@ private slots:
     }
 
     // The fill behind each line needs the place of every line the output draws (#402). Each row adds words
-    // to `start` until the text is elided, so the text passes through every size and both kinds of break.
+    // to `start` until the text is elided, so the text shrinks to the smallest size and has both kinds of break.
     void linesAreWhereTheOutputDrawsThem_data() { placedText(); }
     void linesAreWhereTheOutputDrawsThem()
     {
@@ -132,7 +132,8 @@ private slots:
             for (const QRectF &line : lines)
                 widest = std::max(widest, line.width());
             const double height = lines.isEmpty() ? 0 : lines.last().top() - lines.first().top() + lines.last().height() * style.lineHeight;
-            // Text counts more below the last of close lines. The next test finds where those are.
+            // When lines are close together, Text counts more space below the last one. The next test
+            // finds where those lines are.
             const bool sameHeight = style.lineHeight < 1 || std::abs(height - output.height) <= 1;
             if (lines.size() != output.lines || std::abs(widest - output.width) > 1 || !sameHeight)
                 wrong << QStringLiteral("%1 words%2: output %3 lines, %4 x %5; C++ %6, %7 x %8")
@@ -143,8 +144,8 @@ private slots:
         QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1 wrong: %2").arg(wrong.size()).arg(wrong.first(qMin(8, wrong.size())).join("; "))));
     }
 
-    // The test above compares sizes. This one compares places: the rows of "H" that the output draws start,
-    // end and stand where C++ says each line does. An H has no slant and stands on the baseline.
+    // The test above compares sizes, and this one compares places. Each row of "H" that the output draws must
+    // start, end and stand where the C++ code places its line. An H has no slant and sits on the baseline.
     void linesArePlacedWhereTheirLettersAre_data()
     {
         QTest::addColumn<RegionStyle>("style");
@@ -177,8 +178,8 @@ private slots:
                 }
             }
         }
-        // Styled and grown text doesn't start at the largest size, and Text places its lines by the size it
-        // starts at.
+        // Text with size tags may start below the largest size, and grown text starts above it. Text places
+        // its lines by the size it starts at.
         for (const auto &[downName, vAlign] : down) {
             for (double lineHeight : {0.8, 1.6}) {
                 RegionStyle style = lyricBox();
@@ -222,8 +223,8 @@ private slots:
             };
             QVERIFY(near("left", letters[i].left(), line.left() + metrics.leftBearing('H')));
             QVERIFY(near("baseline", letters[i].bottom() + 1, line.top() + std::ceil(metrics.ascent())));
-            // Text ends cut text with an ellipsis, unless the text left would fit on one line. An empty last
-            // line has none either.
+            // Text ends cut text with an ellipsis, unless the remaining text would fit on one line. An
+            // empty last line has no ellipsis either.
             const bool ellipsis = output.cut && !endsEmpty && i == lines.size() - 1 && !text.startsWith("HHHH\nHHHH\nHHH H");
             const QChar end = ellipsis ? QChar(0x2026) : QChar('H');
             QVERIFY(near("right", letters[i].right() + 1, line.right() - metrics.rightBearing(end)));
@@ -396,13 +397,13 @@ private slots:
         larger.maxSize = larger.minSize = (grown.pixelSize + 1) / 1080.0;
         larger.letterSpacing = style.letterSpacing * full / (grown.pixelSize + 1);   // the spacing doesn't grow
         const TextDrawn next = drawn(region(text, larger, styled));
-        // With close lines, Text.Fit needs up to a pixel more room than the text takes.
+        // When lines are close together, Text.Fit needs up to a pixel more room than the text takes.
         QVERIFY2(next.lines > lines || next.spare < (style.lineHeight < 1 ? 2 : 0),
                  qPrintable(QStringLiteral("%1 px also fits").arg(grown.pixelSize + 1)));
     }
 
-    // A preview grows the text as the output does, give or take a whole pixel of its own, for both shapes of
-    // output (#402).
+    // A preview grows the text as the output does, to within about one of the preview's own pixels, for both
+    // shapes of output (#402).
     void aPreviewGrowsTheTextAlike_data()
     {
         QTest::addColumn<QSize>("output");
@@ -430,7 +431,7 @@ private slots:
                  qPrintable(QStringLiteral("%1 px, %2 in the preview").arg(full.pixelSize).arg(preview.pixelSize)));
     }
 
-    // While Edit drags the box, the text and the bars behind its lines follow the frame on the canvas (#402).
+    // While Edit drags the box, the text and the bars behind its lines move with the frame on the canvas (#402).
     void aDraggedBoxGrowsItsTextAndMovesItsBars()
     {
         RegionStyle style = lyricBox();
@@ -518,7 +519,7 @@ private slots:
     }
 
 private:
-    // Styles and texts for which the place of each line is checked. Each row adds `unit` to `start`.
+    // The styles and texts for which the tests check the place of each line. Each row adds `unit` to `start`.
     static void placedText()
     {
         QTest::addColumn<RegionStyle>("style");

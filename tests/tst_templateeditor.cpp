@@ -1069,8 +1069,8 @@ private slots:
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.12);
     }
 
-    // The inspector's Scaling control reads this (#402). Text on a stage never grows, whatever a pasted
-    // style says.
+    // The inspector's Scaling control reads this (#402). Text on a stage never grows, even if a pasted style
+    // sets growToFit.
     void theScalingIsNamedForTheInspector()
     {
         m_editor->create("Ours");
