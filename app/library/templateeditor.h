@@ -1,6 +1,7 @@
 #pragma once
 
 #include "library/edithistory.h"
+#include "live/airguard.h"
 #include "live/liveitem.h"
 #include "template/template.h"
 
@@ -252,6 +253,10 @@ public:
     // history instead. The editor does the same when the library refuses a save.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // UndoDialog calls these on every editor (#594). A template's steps don't change which slides play.
+    Q_INVOKABLE void prepareUndo() {}
+    Q_INVOKABLE bool undoChangesAir(const OnAir &) const { return false; }
+    Q_INVOKABLE bool redoChangesAir(const OnAir &) const { return false; }
 
 signals:
     void templateChanged();

@@ -3,6 +3,7 @@
 #include "library/edithistory.h"
 #include "library/library.h"
 #include "library/slidesession.h"
+#include "live/airguard.h"
 #include "live/slidechange.h"
 #include "song/grouplist.h"
 #include "song/song.h"
@@ -136,6 +137,13 @@ public:
     // copy and resets its history instead, so an undo never overwrites another program's change.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // Call this before undoChangesAir() or redoChangesAir(). It saves a waiting style edit, because a refused
+    // save clears the history.
+    Q_INVOKABLE void prepareUndo() { flush(); }
+    // Whether undo() or redo() would take the live slide off the screen (#594). Calling these doesn't change the
+    // song or its history.
+    Q_INVOKABLE bool undoChangesAir(const OnAir &onAir) const;
+    Q_INVOKABLE bool redoChangesAir(const OnAir &onAir) const;
     // Ends the undo step that Reflow's typing is adding to. Reflow calls this when the text
     // cursor moves to another slide or the text loses focus, so the next typing is a new step.
     Q_INVOKABLE void endTypingStep();
