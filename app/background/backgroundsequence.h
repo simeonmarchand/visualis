@@ -27,8 +27,7 @@ class QQmlEngine;
 //
 // The operator's actions always take priority. A pick ends the run or starts another. A cleared or
 // paused background waits. This never clears or shows the layer, and never changes black, the logo or
-// a test pattern. It changes the background only with LiveState::pickBackground(), as a click in the
-// media pane does.
+// a test pattern. It changes the background only with LiveState::advanceBackground().
 //
 // This checks the files and the playlist only when another file comes on screen, a run starts, a file
 // fails, or the library or a playlist changes. A slide change or a countdown tick never waits for the
@@ -127,20 +126,20 @@ private:
     // The layer and the player as last read.
     QUuid m_playlist;
     QUuid m_front;
-    bool m_cleared = false;
 
     qint64 m_elapsed = 0;            // up to m_since
     std::optional<qint64> m_since;   // when the clock started; none while it's stopped
     bool m_videoDone = false;        // the video on screen ended and has yet to go on
     bool m_goesOn = false;           // it will go on by itself, though it may be paused
     bool m_due = false;              // the file on screen is done and there's one to go on to
-    bool m_going = false;            // inside this object's own pick
+    bool m_awaitsPicture = false;    // the still's time starts once a dip shows it
     // The results of look(), kept until something they depend on changes.
     bool m_stale = true;
     visualis::MediaCheck m_file;
     QUuid m_next;
     QString m_nextTitle;
     QUuid m_asked;                   // the file this asked for, until it's on screen or fails
+    bool m_askedPaused = false;      // the operator paused while that file loaded
     QSet<QUuid> m_failed;            // files that failed since one last showed
     std::optional<Skipped> m_skipped;
     Shown m_shown;

@@ -558,7 +558,7 @@ bool LiveState::toggleBackgroundMuted()
     const QUuid asset = m_background.background.mediaAsset();
     if (asset.isNull() || asset != m_showing)   // a color has no sound
         return false;
-    m_background.muted = !m_background.muted.value_or(m_showingLoops);
+    m_background.muted = !m_background.muted.value_or(m_background.runMuted || m_showingLoops);
     emit changed();
     return true;
 }
@@ -649,13 +649,26 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
 bool LiveState::pickBackground(const QString &id, const QString &playlist)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);
-    // Uses the background transition of the template the live slide renders with (#531).
-    const LiveSlide *s = currentLiveSlide();
-    const Template &t = s ? m_live.templateOf(*s) : m_live.tmpl;
-    if (!background || !setBackground(*background, t.transitions.background, QUuid::fromString(playlist)))
+    if (!background || !setBackground(*background, pickTransition(), QUuid::fromString(playlist)))
         return false;
     emit backgroundPicked();
     return true;
+}
+
+const Transition &LiveState::pickTransition() const
+{
+    const LiveSlide *s = currentLiveSlide();
+    return (s ? m_live.templateOf(*s) : m_live.tmpl).transitions.background;
+}
+
+bool LiveState::advanceBackground(const QUuid &asset)
+{
+    BackgroundLayer next{BackgroundRef::media(asset), m_background.cleared, pickTransition()};
+    next.playlist = m_background.playlist;
+    next.runMuted = m_background.muted.value_or(m_background.runMuted);
+    const bool shown = applyBackground(next);
+    emit changed();
+    return shown;
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)

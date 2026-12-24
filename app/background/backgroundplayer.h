@@ -142,6 +142,9 @@ public:
     Q_INVOKABLE void seek(qint64 ms);
     // Whether the video on screen played once to its end and holds its last frame. False for a still.
     bool hasEnded() const;
+    // Whether the front background is drawn yet. In the first half of a dip it isn't. slotsChanged()
+    // announces a change.
+    bool frontOnScreen() const;
     // The background on screen: an asset id without braces or a color "#RRGGBB" (#399). Empty when
     // no background is on screen.
     QString showingId() const;
@@ -192,6 +195,7 @@ signals:
     void transportChanged();
     void positionChanged();
     // The video on screen, set to play once, reached its end. LiveState has already paused the layer.
+    // Not emitted when the operator had paused it just before.
     void videoEnded(const QUuid &asset);
     // `asset` couldn't be shown, and LiveState has set the layer back to what is on screen (#574).
     void loadFailed(const QUuid &asset, const QString &why);

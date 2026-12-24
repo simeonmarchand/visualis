@@ -27,7 +27,7 @@ struct BackgroundPlayer::Slot {
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
     bool playsOnce = false;
 
-    bool muted() const { return layer.muted.value_or(!playsOnce); }
+    bool muted() const { return layer.muted.value_or(layer.runMuted || !playsOnce); }
     void setPlaysOnce(bool once)
     {
         playsOnce = once;
@@ -103,8 +103,12 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
                 if (!m_live || !isShowing(n, source))
                     return;
                 const QUuid asset = m_slots[n]->layer.background.mediaAsset();
+                // The end can be reported just after the operator paused the video. It stays then.
+                const BackgroundLayer &layer = m_live->storedBackground();
+                const bool stopped = layer.background.mediaAsset() == asset && layer.paused;
                 m_live->backgroundEnded(asset);
-                emit videoEnded(asset);
+                if (!stopped)
+                    emit videoEnded(asset);
             });
         }
         m_slots[n] = std::move(slot);
@@ -700,17 +704,21 @@ QString BackgroundPlayer::timeText() const
     return durationText(position()) + QStringLiteral(" / ") + durationText(duration());
 }
 
+bool BackgroundPlayer::frontOnScreen() const
+{
+    // A fade and a dip both start the new background at opacity 0. A fade shows it from the next frame,
+    // but a dip shows the old one first.
+    return m_slots[m_front]->opacity > 0 || (changing() && m_changeKind == TransitionKind::Fade);
+}
+
 void BackgroundPlayer::updateTimeLeft()
 {
     // Black and the logo cover the video but don't stop it, so the time left still shows.
     const Slot &front = *m_slots[m_front];
     const BackgroundSource *t = transport();
     const bool ends = t && front.playsOnce && !t->hasEnded();
-    // A fade and a dip both start the new video at opacity 0. A fade shows it from the next frame, but
-    // a dip shows the old one first.
-    const bool onScreen = front.opacity > 0 || (changing() && m_changeKind == TransitionKind::Fade);
     // The duration is 0 until it's known. Until then there is no time left to show.
-    const qint64 left = ends && !m_cleared && onScreen ? t->duration() - t->position() : 0;
+    const qint64 left = ends && !m_cleared && frontOnScreen() ? t->duration() - t->position() : 0;
     const QString text = left > 0 ? formatReading(left, true) : QString();
     if (text == m_timeLeft)
         return;

@@ -8,7 +8,6 @@
 
 #include <QFileInfo>
 #include <QQmlEngine>
-#include <QScopedValueRollback>
 
 #include <algorithm>
 
@@ -35,6 +34,10 @@ BackgroundSequence::BackgroundSequence(LiveState *live, BackgroundPlayer *player
     connect(m_player, &BackgroundPlayer::loadFailed, this, &BackgroundSequence::loadFailed);
     connect(m_player, &BackgroundPlayer::transportChanged, this, &BackgroundSequence::update);
     connect(m_player, &BackgroundPlayer::videoEnded, this, &BackgroundSequence::videoEnded);
+    connect(m_player, &BackgroundPlayer::slotsChanged, this, [this] {   // each frame of a change
+        if (m_awaitsPicture)
+            update();
+    });
     update();
 }
 
@@ -106,8 +109,6 @@ void BackgroundSequence::refresh()
 
 void BackgroundSequence::picked()
 {
-    if (m_going)
-        return;
     startOver();
     update();
 }
@@ -117,6 +118,8 @@ void BackgroundSequence::loadFailed(const QUuid &asset, const QString &why)
     if (asset.isNull() || asset != m_asked)
         return;   // the operator's own pick failed, which LiveState reports
     fail(asset, why);
+    if (m_askedPaused)
+        m_videoDone = false;   // the operator stopped the run while the file loaded
     update();
 }
 
@@ -193,23 +196,26 @@ void BackgroundSequence::update()
             m_skipped.reset();
         m_stale = true;
     }
+    // Kept after the layer goes back to the old file, for loadFailed().
+    if (!m_asked.isNull() && layer.background.mediaAsset() == m_asked)
+        m_askedPaused = layer.paused;
     const bool onScreen = !m_playlist.isNull() && !m_front.isNull() && layer.background.mediaAsset() == m_front;
     if (onScreen && m_stale)
         look();
 
-    if (layer.cleared)
-        resetClock();   // shown again, a still gets its full time
+    // Shown again, or given somewhere to go, a still gets its full time.
+    if (layer.cleared || (onScreen && m_next.isNull()))
+        resetClock();
     if (!m_player->hasEnded())
         m_videoDone = false;
-    else if (m_cleared && !layer.cleared)
-        m_videoDone = true;   // a video that ended while cleared goes on now
-    m_cleared = layer.cleared;
     if (m_next.isNull() && !layer.cleared)
         m_videoDone = false;   // it holds its last frame, also if a file is added later
 
     const bool still = m_file.kind == MediaAsset::Kind::Image;
     m_goesOn = onScreen && !layer.cleared && !m_next.isNull() && (still || !m_player->hasEnded() || m_videoDone);
-    runClock(m_goesOn && still && !layer.paused);
+    const bool timed = m_goesOn && still && !layer.paused;
+    m_awaitsPicture = timed && !m_player->frontOnScreen();
+    runClock(timed && !m_awaitsPicture);
     m_due = m_goesOn && (still ? m_since && left() == 0 : m_videoDone);
     if (m_due || m_since)
         m_dueTimer.start(still ? int(left()) : 0);
@@ -252,11 +258,9 @@ void BackgroundSequence::advanceIfDue()
     if (!m_due)
         return;
     m_asked = m_next;
-    {
-        const QScopedValueRollback going(m_going, true);
-        // This checks the file again. A file that went missing since look() fails here.
-        if (!m_live->pickBackground(m_next.toString(QUuid::WithoutBraces), m_playlist.toString(QUuid::WithoutBraces)))
-            fail(m_asked, m_live->backgroundAlert());
-    }
+    m_askedPaused = false;
+    // This checks the file again. A file that went missing since look() fails here.
+    if (!m_live->advanceBackground(m_next))
+        fail(m_next, m_live->backgroundAlert());
     update();
 }

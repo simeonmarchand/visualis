@@ -293,6 +293,10 @@ public:
     // background. `playlist` is the id of the media playlist it was picked in. The background then
     // moves through that playlist (#574). `playlist` is empty for a pick from anywhere else.
     Q_INVOKABLE bool pickBackground(const QString &id, const QString &playlist = {});
+    // Moves the background to `asset`, the next file in the layer's playlist (#574), with the transition
+    // of a pick. An operator's mute lasts for the later videos of the run. A cleared background stays
+    // cleared. Returns false when the file can't be shown, as setBackground() does.
+    bool advanceBackground(const QUuid &asset);
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -482,6 +486,8 @@ private:
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                  const BackgroundRef &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
+    // The background transition of the template the live slide renders with (#531).
+    const Transition &pickTransition() const;
     // setBackground() without changed().
     bool takeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist = {});
     // The operator's transition for `layer`, kept while it's unset (#414).

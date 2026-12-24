@@ -15,7 +15,8 @@ const Transition kCut{TransitionKind::Cut, 600};
 }
 
 // The background moves through its media playlist by itself (#574). Fakes replace the player's sources
-// and the clock, so no test waits.
+// and the clock, so the tests don't wait for a file's length. The tests of the timers and of a dip wait
+// about a second.
 class BackgroundSequenceTest : public QObject
 {
     Q_OBJECT
@@ -362,6 +363,25 @@ private slots:
         }
     }
 
+    // A still whose time ran out with nowhere to go gets its full time when a file is added.
+    void aFileAddedAfterEveryOtherFailedWaitsItsTurn()
+    {
+        const QUuid a = still("a", 5'000), b = still("b", 5'000), d = still("d", 5'000);
+        const QUuid list = playlist({a, b});
+        pick(a, list);
+        pass(5'000);
+        fail("b");
+        pass(60'000);
+        QCOMPARE(wanted(), a);
+
+        editPlaylist(list, {a, b, d});
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), a);
+        QCOMPARE(m_sequence->timeText(), QStringLiteral("0:05"));
+        pass(5'000);
+        QCOMPARE(wanted(), d);
+    }
+
     void whatTheOperatorPicksEndsTheRun()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000), other = still("other", 5'000);
@@ -506,16 +526,25 @@ private slots:
     // Pressing Pause while the next file loads stops the run on whichever file is then on screen.
     void aPauseWhileTheNextFileLoadsHolds_data()
     {
+        QTest::addColumn<bool>("isVideo");
         QTest::addColumn<bool>("loads");
-        QTest::newRow("it loads") << true;
-        QTest::newRow("it fails") << false;
+        QTest::newRow("after a still, it loads") << false << true;
+        QTest::newRow("after a still, it fails") << false << false;
+        QTest::newRow("after a video, it loads") << true << true;
+        QTest::newRow("after a video, it fails") << true << false;
     }
     void aPauseWhileTheNextFileLoadsHolds()
     {
+        QFETCH(bool, isVideo);
         QFETCH(bool, loads);
-        const QUuid a = still("a", 5'000), b = still("b", 5'000), c = still("c", 5'000);
+        const QUuid a = isVideo ? video("a", MediaAsset::AtEnd::Next) : still("a", 5'000);
+        const QUuid b = still("b", 5'000), c = still("c", 5'000);
         pick(a, playlist({a, b, c}));
-        pass(5'000);
+        if (isVideo)
+            end("a");
+        else
+            pass(5'000);
+        QCOMPARE(wanted(), b);
         QVERIFY(m_live->toggleBackgroundPaused());
         if (loads)
             ready("b");
@@ -524,6 +553,55 @@ private slots:
         pass(60'000);
         QCOMPARE(wanted(), loads ? b : a);
         QVERIFY(m_live->background().paused);
+    }
+
+    // The end of a video can be reported just after the operator pauses it.
+    void aVideoPausedJustBeforeItsEndStays()
+    {
+        const QUuid v = video("v", MediaAsset::AtEnd::Next), b = still("b", 5'000);
+        pick(v, playlist({v, b}));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        end("v");
+        QCOMPARE(wanted(), v);
+        QVERIFY(m_live->toggleBackgroundPaused());   // Play starts it over
+        end("v");
+        QCOMPARE(wanted(), b);
+    }
+
+    // When the operator mutes a video, the run's later videos start muted too. Nobody clicks when they
+    // start, and someone may be speaking.
+    void aMuteLastsForTheRun()
+    {
+        const QUuid a = video("a", MediaAsset::AtEnd::Next), b = still("b", 5'000);
+        const QUuid c = video("c", MediaAsset::AtEnd::Next), d = video("d", MediaAsset::AtEnd::Next);
+        const QUuid broken = still("broken", 0);
+        const QUuid list = playlist({a, b, c, d});
+        pick(a, list);
+        QVERIFY(!m_player->muted());
+        QVERIFY(m_live->toggleBackgroundMuted());
+        end("a");
+        ready("b");
+        QVERIFY(m_live->pickBackground(broken.toString()));   // a pick that fails doesn't end the run
+        fail("broken");
+        pass(5'000);
+        ready("c");
+        QVERIFY(m_player->muted());
+        QCOMPARE(source("c")->volume, 0.0);
+
+        // The operator turns the sound back on.
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QVERIFY(!m_player->muted());
+        end("c");
+        ready("d");
+        QVERIFY(!m_player->muted());
+
+        // A new pick isn't muted.
+        QVERIFY(m_live->toggleBackgroundMuted());
+        pick(c, list);
+        QVERIFY(!m_player->muted());
+        end("c");
+        ready("d");
+        QVERIFY(!m_player->muted());
     }
 
     void blackAndTheLogoDontStopIt()
@@ -546,6 +624,24 @@ private slots:
         QCOMPARE(wanted(), b);
         ready("b");
         QCOMPARE(m_sequence->timeText(), QStringLiteral("0:05"));
+        pass(5'000);
+        QCOMPARE(wanted(), c);
+    }
+
+    // The first half of a dip fades the old file out, so the new one isn't on screen yet.
+    void theTimeStartsWhenADipShowsTheStill()
+    {
+        const QUuid a = still("a", 5'000), b = still("b", 5'000), c = still("c", 5'000);
+        pick(a, playlist({a, b, c}));
+        m_live->setOperatorTransition(LiveState::Layer::Background, Transition{TransitionKind::Dip, 1'000});
+        pass(5'000);
+        ready("b");
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        pass(60'000);
+        QCOMPARE(wanted(), b);
+        QVERIFY(m_sequence->active());
+        QCOMPARE(m_sequence->timeText(), QStringLiteral("0:05"));
+        QTRY_VERIFY(!m_player->changing());
         pass(5'000);
         QCOMPARE(wanted(), c);
     }
@@ -575,6 +671,21 @@ private slots:
         QCOMPARE(m_sequence->timeText(), QStringLiteral("0:10"));
         pass(10'000);
         QCOMPARE(wanted(), b);
+    }
+
+    // Clear and Show don't make a held last frame go on.
+    void aHeldLastFrameComesBackAfterAClear()
+    {
+        const QUuid v = video("v", MediaAsset::AtEnd::Hold), b = still("b", 5'000);
+        pick(v, playlist({v, b}));
+        end("v");
+        m_files[v].atEnd = MediaAsset::AtEnd::Next;
+        m_player->setAtEnd(v, MediaAsset::AtEnd::Next);
+        m_sequence->refresh();
+        m_live->clearBackground();
+        m_live->showBackground();
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), v);
     }
 
     void aVideoSetToHoldBeforeItsEndStays()
