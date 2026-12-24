@@ -90,6 +90,11 @@ ColumnLayout {
         }
     }
 
+    ArrangementDefaultDialog {
+        id: arrangementDefaultDialog
+        objectName: "editArrangementDefaultDialog"
+    }
+
     component GroupRow: RowLayout {
         required property var modelData
         required property int index
@@ -405,10 +410,11 @@ ColumnLayout {
             }
             VButton { text: "New"; compact: true; onClicked: panel.session.addArrangement("Arrangement " + (panel.session.arrangements.length + 1)) }
             VButton {
+                objectName: "defaultArrangementInEdit"
                 text: "Default"
                 compact: true
                 enabled: arrangementChoice.currentIndex >= 0 && !panel.session.arrangements[arrangementChoice.currentIndex].isDefault
-                onClicked: panel.session.makeDefaultArrangement(panel.session.arrangementId)
+                onClicked: arrangementDefaultDialog.makeDefault(panel.session, panel.session.arrangements[arrangementChoice.currentIndex])
             }
             VButton {
                 objectName: "deleteArrangementInEdit"

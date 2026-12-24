@@ -39,6 +39,8 @@ private:
         return labels;
     }
 
+    static QString idOf(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
+
     static QStringList slideLabels(const QVariantList &slides)
     {
         QStringList labels;
@@ -259,6 +261,53 @@ private slots:
         QCOMPARE(service.arrangements().last().toMap().value("name").toString(), QStringLiteral("Follow song default"));
         QCOMPARE(service.activeArrangementId(), brief);
         QVERIFY(asks(service));
+    }
+
+    // Making another arrangement the default takes the live slide off if its group isn't in that arrangement. The
+    // operator is asked before the change, because a service item changes at once and a library song later (#591).
+    void anotherDefaultIsAskedAboutBeforeTheLiveSlideGoes()
+    {
+        const QString songId = createMultiGroupSong();
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+        const QString full = editor.createArrangement(QStringLiteral("Full"));
+        const QString brief = editor.createArrangement(QStringLiteral("Short"));
+        QVERIFY(editor.removeStep(1));   // no chorus
+        QVERIFY(editor.selectArrangement(full));
+        const AirGuard guard(m_live);
+        const auto asks = [&](const QString &id) { return guard.onAir().changingDefault(songId, id, editor.arrangements()); };
+
+        QVERIFY(m_songs->goLive(1));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(asks(brief));
+        QVERIFY(!asks(full));
+        QVERIFY(editor.selectArrangement(brief));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        Song song = m_songs->loadSong(QUuid::fromString(songId)).value();
+        QVERIFY(m_songs->saveSlideOverrides(song).ok);   // the live copy catches up
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+
+        QVERIFY(editor.selectArrangement(full));
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->goLive(0, 1));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(asks(brief));
+        QVERIFY(editor.makeDefaultArrangement(brief));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));   // at once
+
+        // The live item's bar picks the arrangement of that item only.
+        QVERIFY(editor.makeDefaultArrangement(full));
+        QVERIFY(m_services->goLive(0, 1));
+        const QString itemId = m_services->items()[0].toMap().value("id").toString();
+        editor.setServiceId(m_services->openId());
+        editor.setItemId(itemId);
+        QVERIFY(guard.onAir().changingItemArrangement(itemId, brief, editor.arrangements()));
+        QVERIFY(editor.selectArrangement(brief));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+        QVERIFY(!asks(brief));   // the item doesn't follow the default any more
     }
 
     // A Planning Center custom sequence displays as "This service (Planning Center)" and
@@ -533,6 +582,108 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
         QVERIFY(bar->property("activeArrangementName").toString() != name);
+    }
+
+    // The bar's menu and Set Default ask before they take the live slide off the screen (#591).
+    void theBarAsksBeforeAnotherArrangementTakesTheLiveSlideOff()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Asked Song"));
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+        const QString full = editor.createArrangement(QStringLiteral("Full"));
+        const QString brief = editor.createArrangement(QStringLiteral("Short"));
+        QVERIFY(editor.removeStep(1));   // no chorus
+        QVERIFY(editor.selectArrangement(full));
+
+        QQuickWindow *window = loadOperatorWindow();
+        QVERIFY(window);
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        window->resize(1280, 800);
+        QQuickItem *bar = nullptr;
+        QObject *question = nullptr;
+        const auto pick = [&](int index) {
+            QQuickItem *menu = findItem(bar, "arrangementCombo");
+            return menu && menu->setProperty("currentIndex", index)
+                   && QMetaObject::invokeMethod(menu, "activated", Q_ARG(int, index));
+        };
+        const auto asked = [&] {
+            return QTest::qWaitFor([&] {
+                question = bar->findChild<QObject *>("arrangementDefaultDialog");
+                return question && question->property("opened").toBool();
+            });
+        };
+        const auto closed = [&] { return QTest::qWaitFor([&] { return !question->property("visible").toBool(); }); };
+        const auto defaultId = [&] { return idOf(m_songs->loadSong(QUuid::fromString(songId))->defaultArrangement); };
+
+        // The menu of a library song picks the song's default.
+        m_services->showLibrarySong();
+        m_songs->select(songId);
+        QVERIFY(m_songs->goLive(1));   // the chorus
+        QQuickItem *toggle = findItem(window->contentItem(), "libraryArrangementsToggle");
+        bar = findItem(window->contentItem(), "libraryArrangementBar");
+        QVERIFY(toggle && bar);
+        QTRY_VERIFY(toggle->isVisible());
+        click(window, toggle);
+        QTRY_COMPARE(bar->property("activeArrangementName").toString(), QStringLiteral("Full"));
+        QVERIFY(pick(1));
+        QVERIFY(asked());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Make \"Short\" the default?"));
+        QCOMPARE(question->property("message").toString(),
+                 QStringLiteral("The live slide, \"Line C1\", isn't in \"Short\". It will leave the screen."));
+        snapshot(window, "arrangement-default");
+        QTest::keyClick(window, Qt::Key_Return);   // Cancel is the default
+        QVERIFY(closed());
+        QCOMPARE(defaultId(), full);
+        QCOMPARE(findItem(bar, "arrangementCombo")->property("currentIndex").toInt(), 0);
+        QVERIFY(pick(1));
+        QVERIFY(asked());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QCOMPARE(defaultId(), brief);
+        QVERIFY(closed());
+        QVERIFY(pick(0));   // it has the chorus
+        QCOMPARE(defaultId(), full);
+
+        // The menu of a live service item picks that item's arrangement.
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        m_services->select(0);
+        QVERIFY(m_services->goLive(0, 1));
+        const auto itemArrangement = [&](int item) { return m_services->items()[item].toMap().value("arrangementId").toString(); };
+        const auto openBar = [&](int item) {
+            bar = nullptr;
+            QQuickItem *button = nullptr;
+            const QString n = QString::number(item);
+            return QTest::qWaitFor([&] {
+                button = findItem(window->contentItem(), qPrintable("gridArrangements" + n));
+                bar = findItem(window->contentItem(), qPrintable("serviceArrangementBar" + n));
+                return button && bar && button->isVisible();
+            }) && (click(window, button), QTest::qWaitFor([&] { return bar->isVisible(); }));
+        };
+        QVERIFY(openBar(0));
+        QVERIFY(pick(1));
+        QVERIFY(asked());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Switch to \"Short\"?"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QVERIFY(closed());
+        QCOMPARE(itemArrangement(0), QString());
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+
+        // Set Default in another item's bar changes the live item, which follows the default.
+        QVERIFY(openBar(1));
+        QVERIFY(pick(1));   // the second item isn't live
+        QCOMPARE(itemArrangement(1), brief);
+        QTRY_VERIFY(findItem(bar, "defaultArrangementButton")->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(findItem(bar, "defaultArrangementButton"), "clicked"));
+        QVERIFY(asked());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Make \"Short\" the default?"));
+        QCOMPARE(defaultId(), full);
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QCOMPARE(defaultId(), brief);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
     }
 };
 

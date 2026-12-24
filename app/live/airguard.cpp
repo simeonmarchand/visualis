@@ -55,9 +55,20 @@ Song songWithArrangements(const QVariantList &arrangements)
         a.id = QUuid::fromString(listed.value(QStringLiteral("id")).toString());
         if (listed.value(QStringLiteral("isDefault")).toBool())
             song.defaultArrangement = a.id;
+        for (const QString &group : listed.value(QStringLiteral("groupIds")).toStringList())
+            a.sequence << QUuid::fromString(group);
         song.arrangements << a;
     }
     return song;
+}
+
+// Whether the live slide goes when the live item plays arrangement `id` of `song`. The slide stays as long as its
+// group is in the order (followLiveSlide). An empty order counts too: the live copy keeps the old slides until
+// the order has a step again, and then the slide goes.
+bool dropsLiveGroup(const Song &song, const QUuid &id, const LiveState &live)
+{
+    const Arrangement *played = song.arrangement(arrangementPlayed(song, id));
+    return played && live.currentSlide() && !played->sequence.contains(live.currentSlide()->groupId);
 }
 
 } // namespace
@@ -69,6 +80,14 @@ QUuid arrangementPlayed(const Song &song, const QUuid &id)
             return a->id;
     }
     return song.arrangements.isEmpty() ? QUuid() : song.arrangements.first().id;
+}
+
+QStringList stepGroupIds(const Arrangement &arrangement)
+{
+    QStringList ids;
+    for (const QUuid &group : arrangement.sequence)
+        ids << group.toString(QUuid::WithoutBraces);
+    return ids;
 }
 
 OnAir OnAir::of(LiveState *live)
@@ -124,6 +143,24 @@ bool OnAir::removingItemStep(const QString &id, const QString &itemId, const QSt
 {
     return removingGroup(id, groupId) && isLastStep(sequence, groupId) && playsOwnOrder(live->item())
            && live->item().id() == QUuid::fromString(itemId);
+}
+
+bool OnAir::changingDefault(const QString &id, const QString &arrangementId, const QVariantList &arrangements) const
+{
+    if (!live || id != songId || playsOwnOrder(live->item()))
+        return false;
+    const QUuid itemArrangement = live->item().arrangement;
+    Song song = songWithArrangements(arrangements);
+    const QUuid before = arrangementPlayed(song, itemArrangement);
+    song.defaultArrangement = QUuid::fromString(arrangementId);
+    return arrangementPlayed(song, itemArrangement) != before && dropsLiveGroup(song, itemArrangement, *live);
+}
+
+bool OnAir::changingItemArrangement(const QString &itemId, const QString &arrangementId,
+                                    const QVariantList &arrangements) const
+{
+    return live && live->item().source && live->item().id() == QUuid::fromString(itemId)
+           && dropsLiveGroup(songWithArrangements(arrangements), QUuid::fromString(arrangementId), *live);
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

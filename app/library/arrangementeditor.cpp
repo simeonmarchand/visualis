@@ -2,6 +2,7 @@
 
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
+#include "live/airguard.h"
 #include "song/labels.h"
 #include "song/songlimits.h"
 
@@ -282,6 +283,7 @@ QVariantList ArrangementEditor::arrangements() const
         list.append(QVariantMap{
             {QStringLiteral("id"), idText(a.id)},
             {QStringLiteral("name"), a.name},
+            {QStringLiteral("groupIds"), stepGroupIds(a)},
             {QStringLiteral("isDefault"), a.id == defId},
             {QStringLiteral("isMaster"), false},
             {QStringLiteral("isCustom"), false},

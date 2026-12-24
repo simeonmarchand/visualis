@@ -117,6 +117,7 @@ qt_add_qml_module(visualis_ui
         qml/LiveQuestionDialog.qml
         qml/OutputOffDialog.qml
         qml/ArrangementDeleteDialog.qml
+        qml/ArrangementDefaultDialog.qml
         qml/AirEditDialog.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml

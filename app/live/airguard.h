@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -14,6 +15,8 @@ class QQmlEngine;
 
 // The arrangement that Song::playOrder plays for `id`, or null if the song has none.
 QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
+// The group of each step, for the `groupIds` of an editor's list of arrangements.
+QStringList stepGroupIds(const visualis::Arrangement &arrangement);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
 // is up on any output. It is still on air under black or the logo, because it comes back when they are turned
@@ -50,6 +53,16 @@ public:
     // The same for the Planning Center order of service item `itemId`, which only that item plays.
     Q_INVOKABLE bool removingItemStep(const QString &songId, const QString &itemId, const QString &groupId,
                                       const QVariantList &sequence) const;
+    // For making `arrangementId` the song's default (#591). This changes what's on air if the live item then
+    // plays another arrangement and that one has no step of the live group. A service item changes at once, and a
+    // song taken live from the library changes when its live copy catches up. `arrangements` is the list for
+    // removingStep, and each arrangement also needs its `groupIds`.
+    Q_INVOKABLE bool changingDefault(const QString &songId, const QString &arrangementId,
+                                     const QVariantList &arrangements) const;
+    // The same for picking the arrangement that service item `itemId` plays. An `arrangementId` that isn't in the
+    // list makes the item follow the song's default. The arrangement replaces the item's Planning Center order.
+    Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QString &arrangementId,
+                                             const QVariantList &arrangements) const;
 
     QPointer<visualis::LiveState> live;   // null when no song slide is on air
     QString songId;
