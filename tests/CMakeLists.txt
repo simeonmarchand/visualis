@@ -224,6 +224,8 @@ visualis_add_test(tst_backgroundplayer Qt6::Multimedia Qt6::Quick visualis_ui vi
 target_include_directories(tst_backgroundplayer PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_backgroundsequence Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_backgroundsequence PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_backgroundstep Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_backgroundstep PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_operator Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_operator PRIVATE ${CMAKE_SOURCE_DIR}/app)
 target_compile_definitions(tst_operator PRIVATE FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
