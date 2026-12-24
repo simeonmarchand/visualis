@@ -838,8 +838,8 @@ private slots:
         QVERIFY(!guard.onAir().changingDefault(m_editor->songId(), full, m_editor->arrangements()));
     }
 
-    // Undo and Redo ask before the live item plays without the live slide (#594). A service item changes at once.
-    // A song taken live from the library changes later.
+    // Undo and Redo ask before a step that makes the live item play without the live slide (#594). A service item
+    // changes at once. A song taken live from the library changes later.
     void undoAndRedoAskBeforeTheLiveSlideLeaves_data()
     {
         QTest::addColumn<bool>("inService");
@@ -895,7 +895,7 @@ private slots:
         m_editor->undo();
         QVERIFY(!redoAsks());
 
-        // The group is deleted, comes back, and is deleted again.
+        // The group is deleted, restored, and deleted again.
         m_editor->removeGroup(chorus);
         QVERIFY(!undoAsks());
         m_editor->undo();
@@ -921,6 +921,33 @@ private slots:
         QVERIFY(!m_editor->undoChangesAir(guard.onAir()));
         m_editor->undo();
         QVERIFY(m_editor->undoChangesAir(guard.onAir()));
+    }
+
+    // The library was busy and then refused an edit, so the live copy of a service item is older than the last step.
+    // Undoing a refused edit after that saves the last step, which replaces the live copy (#594).
+    void theUndoOfARefusedEditAsksIfItsSaveReplacesAnOlderLiveCopy()
+    {
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(services->createService("Sunday") && services->addSong(m_editor->songId()));
+        QVERIFY(services->goLive(0, 2));   // the Chorus
+        const AirGuard guard(m_live);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        {
+            OtherProgram other(m_dir.filePath(QString::number(m_n)));
+            QVERIFY(other.holdWriteLock());
+            m_editor->removeGroup(strings(m_editor->groups(), "id")[2]);
+            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(other.releaseLock());
+        }
+        QTRY_VERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        m_editor->setTitle("Amazing Grace (My Chains Are Gone)");
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        QCOMPARE(m_live->groupLabel(), QStringLiteral("Chorus"));
+        QVERIFY(m_editor->undoChangesAir(guard.onAir()));
+        m_editor->undo();
+        QCOMPARE(m_editor->title(), QStringLiteral("Amazing Grace"));
+        QVERIFY(m_live->groupLabel() != QStringLiteral("Chorus"));
     }
 
     // Redo drops a refused edit before it takes its step, so the refused edit can't hide what the step does (#594).
@@ -952,8 +979,8 @@ private slots:
         QCOMPARE(strings(m_editor->sequence(), "label"), (QStringList{"Verse 1", "Chorus", "Chorus"}));
     }
 
-    // Undoing the first step change takes its new arrangement away, and Redo brings it back. The next step change
-    // must go to that arrangement, because the song plays it (#593).
+    // Undoing the first step change removes its new arrangement, and Redo restores it. The next step change must go
+    // to that arrangement, because the song plays it (#593).
     void aStepChangeAfterUndoAndRedoGoesToTheArrangementThatPlays()
     {
         QVERIFY(m_songs->createFromPaste("Simple", "Verse 1\nOne\n\nChorus\nTwo\n\nBridge\nThree\n"));
@@ -3963,7 +3990,8 @@ private slots:
         QVERIFY(shortIsDefault());
     }
 
-    // Edit > Undo and Redo, by the menu and by the key, ask before they take the live slide off the screen (#594).
+    // Edit > Undo and Edit > Redo ask before they take the live slide off the screen (#594). This covers the menu
+    // and the key.
     void theMenusUndoAndRedoAskBeforeTheLiveSlideLeaves()
     {
         QQuickWindow *main = editInMain(m_songs->selectedId());

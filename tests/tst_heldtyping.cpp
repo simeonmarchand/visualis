@@ -541,8 +541,8 @@ private slots:
         QCOMPARE(stored(song(0)), before);
     }
 
-    // Undo in Reflow takes back held typing, which the audience doesn't see. With nothing held, it takes back the
-    // session's edits, and those can take the live slide off the screen (#594).
+    // Undo in Reflow takes back held typing, which the audience doesn't see. If there is no held typing, it takes
+    // back the session's edits. Those can take the live slide off the screen (#594).
     void onlyTheSessionsStepsChangeAir()
     {
         const AirGuard guard(m_live);
@@ -557,7 +557,7 @@ private slots:
         QVERIFY(!m_typing->redoChangesAir(guard.onAir()));
         QVERIFY(m_typing->undoChangesAir(guard.onAir()));
 
-        // The text field took the typing back by itself, less than a pause ago. Undo is the session's again.
+        // The text field took the typing back itself, less than a pause ago. Undo acts on the session again.
         type(song(0), "Amazing grace", "Typed");
         typeOnly(song(0), "Typed", "Amazing grace");
         m_typing->prepareUndo();

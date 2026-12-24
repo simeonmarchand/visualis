@@ -1845,7 +1845,7 @@ bool SongEditor::deleteSong()
 
 void SongEditor::fitArrangement()
 {
-    // It's null for a song that had no arrangements, and an undo, a redo or another program can add some (#593).
+    // This is null for a song that had no arrangements. An undo, a redo or another program can add some (#593).
     if (!m_song.arrangement(m_arrangement))
         m_arrangement = openingArrangement(m_song);
 }
@@ -1877,7 +1877,7 @@ void SongEditor::undo()
 
 bool SongEditor::undoChangesAir(const OnAir &onAir) const
 {
-    // Undo goes back to the baseline after a refused edit, which the library and the live copy never had.
+    // After a refused edit, undo goes back to the baseline. The library and the live copy never had that edit.
     const Song *after = hasRefusedEdit() ? &m_history.baseline() : m_history.nextUndo();
     return after && onAir.changingSong(m_history.baseline(), *after);
 }

@@ -115,7 +115,7 @@ Visualis asks before you do any of these:
 - **Disable or delete the live slide** in Edit mode. Visualis also asks before you remove the slide's group from the song or from the arrangement's order.
 - **Remove the live slide's group from the order** in Show mode's Arrangements bar, if the group is in the order only once. You can't undo this in Show mode.
 - **Switch to an arrangement without the live slide.** You switch when you pick another arrangement for the live service item. You also switch when you make another arrangement the song's default, in Edit mode or in Show mode's Arrangements bar.
-- **Undo or redo a change to the live song** in Edit or Reflow mode, if the live slide would leave the screen. For example, Undo can bring back an arrangement without the slide. Visualis doesn't ask if only the slide's words or look change.
+- **Undo or redo a change to the live song** in Edit or Reflow mode, if that would take the live slide off the screen. For example, Undo can bring back an arrangement that doesn't have the slide. Visualis doesn't ask if only the slide's words or look change.
 
 After you use **Clear All**, Visualis stops asking before these actions, with one exception. It still asks before you quit if the stage output shows a stage message or timer. In Show mode, you can then delete, cut or disable the slide you cleared.
 

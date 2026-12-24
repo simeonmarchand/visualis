@@ -72,7 +72,7 @@ bool dropsLiveGroup(const QStringList &groupIds, const LiveState &live)
     return live.currentSlide() && !groupIds.contains(live.currentSlide()->groupId.toString(QUuid::WithoutBraces));
 }
 
-// The slides the live item plays once it takes in `song`. Templates don't change which slides those are.
+// The slides that the live item plays once it takes in `song`. Templates don't change which slides play.
 QList<LiveSlide> slidesPlayed(const LiveItem &live, const Song &song)
 {
     const TemplateSet templates = templateSet({});
@@ -92,15 +92,15 @@ QStringList groupSlides(const Song &song, const QUuid &id)
     return group ? group->slides : QStringList();
 }
 
-// Whether a change to a group's slides puts another slide at `place`, where the live slide is tracked
-// (followLiveSlide). If this returns false, at most the words there changed.
+// Whether a change to a group's slides puts another slide at `place`, where followLiveSlide tracks the live
+// slide. If this returns false, at most the words there changed.
 bool anotherSlideTakesPlace(const QStringList &before, const QStringList &after, int place)
 {
     const QString was = before.value(place), now = after.value(place);
     if (was == now)
         return false;
-    // The old slide moved to another place, or the new one came from another place. Counting leaves out a slide
-    // that has the same words and stayed where it is.
+    // The old slide moved to another place, or the new one came from another place. The count leaves out a slide
+    // that has the same words and the same place.
     return before.size() != after.size() || after.count(was) >= before.count(was) || before.count(now) >= after.count(now);
 }
 
@@ -218,9 +218,10 @@ bool OnAir::changingSong(const Song &before, const Song &after) const
     const LiveItem &item = live->item();
     const SongSlide &onScreen = *live->currentSlide();
     const QList<LiveSlide> was = slidesPlayed(item, before), now = slidesPlayed(item, after);
-    // A service item takes in the step at once, so what counts is the difference from the live copy, which can be
-    // older than `before`. The same goes for a song that played nothing, because its live copy kept the old slides.
-    // Any other library song catches up later, so what counts is what this step changes.
+    // A service item takes in the step at once, so the difference from the live copy counts. The live copy can be
+    // older than `before`. This also applies to a song that played nothing, because its live copy kept the old
+    // slides.
+    // Any other library song catches up later, so only this step's changes count.
     const bool fromLiveCopy = item.source || was.isEmpty();
     if (!fromLiveCopy && !plays(was, onScreen))
         return false;   // it was leaving before this step

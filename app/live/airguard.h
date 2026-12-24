@@ -68,8 +68,8 @@ public:
     Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QString &entryId,
                                              const QVariantList &arrangements) const;
     // For Undo and Redo in Edit, which can change anything in the song (#594). `before` and `after` are the song
-    // before and after the step. This returns true if the live item then plays without the live slide, or if
-    // another slide of its group takes its place. It returns false if only the slide's words or look change.
+    // before and after the step. This returns true if the live item would then play without the live slide, or if
+    // another slide of its group would take its place. It returns false if only the slide's words or look change.
     // A song taken live from the library changes when its live copy catches up.
     bool changingSong(const visualis::Song &before, const visualis::Song &after) const;
 
@@ -81,8 +81,8 @@ public:
     friend bool operator==(const OnAir &, const OnAir &) = default;
 };
 
-// Whether an edit would change what's on air (#514, #530, #558, #567, #580, #594). Edit and Show's Arrangements bar
-// ask before such an edit, and so do Undo and Redo. Show's menus and the Edit menu's slide commands refuse it.
+// Whether an edit would change what's on air (#514, #530, #558, #567, #580, #594). Edit, Show's Arrangements
+// bar, Undo and Redo ask before such an edit. Show's menus and the Edit menu's slide commands refuse it.
 class AirGuard : public QObject
 {
     Q_OBJECT

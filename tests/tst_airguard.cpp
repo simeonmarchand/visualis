@@ -31,7 +31,7 @@ Song joy()
 
 LiveItem taken(const Song &song, const QUuid &arrangement = {}) { return liveSong(song, arrangement, templateSet({}), {}); }
 
-// The song as an item of a service. `order` is its Planning Center order.
+// The song as a service item. `order` is its Planning Center order.
 LiveItem inService(const Song &song, const QStringList &order = {})
 {
     ServiceItem item;
@@ -394,7 +394,7 @@ private slots:
     }
 
     // A service item with its own arrangement or a Planning Center order ignores the song's default. A Planning
-    // Center order finds its groups by their labels, so a rename can take one out.
+    // Center order finds its groups by their labels, so renaming a group can remove it from the order.
     void aStepCountsOnlyIfTheLiveItemPlaysIt()
     {
         LiveState live;
@@ -411,8 +411,8 @@ private slots:
         QVERIFY(guard.onAir().changingSong(song, renamed));
     }
 
-    // The live copy can be older than the song in Edit. A song from the library catches up later, and an item
-    // whose order lost all its steps keeps its old slides.
+    // The live copy can be older than the song in Edit. A song from the library catches up later. An item whose
+    // order lost all its steps keeps its old slides.
     void aStepIsJudgedByWhatsOnScreen()
     {
         LiveState live;
@@ -436,20 +436,20 @@ private slots:
             QVERIFY(!changes(empty, song));
             QVERIFY(changes(empty, brief));            // the order plays again, without the chorus
         }
-        // A service item takes in every saved step at once, so this one replaces an older copy.
+        // A service item takes in every saved step at once, so this step replaces an older copy.
         QVERIFY(changes(brief, briefRetitled));
 
-        // The words on screen are the old ones, and so is their slide.
+        // The screen shows the old words, on the old slide.
         Song reworded = song;
         reworded.groups[1].slides[0] = "And heaven and angels sing";
         QVERIFY(live.show(taken(song), 2));
         QVERIFY(!changes(reworded, song));
         QVERIFY(!changes(song, reworded));
 
-        // The live copy of a service item is older, and the step only changes the words of its slide.
+        // The live copy of a service item is older, and the step changes only the words of its slide.
         QVERIFY(live.show(inService(song), 2));
         QVERIFY(!changes(brief, reworded));
-        // The live copy's slide has moved since, so the step's save puts another slide on screen.
+        // The live copy's slide has moved since, so saving the step puts another slide on screen.
         Song moved = song, movedRetitled;
         moved.groups[0].slides.move(0, 1);
         movedRetitled = moved;

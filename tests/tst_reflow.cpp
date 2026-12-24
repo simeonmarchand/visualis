@@ -603,8 +603,8 @@ private slots:
         QVERIFY(m_live->groupLabel() != QStringLiteral("Tag"));
     }
 
-    // The first Undo takes the typing back in the text field. The second comes before Reflow has seen that, so
-    // Reflow must catch up before it decides whether to ask (#594).
+    // The first Undo takes the typing back in the text field. The second comes before Reflow has read that change,
+    // so Reflow must catch up before it decides whether to ask (#594).
     void aQuickSecondUndoAsksToo()
     {
         QQuickWindow *window = liveReflowWindow();

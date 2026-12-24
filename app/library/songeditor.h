@@ -140,8 +140,8 @@ public:
     // Call this before undoChangesAir() or redoChangesAir(). It saves a waiting style edit, because a refused
     // save clears the history.
     Q_INVOKABLE void prepareUndo() { flush(); }
-    // Whether undo() or redo() would take the slide on air off the screen (#594). Neither changes the song or
-    // its history.
+    // Whether undo() or redo() would take the live slide off the screen (#594). Calling these doesn't change the
+    // song or its history.
     Q_INVOKABLE bool undoChangesAir(const OnAir &onAir) const;
     Q_INVOKABLE bool redoChangesAir(const OnAir &onAir) const;
     // Ends the undo step that Reflow's typing is adding to. Reflow calls this when the text

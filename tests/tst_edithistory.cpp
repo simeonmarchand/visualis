@@ -39,7 +39,7 @@ private slots:
         QVERIFY(!h.redo({30, "now"}));
     }
 
-    // SongEditor asks before some steps (#594), so it has to see a step without taking it.
+    // SongEditor asks before some steps (#594), so it has to read a step without taking it.
     void theNextStepsCanBeReadWithoutTakingThem()
     {
         History h(sameTens, clock());
