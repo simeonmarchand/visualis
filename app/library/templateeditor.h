@@ -188,9 +188,9 @@ public:
     // The text size control (#390) sets maxSize. It also sets minSize to the same value when
     // `fixed` is true or when minSize would otherwise be larger than maxSize.
     Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
-    // Choosing a fixed text size sets minSize to maxSize. Choosing shrink to fit sets minSize back
-    // to shrinkToFitMinSize. A size already in the chosen mode is left unchanged.
-    Q_INVOKABLE void setFixedScaling(bool fixed);
+    // Sets how the text gets its size (withTextScaling), in an undo step of its own. `scaling` is a name
+    // that textScalingFromName accepts. Any other name changes nothing.
+    Q_INVOKABLE void setTextScaling(const QString &scaling);
     // The Box align buttons (#390) put the box against the template's safe area, or center it.
     // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
     Q_INVOKABLE void alignFrame(const QString &edge);

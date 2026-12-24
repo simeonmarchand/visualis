@@ -959,6 +959,7 @@ private slots:
         QTest::newRow("weight") << QByteArray("{'weight': 800}");
         QTest::newRow("maxSize") << QByteArray("{'maxSize': 0.1}");
         QTest::newRow("minSize") << QByteArray("{'minSize': 0.02}");
+        QTest::newRow("growToFit") << QByteArray("{'growToFit': true}");
         QTest::newRow("color") << QByteArray("{'color': '#ffcc00'}");
         QTest::newRow("align") << QByteArray("{'align': 'left'}");
         QTest::newRow("verticalAlign") << QByteArray("{'verticalAlign': 'bottom'}");
@@ -974,7 +975,7 @@ private slots:
         QTest::newRow("letterSpacing") << QByteArray("{'letterSpacing': 0.1}");
         QTest::newRow("justify") << QByteArray("{'align': 'justify'}");
         QTest::newRow("opacity") << QByteArray("{'opacity': 0.5}");
-        QTest::newRow("fill") << QByteArray("{'fill': {'enabled': true, 'color': '#203040', 'opacity': 0.4, 'radius': 0.02, 'padding': 0.01}}");
+        QTest::newRow("fill") << QByteArray("{'fill': {'enabled': true, 'color': '#203040', 'opacity': 0.4, 'radius': 0.02, 'padding': 0.01, 'lines': true}}");
     }
 
     void eachPropertyAppliesAndPersists()
@@ -1068,18 +1069,36 @@ private slots:
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.12);
     }
 
-    void fixedScalingSetsTheSmallestSizeToTheLargest()
+    void choosingAScalingSetsTheSmallestSizeAndGrowth()
     {
         m_editor->create("Ours");
-        m_editor->setFixedScaling(true);
+        m_editor->setTextScaling("fixed");
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.085);
-        m_editor->setFixedScaling(false);
+        m_editor->setTextScaling("shrink");
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.035);
         m_editor->setStyle(map("{'maxSize': 0.02, 'minSize': 0.02}"));
-        m_editor->setFixedScaling(false);
+        m_editor->setTextScaling("shrink");
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.015);
         QVERIFY(m_editor->flush());
         QCOMPARE(storedStyle().minSize, 0.015);
+
+        // Text that grows can still shrink (#402). Each choice is one undo step.
+        m_editor->setTextScaling("fixed");
+        m_editor->setTextScaling("fill");
+        QCOMPARE(m_editor->style().value("growToFit").toBool(), true);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.015);
+        QVERIFY(m_editor->flush());
+        QVERIFY(storedStyle().growToFit);
+        m_editor->setTextScaling("shrink");
+        QCOMPARE(m_editor->style().value("growToFit").toBool(), false);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("growToFit").toBool(), true);
+        m_editor->undo();
+        QCOMPARE(m_editor->style().value("growToFit").toBool(), false);
+        QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.02);
+        const QVariantMap before = m_editor->style();
+        m_editor->setTextScaling("stretch");   // no such choice
+        QCOMPARE(m_editor->style(), before);
     }
 
     // Box align puts a box against the safe area, or centers it. A stage template uses Default's

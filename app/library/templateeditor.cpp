@@ -432,13 +432,17 @@ void TemplateEditor::setTextSize(double maxSize, bool fixed)
     setStyle(change);
 }
 
-void TemplateEditor::setFixedScaling(bool fixed)
+void TemplateEditor::setTextScaling(const QString &scaling)
 {
-    const TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r || fixed == hasFixedSize(r->style))
+    TextRegion *r = m_tmpl.region(m_regionId);
+    const std::optional<TextScaling> chosen = textScalingFromName(scaling);
+    if (!r || !chosen || !requireEditable())
         return;
-    const double maxSize = r->style.maxSize;
-    setStyle({{QStringLiteral("minSize"), fixed ? maxSize : shrinkToFitMinSize(maxSize)}});
+    const RegionStyle style = withTextScaling(r->style, *chosen, r->style);
+    if (style == r->style)
+        return;
+    r->style = style;
+    edited({});
 }
 
 void TemplateEditor::alignFrame(const QString &edge)

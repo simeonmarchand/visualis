@@ -2518,6 +2518,100 @@ private slots:
         QCOMPARE(previewStyle(1).rotation, 30.0);
     }
 
+    // The Scaling control's choices on one slide (#402). Each is one undo step.
+    void aSlideChoosesHowItsTextScales()
+    {
+        const RegionStyle base = previewStyle(1);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideScaling("fill");
+        QVERIFY(previewStyle(1).growToFit);
+        QCOMPARE(previewStyle(1).minSize, base.minSize);
+        QCOMPARE(m_editor->overriddenProperties(), QStringList{"growToFit"});
+
+        m_editor->setSlideScaling("fixed");
+        QVERIFY(!previewStyle(1).growToFit);
+        QCOMPARE(previewStyle(1).minSize, base.maxSize);
+        QCOMPARE(m_editor->overriddenProperties(), QStringList{"minSize"});
+
+        // From a fixed size, the text can shrink again.
+        m_editor->setSlideScaling("fill");
+        QCOMPARE(previewStyle(1).minSize, base.minSize);
+        QCOMPARE(m_editor->overriddenProperties(), QStringList{"growToFit"});
+
+        m_editor->setSlideScaling("shrink");
+        QCOMPARE(previewStyle(1), base);
+        QVERIFY(m_editor->overriddenProperties().isEmpty());
+
+        m_editor->undo();
+        QVERIFY(previewStyle(1).growToFit);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).minSize, base.maxSize);
+        m_editor->undo();
+        QVERIFY(previewStyle(1).growToFit);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1), base);
+
+        m_editor->setSlideScaling("stretch");   // no such choice
+        QCOMPARE(previewStyle(1), base);
+    }
+
+    // The selected slides get the same choice, each with its own text size, in one undo step (#402).
+    void selectedSlidesScaleTogether()
+    {
+        const RegionStyle base = previewStyle(1);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideTextSize(0.06, true);
+        const RegionStyle fixed = previewStyle(1);
+        m_editor->selectSlide(slideKey(2), true);
+        QVERIFY(m_editor->mixedProperties().contains("minSize"));
+        m_editor->setSlideScaling("fill");
+        for (int i : {1, 2}) {
+            QVERIFY(previewStyle(i).growToFit);
+            QCOMPARE(previewStyle(i).minSize, base.minSize);
+        }
+        QCOMPARE(previewStyle(1).maxSize, 0.06);
+        QVERIFY(!m_editor->mixedProperties().contains("growToFit"));
+
+        m_editor->undo();
+        QCOMPARE(previewStyle(1), fixed);
+        QCOMPARE(previewStyle(2), base);
+        QVERIFY(!m_editor->mixedProperties().contains("growToFit"));
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideScaling("fill");
+        m_editor->selectSlide(slideKey(2), true);
+        QVERIFY(m_editor->mixedProperties().contains("growToFit"));
+    }
+
+    // The Scaling row's reset undoes both properties that a choice can set, in one undo step (#402).
+    void resettingTheScalingFollowsTheTemplateAgain()
+    {
+        const RegionStyle base = previewStyle(1);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("minSize", 0.05);
+        m_editor->setSlideScaling("fill");
+        QCOMPARE(m_editor->overriddenProperties(), (QStringList{"growToFit", "minSize"}));
+        const RegionStyle filled = previewStyle(1);
+        m_editor->resetSlideScaling();
+        QCOMPARE(previewStyle(1), base);
+        QVERIFY(m_editor->overriddenProperties().isEmpty());
+        m_editor->undo();
+        QCOMPARE(previewStyle(1), filled);
+    }
+
+    // Paste Style copies the choice and the fill behind the lines (#402).
+    void pasteStyleCopiesGrowthAndTheLineFill()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideScaling("fill");
+        m_editor->setSlideProperty("fill.enabled", true);
+        m_editor->setSlideProperty("fill.lines", true);
+        QVERIFY(m_editor->copySlideStyle());
+        m_editor->selectSlide(slideKey(2), false);
+        QVERIFY(m_editor->pasteSlideStyle());
+        QCOMPARE(previewStyle(2), previewStyle(1));
+        QVERIFY(previewStyle(2).growToFit && previewStyle(2).fill.lines);
+    }
+
     // Only a turned box can stick out past the edge. Turning it upright with the field or the reset
     // moves it back onto the output in the same undo step (#401).
     void turningABoxUprightBringsItBackOntoTheOutput_data()
@@ -2810,7 +2904,7 @@ private slots:
 
         // Atomic Fixed scaling & raising/lowering text size never produces warnings or flips mode.
         m_editor->selectSlide(slideKey(1), false);
-        m_editor->setSlideFixedScaling(true);
+        m_editor->setSlideScaling("fixed");
         QVERIFY(m_editor->warnings().isEmpty());
         QCOMPARE(previewStyle(1).minSize, previewStyle(1).maxSize);
         m_editor->setSlideTextSize(0.10, true);
@@ -2821,7 +2915,7 @@ private slots:
         QVERIFY(m_editor->warnings().isEmpty());
         QCOMPARE(previewStyle(1).maxSize, 0.06);
         QCOMPARE(previewStyle(1).minSize, 0.06);
-        m_editor->setSlideFixedScaling(false);
+        m_editor->setSlideScaling("shrink");
         QVERIFY(previewStyle(1).minSize < previewStyle(1).maxSize);
 
         // Explicit key copySlideStyle(key) copies from that key even during multi-select,
@@ -4583,6 +4677,24 @@ private slots:
         QTRY_VERIFY(fillEnabled && fillEnabled->isVisible());
         clickItem(fillEnabled);
         QTRY_COMPARE(windowEditor->slideStyle()["fill"].toMap()["enabled"].toBool(), true);
+
+        // The fill goes behind the lines instead, and the text grows (#402).
+        QQuickItem *fillLines = findItem(boxTab, "fillLinesControl");
+        QVERIFY(fillLines && fillLines->isVisible());
+        QMetaObject::invokeMethod(fillLines, "activated", Q_ARG(int, 1));
+        QTRY_COMPARE(windowEditor->slideStyle()["fill"].toMap()["lines"].toBool(), true);
+        QMetaObject::invokeMethod(fillLines, "activated", Q_ARG(int, 0));
+        QTRY_COMPARE(windowEditor->slideStyle()["fill"].toMap()["lines"].toBool(), false);
+        QQuickItem *scaling = findItem(textTab, "textScalingChoice");
+        QVERIFY(scaling);
+        QMetaObject::invokeMethod(scaling, "activated", Q_ARG(int, 2));
+        QTRY_COMPARE(windowEditor->slideStyle()["growToFit"].toBool(), true);
+        QTRY_COMPARE(scaling->property("currentIndex").toInt(), 2);
+        QQuickItem *resetScaling = findItem(textTab, "reset_minSize");
+        QVERIFY(resetScaling);
+        QMetaObject::invokeMethod(resetScaling, "clicked");
+        QTRY_COMPARE(windowEditor->slideStyle()["growToFit"].toBool(), false);
+        QTRY_COMPARE(scaling->property("currentIndex").toInt(), 0);
 
         // Inline WYSIWYG editor reflects italic, underline, strikeout, capitalization, and letterSpacing.
         QQuickItem *inlineEd = findItem(regionBox, "inlineSlideEditor");

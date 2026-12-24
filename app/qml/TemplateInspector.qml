@@ -443,6 +443,7 @@ InspectorFrame {
                 refWidth: inspector.refWidth
                 refHeight: inspector.refHeight
                 resettable: false
+                lineFillOffered: !inspector.stageKind
                 onAlignRequested: edge => inspector.editor.alignFrame(edge)
                 onEdited: (path, value) => inspector.editor.setStyle(inspector.nested(path, value))
                 onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
@@ -481,12 +482,13 @@ InspectorFrame {
                            : ""
                 // A built-in's look can still be copied.
                 editable: !inspector.editor.builtIn
+                growthOffered: !inspector.stageKind
                 refHeight: inspector.refHeight
                 // A name being typed goes to the box it was typed for.
                 onRegionChosen: id => inspector.boxPicked(id)
                 onEdited: (path, value) => inspector.editor.setStyle(inspector.nested(path, value))
                 onTextSizeEdited: (size, fixed) => inspector.editor.setTextSize(size, fixed)
-                onFixedScalingToggled: fixed => inspector.editor.setFixedScaling(fixed)
+                onScalingChosen: scaling => inspector.editor.setTextScaling(scaling)
                 onCopyStyleRequested: inspector.editor.copyStyle()
                 onPasteStyleRequested: inspector.editor.pasteStyle()
                 onOutlineToggled: textPanel.outlineExpanded = !textPanel.outlineExpanded

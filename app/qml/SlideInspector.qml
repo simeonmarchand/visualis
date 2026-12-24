@@ -387,7 +387,8 @@ InspectorFrame {
                     }
                     onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                     onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                    onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                    onScalingChosen: scaling => inspector.session.setSlideScaling(scaling)
+                    onScalingResetRequested: inspector.session.resetSlideScaling()
                     onResetRequested: path => inspector.session.resetSlideProperty(path)
                     onCopyStyleRequested: inspector.session.copySlideStyle()
                     onPasteStyleRequested: inspector.session.pasteSlideStyle()
@@ -519,7 +520,8 @@ InspectorFrame {
                 }
                 onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                 onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                onScalingChosen: scaling => inspector.session.setSlideScaling(scaling)
+                onScalingResetRequested: inspector.session.resetSlideScaling()
                 onResetRequested: path => inspector.session.resetSlideProperty(path)
                 onCopyStyleRequested: inspector.session.copySlideStyle()
                 onPasteStyleRequested: inspector.session.pasteSlideStyle()

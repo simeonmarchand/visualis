@@ -338,6 +338,25 @@ private slots:
         QCOMPARE(*effectiveStyle(t, "main", o), expected);
     }
 
+    // A slide's Scaling choice is stored only where it differs from the template, so a slide can turn off the
+    // growth its template sets, and turning it on again follows the template (#402).
+    void aScalingChoiceOverridesOnlyWhatDiffers()
+    {
+        Template t = builtInLyricsTemplate();
+        t.region("main")->style.growToFit = true;
+        QJsonObject o{{"notes", "Softly"}};
+        const QJsonObject clean = o;
+        QCOMPARE(overrides::setTextScaling(o, "main", t, TextScaling::ShrinkToFit), QString());
+        QCOMPARE(overrides::overriddenProperties(o, "main"), QStringList{"growToFit"});
+        QVERIFY(!effectiveStyle(t, "main", o)->growToFit);
+        QCOMPARE(overrides::setTextScaling(o, "main", t, TextScaling::Fixed), QString());
+        QCOMPARE(textScaling(*effectiveStyle(t, "main", o)), TextScaling::Fixed);
+        QCOMPARE(overrides::setTextScaling(o, "main", t, TextScaling::FillBox), QString());
+        QCOMPARE(o, clean);
+        QCOMPARE(overrides::setTextScaling(o, "reference", t, TextScaling::Fixed), QString());   // no such box
+        QCOMPARE(o, clean);
+    }
+
     // Several properties are set together or not at all.
     void severalPropertiesAreSetTogether()
     {

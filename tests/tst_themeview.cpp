@@ -459,6 +459,10 @@ private slots:
         click(scrolledTo(themeItem("fillSectionHeader")));
         click(scrolledTo(themeItem("fillEnabledCheck")));
         QVERIFY(m_editor->style().value("fill").toMap().value("enabled").toBool());
+        QQuickItem *lines = scrolledTo(themeItem("fillLinesControl"));   // #402
+        QVERIFY(lines && lines->isVisible());
+        QMetaObject::invokeMethod(lines, "activated", Q_ARG(int, 1));
+        QVERIFY(m_editor->style().value("fill").toMap().value("lines").toBool());
         QVERIFY(!themeItem("resetBoxFrame")->isVisible());   // a template has nothing to reset to
     }
 
@@ -526,6 +530,9 @@ private slots:
         QVERIFY(scaling);
         QMetaObject::invokeMethod(scaling, "activated", Q_ARG(int, 1));
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.1);
+        QMetaObject::invokeMethod(scaling, "activated", Q_ARG(int, 2));   // #402
+        QVERIFY(m_editor->style().value("growToFit").toBool());
+        QTRY_COMPARE(scaling->property("currentIndex").toInt(), 2);
 
         QQuickItem *opacity = themeItem("boxOpacitySlider");
         QVERIFY(opacity);
@@ -540,6 +547,22 @@ private slots:
         QTRY_VERIFY((spacing = findItem(m_window->contentItem(), "letterSpacingStepper")));
         QMetaObject::invokeMethod(spacing, "valueEdited", Q_ARG(double, 0.1));
         QCOMPARE(m_editor->style().value("letterSpacing").toDouble(), 0.1);
+    }
+
+    // The stage draws a fill behind the whole box and never grows text, so a stage template offers neither
+    // choice (#402). A style pasted from a lyrics template can still carry both.
+    void aStageTemplateOffersNoLineFillOrGrowth()
+    {
+        QVERIFY(openThemeView());
+        m_editor->create("Band", "stage");
+        m_editor->setStyle(map("{'growToFit': true, 'fill': {'enabled': true, 'lines': true}}"));
+        openTab(1);
+        click(scrolledTo(themeItem("fillSectionHeader")));
+        QTRY_VERIFY(themeItem("fillEnabledCheck")->isVisible());
+        QVERIFY(!themeItem("fillLinesControl")->isVisible());
+        openTab(2);
+        QCOMPARE(themeItem("textScalingChoice")->property("count").toInt(), 2);
+        QCOMPARE(themeItem("textScalingChoice")->property("currentIndex").toInt(), 0);
     }
 
     // Escape mid-drag puts the frame back and leaves the template as it was.
@@ -1793,7 +1816,7 @@ private slots:
             {"templateName", "templateBackground", "safeAreaX", "safeAreaY", "contentTransition", "backgroundTransition", "creditSlides"},
             {"regionName", "alignBox_left", "alignBox_bottom", "boxStepper_x", "boxStepper_y", "boxStepper_w", "boxStepper_h"},
             {"copyStyleButton", "pasteStyleButton", "fontFamily", "formatBoldButton", "typographySettingsButton",
-             "textHAlignControl", "textVAlignControl"}};
+             "textScalingChoice", "textHAlignControl", "textVAlignControl"}};
         const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
         for (int tab = 0; tab < tabs.size(); ++tab) {
             openTab(tab);

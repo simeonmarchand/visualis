@@ -161,7 +161,8 @@ public:
     Q_INVOKABLE virtual bool copySlideStyle(const QString &key = {}) = 0;
     Q_INVOKABLE virtual bool pasteSlideStyle() = 0;
     Q_INVOKABLE virtual void setSlideTextSize(double maxSize, bool fixed) = 0;
-    Q_INVOKABLE virtual void setSlideFixedScaling(bool fixed) = 0;
+    Q_INVOKABLE virtual void setSlideScaling(const QString &scaling) = 0;
+    Q_INVOKABLE virtual void resetSlideScaling() = 0;
     Q_INVOKABLE virtual void setSlideProperty(const QString &path, const QVariant &value) = 0;
     Q_INVOKABLE virtual void resetSlideProperty(const QString &path) = 0;
     Q_INVOKABLE virtual void resetSlides() = 0;
@@ -253,7 +254,8 @@ public:
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }
     void setSlideTextSize(double, bool) override {}
-    void setSlideFixedScaling(bool) override {}
+    void setSlideScaling(const QString &) override {}
+    void resetSlideScaling() override {}
     void setSlideProperty(const QString &, const QVariant &) override {}
     void resetSlideProperty(const QString &) override {}
     void resetSlides() override {}

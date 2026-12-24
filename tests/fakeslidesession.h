@@ -209,7 +209,8 @@ public:
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }
     void setSlideTextSize(double, bool) override {}
-    void setSlideFixedScaling(bool) override {}
+    void setSlideScaling(const QString &) override {}
+    void resetSlideScaling() override {}
     void selectSlide(const QString &k, bool extend) override
     {
         if (!extend)

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The text style controls in Edit mode's Right Inspector (#179) and in Theme mode (#390):
-// Copy/Paste Style clipboard, Font/Weight/Size (reference px), Color, Scaling (Shrink to Fit vs Fixed),
+// Copy/Paste Style clipboard, Font/Weight/Size (reference px), Color, Scaling (Shrink to Fit, Fixed or Fill the Box),
 // Line Height, segmented H/V alignment bars, and collapsible Outline & Shadow sections.
 ColumnLayout {
     id: panel
@@ -30,13 +30,17 @@ ColumnLayout {
     property string colorNote: ""
     readonly property bool colorFixed: colorNote !== ""
 
+    // False for a stage template, whose text never grows (#402).
+    property bool growthOffered: true
+
     property bool outlineExpanded: false
     property bool shadowExpanded: false
 
     signal regionChosen(string id)
     signal edited(string path, var value)
     signal textSizeEdited(real maxSize, bool fixed)
-    signal fixedScalingToggled(bool fixed)
+    signal scalingChosen(string scaling)   // a name in `scalings`
+    signal scalingResetRequested()
     signal resetRequested(string path)
     signal copyStyleRequested()
     signal pasteStyleRequested()
@@ -45,8 +49,11 @@ ColumnLayout {
 
     readonly property real maxSizeVal: style && style.maxSize !== undefined ? style.maxSize : 0.085
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
-    // This tolerance matches kFixedSizeTolerance in core/template/template.h, which the editors use.
-    readonly property bool isFixedScaling: Math.abs(maxSizeVal - minSizeVal) < 0.0005
+    // The names that textScalingFromName in core/template/template.h accepts, in menu order.
+    readonly property list<string> scalings: growthOffered ? ["shrink", "fixed", "fill"] : ["shrink", "fixed"]
+    // As textScaling in core/template/template.h, with its kFixedSizeTolerance.
+    readonly property string scaling: growthOffered && style?.growToFit ? "fill"
+        : Math.abs(maxSizeVal - minSizeVal) < 0.0005 ? "fixed" : "shrink"
     readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
     readonly property bool isItalic: !!(style && style.italic)
     readonly property bool isUnderline: !!(style && style.underline)
@@ -177,7 +184,13 @@ ColumnLayout {
             value: Math.round(panel.maxSizeVal * panel.refHeight)
             onValueEdited: px => {
                 const frac = Math.min(0.25, Math.max(0.01, Math.round((px / panel.refHeight) * 10000) / 10000))
-                panel.textSizeEdited(frac, panel.isFixedScaling)
+                panel.textSizeEdited(frac, panel.scaling === "fixed")
+            }
+
+            HoverHandler { id: sizeHover }
+            VTooltip {
+                visible: sizeHover.hovered && panel.scaling === "fill"
+                text: "Sets where the lines break. The text then grows to fill the box."
             }
         }
     }
@@ -392,26 +405,26 @@ ColumnLayout {
         }
     }
 
-    // Scaling (Shrink to Fit vs Fixed).
+    // Scaling (Shrink to Fit, Fixed or Fill the Box). A choice sets minSize and growToFit.
     VInspectorRow {
         enabled: panel.editable
         Layout.fillWidth: true
         label: "Scaling"
         labelWidth: 74
-        overridden: panel.isOverridden("minSize")
-        mixed: panel.isMixed("minSize")
+        overridden: panel.isOverridden("minSize") || panel.isOverridden("growToFit")
+        mixed: panel.isMixed("minSize") || panel.isMixed("growToFit")
         resetObjectName: "reset_minSize"
-        onResetRequested: panel.resetRequested("minSize")
+        onResetRequested: panel.scalingResetRequested()
 
         VComboBox {
             id: scalingChoice
             objectName: "textScalingChoice"
             Layout.fillWidth: true
-            model: ["Shrink to Fit", "Fixed"]
-            currentIndex: panel.isFixedScaling ? 1 : 0
-            function resync() { currentIndex = Qt.binding(() => panel.isFixedScaling ? 1 : 0) }
+            model: ["Shrink to Fit", "Fixed", "Fill the Box"].slice(0, panel.scalings.length)
+            currentIndex: panel.scalings.indexOf(panel.scaling)
+            function resync() { currentIndex = Qt.binding(() => panel.scalings.indexOf(panel.scaling)) }
             onActivated: idx => {
-                panel.fixedScalingToggled(idx === 1)
+                panel.scalingChosen(panel.scalings[idx])
                 Qt.callLater(resync)
             }
         }
@@ -420,7 +433,7 @@ ColumnLayout {
     VInspectorRow {
         enabled: panel.editable
         Layout.fillWidth: true
-        visible: !panel.isFixedScaling
+        visible: panel.scaling !== "fixed"
         label: "Min Size"
         labelWidth: 74
         overridden: panel.isOverridden("minSize")
