@@ -43,12 +43,8 @@ QVariantList arrangementsOf(const Song &song)
     const QUuid first = song.arrangements.isEmpty() ? QUuid() : song.arrangements.first().id;
     const QUuid byDefault = song.defaultArrangement.isNull() ? first : song.defaultArrangement;
     QVariantList list;
-    for (const Arrangement &a : song.arrangements) {
-        QStringList groups;
-        for (const QUuid &group : a.sequence)
-            groups << idText(group);
-        list << QVariantMap{{"id", idText(a.id)}, {"isDefault", a.id == byDefault}, {"groupIds", groups}};
-    }
+    for (const Arrangement &a : song.arrangements)
+        list << QVariantMap{{"id", idText(a.id)}, {"isDefault", a.id == byDefault}, {"groupIds", stepGroupIds(a.sequence)}};
     return list;
 }
 
@@ -297,29 +293,22 @@ private slots:
         item.kind = ServiceItem::Kind::Song;
         item.ref = song.id;
         const auto take = [&](int slide) { return live.show(liveItem(item, song, templateSet({}), {}), slide); };
-        const auto changes = [&](const QString &arrangement) {
-            return guard.onAir().changingItemArrangement(idText(item.id), arrangement, arrangementsOf(song));
+        const auto changes = [&](const QUuid &arrangement) {
+            return guard.onAir().changingItemArrangement(idText(item.id), stepGroupIds(song.playOrder(arrangement)));
         };
-        const QString followDefault = "__default__";   // the menu's entry, not an arrangement's id
         QVERIFY(take(2));   // the chorus
-        QVERIFY(changes(idText(brief)));
-        QVERIFY(!changes(idText(full)));
-        QVERIFY(!guard.onAir().changingItemArrangement(idText(QUuid::createUuid()), idText(brief), arrangementsOf(song)));
-
-        item.arrangement = full;
-        QVERIFY(take(2));
-        QVERIFY(!changes(followDefault));
-        song.defaultArrangement = brief;
-        QVERIFY(changes(followDefault));
+        QVERIFY(changes(brief));
+        QVERIFY(!changes(full));
+        QVERIFY(!guard.onAir().changingItemArrangement(idText(QUuid::createUuid()), stepGroupIds(song.playOrder(brief))));
 
         // An arrangement replaces the item's Planning Center order.
         item.customSequence = {"Chorus", "Verse"};
         QVERIFY(take(0));
-        QVERIFY(changes(idText(brief)));
-        QVERIFY(!changes(idText(full)));
+        QVERIFY(changes(brief));
+        QVERIFY(!changes(full));
 
         QVERIFY(live.show(taken(song, full), 2));   // live from the library, so no item is live
-        QVERIFY(!changes(idText(brief)));
+        QVERIFY(!changes(brief));
     }
 
     // A Planning Center order belongs to one service item, and goes live as an arrangement with the item's id.

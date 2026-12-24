@@ -104,9 +104,6 @@ Rectangle {
     }
 
     function pickArrangement(arrangement: var) {
-        // The Planning Center order is in the menu only while the item plays it, so picking it changes nothing.
-        if (arrangement.isCustom)
-            return
         if (!editor.inService) {
             makeDefault(arrangement)
             return

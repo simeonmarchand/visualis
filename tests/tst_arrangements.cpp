@@ -304,10 +304,76 @@ private slots:
         const QString itemId = m_services->items()[0].toMap().value("id").toString();
         editor.setServiceId(m_services->openId());
         editor.setItemId(itemId);
-        QVERIFY(guard.onAir().changingItemArrangement(itemId, brief, editor.arrangements()));
+        const QStringList briefGroups = editor.arrangements()[1].toMap().value("groupIds").toStringList();
+        QCOMPARE(briefGroups.size(), 2);
+        QVERIFY(guard.onAir().changingItemArrangement(itemId, briefGroups));
         QVERIFY(editor.selectArrangement(brief));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
         QVERIFY(!asks(brief));   // the item doesn't follow the default any more
+    }
+
+    // Picking the entry that the live item already plays changes nothing, so it must not ask (#591).
+    void pickingTheCurrentEntryAgainDoesntAsk()
+    {
+        const QString songId = createMultiGroupSong();
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        const QString serviceId = m_services->openId();
+        QString itemId = m_services->items()[0].toMap().value("id").toString();
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setServiceId(serviceId);
+        editor.setItemId(itemId);
+        editor.setActive(true);
+        const AirGuard guard(m_live);
+        const auto asks = [&](const QString &name) {
+            for (const QVariant &entry : editor.arrangements()) {
+                if (entry.toMap().value("name").toString() == name)
+                    return guard.onAir().changingItemArrangement(itemId, entry.toMap().value("groupIds").toStringList());
+            }
+            qWarning() << "no entry" << name;
+            return true;
+        };
+        QVERIFY(m_services->goLive(0, 1));   // the chorus
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Master (all groups)"));
+        QVERIFY(!asks("Master (all groups)"));
+        QVERIFY(!guard.onAir().changingDefault(songId, QString(), editor.arrangements()));
+
+        // A Planning Center order, on the second item.
+        ServiceStore store(*m_songs->library());
+        Service service = store.load(QUuid::fromString(serviceId)).value();
+        service.items[1].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1")};
+        QVERIFY(store.save(service).ok);
+        QVERIFY(m_services->openService(serviceId));
+        itemId = m_services->items()[1].toMap().value("id").toString();
+        editor.setItemId(itemId);
+        QVERIFY(editor.activeIsCustom());
+        QVERIFY(m_services->goLive(1, 0));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(!asks("This service (Planning Center)"));
+
+        // An arrangement of the item's own.
+        const QString brief = editor.createArrangement(QStringLiteral("Short"));   // chorus, verse
+        QCOMPARE(editor.activeArrangementId(), brief);
+        QVERIFY(!asks("Short"));
+        QVERIFY(m_services->goLive(1, 1));   // the verse
+        QVERIFY(!asks("Short"));
+        QVERIFY(!asks("Follow song default"));   // all the groups
+
+        // The item's own arrangement was deleted, so it follows the default already. The menu still has the entry.
+        const QString gone = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, gone));
+        QCOMPARE(editor.activeArrangementName(), QStringLiteral("Default"));
+        QVERIFY(m_services->goLive(1, 2));   // the bridge
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+        QVERIFY(!asks("Follow song default"));
+        QVERIFY(asks("Short"));
+        QVERIFY(editor.makeDefaultArrangement(brief));   // takes the bridge off
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, editor.arrangements()[0].toMap().value("id").toString()));
+        QVERIFY(m_services->goLive(1, 2));
+        QVERIFY(asks("Follow song default"));
     }
 
     // A Planning Center custom sequence displays as "This service (Planning Center)" and
@@ -683,6 +749,19 @@ private slots:
         QCOMPARE(defaultId(), full);
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QCOMPARE(defaultId(), brief);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+
+        // For "Follow song default", the question names the default.
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), m_services->items()[0].toMap().value("id").toString(), full));
+        QVERIFY(m_services->goLive(0, 1));
+        bar = findItem(window->contentItem(), "serviceArrangementBar0");
+        QVERIFY((bar && bar->isVisible()) || openBar(0));
+        QTRY_COMPARE(findItem(bar, "arrangementCombo")->property("count").toInt(), 3);
+        QVERIFY(pick(2));
+        QVERIFY(asked());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Switch to \"Short\"?"));
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QCOMPARE(itemArrangement(0), QString());
         QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
     }
 };

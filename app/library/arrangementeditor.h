@@ -33,8 +33,8 @@ class ArrangementEditor : public QObject
     Q_PROPERTY(QString error READ error NOTIFY changed)
     // Master groups palette: [{ id, label, color, slideCount }].
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)
-    // Dropdown options: [{ id, name, isDefault, isMaster, isCustom }]. The song's own arrangements also have
-    // `groupIds`, the group of each step, for AirGuard (#591).
+    // Dropdown options: [{ id, name, isDefault, isMaster, isCustom, followsDefault, groupIds }]. `groupIds` is
+    // the order that the entry plays, for AirGuard (#591).
     Q_PROPERTY(QVariantList arrangements READ arrangements NOTIFY changed)
     Q_PROPERTY(QString activeArrangementId READ activeArrangementId NOTIFY changed)
     Q_PROPERTY(QString activeArrangementName READ activeArrangementName NOTIFY changed)

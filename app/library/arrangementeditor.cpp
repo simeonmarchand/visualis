@@ -261,9 +261,11 @@ QVariantList ArrangementEditor::arrangements() const
         list.append(QVariantMap{
             {QStringLiteral("id"), QString::fromLatin1(kCustomId)},
             {QStringLiteral("name"), QStringLiteral("This service (Planning Center)")},
+            {QStringLiteral("groupIds"), stepGroupIds(m_customSteps)},
             {QStringLiteral("isDefault"), false},
             {QStringLiteral("isMaster"), false},
             {QStringLiteral("isCustom"), true},
+            {QStringLiteral("followsDefault"), false},
         });
     }
     if (m_song.arrangements.isEmpty()) {
@@ -271,9 +273,11 @@ QVariantList ArrangementEditor::arrangements() const
             list.append(QVariantMap{
                 {QStringLiteral("id"), QString()},
                 {QStringLiteral("name"), QStringLiteral("Master (all groups)")},
+                {QStringLiteral("groupIds"), stepGroupIds(masterOrder())},
                 {QStringLiteral("isDefault"), true},
                 {QStringLiteral("isMaster"), true},
                 {QStringLiteral("isCustom"), false},
+                {QStringLiteral("followsDefault"), false},
             });
         }
         return list;
@@ -283,10 +287,11 @@ QVariantList ArrangementEditor::arrangements() const
         list.append(QVariantMap{
             {QStringLiteral("id"), idText(a.id)},
             {QStringLiteral("name"), a.name},
-            {QStringLiteral("groupIds"), stepGroupIds(a)},
+            {QStringLiteral("groupIds"), stepGroupIds(a.sequence)},
             {QStringLiteral("isDefault"), a.id == defId},
             {QStringLiteral("isMaster"), false},
             {QStringLiteral("isCustom"), false},
+            {QStringLiteral("followsDefault"), false},
         });
     }
     // In Service mode when explicitly bound to a non-default arrangement, offer a quick option
@@ -295,9 +300,11 @@ QVariantList ArrangementEditor::arrangements() const
         list.append(QVariantMap{
             {QStringLiteral("id"), QString::fromLatin1(kFollowDefaultId)},
             {QStringLiteral("name"), QStringLiteral("Follow song default")},
+            {QStringLiteral("groupIds"), stepGroupIds(m_song.playOrder())},
             {QStringLiteral("isDefault"), false},
             {QStringLiteral("isMaster"), false},
             {QStringLiteral("isCustom"), false},
+            {QStringLiteral("followsDefault"), true},
         });
     }
     return list;
@@ -511,11 +518,7 @@ bool ArrangementEditor::selectArrangement(const QString &arrangementId)
         return true;
     }
 
-    if (m_song.defaultArrangement == uuid)
-        return true;
-    Song candidate = m_song;
-    candidate.defaultArrangement = uuid;
-    return commitSong(std::move(candidate));
+    return makeDefaultArrangement(arrangementId);
 }
 
 QString ArrangementEditor::createArrangement(const QString &name)
