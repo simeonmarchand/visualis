@@ -103,7 +103,7 @@ The **Background** card in the right rail controls the live background:
 - **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
 - **Show** appears after you clear the background. It brings the background back at once.
 
-For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. The loop button, lit while the video loops, switches between looping and playing once. A looping video starts muted, and one that plays once starts with sound. The speaker button mutes it or brings the sound back, and the slider below sets the volume. These controls don't take keyboard focus, so the arrow keys still step through slides after you click them.
+For a video, the card also shows play/pause, a scrub bar and the time. Drag the scrub bar and let go to jump to that point. The loop button, lit while the video loops, switches between looping and playing once. If the video is set to go on to the next file in its playlist, a click makes it loop. A looping video starts muted, and one that plays once starts with sound. The speaker button mutes it or brings the sound back, and the slider below sets the volume. These controls don't take keyboard focus, so the arrow keys still step through slides after you click them.
 
 An image or video with a different shape from the screen either fills the screen or shows whole with black bars. Filling the screen crops the edges. To choose for one file, right-click it in the media pane, open **Scaling**, and pick **Fill** or **Fit**. The change shows at once, even if the file is live. On **Default**, an image follows **Still scaling** in Settings > General, and a video fills the screen.
 
@@ -123,6 +123,24 @@ A playlist holds the images and videos for one purpose, such as "Announcements",
 - To add a file, right-click it, choose **Add to Playlist**, then pick a playlist or **New Playlist…**. If you import files while a playlist is open, the app adds them to the end of that playlist.
 - To change the order, drag a file onto another one to put it in that place. You can also right-click the file and choose **Move Earlier** or **Move Later**. You can't change the order while the filter has text.
 - To remove a file from the open playlist, right-click it and choose **Remove from Playlist**. The file stays in the library. You can also click the file and press Delete (⌫), but in Show mode the click puts the file on screen. To delete it from the library, right-click it and choose **Delete from Library…**.
+
+### Announcements that go on by themselves
+
+A playlist can show its files one after another, such as announcements before the service.
+
+1. Put the files in a playlist, in order.
+2. Open the playlist. Click the playlist button and choose **How Long Stills Stay Up…**, then enter a length. To set one picture, right-click it and choose **Stays Up**.
+3. If the playlist has videos, right-click each one and choose **When It Ends**, then **Next in Playlist**.
+4. In Show mode, click the first file in the open playlist.
+
+After the last file, the first one shows again. A picture set to **Until Replaced** stays up, and so does the last frame of a video set to **Hold the Last Frame**. Files that you click in **All Media** don't go on by themselves.
+
+While the playlist runs, the **Background** card shows the next file. For a picture, it also shows the time left and a pause button.
+
+- To stop, pause it, pick another background, or click **None**. A slide with its own background also stops it. A slide without one leaves it running behind the text.
+- If you clear the background, the playlist waits. When you show the background again, a picture gets its full time.
+- Black and the logo don't stop it.
+- If a file is missing or won't open, Visualis skips it, and a banner above the panes names it.
 
 ## Transitions
 
