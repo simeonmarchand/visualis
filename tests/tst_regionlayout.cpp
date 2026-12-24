@@ -147,6 +147,7 @@ private slots:
     {
         QTest::addColumn<RegionStyle>("style");
         QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("styled");
         const std::pair<const char *, HAlign> across[]{{"left", HAlign::Left}, {"center", HAlign::Center},
                                                        {"right", HAlign::Right}, {"justified", HAlign::Justify}};
         const std::pair<const char *, VAlign> down[]{{"top", VAlign::Top}, {"middle", VAlign::Center}, {"bottom", VAlign::Bottom}};
@@ -168,9 +169,26 @@ private slots:
                         style.fill.enabled = true;
                         style.fill.padding = 0.02;
                         style.shadow.enabled = false;
-                        QTest::addRow("%s, %s, %.1f, %s", acrossName, downName, lineHeight, textName) << style << text;
+                        QTest::addRow("%s, %s, %.1f, %s", acrossName, downName, lineHeight, textName) << style << text << false;
                     }
                 }
+            }
+        }
+        // Styled and grown text doesn't start at the largest size, and Text places its lines by the size it
+        // starts at.
+        for (const auto &[downName, vAlign] : down) {
+            for (double lineHeight : {0.8, 1.6}) {
+                RegionStyle style = lyricBox();
+                style.frame = QRectF(0.3, 0.3, 0.4, 0.3);
+                style.vAlign = vAlign;
+                style.lineHeight = lineHeight;
+                style.fill.enabled = true;
+                style.fill.padding = 0.02;
+                QTest::addRow("size tags, %s, %.1f", downName, lineHeight)
+                    << style << "HHH <font size=\"1\">HH</font> HHHH H HHH HHHH HH H<br>HHHH HHHH HHHH HHH" << true;
+                style.growToFit = true;
+                style.maxSize = 0.04;
+                QTest::addRow("grown, %s, %.1f", downName, lineHeight) << style << "HHH HH\nHHHH" << false;
             }
         }
     }
@@ -179,8 +197,9 @@ private slots:
     {
         QFETCH(RegionStyle, style);
         QFETCH(QString, text);
+        QFETCH(bool, styled);
         style.fill.opacity = 0;   // only the letters are light
-        const ContentRegion r = region(text, style);
+        const ContentRegion r = region(text, style, styled);
         const TextDrawn output = drawn(r);
         QList<QRectF> lines = drawnLines(r, kWide, output.pixelSize);
         lines.removeIf([](const QRectF &line) { return line.width() == 0; });
@@ -320,6 +339,137 @@ private slots:
         QVERIFY(cuts > 0 && cuts < widths);
     }
 
+    // Text that grows gets the largest size at which it fits its box in no more lines than at the full size,
+    // and the output draws it at that size (#402).
+    void textGrowsToFillItsBox_data()
+    {
+        QTest::addColumn<RegionStyle>("style");
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<bool>("styled");
+        QTest::addColumn<int>("lines");
+        const auto row = [](const char *name, const QString &text, int lines, auto edit, bool styled = false) {
+            RegionStyle style = lyricBox();
+            style.frame = QRectF(0.1, 0.1, 0.8, 0.8);
+            style.maxSize = 0.06;
+            edit(style);
+            style.growToFit = true;
+            QTest::newRow(name) << style << text << styled << lines;
+        };
+        const auto same = [](RegionStyle &) {};
+        row("one word", "Joy", 1, same);
+        row("two lines", "Joy to the world\nThe Lord is come", 2, same);
+        row("a wrapped line", "Let every heart prepare him room and heaven and nature sing and heaven and nature sing", 2, same);
+        row("an empty line in the middle", "Joy\n\nWorld", 3, same);
+        row("a long word", QString(20, 'm'), 1, same);
+        row("one line high", "Joy to the world", 1, [](RegionStyle &s) { s.frame.setHeight(0.1); });
+        row("verse numbers", "<font size=\"1\">16</font> For God so loved<br>the world", 2, same, true);
+        row("styled, no size tags", "For <i>God</i> so loved the world", 1, same, true);
+        row("line height 0.8", "Joy to the world\nThe Lord\nis come", 3, [](RegionStyle &s) { s.lineHeight = 0.8; });
+        row("line height 1.6", "Joy to the world\nThe Lord\nis come", 3, [](RegionStyle &s) { s.lineHeight = 1.6; });
+        row("letters apart", "Joy to the world", 1, [](RegionStyle &s) { s.letterSpacing = 0.1; });
+        row("padding", "Joy to\nthe world", 2, [](RegionStyle &s) { s.fill.enabled = true; s.fill.padding = 0.05; });
+        row("narrow", "Joy to\nthe world", 2, [](RegionStyle &s) { s.frame = QRectF(0.3, 0.1, 0.3, 0.8); });
+        row("a fixed size", "Joy to\nthe world", 2, [](RegionStyle &s) { s.minSize = s.maxSize; });
+    }
+
+    void textGrowsToFillItsBox()
+    {
+        QFETCH(RegionStyle, style);
+        QFETCH(QString, text);
+        QFETCH(bool, styled);
+        QFETCH(int, lines);
+        const int full = qRound(style.maxSize * 1080);
+        const TextDrawn grown = drawn(region(text, style, styled));
+        QVERIFY2(grown.pixelSize > full, qPrintable(QString::number(grown.pixelSize)));
+        QCOMPARE(grown.pixelSize, fittedPixelSize(region(text, style, styled), kWide));
+        QCOMPARE(grown.lines, lines);
+        QVERIFY(!grown.cut && grown.spare >= 0);
+
+        RegionStyle larger = style;
+        larger.growToFit = false;
+        larger.maxSize = larger.minSize = (grown.pixelSize + 1) / 1080.0;
+        larger.letterSpacing = style.letterSpacing * full / (grown.pixelSize + 1);   // the spacing doesn't grow
+        const TextDrawn next = drawn(region(text, larger, styled));
+        // With close lines, Text.Fit needs up to a pixel more room than the text takes.
+        QVERIFY2(next.lines > lines || next.spare < (style.lineHeight < 1 ? 2 : 0),
+                 qPrintable(QStringLiteral("%1 px also fits").arg(grown.pixelSize + 1)));
+    }
+
+    // A preview grows the text as the output does, give or take a whole pixel of its own, for both shapes of
+    // output (#402).
+    void aPreviewGrowsTheTextAlike_data()
+    {
+        QTest::addColumn<QSize>("output");
+        QTest::addColumn<QString>("text");
+        const std::pair<const char *, QString> texts[]{{"one line", "Joy to the world"},
+                                                       {"three lines", "Joy to the world\nThe Lord\nis come"}};
+        for (const auto &[name, text] : texts) {
+            QTest::addRow("16:9, %s", name) << kWide << text;
+            QTest::addRow("4:3, %s", name) << QSize(1440, 1080) << text;
+        }
+    }
+
+    void aPreviewGrowsTheTextAlike()
+    {
+        QFETCH(QSize, output);
+        QFETCH(QString, text);
+        RegionStyle style = lyricBox();
+        style.frame = QRectF(0.1, 0.1, 0.8, 0.8);
+        style.growToFit = true;
+        const TextDrawn full = drawn(region(text, style), {}, output);
+        const TextDrawn preview = drawn(region(text, style), {}, output / 4);
+        QVERIFY2(full.pixelSize > 92, qPrintable(QString::number(full.pixelSize)));
+        QCOMPARE(preview.lines, full.lines);
+        QVERIFY2(std::abs(full.pixelSize - 4 * preview.pixelSize) <= 6,
+                 qPrintable(QStringLiteral("%1 px, %2 in the preview").arg(full.pixelSize).arg(preview.pixelSize)));
+    }
+
+    // While Edit drags the box, the text and the bars behind its lines follow the frame on the canvas (#402).
+    void aDraggedBoxGrowsItsTextAndMovesItsBars()
+    {
+        RegionStyle style = lyricBox();
+        style.growToFit = true;
+        style.fill = {true, QStringLiteral("#ffffff"), 1.0, 0.0, 0.02, true};
+        const ContentRegion r = region("Joy", style);
+        const int before = drawn(r).pixelSize;
+        const QRectF dragged(0.1, 0.2, 0.5, 0.6);
+        ContentRegion dropped = r;
+        dropped.style.frame = dragged;
+        const TextDrawn during = drawn(r, dragged);
+        const QList<QRect> bars = rowsOfLetters();
+        QVERIFY(during.pixelSize > before);
+        QCOMPARE(during, drawn(dropped));
+        QCOMPARE(bars.size(), 1);
+        QCOMPARE(bars, rowsOfLetters());
+    }
+
+    // Text with no room to grow is drawn as it is without growth, whether it shrinks or is cut (#402).
+    void textThatDoesntFitShrinksAsBefore()
+    {
+        RegionStyle style = lyricBox();
+        RegionStyle growing = style;
+        growing.growToFit = true;
+        QString text = QStringLiteral("Joy to the world the Lord is come");
+        int shrunk = 0, cut = 0;
+        for (int i = 0; i < 30; ++i) {
+            text += QStringLiteral(" let earth");
+            const TextDrawn plain = drawn(region(text, style));
+            if (plain.pixelSize == 92 && !plain.cut)
+                continue;
+            QCOMPARE(drawn(region(text, growing)), plain);
+            ++(plain.cut ? cut : shrunk);
+        }
+        QVERIFY(shrunk > 2 && cut > 2);
+    }
+
+    void textWithNothingToSeeDoesntGrow()
+    {
+        RegionStyle style = lyricBox();
+        style.growToFit = true;
+        QCOMPARE(fittedPixelSize(region("", style), kWide), 92);
+        QCOMPARE(fittedPixelSize(region(" \n ", style), kWide), 92);
+    }
+
     void textThatFitsKeepsItsFullSize()
     {
         QCOMPARE(drawn(region("<font size=\"1\">16</font> For God", lyricBox(), true)).pixelSize, 92);
@@ -413,9 +563,9 @@ private:
         }
     };
 
-    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {})
+    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {}, QSize size = kWide)
     {
-        QQuickItem *item = drawnItem(r, kWide, dragged);
+        QQuickItem *item = drawnItem(r, size, dragged);
         if (!item)
             return {};
         item->ensurePolished();   // as before a frame; a changed smallest size waits for it

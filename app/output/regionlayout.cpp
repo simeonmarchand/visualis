@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace visualis {
 
@@ -18,8 +19,7 @@ QSize measuringSize(qreal aspect)
 
 RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
     : m_lineHeight(style.lineHeight), m_outputHeight(outputSize.height()),
-      m_alignment(Qt::Alignment(style.horizontalAlignment()) | Qt::Alignment(style.verticalAlignment())),
-      m_full(pixelSize(style.maxSize))
+      m_alignment(Qt::Alignment(style.horizontalAlignment()) | Qt::Alignment(style.verticalAlignment()))
 {
     const double width = outputSize.width() * style.frame.width();
     const double height = outputSize.height() * style.frame.height();
@@ -37,7 +37,7 @@ RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
     m_font.setStrikeOut(style.strikeout);
     m_font.setCapitalization(QFont::Capitalization(style.fontCapitalization()));
     // The output bases letter spacing on the size that the text would have before it shrinks.
-    m_font.setLetterSpacing(QFont::AbsoluteSpacing, m_full * style.letterSpacing);
+    m_font.setLetterSpacing(QFont::AbsoluteSpacing, pixelSize(style.maxSize) * style.letterSpacing);
 }
 
 int RegionLayout::pixelSize(double size) const
@@ -77,17 +77,17 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
         height += lastLine * m_lineHeight;   // as Text's proportional lineHeight
         widest = std::max(widest, line.naturalTextWidth());
         if (++lines > 1 && height > m_area.height())
-            return {false, true};
+            return {false, true, lines};
     }
     layout.endLayout();
     // Text.Fit counts the last line's full height when lineHeight is below 1.
     if (asOutput && m_lineHeight < 1)
         height += lastLine * (1 - m_lineHeight);
     const bool tooWide = widest > m_area.width();
-    return {!tooWide && height <= m_area.height(), lines == 1 && tooWide};
+    return {!tooWide && height <= m_area.height(), lines == 1 && tooWide, lines};
 }
 
-QList<QRectF> RegionLayout::lines(const QString &text, int pixelSize,
+QList<QRectF> RegionLayout::lines(const QString &text, int startSize, int pixelSize,
                                   const QList<QTextLayout::FormatRange> &formats) const
 {
     QTextLayout layout(text);
@@ -135,9 +135,9 @@ QList<QRectF> RegionLayout::lines(const QString &text, int pixelSize,
     }
 
     // Text places the lines in the box by their height less the space its line height adds below the last
-    // one. It takes that space from the font before it shrinks or grows.
+    // one. It takes that space from the font at the size it starts from.
     QFont font = m_font;
-    font.setPixelSize(m_full);
+    font.setPixelSize(startSize);
     const double spare = m_area.height() - height - int((1 - m_lineHeight) * std::ceil(QFontMetricsF(font).height()));
     const double top = m_alignment.testFlag(Qt::AlignBottom) ? spare : m_alignment.testFlag(Qt::AlignVCenter) ? spare / 2 : 0;
     for (QRectF &line : lines)
@@ -269,7 +269,7 @@ class RegionText
 {
 public:
     RegionText(const ContentRegion &region, QSizeF outputSize)
-        : m_layout(region.style, outputSize),
+        : m_layout(region.style, outputSize), m_grows(region.style.growToFit),
           m_full(m_layout.pixelSize(region.style.maxSize)),
           // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
           m_smallest(std::min(m_layout.pixelSize(region.style.minSize), m_full))
@@ -285,8 +285,6 @@ public:
     }
 
     bool hasRoom() const { return !m_layout.area().isEmpty(); }
-    bool hasSizeTags() const { return m_marked.hasSizeTags(); }
-    int full() const { return m_full; }
     int smallest() const { return m_smallest; }
     RegionLayout::Drawn drawnAt(int pixelSize) const
     {
@@ -295,11 +293,39 @@ public:
 
     QList<QRectF> linesAt(int pixelSize) const
     {
-        return m_layout.lines(m_marked.text, pixelSize, m_marked.formatsAt(pixelSize));
+        return m_layout.lines(m_marked.text, startSize(), pixelSize, m_marked.formatsAt(pixelSize));
+    }
+    // Returns the size for fittedPixelSize.
+    int startSize() const
+    {
+        if (!hasRoom() || !(m_grows || m_marked.hasSizeTags()))
+            return m_full;
+        const RegionLayout::Drawn atFull = drawnAt(m_full);
+        if (!atFull.fits) {
+            // Text without size tags is left to Text.Fit. If no size fits, Text elides at the smallest.
+            return m_marked.hasSizeTags() ? largestThat([](const RegionLayout::Drawn &d) { return d.fits; }, m_smallest, m_full)
+                                          : m_full;
+        }
+        if (!m_grows || m_marked.text.trimmed().isEmpty())
+            return m_full;
+        return largestThat([&](const RegionLayout::Drawn &d) { return d.fits && d.lines <= atFull.lines; }, m_full,
+                           std::max(m_full, int(std::ceil(m_layout.area().height()))) + 1);
     }
 
 private:
+    // Returns the largest size from `size` up to but not including `tooLarge` at which `suits` is true, or
+    // `size` if there is none.
+    int largestThat(const std::function<bool(const RegionLayout::Drawn &)> &suits, int size, int tooLarge) const
+    {
+        while (tooLarge - size > 1) {
+            const int middle = (size + tooLarge) / 2;
+            (suits(drawnAt(middle)) ? size : tooLarge) = middle;
+        }
+        return size;
+    }
+
     RegionLayout m_layout;
+    bool m_grows;
     int m_full;
     int m_smallest;
     MarkedText m_marked;
@@ -309,16 +335,7 @@ private:
 
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
 {
-    const RegionText text(region, outputSize);
-    if (!text.hasSizeTags() || !text.hasRoom() || text.drawnAt(text.full()).fits)
-        return text.full();
-    int fits = text.smallest();   // or nothing does, and Text elides at this size
-    int tooLarge = text.full();
-    while (tooLarge - fits > 1) {
-        const int size = (fits + tooLarge) / 2;
-        (text.drawnAt(size).fits ? fits : tooLarge) = size;
-    }
-    return fits;
+    return RegionText(region, outputSize).startSize();
 }
 
 QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int pixelSize)

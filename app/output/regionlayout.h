@@ -30,6 +30,7 @@ public:
         // box, or when the only line is too wide. A single line that is too tall extends past the box but
         // isn't cut. The same is true of a long word among other lines.
         bool cut;
+        int lines;   // how many were laid out before the text ran out of room
     };
 
     RegionLayout(const RegionStyle &style, QSizeF outputSize);
@@ -43,8 +44,10 @@ public:
     // The splitter doesn't use it, so readings keep their current breaks.
     Drawn draw(const QString &text, int pixelSize, const QList<QTextLayout::FormatRange> &formats = {},
                bool asOutput = false) const;
-    // Returns a rect for each line that Text draws, as drawnLines does.
-    QList<QRectF> lines(const QString &text, int pixelSize, const QList<QTextLayout::FormatRange> &formats) const;
+    // Returns a rect for each line that Text draws, as drawnLines does. `startSize` is the size Text starts
+    // from, before Text.Fit shrinks it to `pixelSize`.
+    QList<QRectF> lines(const QString &text, int startSize, int pixelSize,
+                        const QList<QTextLayout::FormatRange> &formats) const;
 
 private:
     // Readies `layout`, which holds the text, for its lines to be laid out.
@@ -61,13 +64,15 @@ private:
     double m_lineHeight;
     double m_outputHeight;
     Qt::Alignment m_alignment;
-    int m_full;          // the pixel size of text that hasn't shrunk or grown
 };
 
 // Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
 // the style's largest size, and Text.Fit shrinks it. Text with those tags starts at the largest whole size
 // at which it fits, between the style's largest and smallest sizes. The tags keep their share of each size.
 // If the text fits at none of these sizes, it starts at the smallest.
+//
+// With growToFit, text that fits at the style's largest size starts at the largest whole size at which it
+// still fits in no more lines (#402). So growing never adds a line break.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns where the audience output draws each line of `region`'s text when the words are `pixelSize`
