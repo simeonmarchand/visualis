@@ -143,26 +143,52 @@ private slots:
         QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Chorus"}));
     }
 
-    // Two groups with the same label, so a label can't say which one the operator added. The order becomes an
-    // arrangement of the song, which can't hold blank steps.
-    void aGroupWhoseLabelIsntItsOwnMakesAnArrangement()
+    // A label can't say which of two twins the operator added, and a label with a language finds no group. The order
+    // stays as it is, with or without blank steps, and the bar says what to do.
+    void aGroupThatALabelCantFindIsRefused_data()
     {
-        QVERIFY(m_songs->createFromPaste(QStringLiteral("Twins"), QStringLiteral("[Verse 1]\nLine V1\n\n[Chorus]\nLine C1\n\n[Bridge]\nLine B1")));
-        const QString songId = m_songs->selectedId();
+        QTest::addColumn<QString>("label");
+        QTest::addColumn<QStringList>("order");
+        for (const char *label : {"Chorus", "Spanish - Chorus"}) {
+            QTest::addRow("%s, blank step", label) << label << QStringList{"Intro", "Verse 1"};
+            QTest::addRow("%s, no blank step", label) << label << QStringList{"Verse 1"};
+        }
+    }
+
+    void aGroupThatALabelCantFindIsRefused()
+    {
+        QFETCH(QString, label);
+        QFETCH(QStringList, order);
+        const QString songId = createMultiGroupSong();
         Song song = m_songs->loadSong(QUuid::fromString(songId)).value();
-        song.groups[2].label = song.groups[1].label;
+        song.groups[2].label = label;   // it has a Chorus already
         QVERIFY(m_songs->saveSong(song, Library::Transaction::Lock::NowOrBusy).ok);
-        const QString itemId = addWithOrder(songId, {"Intro", "Verse 1"});
+        const QString itemId = addWithOrder(songId, order);
+        const std::optional<Song> before = m_songs->loadSong(song.id);
         ArrangementEditor editor;
         openEditor(editor, songId, itemId);
-        const QString verse = idOf(song.groups[0].id), twin = idOf(song.groups[2].id);
-        QCOMPARE(editor.groupIdsAfterInsert(twin), (QStringList{verse, twin}));
-        QVERIFY(editor.insertStep(twin, 1));   // between Intro and Verse 1
-        QVERIFY(!editor.activeIsCustom());
-        QCOMPARE(editor.activeArrangementName(), QStringLiteral("This service"));
-        QCOMPARE(sequenceLabels(editor), (QStringList{"Chorus", "Verse 1"}));
-        QCOMPARE(m_services->slidesFor(0)[0].toMap().value("text").toString(), QStringLiteral("Line B1"));
-        QVERIFY(labelsOf(itemId).isEmpty());
+        QVERIFY(!editor.insertStep(idOf(song.groups[2].id), 1));
+        QCOMPARE(editor.error(), u'"' + label + QStringLiteral("\" can't go into Planning Center's order. Use New to make an arrangement first."));
+        QVERIFY(editor.activeIsCustom());
+        QCOMPARE(labelsOf(itemId), order);
+        QCOMPARE(m_songs->loadSong(song.id), before);
+
+        QVERIFY(!editor.createArrangement(QStringLiteral("Sunday")).isEmpty());   // as the message says
+        QVERIFY(editor.insertStep(idOf(song.groups[2].id), 1));
+        QCOMPARE(editor.error(), QString());
+        QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", label}));
+    }
+
+    // The bar hides Reset for such an order.
+    void aPlanningCenterOrderCantBeReset()
+    {
+        const QString songId = createMultiGroupSong();
+        const QString itemId = addWithOrder(songId, {"Intro", "Chorus"});
+        ArrangementEditor editor;
+        openEditor(editor, songId, itemId);
+        QVERIFY(!editor.resetToMasterOrder());
+        QVERIFY(!editor.error().isEmpty());
+        QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Chorus"}));
     }
 
     // An order that names none of the song's groups is ignored, so the song's default would play.
@@ -220,8 +246,11 @@ private slots:
         const QString itemId = addWithOrder(songId, {"Intro", "Chorus", "Verse 1"});
         ArrangementEditor editor;
         openEditor(editor, songId, itemId);
+        const QStringList groups = editor.newArrangementGroupIds();
+        QCOMPARE(groups, (QStringList{groupId(editor, 1), groupId(editor, 0)}));
         QVERIFY(!editor.createArrangement(QStringLiteral("Sunday")).isEmpty());
         QCOMPARE(sequenceLabels(editor), (QStringList{"Chorus", "Verse 1"}));
+        QCOMPARE(editor.newArrangementGroupIds(), groups);
         QVERIFY(!editor.sequence()[0].toMap().value("isBlank").toBool());
     }
 
@@ -282,7 +311,10 @@ private slots:
                 QTest::addRow("%s, %s live", name, slide) << edit << after << live << goes[live];
         };
         rows("add", [](ArrangementEditor &e) { return e.insertStep(groupId(e, 2), -1); },
-             [](const ArrangementEditor &e) { return e.groupIdsAfterInsert(groupId(e, 2)); }, {false, false, false});
+             [](const ArrangementEditor &e) { return e.arrangements()[0].toMap().value("groupIds").toStringList() << groupId(e, 2); },
+             {false, false, false});
+        rows("new", [](ArrangementEditor &e) { return !e.createArrangement("Sunday").isEmpty(); },
+             [](const ArrangementEditor &e) { return e.newArrangementGroupIds(); }, {true, false, false});
         for (const int step : {0, 1}) {
             rows(step == 0 ? "remove the blank step" : "remove the verse", [step](ArrangementEditor &e) { return e.removeStep(step); },
                  [step](const ArrangementEditor &e) { return e.groupIdsAfterRemove(step); }, {step == 0, step == 1, false});
@@ -367,6 +399,31 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_COMPARE(labelsOf(itemId), (QStringList{"Chorus", "Verse 1", "Bridge"}));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+    }
+
+    // The bar says why it refused a group, and the whole text fits in the narrowest window.
+    void theBarSaysWhyAGroupIsRefused()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Two Languages"));
+        Song song = m_songs->loadSong(QUuid::fromString(songId)).value();
+        song.groups[2].label = "Spanish - Chorus";
+        QVERIFY(m_songs->saveSong(song, Library::Transaction::Lock::NowOrBusy).ok);
+        const QString itemId = addWithOrder(songId, {"Intro", "Verse 1"});
+        QQuickWindow *window = nullptr;
+        QQuickItem *bar = nullptr;
+        QVERIFY(openBar(window, bar));
+        window->resize(window->minimumSize());
+        QTRY_COMPARE(window->contentItem()->width(), window->minimumWidth());
+        click(window, findItem(bar, "masterGroupChip_2"));
+        QQuickItem *error = findItem(bar, "arrangementErrorText");
+        QTRY_VERIFY(error->isVisible());
+        QVERIFY(error->property("text").toString().startsWith("\"Spanish - Chorus\" can't go into"));
+        QTRY_VERIFY(error->height() > 0 && error->property("contentHeight").toReal() <= error->height());
+        QVERIFY(error->property("contentWidth").toReal() <= error->width());
+        QVERIFY(error->mapToItem(bar, QPointF(error->width(), error->height())).x() <= bar->width());
+        QVERIFY(error->mapToItem(bar, QPointF(0, error->height())).y() <= bar->height());
+        snapshot(window, "arrangement-refused-group");
+        QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Verse 1"}));
     }
 
     // An arrangement with no steps leaves the old slide up, so it's the next edit that takes the slide off (#595).

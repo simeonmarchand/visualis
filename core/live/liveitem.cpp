@@ -15,19 +15,18 @@ namespace visualis {
 
 namespace {
 
-// This service's order for a song, from its Planning Center labels (orderSteps). Each blank step gets a
+// This service's order for a song, from its Planning Center labels (ItemOrder). Each blank step gets a
 // group of its own, added to `song`, so the operator still lands on it. Repeats share one.
 QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &labels)
 {
-    QList<QUuid> order;
+    const ItemOrder order(song.groups, itemId, labels);
     QList<Group> blanks;
-    for (const OrderStep &step : orderSteps(song.groups, itemId, labels)) {
-        order << step.groupId;
+    for (const OrderStep &step : order.steps()) {
         if (step.isBlank() && std::ranges::find(blanks, step.groupId, &Group::id) == blanks.cend())
             blanks << Group{step.groupId, step.blankLabel, {}, {QString()}};
     }
     song.groups << blanks;
-    return order;
+    return order.groupIds();
 }
 
 // The text goes in the "main" region, which isRequiredRegion stops a template from losing. A

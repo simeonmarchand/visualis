@@ -13,7 +13,10 @@ QUuid blankStepId(const QUuid &itemId, const QString &label)
     return QUuid::createUuidV5(itemId, label.trimmed().toLower());
 }
 
-QList<OrderStep> orderSteps(const QList<Group> &groups, const QUuid &itemId, const QStringList &labels)
+ItemOrder::ItemOrder(const QList<Group> &groups, const QUuid &itemId, const QStringList &labels)
+    : m_groups(groups)
+    , m_itemId(itemId)
+    , m_labels(labels)
 {
     const SequenceMatch match = matchSequence(labels, groups);
     QList<OrderStep> steps;
@@ -23,42 +26,68 @@ QList<OrderStep> orderSteps(const QList<Group> &groups, const QUuid &itemId, con
         else if (isLyricless(labels[i]))
             steps << OrderStep{i, blankStepId(itemId, labels[i]), labels[i].trimmed()};
     }
-    if (std::ranges::all_of(steps, &OrderStep::isBlank))
-        return {};
-    return steps;
+    if (!std::ranges::all_of(steps, &OrderStep::isBlank))
+        m_steps = steps;
 }
 
-QStringList withStepInserted(const QStringList &labels, const QList<OrderStep> &steps, int before, const QString &label)
+QList<QUuid> ItemOrder::groupIds() const
 {
-    QStringList edited = labels;
-    edited.insert(before >= 0 && before < steps.size() ? steps[before].label : labels.size(), label);
-    return edited;
+    QList<QUuid> ids;
+    for (const OrderStep &step : m_steps)
+        ids << step.groupId;
+    return ids;
 }
 
-QStringList withStepMoved(const QStringList &labels, const QList<OrderStep> &steps, int from, int to)
+QList<QUuid> ItemOrder::songGroupIds() const
 {
-    // The step goes before the one that follows its new place, or to the end.
-    const int next = to > from ? to + 1 : to;
-    const int target = next < steps.size() ? steps[next].label : int(labels.size());
-    QStringList edited = labels;
-    edited.move(steps[from].label, to > from ? target - 1 : target);
-    return edited;
+    QList<QUuid> ids;
+    for (const OrderStep &step : m_steps) {
+        if (!step.isBlank())
+            ids << step.groupId;
+    }
+    return ids;
 }
 
-QStringList withStepRemoved(const QStringList &labels, const QList<OrderStep> &steps, int index)
+QString ItemOrder::problem() const
 {
-    QStringList edited = labels;
-    edited.removeAt(steps[index].label);
-    return edited;
-}
-
-QString orderProblem(const QList<Group> &groups, const QUuid &itemId, const QStringList &labels)
-{
-    if (labels.size() > songlimits::kSteps)
-        return QStringLiteral("Couldn't change the order: %1.").arg(limitError(QStringLiteral("steps"), labels.size(), songlimits::kSteps));
-    if (orderSteps(groups, itemId, labels).isEmpty())
+    if (m_labels.size() > songlimits::kSteps)
+        return QStringLiteral("Couldn't change the order: %1.").arg(limitError(QStringLiteral("steps"), m_labels.size(), songlimits::kSteps));
+    if (m_steps.isEmpty())
         return QStringLiteral("The order needs at least one of the song's groups.");
     return {};
+}
+
+bool ItemOrder::canHold(const Group &group) const
+{
+    return !group.label.trimmed().isEmpty() && matchSequence({group.label}, m_groups).steps.first() == group.id;
+}
+
+ItemOrder ItemOrder::inserted(const QString &label, int before) const
+{
+    QStringList edited = m_labels;
+    edited.insert(hasStep(before) ? m_steps[before].label : m_labels.size(), label);
+    return withLabels(edited);
+}
+
+ItemOrder ItemOrder::moved(int from, int to) const
+{
+    if (!hasStep(from) || !hasStep(to))
+        return *this;
+    // The step goes before the one that follows its new place, or to the end.
+    const int next = to > from ? to + 1 : to;
+    const int target = hasStep(next) ? m_steps[next].label : int(m_labels.size());
+    QStringList edited = m_labels;
+    edited.move(m_steps[from].label, to > from ? target - 1 : target);
+    return withLabels(edited);
+}
+
+ItemOrder ItemOrder::removed(int index) const
+{
+    if (!hasStep(index))
+        return *this;
+    QStringList edited = m_labels;
+    edited.removeAt(m_steps[index].label);
+    return withLabels(edited);
 }
 
 } // namespace visualis

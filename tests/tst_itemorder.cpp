@@ -3,6 +3,8 @@
 
 #include <QtTest>
 
+#include <algorithm>
+
 using namespace visualis;
 
 // The steps of a service item's own order, and the edits to it (#596).
@@ -14,13 +16,13 @@ private:
     const QUuid m_item = QUuid::createUuid();
     const QList<Group> m_groups{Group{QUuid::createUuid(), "Verse 1", "", {"v1"}}, Group{QUuid::createUuid(), "Chorus", "", {"c1"}}};
 
-    QList<OrderStep> steps(const QStringList &labels) const { return orderSteps(m_groups, m_item, labels); }
+    ItemOrder order(const QStringList &labels) const { return {m_groups, m_item, labels}; }
 
     // The steps as text: a song group's own label, or a blank step's label in brackets.
     QStringList shown(const QStringList &labels) const
     {
         QStringList out;
-        for (const OrderStep &step : steps(labels)) {
+        for (const OrderStep &step : order(labels).steps()) {
             const auto group = std::ranges::find(m_groups, step.groupId, &Group::id);
             out << (step.isBlank() ? u'(' + step.blankLabel + u')' : group == m_groups.cend() ? QStringLiteral("?") : group->label);
         }
@@ -31,18 +33,18 @@ private slots:
     void labelsBecomeSteps()
     {
         QCOMPARE(shown({"Intro", "V1", "Rap", "Chorus 1", " Turnaround "}), (QStringList{"(Intro)", "Verse 1", "Chorus", "(Turnaround)"}));
-        const QList<OrderStep> some = steps({"Intro", "V1", "Rap", "Chorus", "intro"});
+        const QList<OrderStep> some = order({"Intro", "V1", "Rap", "Chorus", "intro"}).steps();
         QCOMPARE(some.size(), 4);
         QCOMPARE(some[2].label, 3);   // Rap isn't a step, but it's still in the list
         QCOMPARE(some[3].groupId, some[0].groupId);   // a repeat is the same blank group
-        QCOMPARE(some[0].groupId, steps({"Intro", "Chorus"})[0].groupId);   // and stays the same through an edit
-        QVERIFY(some[0].groupId != orderSteps(m_groups, QUuid::createUuid(), {"Intro", "Chorus"})[0].groupId);
+        QCOMPARE(some[0].groupId, order({"Intro", "Chorus"}).steps()[0].groupId);   // and stays the same through an edit
+        QVERIFY(some[0].groupId != ItemOrder(m_groups, QUuid::createUuid(), {"Intro", "Chorus"}).steps()[0].groupId);
     }
 
     void anOrderWithoutTheSongsGroupsHasNoSteps()
     {
-        QVERIFY(steps({}).isEmpty());
-        QVERIFY(steps({"Intro", "Rap", "Ending"}).isEmpty());
+        QVERIFY(order({}).steps().isEmpty());
+        QVERIFY(order({"Intro", "Rap", "Ending"}).steps().isEmpty());
     }
 
     void aLabelIsInserted_data()
@@ -63,7 +65,7 @@ private slots:
         QFETCH(int, at);
         QFETCH(QStringList, after);
         const QStringList labels{"Intro", "Verse 1", "Rap", "Chorus"};
-        QCOMPARE(withStepInserted(labels, steps(labels), at, "X"), after);
+        QCOMPARE(order(labels).inserted("X", at).labels(), after);
     }
 
     void aStepMoves_data()
@@ -88,33 +90,53 @@ private slots:
         QFETCH(int, from);
         QFETCH(int, to);
         QFETCH(QStringList, after);
-        QCOMPARE(withStepMoved(labels, steps(labels), from, to), after);
+        QCOMPARE(order(labels).moved(from, to).labels(), after);
     }
 
     void aStepIsRemoved()
     {
         const QStringList labels{"Intro", "Verse 1", "Rap", "Chorus", "Intro"};
-        const auto without = [&](int index) { return withStepRemoved(labels, steps(labels), index); };
+        const auto without = [&](int index) { return order(labels).removed(index).labels(); };
         QCOMPARE(without(0), (QStringList{"Verse 1", "Rap", "Chorus", "Intro"}));
         QCOMPARE(without(1), (QStringList{"Intro", "Rap", "Chorus", "Intro"}));
         QCOMPARE(without(3), (QStringList{"Intro", "Verse 1", "Rap", "Chorus"}));
+        for (const int outside : {-1, 4})
+            QCOMPARE(without(outside), labels);
+    }
+
+    void theGroupsOfAnOrder()
+    {
+        const ItemOrder some = order({"Intro", "Chorus", "Rap", "Verse 1"});
+        QCOMPARE(some.groupIds(), (QList<QUuid>{blankStepId(m_item, "Intro"), m_groups[1].id, m_groups[0].id}));
+        QCOMPARE(some.songGroupIds(), (QList<QUuid>{m_groups[1].id, m_groups[0].id}));
+    }
+
+    void anOrderHoldsOnlyGroupsItsLabelsFind()
+    {
+        const auto group = [](const char *label) { return Group{QUuid::createUuid(), label, "", {"x"}}; };
+        const QList<Group> groups{group("Verse 1"), group("Chorus"), group("Bridge"), group("Bridge"), group("Spanish - Chorus"), group("")};
+        const ItemOrder some(groups, m_item, {"Intro", "Verse 1"});
+        QList<bool> held;
+        for (const Group &g : groups)
+            held << some.canHold(g);
+        QCOMPARE(held, (QList<bool>{true, true, false, false, false, false}));
     }
 
     // The song's default would play in place of such an order, so an edit can't store it.
     void anOrderNeedsOneOfTheSongsGroups()
     {
-        QCOMPARE(orderProblem(m_groups, m_item, {"Intro", "Chorus"}), QString());
+        QCOMPARE(order({"Intro", "Chorus"}).problem(), QString());
         const QString needsGroup = QStringLiteral("The order needs at least one of the song's groups.");
-        QCOMPARE(orderProblem(m_groups, m_item, {"Intro", "Rap"}), needsGroup);
-        QCOMPARE(orderProblem(m_groups, m_item, {}), needsGroup);
+        QCOMPARE(order({"Intro", "Rap"}).problem(), needsGroup);
+        QCOMPARE(order({}).problem(), needsGroup);
     }
 
     void anOrderHasALimit()
     {
         QStringList labels(songlimits::kSteps, "Chorus");
-        QCOMPARE(orderProblem(m_groups, m_item, labels), QString());
+        QCOMPARE(order(labels).problem(), QString());
         labels << "Rap";   // it counts too, because the live item counts it
-        QVERIFY(orderProblem(m_groups, m_item, labels).contains("1,000"));
+        QVERIFY(order(labels).problem().contains("1,000"));
     }
 };
 

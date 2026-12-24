@@ -102,7 +102,7 @@ Rectangle {
     }
 
     function insertStep(groupId: string, label: string, slot: int) {
-        changeOrder("Add \"" + label + "\" to the order?", "Add", editor.groupIdsAfterInsert(groupId), "",
+        changeOrder("Add \"" + label + "\" to the order?", "Add", [...stepGroupIds(), groupId], "",
                     () => editor.insertStep(groupId, slot))
     }
 
@@ -123,7 +123,7 @@ Rectangle {
     // The new arrangement copies the order, without its blank steps.
     function createArrangement(name: string) {
         changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
-                    editor.sequence.filter(step => !step.isBlank).map(step => step.groupId), "",
+                    editor.newArrangementGroupIds(), "",
                     () => editor.createArrangement(name))
     }
 
@@ -862,7 +862,7 @@ Rectangle {
             text: editor.error
             font: Theme.fontCaption
             color: Theme.warning
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap   // a long group name can be in it
         }
     }
 

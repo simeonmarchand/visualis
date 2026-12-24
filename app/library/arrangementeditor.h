@@ -91,16 +91,16 @@ public:
 
     // Sequence mutations on the active arrangement. If currently on Master, automatically
     // materializes a real named arrangement first. A Planning Center order changes on the service
-    // item, so it keeps its blank steps and the song stays as it is (#596). The exception is adding
-    // a group whose label doesn't lead back to it, such as one of two with the same label. The order
-    // then becomes an arrangement of the song, which can't hold blank steps.
+    // item, so it keeps its blank steps and the song stays as it is (#596). It refuses a group whose
+    // label doesn't lead back to it (ItemOrder::canHold), and `error` says what to do.
     Q_INVOKABLE bool insertStep(const QString &groupId, int atIndex = -1);
     Q_INVOKABLE bool moveStep(int fromIndex, int toIndex);
     Q_INVOKABLE bool removeStep(int index);
-    // The groups in the order after insertStep or removeStep, for AirGuard. If removeStep would
-    // refuse, the order stays as it is.
-    Q_INVOKABLE QStringList groupIdsAfterInsert(const QString &groupId) const;
+    // For AirGuard, the groups in the order after removeStep. If removeStep would refuse, the order
+    // stays as it is.
     Q_INVOKABLE QStringList groupIdsAfterRemove(int index) const;
+    // For AirGuard, the groups that createArrangement gives the new arrangement.
+    Q_INVOKABLE QStringList newArrangementGroupIds() const;
 
     Q_INVOKABLE void reload();
 
@@ -115,16 +115,13 @@ private:
     QList<QUuid> masterOrder() const;
     // The play order without blank steps, which an arrangement can hold.
     QList<QUuid> effectiveSequence() const;
-    bool hasOwnOrder() const { return !m_orderSteps.isEmpty(); }
-    // Whether the item's own order can hold the group, because its label leads back to it.
-    bool orderCanHold(const visualis::Group &group) const;
-    void setOrder(const QStringList &labels);
-    bool commitOrder(const QStringList &labels);
+    bool hasOwnOrder() const { return !m_order.steps().isEmpty(); }
+    bool commitOrder(const visualis::ItemOrder &order);
+    bool refuse(const QString &why);   // sets `error`; always false
     QUuid effectiveNamedId() const;
     QUuid defaultNamedId() const;
-    // Ensures `candidate` has a mutable named arrangement matching the active view; preserves
-    // the song's Master order as "Default" when creating a service-specific arrangement on a
-    // song that had no arrangements yet, so the Library default is never hijacked.
+    // Ensures `candidate` has a mutable named arrangement matching the active view. Not for an item
+    // with its own order, which changes through commitOrder.
     visualis::Arrangement *ensureMutableArrangement(visualis::Song &candidate, QUuid &outId, bool &bindServiceItem);
     bool mutateActiveSequence(const std::function<bool(visualis::Arrangement &)> &edit);
     bool commitSong(visualis::Song &&candidate, const QUuid &bindServiceTo = {}, bool clearServiceToDefault = false);
@@ -143,9 +140,6 @@ private:
     bool m_servicesConnected = false;
 
     visualis::Song m_song;
-    // The service item's Planning Center order, and its steps. Both are empty if it has none, or if
-    // the order names none of the song's groups.
-    QStringList m_orderLabels;
-    QList<visualis::OrderStep> m_orderSteps;
+    visualis::ItemOrder m_order;   // the service item's Planning Center order; no steps if it has none
     QString m_error;
 };
