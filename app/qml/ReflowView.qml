@@ -265,12 +265,25 @@ SongSessionView {
 
                     // Beside the text and outside the layout, so the verses don't move (#578).
                     LiveBadge {
+                        id: verseSlideLive
                         objectName: "verseSlideLive"
                         visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === readingLive.row
                         anchors.left: parent.right
                         anchors.leftMargin: Theme.sm
                         anchors.verticalCenter: parent.verticalCenter
                         height: 18
+                    }
+                    Loader {
+                        id: startedSlide
+                        readonly property var slide: view.readingSession.previewSlides[verseRow.modelData.slide]
+                        active: verseRow.modelData.startsSlide && slide !== undefined
+                        anchors.left: verseSlideLive.visible ? verseSlideLive.right : parent.right
+                        anchors.leftMargin: Theme.sm
+                        anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent: CutTextBadge {
+                            objectName: "cutTextBadge"
+                            content: startedSlide.slide.content
+                        }
                     }
                 }
                 RowLayout {

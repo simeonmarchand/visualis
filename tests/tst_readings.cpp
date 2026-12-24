@@ -6,6 +6,7 @@
 #include "library/globalsearch.h"
 #include "library/templatelibrary.h"
 #include "template/template.h"
+#include "live/cuttext.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/bundledsource.h"
 #include "scripture/itempassage.h"
@@ -591,6 +592,40 @@ private slots:
             marked += isMarked;
         }
         QCOMPARE(marked, 1);
+    }
+
+    // #583: a reading's slides whose text the audience output cuts off are marked in Edit's strip and beside
+    // "Slide N" in Reflow. Readings are split to fit, so this checks them against a shape far too narrow.
+    void aReadingWithCutTextIsMarkedInEditAndReflow()
+    {
+        QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-39")));
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "gridEdit0"));
+        QQuickItem *shell = item(window, "readingEditorShell");
+        QTRY_VERIFY(shell->isVisible());
+        QQuickItem *strip = findItem(shell, "editSlideList");
+        const auto marked = [](QQuickItem *row) {
+            QQuickItem *badge = row ? findItem(row, "cutTextBadge") : nullptr;
+            return badge && badge->property("active").toBool();
+        };
+        QTRY_VERIFY(placedItem(strip, 0));
+        auto *cutText = m_engine->singletonInstance<CutText *>("Visualis.Ui", "CutText");
+        QTRY_VERIFY(!cutText->busy());
+        QVERIFY(!marked(placedItem(strip, 0)));
+        cutText->setAudienceAspect(0.1);
+        QTRY_VERIFY(marked(placedItem(strip, 0)));
+
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
+        QTRY_VERIFY(item(window, "reflowReading")->isVisible());
+        QQuickItem *verses = item(window, "reflowVerses");
+        QTRY_VERIFY(marked(placedItem(verses, 0)));
+        const QVariantList rows = verses->property("model").toList();
+        for (int i = 0; i < rows.size(); ++i) {
+            if (QQuickItem *placed = placedItem(verses, i))   // else below the fold
+                QCOMPARE(marked(placed), rows[i].toMap().value("startsSlide").toBool());
+        }
+        cutText->setAudienceAspect(16.0 / 9.0);
+        QTRY_VERIFY(!marked(placedItem(verses, 0)));
     }
 
     // Review #233: clicking the song already selected in the sidebar shows it again in

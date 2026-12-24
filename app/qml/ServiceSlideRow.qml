@@ -108,15 +108,28 @@ Rectangle {
         y: Theme.sm
         width: row.width - row.textLeft - Theme.sm
         height: 18
-        sourceComponent: SlideHeaderRow {
-            groupLabel: row.groupLabel
-            groupColor: row.groupColor
-            slideNumber: row.slideNumber
-            groupStart: row.groupStart
-            slideLabel: row.slideLabel
-            isCurrent: row.isCurrent
-            isNext: row.isNext
-            inSelection: row.inSelection
+        sourceComponent: Item {
+            SlideHeaderRow {
+                anchors.fill: parent
+                anchors.rightMargin: cutText.active ? cutText.width + Theme.xs : 0
+                groupLabel: row.groupLabel
+                groupColor: row.groupColor
+                slideNumber: row.slideNumber
+                groupStart: row.groupStart
+                slideLabel: row.slideLabel
+                isCurrent: row.isCurrent
+                isNext: row.isNext
+                inSelection: row.inSelection
+            }
+
+            // The list view's tile has its own.
+            CutTextBadge {
+                id: cutText
+                objectName: "cutTextBadge"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                content: row.content
+            }
         }
     }
 

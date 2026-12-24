@@ -158,6 +158,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideInspector.qml
         qml/SlideHeaderRow.qml
         qml/LiveBadge.qml
+        qml/CutTextBadge.qml
         qml/OnScreenBar.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml
