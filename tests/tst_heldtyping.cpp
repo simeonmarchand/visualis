@@ -249,6 +249,53 @@ private slots:
         QVERIFY(m_typing->held());
     }
 
+    // An import changed the song while nothing was held, so the session still has the older lyrics.
+    void typingOnAnOlderCopyNeverReplacesNewerWords_data()
+    {
+        QTest::addColumn<bool>("undoDiscard");
+        QTest::newRow("Discard, then Undo") << true;
+        QTest::newRow("typing in a song that isn't live") << false;
+    }
+    void typingOnAnOlderCopyNeverReplacesNewerWords()
+    {
+        QFETCH(bool, undoDiscard);
+        if (undoDiscard) {
+            QVERIFY(m_services->goLive(0));
+            type(song(0), "Amazing grace", "Typed");
+            m_held->discard(song(0));
+        }
+        saveElsewhere(song(0), "My chains are gone", "Newer");
+        if (undoDiscard) {
+            QVERIFY(m_services->goLive(1));
+            settleEvents();
+            m_typing->undo();
+        } else {
+            type(song(0), "Amazing grace", "Typed");
+        }
+        settleEvents();
+        QVERIFY(stored(song(0)).contains("Newer"));
+        QVERIFY(!stored(song(0)).contains("Typed"));
+        QVERIFY(m_typing->held());
+        QVERIFY(m_typing->text().contains("Typed"));
+        QCOMPARE(m_typing->summary(), QStringLiteral("Song changed elsewhere"));
+        m_typing->undo();
+        QVERIFY(m_typing->text().contains("Newer"));
+        QVERIFY(!m_typing->held());
+    }
+
+    // The same with only the credits changed. There is nothing to choose, so both are kept.
+    void typingOnAnOlderCopyKeepsNewerCredits()
+    {
+        Song edited = *m_songs->loadSong(QUuid::fromString(song(0)));
+        edited.credits.authors = "Newton";
+        QVERIFY(m_songs->saveSong(edited).ok);
+        type(song(0), "Amazing grace", "Typed");
+        QVERIFY(!m_typing->held());
+        const Song now = *m_songs->loadSong(QUuid::fromString(song(0)));
+        QVERIFY(lyricsText(now).contains("Typed"));
+        QCOMPARE(now.credits.authors, QStringLiteral("Newton"));
+    }
+
     void aChangeToTheRestOfTheSongIsKept()
     {
         QVERIFY(m_services->goLive(0));
@@ -331,6 +378,29 @@ private slots:
         QVERIFY(!stored(song(0)).contains("Typed"));
         QVERIFY(m_typing->held());
         QVERIFY(m_typing->text().contains("Typed"));
+        // Nothing is tried again now, so the bar asks for Apply.
+        QCOMPARE(m_typing->summary(), QStringLiteral("Changes not on screen"));
+        QCOMPARE(m_typing->message(), QStringLiteral("The audience doesn't see your changes yet."));
+        QCOMPARE(m_typing->problem(), QString());
+    }
+
+    // The operator chose Apply in Edit's question while the library was busy, and then Cancel.
+    void anApplyCanBeWithdrawnWhileTheLibraryIsBusy()
+    {
+        QVERIFY(m_services->goLive(0));
+        type(song(0), "Amazing grace", "Typed");
+        const QString live = m_live->currentText();
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        QVERIFY(!m_held->apply(song(0), m_held->changeFor(song(0))));
+        QVERIFY(m_typing->message().contains("Trying again"));
+        m_held->withdrawApply(song(0));
+        QCOMPARE(m_typing->message(), QStringLiteral("The audience doesn't see your changes yet."));
+        QVERIFY(other.releaseLock());
+        QTest::qWait(HeldTyping::kRetryMs + 500);   // past the retry
+        QVERIFY(m_typing->held());
+        QCOMPARE(m_live->currentText(), live);
+        QVERIFY(!stored(song(0)).contains("Typed"));
     }
 
     void aBusyLibraryGetsItLater()

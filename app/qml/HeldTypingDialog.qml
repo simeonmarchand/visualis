@@ -14,8 +14,10 @@ LiveQuestionDialog {
     // The operator chose Apply or Discard. Main opens the song in the session first, so that Undo can take
     // it back.
     signal opening(string songId)
-    // The operator applied or discarded the typing, or it was saved meanwhile, so Edit can open the song.
+    // The operator applied or discarded the typing, so Edit can open the song.
     signal settled(string songId)
+    // The typing was saved while the question was open, for example because the song stopped being live.
+    signal nothingLeft(string songId)
 
     question: asking ? "Apply your typing in Reflow?" : ""
     acceptText: "Apply"
@@ -65,9 +67,8 @@ LiveQuestionDialog {
                 dialog.refresh()
                 return
             }
-            // There is nothing left to ask, for example because the song stopped being live.
             dialog.asking = false   // closes it
-            dialog.settled(dialog.songId)
+            dialog.nothingLeft(dialog.songId)
         }
     }
 }

@@ -88,7 +88,7 @@ While a song from the service is live, Visualis doesn't save what you type in Re
 - If the song is deleted, a message at the top of the window lets you copy your typing.
 - Apply or discard your typing before you restore a backup or change the library. Until you do, Visualis blocks the action and tells you which song has the typing.
 
-If a song isn't live, or you took it live from the Songs list, Visualis saves as you type.
+If a song isn't live, or you took it live from the Songs list, Visualis saves as you type. If the song's words changed elsewhere while you had it open, the bar says **Song changed elsewhere** there too, and you choose.
 
 When Theme mode shows a template that the live slide uses, a bar at the top says **Used on screen now**. The audience sees changes to that template's text and boxes at once. A new background on a lyrics, scripture or title template appears when you go to the next slide. It doesn't appear if the slide's background is set somewhere else, such as on the song.
 

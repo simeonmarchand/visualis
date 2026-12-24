@@ -94,6 +94,11 @@ bool HeldTyping::savesItself(const Entry &e) const
     return e.typing.folder == m_songs->folder() && e.stored == Stored::Same && !e.waits;
 }
 
+bool HeldTyping::triesToSave(const Entry &e) const
+{
+    return e.applied || (savesItself(e) && !LiveDocument::editsReachLive(*m_live, e.typing.songId));
+}
+
 bool HeldTyping::sessionHas(const QString &songId) const
 {
     return m_session && m_session->loaded() && m_session->songId() == songId;
@@ -113,7 +118,8 @@ void HeldTyping::hold(const HeldText &typing)
     }
     e->typing = typing;
     e->waits = e->applied = false;   // the operator chose Apply for the text before
-    e->problem.clear();
+    e->busy = false;
+    e->refusal.clear();
     if (sessionHas(typing.songId) && typing.folder == m_songs->folder())
         compare(*e, m_session->lyrics());
     entriesChanged();
@@ -125,11 +131,11 @@ void HeldTyping::notSaved(const QString &songId, const SongStore::Result &result
     Entry *e = find(songId, m_songs->folder());
     if (!e)
         return;
+    e->busy = result.busy;
     if (result.busy) {
-        e->problem = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
         m_retry.start();
     } else {
-        e->problem = QStringLiteral("Couldn't save: %1").arg(result.error);
+        e->refusal = QStringLiteral("Couldn't save: %1").arg(result.error);
         e->applied = false;
         e->waits = true;
         qCWarning(lcHeldTyping).noquote()
@@ -169,7 +175,7 @@ QString HeldTyping::summaryFor(const QString &songId) const
         return {};
     if (find(songId)->stored == Stored::Changed)
         return QStringLiteral("Song changed elsewhere");
-    return LiveDocument::editsReachLive(*m_live, songId) && find(songId)->problem.isEmpty()
+    return LiveDocument::editsReachLive(*m_live, songId) && problemFor(songId).isEmpty()
                ? QStringLiteral("Changes not on screen")
                : QStringLiteral("Changes not saved");
 }
@@ -180,15 +186,21 @@ QString HeldTyping::messageFor(const QString &songId) const
         return {};
     if (find(songId)->stored == Stored::Changed)
         return QStringLiteral("The song's lyrics changed since you typed. Apply replaces them with yours.");
-    if (!find(songId)->problem.isEmpty())
-        return find(songId)->problem;
+    if (const QString problem = problemFor(songId); !problem.isEmpty())
+        return problem;
     return LiveDocument::editsReachLive(*m_live, songId) ? QStringLiteral("The audience doesn't see your changes yet.")
                                                          : QStringLiteral("Your changes aren't saved yet.");
 }
 
 QString HeldTyping::problemFor(const QString &songId) const
 {
-    return holds(songId) ? find(songId)->problem : QString();
+    if (!holds(songId))
+        return {};
+    const Entry *e = find(songId);
+    // Once the song is live, nothing is tried until the operator chooses Apply.
+    if (e->busy && triesToSave(*e))
+        return QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
+    return e->refusal;
 }
 
 int HeldTyping::changeFor(const QString &songId) const
@@ -230,6 +242,14 @@ bool HeldTyping::apply(const QString &songId, int seen)
     e->applied = true;
     e->seen = seen;
     return save(songId, Library::Transaction::Lock::NowOrBusy);
+}
+
+void HeldTyping::withdrawApply(const QString &songId)
+{
+    if (!holds(songId))
+        return;
+    find(songId, m_songs->folder())->applied = false;
+    entriesChanged();
 }
 
 void HeldTyping::drop(const QString &songId)
@@ -393,9 +413,7 @@ void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
         // No backup can include a deleted song's typing. Its banner stays until the operator dismisses it.
         if (e.typing.folder != m_songs->folder() || e.stored == Stored::Deleted)
             continue;
-        const bool triedToSave = e.applied
-            || (savesItself(e) && !LiveDocument::editsReachLive(*m_live, e.typing.songId));
-        *(triedToSave ? busy : unapplied) << e.typing.title;
+        *(triesToSave(e) ? busy : unapplied) << e.typing.title;
     }
 }
 

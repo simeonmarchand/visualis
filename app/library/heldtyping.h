@@ -89,6 +89,8 @@ public:
     // they are still that change. Otherwise the typing stays held, and `messageFor` says so. If the library is
     // busy, the save is tried again under the same rule.
     Q_INVOKABLE bool apply(const QString &songId, int seen);
+    // Takes back an Apply that a busy library hasn't taken yet. The typing stays held.
+    Q_INVOKABLE void withdrawApply(const QString &songId);
     Q_INVOKABLE void discard(const QString &songId);
 
     QString deletedMessage() const;
@@ -118,7 +120,8 @@ private:
         bool waits = false;     // from the last run, or refused by the library: only Apply saves it
         bool applied = false;   // the operator chose Apply, and a busy library hasn't taken it yet
         int seen = 0;           // the change that Apply can replace
-        QString problem;
+        bool busy = false;      // the last save found the library busy
+        QString refusal;        // why the library refused the last save
     };
 
     // The entry for a song of library `folder`, or of the open library.
@@ -127,6 +130,7 @@ private:
     const Entry *firstDeleted() const;
     void remove(const QString &songId, const QString &folder);
     bool savesItself(const Entry &e) const;
+    bool triesToSave(const Entry &e) const;   // now, as far as the library lets it
     bool sessionHas(const QString &songId) const;
     void compare(Entry &e, const QString &lyrics);
     bool save(const QString &songId, visualis::Library::Transaction::Lock lock);

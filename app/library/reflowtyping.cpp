@@ -142,8 +142,16 @@ void ReflowTyping::take(const Typed &typed)
     HeldText typing = m_from;
     typing.text = typed.text;
     typing.base = typed.base;
-    if (m_held->mustHold(m_from.songId) || typed.base != m_from.base) {
+    if (m_held->mustHold(typing.songId) || typed.base != m_from.base) {
         m_held->hold(typing);
+        return;
+    }
+    // The session can have an older copy than the library. If the lyrics changed, this comes back through
+    // followSession, and the field now shows the newer ones.
+    m_session->refreshFromLibrary();
+    if (m_from.songId != typing.songId || m_from.base != typing.base) {
+        m_held->hold(typing);
+        followSession();   // shows the typing again
         return;
     }
     const SongStore::Result r = m_session->saveLyrics(typed.text, Library::Transaction::Lock::NowOrBusy);

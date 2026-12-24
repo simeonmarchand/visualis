@@ -439,6 +439,50 @@ private slots:
         QVERIFY(heldTyping()->holds(m_live->songId()));
     }
 
+    // The slide keys can go past the end of the song while Edit asks in Show. Its typing is saved, and the
+    // question only closes: in Edit, the live keys would stop.
+    void editsQuestionNeverLeavesShowByItself()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        const QString songId = m_live->songId();
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, songId));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        while (m_live->songId() == songId && m_live->slideIndex() < 10)
+            QTest::keyClick(window, Qt::Key_Right);
+        QVERIFY(m_live->songId() != songId);
+        QTRY_VERIFY(!dialogOpen(window));
+        QTRY_VERIFY(!heldTyping()->holds(songId));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        const int slide = m_live->slideIndex();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), slide + 1);
+        QTest::keyClick(window, Qt::Key_C);
+        QVERIFY(m_live->textCleared());
+    }
+
+    // Cancel after an Apply that a busy library didn't take withdraws the Apply, or it would still go on screen.
+    void cancelAfterABusyApplyWithdrawsIt()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString songId = m_live->songId(), live = m_live->currentText();
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Trying again"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialogOpen(window));
+        QVERIFY(other.releaseLock());
+        QTest::qWait(HeldTyping::kRetryMs + 500);   // past the retry
+        QCOMPARE(m_live->currentText(), live);
+        QVERIFY(heldTyping()->holds(songId));
+    }
+
     // Apply opens the song before it saves. If the library refuses the save, the question stays, and Cancel
     // puts back the song that was open.
     void cancelAfterAFailedApplyPutsTheOpenSongBack()

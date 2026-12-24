@@ -454,6 +454,18 @@ ApplicationWindow {
             root.openInSession(songId)
         }
         onRejected: {
+            if (before)
+                HeldTyping.withdrawApply(songId)   // a busy library may not have taken it yet
+            putBack()
+        }
+        // A slide key in Show can end the song while this asks. Edit would stop the live keys.
+        onNothingLeft: songId => {
+            if (root.mode === "show")
+                putBack()
+            else
+                settled(songId)
+        }
+        function putBack() {
             if (before) {
                 songSession.songId = before.song
                 SongLibrary.select(before.picked)
