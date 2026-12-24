@@ -22,6 +22,8 @@ QtObject {
         "layers": "M 12 2 L 2 7 L 12 12 L 22 7 Z M 2 12 L 12 17 L 22 12 M 2 17 L 12 22 L 22 17",
         "play": "M 6 4 L 20 12 L 6 20 Z",
         "pause": "M 6 4 H 10 V 20 H 6 Z M 14 4 H 18 V 20 H 14 Z",
+        "skip-back": "M 19 20 L 9 12 L 19 4 Z M 5 19 V 5",
+        "skip-forward": "M 5 4 L 15 12 L 5 20 Z M 19 5 V 19",
         "repeat": "M 17 2 L 21 6 L 17 10 M 3 11 V 10 A 4 4 0 0 1 7 6 H 21 M 7 22 L 3 18 L 7 14 M 21 13 V 14 A 4 4 0 0 1 17 18 H 3",
         "volume": "M 11 5 L 6 9 H 2 V 15 H 6 L 11 19 Z M 15.5 8.5 A 5 5 0 0 1 15.5 15.5 M 19 5 A 10 10 0 0 1 19 19",
         "volume-off": "M 11 5 L 6 9 H 2 V 15 H 6 L 11 19 Z M 22 9 L 16 15 M 16 9 L 22 15",

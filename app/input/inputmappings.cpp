@@ -51,7 +51,8 @@ QString normalizedKey(const QString &key)
 // start has no use.
 bool repeatsWhileHeld(const QString &command)
 {
-    return command == "next_slide" || command == "prev_slide";
+    return command == "next_slide" || command == "prev_slide"
+        || command == "next_background" || command == "prev_background";
 }
 
 int unusedNote(const QList<Mapping> &rows)

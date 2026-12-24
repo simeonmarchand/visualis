@@ -26,14 +26,16 @@ class LiveState;
 //              LiveState::toggleBackgroundPaused; on a still in a playlist, play_pause_background
 //              stops or starts its time (#574), and on any other still it changes nothing visible),
 //   mute_background (#506, see LiveState::toggleBackgroundMuted),
+//   next_background, prev_background (#423, step through the playlist the background was started
+//              from; see LiveState::stepBackground),
 //   show_stage_message (arg: the message's id in the saved list), clear_stage_message (#373),
 //   start_stage_timer (arg: the timer's id in the saved list), pause_stage_timer (pauses or resumes),
 //              restart_stage_timer, clear_stage_timer (#372, see StageTimerState),
 //   black, logo (#360, each toggles through LiveState::goToBlack or goToLogo)
 //
 // Returns false for an unknown name, a missing argument, or a command with nothing to do
-// (the last slide's next_slide, logo with no logo set, or a stage timer command
-// that changes nothing).
+// (the last slide's next_slide, logo with no logo set, next_background with no playlist, or a
+// stage timer command that changes nothing).
 bool runCommand(LiveState &live, const QString &name, const QVariant &arg = {});
 
 QStringList commandNames();
