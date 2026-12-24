@@ -188,8 +188,8 @@ jobs:
           compiler=$(pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils | tr '\n' ' ')
           echo "CCACHE_COMPILERCHECK=string:$compiler" >> "$GITHUB_ENV"
           ccache --zero-stats
-          cmake --preset ci -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_C_FLAGS_DEBUG= -DCMAKE_CXX_FLAGS_DEBUG= -DCMAKE_LINKER_TYPE=LLD
+          cmake --preset ci -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_FLAGS_DEBUG= \
+            -DCMAKE_LINKER_TYPE=LLD
 
       # Stops before the job's own limit, to leave time to save the cache.
       - name: Build
