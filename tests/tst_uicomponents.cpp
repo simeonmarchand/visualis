@@ -455,6 +455,25 @@ private slots:
         QCOMPARE(property("delete", "fillColor"), danger);
     }
 
+    // #582: a button that goes live is filled with the live color, and its label is readable on it.
+    void aLiveButtonsLabelIsReadable()
+    {
+        QQmlApplicationEngine engine;
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Visualis.Ui\nVButton { text: 'Show live'; variant: 'live' }\n",
+                          QUrl("qrc:/tst_uicomponents/livebutton.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *button = qobject_cast<QQuickItem *>(root.get());
+        const auto color = [&](const char *name) { return button->property(name).value<QColor>(); };
+        const auto readable = [&] { return contrastRatio(color("foregroundColor"), color("fillColor")) >= 4.5; };
+        QCOMPARE(color("fillColor"), QColor("#FF7A2F"));
+        QVERIFY(readable());
+        button->setProperty("down", true);
+        QVERIFY(color("fillColor") != QColor("#FF7A2F"));
+        QVERIFY(readable());
+    }
+
     // #265: a badge with a tone it doesn't know, such as the removed "cued", warns instead of
     // turning grey without a trace.
     void anUnknownBadgeToneWarns()

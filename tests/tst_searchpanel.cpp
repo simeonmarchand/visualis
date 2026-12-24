@@ -186,6 +186,37 @@ private slots:
         QVERIFY(!item(window, "showView")->property("showsService").toBool());
     }
 
+    // #582: the button that goes live says so, and is well away from Add. Add stays in one column, so
+    // the hand that added media never lands on the next row's Show live.
+    void showLiveIsLabeledAndApartFromAdd()
+    {
+        makeSongs({"Amazing Grace"});
+        importImage("Grace");
+        QVERIFY(m_services->createService("Sunday"));
+        QQuickWindow *window = activeOperatorWindow();
+        searchFor(window, "grace");
+        QQuickItem *add = action(window, "searchSong0", "searchAdd");
+        QQuickItem *addMedia = action(window, "searchMedia0", "searchAdd");
+        QQuickItem *show = action(window, "searchSong0", "searchShow");
+        QTRY_VERIFY(panel(window)->property("opened").toBool());
+        window->grabWindow();   // runs the layouts' polish
+
+        QQuickItem *label = findItem(show, "buttonLabel");
+        QVERIFY(label && label->isVisible());
+        QCOMPARE(label->property("text").toString(), QStringLiteral("Show live"));
+        QVERIFY(!label->property("truncated").toBool());
+        QVERIFY(!action(window, "searchMedia0", "searchShow")->isVisible());
+
+        const auto place = [](const QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
+        const QRectF added = place(add), shown = place(show);
+        // More than Add's own width, so a click that misses Add by a whole button isn't on Show live.
+        QVERIFY2(shown.left() - added.right() > added.width(),
+                 qPrintable(QStringLiteral("Add ends at %1, Show live starts at %2").arg(added.right()).arg(shown.left())));
+        QCOMPARE(place(addMedia).left(), added.left());
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            window->grabWindow().save(dir + "/search.png");
+    }
+
     // #493: Show closes the panel on the first click of a double-click. The second click must not
     // reach the item under the panel, such as a slide tile in Show.
     void aDoubleClickOnShowDoesNothingUnderThePanel()

@@ -7,7 +7,7 @@ import Visualis.Ui
 // One search over the libraries (#160, #183): a reading (#206), songs, verses (#239) and media, best match first. A popover
 // off the toolbar's search field. Not a modal, so it never counts toward Main's dialogOpen: the field keeps the
 // focus, and the operator keys are off only while it's typed in. Open (a click or Return)
-// never takes anything live. Only Show does. With nothing typed, it lists the most recently
+// never takes anything live. Only Show live does. With nothing typed, it lists the most recently
 // looked-up passages (#416).
 Popup {
     id: panel
@@ -31,7 +31,7 @@ Popup {
     focus: false
     closePolicy: Popup.CloseOnPressOutsideParent
 
-    // Show closes the panel on the first click of a double-click. The second click would then
+    // Show live closes the panel on the first click of a double-click. The second click would then
     // land on the item under the panel, such as a slide tile (#493).
     SecondClickGuard { popup: panel }
 
@@ -328,16 +328,26 @@ Popup {
                         onClicked: panel.add(row.modelData)
                     }
 
-                    VIconButton {
-                        objectName: "searchShow"
-                        visible: row.modelData.group !== "media"
-                        iconName: "play"
-                        iconSize: 14
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        focusPolicy: Qt.NoFocus
-                        tooltipText: "Show"
-                        onClicked: panel.show(row.modelData)
+                    // Goes live at once, so it is well away from Add (#582). A row without it keeps its space,
+                    // which keeps every Add in one column.
+                    Item {
+                        Layout.leftMargin: Theme.xl
+                        Layout.rightMargin: Theme.xs
+                        implicitWidth: showButton.implicitWidth
+                        implicitHeight: showButton.implicitHeight
+
+                        VButton {
+                            id: showButton
+                            objectName: "searchShow"
+                            visible: row.modelData.group !== "media"
+                            text: "Show live"
+                            variant: "live"
+                            compact: true
+                            implicitHeight: 22
+                            font: Theme.fontCaption
+                            focusPolicy: Qt.NoFocus
+                            onClicked: panel.show(row.modelData)
+                        }
                     }
                 }
             }
