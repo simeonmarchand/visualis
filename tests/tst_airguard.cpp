@@ -37,6 +37,17 @@ QVariantList sequenceOf(const Song &song, const QUuid &arrangement = {})
     return list;
 }
 
+// A song's arrangements as SongEditor and ArrangementEditor list them.
+QVariantList arrangementsOf(const Song &song)
+{
+    const QUuid first = song.arrangements.isEmpty() ? QUuid() : song.arrangements.first().id;
+    const QUuid byDefault = song.defaultArrangement.isNull() ? first : song.defaultArrangement;
+    QVariantList list;
+    for (const Arrangement &a : song.arrangements)
+        list << QVariantMap{{"id", idText(a.id)}, {"isDefault", a.id == byDefault}};
+    return list;
+}
+
 } // namespace
 
 // Tests which edits change what's on air (#514, #530, #558, #567, #580).
@@ -81,7 +92,7 @@ private slots:
         const QString verse = idText(song.groups[0].id), chorus = idText(song.groups[1].id);
         const auto changes = [&](const QUuid &arrangement, const QString &group) {
             const QString id = arrangement.isNull() ? QString() : idText(arrangement);
-            return guard.onAir().removingStep(idText(song.id), id, group, sequenceOf(song, arrangement));
+            return guard.onAir().removingStep(idText(song.id), id, group, sequenceOf(song, arrangement), arrangementsOf(song));
         };
         QVERIFY(live.show(taken(song), 0));
         QVERIFY(!changes(main, verse));   // it plays twice
@@ -118,14 +129,14 @@ private slots:
         // The verse plays twice in the live copy, but the operator has taken one of its steps out already.
         QVERIFY(live.show(taken(song), 0));
         song.arrangements[0].sequence.removeLast();
-        QVERIFY(guard.onAir().removingStep(id, idText(song.arrangements[0].id), verse, sequenceOf(song)));
+        QVERIFY(guard.onAir().removingStep(id, idText(song.arrangements[0].id), verse, sequenceOf(song), arrangementsOf(song)));
 
         // The song had no arrangement, and the first edit made "Default".
         song.arrangements.clear();
         QVERIFY(live.show(taken(song), 2));   // the chorus
         const Arrangement made{QUuid::createUuid(), "Default", {song.groups[1].id, song.groups[0].id}, {}};
         song.arrangements = {made};
-        QVERIFY(guard.onAir().removingStep(id, idText(made.id), chorus, sequenceOf(song)));
+        QVERIFY(guard.onAir().removingStep(id, idText(made.id), chorus, sequenceOf(song), arrangementsOf(song)));
         // Another item's Planning Center order is never the live one.
         QVERIFY(!guard.onAir().removingItemStep(id, idText(made.id), chorus, sequenceOf(song)));
 
@@ -133,6 +144,74 @@ private slots:
         song.arrangements[0].sequence.removeFirst();
         QVERIFY(live.update(taken(song)));
         QVERIFY(live.currentSlide()->groupId != song.groups[1].id);
+    }
+
+    // The live copy still has the old default after the operator picks another one, in Show or in Edit (#590).
+    void aNewDefaultTheLiveCopyDoesntHaveYetCounts()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        const QUuid full = song.arrangements[0].id, brief = song.arrangements[1].id;
+        const QUuid verse = song.groups[0].id, chorus = song.groups[1].id;
+        song.arrangements[1].sequence = {verse, chorus};
+        song.defaultArrangement = full;
+        const auto changes = [&](const QUuid &arrangement, const QUuid &group) {
+            return guard.onAir().removingStep(idText(song.id), idText(arrangement), idText(group),
+                                              sequenceOf(song, arrangement), arrangementsOf(song));
+        };
+        QVERIFY(live.show(taken(song), 2));   // the chorus
+        QVERIFY(!changes(brief, chorus));
+
+        song.defaultArrangement = brief;
+        QVERIFY(changes(brief, chorus));
+        QVERIFY(changes(full, chorus));   // the live copy still plays it
+        QVERIFY(!changes(brief, verse));
+        song.arrangements[1].sequence << chorus;
+        QVERIFY(!changes(brief, chorus));   // it plays twice
+
+        // The live copy catches up, and the slide would indeed go.
+        song.arrangements[1].sequence = {verse};
+        QVERIFY(live.update(taken(song)));
+        QVERIFY(live.currentSlide()->groupId != chorus);
+    }
+
+    // A service item is live on an arrangement of its own, or on its Planning Center order.
+    void aNewDefaultCountsOnlyIfTheItemWillPlayIt()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        const QUuid full = song.arrangements[0].id, brief = song.arrangements[1].id, chorus = song.groups[1].id;
+        song.arrangements[1].sequence = {chorus};
+        const auto changes = [&](const QUuid &arrangement) {
+            return guard.onAir().removingStep(idText(song.id), arrangement.isNull() ? QString() : idText(arrangement),
+                                              idText(chorus), sequenceOf(song, arrangement), arrangementsOf(song));
+        };
+        QVERIFY(live.show(taken(song, brief), 0));
+        QVERIFY(!changes(full));   // the item keeps its own arrangement
+
+        // The item's arrangement was deleted, and the live copy still has it because the library was busy.
+        const Song before = song;
+        song.arrangements.removeLast();
+        QVERIFY(changes(full));
+        song.arrangements.clear();   // then the groups play in order
+        QVERIFY(changes({}));
+
+        // An item on its own Planning Center order doesn't play the song's default.
+        song = before;
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Song;
+        item.ref = song.id;
+        item.customSequence = {"Chorus", "Verse"};
+        QVERIFY(live.show(liveItem(item, song, templateSet({}), {}), 0));
+        song.defaultArrangement = brief;
+        QVERIFY(!changes(brief));
+
+        // Another song is live.
+        QVERIFY(live.show(taken(joy()), 2));
+        QVERIFY(!changes(brief));
     }
 
     // A Planning Center order belongs to one service item, and goes live as an arrangement with the item's id.
@@ -158,7 +237,7 @@ private slots:
         QVERIFY(live.show(plain, 2));   // the chorus
         QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
         QVERIFY(!guard.onAir().removingItemStep(id, idText(plain.id()), chorus, order));
-        QVERIFY(guard.onAir().removingStep(id, main, chorus, sequenceOf(song)));
+        QVERIFY(guard.onAir().removingStep(id, main, chorus, sequenceOf(song), arrangementsOf(song)));
 
         // The live item has its own order. Only an edit to that order counts.
         const LiveItem ordered = itemWithOrder(song, {"Chorus", "Verse"});
@@ -166,7 +245,7 @@ private slots:
         QVERIFY(live.show(ordered, 0));
         QVERIFY(guard.onAir().removingItemStep(id, idText(ordered.id()), chorus, order));
         QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
-        QVERIFY(!guard.onAir().removingStep(id, main, chorus, sequenceOf(song)));
+        QVERIFY(!guard.onAir().removingStep(id, main, chorus, sequenceOf(song), arrangementsOf(song)));
 
         // The same for a song with no saved arrangements.
         song.arrangements.clear();
@@ -174,7 +253,7 @@ private slots:
         QVERIFY(live.show(only, 0));
         QVERIFY(guard.onAir().removingItemStep(id, idText(only.id()), chorus, order));
         QVERIFY(!guard.onAir().removingItemStep(id, another, chorus, order));
-        QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song)));
+        QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
     }
 
     // arrangementPlayed copies the fallbacks of Song::playOrder, so they must agree.
