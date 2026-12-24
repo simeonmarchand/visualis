@@ -304,9 +304,7 @@ private slots:
         const QString itemId = m_services->items()[0].toMap().value("id").toString();
         editor.setServiceId(m_services->openId());
         editor.setItemId(itemId);
-        const QStringList briefGroups = editor.arrangements()[1].toMap().value("groupIds").toStringList();
-        QCOMPARE(briefGroups.size(), 2);
-        QVERIFY(guard.onAir().changingItemArrangement(itemId, briefGroups));
+        QVERIFY(guard.onAir().changingItemArrangement(itemId, brief, editor.arrangements()));
         QVERIFY(editor.selectArrangement(brief));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
         QVERIFY(!asks(brief));   // the item doesn't follow the default any more
@@ -331,7 +329,7 @@ private slots:
         const auto asks = [&](const QString &name) {
             for (const QVariant &entry : editor.arrangements()) {
                 if (entry.toMap().value("name").toString() == name)
-                    return guard.onAir().changingItemArrangement(itemId, entry.toMap().value("groupIds").toStringList());
+                    return guard.onAir().changingItemArrangement(itemId, entry.toMap().value("id").toString(), editor.arrangements());
             }
             qWarning() << "no entry" << name;
             return true;
@@ -344,7 +342,7 @@ private slots:
         // The second item has a Planning Center order.
         ServiceStore store(*m_songs->library());
         Service service = store.load(QUuid::fromString(serviceId)).value();
-        service.items[1].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1")};
+        service.items[1].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1"), QStringLiteral("Outro")};
         QVERIFY(store.save(service).ok);
         QVERIFY(m_services->openService(serviceId));
         itemId = m_services->items()[1].toMap().value("id").toString();
@@ -353,6 +351,10 @@ private slots:
         QVERIFY(m_services->goLive(1, 0));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
         QVERIFY(!asks("This service (Planning Center)"));
+        QVERIFY(m_services->goLive(1, 2));   // a blank slide, because the song has no Outro
+        QCOMPARE(m_live->currentText(), QString());
+        QVERIFY(!asks("This service (Planning Center)"));
+        QVERIFY(m_services->goLive(1, 0));
 
         // The item has its own arrangement.
         const QString brief = editor.createArrangement(QStringLiteral("Short"));   // chorus, verse
@@ -374,6 +376,48 @@ private slots:
         QVERIFY(m_services->setItemArrangement(serviceId, itemId, editor.arrangements()[0].toMap().value("id").toString()));
         QVERIFY(m_services->goLive(1, 2));
         QVERIFY(asks("Follow song default"));
+
+        // The live copy keeps its slides when its arrangement loses all its steps.
+        QVERIFY(editor.selectArrangement(brief));
+        QVERIFY(m_services->goLive(1, 0));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(editor.removeStep(1) && editor.removeStep(0));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(!asks("Short"));
+    }
+
+    // Another program can change the live item. The live copy stays as it is until an edit of the item, and picking
+    // the entry that the menu shows as current is such an edit (#591).
+    void pickingTheCurrentEntryAsksIfTheLiveCopyPlaysAnother()
+    {
+        const QString songId = createMultiGroupSong();
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        const QString serviceId = m_services->openId(), itemId = m_services->items()[0].toMap().value("id").toString();
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+        const QString full = editor.createArrangement(QStringLiteral("Full"));
+        const QString brief = editor.createArrangement(QStringLiteral("Short"));   // the default
+        QVERIFY(editor.removeStep(1));   // no chorus
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, full));
+        QVERIFY(m_services->goLive(0, 1));   // the chorus
+
+        ServiceStore store(*m_songs->library());
+        Service service = store.load(QUuid::fromString(serviceId)).value();
+        service.items[0].arrangement = QUuid();   // follows the default now
+        QVERIFY(store.save(service).ok);
+        QVERIFY(m_services->openService(serviceId));
+        editor.setServiceId(serviceId);
+        editor.setItemId(itemId);
+        QCOMPARE(editor.activeArrangementId(), brief);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+
+        const AirGuard guard(m_live);
+        QVERIFY(guard.onAir().changingItemArrangement(itemId, brief, editor.arrangements()));
+        QVERIFY(editor.selectArrangement(brief));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
     }
 
     // A Planning Center custom sequence displays as "This service (Planning Center)" and
@@ -763,6 +807,22 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QCOMPARE(itemArrangement(0), QString());
         QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+        QVERIFY(closed());
+
+        // The question closes if an edit elsewhere puts the live slide in the arrangement, or deletes it.
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), m_services->items()[0].toMap().value("id").toString(), full));
+        QVERIFY(m_services->goLive(0, 1));
+        QVERIFY(pick(1));
+        QVERIFY(asked());
+        QVERIFY(editor.insertStep(editor.groups()[1].toMap().value("id").toString()));   // adds the chorus to Short
+        QVERIFY(closed());
+        QVERIFY(editor.removeStep(2));
+        QVERIFY(pick(1));
+        QVERIFY(asked());
+        QVERIFY(editor.deleteArrangement(brief));
+        QVERIFY(closed());
+        QCOMPARE(itemArrangement(0), full);
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
     }
 };
 

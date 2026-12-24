@@ -230,6 +230,7 @@ private slots:
         QVERIFY(live.show(taken(song), 2));   // the chorus
         QVERIFY(changes(brief));
         QVERIFY(!changes(full));   // the default already, as the first one
+        QVERIFY(!changes(QUuid::createUuid()));   // deleted while the question was open
 
         // The live copy still has the old default after this change, so a third arrangement takes the slide off too.
         song.defaultArrangement = brief;
@@ -270,7 +271,7 @@ private slots:
         QVERIFY(take(2));
         QVERIFY(!changes());
         item.customSequence = {"Chorus", "Verse"};
-        item.arrangement = {};
+        item.arrangement = QUuid();
         QVERIFY(take(0));
         QVERIFY(!changes());
 
@@ -294,12 +295,13 @@ private slots:
         item.ref = song.id;
         const auto take = [&](int slide) { return live.show(liveItem(item, song, templateSet({}), {}), slide); };
         const auto changes = [&](const QUuid &arrangement) {
-            return guard.onAir().changingItemArrangement(idText(item.id), stepGroupIds(song.playOrder(arrangement)));
+            return guard.onAir().changingItemArrangement(idText(item.id), idText(arrangement), arrangementsOf(song));
         };
         QVERIFY(take(2));   // the chorus
         QVERIFY(changes(brief));
         QVERIFY(!changes(full));
-        QVERIFY(!guard.onAir().changingItemArrangement(idText(QUuid::createUuid()), stepGroupIds(song.playOrder(brief))));
+        QVERIFY(!guard.onAir().changingItemArrangement(idText(QUuid::createUuid()), idText(brief), arrangementsOf(song)));
+        QVERIFY(!changes(QUuid::createUuid()));   // deleted while the question was open
 
         // An arrangement replaces the item's Planning Center order.
         item.customSequence = {"Chorus", "Verse"};

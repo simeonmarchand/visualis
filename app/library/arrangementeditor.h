@@ -34,7 +34,7 @@ class ArrangementEditor : public QObject
     // Master groups palette: [{ id, label, color, slideCount }].
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)
     // Dropdown options: [{ id, name, isDefault, isMaster, isCustom, followsDefault, groupIds }]. `groupIds` is
-    // the order that the entry plays. AirGuard reads it (#591).
+    // the order that the entry plays, without the blank steps of a Planning Center order. AirGuard reads it (#591).
     Q_PROPERTY(QVariantList arrangements READ arrangements NOTIFY changed)
     Q_PROPERTY(QString activeArrangementId READ activeArrangementId NOTIFY changed)
     Q_PROPERTY(QString activeArrangementName READ activeArrangementName NOTIFY changed)

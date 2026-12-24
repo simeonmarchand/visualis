@@ -56,12 +56,16 @@ public:
     // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
     // item then plays another arrangement that has no step of the live group. A service item changes at once. A
     // song taken live from the library changes when its live copy catches up. `arrangements` is the same list that
-    // removingStep takes, but each arrangement also needs its `groupIds`.
+    // removingStep takes, but each arrangement also needs its `groupIds`. This returns false if the arrangement
+    // isn't in the list any more.
     Q_INVOKABLE bool changingDefault(const QString &songId, const QString &arrangementId,
                                      const QVariantList &arrangements) const;
-    // For picking what service item `itemId` plays. `groupIds` is the order it would then play. It comes from the
-    // entry that the operator picked in ArrangementEditor::arrangements.
-    Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QStringList &groupIds) const;
+    // The same for picking entry `entryId` of ArrangementEditor::arrangements for service item `itemId`. Picking the
+    // arrangement that the live copy plays already changes nothing. Compare with the live copy and not with the
+    // editor's active entry: if another program changed the item while it was live, the live copy still plays the
+    // old arrangement, and picking the active entry replaces it.
+    Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QString &entryId,
+                                             const QVariantList &arrangements) const;
 
     QPointer<visualis::LiveState> live;   // null when no song slide is on air
     QString songId;

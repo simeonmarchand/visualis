@@ -150,18 +150,30 @@ bool OnAir::changingDefault(const QString &id, const QString &arrangementId, con
 {
     if (!live || id != songId || playsOwnOrder(live->item()))
         return false;
-    const QUuid itemArrangement = live->item().arrangement;
+    const QUuid itemArrangement = live->item().arrangement, picked = QUuid::fromString(arrangementId);
     Song song = songWithArrangements(arrangements);
+    if (!song.arrangement(picked))
+        return false;
     const QUuid before = arrangementPlayed(song, itemArrangement);
-    song.defaultArrangement = QUuid::fromString(arrangementId);
+    song.defaultArrangement = picked;
     const Arrangement *after = song.arrangement(arrangementPlayed(song, itemArrangement));
     return after && after->id != before && dropsLiveGroup(stepGroupIds(after->sequence), *live);
 }
 
-bool OnAir::changingItemArrangement(const QString &itemId, const QStringList &groupIds) const
+bool OnAir::changingItemArrangement(const QString &itemId, const QString &entryId, const QVariantList &arrangements) const
 {
-    return live && live->item().source && live->item().id() == QUuid::fromString(itemId)
-           && dropsLiveGroup(groupIds, *live);
+    if (!live || !live->item().source || live->item().id() != QUuid::fromString(itemId))
+        return false;
+    const auto entry = std::find_if(arrangements.cbegin(), arrangements.cend(), [&](const QVariant &listed) {
+        return listed.toMap().value(QStringLiteral("id")).toString() == entryId;
+    });
+    // The Planning Center order is listed only while the item has it, so picking it does nothing.
+    if (entry == arrangements.cend() || entry->toMap().value(QStringLiteral("isCustom")).toBool())
+        return false;
+    // "Follow song default" and Master have no arrangement id, so this finds the default, or null for Master.
+    const QUuid picked = arrangementPlayed(songWithArrangements(arrangements), QUuid::fromString(entryId));
+    return picked != arrangementPlayed(live->item().song, live->item().arrangement)
+           && dropsLiveGroup(entry->toMap().value(QStringLiteral("groupIds")).toStringList(), *live);
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)
