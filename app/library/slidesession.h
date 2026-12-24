@@ -125,20 +125,25 @@ public:
 
     // The active region's frame on every selected slide (#178, #179). Returns {frame, snapX, snapY}.
     // Below 0, X snaps at the default distance and Y snaps at X's distance. `keepAspect` works
-    // as it does in canvasDraggedFrame (#400).
+    // as it does in canvasDraggedFrame (#400). `aspect` is the output's width / height, which a turned
+    // box needs (#401). The rotation comes from the slide's own style.
     Q_INVOKABLE virtual QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                                    bool snap = true, double snapThresholdX = -1.0,
-                                                   double snapThresholdY = -1.0, bool keepAspect = false) = 0;
+                                                   double snapThresholdY = -1.0, bool keepAspect = false,
+                                                   double aspect = 16.0 / 9.0) = 0;
     // What dragSlideFrame would return, changing nothing and signalling nothing, so a drag
     // previews on the canvas and saves once on release.
     Q_INVOKABLE virtual QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                                      bool snap = true, double snapThresholdX = -1.0,
-                                                     double snapThresholdY = -1.0, bool keepAspect = false) const = 0;
+                                                     double snapThresholdY = -1.0, bool keepAspect = false,
+                                                     double aspect = 16.0 / 9.0) const = 0;
     // Sets the active region's width or height on every selected slide from the Box tab's Width
     // or Height field (#400). resizedFrame resizes each slide's frame from that slide's own frame.
-    Q_INVOKABLE virtual void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) = 0;
+    Q_INVOKABLE virtual void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect,
+                                                 double aspect = 16.0 / 9.0) = 0;
     Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
-    Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;
+    Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge, double aspect = 16.0 / 9.0) = 0;
+    // The box's frame, rotation and flips go back to the template's.
     Q_INVOKABLE virtual void resetSlideFrame() = 0;
 
     // Style of the selected region on every selected slide.
@@ -224,11 +229,11 @@ public:
     QString splitSlideText(const QString &, const QString &, int) override { return {}; }
     bool setSlideRegionText(const QString &, const QString &, const QString &) override { return false; }
     void resetSlideRegionText() override {}
-    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double, bool) override { return {}; }
-    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double, bool) const override { return {}; }
-    void resizeSelectedFrame(Qt::Orientation, double, bool) override {}
+    QVariantMap dragSlideFrame(const QRectF &, int, double, double, bool, double, double, bool, double) override { return {}; }
+    QVariantMap previewDragFrame(const QRectF &, int, double, double, bool, double, double, bool, double) const override { return {}; }
+    void resizeSelectedFrame(Qt::Orientation, double, bool, double) override {}
     QVariantMap nudgeSlideFrame(double, double, bool) override { return {}; }
-    void alignSelectedFrame(const QString &) override {}
+    void alignSelectedFrame(const QString &, double) override {}
     void resetSlideFrame() override {}
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }

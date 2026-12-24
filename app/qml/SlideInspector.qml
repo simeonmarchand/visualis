@@ -439,7 +439,7 @@ InspectorFrame {
                 strokeExpanded: inspector.strokeExpanded
                 shadowExpanded: inspector.boxShadowExpanded
                 aspectLocked: inspector.aspectLocked
-                onAlignRequested: edge => inspector.session.alignSelectedFrame(edge)
+                onAlignRequested: edge => inspector.session.alignSelectedFrame(edge, inspector.refWidth / inspector.refHeight)
                 onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                 onResetRequested: path => inspector.session.resetSlideProperty(path)
                 onResetBoxRequested: inspector.session.resetSlideFrame()
@@ -447,7 +447,8 @@ InspectorFrame {
                 onStrokeToggled: inspector.strokeExpanded = !inspector.strokeExpanded
                 onShadowToggled: inspector.boxShadowExpanded = !inspector.boxShadowExpanded
                 onAspectLockToggled: inspector.aspectLockToggled()
-                onResizeRequested: (orientation, size) => inspector.session.resizeSelectedFrame(orientation, size, inspector.aspectLocked)
+                onResizeRequested: (orientation, size) => inspector.session.resizeSelectedFrame(orientation, size, inspector.aspectLocked,
+                    inspector.refWidth / inspector.refHeight)
             }
         }
     }

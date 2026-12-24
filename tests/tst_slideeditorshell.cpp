@@ -85,6 +85,16 @@ public:
         emit selectionChanged();
     }
 
+    void turnRegion(const QString &id, double rotation)
+    {
+        for (TextRegion &r : m_template.regions) {
+            if (r.id == id)
+                r.style.rotation = rotation;
+        }
+        emit changed();
+        emit selectionChanged();
+    }
+
     QString documentId() const override { return m_documentId; }
     bool loaded() const override { return true; }
     QString title() const override { return QStringLiteral("John 1:1"); }
@@ -182,23 +192,23 @@ public:
     }
     void resetSlideRegionText() override { ++regionTextResets; }
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                               double thresholdX, double thresholdY, bool keepAspect) override
+                               double thresholdX, double thresholdY, bool keepAspect, double aspect) override
     {
         framedRegions << m_regionId;
         draggedEdges << edges;
         draggedKeepingAspect << keepAspect;
-        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect);
+        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect, aspect);
         draggedFrame = preview.value("frame").toRectF();
         return preview;
     }
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                                 double thresholdX, double thresholdY, bool) const override
+                                 double thresholdX, double thresholdY, bool, double) const override
     {
         const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
                                                      snap ? thresholdX : 0, snap ? thresholdY : 0);
         return {{"frame", res.frame}, {"snapX", res.snapX}, {"snapY", res.snapY}};
     }
-    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect, double) override
     {
         resizes << QVariantList{int(orientation), size, keepAspect};
     }
@@ -207,7 +217,7 @@ public:
         framedRegions << m_regionId;
         return {};
     }
-    void alignSelectedFrame(const QString &) override {}
+    void alignSelectedFrame(const QString &, double) override {}
     void resetSlideFrame() override {}
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }
@@ -604,6 +614,99 @@ private slots:
         QVERIFY(!guideX->isVisible());
         QTest::mouseRelease(m_window.get(), Qt::LeftButton, Qt::AltModifier, near);
         QVERIFY(m_session->draggedFrame.x() > 0.1);
+    }
+
+    // The Box tab's rotation field and flip buttons edit the box's three properties (#401).
+    void theBoxTabsRotationAndFlipsReachTheSession()
+    {
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QMetaObject::invokeMethod(findItem(m_shell, "inspectorTabs"), "activated", Q_ARG(int, 0));
+        QQuickItem *rotation = findItem(m_shell, "boxStepper_rotation");
+        QVERIFY(rotation);
+        QTRY_VERIFY(rotation->isVisible());
+        QMetaObject::invokeMethod(rotation, "valueEdited", Q_ARG(double, 30));
+        click(m_window.get(), findItem(m_shell, "boxFlipH"));
+        click(m_window.get(), findItem(m_shell, "boxFlipV"));
+        QCOMPARE(m_session->editedPaths, (QStringList{"rotation", "flipH", "flipV"}));
+
+        // While the box is turned, X and Y reach past the edge, to where its center is on it.
+        QQuickItem *x = findItem(m_shell, "boxStepper_x");
+        QVERIFY(x);
+        QCOMPARE(x->property("from").toDouble(), 0.0);
+        QCOMPARE(x->property("to").toDouble(), 384.0);   // the box is 0.8 of 1920
+        m_session->turnRegion(QStringLiteral("main"), 90);
+        QTRY_COMPARE(x->property("from").toDouble(), -768.0);
+        QCOMPARE(x->property("to").toDouble(), 1152.0);
+        QCOMPARE(findItem(m_shell, "boxStepper_w")->property("to").toDouble(), 1920.0);
+    }
+
+    // The canvas presses a turned box where it is drawn, not where its upright frame is (#401). Around
+    // the middle, a 0.4 by 0.1 box at 90 degrees reaches from 0.14 to 0.86 of the height.
+    void aTurnedBoxIsPressedWhereItIsDrawn()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.3, 0.45, 0.4, 0.1));
+        m_session->turnRegion(QStringLiteral("main"), 90);
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(artboard && stage && box);
+        QTRY_VERIFY(box->isVisible() && artboard->width() > 200);
+        const auto drag = [&](QPointF at) {
+            const QPoint from = artboard->mapToScene(QPointF(at.x() * artboard->width(), at.y() * artboard->height())).toPoint();
+            QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+            QTest::mouseMove(m_window.get(), from + QPoint(10, 0));
+            QTest::mouseMove(m_window.get(), from + QPoint(20, 0));
+            const bool dragging = stage->property("dragging").toBool();
+            QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(20, 0));
+            return dragging;
+        };
+        QVERIFY(!drag({0.35, 0.5}));   // in the frame, beside the drawn box
+        QVERIFY(m_session->framedRegions.isEmpty());
+        QVERIFY(drag({0.5, 0.25}));    // in the drawn box, above the frame
+        QCOMPARE(m_session->framedRegions, QStringList{"main"});
+
+        // The guides are the canvas's, so they stay upright.
+        QQuickItem *guide = findItem(box, "snapGuideX");
+        QVERIFY(guide);
+        QCOMPARE(guide->mapRectToItem(artboard, QRectF(0, 0, 1, 10)).size(), QSizeF(1, 10));
+        // The status bar says how far it's turned.
+        QVERIFY(findItem(m_shell, "canvasGeometryReadout")->property("text").toString().endsWith(QStringLiteral("90°")));
+    }
+
+    // Typing in a turned box: a click puts the cursor, and a drag selects text, where the turned text is
+    // drawn. The box behind the text turns too (#401).
+    void aTurnedBoxsTextIsEditedWhereItIsDrawn()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.2, 0.4, 0.6, 0.2));
+        m_session->turnRegion(QStringLiteral("main"), 90);
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QVERIFY(stage);
+        QMetaObject::invokeMethod(stage, "startInlineEdit");
+        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
+        QTRY_VERIFY(editor && editor->isVisible() && editor->hasActiveFocus());
+        QCOMPARE(findItem(m_shell, "inlineBoxShape")->parentItem()->rotation(), 90.0);
+
+        const auto positionAt = [&](int index) {
+            QRectF r;
+            QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, index));
+            return editor->mapToScene(r.center()).toPoint();
+        };
+        // The text runs down the canvas.
+        QVERIFY(positionAt(6).y() > positionAt(2).y() + 10);
+        QVERIFY(qAbs(positionAt(6).x() - positionAt(2).x()) <= 1);
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, {}, positionAt(6));
+        QCOMPARE(editor->property("cursorPosition").toInt(), 6);
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, positionAt(2));
+        QTest::mouseMove(m_window.get(), positionAt(4));
+        QTest::mouseMove(m_window.get(), positionAt(6));
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, positionAt(6));
+        QCOMPARE(editor->property("selectionStart").toInt(), 2);
+        QCOMPARE(editor->property("selectionEnd").toInt(), 6);
     }
 
     // The rulers (#406) are on by default. The status bar's button hides them and gives their space to

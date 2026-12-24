@@ -219,19 +219,24 @@ public:
     // so QML canvas drags stay silky smooth without rebuilding SlideStrip thumbnails mid-drag.
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                  bool snap = true, double snapThresholdX = -1.0,
-                                 double snapThresholdY = -1.0, bool keepAspect = false) const override;
+                                 double snapThresholdY = -1.0, bool keepAspect = false,
+                                 double aspect = 16.0 / 9.0) const override;
     // Drags or resizes the active region's frame on all selected slides with optional magnetic
-    // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
+    // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}. Every slide gets the
+    // same frame, moved onto the output where the slide's own rotation doesn't allow it (#401).
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = true, double snapThresholdX = -1.0,
-                               double snapThresholdY = -1.0, bool keepAspect = false) override;
-    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override;
+                               double snapThresholdY = -1.0, bool keepAspect = false,
+                               double aspect = 16.0 / 9.0) override;
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect,
+                             double aspect = 16.0 / 9.0) override;
     // Nudges the active region's frame on all selected slides by (dx, dy) fractions.
     QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) override;
     // Aligns the active region's frame on all selected slides ("left", "centerH", "right",
     // "top", "centerV", "bottom") within the template's safe area or canvas center (#179).
-    void alignSelectedFrame(const QString &edge) override;
-    // Resets only frame.x/y/w/h on the active region of all selected slides back to the template.
+    void alignSelectedFrame(const QString &edge, double aspect = 16.0 / 9.0) override;
+    // Resets the frame, rotation and flips, and nothing else, of the active region on all selected
+    // slides back to the template.
     void resetSlideFrame() override;
     // Copies the given slide's (or active/first selected slide's) shown region style overrides.
     bool copySlideStyle(const QString &key = {}) override;
@@ -405,6 +410,9 @@ private:
     // selected slide has the region.
     bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
                             const QString &mergeKey = {});
+    // Makes `change`, which may change the box's rotation. If the new rotation doesn't allow the box's
+    // frame, it also moves the frame onto the output, so both are one undo step (#401).
+    QString turnBox(QJsonObject &o, const visualis::Template &t, const std::function<QString(QJsonObject &)> &change) const;
     // The only place where the inspector follows its template (#544). It runs on every
     // selectionChanged, which also fires after every `changed`. It moves m_regionId to a region
     // that template has, and emits inspectedTemplateChanged when the template differs from the last

@@ -58,6 +58,13 @@ FocusScope {
                        1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
     }
 
+    // The box's rotation (#401), from the same style as restingFrame.
+    readonly property real boxTurn: {
+        if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame)
+            return canvas.session.slideStyle.rotation ?? 0
+        return canvas.activeRegionContent?.style?.rotation ?? 0
+    }
+
     function startInlineEdit() {
         const region = canvas.session.regionId
         if (!canvas.activeSlide || (region !== "main" && !canvas.session.regionTakesSlideText) || !canvas.session.slidesEditable)
@@ -171,6 +178,7 @@ FocusScope {
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY
         frame: canvas.activeFrame
+        turn: canvas.boxTurn
         frameSelected: canvas.objectSelected && canvas.activeSlide !== null
         statusText: {
             const total = canvas.session.previewSlides.length
@@ -218,12 +226,14 @@ FocusScope {
 
             // The box as the outputs draw it, behind the text being edited, which
             // AudienceLyrics stops drawing meanwhile. Here and not in regionBox, so the
-            // box's shadow falls past its frame but stops at the slide's edge.
+            // box's shadow falls past its frame but stops at the slide's edge. It turns with the box,
+            // but it isn't mirrored, because neither is the text while it's edited (#401).
             Loader {
                 x: regionBox.x
                 y: regionBox.y
                 width: regionBox.width
                 height: regionBox.height
+                rotation: regionBox.turn
                 visible: canvas.editingText
                 active: inlineContainer.styleObj !== null
                 sourceComponent: BoxShape {
@@ -243,6 +253,7 @@ FocusScope {
             visible: canvas.activeSlide !== null
             z: 10
             frame: canvas.restingFrame
+            turn: canvas.boxTurn
             preview: canvas.session.previewDragFrame
             commit: canvas.session.dragSlideFrame
             // What a drag edits. A save landing mid-drag refreshes previewSlides and

@@ -19,6 +19,9 @@ Item {
     property string shadowName
 
     readonly property real radiusPx: Math.round(outputHeight * boxStyle.fill.radius)
+    // A turned box's edges would be jagged (#401). An upright box keeps a Rectangle's default, which
+    // smooths only round corners.
+    readonly property bool smoothEdges: radiusPx > 0 || boxStyle.rotation !== 0
 
     Item {
         id: body
@@ -32,6 +35,7 @@ Item {
             color: shape.boxStyle.fill.color
             opacity: shape.dim * shape.boxStyle.fill.opacity
             radius: shape.radiusPx
+            antialiasing: shape.smoothEdges
         }
 
         // Drawn inside the frame and at least 1 pixel wide, so a small preview still shows it.
@@ -44,6 +48,7 @@ Item {
             border.width: Math.max(1, Math.round(shape.outputHeight * shape.boxStyle.boxStroke.width))
             opacity: shape.dim
             radius: shape.radiusPx
+            antialiasing: shape.smoothEdges
         }
     }
 

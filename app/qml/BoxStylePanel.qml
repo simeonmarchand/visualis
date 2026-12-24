@@ -7,8 +7,8 @@ import Visualis.Ui
 
 // The Box tab of Edit mode's Right Inspector (#179, #180), and Theme mode's box controls (#390).
 // The box style panel has a six-way alignment bar, Position steppers for X and Y and Size steppers
-// for width and height in reference pixels with an aspect-ratio lock (#400), a region Opacity
-// slider, and collapsible Fill, Stroke and Shadow sections (#400). A control is highlighted when
+// for width and height in reference pixels with an aspect-ratio lock (#400), a Rotation stepper and
+// two flip buttons (#401), a region Opacity slider, and collapsible Fill, Stroke and Shadow sections (#400). A control is highlighted when
 // it overrides the template.
 ColumnLayout {
     id: panel
@@ -40,7 +40,10 @@ ColumnLayout {
     signal resizeRequested(int orientation, real size)
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
-    readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h"].some(p => panel.overridden.includes(p))
+    readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h", "rotation", "flipH", "flipV"]
+        .some(p => panel.overridden.includes(p))
+    // A turned box may stick out past the edge, but its center stays on the output (#401, frameAllowed).
+    readonly property bool turned: (style?.rotation ?? 0) !== 0
     readonly property bool fillOverridden: panel.overridden.some(p => p.startsWith("fill."))
     readonly property bool strokeOverridden: panel.overridden.some(p => p.startsWith("boxStroke."))
 
@@ -69,7 +72,18 @@ ColumnLayout {
         return Math.max(0, Math.floor((1.0 - otherFrac) * ref + 1e-9))
     }
 
+    // The range of the X and Y fields, for a box `size` wide or high as a fraction of the output.
+    function minPosition(size: real, ref: int): int {
+        return panel.turned ? Math.ceil(-size / 2 * ref - 1e-9) : 0
+    }
+
+    function maxPosition(size: real, ref: int): int {
+        return panel.maxPx(panel.turned ? size / 2 : size, ref)
+    }
+
     function clampedFrac(px: real, ref: int, otherFrac: real): real {
+        if (panel.turned)
+            return Math.max(-otherFrac / 2, Math.min(1 - otherFrac / 2, Math.round((px / ref) * 10000) / 10000))
         const limit = Math.max(0, Math.floor((1.0 - otherFrac) * 10000 + 1e-9) / 10000)
         return Math.min(limit, Math.round((px / ref) * 10000) / 10000)
     }
@@ -178,8 +192,8 @@ ColumnLayout {
         VStepper {
             objectName: "boxStepper_x"
             Layout.fillWidth: true
-            from: 0
-            to: panel.maxPx(panel.frameObj.w ?? 0.05, panel.refWidth)
+            from: panel.minPosition(panel.frameObj.w ?? 0.05, panel.refWidth)
+            to: panel.maxPosition(panel.frameObj.w ?? 0.05, panel.refWidth)
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.x ?? 0) * panel.refWidth)
@@ -199,8 +213,8 @@ ColumnLayout {
         VStepper {
             objectName: "boxStepper_y"
             Layout.fillWidth: true
-            from: 0
-            to: panel.maxPx(panel.frameObj.h ?? 0.05, panel.refHeight)
+            from: panel.minPosition(panel.frameObj.h ?? 0.05, panel.refHeight)
+            to: panel.maxPosition(panel.frameObj.h ?? 0.05, panel.refHeight)
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.y ?? 0) * panel.refHeight)
@@ -242,7 +256,7 @@ ColumnLayout {
             objectName: "boxStepper_w"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refWidth)
-            to: Math.max(Math.ceil(0.05 * panel.refWidth), panel.maxPx(panel.frameObj.x ?? 0, panel.refWidth))
+            to: Math.max(Math.ceil(0.05 * panel.refWidth), panel.maxPx(panel.turned ? 0 : panel.frameObj.x ?? 0, panel.refWidth))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.w ?? 1) * panel.refWidth)
@@ -263,12 +277,83 @@ ColumnLayout {
             objectName: "boxStepper_h"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refHeight)
-            to: Math.max(Math.ceil(0.05 * panel.refHeight), panel.maxPx(panel.frameObj.y ?? 0, panel.refHeight))
+            to: Math.max(Math.ceil(0.05 * panel.refHeight), panel.maxPx(panel.turned ? 0 : panel.frameObj.y ?? 0, panel.refHeight))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.h ?? 1) * panel.refHeight)
             onValueEdited: v => panel.resizeRequested(Qt.Vertical, v / panel.refHeight)
         }
+    }
+
+    // The box's rotation and flips (#401), ProPresenter's Transform row.
+    Label {
+        text: "Transform"
+        font: Theme.fontSection
+        color: Theme.textSecondary
+        Layout.topMargin: Theme.xs
+    }
+
+    VInspectorRow {
+        Layout.fillWidth: true
+        label: "Rotation"
+        labelWidth: 56
+        overridden: panel.isOverridden("rotation")
+        mixed: panel.isMixed("rotation")
+        resetObjectName: "reset_rotation"
+        onResetRequested: panel.resetRequested("rotation")
+
+        VStepper {
+            objectName: "boxStepper_rotation"
+            Layout.fillWidth: true
+            from: -180
+            to: 180
+            suffix: "°"
+            value: panel.style?.rotation ?? 0
+            onValueEdited: v => panel.edited("rotation", v)
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.xs
+
+        // Each button has its own reset. The label speaks for both.
+        VInspectorRow {
+            Layout.fillWidth: false
+            label: "Flip"
+            labelWidth: 56
+            overridden: panel.isOverridden("flipH") || panel.isOverridden("flipV")
+            mixed: panel.isMixed("flipH") || panel.isMixed("flipV")
+            showReset: panel.isOverridden("flipH")
+            resetObjectName: "reset_flipH"
+            onResetRequested: panel.resetRequested("flipH")
+
+            VIconButton {
+                objectName: "boxFlipH"
+                iconName: "flip-horizontal"
+                active: panel.style?.flipH ?? false
+                focusPolicy: Qt.NoFocus
+                tooltipText: "Flip horizontally"
+                onClicked: panel.edited("flipH", !active)
+            }
+        }
+        VInspectorRow {
+            Layout.fillWidth: false
+            labelWidth: 0
+            showReset: panel.isOverridden("flipV")
+            resetObjectName: "reset_flipV"
+            onResetRequested: panel.resetRequested("flipV")
+
+            VIconButton {
+                objectName: "boxFlipV"
+                iconName: "flip-vertical"
+                active: panel.style?.flipV ?? false
+                focusPolicy: Qt.NoFocus
+                tooltipText: "Flip vertically"
+                onClicked: panel.edited("flipV", !active)
+            }
+        }
+        Item { Layout.fillWidth: true }
     }
 
     // Region Opacity (0–100%).

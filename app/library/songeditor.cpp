@@ -1044,12 +1044,19 @@ QString SongEditor::splitSlideText(const QString &key, const QString &text, int 
 
 QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                          bool snap, double snapThresholdX, double snapThresholdY,
-                                         bool keepAspect) const
+                                         bool keepAspect, double aspect) const
 {
-    if (!loaded() || m_selected.isEmpty() || !inspectedTemplate().region(m_regionId))
+    if (!loaded())
+        return {};
+    const QList<QJsonObject> selected = selectedOverrides();
+    if (selected.isEmpty())
+        return {};
+    const std::optional<RegionStyle> style = effectiveStyle(slideTemplate(selected.first()), m_regionId, selected.first());
+    if (!style)
         return {};
     const std::optional<SnappedFrame> res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap,
-                                                               snapThresholdX, snapThresholdY, keepAspect);
+                                                               snapThresholdX, snapThresholdY, keepAspect,
+                                                               {style->rotation, aspect});
     if (!res)
         return {};
     return {
@@ -1060,14 +1067,17 @@ QVariantMap SongEditor::previewDragFrame(const QRectF &start, int edges, double 
 }
 
 QVariantMap SongEditor::dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
-                                       bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
+                                       bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect,
+                                       double aspect)
 {
     const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, snapThresholdX, snapThresholdY,
-                                                 keepAspect);
+                                                 keepAspect, aspect);
     if (preview.isEmpty())
         return {};
-    const QRectF f = preview.value(QStringLiteral("frame")).toRectF();
-    editSelectedRegion([&](QJsonObject &o, const Template &) -> QString {
+    const QRectF dragged = preview.value(QStringLiteral("frame")).toRectF();
+    editSelectedRegion([&](QJsonObject &o, const Template &t) -> QString {
+        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
+        const QRectF f = frameKeptOnOutput(dragged, style ? style->rotation : 0.0);
         for (const auto &[path, val] : std::initializer_list<std::pair<QString, double>>{
                  {QStringLiteral("frame.x"), f.x()},
                  {QStringLiteral("frame.y"), f.y()},
@@ -1095,7 +1105,7 @@ QVariantMap SongEditor::nudgeSlideFrame(double dx, double dy, bool snap)
     return dragSlideFrame(style->frame, kAll, dx, dy, snap);
 }
 
-void SongEditor::alignSelectedFrame(const QString &edge)
+void SongEditor::alignSelectedFrame(const QString &edge, double aspect)
 {
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!align)
@@ -1105,28 +1115,39 @@ void SongEditor::alignSelectedFrame(const QString &edge)
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
-        const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY);
+        const QRectF f = alignedFrame(style->frame, *align, t.safeAreaX, t.safeAreaY, {style->rotation, aspect});
         return overrides::setProperty(o, m_regionId, path, isHorizontal(*align) ? f.x() : f.y());
     });
 }
 
-void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect)
+void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect, double aspect)
 {
     editSelectedRegion([&](QJsonObject &o, const Template &t) -> QString {
         const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
         if (!style)
             return {};
-        const std::optional<QRectF> f = resizedFrame(style->frame, orientation, size, keepAspect);
+        const std::optional<QRectF> f = resizedFrame(style->frame, orientation, size, keepAspect,
+                                                     {style->rotation, aspect});
         if (!f)
             return QStringLiteral("%1 isn't a size").arg(size);
         // With the lock off, only the field's side changes, so the other side keeps following the template.
+        // A turned box keeps its center (#401), so its position changes along with its size.
+        const bool turned = style->rotation != 0;
+        QList<std::pair<QString, double>> changes;
         if (keepAspect || orientation == Qt::Horizontal) {
-            if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("frame.w"), f->width());
-                !err.isEmpty())
+            changes.append({QStringLiteral("frame.w"), f->width()});
+            if (turned)
+                changes.append({QStringLiteral("frame.x"), f->x()});
+        }
+        if (keepAspect || orientation == Qt::Vertical) {
+            changes.append({QStringLiteral("frame.h"), f->height()});
+            if (turned)
+                changes.append({QStringLiteral("frame.y"), f->y()});
+        }
+        for (const auto &[path, value] : std::as_const(changes)) {
+            if (const QString err = overrides::setProperty(o, m_regionId, path, value); !err.isEmpty())
                 return err;
         }
-        if (keepAspect || orientation == Qt::Vertical)
-            return overrides::setProperty(o, m_regionId, QStringLiteral("frame.h"), f->height());
         return {};
     }, frameMergeKey());
 }
@@ -1134,7 +1155,7 @@ void SongEditor::resizeSelectedFrame(Qt::Orientation orientation, double size, b
 void SongEditor::resetSlideFrame()
 {
     editSelectedRegion([&](QJsonObject &o, const Template &) -> QString {
-        for (const char *path : {"frame.x", "frame.y", "frame.w", "frame.h"})
+        for (const char *path : {"frame.x", "frame.y", "frame.w", "frame.h", "rotation", "flipH", "flipV"})
             overrides::resetProperty(o, m_regionId, QLatin1String(path));
         return {};
     });
@@ -1510,16 +1531,38 @@ bool SongEditor::editSlides(const QList<SlideRef> &slides, const std::function<Q
 void SongEditor::setSlideProperty(const QString &path, const QVariant &value)
 {
     const QJsonValue v = QJsonValue::fromVariant(value);
-    editSelectedRegion([&](QJsonObject &o, const Template &) { return overrides::setProperty(o, m_regionId, path, v); },
-                 QStringLiteral("style:%1:%2").arg(m_regionId, path));
+    editSelectedRegion([&](QJsonObject &o, const Template &t) {
+        return turnBox(o, t, [&](QJsonObject &box) { return overrides::setProperty(box, m_regionId, path, v); });
+    }, QStringLiteral("style:%1:%2").arg(m_regionId, path));
 }
 
 void SongEditor::resetSlideProperty(const QString &path)
 {
-    editSelectedRegion([&](QJsonObject &o, const Template &) {
-        overrides::resetProperty(o, m_regionId, path);
-        return QString();
+    editSelectedRegion([&](QJsonObject &o, const Template &t) {
+        return turnBox(o, t, [&](QJsonObject &box) {
+            overrides::resetProperty(box, m_regionId, path);
+            return QString();
+        });
     });
+}
+
+QString SongEditor::turnBox(QJsonObject &o, const Template &t, const std::function<QString(QJsonObject &)> &change) const
+{
+    const std::optional<RegionStyle> before = effectiveStyle(t, m_regionId, o);
+    if (const QString err = change(o); !err.isEmpty())
+        return err;
+    const std::optional<RegionStyle> after = effectiveStyle(t, m_regionId, o);
+    // Any other change leaves the frame to editSlides, which refuses one that isn't allowed.
+    if (!before || !after || after->rotation == before->rotation)
+        return {};
+    const QRectF kept = frameKeptOnOutput(before->frame, after->rotation);
+    if (kept.x() != before->frame.x()) {
+        if (const QString err = overrides::setProperty(o, m_regionId, QStringLiteral("frame.x"), kept.x()); !err.isEmpty())
+            return err;
+    }
+    if (kept.y() != before->frame.y())
+        return overrides::setProperty(o, m_regionId, QStringLiteral("frame.y"), kept.y());
+    return {};
 }
 
 void SongEditor::resetSlides()

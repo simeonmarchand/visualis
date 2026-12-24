@@ -187,7 +187,7 @@ public:
     Q_INVOKABLE void setFixedScaling(bool fixed);
     // The Box align buttons (#390) put the box against the template's safe area, or center it.
     // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
-    Q_INVOKABLE void alignFrame(const QString &edge);
+    Q_INVOKABLE void alignFrame(const QString &edge, double aspect = 16.0 / 9.0);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
@@ -229,17 +229,20 @@ public:
     Q_INVOKABLE void setBackgroundId(const QString &id);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began. `snap`, the thresholds and
-    // `keepAspect` work as they do in canvasDraggedFrame.
+    // `keepAspect` work as they do in canvasDraggedFrame. `aspect` is the output's width / height, which
+    // a turned box needs (#401).
     Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = true, double snapThresholdX = -1, double snapThresholdY = -1,
-                               bool keepAspect = false);
+                               bool keepAspect = false, double aspect = 16.0 / 9.0);
     // What dragFrame would set, as {frame, snapX, snapY}, changing nothing: the canvas shows
     // this while a drag is under way and calls dragFrame once on release. Empty on a built-in.
     Q_INVOKABLE QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                              bool snap = true, double snapThresholdX = -1,
-                                             double snapThresholdY = -1, bool keepAspect = false) const;
+                                             double snapThresholdY = -1, bool keepAspect = false,
+                                             double aspect = 16.0 / 9.0) const;
     // Sets the region's frame from the Box tab's Width or Height field (#400), as resizedFrame does.
-    Q_INVOKABLE void resizeFrame(Qt::Orientation orientation, double size, bool keepAspect);
+    Q_INVOKABLE void resizeFrame(Qt::Orientation orientation, double size, bool keepAspect,
+                                 double aspect = 16.0 / 9.0);
 
     // Saves an edit that's waiting to. False if it couldn't be saved; the edit then stays
     // here, and a busy library is tried again.

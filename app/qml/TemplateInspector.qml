@@ -443,14 +443,15 @@ InspectorFrame {
                 refWidth: inspector.refWidth
                 refHeight: inspector.refHeight
                 resettable: false
-                onAlignRequested: edge => inspector.editor.alignFrame(edge)
+                onAlignRequested: edge => inspector.editor.alignFrame(edge, inspector.refWidth / inspector.refHeight)
                 onEdited: (path, value) => inspector.editor.setStyle(inspector.nested(path, value))
                 onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
                 onStrokeToggled: boxPanel.strokeExpanded = !boxPanel.strokeExpanded
                 onShadowToggled: boxPanel.shadowExpanded = !boxPanel.shadowExpanded
                 aspectLocked: inspector.aspectLocked
                 onAspectLockToggled: inspector.aspectLockToggled()
-                onResizeRequested: (orientation, size) => inspector.editor.resizeFrame(orientation, size, inspector.aspectLocked)
+                onResizeRequested: (orientation, size) => inspector.editor.resizeFrame(orientation, size, inspector.aspectLocked,
+                    inspector.refWidth / inspector.refHeight)
             }
         }
     }

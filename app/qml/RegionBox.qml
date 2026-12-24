@@ -5,7 +5,8 @@ import Visualis.Ui
 // One text region's box as the outputs draw it (#390). It draws the fill, stroke and box shadow
 // with BoxShape, then draws the caller's content inset by the fill's padding. When the template has
 // a text shadow, RegionBox draws the content through the shadow effect. The audience and stage
-// outputs both draw their regions with RegionBox. Place and size it at the region's frame.
+// outputs both draw their regions with RegionBox. Place and size it at the region's frame. RegionBox
+// mirrors and turns itself about the frame's center (#401).
 Item {
     id: box
 
@@ -28,6 +29,22 @@ Item {
     // The box's padding, capped so the content keeps some room. regionlayout.cpp computes the same value.
     readonly property real padPx: Math.min(Math.round(outputHeight * textStyle.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
+
+    readonly property Scale _mirror: Scale {
+        origin.x: box.width / 2
+        origin.y: box.height / 2
+        xScale: box.textStyle.flipH ? -1 : 1
+        yScale: box.textStyle.flipV ? -1 : 1
+    }
+    readonly property Rotation _turn: Rotation {
+        origin.x: box.width / 2
+        origin.y: box.height / 2
+        angle: box.textStyle.rotation
+    }
+    // The first entry applies first, so a mirrored box still turns clockwise. The item's own `rotation`
+    // would apply before a flip in this list. The list is empty while the box is upright, so its position
+    // isn't rounded on the way through a matrix.
+    transform: box.textStyle.rotation !== 0 || box.textStyle.flipH || box.textStyle.flipV ? [box._mirror, box._turn] : []
 
     BoxShape {
         anchors.fill: parent

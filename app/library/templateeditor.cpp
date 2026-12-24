@@ -381,8 +381,13 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
+    const QJsonObject change = QJsonObject::fromVariantMap(properties);
+    // Turning the box back upright moves a frame that sticks out onto the output in the same edit (#401).
+    // A frame in `properties` is checked as it is.
+    RegionStyle base = r->style;
+    base.frame = frameKeptOnOutput(base.frame, applyRegionProperties(base, change, r->id, nullptr).rotation);
     QStringList warnings;
-    const RegionStyle style = applyRegionStyle(r->style, QJsonObject::fromVariantMap(properties), r->id, &warnings);
+    const RegionStyle style = applyRegionStyle(base, change, r->id, &warnings);
     if (!warnings.isEmpty()) {
         setProblems(warnings, {});
         emit templateChanged();   // a control showing the refused value goes back
@@ -409,7 +414,8 @@ void TemplateEditor::pasteStyle()
         return;
     // Pastes go through setStyle, so a paste gets the same checks as any other edit.
     QJsonObject style = regionStyleToJson(*m_copiedStyle);
-    style.remove(QStringLiteral("frame"));
+    for (const char *placement : {"frame", "rotation", "flipH", "flipV"})
+        style.remove(QLatin1String(placement));
     setStyle(style.toVariantMap());
 }
 
@@ -433,25 +439,32 @@ void TemplateEditor::setFixedScaling(bool fixed)
     setStyle({{QStringLiteral("minSize"), fixed ? maxSize : shrinkToFitMinSize(maxSize)}});
 }
 
-void TemplateEditor::alignFrame(const QString &edge)
+void TemplateEditor::alignFrame(const QString &edge, double aspect)
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!r || !align)
         return;
-    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY);
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY,
+                                  {r->style.rotation, aspect});
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
-void TemplateEditor::resizeFrame(Qt::Orientation orientation, double size, bool keepAspect)
+void TemplateEditor::resizeFrame(Qt::Orientation orientation, double size, bool keepAspect, double aspect)
 {
     const TextRegion *r = m_tmpl.region(m_regionId);
     if (!r)
         return;
-    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect);
+    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect,
+                                                 {r->style.rotation, aspect});
     if (!f)
         return;
-    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}}}});
+    QVariantMap frame{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}};
+    if (r->style.rotation != 0) {   // it keeps its center, so its position changes too
+        frame.insert(QStringLiteral("x"), f->x());
+        frame.insert(QStringLiteral("y"), f->y());
+    }
+    setStyle({{QStringLiteral("frame"), frame}});
 }
 
 void TemplateEditor::setSafeArea(double x, double y)
@@ -726,13 +739,14 @@ void TemplateEditor::setBackgroundId(const QString &id)
 }
 
 void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double dy,
-                               bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect)
+                               bool snap, double snapThresholdX, double snapThresholdY, bool keepAspect,
+                               double aspect)
 {
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect);
+                                        keepAspect, {r->style.rotation, aspect});
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -741,12 +755,13 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
 
 QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                              bool snap, double snapThresholdX, double snapThresholdY,
-                                             bool keepAspect) const
+                                             bool keepAspect, double aspect) const
 {
-    if (!m_tmpl.region(m_regionId) || builtIn())
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || builtIn())
         return {};
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect);
+                                        keepAspect, {r->style.rotation, aspect});
     if (!res)
         return {};
     return {

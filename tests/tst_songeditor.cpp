@@ -2499,6 +2499,117 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), (QStringList{"frame.h", "frame.w"}));
     }
 
+    // Turning a box and mirroring it are ordinary edits, each one undo step (#401).
+    void aBoxIsTurnedAndUndone()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        const RegionStyle before = previewStyle(1);
+        m_editor->setSlideProperty("rotation", 30);
+        m_editor->setSlideProperty("flipH", true);
+        QCOMPARE(previewStyle(1).rotation, 30.0);
+        QVERIFY(previewStyle(1).flipH);
+        QCOMPARE(previewStyle(1).frame, before.frame);
+        m_editor->undo();
+        QVERIFY(!previewStyle(1).flipH);
+        QCOMPARE(previewStyle(1).rotation, 30.0);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1), before);
+        m_editor->redo();
+        QCOMPARE(previewStyle(1).rotation, 30.0);
+    }
+
+    // Only a turned box can stick out past the edge. Turning it upright, by the field or by the reset,
+    // brings it back onto the output in the same undo step (#401).
+    void turningABoxUprightBringsItBackOntoTheOutput_data()
+    {
+        QTest::addColumn<bool>("byReset");
+        QTest::newRow("the field") << false;
+        QTest::newRow("the reset") << true;
+    }
+    void turningABoxUprightBringsItBackOntoTheOutput()
+    {
+        QFETCH(bool, byReset);
+        constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->dragSlideFrame(QRectF(0.2, 0.4, 0.5, 0.1), kAll, 0, 0, false);
+        m_editor->setSlideProperty("rotation", 90);
+        m_editor->dragSlideFrame(previewStyle(1).frame, kAll, -0.4, 0, false);
+        const QRectF strip = previewStyle(1).frame;
+        QCOMPARE(strip, QRectF(-0.2, 0.4, 0.5, 0.1));
+
+        if (byReset)
+            m_editor->resetSlideProperty("rotation");
+        else
+            m_editor->setSlideProperty("rotation", 0);
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        QCOMPARE(previewStyle(1).rotation, 0.0);
+        QCOMPARE(previewStyle(1).frame, QRectF(0, 0.4, 0.5, 0.1));
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).rotation, 90.0);
+        QCOMPARE(previewStyle(1).frame, strip);
+
+        // An upright box still can't be put past the edge.
+        m_editor->selectSlide(slideKey(2), false);
+        const RegionStyle upright = previewStyle(2);
+        m_editor->setSlideProperty("frame.x", -0.1);
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(previewStyle(2), upright);
+    }
+
+    // With several slides selected, each uses its own rotation (#401). A turned box keeps its center
+    // when a size field changes it, and an upright one keeps its x and y.
+    void eachSelectedSlideUsesItsOwnRotation()
+    {
+        constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
+        const QRectF box(0.2, 0.4, 0.4, 0.2);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectSlide(slideKey(2), true);
+        m_editor->dragSlideFrame(box, kAll, 0, 0, false);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("rotation", 90);
+        m_editor->selectSlide(slideKey(2), true);
+
+        m_editor->resizeSelectedFrame(Qt::Horizontal, 0.5, false);
+        QCOMPARE(previewStyle(1).frame, QRectF(0.15, 0.4, 0.5, 0.2));
+        QCOMPARE(previewStyle(2).frame, QRectF(0.2, 0.4, 0.5, 0.2));
+
+        // At 90 degrees the drawn box is 0.2 / (16 / 9) = 0.1125 of the width.
+        m_editor->alignSelectedFrame("left");
+        QVERIFY(qAbs(previewStyle(1).frame.center().x() - 0.1125 / 2 - m_editor->safeAreaX()) < 1e-4);
+        QVERIFY(qAbs(previewStyle(2).frame.x() - m_editor->safeAreaX()) < 1e-4);
+
+        // A drag puts both boxes in one place. The upright one stays on the output.
+        m_editor->dragSlideFrame(QRectF(0.15, 0.4, 0.5, 0.2), kAll, -0.35, 0, false);
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        QCOMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.2));
+        QCOMPARE(previewStyle(2).frame, QRectF(0, 0.4, 0.5, 0.2));
+    }
+
+    // The canvas sends the output's shape, and the rotation comes from the slide (#401).
+    void aTurnedBoxResizesAlongItsOwnSides()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("rotation", 90);
+        const QRectF start(0.3, 0.4, 0.4, 0.2);
+        // On a 4:3 output, 0.09 of the width is 0.12 of the height.
+        const QVariantMap preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0);
+        QCOMPARE(preview["frame"].toRectF().size(), QSizeF(0.4, 0.32));
+        m_editor->dragSlideFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0);
+        QCOMPARE(previewStyle(1).frame, preview["frame"].toRectF());
+    }
+
+    // Reset box also turns the box back, and keeps the text's style (#401).
+    void resetBoxClearsTheRotationAndFlips()
+    {
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        m_editor->setSlideProperty("rotation", 45);
+        m_editor->setSlideProperty("flipH", true);
+        m_editor->setSlideProperty("flipV", true);
+        m_editor->resetSlideFrame();
+        QCOMPARE(m_editor->overriddenProperties(), QStringList{"color"});
+    }
+
     void aLockedCanvasResizeKeepsTheShape()
     {
         const QString key = slideKey(1);

@@ -6,7 +6,8 @@ import Visualis.Ui
 // resize it, with the center snap guides. Shared by the Theme editor and the slide canvas.
 // It holds the drag itself: while one is under way it shows `preview`'s frame and changes
 // nothing, and on release it calls `commit` once with the arguments the preview had, so the
-// edit lands where the preview showed. A child of `artboard`.
+// edit lands where the preview showed. A child of `artboard`. This item stays at the upright frame,
+// and its border, handles and content turn with the box (#401).
 Item {
     id: root
 
@@ -14,8 +15,10 @@ Item {
     required property Item artboard
     // The frame when no drag is under way, as fractions of `artboard`.
     property rect frame
-    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect) returning {frame, snapX, snapY},
-    // changing nothing; an empty result is no drag (nothing editable).
+    // The box's rotation, in degrees clockwise.
+    property real turn: 0
+    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect, aspect) returning
+    // {frame, snapX, snapY}, changing nothing; an empty result is no drag (nothing editable).
     property var preview: null
     // Takes the same arguments as `preview` and makes the edit.
     property var commit: null
@@ -34,6 +37,7 @@ Item {
     property color borderColor: accentColor
     property real borderWidth: 1
     property color fillColor: "transparent"
+    default property alias content: turned.data
 
     readonly property int allEdges: Qt.LeftEdge | Qt.TopEdge | Qt.RightEdge | Qt.BottomEdge
     readonly property bool dragging: _shown !== null
@@ -88,7 +92,7 @@ Item {
             return
         const args = [_dragStart, edges, dxPx / artboard.width, dyPx / artboard.height,
                       snapEnabled && (modifiers & Qt.AltModifier) === 0, snapThresholdX, snapThresholdY,
-                      aspectLocked || (modifiers & Qt.ShiftModifier) !== 0]
+                      aspectLocked || (modifiers & Qt.ShiftModifier) !== 0, artboard.width / artboard.height]
         const res = preview ? preview(...args) : null
         if (!res || res.frame === undefined)
             return
@@ -103,18 +107,17 @@ Item {
             commit(...args)
     }
 
+    // The resize cursor nearest to `angle`, the way a handle pulls, in degrees clockwise from right.
+    function resizeCursor(angle: real): int {
+        const cursors = [Qt.SizeHorCursor, Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor]
+        return cursors[((Math.round(angle / 45) % 4) + 4) % 4]
+    }
+
     // Escape, a switch to something else, a press taken away: the frame goes back, unedited.
     function cancelDrag() {
         _pressed = false
         _shown = null
         _args = null
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: root.fillColor
-        border.width: root.borderWidth
-        border.color: root.borderColor
     }
 
     // The center guides, across the whole canvas, while the frame is snapped to it.
@@ -146,64 +149,79 @@ Item {
         color: root.accentColor
     }
 
-    MouseArea {
-        id: moveArea
+    // Everything that turns with the box. The guides above stay upright.
+    Item {
+        id: turned
+        objectName: "turnedFrame"
         anchors.fill: parent
-        enabled: root.moveEnabled
-        hoverEnabled: true
-        preventStealing: true
-        cursorShape: root.moveCursor
-        onPressed: mouse => root.beginDrag(moveArea, mouse.x, mouse.y)
-        onPositionChanged: mouse => {
-            if (pressed)
-                root.updateDrag(moveArea, mouse.x, mouse.y, root.allEdges, mouse.modifiers)
-        }
-        onReleased: root.endDrag()
-        onCanceled: root.cancelDrag()
-        onDoubleClicked: {
-            root.cancelDrag()
-            root.doubleClicked()
-        }
-    }
+        rotation: root.turn
 
-    // 4 corners and 4 edge midpoints.
-    Repeater {
-        model: [
-            { name: "handle_nw", edges: Qt.LeftEdge | Qt.TopEdge, fx: 0, fy: 0, cursor: Qt.SizeFDiagCursor },
-            { name: "handle_n",  edges: Qt.TopEdge, fx: 0.5, fy: 0, cursor: Qt.SizeVerCursor },
-            { name: "handle_ne", edges: Qt.RightEdge | Qt.TopEdge, fx: 1, fy: 0, cursor: Qt.SizeBDiagCursor },
-            { name: "handle_e",  edges: Qt.RightEdge, fx: 1, fy: 0.5, cursor: Qt.SizeHorCursor },
-            { name: "handle_se", edges: Qt.RightEdge | Qt.BottomEdge, fx: 1, fy: 1, cursor: Qt.SizeFDiagCursor },
-            { name: "handle_s",  edges: Qt.BottomEdge, fx: 0.5, fy: 1, cursor: Qt.SizeVerCursor },
-            { name: "handle_sw", edges: Qt.LeftEdge | Qt.BottomEdge, fx: 0, fy: 1, cursor: Qt.SizeBDiagCursor },
-            { name: "handle_w",  edges: Qt.LeftEdge, fx: 0, fy: 0.5, cursor: Qt.SizeHorCursor }
-        ]
-        delegate: Rectangle {
-            id: handle
-            required property var modelData
-            objectName: modelData.name
-            visible: root.handlesVisible
-            width: 9
-            height: 9
-            x: root.width * modelData.fx - width / 2
-            y: root.height * modelData.fy - height / 2
-            color: Theme.textOnAccent
-            border.width: 1.5
-            border.color: root.accentColor
+        Rectangle {
+            anchors.fill: parent
+            color: root.fillColor
+            border.width: root.borderWidth
+            border.color: root.borderColor
+        }
 
-            MouseArea {
-                id: handleArea
-                anchors.fill: parent
-                anchors.margins: -4
-                preventStealing: true
-                cursorShape: handle.modelData.cursor
-                onPressed: mouse => root.beginDrag(handleArea, mouse.x, mouse.y)
-                onPositionChanged: mouse => {
-                    if (pressed)
-                        root.updateDrag(handleArea, mouse.x, mouse.y, handle.modelData.edges, mouse.modifiers)
+        MouseArea {
+            id: moveArea
+            anchors.fill: parent
+            enabled: root.moveEnabled
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: root.moveCursor
+            onPressed: mouse => root.beginDrag(moveArea, mouse.x, mouse.y)
+            onPositionChanged: mouse => {
+                if (pressed)
+                    root.updateDrag(moveArea, mouse.x, mouse.y, root.allEdges, mouse.modifiers)
+            }
+            onReleased: root.endDrag()
+            onCanceled: root.cancelDrag()
+            onDoubleClicked: {
+                root.cancelDrag()
+                root.doubleClicked()
+            }
+        }
+
+        // 4 corners and 4 edge midpoints.
+        Repeater {
+            model: [
+                { name: "handle_nw", edges: Qt.LeftEdge | Qt.TopEdge, fx: 0, fy: 0, angle: 225 },
+                { name: "handle_n",  edges: Qt.TopEdge, fx: 0.5, fy: 0, angle: 270 },
+                { name: "handle_ne", edges: Qt.RightEdge | Qt.TopEdge, fx: 1, fy: 0, angle: 315 },
+                { name: "handle_e",  edges: Qt.RightEdge, fx: 1, fy: 0.5, angle: 0 },
+                { name: "handle_se", edges: Qt.RightEdge | Qt.BottomEdge, fx: 1, fy: 1, angle: 45 },
+                { name: "handle_s",  edges: Qt.BottomEdge, fx: 0.5, fy: 1, angle: 90 },
+                { name: "handle_sw", edges: Qt.LeftEdge | Qt.BottomEdge, fx: 0, fy: 1, angle: 135 },
+                { name: "handle_w",  edges: Qt.LeftEdge, fx: 0, fy: 0.5, angle: 180 }
+            ]
+            delegate: Rectangle {
+                id: handle
+                required property var modelData
+                objectName: modelData.name
+                visible: root.handlesVisible
+                width: 9
+                height: 9
+                x: root.width * modelData.fx - width / 2
+                y: root.height * modelData.fy - height / 2
+                color: Theme.textOnAccent
+                border.width: 1.5
+                border.color: root.accentColor
+
+                MouseArea {
+                    id: handleArea
+                    anchors.fill: parent
+                    anchors.margins: -4
+                    preventStealing: true
+                    cursorShape: root.resizeCursor(handle.modelData.angle + root.turn)
+                    onPressed: mouse => root.beginDrag(handleArea, mouse.x, mouse.y)
+                    onPositionChanged: mouse => {
+                        if (pressed)
+                            root.updateDrag(handleArea, mouse.x, mouse.y, handle.modelData.edges, mouse.modifiers)
+                    }
+                    onReleased: root.endDrag()
+                    onCanceled: root.cancelDrag()
                 }
-                onReleased: root.endDrag()
-                onCanceled: root.cancelDrag()
             }
         }
     }
