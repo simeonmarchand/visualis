@@ -148,9 +148,14 @@ QList<QRectF> RegionLayout::lines(const QString &text, int startSize, int pixelS
 QRectF RegionLayout::unwrappedLine(const QString &text, int from, int pixelSize,
                                    const QList<QTextLayout::FormatRange> &formats) const
 {
-    QList<QTextLayout::FormatRange> shifted = formats;
-    for (QTextLayout::FormatRange &range : shifted)
-        range.start -= from;
+    QList<QTextLayout::FormatRange> shifted;
+    for (QTextLayout::FormatRange range : formats) {
+        const int end = std::min(range.start + range.length - from, int(text.size()));
+        range.start = std::max(0, range.start - from);
+        range.length = end - range.start;
+        if (range.length > 0)
+            shifted << range;
+    }
     QTextLayout layout(text);
     prepare(layout, pixelSize, shifted, true);
     QTextOption option = layout.textOption();
