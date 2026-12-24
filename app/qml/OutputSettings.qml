@@ -140,8 +140,8 @@ ColumnLayout {
                 enabled: LiveState.backgroundId !== ""
                 onClicked: Commands.run("fade_background")
             }
-            // The playlist's previous and next file (#423). They're last in the row and it doesn't change
-            // while a file loads, so they stay under the mouse for a second click.
+            // The buttons for the playlist's previous and next file (#423). They are last in the row, and
+            // the row doesn't change while a file loads, so they stay under the mouse for a second click.
             Row {
                 objectName: "backgroundSteps"
                 visible: BackgroundSequence.canStep

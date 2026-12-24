@@ -4,7 +4,7 @@
 
 using namespace visualis;
 
-// Which file a media playlist moves to (#574), forward or back (#423).
+// Tests which file a media playlist moves to (#574), forward or back (#423).
 class MediaSequenceTest : public QObject
 {
     Q_OBJECT
@@ -33,7 +33,7 @@ private slots:
         QCOMPARE(next({a, b, c}, a, {a}), b);   // whether the current file is usable doesn't matter
     }
 
-    // #423: Previous follows the same rules in the other direction.
+    // #423. Previous follows the same rules in the other direction.
     void goesBack()
     {
         QCOMPARE(previous({a, b, c}, c), b);

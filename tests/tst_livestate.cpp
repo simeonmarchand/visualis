@@ -2300,8 +2300,8 @@ private slots:
         QCOMPARE(live.background().background.mediaAsset(), c);
     }
 
-    // #423: the app does the step, because it knows the playlist's files. tst_backgroundsequence tests
-    // what a step does.
+    // #423. The app does the step because it knows the playlist's files. tst_backgroundstep tests what a
+    // step does.
     void theBackgroundStepsPassTheirDirectionOn()
     {
         LiveState live;

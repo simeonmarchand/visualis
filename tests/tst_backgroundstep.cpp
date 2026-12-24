@@ -7,8 +7,8 @@
 
 using namespace visualis;
 
-// next_background and prev_background (#423) take the background through its media playlist by hand.
-// tst_backgroundsequence tests how it moves by itself.
+// Tests next_background and prev_background (#423), which step the background through its media playlist.
+// tst_backgroundsequence tests how the background moves by itself.
 class BackgroundStepTest : public BackgroundSequenceFixture
 {
     Q_OBJECT
@@ -90,8 +90,8 @@ private slots:
         QVERIFY2(m_sequence->alert().contains("\"b\" is missing"), qPrintable(m_sequence->alert()));
     }
 
-    // The rail's buttons, the Live menu and its keys go by canStep, and a mapped key runs the command. So
-    // canStep must be right before the first file is on screen, while a file loads and after one fails.
+    // The rail's buttons, the Live menu and its keys depend on canStep, but a mapped key always runs the
+    // command. So canStep must be right before the first file is on screen and while a file loads.
     void canStepIsRightBeforeAFileIsOnScreen()
     {
         const QUuid a = still("a", 0), b = still("b", 0), alone = still("alone", 0);
@@ -112,7 +112,7 @@ private slots:
         QVERIFY(!m_sequence->canStep());
         QVERIFY(!next());
 
-        // A missing file that comes back with no word from the library.
+        // A missing file comes back, and the library doesn't report it.
         const QUuid other = playlist({a, b});
         m_missing << b;
         pick(a, other);
@@ -121,8 +121,8 @@ private slots:
         QVERIFY(next());
     }
 
-    // As a click does: it shows a cleared background, ends a pause and starts the sound rule over. Black
-    // stays up.
+    // A step does what a click does. It shows a cleared background, ends a pause and restarts the sound
+    // rule. Black stays up.
     void aStepActsLikeAPick()
     {
         const QUuid a = video("a", MediaAsset::AtEnd::Loop), b = still("b", 0);
@@ -160,7 +160,7 @@ private slots:
         QCOMPARE(wanted(), c);
     }
 
-    // Two quick presses go two files on, though the first file never showed.
+    // Two quick presses move two files, even though the first file never showed.
     void quickStepsAddUp()
     {
         const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0), d = still("d", 0);
@@ -179,7 +179,7 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
-    // A step while the run's own next file loads counts from that file.
+    // A step taken while the run's next file loads counts from that file.
     void aStepWhileTheRunLoadsGoesOneFurther()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000), c = still("c", 5'000);
@@ -204,7 +204,7 @@ private slots:
         QCOMPARE(wanted(), a);
     }
 
-    // A file that won't load is passed over in the direction of the press.
+    // A step skips a file that fails to load and continues in the direction of the press.
     void aStepGoesPastAFileThatWontLoad_data()
     {
         QTest::addColumn<bool>("back");
@@ -265,7 +265,8 @@ private slots:
         QVERIFY(m_sequence->canStep());   // a press tries again
     }
 
-    // What the operator does while a step's file loads wins, also when that file then fails.
+    // If the operator acts while a step's file loads or just after it fails, the operator's action stands
+    // and the step ends.
     void theOperatorEndsAStepThatFails_data()
     {
         QTest::addColumn<QString>("action");
@@ -306,8 +307,8 @@ private slots:
         QCOMPARE(m_live->backgroundPaused(), action == "pause");
     }
 
-    // A step checks the file, then LiveState does, then the player. The file can go missing in between, so
-    // it is refused during the pick itself.
+    // A step checks the file, then LiveState checks it, then the player does. The file can go missing
+    // between those checks, so LiveState or the player can refuse it during the pick.
     void aFileThatVanishesDuringTheStepIsSkipped_data()
     {
         QTest::addColumn<int>("checks");
@@ -329,7 +330,7 @@ private slots:
         ready("c");
         QVERIFY2(m_sequence->alert().contains("\"b\" was skipped"), qPrintable(m_sequence->alert()));
 
-        // Nothing is left of the step. When the operator's own pick of that file fails, it ends there.
+        // The step is over. When the operator picks that file and it fails, no step continues from it.
         m_missing.clear();
         QVERIFY(m_live->pickBackground(b.toString(), list.toString()));
         fail("b");
@@ -338,7 +339,7 @@ private slots:
         QVERIFY(m_sequence->alert().isEmpty());
     }
 
-    // The banner stays up while a step goes past a bad file.
+    // The banner stays up while a step skips a file that fails to load.
     void theAlertStaysWhileAStepGoesOn()
     {
         const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
@@ -355,7 +356,7 @@ private slots:
         QVERIFY(!m_sequence->alert().isEmpty());
     }
 
-    // The timer goes on past a failed file, not only a test's own call.
+    // The timer also moves past a failed file, without a direct call from the test.
     void aFailedStepGoesOnByItself()
     {
         const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);

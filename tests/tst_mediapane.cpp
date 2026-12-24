@@ -225,8 +225,8 @@ private slots:
         QTRY_VERIFY(!next->isVisible());
     }
 
-    // #423: the rail's previous and next buttons run prev_background and next_background. They're there
-    // only while the background is from a playlist with another file.
+    // #423. The rail's previous and next buttons run prev_background and next_background. The buttons are
+    // there only while the background is from a playlist with another file.
     void theStepButtonsGoThroughThePlaylist()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove"), lamb = importImage("Lamb");
@@ -250,7 +250,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #423: the Background card's controls fit in the rail at its narrowest.
+    // #423. The Background card's controls fit in the rail at its narrowest width.
     void theStepButtonsFitTheNarrowestRail_data()
     {
         QTest::addColumn<QString>("shows");
@@ -272,7 +272,7 @@ private slots:
         QVERIFY(m_live->pickBackground(cross, shows == "no-playlist" ? QString() : loops));
         QTRY_COMPARE(item(window, "backgroundSteps")->isVisible(), shows != "no-playlist");
         QTRY_COMPARE(item(window, "backgroundStatus")->property("text").toString(), QStringLiteral("Showing a still"));
-        // Videos don't decode offscreen, so a video's row is shown over the still.
+        // Videos don't decode offscreen, so the test shows a video's row over the still.
         if (shows == "video")
             QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));
         if (cleared)

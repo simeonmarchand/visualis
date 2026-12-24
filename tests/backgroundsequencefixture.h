@@ -12,9 +12,9 @@
 
 #include <memory>
 
-// A BackgroundSequence over a real LiveState and BackgroundPlayer, for the tests of its run (#574) and
+// A BackgroundSequence with a real LiveState and BackgroundPlayer, for the tests of its run (#574) and
 // of the operator's steps (#423). Fakes replace the player's sources and the clock, so the tests don't
-// wait for a file's length.
+// wait for a file's full duration.
 class BackgroundSequenceFixture : public QObject
 {
 protected:

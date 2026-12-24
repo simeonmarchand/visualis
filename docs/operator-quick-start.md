@@ -135,7 +135,7 @@ The **Background** card in the right rail controls the live background:
 - **None** removes the background and forgets it.
 - **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
 - **Show** appears after you clear the background. It brings the background back at once.
-- The previous and next buttons appear when the background was started from a playlist that has another file. See [Media playlists](#media-playlists).
+- The previous and next buttons appear when you started the background from a playlist that has at least one other file. See [Media playlists](#media-playlists).
 
 For a video, the card also shows a play/pause button, a scrub bar and the time. To jump to a point in the video, drag the scrub bar and let go.
 
@@ -164,7 +164,7 @@ A playlist holds the images and videos for one purpose, such as "Announcements",
 - To change the order, drag a file onto another one to put it in that place. You can also right-click the file and choose **Move Earlier** or **Move Later**. You can't change the order while the filter has text.
 - To remove a file from the open playlist, right-click it and choose **Remove from Playlist**. The file stays in the library. You can also click the file and press Delete (⌫), but in Show mode the click puts the file on screen. To delete it from the library, right-click it and choose **Delete from Library…**.
 
-To step through a playlist by hand, open it and click a file in Show mode. Then use the previous and next buttons on the **Background** card, **Live > Next Background** and **Live > Previous Background**, or ⌘→ and ⌘←. After the last file comes the first. A step does the same as clicking that file, so it also brings back a cleared background. It skips a file that is missing or won't play, and a banner names that file. You can also set keys or MIDI cues for **Next Background** and **Previous Background** in Settings > Mappings.
+To step through a playlist by hand, open it and click a file in Show mode. Then click the previous and next buttons on the **Background** card, choose **Live > Next Background** or **Live > Previous Background**, or press ⌘→ or ⌘←. After the last file, the playlist returns to the first. Stepping to a file does the same thing as clicking it, so it also brings back a cleared background. If a file is missing or won't play, Visualis skips it and shows a banner that names the file. You can also set keys or MIDI cues for **Next Background** and **Previous Background** in Settings > Mappings.
 
 ### Announcements that play on their own
 
@@ -304,7 +304,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | B | Clear Bg |
 | . (period) | Black |
 | F12 or L | Logo |
-| ⌘ Right Arrow / ⌘ Left Arrow | Next / previous background in the playlist that the background was started from |
+| ⌘ Right Arrow / ⌘ Left Arrow | Go to the next / previous background in the playlist that you started the background from. Settings can't change these two keys. |
 
 ### In every mode
 

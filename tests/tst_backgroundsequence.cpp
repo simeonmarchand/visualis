@@ -6,8 +6,8 @@
 
 using namespace visualis;
 
-// The background moves through its media playlist by itself (#574). The tests of the timers and
-// of a dip wait about a second. tst_backgroundstep tests the operator's own steps.
+// Tests that the background moves through its media playlist by itself (#574). The tests of the timers
+// and of a dip wait about a second. tst_backgroundstep tests the operator's own steps.
 class BackgroundSequenceTest : public BackgroundSequenceFixture
 {
     Q_OBJECT

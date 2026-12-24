@@ -66,7 +66,7 @@ private slots:
     }
 
     // #423. The Live menu's items and keys step the background through its playlist. The keys are off
-    // whenever the mapped live keys are.
+    // whenever the mapped live keys are off.
     void theLiveMenuStepsTheBackground()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove"), lamb = importImage("Lamb");

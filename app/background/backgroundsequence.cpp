@@ -273,8 +273,8 @@ bool BackgroundSequence::step(SequenceStep direction)
 {
     if (!m_live || !m_player)
         return false;
-    // From the layer, not from what's on screen, so quick presses add up. A press also tries the files
-    // again that wouldn't load before.
+    // Starts from the layer's file, not the file on screen, so two quick presses move two files. A press
+    // also retries the files that failed to load.
     const Next next = findNext(m_live->storedBackground().background.mediaAsset(), direction, {});
     if (next.file.isNull()) {
         if (next.skipped) {
@@ -292,11 +292,11 @@ void BackgroundSequence::pickStep(const Next &next, SequenceStep direction)
 {
     if (next.skipped)
         m_skipped = next.skipped;
-    // Set before the pick, because the player can refuse the file during it.
+    // This is set before the pick because the player can refuse the file during the pick.
     m_asked = Asked{next.file, direction};
     {
         const QScopedValueRollback picking(m_picking, true);
-        // This checks the file again. A file that went missing since findNext() fails here.
+        // This checks the file again, so a file that went missing after findNext() fails here.
         if (!m_live->pickBackground(next.file.toString(QUuid::WithoutBraces), m_playlist.toString(QUuid::WithoutBraces)))
             loadFailed(next.file, m_live->backgroundAlert());
     }
@@ -308,7 +308,7 @@ void BackgroundSequence::continueFailedStep()
     const std::optional<FailedStep> step = std::exchange(m_failedStep, std::nullopt);
     const BackgroundLayer &layer = m_live->storedBackground();
     const Next next = layer == step->layer ? findNext(step->file, step->direction, m_failed) : Next{};
-    // The way round can lead back to the file on screen, which ends the step.
+    // The list wraps, so the search can return to the file on screen. That ends the step.
     if (next.file.isNull() || next.file == layer.background.mediaAsset())
         update();
     else
