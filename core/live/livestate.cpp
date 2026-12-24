@@ -5,6 +5,7 @@
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
+#include <QScopedValueRollback>
 
 #include <algorithm>
 #include <utility>
@@ -330,9 +331,11 @@ bool LiveState::next()
 bool LiveState::takeAutoStep(SlideAdvance::Then then)
 {
     const std::optional<Step> step = resolveAutoStep(then);
-    if (step)
-        take(*step, EmptyBackground::StaysEmpty);
-    return step.has_value();
+    if (!step)
+        return false;
+    const QScopedValueRollback announcing(m_inAutoStep, true);
+    take(*step, EmptyBackground::StaysEmpty);
+    return true;
 }
 
 void LiveState::take(const Step &step, EmptyBackground empty)

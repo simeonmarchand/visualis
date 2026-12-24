@@ -140,6 +140,148 @@ private slots:
         snapshot(window, "rail-slides-waiting-250");
     }
 
+    // An automatic step never moves the operator's place in Show. The operator's own Next still brings the
+    // live slide into view (#184).
+    void anAutomaticStepLeavesShowWhereTheOperatorScrolled_data() { views(); }
+    void anAutomaticStepLeavesShowWhereTheOperatorScrolled()
+    {
+        QFETCH(QString, view);
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        click(window, view);
+        QVERIFY(m_services->goLive(0, 4));
+        QTRY_VERIFY(liveInView(grid));
+        m_services->pick(7);
+        QTRY_VERIFY(!liveInView(grid));
+        const QString picked = grid->property("pickedItemId").toString();
+        QVERIFY(!picked.isEmpty());
+        window->grabWindow();
+        const qreal place = grid->property("contentY").toReal();
+
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));   // the next slide
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));   // the next item
+        QCOMPARE(m_live->itemIndex(), 1);
+        window->grabWindow();
+        QCOMPARE(grid->property("contentY").toReal(), place);
+        QCOMPARE(grid->property("pickedItemId").toString(), picked);
+        QCOMPARE(m_services->selectedIndex(), 7);
+
+        QVERIFY(m_live->next());
+        QTRY_VERIFY(liveInView(grid));
+        QCOMPARE(grid->property("pickedItemId").toString(), QString());
+    }
+
+    void anAutomaticStepFollowsTheLiveSlideInView_data() { views(); }
+    void anAutomaticStepFollowsTheLiveSlideInView()
+    {
+        QFETCH(QString, view);
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        click(window, view);
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(liveInView(grid));
+        const qreal start = grid->property("contentY").toReal();
+        for (int step = 0; step < 20; ++step) {
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+            QTRY_VERIFY2(liveInView(grid), qPrintable(QString::number(step)));
+        }
+        QCOMPARE(m_live->itemIndex(), 3);
+        QVERIFY(grid->property("contentY").toReal() > start);
+        QCOMPARE(m_services->selectedIndex(), 3);
+
+        // A collapsed item shows only its header, and that counts as its slide.
+        m_services->setCollapsed(itemField(4, "id"), true);
+        QTRY_VERIFY(m_live->goToSlide(m_live->slideCount() - 1) && liveInView(grid));
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QCOMPARE(m_live->itemIndex(), 4);
+        QTRY_VERIFY(liveInView(grid));
+        for (int step = 0; step < 6; ++step)
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QCOMPARE(m_live->itemIndex(), 5);
+        QTRY_VERIFY(liveInView(grid));
+    }
+
+    // Nothing moves under an open menu, and a step onto the next item doesn't close the item's menu.
+    void anAutomaticStepLeavesAnOpenMenuAlone()
+    {
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 5));
+        QTRY_VERIFY(liveInView(grid));
+        QObject *menu = window->findChild<QObject *>("itemMenu");
+        QVERIFY(menu);
+        rightClick(window, item(window, "serviceItem0"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        const QString menuItem = menu->property("itemId").toString();
+        window->grabWindow();
+        const qreal place = grid->property("contentY").toReal();
+        for (int step = 0; step < 6; ++step)
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QCOMPARE(m_live->itemIndex(), 1);
+        window->grabWindow();
+        QCOMPARE(grid->property("contentY").toReal(), place);
+        QVERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("itemId").toString(), menuItem);
+    }
+
+    // The tile under a dragged file stays there, so the file lands on the slide it was over.
+    void anAutomaticStepLeavesADragAlone()
+    {
+        importImage("Sunrise");
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 5));
+        QTRY_VERIFY(liveInView(grid));
+        click(window, item(window, "mediaTab"));
+        window->grabWindow();
+        const QPoint from = centreOf(*item(window, "mediaTile0")), to = centreOf(*item(window, "serviceTile0_4"));
+        const qreal place = grid->property("contentY").toReal();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(window, from + (to - from) * i / 10);
+        QTRY_VERIFY(item(window, "serviceTile0_4")->property("dropHighlighted").toBool());
+        for (int step = 0; step < 6; ++step)
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QCOMPARE(m_live->itemIndex(), 1);
+        window->grabWindow();
+        QCOMPARE(grid->property("contentY").toReal(), place);
+        QVERIFY(item(window, "serviceTile0_4")->property("dropHighlighted").toBool());
+        QTest::mouseMove(window, from);   // drops it nowhere
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from);
+    }
+
+    // The operator's flick goes on where it was going.
+    void anAutomaticStepLeavesAFlickAlone()
+    {
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(liveInView(grid));
+        QVERIFY(QMetaObject::invokeMethod(grid, "flick", Q_ARG(qreal, 0), Q_ARG(qreal, -3000)));
+        QVERIFY(grid->property("moving").toBool());
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QVERIFY(grid->property("moving").toBool());
+        QTRY_VERIFY(!grid->property("moving").toBool());
+        QVERIFY(!liveInView(grid));
+    }
+
+    void theDialogsChoicesHaveNames()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QObject *dialog = window->findChild<QObject *>("slideTimerDialog");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QString, m_services->openId()),
+                                          Q_ARG(QVariant, m_services->items()[0])));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const auto name = [&](const char *button) {
+            QQuickItem *choice = item(window, button);
+            return QQmlProperty::read(choice, "Accessible.name", qmlContext(choice)).toString();
+        };
+        QCOMPARE(name("slideTimerStay"), QStringLiteral("Stay"));
+        QCOMPARE(name("slideTimerStartOver"), QStringLiteral("Start over"));
+        QCOMPARE(name("slideTimerNextItem"), QStringLiteral("Next item"));
+    }
+
     void theHeaderMarksAnItemWithASlideTimer()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -170,6 +312,44 @@ private slots:
 
 private:
     static QRectF sceneRect(QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
+    // Show's three views.
+    static void views()
+    {
+        QTest::addColumn<QString>("view");
+        for (const char *view : {"serviceViewGrid", "serviceViewList", "serviceViewText"})
+            QTest::newRow(view) << QString::fromLatin1(view);
+    }
+    // 12 songs with 6 slides each, more than the window shows.
+    QQuickWindow *longServiceWindow()
+    {
+        QString lyrics = QStringLiteral("Verse 1\n");
+        for (int i = 1; i <= 6; ++i)
+            lyrics += QStringLiteral("Line %1\n\n").arg(i);
+        if (!m_services->createService("Long"))
+            qFatal("couldn't create the test service");
+        for (int i = 1; i <= 12; ++i) {
+            if (!m_songs->createFromPaste(QStringLiteral("Song %1").arg(i), lyrics) || !m_services->addSong(m_songs->selectedId()))
+                qFatal("couldn't add a test song");
+        }
+        QQuickWindow *window = loadOperatorWindow();
+        window->requestActivate();
+        if (!QTest::qWaitForWindowActive(window))
+            qFatal("operator window didn't activate");
+        click(window, "serviceViewGrid");   // the view is remembered from the last test
+        return window;
+    }
+    // Whether the row that shows the live slide is wholly inside the grid.
+    bool liveInView(QQuickItem *grid) const
+    {
+        int row = -1;
+        QMetaObject::invokeMethod(grid->property("model").value<QObject *>(), "rowOf", Q_RETURN_ARG(int, row),
+                                  Q_ARG(int, m_live->itemIndex()), Q_ARG(int, m_live->slideIndex()));
+        QQuickItem *shown = row >= 0 ? placedItem(grid, row) : nullptr;
+        if (!shown)
+            return false;
+        const qreal top = shown->mapToItem(grid, QPointF()).y();
+        return top > -1 && top + shown->height() < grid->height() + 1;
+    }
     bool setTimer(int index, int seconds, const QString &then)
     {
         return m_services->setItemAdvance(m_services->openId(), itemField(index, "id"), seconds, then);

@@ -1878,7 +1878,7 @@ void ServiceList::followLive()
     const QUuid item = m_live->itemId();
     if (item == m_lastLiveItem)
         return;
-    m_lastLiveItem = item;
+    const QUuid previous = std::exchange(m_lastLiveItem, item);
     if (!m_keptLive.isNull() && item != m_keptLive) {
         const QUuid kept = m_keptLive;
         const bool frozen = m_frozenReading == kept;
@@ -1889,8 +1889,17 @@ void ServiceList::followLive()
         if (frozen)
             takeInStoredCopy(kept);
     }
-    if (const int index = openLiveIndex(); index >= 0)
+    const int index = openLiveIndex();
+    if (index < 0)
+        return;
+    if (!m_live->inAutoStep()) {
         setSelection(index);
+    } else if (m_selected >= 0 && m_open->items[m_selected].id == previous) {
+        // Nobody asked for an automatic step (#377). The selection follows only from the item that was live,
+        // and what Show lists stays.
+        m_selected = index;
+        emit selectionChanged();
+    }
 }
 
 void ServiceList::takeInStoredCopy(const QUuid &itemId)

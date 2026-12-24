@@ -62,7 +62,12 @@ ListView {
     // anything new going live.
     readonly property string liveAndOpen: [ServiceList.openId, LiveState.serviceId, LiveState.itemId,
                                            LiveState.slideIndex].join(" ")
-    onLiveAndOpenChanged: pickedItemId = ""
+    onLiveAndOpenChanged: {
+        if (LiveState.inAutoStep())
+            return
+        pickedItemId = ""
+        noteFollowed()
+    }
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
     // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
@@ -126,10 +131,38 @@ ListView {
         }
     }
 
-    // Every live change brings the live slide into view, however the operator scrolled or
-    // picked before (#184).
-    onLiveItemChanged: scrollToLive()
-    onLiveSlideChanged: scrollToLive()
+    // Every live change that someone made brings the live slide into view, however the operator
+    // scrolled or picked before (#184).
+    // An automatic step (#377) must not move the slides under the mouse. The list follows one only if
+    // the slide before it was in view, and not while the operator scrolls, drags a file over a tile, or
+    // has a menu or dialog open.
+    onLiveItemChanged: followLive()
+    onLiveSlideChanged: followLive()
+    property string followedItemId: ""   // the live slide as of the last followLive()
+    property int followedSlide: -1
+    property Item dropTile: null         // the tile that a file is dragged over
+    function followLive() {
+        const automatic = LiveState.inAutoStep()
+        const follows = !moving && dropTile === null && OpenDialogs.count === 0
+            && inView(followedItemId, followedSlide)
+        noteFollowed()
+        if (!automatic)
+            scrollToLive()
+        else if (follows)   // liveItem changes before liveSlide, so this reads both from LiveState
+            reveal(indexOfItem(LiveState.itemId), LiveState.slideIndex)
+    }
+    function noteFollowed() {
+        followedItemId = LiveState.itemId
+        followedSlide = LiveState.slideIndex
+    }
+    // Whether the row that shows this slide is wholly in view, or fills the view.
+    function inView(itemId: string, slide: int): bool {
+        const row = itemAtIndex(gridModel.rowOf(indexOfItem(itemId), slide))
+        if (row === null)
+            return false
+        const above = row.y - contentY, below = contentY + height - (row.y + row.height)
+        return (above > -1 && below > -1) || (above < 1 && below < 1)
+    }
     // The operator's view and tile size go through these, not straight to ServiceGridSettings.
     // Picking another view, or a size that changes the columns, remakes the rows in new places.
     // Once they're remade, the live slide is found again or, with nothing live, the item that was
@@ -466,6 +499,12 @@ ListView {
                                 anchors.fill: parent
                                 enabled: tile.slideData ? tile.slideData.slideKey !== "" : false
                                 keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                                onContainsDragChanged: {
+                                    if (containsDrag)
+                                        list.dropTile = tile
+                                    else if (list.dropTile === tile)
+                                        list.dropTile = null
+                                }
                                 function assetOf(source: var): string {
                                     const media = source as MediaDrag
                                     return media && (media.kind === "image" || media.kind === "video") ? media.assetId : ""

@@ -503,6 +503,77 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // A run that has ended stays ended. If an edit gives the last slide somewhere to go, that waits for the
+    // operator.
+    void anEditNeverStartsARunThatHasEnded_data()
+    {
+        QTest::addColumn<QList<LiveItem>>("before");
+        QTest::addColumn<QList<LiveItem>>("after");
+        const LiveItem on = textDeck(2, kOn), other = textDeck(2);
+        QTest::newRow("an item added after the last one") << QList{on} << QList{on, other};
+        QTest::newRow("a reorder puts an item after it") << QList{other, on} << QList{on, other};
+        LiveItem stay = textDeck(3, kStay), shorter = stay;
+        shorter.slides.removeLast();
+        QTest::newRow("a slide added after the last one") << QList{shorter} << QList{stay};
+        LiveItem loop = textDeck(2, kLoop), single = loop;
+        single.slides.removeLast();
+        QTest::newRow("a second slide to start over with") << QList{single} << QList{loop};
+    }
+
+    void anEditNeverStartsARunThatHasEnded()
+    {
+        QFETCH(QList<LiveItem>, before);
+        QFETCH(QList<LiveItem>, after);
+        open(before);
+        const int item = int(before.size()) - 1, last = int(before[item].slides.size()) - 1;
+        QVERIFY(m_live->goToItem(item, last));
+        QVERIFY(!m_timer->active());
+        const QUuid id = m_live->itemId();
+        open(after);
+        QVERIFY(m_timer->active());
+        QVERIFY(m_timer->paused());
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        pass(60'000);
+        QCOMPARE(m_live->itemId(), id);
+        QCOMPARE(m_live->slideIndex(), last);
+
+        QVERIFY(m_timer->toggle());
+        QVERIFY(!m_timer->paused());
+        pass(10'000);
+        QVERIFY(m_live->itemId() != id || m_live->slideIndex() != last);
+    }
+
+    void otherEditsAfterTheEndMoveNothing()
+    {
+        LiveItem item = textDeck(2, kOn);
+        open({item});
+        QVERIFY(m_live->goToItem(0, 1));
+        item.source->title = item.song.title = QStringLiteral("Renamed");
+        open({item});
+        item.tmpl.name = QStringLiteral("Another template");
+        QVERIFY(m_live->update(item));
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Previous from the last slide, or a new setting, starts it again.
+    void theOperatorStartsARunThatHasEnded()
+    {
+        LiveItem item = textDeck(2, kStay);
+        open({item});
+        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(!m_timer->active());
+        QVERIFY(m_live->previous());
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_timer->active());
+        overrides::setSlideAdvance(item.source->overrides, kLoop);
+        m_live->updateRunSettings(*item.source);
+        QCOMPARE(m_timer->text(), QStringLiteral("Starts over in 0:10"));
+    }
+
     // The countdown rounds up, and notifies the views only when the text changes.
     void theCountdownReadsAsTheOperatorSeesIt()
     {

@@ -120,7 +120,8 @@ VMenu {
                 menu.readServiceRow()
         }
         function onSelectionChanged() {
-            if (!menu.visible || !menu.forItem)
+            // The menu acts on its own item, so an automatic step (#377) doesn't close it.
+            if (!menu.visible || !menu.forItem || LiveState.inAutoStep())
                 return
             if (menu.currentSelectedItemId() !== menu.itemId)
                 menu.dismiss()

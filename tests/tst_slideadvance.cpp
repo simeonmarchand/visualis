@@ -141,6 +141,26 @@ private slots:
                  (LiveState::Layers{!reveals.text, !reveals.background, !reveals.lowerThird}));
     }
 
+    // Every view that follows the live slide hears about the step and that it is automatic together.
+    void aStepSaysItIsAutomaticWhileItIsAnnounced()
+    {
+        LiveState live;
+        live.setService(QUuid::createUuid(), {textDeck(2), textDeck(2)});
+        QStringList heard;
+        const auto hear = [&](const char *what) {
+            heard << QStringLiteral("%1 %2 %3").arg(QLatin1String(what)).arg(live.slideIndex()).arg(live.inAutoStep());
+        };
+        connect(&live, &LiveState::changed, this, [&] { hear("changed"); });
+        connect(&live, &LiveState::slideWentLive, this, [&] { hear("live"); });
+        QVERIFY(live.goToItem(0));
+        QVERIFY(live.takeAutoStep(Then::Stay));
+        QVERIFY(!live.inAutoStep());
+        QVERIFY(live.takeAutoStep(Then::NextItem));
+        QVERIFY(live.next());
+        QCOMPARE(heard, (QStringList{"changed 0 0", "live 0 0", "changed 1 1", "live 1 1", "changed 0 1", "live 0 1",
+                                     "changed 1 0", "live 1 0"}));
+    }
+
     void theSettingReadsAsASentence_data()
     {
         QTest::addColumn<int>("seconds");

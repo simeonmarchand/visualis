@@ -135,6 +135,7 @@ Item {
 
                         objectName: modelData !== null && typeof modelData === "object" ? String(modelData.objectName ?? "") : ""
 
+                        Accessible.name: labelText || tipText
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         hoverEnabled: true

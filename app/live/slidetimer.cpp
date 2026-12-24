@@ -40,13 +40,14 @@ void SlideTimer::run()
 {
     m_item = m_live->itemId();
     m_paused = false;
+    m_ended = false;
     m_cleared = m_live->clearedLayers();
     m_countdown.stop();
 }
 
 bool SlideTimer::isPaused() const
 {
-    return m_paused || m_item != m_live->itemId();
+    return m_paused || m_ended || m_item != m_live->itemId();
 }
 
 void SlideTimer::slideWentLive()
@@ -94,6 +95,8 @@ void SlideTimer::update()
                                                 : std::pair(QUuid(), -1);
     if (advance != m_advance || slide != m_slide)
         m_countdown.stop();
+    if (advance != m_advance)
+        m_ended = false;
     m_advance = advance;
     m_slide = slide;
     // If a layer is shown again and then cleared, that counts as a new clear.
@@ -103,6 +106,8 @@ void SlideTimer::update()
     m_cleared.lowerThird &= now.lowerThird;
 
     m_step = advance ? m_live->autoStep(advance->then) : LiveState::AutoStep{};
+    if (m_step.kind == Kind::Stay)
+        m_ended = true;
     m_waits = waits();
     if (m_step.kind == Kind::Stay || isPaused() || m_waits)
         m_countdown.stop();

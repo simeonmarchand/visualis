@@ -70,7 +70,8 @@ private:
     void slideWentLive();
     // Starts the live item's run. The layers that are already cleared don't delay it.
     void run();
-    // Whether the operator paused the live item, or nobody has started it since a crash.
+    // Whether the operator has to start the live item. They paused it, its run ended, or nobody has started
+    // it since a crash.
     bool isPaused() const;
     // Whether the step has to wait for the operator to show something again.
     bool waits() const;
@@ -82,6 +83,8 @@ private:
 
     QUuid m_item;             // the last item that ran. After a crash the live item isn't it.
     bool m_paused = false;    // the operator paused m_item
+    // m_item came to a slide with nowhere to go. An edit can give it somewhere to go, but doesn't start it.
+    bool m_ended = false;
     // The layers that were cleared before the slide went live and are still cleared.
     visualis::LiveState::Layers m_cleared;
     // The live state as last read.

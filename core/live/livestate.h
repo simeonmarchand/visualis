@@ -211,6 +211,10 @@ public:
     // background empty. The operator may have picked None, and the service's default must not undo that by
     // itself.
     bool takeAutoStep(SlideAdvance::Then then);
+    // Whether the live change being announced is an automatic step. It is true only while takeAutoStep()
+    // sends changed() and slideWentLive(), so a view that follows the live slide asks in its handler, and
+    // leaves the operator's place alone. Not a property, because a binding would keep the old answer.
+    Q_INVOKABLE bool inAutoStep() const { return m_inAutoStep; }
     // Also brings back cleared text when n is the current slide.
     Q_INVOKABLE bool goToSlide(int n);
     // Jumps to the start of the next group whose hot key, from GroupMatcher::hotKey, is
@@ -548,6 +552,7 @@ private:
 
     LiveItem m_live;   // its id is the service item's, null for a library song
     int m_index = -1;
+    bool m_inAutoStep = false;
     bool m_textCleared = false;
     Content m_content;   // the text layer shown, which a media or lower-third slide leaves up
     bool m_lowerThirdCleared = false;
