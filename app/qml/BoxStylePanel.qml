@@ -8,8 +8,8 @@ import Visualis.Ui
 // The Box tab of Edit mode's Right Inspector (#179, #180), and Theme mode's box controls (#390).
 // The box style panel has a six-way alignment bar, Position steppers for X and Y and Size steppers
 // for width and height in reference pixels with an aspect-ratio lock (#400), a Rotation stepper and
-// two flip buttons (#401), a region Opacity slider, and collapsible Fill, Stroke and Shadow sections (#400). A control is highlighted when
-// it overrides the template.
+// two flip buttons (#401), a region Opacity slider, and collapsible Fill, Stroke and Shadow sections
+// (#400). A control is highlighted when it overrides the template.
 ColumnLayout {
     id: panel
     objectName: "boxStylePanel"
@@ -40,10 +40,9 @@ ColumnLayout {
     signal resizeRequested(int orientation, real size)
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
-    readonly property bool anyFrameOverridden: ["frame.x", "frame.y", "frame.w", "frame.h", "rotation", "flipH", "flipV"]
-        .some(p => panel.overridden.includes(p))
-    // A turned box may stick out past the edge, but its center stays on the output (#401, frameAllowed).
-    readonly property bool turned: (style?.rotation ?? 0) !== 0
+    readonly property bool anyFrameOverridden: BoxPlacement.properties.some(p => panel.overridden.includes(p))
+    // The box's rotation, which decides how far past the edge it may be (#401).
+    readonly property real turn: style?.rotation ?? 0
     readonly property bool fillOverridden: panel.overridden.some(p => p.startsWith("fill."))
     readonly property bool strokeOverridden: panel.overridden.some(p => p.startsWith("boxStroke."))
 
@@ -68,24 +67,25 @@ ColumnLayout {
         return panel.mixed.includes(path)
     }
 
-    function maxPx(otherFrac: real, ref: int): int {
-        return Math.max(0, Math.floor((1.0 - otherFrac) * ref + 1e-9))
+    // `fraction` of `ref` in whole pixels, rounded down.
+    function floorPx(fraction: real, ref: int): int {
+        return Math.max(0, Math.floor(fraction * ref + 1e-9))
     }
 
     // The range of the X and Y fields, for a box `size` wide or high as a fraction of the output.
     function minPosition(size: real, ref: int): int {
-        return panel.turned ? Math.ceil(-size / 2 * ref - 1e-9) : 0
+        return -panel.floorPx(-BoxPlacement.minPosition(size, panel.turn), ref)
     }
 
     function maxPosition(size: real, ref: int): int {
-        return panel.maxPx(panel.turned ? size / 2 : size, ref)
+        return panel.floorPx(BoxPlacement.maxPosition(size, panel.turn), ref)
     }
 
-    function clampedFrac(px: real, ref: int, otherFrac: real): real {
-        if (panel.turned)
-            return Math.max(-otherFrac / 2, Math.min(1 - otherFrac / 2, Math.round((px / ref) * 10000) / 10000))
-        const limit = Math.max(0, Math.floor((1.0 - otherFrac) * 10000 + 1e-9) / 10000)
-        return Math.min(limit, Math.round((px / ref) * 10000) / 10000)
+    // An X or Y field's value as a fraction with 4 decimal places, kept in that range.
+    function clampedFrac(px: real, ref: int, size: real): real {
+        const low = -panel.floorPx(-BoxPlacement.minPosition(size, panel.turn), 10000) / 10000
+        const high = panel.floorPx(BoxPlacement.maxPosition(size, panel.turn), 10000) / 10000
+        return Math.max(low, Math.min(high, Math.round((px / ref) * 10000) / 10000))
     }
 
     Label {
@@ -256,7 +256,7 @@ ColumnLayout {
             objectName: "boxStepper_w"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refWidth)
-            to: Math.max(Math.ceil(0.05 * panel.refWidth), panel.maxPx(panel.turned ? 0 : panel.frameObj.x ?? 0, panel.refWidth))
+            to: Math.max(Math.ceil(0.05 * panel.refWidth), panel.floorPx(BoxPlacement.largestSize(panel.frameObj.x ?? 0, panel.turn), panel.refWidth))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.w ?? 1) * panel.refWidth)
@@ -277,7 +277,7 @@ ColumnLayout {
             objectName: "boxStepper_h"
             Layout.fillWidth: true
             from: Math.ceil(0.05 * panel.refHeight)
-            to: Math.max(Math.ceil(0.05 * panel.refHeight), panel.maxPx(panel.turned ? 0 : panel.frameObj.y ?? 0, panel.refHeight))
+            to: Math.max(Math.ceil(0.05 * panel.refHeight), panel.floorPx(BoxPlacement.largestSize(panel.frameObj.y ?? 0, panel.turn), panel.refHeight))
             stepSize: 10
             suffix: " px"
             value: Math.round((panel.frameObj.h ?? 1) * panel.refHeight)

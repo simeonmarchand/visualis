@@ -446,18 +446,27 @@ void keepStoreFields(Template &to, const Template &from);
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
 
-// Whether a box turned by `rotation` degrees can have `frame` (#401). An upright box is all on the
-// output. A turned box may stick out past the edge, but its center is on the output and its frame is
-// no larger than the output.
+// Where a box may be on one axis (#401): the smallest and largest x or y of its frame, for a frame
+// `size` wide or high and no larger than the output. An upright box is all on the output. A turned box
+// may stick out past the edge, but its center is on the output.
+struct FrameRange {
+    double min;
+    double max;
+};
+FrameRange framePositions(double size, double rotation);
+// The same rule for the size: the largest width or height of a frame whose x or y is `position`.
+double largestFrameSize(double position, double rotation);
+// Whether a box turned by `rotation` degrees can have `frame`: framePositions on both axes.
 bool frameAllowed(const QRectF &frame, double rotation);
 // `frame` moved the least distance that makes frameAllowed true. An allowed frame comes back unchanged.
 QRectF frameKeptOnOutput(const QRectF &frame, double rotation);
 
 // How a box is turned (#401), for the frame functions below. A rotation keeps its shape in pixels, not
-// in fractions of the output, so they need the output's shape. An upright box ignores `aspect`.
+// in fractions of the output, so they need the output's shape. An upright box ignores `aspect`. A
+// turned box without one isn't moved, since a guess would put it in the wrong place.
 struct BoxTurn {
-    double rotation = 0.0;       // degrees clockwise
-    double aspect = 16.0 / 9.0;  // the output's width / height
+    double rotation = 0.0;   // degrees clockwise
+    double aspect = 0.0;     // the output's width / height; 0 is not known
 };
 
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.
@@ -501,7 +510,7 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
 // is rounded to 4 decimal places. A turned box (#401) keeps its center instead of its x and y.
 // Returns nullopt if any input isn't finite.
 std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect,
-                                   const BoxTurn &turn = {});
+                                   double rotation = 0.0);
 
 // The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
 // it on the output.

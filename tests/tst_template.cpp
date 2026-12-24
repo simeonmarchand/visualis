@@ -2353,14 +2353,13 @@ private slots:
     void theSizeFieldsKeepATurnedBoxsCenter()
     {
         const QRectF start(0.2, 0.2, 0.4, 0.2);
-        const BoxTurn turn{30, 16.0 / 9.0};
-        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 0.5, false, turn), QRectF(0.15, 0.2, 0.5, 0.2));
-        QCOMPARE(*resizedFrame(start, Qt::Vertical, 0.3, true, turn), QRectF(0.1, 0.15, 0.6, 0.3));
-        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 1.5, true, turn), QRectF(-0.1, 0.05, 1.0, 0.5));
-        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 0.01, true, turn), QRectF(0.35, 0.275, 0.1, 0.05));
+        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 0.5, false, 30), QRectF(0.15, 0.2, 0.5, 0.2));
+        QCOMPARE(*resizedFrame(start, Qt::Vertical, 0.3, true, 30), QRectF(0.1, 0.15, 0.6, 0.3));
+        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 1.5, true, 30), QRectF(-0.1, 0.05, 1.0, 0.5));
+        QCOMPARE(*resizedFrame(start, Qt::Horizontal, 0.01, true, 30), QRectF(0.35, 0.275, 0.1, 0.05));
         QRectF f = start;
         for (int i = 0; i < 100; ++i)
-            f = *resizedFrame(f, Qt::Horizontal, i % 2 ? 0.4 : 0.4053, false, turn);
+            f = *resizedFrame(f, Qt::Horizontal, i % 2 ? 0.4 : 0.4053, false, 30);
         QCOMPARE(f, start);
     }
 
@@ -2399,7 +2398,11 @@ private slots:
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {0.1, 0}, true, -1, -1, false, {qQNaN(), 1.5}));
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {0.1, 0}, true, -1, -1, false, {30, 0}));
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {qInf(), 0}, true, -1, -1, false, {30, 1.5}));
-        QVERIFY(!resizedFrame(box, Qt::Horizontal, 0.5, false, {30, qInf()}));
+        QVERIFY(!resizedFrame(box, Qt::Horizontal, 0.5, false, qQNaN()));
+        // Without the output's shape, a turned box stays where it is. An upright one doesn't need it.
+        QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {0.1, 0}, true, -1, -1, false, {30}));
+        QCOMPARE(alignedFrame(box, FrameAlign::Left, 0.06, 0.08, {30}), box);
+        QCOMPARE(alignedFrame(box, FrameAlign::Left, 0.06, 0.08).x(), 0.06);
     }
 
     // With the Width and Height fields (#400), the box keeps its position, stays on the output, and

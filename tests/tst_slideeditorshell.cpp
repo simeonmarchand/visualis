@@ -192,23 +192,23 @@ public:
     }
     void resetSlideRegionText() override { ++regionTextResets; }
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                               double thresholdX, double thresholdY, bool keepAspect, double aspect) override
+                               double thresholdX, double thresholdY, bool keepAspect) override
     {
         framedRegions << m_regionId;
         draggedEdges << edges;
         draggedKeepingAspect << keepAspect;
-        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect, aspect);
+        const QVariantMap preview = previewDragFrame(start, edges, dx, dy, snap, thresholdX, thresholdY, keepAspect);
         draggedFrame = preview.value("frame").toRectF();
         return preview;
     }
     QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy, bool snap,
-                                 double thresholdX, double thresholdY, bool, double) const override
+                                 double thresholdX, double thresholdY, bool) const override
     {
         const SnappedFrame res = snappedDraggedFrame(start, Qt::Edges(edges), {dx, dy},
                                                      snap ? thresholdX : 0, snap ? thresholdY : 0);
         return {{"frame", res.frame}, {"snapX", res.snapX}, {"snapY", res.snapY}};
     }
-    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect, double) override
+    void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) override
     {
         resizes << QVariantList{int(orientation), size, keepAspect};
     }
@@ -217,7 +217,7 @@ public:
         framedRegions << m_regionId;
         return {};
     }
-    void alignSelectedFrame(const QString &, double) override {}
+    void alignSelectedFrame(const QString &) override {}
     void resetSlideFrame() override {}
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }
@@ -640,6 +640,17 @@ private slots:
         QTRY_COMPARE(x->property("from").toDouble(), -768.0);
         QCOMPARE(x->property("to").toDouble(), 1152.0);
         QCOMPARE(findItem(m_shell, "boxStepper_w")->property("to").toDouble(), 1920.0);
+    }
+
+    // The session gets the shape the canvas has, now and when the audience display changes (#401).
+    void theShellGivesTheSessionTheOutputsShape()
+    {
+        QCOMPARE(m_session->outputAspect(), 16.0 / 9.0);
+        m_shell->setProperty("aspect", 4.0 / 3.0);
+        QCOMPARE(m_session->outputAspect(), 4.0 / 3.0);
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QVERIFY(artboard);
+        QTRY_VERIFY(qAbs(artboard->width() / artboard->height() - 4.0 / 3.0) < 0.01);
     }
 
     // The canvas presses a turned box where it is drawn, not where its upright frame is (#401). Around

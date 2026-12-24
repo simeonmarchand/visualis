@@ -46,23 +46,24 @@ FocusScope {
     }
 
     readonly property rect activeFrame: regionBox.dragFrame
+    // The style of the box the canvas shows: the first selected slide's, else the active slide's. Null
+    // when there's neither.
+    readonly property var shownStyle: {
+        if (canvas.session.selectedKeys.length > 0) {
+            const selected = canvas.session.slideStyle
+            if (selected.frame)
+                return selected
+        }
+        return canvas.activeRegionContent?.style ?? null
+    }
     // The frame with no drag under way.
     readonly property rect restingFrame: {
-        if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame) {
-            const f = canvas.session.slideStyle.frame
-            return Qt.rect(f.x, f.y, f.w, f.h)
-        }
-        if (canvas.activeRegionContent && canvas.activeRegionContent.style)
-            return canvas.activeRegionContent.style.frame
-        return Qt.rect(canvas.session.safeAreaX, canvas.session.safeAreaY,
-                       1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
-    }
-
-    // The box's rotation (#401), from the same style as restingFrame.
-    readonly property real boxTurn: {
-        if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame)
-            return canvas.session.slideStyle.rotation ?? 0
-        return canvas.activeRegionContent?.style?.rotation ?? 0
+        const f = canvas.shownStyle?.frame
+        if (!f)
+            return Qt.rect(canvas.session.safeAreaX, canvas.session.safeAreaY,
+                           1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
+        // slideStyle has the template JSON's w and h. A regionStyle has a rect.
+        return f.w !== undefined ? Qt.rect(f.x, f.y, f.w, f.h) : f
     }
 
     function startInlineEdit() {
@@ -178,7 +179,7 @@ FocusScope {
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY
         frame: canvas.activeFrame
-        turn: canvas.boxTurn
+        turn: canvas.shownStyle?.rotation ?? 0
         frameSelected: canvas.objectSelected && canvas.activeSlide !== null
         statusText: {
             const total = canvas.session.previewSlides.length
@@ -253,7 +254,7 @@ FocusScope {
             visible: canvas.activeSlide !== null
             z: 10
             frame: canvas.restingFrame
-            turn: canvas.boxTurn
+            turn: canvas.shownStyle?.rotation ?? 0
             preview: canvas.session.previewDragFrame
             commit: canvas.session.dragSlideFrame
             // What a drag edits. A save landing mid-drag refreshes previewSlides and

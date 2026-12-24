@@ -17,8 +17,8 @@ Item {
     property rect frame
     // The box's rotation, in degrees clockwise.
     property real turn: 0
-    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect, aspect) returning
-    // {frame, snapX, snapY}, changing nothing; an empty result is no drag (nothing editable).
+    // (start, edges, dx, dy, snap, snapThresholdX, snapThresholdY, keepAspect) returning {frame, snapX, snapY},
+    // changing nothing; an empty result is no drag (nothing editable).
     property var preview: null
     // Takes the same arguments as `preview` and makes the edit.
     property var commit: null
@@ -92,7 +92,7 @@ Item {
             return
         const args = [_dragStart, edges, dxPx / artboard.width, dyPx / artboard.height,
                       snapEnabled && (modifiers & Qt.AltModifier) === 0, snapThresholdX, snapThresholdY,
-                      aspectLocked || (modifiers & Qt.ShiftModifier) !== 0, artboard.width / artboard.height]
+                      aspectLocked || (modifiers & Qt.ShiftModifier) !== 0]
         const res = preview ? preview(...args) : null
         if (!res || res.frame === undefined)
             return

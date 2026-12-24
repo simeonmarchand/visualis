@@ -2460,7 +2460,6 @@ private:
         return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
     }
 
-    // The color drawn just inside `item`'s left edge, halfway down.
     static void bothOutputs()
     {
         QTest::addColumn<QString>("window");
@@ -2496,6 +2495,7 @@ private:
         return m_boxWindow;
     }
 
+    // The color drawn just inside `item`'s left edge, halfway down.
     static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
     {
         const QImage shot = w->grabWindow();

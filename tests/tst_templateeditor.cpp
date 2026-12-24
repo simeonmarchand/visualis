@@ -1259,10 +1259,11 @@ private slots:
         QCOMPARE(m_editor->style()["frame"].toMap()["x"].toDouble(), 0.0);
     }
 
-    // Every way to place a box uses the template's own rotation, and the output's shape as given (#401).
+    // Every way to place a box uses the template's own rotation, and the shape the view set (#401).
     void aTurnedBoxIsPlacedByItsCenter()
     {
         m_editor->create("Ours");
+        m_editor->setOutputAspect(4.0 / 3.0);
         const QRectF start(0.3, 0.4, 0.4, 0.2);
         m_editor->setStyle({{"rotation", 90}, {"frame", QVariantMap{{"x", 0.3}, {"y", 0.4}, {"w", 0.4}, {"h", 0.2}}}});
         const auto stored = [this] {
@@ -1272,14 +1273,28 @@ private slots:
         m_editor->resizeFrame(Qt::Horizontal, 0.5, false);
         QCOMPARE(stored(), QRectF(0.25, 0.4, 0.5, 0.2));
 
-        const QRectF preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0)["frame"].toRectF();
+        const QRectF preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0)["frame"].toRectF();
         QCOMPARE(preview.size(), QSizeF(0.4, 0.32));
-        m_editor->dragFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0);
+        m_editor->dragFrame(start, int(Qt::TopEdge), 0.09, 0);
         QCOMPARE(stored(), preview);
 
         // At 90 degrees on 4:3, a box 0.32 high is drawn 0.24 of the width.
-        m_editor->alignFrame("left", 4.0 / 3.0);
+        m_editor->alignFrame("left");
         QVERIFY(qAbs(stored().center().x() - 0.24 / 2 - m_editor->safeAreaX()) < 1e-4);
+    }
+
+    // Until a view sets the shape, a turned box isn't placed by a guess, and the log says why (#401).
+    void aTurnedBoxWaitsForTheOutputsShape()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle({{"rotation", 90}, {"frame", QVariantMap{{"x", 0.3}, {"y", 0.4}, {"w", 0.4}, {"h", 0.2}}}});
+        const QVariant before = m_editor->style()["frame"];
+        const QRegularExpression why("outputAspect");
+        QTest::ignoreMessage(QtWarningMsg, why);
+        QVERIFY(m_editor->previewDragFrame(QRectF(0.3, 0.4, 0.4, 0.2), kAllEdges, 0.1, 0).isEmpty());
+        QTest::ignoreMessage(QtWarningMsg, why);
+        m_editor->alignFrame("left");
+        QCOMPARE(m_editor->style()["frame"], before);
     }
 
     // Paste Style copies how a box looks and leaves where it is, which includes its turn (#401).

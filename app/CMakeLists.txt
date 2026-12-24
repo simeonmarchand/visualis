@@ -251,6 +251,7 @@ qt_add_qml_module(visualis_ui
         scripture/passageeditor.h scripture/passageeditor.cpp
         scripture/passagelookup.h scripture/passagelookup.cpp
         library/arrangementeditor.h library/arrangementeditor.cpp
+        library/boxplacement.h
         library/cclilicense.h library/cclilicense.cpp
         library/churchlogo.h library/churchlogo.cpp
         library/deckwatch.h library/deckwatch.cpp

@@ -55,6 +55,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
+    // The shape the template is drawn at, width / height, which placing a turned box needs (#401). The view
+    // that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
@@ -125,6 +128,8 @@ public:
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
+    double outputAspect() const { return m_outputAspect; }
+    void setOutputAspect(double aspect);
     QString regionName() const;
     bool regionRemovable() const;
     bool canMoveUp() const;
@@ -187,7 +192,7 @@ public:
     Q_INVOKABLE void setFixedScaling(bool fixed);
     // The Box align buttons (#390) put the box against the template's safe area, or center it.
     // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
-    Q_INVOKABLE void alignFrame(const QString &edge, double aspect = 16.0 / 9.0);
+    Q_INVOKABLE void alignFrame(const QString &edge);
     Q_INVOKABLE void setSafeArea(double x, double y);
     // Changes `layer`'s transition ("content" or "background"; anything else is a programming
     // error, logged) by `change`, keyed as in `transitions`: {kind} or {ms} alone changes only
@@ -229,20 +234,17 @@ public:
     Q_INVOKABLE void setBackgroundId(const QString &id);
     // The region's frame after dragging `edges` (Qt.LeftEdge | ..., all four to move it) by
     // (dx, dy) from `start`, the frame when the drag began. `snap`, the thresholds and
-    // `keepAspect` work as they do in canvasDraggedFrame. `aspect` is the output's width / height, which
-    // a turned box needs (#401).
+    // `keepAspect` work as they do in canvasDraggedFrame.
     Q_INVOKABLE void dragFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = true, double snapThresholdX = -1, double snapThresholdY = -1,
-                               bool keepAspect = false, double aspect = 16.0 / 9.0);
+                               bool keepAspect = false);
     // What dragFrame would set, as {frame, snapX, snapY}, changing nothing: the canvas shows
     // this while a drag is under way and calls dragFrame once on release. Empty on a built-in.
     Q_INVOKABLE QVariantMap previewDragFrame(const QRectF &start, int edges, double dx, double dy,
                                              bool snap = true, double snapThresholdX = -1,
-                                             double snapThresholdY = -1, bool keepAspect = false,
-                                             double aspect = 16.0 / 9.0) const;
+                                             double snapThresholdY = -1, bool keepAspect = false) const;
     // Sets the region's frame from the Box tab's Width or Height field (#400), as resizedFrame does.
-    Q_INVOKABLE void resizeFrame(Qt::Orientation orientation, double size, bool keepAspect,
-                                 double aspect = 16.0 / 9.0);
+    Q_INVOKABLE void resizeFrame(Qt::Orientation orientation, double size, bool keepAspect);
 
     // Saves an edit that's waiting to. False if it couldn't be saved; the edit then stays
     // here, and a busy library is tried again.
@@ -262,6 +264,7 @@ public:
     Q_INVOKABLE bool redoChangesAir(const OnAir &) const { return false; }
 
 signals:
+    void outputAspectChanged();
     void templateChanged();
     void openKindsChanged();
     void nameChanged();            // another template, or the name saved or refused
@@ -273,6 +276,8 @@ signals:
     void historyChanged();
 
 private:
+    // How the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
+    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
@@ -314,6 +319,7 @@ private:
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved
+    double m_outputAspect = 0.0;
     QTimer m_save;                 // when it will be; backs off while the library is busy
     History m_history;
 };

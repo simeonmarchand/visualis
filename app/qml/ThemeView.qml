@@ -108,6 +108,13 @@ Item {
     // The canvas's width divided by its height. It matches the audience output, or the stage output,
     // which is always 16:9.
     readonly property real shape: editor.kind === "stage" ? 16 / 9 : aspect
+    // The editor places a turned box by the shape the canvas draws it at (#401).
+    Binding {
+        target: view.templateEditor
+        property: "outputAspect"
+        value: view.shape
+        restoreMode: Binding.RestoreNone
+    }
     // Read once per change: each read of editor.regions builds the list anew.
     readonly property var regions: editor.regions
 

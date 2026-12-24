@@ -392,6 +392,7 @@ private slots:
         QQuickItem *caption = themeItem("stageCaption_clock");
         auto *stage = themeItem("templatePreview");
         QVERIFY(caption && stage);
+        QCOMPARE(m_editor->outputAspect(), 16.0 / 9.0);   // the stage's shape, set by the view
         const QRectF drawn = outline->mapRectToItem(stage, QRectF(0, 0, outline->width(), outline->height()));
         const QRectF text = caption->mapRectToItem(stage, QRectF(0, 0, caption->width(), caption->height()));
         QVERIFY(qAbs(drawn.height() - stage->width() * 0.2) < 1);

@@ -316,6 +316,20 @@ private slots:
         QCOMPARE(*effectiveStyle(builtInLyricsTemplate(), "main", o), expected);
     }
 
+    // Several properties are set together or not at all.
+    void severalPropertiesAreSetTogether()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::setProperties(o, "main", {{"frame.x", 0.2}, {"rotation", 45}}), QString());
+        QCOMPARE(overrides::overriddenProperties(o, "main"), (QStringList{"frame.x", "rotation"}));
+        const QJsonObject valid = o;
+        QVERIFY(overrides::setProperties(o, "main", {{"frame.y", 0.3}, {"rotation", 200}}).contains("rotation"));
+        QCOMPARE(o, valid);
+        // Every placement property is a region property.
+        for (const QString &path : overrides::placementProperties())
+            QVERIFY2(overrides::regionProperties().contains(path), qPrintable(path));
+    }
+
     // The operator's planned length for a service item (#562), in whole seconds.
     void aPlannedLengthIsSetReadAndReset()
     {

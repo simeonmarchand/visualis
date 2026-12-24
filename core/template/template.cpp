@@ -126,24 +126,42 @@ const TextRegion *Template::region(const QString &id) const
 // Fractions that add to 1 may round just past it, and a turn has a rounding error of its own.
 constexpr double kSlack = 1e-9;
 
+FrameRange framePositions(double size, double rotation)
+{
+    return rotation == 0 ? FrameRange{0.0, 1 - size} : FrameRange{-size / 2, 1 - size / 2};
+}
+
+double largestFrameSize(double position, double rotation)
+{
+    return rotation == 0 ? 1 - position : 1.0;
+}
+
 bool frameAllowed(const QRectF &frame, double rotation)
 {
-    const auto within = [](double lo, double hi) { return lo >= -kSlack && hi <= 1 + kSlack; };
-    if (rotation == 0)
-        return within(frame.left(), frame.right()) && within(frame.top(), frame.bottom());
-    const QPointF center = frame.center();
-    return within(center.x(), center.x()) && within(center.y(), center.y())
-        && frame.width() <= 1 + kSlack && frame.height() <= 1 + kSlack;
+    const auto allowed = [rotation](double position, double size) {
+        const FrameRange range = framePositions(size, rotation);
+        return size <= 1 + kSlack && position >= range.min - kSlack && position <= range.max + kSlack;
+    };
+    return allowed(frame.x(), frame.width()) && allowed(frame.y(), frame.height());
 }
+
+namespace {
+
+// `position` moved the least distance into framePositions. `size` is at most 1.
+double positionInRange(double position, double size, double rotation)
+{
+    const FrameRange range = framePositions(size, rotation);
+    return std::clamp(position, range.min, range.max);
+}
+
+} // namespace
 
 QRectF frameKeptOnOutput(const QRectF &frame, double rotation)
 {
     if (frameAllowed(frame, rotation))
         return frame;
     const double w = std::min(frame.width(), 1.0), h = std::min(frame.height(), 1.0);
-    if (rotation == 0)
-        return QRectF(std::clamp(frame.x(), 0.0, 1 - w), std::clamp(frame.y(), 0.0, 1 - h), w, h);
-    return QRectF(std::clamp(frame.x(), -w / 2, 1 - w / 2), std::clamp(frame.y(), -h / 2, 1 - h / 2), w, h);
+    return QRectF(positionInRange(frame.x(), w, rotation), positionInRange(frame.y(), h, rotation), w, h);
 }
 
 QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
@@ -151,7 +169,7 @@ QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
     if (edges == kAllEdges) {
         const double w = std::clamp(start.width(), kMinFrameSize, 1.0);
         const double h = std::clamp(start.height(), kMinFrameSize, 1.0);
-        return QRectF(std::clamp(start.x() + delta.x(), 0.0, 1 - w), std::clamp(start.y() + delta.y(), 0.0, 1 - h), w, h);
+        return QRectF(positionInRange(start.x() + delta.x(), w, 0), positionInRange(start.y() + delta.y(), h, 0), w, h);
     }
     // Each dragged edge moves on its own, stopping at the output and at the minimum size.
     double left = start.left(), top = start.top(), right = start.right(), bottom = start.bottom();
@@ -244,6 +262,22 @@ constexpr double kHoldStart = 0.0, kHoldCenter = 0.5, kHoldEnd = 1.0;
 // A frame's size to scale by, never 0.
 double scalable(double size) { return std::max(size, 1e-9); }
 
+// `scale` for a frame `w` by `h`, clamped. The smallest scale leaves both sides at least kMinFrameSize,
+// unless that is more than `most`, the largest.
+double clampedScale(double scale, double w, double h, double most)
+{
+    return std::clamp(scale, std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h)), most);
+}
+
+// The scale that a resize of `start` to `size` asks for with its aspect ratio locked. A corner takes the
+// side that changed more. A side takes its own axis.
+double aspectScale(const QRectF &start, const QSizeF &size, bool horizontal, bool vertical)
+{
+    const double sx = size.width() / scalable(start.width());
+    const double sy = size.height() / scalable(start.height());
+    return horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy) : (horizontal ? sx : sy);
+}
+
 // `start` scaled by `scale` on both axes, with the point at `holdX` and `holdY` fixed. The scale is
 // clamped first. The smallest allowed scale leaves both sides at least kMinFrameSize, and the
 // largest keeps the frame on the output.
@@ -257,8 +291,7 @@ QRectF aspectScaledFrame(const QRectF &start, double scale, double holdX, double
     const double w = scalable(start.width()), h = scalable(start.height());
     const double most = std::min(room(start.left(), start.right(), holdX) / w,
                                  room(start.top(), start.bottom(), holdY) / h);
-    const double least = std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h));
-    const double s = std::clamp(scale, least, most);
+    const double s = clampedScale(scale, w, h, most);
     const auto place = [](double lo, double hi, double size, double t) { return lo + t * (hi - lo) - t * size; };
     return QRectF(place(start.left(), start.right(), w * s, holdX), place(start.top(), start.bottom(), h * s, holdY),
                   w * s, h * s);
@@ -270,10 +303,7 @@ QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
     const QRectF free = draggedFrame(start, edges, delta);
     const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
     const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
-    const double sx = free.width() / scalable(start.width());
-    const double sy = free.height() / scalable(start.height());
-    const double scale = horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy)
-                                                : (horizontal ? sx : sy);
+    const double scale = aspectScale(start, free.size(), horizontal, vertical);
     // The edge opposite the dragged edge stays fixed. When neither edge is dragged, the center stays fixed.
     const auto hold = [](bool startEdge, bool endEdge) {
         return startEdge ? kHoldEnd : (endEdge ? kHoldStart : kHoldCenter);
@@ -283,6 +313,7 @@ QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
 }
 
 double round4(double v) { return std::round(v * 10000.0) / 10000.0; }
+double round5(double v) { return std::round(v * 100000.0) / 100000.0 + 0.0; }   // no -0
 
 // `frame` rounded to 4 decimal places, kept on the output and no smaller than kMinFrameSize.
 QRectF roundedOnOutput(const QRectF &frame)
@@ -300,7 +331,11 @@ bool allFinite(std::initializer_list<double> values)
     return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
 }
 
-bool usable(const BoxTurn &turn) { return allFinite({turn.rotation, turn.aspect}) && turn.aspect > 0; }
+// Whether a box can be placed with `turn`. Only a turned one needs the output's shape.
+bool usable(const BoxTurn &turn)
+{
+    return turn.rotation == 0 || (allFinite({turn.rotation, turn.aspect}) && turn.aspect > 0);
+}
 
 // `v` turned clockwise by `degrees`, on an output where y points down. Both axes must have one unit.
 QPointF turnedBy(QPointF v, double degrees)
@@ -309,24 +344,23 @@ QPointF turnedBy(QPointF v, double degrees)
     return {v.x() * c - v.y() * s, v.x() * s + v.y() * c};
 }
 
-// The frame of a turned box of `size` around `center`, both kept in range. The size is rounded to 4
-// decimal places and the position to 5, so the center is stored exactly. With 4, half of an odd size
-// would round the same way each time, and a held size button would walk the box across the output.
-QRectF turnedFrame(QPointF center, QSizeF size)
+// The frame of a box of `size` around `center`, turned by `rotation`, with both kept in range. The size
+// is rounded to 4 decimal places and the position to 5, so the center is stored exactly. With 4, half of
+// an odd size would round the same way each time, and a held size button would walk the box across the
+// output.
+QRectF turnedFrame(QPointF center, QSizeF size, double rotation)
 {
-    const auto round5 = [](double v) { return std::round(v * 100000.0) / 100000.0 + 0.0; };   // no -0
     const double w = std::clamp(round4(size.width()), kMinFrameSize, 1.0);
     const double h = std::clamp(round4(size.height()), kMinFrameSize, 1.0);
-    return QRectF(round5(std::clamp(center.x(), 0.0, 1.0) - w / 2), round5(std::clamp(center.y(), 0.0, 1.0) - h / 2), w, h);
+    return QRectF(round5(positionInRange(center.x() - w / 2, w, rotation)),
+                  round5(positionInRange(center.y() - h / 2, h, rotation)), w, h);
 }
 
 // `size` scaled by `scale`, clamped so that both sides stay from kMinFrameSize to the whole output.
 QSizeF aspectScaledSize(const QSizeF &size, double scale)
 {
     const double w = scalable(size.width()), h = scalable(size.height());
-    const double most = std::min(1 / w, 1 / h);
-    const double least = std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h));
-    return QSizeF(w, h) * std::clamp(scale, least, most);
+    return QSizeF(w, h) * clampedScale(scale, w, h, std::min(1 / w, 1 / h));
 }
 
 // A resize of a turned box by `edges`, with the opposite corner or side fixed on the output.
@@ -339,12 +373,8 @@ QRectF turnedResize(const QRectF &start, Qt::Edges edges, QPointF delta, bool ke
     const QPointF along = turnedBy({delta.x() * turn.aspect, delta.y()}, -turn.rotation);
     QSizeF size(std::clamp(start.width() + growX * along.x() / turn.aspect, kMinFrameSize, 1.0),
                 std::clamp(start.height() + growY * along.y(), kMinFrameSize, 1.0));
-    if (keepAspect) {
-        const double sx = size.width() / scalable(start.width());
-        const double sy = size.height() / scalable(start.height());
-        const double scale = growX && growY ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy) : (growX ? sx : sy);
-        size = aspectScaledSize(start.size(), scale);
-    }
+    if (keepAspect)
+        size = aspectScaledSize(start.size(), aspectScale(start, size, growX, growY));
     const QSizeF grown = size - start.size();
     const QPointF moved = turnedBy({growX * grown.width() * turn.aspect / 2, growY * grown.height() / 2}, turn.rotation);
     const QPointF shift(moved.x() / turn.aspect, moved.y());
@@ -359,7 +389,7 @@ QRectF turnedResize(const QRectF &start, Qt::Edges edges, QPointF delta, bool ke
             part = std::min(part, -from / by);
     }
     part = std::max(part, 0.0);
-    return turnedFrame(start.center() + shift * part, start.size() + grown * part);
+    return turnedFrame(start.center() + shift * part, start.size() + grown * part, turn.rotation);
 }
 
 } // namespace
@@ -387,7 +417,7 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
             center.setX(0.5);
         if (res.snapY)
             center.setY(0.5);
-        res.frame = turnedFrame(center, start.size());
+        res.frame = turnedFrame(center, start.size(), turn.rotation);
         return res;
     }
     if (keepAspect && isResize(edges)) {
@@ -400,16 +430,15 @@ std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges ed
 }
 
 std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect,
-                                   const BoxTurn &turn)
+                                   double rotation)
 {
-    if (!allFinite({frame.x(), frame.y(), frame.width(), frame.height(), size}) || !usable(turn))
+    if (!allFinite({frame.x(), frame.y(), frame.width(), frame.height(), size, rotation}))
         return std::nullopt;
     const bool horizontal = orientation == Qt::Horizontal;
     const double scale = size / scalable(horizontal ? frame.width() : frame.height());
-    if (turn.rotation != 0) {
-        return turnedFrame(frame.center(), keepAspect   ? aspectScaledSize(frame.size(), scale)
-                                           : horizontal ? QSizeF(size, frame.height())
-                                                        : QSizeF(frame.width(), size));
+    if (rotation != 0) {
+        const QSizeF asked = horizontal ? QSizeF(size, frame.height()) : QSizeF(frame.width(), size);
+        return turnedFrame(frame.center(), keepAspect ? aspectScaledSize(frame.size(), scale) : asked, rotation);
     }
     if (keepAspect) {
         return roundedOnOutput(aspectScaledFrame(frame, scale, kHoldStart, kHoldStart));
@@ -440,39 +469,29 @@ bool isHorizontal(FrameAlign align)
 
 QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY, const BoxTurn &turn)
 {
+    if (!usable(turn))
+        return frame;
     const bool horizontal = isHorizontal(align);
-    if (turn.rotation != 0 && usable(turn)) {
-        // The box as drawn: the size of the upright rectangle around it.
+    const bool upright = turn.rotation == 0;
+    const double size = std::clamp(horizontal ? frame.width() : frame.height(), 0.0, 1.0);
+    // The size of the box as drawn, which for a turned box is the upright rectangle around it.
+    double drawn = size;
+    if (!upright) {
         const double c = std::abs(std::cos(qDegreesToRadians(turn.rotation)));
         const double s = std::abs(std::sin(qDegreesToRadians(turn.rotation)));
-        const double drawn = horizontal ? frame.width() * c + frame.height() * s / turn.aspect
-                                        : frame.width() * turn.aspect * s + frame.height() * c;
-        const double safe = horizontal ? safeX : safeY;
-        const double margin = drawn <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
-        QPointF center = frame.center();
-        double &along = horizontal ? center.rx() : center.ry();
-        along = 0.5;
-        if (align == FrameAlign::Left || align == FrameAlign::Top)
-            along = margin + drawn / 2;
-        else if (align == FrameAlign::Right || align == FrameAlign::Bottom)
-            along = 1.0 - margin - drawn / 2;
-        const QRectF placed = turnedFrame(center, frame.size());
-        QRectF out = frame;   // only one axis moves
-        if (horizontal)
-            out.moveLeft(placed.x());
-        else
-            out.moveTop(placed.y());
-        return out;
+        drawn = horizontal ? frame.width() * c + frame.height() * s / turn.aspect
+                           : frame.width() * turn.aspect * s + frame.height() * c;
     }
-    const double size = std::clamp(horizontal ? frame.width() : frame.height(), 0.0, 1.0);
     const double safe = horizontal ? safeX : safeY;
-    const double margin = size <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
-    double next = 0.5 - size / 2.0;
+    const double margin = drawn <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
+    double next = 0.5 - drawn / 2.0;
     if (align == FrameAlign::Left || align == FrameAlign::Top)
         next = margin;
     else if (align == FrameAlign::Right || align == FrameAlign::Bottom)
-        next = 1.0 - margin - size;
-    next = std::clamp(std::round(next * 10000.0) / 10000.0, 0.0, std::max(0.0, 1.0 - size));
+        next = 1.0 - margin - drawn;
+    next += (drawn - size) / 2.0;   // from the drawn box to its frame, which has the same center
+    // A turned box's position has 5 decimal places, as turnedFrame gives it.
+    next = positionInRange(upright ? round4(next) : round5(next), size, turn.rotation);
     QRectF out = frame;
     if (horizontal)
         out.moveLeft(next);

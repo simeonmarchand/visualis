@@ -2529,6 +2529,7 @@ private slots:
     void turningABoxUprightBringsItBackOntoTheOutput()
     {
         QFETCH(bool, byReset);
+        m_editor->setOutputAspect(16.0 / 9.0);
         constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
         m_editor->selectSlide(slideKey(1), false);
         m_editor->dragSlideFrame(QRectF(0.2, 0.4, 0.5, 0.1), kAll, 0, 0, false);
@@ -2562,6 +2563,7 @@ private slots:
     {
         constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
         const QRectF box(0.2, 0.4, 0.4, 0.2);
+        m_editor->setOutputAspect(16.0 / 9.0);
         m_editor->selectSlide(slideKey(1), false);
         m_editor->selectSlide(slideKey(2), true);
         m_editor->dragSlideFrame(box, kAll, 0, 0, false);
@@ -2585,16 +2587,17 @@ private slots:
         QCOMPARE(previewStyle(2).frame, QRectF(0, 0.4, 0.5, 0.2));
     }
 
-    // The canvas sends the output's shape, and the rotation comes from the slide (#401).
+    // The view sets the output's shape, and the rotation comes from the slide (#401).
     void aTurnedBoxResizesAlongItsOwnSides()
     {
         m_editor->selectSlide(slideKey(1), false);
         m_editor->setSlideProperty("rotation", 90);
+        m_editor->setOutputAspect(4.0 / 3.0);
         const QRectF start(0.3, 0.4, 0.4, 0.2);
         // On a 4:3 output, 0.09 of the width is 0.12 of the height.
-        const QVariantMap preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0);
+        const QVariantMap preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0);
         QCOMPARE(preview["frame"].toRectF().size(), QSizeF(0.4, 0.32));
-        m_editor->dragSlideFrame(start, int(Qt::TopEdge), 0.09, 0, true, -1, -1, false, 4.0 / 3.0);
+        m_editor->dragSlideFrame(start, int(Qt::TopEdge), 0.09, 0);
         QCOMPARE(previewStyle(1).frame, preview["frame"].toRectF());
     }
 
