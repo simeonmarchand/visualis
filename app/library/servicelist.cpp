@@ -1054,7 +1054,7 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
         return false;
     }
     const QString busy = tr("The planned length wasn't changed: the library is in use by another program. Try again.");
-    const bool saved = applyToOpenItem(
+    return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind == ServiceItem::Kind::Header)
@@ -1063,9 +1063,6 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
             return QString();
         },
         busy);
-    if (saved && m_report == busy)
-        setReport({});   // the try again worked
-    return saved;
 }
 
 bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId, int seconds, const QString &then)
@@ -1084,7 +1081,7 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
         chosen = SlideAdvance{seconds, *after};
     }
     const QString busy = tr("The slide timer wasn't changed: the library is in use by another program. Try again.");
-    const bool saved = applyToOpenItem(
+    return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind == ServiceItem::Kind::Header)
@@ -1093,9 +1090,6 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
             return QString();
         },
         busy);
-    if (saved && m_report == busy)
-        setReport({});   // the try again worked
-    return saved;
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -1291,6 +1285,8 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
         busy);
     if (!saved && !refusal.isEmpty())
         setReport(refusal);
+    else if (saved && m_report == busy)
+        setReport({});   // the try again worked
     return saved;
 }
 
