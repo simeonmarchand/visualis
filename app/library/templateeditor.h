@@ -3,6 +3,7 @@
 #include "library/edithistory.h"
 #include "live/airguard.h"
 #include "live/liveitem.h"
+#include "template/boxgeometry.h"
 #include "template/template.h"
 
 #include <QObject>

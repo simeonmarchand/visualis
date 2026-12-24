@@ -2,6 +2,7 @@
 #include "song/songjson.h"
 #include "song/songstore.h"
 #include "song/songtext.h"
+#include "template/boxgeometry.h"
 #include "template/overrides.h"
 #include "template/template.h"
 #include "template/templatejson.h"

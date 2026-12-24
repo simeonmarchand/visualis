@@ -2,6 +2,7 @@
 
 #include "library/slidesession.h"
 #include "live/liveitem.h"
+#include "template/boxgeometry.h"
 #include "template/templatejson.h"
 
 namespace visualis {

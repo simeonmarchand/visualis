@@ -1,5 +1,7 @@
 #include "templatejson.h"
 
+#include "boxgeometry.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>

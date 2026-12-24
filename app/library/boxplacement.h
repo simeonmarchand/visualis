@@ -1,7 +1,7 @@
 #pragma once
 
+#include "template/boxgeometry.h"
 #include "template/overrides.h"
-#include "template/template.h"
 
 #include <QObject>
 #include <QStringList>

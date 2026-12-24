@@ -8,6 +8,7 @@
 #include "song/grouplist.h"
 #include "song/song.h"
 #include "song/songstore.h"
+#include "template/boxgeometry.h"
 #include "template/template.h"
 
 #include <QObject>
