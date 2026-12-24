@@ -4,6 +4,7 @@
 #include "live/airguard.h"
 #include "otherprogram.h"
 #include "service/servicestore.h"
+#include "song/songstore.h"
 
 #include <QSignalSpy>
 #include <QtQml/qqmlextensionplugin.h>
@@ -692,6 +693,51 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
         QVERIFY(bar->property("activeArrangementName").toString() != name);
+    }
+
+    // The live copy can have an older version of the arrangement it plays, and picking that arrangement again
+    // replaces it (#591).
+    void pickingTheLiveArrangementAsksIfItLostTheLiveGroup()
+    {
+        const QString songId = createMultiGroupSong();
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        const QString serviceId = m_services->openId(), itemId = m_services->items()[0].toMap().value("id").toString();
+        ArrangementEditor library;
+        library.setStores(m_songs, m_services);
+        library.setSongId(songId);
+        library.setActive(true);
+        const QString full = library.createArrangement(QStringLiteral("Full"));
+        const AirGuard guard(m_live);
+        const auto asks = [&](const QString &id) { return guard.onAir().changingItemArrangement(itemId, id, library.arrangements()); };
+
+        // Another program takes the chorus out of the arrangement.
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, full));
+        QVERIFY(m_services->goLive(0, 1));   // the chorus
+        SongStore store(*m_songs->library());
+        Song song = store.load(QUuid::fromString(songId)).value();
+        song.arrangements[0].sequence.removeAt(1);
+        QVERIFY(store.saveAlone(song, Library::Transaction::Lock::Wait).ok);
+        library.reload();
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+        QVERIFY(asks(full));
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, full));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+
+        // The item switches to an arrangement with no steps, so the live copy stays on the old one. That one then
+        // loses the bridge.
+        const QString empty = library.createArrangement(QStringLiteral("Empty"));
+        while (!library.sequence().isEmpty())
+            QVERIFY(library.removeStep(0));
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, empty));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+        QVERIFY(!asks(full));
+        QVERIFY(library.selectArrangement(full));
+        QVERIFY(library.removeStep(1));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
+        QVERIFY(asks(full));
+        QVERIFY(m_services->setItemArrangement(serviceId, itemId, full));
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
     }
 
     // The bar's menu and Set Default ask before they take the live slide off the screen (#591).

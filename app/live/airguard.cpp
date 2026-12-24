@@ -170,10 +170,13 @@ bool OnAir::changingItemArrangement(const QString &itemId, const QString &entryI
     // The Planning Center order is listed only while the item has it, so picking it does nothing.
     if (entry == arrangements.cend() || entry->toMap().value(QStringLiteral("isCustom")).toBool())
         return false;
+    const QStringList groupIds = entry->toMap().value(QStringLiteral("groupIds")).toStringList();
     // "Follow song default" and Master have no arrangement id, so this finds the default, or null for Master.
     const QUuid picked = arrangementPlayed(songWithArrangements(arrangements), QUuid::fromString(entryId));
-    return picked != arrangementPlayed(live->item().song, live->item().arrangement)
-           && dropsLiveGroup(entry->toMap().value(QStringLiteral("groupIds")).toStringList(), *live);
+    // The live arrangement has lost all its steps, so the live copy keeps its old slides, before and after the pick.
+    if (groupIds.isEmpty() && picked == arrangementPlayed(live->item().song, live->item().arrangement))
+        return false;
+    return dropsLiveGroup(groupIds, *live);
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

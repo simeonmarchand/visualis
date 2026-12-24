@@ -61,9 +61,10 @@ public:
     Q_INVOKABLE bool changingDefault(const QString &songId, const QString &arrangementId,
                                      const QVariantList &arrangements) const;
     // The same for picking entry `entryId` of ArrangementEditor::arrangements for service item `itemId`. Picking the
-    // arrangement that the live copy plays already changes nothing. Compare with the live copy and not with the
-    // editor's active entry: if another program changed the item while it was live, the live copy still plays the
-    // old arrangement, and picking the active entry replaces it.
+    // editor's active entry can change what's on air too. If another program changed the item or the arrangement
+    // while the item was live, the live copy is older, and the pick usually replaces it. The live copy stays
+    // only if ServiceList keeps it (#176) and the pick doesn't change the stored item. AirGuard can't see that, so
+    // this can ask when nothing would change.
     Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QString &entryId,
                                              const QVariantList &arrangements) const;
 
