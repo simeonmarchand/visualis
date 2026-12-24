@@ -83,7 +83,7 @@ While a song from the service is live, Visualis doesn't save what you type in Re
 - **Apply** (⌘Return) saves your typing and shows it to the audience. Undo reverses the whole change.
 - **Discard** brings back the saved words. Undo brings back your typing.
 - You can go to Show or Theme, or open another song, and Reflow keeps your typing. Before Edit opens that song, it asks you to apply or discard your typing.
-- Visualis saves your typing when the song is no longer live, and when you quit.
+- Visualis saves your typing when the song is no longer live, and when you quit. If the song's words changed in the meantime, it keeps your typing for you to apply or discard, even after you quit.
 - **Song changed elsewhere** means the song's words changed after you started typing, for example in a Planning Center update. You choose which words to keep. **Apply** replaces the new words with yours, and **Discard** keeps the new words.
 - If the song is deleted, a message at the top of the window lets you copy your typing.
 - Apply or discard your typing before you restore a backup or change the library. Until you do, Visualis blocks the action and tells you which song has the typing.
@@ -253,7 +253,7 @@ If the banner says the live slide "wasn't restored", the slide stays off. Only t
 
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 
-If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't save it or show it on screen until you click **Apply**, or until the song goes live and then stops being live.
+If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't show it on screen until you click **Apply**. It saves it when you click **Apply**, when the song goes live and then stops being live, or when you type more in that song while it isn't live.
 
 ## All keys
 

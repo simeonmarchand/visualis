@@ -233,6 +233,7 @@ private slots:
         QVERIFY(text->hasActiveFocus());
         QCOMPARE(m_live->currentText(), live);
         QCOMPARE(preview(window)->property("model"), tiles);   // what the audience sees
+        snapshot(window, "reflow-held");
         QCOMPARE(item(window, "reflowOnScreenBar")->property("text").toString(), QStringLiteral("Changes not on screen"));
 
         clickPlaced(window, "applyTyping");
@@ -310,6 +311,7 @@ private slots:
         auto *dialog = window->findChild<QObject *>("heldTypingDialog");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
+        snapshot(window, "reflow-edit-asks");
         if (button.isEmpty())
             QTest::keyClick(window, Qt::Key_Escape);
         else
@@ -412,6 +414,53 @@ private slots:
         QTRY_VERIFY(lyricsText(window)->isVisible());
         undo(window);
         QTRY_VERIFY(lyricsText(window)->property("text").toString().contains("xAmazing"));
+    }
+
+    // Edit's question can come up in Show during a service, so the live keys keep working. Return and Esc cancel.
+    void theLiveKeysWorkWhileEditAsks()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_live->songId()));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        const int slide = m_live->slideIndex();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), slide + 1);
+        QTest::keyClick(window, Qt::Key_C);
+        QVERIFY(m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Period);
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QVERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(heldTyping()->holds(m_live->songId()));
+    }
+
+    // Apply opens the song before it saves. If the library refuses the save, the question stays, and Cancel
+    // puts back the song that was open.
+    void cancelAfterAFailedApplyPutsTheOpenSongBack()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString live = session(window)->songId(), other = songNamed("Song 2");
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, other), Q_ARG(QString, "reflow"));
+        QTRY_COMPARE(session(window)->songId(), other);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, live));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Couldn't save"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
+        QCOMPARE(session(window)->songId(), other);
+        QCOMPARE(m_songs->selectedId(), other);
+        QVERIFY(heldTyping()->holds(live));
     }
 
     // The song stops being live while Edit asks, so its typing is saved and nothing is left to ask.
