@@ -1,10 +1,13 @@
 #include "live/airguard.h"
 
 #include "live/livemark.h"
+#include "song/songlimits.h"
+#include "template/overrides.h"
 
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <utility>
 
 using namespace visualis;
 
@@ -86,17 +89,24 @@ bool plays(const QList<LiveSlide> &slides, const SongSlide &slide)
     });
 }
 
-QStringList groupSlides(const Song &song, const QUuid &id)
+// A slide's lyrics, and the text of its own boxes by region id (#504). Its style isn't included.
+using SlideWords = std::pair<QString, QMap<QString, QString>>;
+
+QList<SlideWords> groupWords(const Song &song, const QUuid &id)
 {
-    const Group *group = song.group(id);
-    return group ? group->slides : QStringList();
+    QList<SlideWords> words;
+    if (const Group *group = song.group(id)) {
+        for (qsizetype i = 0; i < group->slides.size(); ++i)
+            words << SlideWords{group->slides[i], overrides::regionTexts(slideOverrideAsShown(group->slideOverride(i)))};
+    }
+    return words;
 }
 
 // Whether a change to a group's slides puts another slide at `place`, where followLiveSlide tracks the live
 // slide. If this returns false, at most the words there changed.
-bool anotherSlideTakesPlace(const QStringList &before, const QStringList &after, int place)
+bool anotherSlideTakesPlace(const QList<SlideWords> &before, const QList<SlideWords> &after, int place)
 {
-    const QString was = before.value(place), now = after.value(place);
+    const SlideWords was = before.value(place), now = after.value(place);
     if (was == now)
         return false;
     // The old slide moved to another place, or the new one came from another place. The count leaves out a slide
@@ -229,10 +239,10 @@ bool OnAir::changingSong(const Song &before, const Song &after) const
         return !was.isEmpty();
     if (!plays(now, onScreen))
         return true;
-    const QStringList newSlides = groupSlides(after, onScreen.groupId);
-    return newSlides.value(onScreen.indexInGroup) != onScreen.text
-           && anotherSlideTakesPlace(groupSlides(fromLiveCopy ? item.song : before, onScreen.groupId), newSlides,
-                                     onScreen.indexInGroup);
+    const int place = onScreen.indexInGroup;
+    const QList<SlideWords> liveWords = groupWords(item.song, onScreen.groupId), newWords = groupWords(after, onScreen.groupId);
+    return newWords.value(place) != liveWords.value(place)
+           && anotherSlideTakesPlace(fromLiveCopy ? liveWords : groupWords(before, onScreen.groupId), newWords, place);
 }
 
 AirGuard::AirGuard(LiveState *live, QObject *parent)

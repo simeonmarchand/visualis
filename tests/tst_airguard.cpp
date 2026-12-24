@@ -364,6 +364,25 @@ private slots:
         const SongEdit oneReworded = [](Song &s) { s.groups[0].slides = {"So be it", "Amen"}; };
         row("its words, beside a slide with the same words", 0, amens, oneReworded, false);
         row("its words back, beside a slide with the same words", 0, oneReworded, amens, false);
+        // A slide's own boxes have words too (#504), and only those can tell these slides apart.
+        const auto boxes = [](const QString &lyrics, const QStringList &texts) {
+            return SongEdit([lyrics, texts](Song &s) {
+                s.groups[0].slides = QStringList(texts.size(), lyrics);
+                s.groups[0].fitSlideOverrides();
+                for (int i = 0; i < texts.size(); ++i)
+                    overrides::setRegionText(s.groups[0].slideOverrides[i], "box", texts[i]);
+            });
+        };
+        row("a slide back before it, both without lyrics", 0, boxes("", {"Offering"}), boxes("", {"Welcome", "Offering"}), true);
+        row("a slide back before it, both with the same lyrics", 0, boxes("Amen", {"Offering"}),
+            boxes("Amen", {"Welcome", "Offering"}), true);
+        row("moved in its group, both without lyrics", 0, boxes("", {"Welcome", "Offering"}), boxes("", {"Offering", "Welcome"}), true);
+        row("a slide back after it, both without lyrics", 0, boxes("", {"Welcome"}), boxes("", {"Welcome", "Offering"}), false);
+        row("its box's words", 0, boxes("", {"Welcome", "Offering"}), boxes("", {"Good morning", "Offering"}), false);
+        row("its box's first words", 0, none, [](Song &s) {
+            s.groups[0].fitSlideOverrides();
+            overrides::setRegionText(s.groups[0].slideOverrides[0], "box", "Welcome");
+        }, false);
         row("its look", 0, none, [](Song &s) {
             s.groups[0].fitSlideOverrides();
             s.groups[0].slideOverrides[0] = QJsonObject{{"notes", "Softly"}};
