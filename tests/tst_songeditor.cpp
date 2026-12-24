@@ -848,6 +848,23 @@ private slots:
         QCOMPARE(strings(m_editor->sequence(), "label"), (QStringList{"Verse 1", "Chorus", "Chorus"}));
     }
 
+    // Undoing the first step change takes its new arrangement away, and Redo brings it back. The next step change
+    // must go to that arrangement, because the song plays it (#593).
+    void aStepChangeAfterUndoAndRedoGoesToTheArrangementThatPlays()
+    {
+        QVERIFY(m_songs->createFromPaste("Simple", "Verse 1\nOne\n\nChorus\nTwo\n\nBridge\nThree\n"));
+        m_editor->setSongId(m_songs->selectedId());
+        m_editor->removeStep(0);
+        m_editor->undo();
+        QVERIFY(m_editor->arrangements().isEmpty());
+        QCOMPARE(m_editor->arrangementId(), QString());
+        m_editor->redo();
+        QCOMPARE(m_editor->arrangementId(), strings(m_editor->arrangements(), "id").value(0));
+        m_editor->removeStep(0);
+        QCOMPARE(strings(m_editor->arrangements(), "name"), QStringList{"Default"});
+        QCOMPARE(strings(m_editor->sequence(), "label"), QStringList{"Bridge"});
+    }
+
     // Decided for #44: an edit doesn't move what's on screen; the next go-live shows it.
     void editsDontChangeWhatsLive()
     {

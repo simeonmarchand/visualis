@@ -1845,7 +1845,8 @@ bool SongEditor::deleteSong()
 
 void SongEditor::fitArrangement()
 {
-    if (!m_arrangement.isNull() && !m_song.arrangement(m_arrangement))
+    // It's null for a song that had no arrangements, and an undo, a redo or another program can add some (#593).
+    if (!m_song.arrangement(m_arrangement))
         m_arrangement = openingArrangement(m_song);
 }
 
