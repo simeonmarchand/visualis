@@ -2273,6 +2273,44 @@ private slots:
         }
     }
 
+    // A turned box whose center is on the output's edge can still grow along that edge. The turn's rounding
+    // error must not count as the center leaving the output (#401).
+    void aTurnedBoxOnTheEdgeResizesAlongIt_data()
+    {
+        QTest::addColumn<QPointF>("center");
+        QTest::addColumn<double>("rotation");
+        const QList<std::pair<const char *, QPointF>> centers = {
+            {"left", {0, 0.5}}, {"right", {1, 0.5}}, {"top", {0.5, 0}}, {"bottom", {0.5, 1}}};
+        for (const auto &[name, center] : centers) {
+            for (const double rotation : {90.0, -90.0, 180.0})
+                QTest::addRow("%s at %g", name, rotation) << center << rotation;
+        }
+    }
+    void aTurnedBoxOnTheEdgeResizesAlongIt()
+    {
+        QFETCH(QPointF, center);
+        QFETCH(double, rotation);
+        const QRectF start(center.x() - 0.2, center.y() - 0.1, 0.4, 0.2);
+        const bool sideEdge = center.y() == 0.5;
+        const bool quarterTurn = qAbs(rotation) == 90;
+        // Along a side edge the pointer moves up and down. On a quarter turn, that pulls the frame's sides.
+        const bool pullsWidth = sideEdge == quarterTurn;
+        for (const Qt::Edge edge : pullsWidth ? QList{Qt::LeftEdge, Qt::RightEdge} : QList{Qt::TopEdge, Qt::BottomEdge}) {
+            int grew = 0;
+            for (const double by : {-0.1, 0.1}) {
+                const QPointF delta = sideEdge ? QPointF(0, by) : QPointF(by, 0);
+                const auto res = canvasDraggedFrame(start, edge, delta, false, -1, -1, false, {rotation, 16.0 / 9.0});
+                QVERIFY(res);
+                const double change = pullsWidth ? res->frame.width() - 0.4 : res->frame.height() - 0.2;
+                QVERIFY2(qAbs(change) > 0.04, qPrintable(QString::number(change)));   // one way grows, the other shrinks
+                grew += change > 0;
+                const QPointF now = res->frame.center();
+                QVERIFY(qAbs(sideEdge ? now.x() - center.x() : now.y() - center.y()) < 1e-9);
+            }
+            QCOMPARE(grew, 1);
+        }
+    }
+
     // The handle drawn on the right makes the box wider as drawn. At 90 degrees clockwise, that is the
     // frame's top edge, so the frame gets taller.
     void aTurnedHandleFollowsThePointer()

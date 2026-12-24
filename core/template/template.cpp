@@ -123,9 +123,11 @@ const TextRegion *Template::region(const QString &id) const
     return nullptr;
 }
 
+// Fractions that add to 1 may round just past it, and a turn has a rounding error of its own.
+constexpr double kSlack = 1e-9;
+
 bool frameAllowed(const QRectF &frame, double rotation)
 {
-    constexpr double kSlack = 1e-9;   // fractions that add to 1 may round just past it
     const auto within = [](double lo, double hi) { return lo >= -kSlack && hi <= 1 + kSlack; };
     if (rotation == 0)
         return within(frame.left(), frame.right()) && within(frame.top(), frame.bottom());
@@ -347,12 +349,13 @@ QRectF turnedResize(const QRectF &start, Qt::Edges edges, QPointF delta, bool ke
     const QPointF moved = turnedBy({growX * grown.width() * turn.aspect / 2, growY * grown.height() / 2}, turn.rotation);
     const QPointF shift(moved.x() / turn.aspect, moved.y());
     // How much of the resize fits before the center leaves the output. Clamping the center instead
-    // would move the fixed corner.
+    // would move the fixed corner. A resize along the edge moves the center across it only by rounding
+    // error, which kSlack leaves out.
     double part = 1.0;
     for (const auto &[from, by] : {std::pair(start.center().x(), shift.x()), std::pair(start.center().y(), shift.y())}) {
-        if (from + by > 1)
+        if (from + by > 1 + kSlack)
             part = std::min(part, (1 - from) / by);
-        else if (from + by < 0)
+        else if (from + by < -kSlack)
             part = std::min(part, -from / by);
     }
     part = std::max(part, 0.0);
