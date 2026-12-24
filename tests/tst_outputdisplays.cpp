@@ -471,7 +471,8 @@ private slots:
 
     // Shows every toolbar pill at its widest (#559) and narrows the window from wide to the smallest
     // size. Every item stays inside the window. The toolbar hides the app's name before it cuts the
-    // title, and it hides the Edit Stage… label, then the app's icon, then the MIDI light's caption.
+    // title. It hides the Edit Stage… label before it cuts the title below 100 px, then the app's icon, then
+    // the MIDI light's caption.
     void theToolbarFitsDownToTheSmallestWindow()
     {
         saveChoice("livestream", "Fake C");
@@ -503,6 +504,7 @@ private slots:
             window->grabWindow();   // runs the layouts' polish
         };
         const auto midiCaptioned = [&] { return !midiShown || midi->property("captionShown").toBool(); };
+        const auto titleReadable = [&] { return title->width() >= qMin(100.0, title->implicitWidth()) - 0.5; };
         // Every control that the mode shows is inside the toolbar's margins and after the control before it.
         // Only the search field is narrower than its preferred width.
         const auto allFit = [&](const QString &where) {
@@ -533,6 +535,7 @@ private slots:
             const QByteArray at = "in a " + QByteArray::number(width) + " px window";
             QVERIFY2(!name->isVisible() || title->width() >= title->implicitWidth() - 0.5, at.constData());
             QVERIFY2(!name->isVisible() || editStageLabelled(), at.constData());
+            QVERIFY2(!editStageLabelled() || titleReadable(), at.constData());
             QVERIFY2(!editStageLabelled() || icon->isVisible(), at.constData());
             QVERIFY2(!icon->isVisible() || midiCaptioned(), at.constData());
             QVERIFY2(width < 1400 || name->isVisible(), at.constData());
@@ -555,7 +558,8 @@ private slots:
         m_live->goToBlack();
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
 
-        // With the outputs on and no livestream, the smallest window has room for the label.
+        // With the outputs on and no livestream, the title is readable in the smallest window, and only the
+        // Edit Stage… label and the app's name are hidden.
         outputs->unassign("livestream");
         for (const QString &role : roles)
             outputs->setTurnedOff(role, false);
@@ -563,7 +567,7 @@ private slots:
             click(window, midi);
         QTRY_VERIFY(!item(window, "livestreamOutputToggle")->isVisible());
         resizeTo(window->minimumWidth());
-        QVERIFY(editStageLabelled() && midiCaptioned());
+        QVERIFY(titleReadable() && icon->isVisible() && midiCaptioned());
         if (!dir.isEmpty())
             window->grabWindow().save(dir + "/toolbar-usual-900.png");
     }

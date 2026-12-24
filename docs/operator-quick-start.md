@@ -62,7 +62,7 @@ Each button is in the right rail under the preview. The keys work in Show mode.
 
 | Action | Button | Key | What it does |
 | --- | --- | --- | --- |
-| Clear everything | **Clear All** | Esc | Clears the text and the background, turns off black or the logo, and ends a test pattern. |
+| Clear everything | **Clear All** | Esc | Clears the text, the lower third and the background, turns off black or the logo, and ends a test pattern. |
 | Clear the text | **Clear Text** | C | Removes the text. The background stays. |
 | Clear the background | **Clear Bg** | B | Removes the background. The text stays. The button then reads **Show Bg**. Click it to bring the background back. |
 | Go to black | **Black** | . (period) | Covers the audience output with black. Press again to turn it off. |

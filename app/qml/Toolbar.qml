@@ -32,17 +32,19 @@ Rectangle {
 
     // As the window narrows, the toolbar gives up space in this order (#559):
     // 1. The app's name, when the title would otherwise be cut.
-    // 2. The title and some of the search field's width, together.
+    // 2. Some of the search field's width and the title's, until the title is `readableTitleWidth` wide.
     // 3. The Edit Stage… label.
-    // 4. The app's icon.
-    // 5. The MIDI light's caption. Its dot stays.
+    // 4. The rest of the title.
+    // 5. The app's icon.
+    // 6. The MIDI light's caption. Its dot stays.
     // Clear All's label and tag never shrink or hide (#582). A layout shrinks all its items at once, so
     // the sum below is needed to keep this order. The sum is the width left when Edit Stage… shows only
     // its icon and the search field is at its narrowest. It is negative when the app's icon doesn't fit
-    // either. With every pill off, a 900 px window has about 20 px to spare after step 5. A new toolbar
+    // either. With every pill off, a 900 px window has about 10 px to spare after step 6. A new toolbar
     // item must be added to the sum, and another item must give up space for it.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
+    readonly property real readableTitleWidth: Math.min(100, titles.implicitWidth)
     readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 2 * leftZone.spacing
         - brandIcon.implicitWidth - modeButtons.implicitWidth
         - (editStageButton.iconSize + editStageButton.leftPadding + editStageButton.rightPadding)
@@ -50,7 +52,7 @@ Rectangle {
         - (midiLight.visible ? midiLight.captionedWidth - midiLight.implicitWidth : 0)
     readonly property bool midiCaptionFits: labelRoom + brandIcon.implicitWidth + leftZone.spacing >= 0
     readonly property bool brandIconFits: labelRoom >= 0
-    readonly property bool editStageLabelFits: labelRoom >= editStageLabel.room
+    readonly property bool editStageLabelFits: labelRoom >= editStageLabel.room + readableTitleWidth
     readonly property bool brandNameFits: labelRoom >= editStageLabel.room
         + brandName.implicitWidth + leftZone.spacing
         + searchWidth - narrowSearchWidth + titles.implicitWidth
@@ -267,6 +269,7 @@ Rectangle {
         ColumnLayout {
             id: titles
             Layout.fillWidth: true
+            Layout.minimumWidth: Math.max(0, Math.min(toolbar.readableTitleWidth, toolbar.labelRoom))
             spacing: 0
 
             Text {
@@ -383,10 +386,12 @@ Rectangle {
 
             // Clear All (#582) is the same in every mode. It comes last, so it stays in place when a
             // mode hides the right rail toggle. It keeps one width, so the other controls here don't move
-            // when a cover goes up. Esc clears only in Show mode.
+            // when a cover goes up. The gap keeps a click that just misses the toggle from clearing
+            // everything. Esc clears only in Show mode.
             LayerClearPill {
                 id: clearAll
                 objectName: "toolbarClearAll"
+                Layout.leftMargin: Theme.md
                 implicitHeight: 28
                 text: "Clear All"
                 idleLabelColor: Theme.textSecondary

@@ -49,6 +49,12 @@ private slots:
             // Clear All is always at the toolbar's right margin.
             QCOMPARE(qRound(window->width() - button->mapToScene(QPointF(button->width(), 0)).x()), 12);
 
+            // Far enough from the rail toggle that a click just past the toggle doesn't clear anything.
+            if (QQuickItem *toggle = item(window, "toggleRightRail"); toggle->isVisible()) {
+                const qreal end = toggle->mapToScene(QPointF(toggle->width(), 0)).x();
+                QVERIFY2(button->mapToScene(QPointF()).x() - end >= 18, qPrintable(mode));
+            }
+
             QVERIFY(m_live->goToSlide(0));
             QVERIFY2(lit() && !tag->isVisible(), qPrintable(mode));
             snapshot(mode + "-live");
