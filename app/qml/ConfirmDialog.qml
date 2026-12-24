@@ -18,7 +18,18 @@ VDialog {
     property string alternateText: ""
     signal alternate()
 
+    // Whether there is still something to ask. When this turns false, the dialog closes and does nothing.
+    property bool needed: true
+
+    // During a service, Cancel is the default, so Return and Esc both cancel.
+    focus: duringService   // out of a text field, where the live keys would type
+    onNeededChanged: {
+        if (!needed && visible)
+            close()
+    }
+
     contentItem: Label {
+        objectName: "dialogMessage"
         text: dialog.message
         font: Theme.fontBody
         color: Theme.textSecondary
@@ -26,9 +37,18 @@ VDialog {
     }
 
     footer: VDialogFooter {
+        // Main handles these keys when an output's window has the focus.
+        Shortcut {
+            sequences: ["Return", "Enter"]
+            enabled: dialog.visible && dialog.duringService
+            autoRepeat: false
+            onActivated: dialog.reject()
+        }
+
         VButton {
+            objectName: "dialogCancel"
             text: "Cancel"
-            variant: "secondary"
+            variant: dialog.duringService ? "primary" : "secondary"
             onClicked: dialog.reject()
         }
 

@@ -59,16 +59,16 @@ Item {
     readonly property string countText: count + " slides" + (severalSongs ? " in " + songIds.length + " songs" : "")
     // Whether one of the slides is on air now, from this item, another item or service, or the library.
     // Disable and Delete would take that slide off the screen, so they're disabled then (#514).
-    readonly property bool live: !AirGuard.allowsDisabling(slides)
+    readonly property bool live: AirGuard.onAir.disabling(slides)
     readonly property string liveTip: count > 1 ? "One of these slides is on screen now." : "This slide is on screen now."
     // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
     // its group, which renumbers it.
-    readonly property bool removalChangesAir: !AirGuard.allows("cut", songId, slideKey)
+    readonly property bool removalChangesAir: AirGuard.onAir.removing(songId, slideKey)
     readonly property string removeTip: live ? liveTip
         : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
     // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
     // live slide's group renumbers the live slide.
-    readonly property bool pasteChangesAir: !AirGuard.allows("paste", songId, slideKey)
+    readonly property bool pasteChangesAir: AirGuard.onAir.insertingAfter(songId, slideKey)
     readonly property bool canRemove: ready && !removalChangesAir
     readonly property bool canInsert: ready && !pasteChangesAir
     // The start of the Delete and Cut messages. It names the slide by its first line, because a key can

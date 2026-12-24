@@ -19,7 +19,7 @@ QtObject {
                                                    && session.selectedKeys[0] === _pick.slideKey) ? _pick.slideKey : ""
 
     readonly property bool canCopy: active && slideKey !== ""
-    readonly property bool canCut: canCopy && AirGuard.allows("cut", songId, slideKey)
-    readonly property bool canDuplicate: canCopy && AirGuard.allows("duplicate", songId, slideKey)
-    readonly property bool canPaste: canCopy && AirGuard.allows("paste", songId, slideKey) && session.hasCopiedSlide
+    readonly property bool canCut: canCopy && !AirGuard.onAir.removing(songId, slideKey)
+    readonly property bool canDuplicate: canCopy && !AirGuard.onAir.insertingAfter(songId, slideKey)
+    readonly property bool canPaste: canDuplicate && session.hasCopiedSlide
 }

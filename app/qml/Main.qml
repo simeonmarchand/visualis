@@ -19,10 +19,40 @@ ApplicationWindow {
     visible: true
     color: Theme.bgWindow
 
-    onClosing: {
+    onClosing: close => {
+        if (!AirQuestions.requestQuit()) {   // it asks through quitAsked
+            close.accepted = false
+            return
+        }
         for (const entry of modes)
             entry.view.commitPending()   // typing not yet saved
         Qt.quit()   // visible output windows would otherwise keep the app running
+    }
+
+    // The questions before an output closes or goes black (#580). They open in this window, which may be
+    // behind Settings or minimized.
+    LiveQuestionDialog {
+        id: quitDialog
+        objectName: "quitDialog"
+        question: AirQuestions.quitTitle
+        details: AirQuestions.quitMessage
+        acceptText: "Quit"
+        onAccepted: {
+            AirQuestions.quitAnyway()
+            root.close()
+        }
+    }
+    Connections {
+        target: AirQuestions
+        function onQuitAsked() {
+            root.bringForward()   // even if the question is open already
+            quitDialog.open()
+        }
+    }
+    OutputOffDialog {
+        id: outputOffDialog
+        objectName: "audienceOffDialog"
+        onAboutToShow: root.bringForward()
     }
 
     property bool rightRailVisible: true
@@ -187,7 +217,8 @@ ApplicationWindow {
     readonly property bool keysWindowActive: active || audienceOutput.active || stageOutput.active
                                               || livestreamOutput.active || outputsInWindows.front !== null
     readonly property bool keysEnabled: keysWindowActive && !editingText && !dialogOpen
-    readonly property bool liveKeysEnabled: mode === "show" && keysEnabled
+    // These keep working during a question that can come up in a service (#580). Esc and Return cancel it.
+    readonly property bool liveKeysEnabled: mode === "show" && keysWindowActive && !editingText && !OpenDialogs.stopsLiveKeys
     // Whether the Edit menu can act on slides and templates (#558). Only this window has them, so these
     // keys don't work from an output. The live keys do.
     readonly property bool editCommandsEnabled: active && !dialogOpen
@@ -225,9 +256,15 @@ ApplicationWindow {
             sequence: modelData.key
             context: Qt.ApplicationShortcut
             autoRepeat: modelData.repeats
-            enabled: root.liveKeysEnabled
+            enabled: root.liveKeysEnabled && !(root.dialogOpen && modelData.key === "Esc")
             onActivated: Commands.run(modelData.command, modelData.argument)
         }
+    }
+    // The question's own keys work only while its window has the focus, not while an output's window does.
+    PressShortcut {
+        sequences: ["Esc", "Return", "Enter"]
+        enabled: root.keysWindowActive && !root.active && OpenDialogs.question !== null
+        onActivated: OpenDialogs.question.reject()
     }
     // While typing, Esc only leaves the field: a stray Esc mid-word mustn't blank the screen.
     Shortcut {
@@ -243,7 +280,7 @@ ApplicationWindow {
     // dragged.
     PressShortcut {
         sequences: ["Return", "Enter"]
-        enabled: root.liveKeysEnabled && ServiceList.inGrid
+        enabled: root.liveKeysEnabled && !root.dialogOpen && ServiceList.inGrid
         onActivated: ServiceList.takeSelectedLive(TestPattern.coveredRoles.includes("audience"))
     }
     Shortcut {
@@ -302,19 +339,19 @@ ApplicationWindow {
     PressShortcut {
         sequence: "Ctrl+Shift+1"
         enabled: root.keysWindowActive && !root.dialogOpen
-        onActivated: OutputController.toggle("audience")
+        onActivated: outputOffDialog.toggle("audience")
     }
     PressShortcut {
         sequence: "Ctrl+Shift+2"
         enabled: root.keysWindowActive && !root.dialogOpen
-        onActivated: OutputController.toggle("stage")
+        onActivated: outputOffDialog.toggle("stage")
     }
     // Cmd+Shift+L turns the livestream output off and on (#386), once it has a display. Cmd+Shift+3 is
     // the macOS screenshot key, so it never reaches the app.
     PressShortcut {
         sequence: "Ctrl+Shift+L"
         enabled: root.keysWindowActive && !root.dialogOpen && OutputController.chosen.includes("livestream")
-        onActivated: OutputController.toggle("livestream")
+        onActivated: outputOffDialog.toggle("livestream")
     }
 
     // Cmd+F: the toolbar search, from any mode (#160).
@@ -587,6 +624,7 @@ ApplicationWindow {
                 root.setMode("theme")
                 themeView.editStage()
             }
+            onOutputToggleRequested: role => outputOffDialog.toggle(role)
             onOutputsRequested: settings.bringToFront("Displays")
             onRightRailToggled: root.rightRailVisible = !root.rightRailVisible
             onSearchLeft: root.leaveTextFields()

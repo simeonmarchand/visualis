@@ -3734,6 +3734,106 @@ private slots:
         QTRY_VERIFY(!windowEditor->slideEnabled());
     }
 
+    // The strip's menu and the Slide tab's checkbox ask before they take the live slide off the screen (#580),
+    // as Delete does. Undo reverts a change the operator accepted.
+    void disablingTheLiveSlideAsksFirst()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *strip = findItem(edit, "slideStrip");
+        auto *menu = strip->findChild<QObject *>("slideContextMenu");
+        auto *question = edit->findChild<QObject *>("disableLiveSlideDialog");
+        QVERIFY(windowEditor && menu && question);
+        QVERIFY(m_songs->goLive(1));
+        QTRY_VERIFY(slideTile(strip, 1));
+
+        QTest::mouseClick(main, Qt::RightButton, {}, centreOf(*slideTile(strip, 1)));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(clickCentre(main, popupItem(menu, "toggleSlideEnabledItem")));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Disable this slide?"));
+        const QString message = question->property("message").toString();
+        QVERIFY2(message.startsWith("This changes the slide that's live now, \"Amazing grace"), qPrintable(message));
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            main->grabWindow().save(dir + "/edit-disable.png");
+        QTest::keyClick(main, Qt::Key_Return);   // Cancel is the default
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QVERIFY(windowEditor->slideEnabled());
+
+        QQuickItem *check = findItem(edit, "slideEnabledCheck");
+        QTRY_VERIFY(check && check->isVisible());
+        QVERIFY(clickCentre(main, check));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(windowEditor->slideEnabled() && check->property("checked").toBool());
+        // Nothing is live any more, so the question closes and nothing changes.
+        m_live->clearAll();
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QVERIFY(windowEditor->slideEnabled());
+
+        QVERIFY(m_songs->goLive(1));
+        QVERIFY(clickCentre(main, check));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(!windowEditor->slideEnabled() && !check->property("checked").toBool());
+        QTRY_VERIFY(!question->property("visible").toBool());
+        windowEditor->undo();
+        QVERIFY(windowEditor->slideEnabled());
+    }
+
+    // The Song tab asks before it removes the live slide's group from the song or the order. It also asks
+    // before it deletes an arrangement (#580).
+    void takingTheLiveGroupOffAsksFirst()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *edit = view(main, "editView");
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(edit, "songDocumentPanel")));
+        auto *question = panel->findChild<QObject *>("removeLiveGroupDialog");
+        auto *deletion = panel->findChild<QObject *>("editArrangementDeleteDialog");
+        QVERIFY(windowEditor && question && deletion);
+        const auto labels = [&] { return strings(windowEditor->groups(), "label"); };
+        const auto order = [&] { return strings(windowEditor->sequence(), "label"); };
+        const auto press = [&](const char *button) { return QMetaObject::invokeMethod(findItem(panel, button), "clicked"); };
+        const auto opened = [](QObject *dialog) { return QTest::qWaitFor([dialog] { return dialog->property("opened").toBool(); }); };
+        const auto cancelled = [&](QObject *dialog) {
+            QTest::keyClick(main, Qt::Key_Return);   // Cancel is the default
+            return QTest::qWaitFor([dialog] { return !dialog->property("visible").toBool(); });
+        };
+        const QStringList allGroups = labels(), wholeOrder = order();
+        QCOMPARE(allGroups, (QStringList{"Intro", "Verse 1", "Chorus"}));
+        QVERIFY(m_songs->goLive(0));   // the Intro, which plays once
+
+        QTRY_VERIFY(findItem(panel, "removeStep_0"));
+        QVERIFY(press("removeStep_0"));
+        QVERIFY(opened(question));
+        QVERIFY(cancelled(question));
+        QCOMPARE(order(), wholeOrder);
+
+        QVERIFY(press("removeGroup_0"));
+        QVERIFY(opened(question));
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Remove the group \"Intro\"?"));
+        if (const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR"); !dir.isEmpty())
+            main->grabWindow().save(dir + "/edit-remove-group.png");
+        QVERIFY(cancelled(question));
+        QCOMPARE(labels(), allGroups);
+
+        QVERIFY(findItem(panel, "deleteArrangementInEdit")->isEnabled());
+        QVERIFY(press("deleteArrangementInEdit"));
+        QVERIFY(opened(deletion));
+        QVERIFY(cancelled(deletion));
+        QCOMPARE(windowEditor->arrangements().size(), 1);
+
+        QVERIFY(press("removeGroup_2"));   // not on the air
+        QVERIFY(!question->property("visible").toBool());
+        QCOMPARE(labels(), (QStringList{"Intro", "Verse 1"}));
+        QVERIFY(press("removeGroup_0"));
+        QVERIFY(opened(question));
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QCOMPARE(labels(), QStringList{"Verse 1"});
+    }
+
     // The strip's Label submenu and the inspector's Label button each set the slide's label (#405). The
     // slide's tile in the strip shows the label. Edit labels… in each opens Settings.
     void editsLabelMenusReachTheEditor()
