@@ -150,9 +150,10 @@ MenuBar {
             onTriggered: bar.frontWindow.close()
         }
         Action {
+            objectName: "quitAction"
             text: "Quit Visualis"
             shortcut: StandardKey.Quit
-            onTriggered: bar.operatorWindow.close()   // through its onClosing, so typing is saved
+            onTriggered: bar.operatorWindow.close()   // through its onClosing, which may ask and saves the typing
         }
     }
     Menu {

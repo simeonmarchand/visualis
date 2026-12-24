@@ -1125,6 +1125,22 @@ bool ServiceList::itemArrangementInfo(const QString &serviceId, const QString &i
     return true;
 }
 
+QStringList ServiceList::arrangementUsedBy(const QString &songId, const QString &arrangementId, bool isDefault) const
+{
+    const QUuid song = QUuid::fromString(songId), arrangement = QUuid::fromString(arrangementId);
+    if (!m_open || song.isNull() || arrangement.isNull())
+        return {};
+    QStringList titles;
+    for (const ServiceItem &item : m_open->items) {
+        // Planning Center's order for the day replaces the arrangement.
+        if (item.kind != ServiceItem::Kind::Song || item.ref != song || !item.customSequence.isEmpty())
+            continue;
+        if (item.arrangement == arrangement || (isDefault && item.arrangement.isNull()))
+            titles << item.title;
+    }
+    return titles;
+}
+
 bool ServiceList::isOpenService(const QUuid &id) const
 {
     return m_open && m_open->id == id;

@@ -2,7 +2,6 @@ set_source_files_properties(
     qml/components/Theme.qml
     qml/components/Icons.qml
     qml/components/OpenDialogs.qml
-    qml/AirGuard.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE
 )
 
@@ -112,6 +111,10 @@ qt_add_qml_module(visualis_ui
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
         qml/DeleteConfirm.qml
+        qml/LiveQuestionDialog.qml
+        qml/OutputOffDialog.qml
+        qml/ArrangementDeleteDialog.qml
+        qml/AirEditDialog.qml
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
@@ -158,7 +161,6 @@ qt_add_qml_module(visualis_ui
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml
         qml/PickedSlide.qml
-        qml/AirGuard.qml
         qml/QuickEditPopup.qml
         qml/ThumbnailSizeControl.qml
         qml/SongDocumentPanel.qml
@@ -191,8 +193,10 @@ qt_add_qml_module(visualis_ui
         output/stagelayout.h output/stagelayout.cpp
         output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
+        output/outputcontent.h output/outputcontent.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp
+        output/airquestions.h output/airquestions.cpp
         output/performancestats.h output/performancestats.cpp
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
@@ -200,6 +204,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/livemark.h live/livemark.cpp
+        live/airguard.h live/airguard.cpp
         live/livedocument.h live/livedocument.cpp
         live/livetemplates.h live/livetemplates.cpp
         live/audienceview.h live/audienceview.cpp
@@ -303,7 +308,7 @@ target_link_libraries(visualis_ui PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Mu
 # A new stage box must say here whether it draws something live, or a test pattern would cover it
 # without asking (#426).
 if(NOT MSVC)
-    set_source_files_properties(output/testpattern.cpp PROPERTIES COMPILE_OPTIONS "-Werror=switch")
+    set_source_files_properties(output/outputcontent.cpp PROPERTIES COMPILE_OPTIONS "-Werror=switch")
 endif()
 if(APPLE)
     enable_language(OBJCXX)
@@ -316,6 +321,7 @@ if(APPLE)
         midi/midibackend_mac.mm
         output/platformdisplay_mac.mm
         pco/credentialstore_mac.cpp
+        ui/sessionend_mac.mm
     )
     target_link_libraries(visualis_ui PRIVATE
         "-framework AVFoundation"
@@ -341,6 +347,7 @@ else()
         midi/midibackend_other.cpp
         output/platformdisplay_other.cpp
         pco/credentialstore_other.cpp
+        ui/sessionend_other.cpp
     )
 endif()
 

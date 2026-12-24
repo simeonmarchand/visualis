@@ -46,6 +46,7 @@ InspectorFrame {
     signal doneRequested()
     signal labelSettingsRequested()   // the list of slide labels in Settings
     signal aspectLockToggled()
+    signal slideEnabledRequested(bool enabled)   // for the selected slides
 
     // Track slide selection transitions so clicking a slide opens the Slide tab and clearing
     // selection returns to the document tab cleanly.
@@ -283,7 +284,11 @@ InspectorFrame {
                         VCheckBox {
                             objectName: "slideEnabledCheck"
                             checked: inspector.session.slideEnabled
-                            onClicked: inspector.session.setSlideEnabled(checked)
+                            onClicked: {
+                                const enabled = checked
+                                checked = Qt.binding(() => inspector.session.slideEnabled)   // Cancel leaves it on
+                                inspector.slideEnabledRequested(enabled)
+                            }
                         }
                         Label {
                             Layout.fillWidth: true

@@ -72,6 +72,10 @@ target_include_directories(tst_outputdisplays PRIVATE ${CMAKE_SOURCE_DIR}/app)
 # Uses three displays so an output can go on one while the operator window is on another.
 set_tests_properties(tst_outputdisplays PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
+visualis_add_test(tst_airdialogs Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_airdialogs PRIVATE ${CMAKE_SOURCE_DIR}/app)
+set_tests_properties(tst_airdialogs PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_outputinwindow Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_outputinwindow PRIVATE ${CMAKE_SOURCE_DIR}/app)
 set_tests_properties(tst_outputinwindow PROPERTIES ENVIRONMENT
@@ -79,6 +83,10 @@ set_tests_properties(tst_outputinwindow PROPERTIES ENVIRONMENT
 visualis_add_test(tst_testpattern Qt6::Multimedia Qt6::Quick visualis_ui visualis_core)
 target_include_directories(tst_testpattern PRIVATE ${CMAKE_SOURCE_DIR}/app)
 set_tests_properties(tst_testpattern PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
+visualis_add_test(tst_airquestions Qt6::Multimedia Qt6::Quick visualis_ui visualis_core)
+target_include_directories(tst_airquestions PRIVATE ${CMAKE_SOURCE_DIR}/app)
+set_tests_properties(tst_airquestions PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen:configfile=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/displays/three-displays.json")
 visualis_add_test(tst_frametally visualis_core)
 visualis_add_test(tst_performancestats Qt6::Multimedia Qt6::Quick visualis_ui visualis_core)
@@ -124,6 +132,8 @@ visualis_add_test(tst_liveitem visualis_core)
 visualis_add_test(tst_livejournal visualis_core)
 visualis_add_test(tst_livemark Qt6::Quick visualis_ui visualis_core)
 target_include_directories(tst_livemark PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_airguard Qt6::Quick visualis_ui visualis_core)
+target_include_directories(tst_airguard PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_livedocument Qt6::Quick visualis_ui visualis_core)
 target_include_directories(tst_livedocument PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_livetemplates Qt6::Quick visualis_ui visualis_core)
@@ -230,6 +240,12 @@ visualis_add_test(tst_songusagereport Qt6::Quick visualis_ui visualis_uiplugin v
 target_include_directories(tst_songusagereport PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_applog Qt6::Multimedia Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_applog PRIVATE ${CMAKE_SOURCE_DIR}/app)
+if(APPLE)
+    visualis_add_test(tst_sessionend visualis_ui)
+    target_include_directories(tst_sessionend PRIVATE ${CMAKE_SOURCE_DIR}/app)
+    set_source_files_properties(tst_sessionend.cpp PROPERTIES COMPILE_OPTIONS "-xobjective-c++;-fobjc-arc")
+    target_link_libraries(tst_sessionend PRIVATE "-framework Foundation" "-framework CoreServices")
+endif()
 visualis_add_test(tst_displaysleep visualis_ui)
 target_include_directories(tst_displaysleep PRIVATE ${CMAKE_SOURCE_DIR}/app)
 if(APPLE)
