@@ -30,7 +30,6 @@ Item {
     Item {
         id: body
         anchors.fill: parent
-        visible: !shape.boxStyle.boxShadow.enabled   // drawn through the shadow effect instead
 
         Rectangle {
             objectName: shape.fillName
@@ -84,12 +83,20 @@ Item {
         }
     }
 
+    // While the shadow is enabled, this takes the body out of the scene, and the effect below draws it. The
+    // body isn't hidden with `visible`, because on a GPU a fill or stroke turned on inside a hidden parent is
+    // never drawn. This item draws nothing itself.
+    ShaderEffectSource {
+        visible: false
+        sourceItem: shape.boxStyle.boxShadow.enabled ? body : null
+        hideSource: true
+    }
+
     // Created only while the shadow is enabled, so the effect itself is never hidden and shown again.
     // On a GPU, an effect that always existed drew nothing at all when the audience revealed its idle
-    // layer and showed the effect in the same step, after a slide turned the shadow on. Shown while
-    // its box was visible, or created while its box was hidden, it drew fine. The box changes only
-    // when its frame or style changes, so this effect redraws less often than the text's shadow,
-    // which redraws on every slide.
+    // layer and showed the effect in the same step, after a slide turned the shadow on. The box changes only
+    // when its frame or style changes, or when its bars do, so this effect redraws less often than the
+    // text's shadow, which redraws on every slide.
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled

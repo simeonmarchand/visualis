@@ -345,6 +345,33 @@ private slots:
         }
     }
 
+    // On a GPU, a fill or stroke turned on inside a hidden parent is never drawn, not even by the shadow
+    // effect (#402). So the box stays visible while its shadow is on, and the effect alone draws it.
+    void aFillTurnedOnUnderTheBoxShadowIsShown()
+    {
+        RegionStyle style = lineFill();
+        style.fill.enabled = false;
+        style.boxShadow.enabled = true;
+        QQuickWindow *w = showBox("audience", style, QStringLiteral("Joy"));
+        QVERIFY(w);
+        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy"));
+        const QString name = visibleLyrics(w)->objectName();
+        QVERIFY(!findItem(w, qPrintable(name + "Fill"))->isVisible());
+
+        style.fill.enabled = true;
+        style.fill.lines = false;
+        style.boxStroke.enabled = true;
+        showBox("audience", style, QStringLiteral("Joy"));
+        QTRY_VERIFY(findItem(w, qPrintable(name + "Fill"))->isVisible());
+        QVERIFY(findItem(w, qPrintable(name + "Stroke"))->isVisible());
+        QVERIFY(findItem(w, qPrintable(name + "BoxShadow"))->isVisible());
+
+        style.fill.lines = true;
+        showBox("audience", style, QStringLiteral("Joy"));
+        QTRY_VERIFY(findItem(w, qPrintable(name + "FillLines")) && findItem(w, qPrintable(name + "FillLines"))->isVisible());
+        QVERIFY(!findItem(w, qPrintable(name + "Fill"))->isVisible());
+    }
+
     // #205: every text region of the template draws, each in its own frame and style, and
     // scripture's passage draws its markup. A lyric stays plain text.
     void everyRegionDrawsAndScriptureKeepsItsMarkup()
