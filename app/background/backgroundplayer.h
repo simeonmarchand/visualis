@@ -193,6 +193,8 @@ signals:
     void positionChanged();
     // The video on screen, set to play once, reached its end. LiveState has paused the layer by then.
     void videoEnded(const QUuid &asset);
+    // `asset` couldn't be shown, and LiveState has the layer back on what's on screen (#574).
+    void loadFailed(const QUuid &asset, const QString &why);
     // Emitted only when the text changes, so at most once per second while the video plays.
     void timeLeftChanged();
     void mutedChanged();
@@ -272,10 +274,10 @@ private:
     // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;
     void updateTimeLeft();
-    // Pauses or plays the front video to match the layer's paused state, if the front background is
-    // the layer's. The slot keeps that state and the layer's playlist for refuse() (#574).
-    void applyPaused();
-    // Gives the front video the layer's mute, and sets each slot's video volume (#506).
+    // Records the live layer in the front slot, if the background there is the layer's, and pauses or
+    // plays the front video to match it.
+    void takeLayer();
+    // Sets each slot's video volume (#506).
     void applyAudio();
     // Returns slot n's share of the layer's sound, from 0 to 1, before mute and volume apply.
     double share(int n) const;

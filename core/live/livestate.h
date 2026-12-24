@@ -216,8 +216,8 @@ public:
     // Clears the background, or shows it again if it's cleared. Always fades, even when the
     // layer's transition is a cut (#361 fade_background). Returns false when there is no background.
     bool fadeBackground();
-    // Pauses the background's video, or plays it again (#361 play_pause_background). A still
-    // ignores it. A new background starts playing. Returns false when there is no background.
+    // Pauses the background's video, or plays it again (#361 play_pause_background). For a still that
+    // goes on through its playlist, this stops or starts its time (#574). Any other still looks the same. A new background starts playing. Returns false when there is no background.
     bool toggleBackgroundPaused();
     // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
     // a video that loops is muted and one that plays once is heard. A new background starts from its
@@ -283,9 +283,9 @@ public:
     // cleared background, which shows again. Another asset is checked first
     // (setMediaCheck): when its file isn't there the layer stays as it was, backgroundAlert()
     // says why, and it returns false. A solid color (#399) has no file and always shows. A null
-    // background empties the layer. The background isn't from a playlist, so the layer forgets the
-    // one it had (#574).
-    bool setBackground(const BackgroundRef &background, const Transition &transition);
+    // background empties the layer. The layer remembers the media playlist the asset is from
+    // (#574). For a slide's background, that's none.
+    bool setBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist = {});
     // The operator picked `id` from the media library or the picker. `id` is an asset id, a color
     // "#RRGGBB", or empty for none. The background changes with the live item's template's
     // background transition. Any other `id` is refused. It returns false and the layer keeps its
@@ -421,6 +421,9 @@ signals:
     // Sent when Clear All runs, even if everything was already clear and changed() isn't sent. Clear All
     // is the panic action, so it also ends a test pattern (#426), which isn't live state.
     void allCleared();
+    // Sent when pickBackground() takes a background, even if it was live already and changed() isn't
+    // sent. It comes after changed(). The file on screen, picked again, starts its time over (#574).
+    void backgroundPicked();
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
@@ -478,10 +481,8 @@ private:
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                  const BackgroundRef &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
-    // setBackground(), for a media asset that came from `playlist`, or from none when it's null.
-    bool changeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist);
     // setBackground() without changed().
-    bool takeBackground(const BackgroundRef &background, const Transition &transition);
+    bool takeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist = {});
     // The operator's transition for `layer`, kept while it's unset (#414).
     Transition &rememberedTransition(Layer layer);
     const Transition &rememberedTransition(Layer layer) const;

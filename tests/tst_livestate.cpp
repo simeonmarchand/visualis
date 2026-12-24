@@ -2310,12 +2310,14 @@ private slots:
         LiveState live;
         live.setMediaCheck(FakeMedia{{a, b}}.fn());
         QSignalSpy changed(&live, &LiveState::changed);
+        QSignalSpy picked(&live, &LiveState::backgroundPicked);
 
         QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));
         QCOMPARE(live.background().playlist, playlist);
         QCOMPARE(changed.count(), 1);
         QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));   // nothing new
         QCOMPARE(changed.count(), 1);
+        QCOMPARE(picked.count(), 2);   // but it was picked
         QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces)));   // from All Media
         QVERIFY(live.background().playlist.isNull());
         QCOMPARE(changed.count(), 2);
@@ -2323,7 +2325,9 @@ private slots:
         QCOMPARE(live.background().playlist, playlist);
 
         // A pick that is refused leaves the layer as it was.
+        picked.clear();
         QVERIFY(!live.pickBackground(gone.toString(QUuid::WithoutBraces)));
+        QCOMPARE(picked.count(), 0);
         QCOMPARE(live.background().background.mediaAsset(), a);
         QCOMPARE(live.background().playlist, playlist);
 

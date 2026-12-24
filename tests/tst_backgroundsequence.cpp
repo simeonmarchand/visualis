@@ -3,6 +3,7 @@
 #include "live/livestate.h"
 
 #include <QSignalSpy>
+#include <QTemporaryFile>
 #include <QtTest>
 
 #include "fakebackgroundsource.h"
@@ -26,6 +27,7 @@ private slots:
         m_sources.clear();
         m_live = std::make_unique<LiveState>();
         m_live->setMediaCheck([this](const QUuid &id) {
+            ++m_checks;
             if (m_files.contains(id) && !m_missing.contains(id))
                 return m_files[id];
             MediaCheck c = m_files.value(id);
@@ -39,7 +41,10 @@ private slots:
             return std::unique_ptr<BackgroundSource>(std::move(source));
         });
         m_sequence = std::make_unique<BackgroundSequence>(
-            m_live.get(), m_player.get(), [this](const QUuid &playlist) { return m_playlists.value(playlist); },
+            m_live.get(), m_player.get(), [this](const QUuid &playlist) {
+                ++m_lists;
+                return m_playlists.value(playlist);
+            },
             [this](const QUuid &file) { return m_files.value(file).path; });
         m_sequence->setClock([this] { return m_now; });
     }
@@ -187,13 +192,13 @@ private slots:
         pass(5'000);
         ready("a");
         m_missing.clear();
-        m_sequence->update();   // as the media library's change does
+        m_sequence->refresh();   // as the media library's change does
         pass(5'000);
         ready("b");
         QVERIFY(m_sequence->alert().isEmpty());
 
         m_missing << c;
-        m_sequence->update();
+        m_sequence->refresh();
         QVERIFY(!m_sequence->alert().isEmpty());
         pick(a, {});   // the run is over
         QVERIFY(m_sequence->alert().isEmpty());
@@ -220,6 +225,100 @@ private slots:
         QVERIFY(m_sequence->alert().isEmpty());
     }
 
+    // The banner goes away when the operator deals with the file it names.
+    void aSkippedFilesAlertGoesWhenTheFileIsDealtWith_data()
+    {
+        QTest::addColumn<bool>("wontLoad");   // else it's missing
+        QTest::addColumn<bool>("takenOut");   // else it's put back or replaced
+        QTest::newRow("missing, taken out of the playlist") << false << true;
+        QTest::newRow("missing, put back") << false << false;
+        QTest::newRow("won't load, taken out of the playlist") << true << true;
+        QTest::newRow("won't load, replaced") << true << false;
+    }
+    void aSkippedFilesAlertGoesWhenTheFileIsDealtWith()
+    {
+        QFETCH(bool, wontLoad);
+        QFETCH(bool, takenOut);
+        QTemporaryFile broken;
+        QVERIFY(broken.open());
+        const QUuid a = still("a", 5'000), b = still(broken.fileName(), 5'000), c = still("c", 5'000);
+        const QUuid list = playlist({a, b, c});
+        if (!wontLoad)
+            m_missing << b;
+        pick(a, list);
+        pass(5'000);
+        if (wontLoad) {
+            fail(broken.fileName());
+            m_sequence->advanceIfDue();
+        }
+        ready("c");
+        QVERIFY(!m_sequence->alert().isEmpty());
+        m_sequence->refresh();   // some other change
+        QVERIFY(!m_sequence->alert().isEmpty());
+
+        if (takenOut) {
+            editPlaylist(list, {a, c});
+        } else {
+            m_missing.clear();
+            QVERIFY(broken.setFileTime(QDateTime::currentDateTime().addSecs(60), QFileDevice::FileModificationTime));
+            m_sequence->refresh();
+        }
+        QVERIFY(m_sequence->alert().isEmpty());
+    }
+
+    // A file check can wait seconds for a sleeping drive, which would hold up the outputs. So the
+    // countdown and slide changes check nothing.
+    void nothingIsCheckedWhileNothingChanges()
+    {
+        const QUuid a = still("a", 60'000), b = still("b", 5'000), c = still("c", 5'000);
+        m_missing << b;
+        pick(a, playlist({a, b, c}));
+        m_checks = 0;
+        m_lists = 0;
+        QSignalSpy changed(m_sequence.get(), &BackgroundSequence::changed);
+        m_now += 1'000;
+        QTRY_COMPARE(m_sequence->timeText(), QStringLiteral("0:59"));   // the countdown's own timer
+        m_now += 1'000;
+        QTRY_COMPARE(m_sequence->timeText(), QStringLiteral("0:58"));
+        m_live->clearText();
+        for (int i = 0; i < 3; ++i)
+            emit m_live->changed();   // as each slide change does
+        pass(10'000);
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QCOMPARE(m_sequence->timeText(), QStringLiteral("0:48"));
+        QCOMPARE(m_checks, 0);
+        QCOMPARE(m_lists, 0);
+    }
+
+    // A file that goes missing after it was announced is found when its turn comes.
+    void aFileThatWentMissingSinceIsSkipped()
+    {
+        const QUuid a = still("a", 5'000), b = still("b", 5'000), c = still("c", 5'000);
+        pick(a, playlist({a, b, c}));
+        QCOMPARE(m_sequence->nextTitle(), QStringLiteral("b"));
+        m_missing << b;
+        pass(5'000);
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), c);
+        QVERIFY2(m_sequence->alert().contains("\"b\""), qPrintable(m_sequence->alert()));
+    }
+
+    // The still on screen, picked again, gets its full time.
+    void aPickOfTheStillOnScreenStartsItsTimeOver()
+    {
+        const QUuid a = still("a", 5'000), b = still("b", 5'000);
+        const QUuid list = playlist({a, b});
+        pick(a, list);
+        pass(4'000);
+        pick(a, list);
+        QCOMPARE(m_sequence->timeText(), QStringLiteral("0:05"));
+        pass(4'999);
+        QCOMPARE(wanted(), a);
+        pass(1);
+        QCOMPARE(wanted(), b);
+    }
+
     // Trying the same broken files over and over would keep the decoder busy all service.
     void whenNoFileLoadsEachIsTriedOnce_data()
     {
@@ -243,7 +342,7 @@ private slots:
         fail("c");
         const int loads = totalLoads();
         for (int i = 0; i < 5; ++i) {
-            m_sequence->update();
+            m_sequence->refresh();
             pass(60'000);
         }
         QCOMPARE(totalLoads(), loads);
@@ -351,7 +450,7 @@ private slots:
         pick(v, playlist({v, b}));
         m_live->clearBackground();
         end("v");
-        m_sequence->update();
+        m_sequence->refresh();
         m_sequence->advanceIfDue();
         QCOMPARE(wanted(), v);
         QVERIFY(m_live->backgroundCleared());
@@ -457,10 +556,10 @@ private slots:
         pick(a, playlist({a, b}));
         pass(12'000);
         m_files[a].stillMs = 20'000;
-        m_sequence->update();
+        m_sequence->refresh();
         QCOMPARE(m_sequence->timeText(), QStringLiteral("0:08"));
         m_files[a].stillMs = 10'000;
-        m_sequence->update();
+        m_sequence->refresh();
         m_sequence->advanceIfDue();
         QCOMPARE(wanted(), b);
     }
@@ -472,7 +571,7 @@ private slots:
         pick(a, playlist({a, b}));
         pass(60'000);
         m_files[a].stillMs = 10'000;
-        m_sequence->update();
+        m_sequence->refresh();
         QCOMPARE(m_sequence->timeText(), QStringLiteral("0:10"));
         pass(10'000);
         QCOMPARE(wanted(), b);
@@ -484,14 +583,14 @@ private slots:
         pick(v, playlist({v, b}));
         m_files[v].atEnd = MediaAsset::AtEnd::Hold;
         m_player->setAtEnd(v, MediaAsset::AtEnd::Hold);
-        m_sequence->update();
+        m_sequence->refresh();
         QVERIFY(!m_sequence->active());
         end("v");
         QCOMPARE(wanted(), v);
         // Set to go on while it holds its last frame: it's for the next time it plays.
         m_files[v].atEnd = MediaAsset::AtEnd::Next;
         m_player->setAtEnd(v, MediaAsset::AtEnd::Next);
-        m_sequence->update();
+        m_sequence->refresh();
         m_sequence->advanceIfDue();
         QCOMPARE(wanted(), v);
         QVERIFY(m_live->toggleBackgroundPaused());   // Play starts it over
@@ -534,7 +633,7 @@ private slots:
         QCOMPARE(m_sequence->timeText(), QStringLiteral("1:05"));
         QVERIFY(changed.count() > 0);
         changed.clear();
-        m_sequence->update();
+        m_sequence->refresh();
         QCOMPARE(changed.count(), 0);
         pass(1);
         QCOMPARE(m_sequence->timeText(), QStringLiteral("1:05"));   // rounded up, so it never says 0:00 early
@@ -580,7 +679,7 @@ private:
     void editPlaylist(const QUuid &id, const QList<QUuid> &files)
     {
         m_playlists[id] = files;
-        m_sequence->update();
+        m_sequence->refresh();
     }
     // Puts a file on screen, as a click in the media pane does.
     void pick(const QUuid &file, const QUuid &list)
@@ -630,6 +729,8 @@ private:
     }
 
     qint64 m_now = 0;
+    int m_checks = 0;   // files checked on disk
+    int m_lists = 0;    // playlists read
     QHash<QUuid, MediaCheck> m_files;
     QSet<QUuid> m_missing;
     QHash<QUuid, QList<QUuid>> m_playlists;

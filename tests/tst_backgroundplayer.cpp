@@ -633,6 +633,20 @@ private slots:
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
 
+    // #574: outside a playlist, a pause pressed while a pick that fails loads is the failed one's.
+    void aPauseDuringAFailedPickOutsideAPlaylistIsForgotten()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QSignalSpy failed(m_player.get(), &BackgroundPlayer::loadFailed);
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(0).toUuid(), b);
+        QVERIFY(!m_live->background().paused);
+    }
+
     // #574: a pick that fails to load puts back the old file with its playlist, and a paused still
     // comes back paused.
     void aFailedPickKeepsTheOldOnesPlaylist()

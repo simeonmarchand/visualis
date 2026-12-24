@@ -23,8 +23,8 @@ class LiveState;
 //              LiveState::goToSongSlide),
 //   clear_text, clear_background, show_background, clear_lower_third, clear_all,
 //   fade_background, play_pause_background (#361, see LiveState::fadeBackground and
-//              LiveState::toggleBackgroundPaused; on a still, play_pause_background returns
-//              true and flips a flag that has no effect there),
+//              LiveState::toggleBackgroundPaused; on a still, play_pause_background stops
+//              or starts its time in a playlist (#574), and does nothing visible otherwise),
 //   mute_background (#506, see LiveState::toggleBackgroundMuted),
 //   show_stage_message (arg: the message's id in the saved list), clear_stage_message (#373),
 //   start_stage_timer (arg: the timer's id in the saved list), pause_stage_timer (pauses or resumes),
