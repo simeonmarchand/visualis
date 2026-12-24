@@ -197,6 +197,7 @@ qt_add_qml_module(visualis_ui
         video/videoengine.h video/videoengine.cpp
         video/videoplayer.h video/videoplayer.cpp
         background/backgroundplayer.h background/backgroundplayer.cpp
+        background/backgroundsequence.h background/backgroundsequence.cpp
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/livemark.h live/livemark.cpp

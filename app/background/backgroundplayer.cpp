@@ -105,8 +105,11 @@ BackgroundPlayer::BackgroundPlayer(LiveState *live, const SourceFactory &makeSou
             // LiveState does nothing when a video ends after the layer has moved to another
             // background.
             connect(source, &BackgroundSource::ended, this, [this, n, source] {
-                if (m_live && isShowing(n, source))
-                    m_live->backgroundEnded(m_slots[n]->background.mediaAsset());
+                if (!m_live || !isShowing(n, source))
+                    return;
+                const QUuid asset = m_slots[n]->background.mediaAsset();
+                m_live->backgroundEnded(asset);
+                emit videoEnded(asset);
             });
         }
         m_slots[n] = std::move(slot);
@@ -444,8 +447,10 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
         return;
     const BackgroundSource *t = transport();   // still the old background, paused or not
     const Slot &front = *m_slots[m_front];
-    const BackgroundLayer old{showing(), m_frontCleared, front.transition,
-                              t ? t->paused() : front.layerPaused, false, front.layerMuted, front.layerPlaylist};
+    // A pause pressed while the failed one loaded holds for the old one, as a clear does.
+    const bool paused = !front.background.isNull()
+                        && ((t ? t->paused() : front.layerPaused) || m_live->storedBackground().paused);
+    const BackgroundLayer old{showing(), m_frontCleared, front.transition, paused, false, front.layerMuted, front.layerPlaylist};
     m_live->backgroundFailed(asset, old, why);
 }
 
@@ -672,6 +677,12 @@ bool BackgroundPlayer::hasTransport() const
 bool BackgroundPlayer::paused() const
 {
     return m_paused;
+}
+
+bool BackgroundPlayer::hasEnded() const
+{
+    const BackgroundSource *t = transport();
+    return t && t->hasEnded();
 }
 
 qint64 BackgroundPlayer::position() const

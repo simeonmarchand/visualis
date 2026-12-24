@@ -1,3 +1,4 @@
+#include "background/backgroundsequence.h"
 #include "library/librarylocation.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -168,6 +169,8 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
+    // Takes the background on through its media playlist (#574), whether or not any QML shows it.
+    engine.singletonInstance<BackgroundSequence *>("Visualis.Ui", "BackgroundSequence");
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;
     auto *pattern = engine.singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");

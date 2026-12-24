@@ -140,6 +140,8 @@ public:
     QString timeLeft() const { return m_timeLeft; }
     // Scrubs the showing background. Does nothing for a still or when no background is showing.
     Q_INVOKABLE void seek(qint64 ms);
+    // Whether the video on screen played once to its end and holds its last frame. False for a still.
+    bool hasEnded() const;
     // The background on screen: an asset id without braces or a color "#RRGGBB" (#399). Empty when
     // no background is on screen.
     QString showingId() const;
@@ -189,6 +191,8 @@ signals:
     void statusChanged();
     void transportChanged();
     void positionChanged();
+    // The video on screen, set to play once, reached its end. LiveState has paused the layer by then.
+    void videoEnded(const QUuid &asset);
     // Emitted only when the text changes, so at most once per second while the video plays.
     void timeLeftChanged();
     void mutedChanged();
