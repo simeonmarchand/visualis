@@ -1,5 +1,7 @@
 #include "templatejson.h"
 
+#include "boxgeometry.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -281,6 +283,9 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"boxStroke", QJsonObject{{"enabled", s.boxStroke.enabled}, {"color", s.boxStroke.color},
                                   {"width", s.boxStroke.width}}},
         {"boxShadow", shadowToJson(s.boxShadow)},
+        {"rotation", s.rotation},
+        {"flipH", s.flipH},
+        {"flipV", s.flipV},
     };
 }
 
@@ -293,8 +298,10 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     if (const QJsonObject f = r.object("frame"); !f.isEmpty()) {
         Reader fr(f, r.where("frame"), warnings);
         double x = s.frame.x(), y = s.frame.y(), w = s.frame.width(), h = s.frame.height();
-        fr.number("x", 0, 1, x);
-        fr.number("y", 0, 1, y);
+        // Only a turned box can start past the edge (#401). enforceRegionConstraints checks that, since
+        // the rotation may come from another layer.
+        fr.number("x", -0.5, 1, x);
+        fr.number("y", -0.5, 1, y);
         fr.number("w", 0, 1, w, true);
         fr.number("h", 0, 1, h, true);
         s.frame = QRectF(x, y, w, h);
@@ -341,6 +348,9 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
         Reader bsr(bs, r.where("boxShadow"), warnings);
         readShadow(bsr, s.boxShadow);
     }
+    r.number("rotation", -180, 180, s.rotation);
+    r.boolean("flipH", s.flipH);
+    r.boolean("flipV", s.flipV);
     return s;
 }
 
@@ -351,10 +361,10 @@ RegionStyle enforceRegionConstraints(RegionStyle s, const RegionStyle &fallback,
         if (warnings)
             *warnings << w;
     };
-    constexpr double kSlack = 1e-9;   // fractions that add to 1 may round just past it
-    if (s.frame.right() > 1 + kSlack || s.frame.bottom() > 1 + kSlack) {
+    if (!frameAllowed(s.frame, s.rotation)) {
         report(QStringLiteral("%1.frame runs off the output; using the frame it had").arg(where));
-        s.frame = fallback.frame;
+        // The fallback's frame may be allowed only with the fallback's own rotation.
+        s.frame = frameKeptOnOutput(fallback.frame, s.rotation);
     }
     if (s.minSize > s.maxSize) {
         report(QStringLiteral("%1.minSize is larger than %1.maxSize; using %1.maxSize for both").arg(where));

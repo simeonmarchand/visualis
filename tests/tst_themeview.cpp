@@ -319,6 +319,88 @@ private slots:
                  qPrintable(QStringLiteral("%1 %2 %3 %4").arg(got.x()).arg(got.y()).arg(got.width()).arg(got.height())));
     }
 
+    // The handles are on the turned box. A drag resizes the box along its own sides, and the opposite
+    // handle stays where it is (#401).
+    void aTurnedBoxsHandlesTurnWithIt()
+    {
+        QVERIFY(openThemeView());
+        createLaidOut("Ours");
+        m_editor->setStyle(map("{'rotation': 90, 'frame': {'x': 0.3, 'y': 0.4, 'w': 0.4, 'h': 0.2}}"));
+        auto *frame = themeItem("regionFrame");
+        auto *stage = themeItem("templatePreview");
+        QVERIFY(frame && stage);
+        const auto handleAt = [&](const char *name) { return findItem(frame, name)->mapToScene(QPointF(4.5, 4.5)); };
+        const QPointF middle = stage->mapToScene(QPointF(stage->width() / 2, stage->height() / 2));
+        const QSizeF half(stage->height() * 0.2 / 2, stage->width() * 0.4 / 2);   // as drawn
+        // The turn is clockwise, so the frame's top left corner is drawn at the top right.
+        const auto atCorner = [&](const char *name, double x, double y) {
+            const QPointF off = handleAt(name) - middle - QPointF(x * half.width(), y * half.height());
+            return qAbs(off.x()) < 1.5 && qAbs(off.y()) < 1.5;
+        };
+        QTRY_VERIFY(frame->width() > 0 && atCorner("handle_nw", 1, -1));
+        QVERIFY(atCorner("handle_ne", 1, 1));
+        QVERIFY(atCorner("handle_se", -1, 1));
+        QVERIFY(atCorner("handle_sw", -1, -1));
+
+        const QPointF opposite = handleAt("handle_sw");
+        const QPoint from = handleAt("handle_ne").toPoint();
+        const QPoint by(30, 20);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 5; ++i)
+            QTest::mouseMove(m_window, from + by * i / 5);
+        QTRY_VERIFY(frame->property("dragging").toBool());
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + by);
+        QTRY_VERIFY(!frame->property("dragging").toBool());
+        QVERIFY((handleAt("handle_sw") - opposite).manhattanLength() < 2);
+        QVERIFY((handleAt("handle_ne") - (QPointF(from) + by)).manhattanLength() < 3);
+        // A drag down the canvas is along the box, and a drag to the right is across it.
+        const QVariantMap f = m_editor->style()["frame"].toMap();
+        QVERIFY(qAbs(f["w"].toDouble() - (0.4 + 20 / stage->width())) < 2 / stage->width());
+        QVERIFY(qAbs(f["h"].toDouble() - (0.2 + 30 / stage->height())) < 2 / stage->height());
+    }
+
+    // Theme mode's rotation field and flip buttons edit the template, and its canvas updates (#401).
+    void theThemeRotationAndFlipsEditTheTemplate()
+    {
+        QVERIFY(openThemeView());
+        createLaidOut("Ours");
+        openTab(1);
+        QQuickItem *rotation = scrolledTo(themeItem("boxStepper_rotation"));
+        QVERIFY(rotation);
+        QMetaObject::invokeMethod(rotation, "valueEdited", Q_ARG(double, 90));
+        click(scrolledTo(themeItem("boxFlipH")));
+        click(scrolledTo(themeItem("boxFlipV")));
+        QCOMPARE(m_editor->style().value("rotation").toDouble(), 90.0);
+        QVERIFY(m_editor->style().value("flipH").toBool() && m_editor->style().value("flipV").toBool());
+        QVERIFY(themeItem("boxFlipH")->property("active").toBool() && themeItem("boxFlipV")->property("active").toBool());
+        QCOMPARE(findItem(themeItem("regionFrame"), "turnedFrame")->rotation(), 90.0);
+        const RegionStyle shown = m_editor->preview().regions.value("main").style;
+        QCOMPARE(shown.rotation, 90.0);
+        QVERIFY(shown.flipH && shown.flipV);
+    }
+
+    // On a stage template, each box's outline turns, and its caption stays upright above the box as drawn (#401).
+    void aTurnedStageBoxKeepsItsCaptionUpright()
+    {
+        QVERIFY(openThemeView());
+        m_editor->create("Ours", "stage");
+        m_editor->selectRegion("clock");
+        m_editor->setStyle(map("{'rotation': 90, 'frame': {'x': 0.4, 'y': 0.45, 'w': 0.2, 'h': 0.1}}"));
+        QQuickItem *outline = nullptr;
+        QTRY_VERIFY((outline = themeItem("stageOutline_clock")) && outline->width() > 0);
+        QCOMPARE(outline->rotation(), 90.0);
+        QQuickItem *caption = themeItem("stageCaption_clock");
+        auto *stage = themeItem("templatePreview");
+        QVERIFY(caption && stage);
+        QCOMPARE(m_editor->outputAspect(), 16.0 / 9.0);   // the stage's shape, set by the view
+        const QRectF drawn = outline->mapRectToItem(stage, QRectF(0, 0, outline->width(), outline->height()));
+        const QRectF text = caption->mapRectToItem(stage, QRectF(0, 0, caption->width(), caption->height()));
+        QVERIFY(qAbs(drawn.height() - stage->width() * 0.2) < 1);
+        QVERIFY(qAbs(text.bottom() + 1 - drawn.top()) < 1);
+        QVERIFY(qAbs(text.left() - drawn.left()) < 1);
+        QVERIFY(text.width() > text.height());
+    }
+
     // Drags snap while the canvas shows its guides, and don't snap when the guides are off.
     // tst_slideeditorshell covers the overlay's snapping.
     void themeFrameDragsSnapWhileTheGuidesShow()

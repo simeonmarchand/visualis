@@ -3,6 +3,7 @@
 #include "library/cclilicense.h"
 #include "library/templatelibrary.h"
 #include "output/stagelayout.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 
 #include <QJsonObject>
@@ -381,8 +382,14 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
     TextRegion *r = m_tmpl.region(m_regionId);
     if (!r || !requireEditable())
         return;
+    const QJsonObject change = QJsonObject::fromVariantMap(properties);
     QStringList warnings;
-    const RegionStyle style = applyRegionStyle(r->style, QJsonObject::fromVariantMap(properties), r->id, &warnings);
+    RegionStyle style = applyRegionProperties(r->style, change, r->id, &warnings);
+    // Turning the box upright also moves a frame that sticks out onto the output, in the same edit (#401).
+    // A frame in `properties` is checked without being moved.
+    if (change.contains("rotation") && !change.contains("frame"))
+        style.frame = frameKeptOnOutput(style.frame, style.rotation);
+    style = enforceRegionConstraints(style, r->style, r->id, &warnings);
     if (!warnings.isEmpty()) {
         setProblems(warnings, {});
         emit templateChanged();   // a control showing the refused value goes back
@@ -409,7 +416,8 @@ void TemplateEditor::pasteStyle()
         return;
     // Pastes go through setStyle, so a paste gets the same checks as any other edit.
     QJsonObject style = regionStyleToJson(*m_copiedStyle);
-    style.remove(QStringLiteral("frame"));
+    for (const QString &path : overrides::placementProperties())
+        style.remove(path.section(QLatin1Char('.'), 0, 0));   // "frame" for "frame.x"
     setStyle(style.toVariantMap());
 }
 
@@ -439,7 +447,7 @@ void TemplateEditor::alignFrame(const QString &edge)
     const std::optional<FrameAlign> align = frameAlignFromName(edge);
     if (!r || !align)
         return;
-    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY);
+    const QRectF f = alignedFrame(r->style.frame, *align, m_tmpl.safeAreaX, m_tmpl.safeAreaY, boxTurn(r->style));
     setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x()}, {QStringLiteral("y"), f.y()}}}});
 }
 
@@ -448,10 +456,30 @@ void TemplateEditor::resizeFrame(Qt::Orientation orientation, double size, bool 
     const TextRegion *r = m_tmpl.region(m_regionId);
     if (!r)
         return;
-    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect);
+    const std::optional<QRectF> f = resizedFrame(r->style.frame, orientation, size, keepAspect, r->style.rotation);
     if (!f)
         return;
-    setStyle({{QStringLiteral("frame"), QVariantMap{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}}}});
+    QVariantMap frame{{QStringLiteral("w"), f->width()}, {QStringLiteral("h"), f->height()}};
+    if (r->style.rotation != 0) {   // it keeps its center, so its position changes too
+        frame.insert(QStringLiteral("x"), f->x());
+        frame.insert(QStringLiteral("y"), f->y());
+    }
+    setStyle({{QStringLiteral("frame"), frame}});
+}
+
+void TemplateEditor::setOutputAspect(double aspect)
+{
+    if (!std::isfinite(aspect) || aspect <= 0 || aspect == m_outputAspect)
+        return;
+    m_outputAspect = aspect;
+    emit outputAspectChanged();
+}
+
+BoxTurn TemplateEditor::boxTurn(const RegionStyle &style) const
+{
+    if (style.rotation != 0 && m_outputAspect <= 0)
+        qCWarning(lcTemplateEditor) << "a turned box can't be placed: no view has set outputAspect";
+    return {style.rotation, m_outputAspect};
 }
 
 void TemplateEditor::setSafeArea(double x, double y)
@@ -509,10 +537,12 @@ void TemplateEditor::setCreditSlides(const QString &slides)
     if (*next != CreditSlides::None && !m_tmpl.region(kCreditRegionId)) {
         const TextRegion credit = creditRegion(m_tmpl);
         // The lyrics end where the strip starts, so a long verse doesn't run into the credit.
-        // Lyrics already clear of it, or too small to give up the room, stay as they are.
+        // Lyrics already clear of it, or too small to give up the room, stay as they are. So does a turned
+        // box (#401), whose frame's bottom isn't its bottom as drawn.
         const double top = credit.style.frame.top();
         if (TextRegion *main = m_tmpl.region(QStringLiteral("main"));
-            main && main->style.frame.bottom() > top && top - main->style.frame.top() >= kMinFrameSize)
+            main && main->style.rotation == 0 && main->style.frame.bottom() > top
+            && top - main->style.frame.top() >= kMinFrameSize)
             main->style.frame.setBottom(top);
         m_tmpl.regions << credit;
     }
@@ -732,7 +762,7 @@ void TemplateEditor::dragFrame(const QRectF &start, int edges, double dx, double
     if (!r || !requireEditable())
         return;
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect);
+                                        keepAspect, boxTurn(r->style));
     if (!res)
         return;
     r->style.frame = res->frame;
@@ -743,10 +773,11 @@ QVariantMap TemplateEditor::previewDragFrame(const QRectF &start, int edges, dou
                                              bool snap, double snapThresholdX, double snapThresholdY,
                                              bool keepAspect) const
 {
-    if (!m_tmpl.region(m_regionId) || builtIn())
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    if (!r || builtIn())
         return {};
     const auto res = canvasDraggedFrame(start, Qt::Edges(edges), {dx, dy}, snap, snapThresholdX, snapThresholdY,
-                                        keepAspect);
+                                        keepAspect, boxTurn(r->style));
     if (!res)
         return {};
     return {

@@ -77,6 +77,12 @@ const QStringList &regionProperties()
     return paths;
 }
 
+const QStringList &placementProperties()
+{
+    static const QStringList paths = {"frame.x", "frame.y", "frame.w", "frame.h", "rotation", "flipH", "flipV"};
+    return paths;
+}
+
 QJsonValue propertyValue(const QJsonObject &region, const QString &path)
 {
     QJsonValue v = region;
@@ -119,6 +125,17 @@ QString setProperty(QJsonObject &overrides, const QString &regionId, const QStri
     if (!warnings.isEmpty())
         return warnings.first();
     overrides = withValue(overrides, QStringList{QStringLiteral("regions"), regionId} + keys, value);
+    return {};
+}
+
+QString setProperties(QJsonObject &overrides, const QString &regionId, const QList<std::pair<QString, QJsonValue>> &values)
+{
+    QJsonObject next = overrides;
+    for (const auto &[path, value] : values) {
+        if (const QString why = setProperty(next, regionId, path, value); !why.isEmpty())
+            return why;
+    }
+    overrides = next;
     return {};
 }
 

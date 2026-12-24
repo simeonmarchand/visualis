@@ -22,6 +22,8 @@ Item {
     property real safeAreaY: 0
     // The selected box that the status bar describes, as fractions of the artboard.
     property rect frame
+    // The selected box's rotation, in degrees clockwise (#401). The rulers mark the upright frame.
+    property real turn: 0
     property bool frameSelected: false
     // The status bar's text when no box is selected.
     property string statusText: ""
@@ -337,6 +339,7 @@ Item {
                         const pw = Math.round(f.width * canvas.refWidth)
                         const ph = Math.round(f.height * canvas.refHeight)
                         return "X: " + px + "   Y: " + py + "   W: " + pw + "   H: " + ph
+                               + (canvas.turn !== 0 ? "   " + canvas.turn + "°" : "")
                     }
                     font: Theme.fontMonoCaption
                     color: Theme.textSecondary

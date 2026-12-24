@@ -30,6 +30,14 @@ FocusScope {
     property string _trackedDocumentId
     Component.onCompleted: _trackedDocumentId = session.documentId
 
+    // The session needs the canvas's width / height to place a turned box (#401).
+    Binding {
+        target: shell.session
+        property: "outputAspect"
+        value: shell.aspect
+        restoreMode: Binding.RestoreNone
+    }
+
     signal showRequested()
     signal labelSettingsRequested()   // the list of slide labels in Settings
 

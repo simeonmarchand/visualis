@@ -163,6 +163,8 @@ private slots:
         m_fakePlayer.reset();
         m_media.clear();
         m_scaling.clear();
+        m_boxStage = {};
+        m_boxWindow = nullptr;
         QSettings().clear();
     }
 
@@ -494,6 +496,93 @@ private slots:
         // Cleared text stays on the stage, dimmed, and its fill dims with it.
         m_live->clearText();
         QTRY_VERIFY(qAbs(fill->opacity() - 0.35 * 0.5 * 0.8) < 1e-4);
+    }
+
+    // A turned box is drawn turned about its center, on the audience output and on the stage (#401).
+    void aTurnedBoxIsDrawnTurned_data() { bothOutputs(); }
+    void aTurnedBoxIsDrawnTurned()
+    {
+        QFETCH(QString, window);
+        // The box is 960 by 108 around the middle, so at 90 degrees it covers (960, 200) but not (600, 540).
+        RegionStyle style = plainBox();
+        style.frame = QRectF(0.25, 0.45, 0.5, 0.1);
+        style.fill = {true, QStringLiteral("#ff8800"), 1.0, 0.0, 0.0};
+        const auto orangeAt = [](QQuickWindow *w, QPoint at) {
+            const QImage shot = w->grabWindow();
+            const QColor c = shot.pixelColor(at * shot.devicePixelRatio());
+            return c.red() > 200 && c.blue() < 60;
+        };
+        QQuickWindow *w = showBox(window, style, QStringLiteral("i"));
+        QVERIFY(w);
+        QTRY_VERIFY(orangeAt(w, {600, 540}));
+        QVERIFY(!orangeAt(w, {960, 200}));
+        snapshot(w, window + "-turned-0");
+
+        style.rotation = 90;
+        showBox(window, style, QStringLiteral("i"));
+        QTRY_VERIFY(orangeAt(w, {960, 200}));
+        QVERIFY(orangeAt(w, {960, 900}));
+        QVERIFY(!orangeAt(w, {600, 540}));
+        snapshot(w, window + "-turned-90");
+
+        // The turn is clockwise, so at 15 degrees the right end is lower than the left end.
+        style.rotation = 15;
+        showBox(window, style, QStringLiteral("i"));
+        QTRY_VERIFY(orangeAt(w, {1346, 644}));
+        QVERIFY(orangeAt(w, {574, 436}));
+        QVERIFY(!orangeAt(w, {1346, 436}));
+        snapshot(w, window + "-turned-15");
+    }
+
+    // A flip mirrors the text with its box. The flip applies before the rotation. Text on the left is
+    // mirrored to the right, and turning it 90 degrees clockwise puts it at the bottom (#401).
+    void aFlipComesBeforeTheRotation_data() { bothOutputs(); }
+    void aFlipComesBeforeTheRotation()
+    {
+        QFETCH(QString, window);
+        RegionStyle style = plainBox();
+        style.frame = QRectF(0.25, 0.4, 0.5, 0.2);
+        style.maxSize = style.minSize = 0.1;
+        style.hAlign = HAlign::Left;
+        // Returns the middle of the text's light pixels, relative to the middle of the output. Returns null
+        // if there are none.
+        const auto textAt = [](QQuickWindow *w) {
+            const QImage shot = w->grabWindow();
+            QPointF sum;
+            int n = 0;
+            for (int y = 0; y < shot.height(); y += 4) {
+                for (int x = 0; x < shot.width(); x += 4) {
+                    if (qGray(shot.pixel(x, y)) > 200) {
+                        sum += QPointF(x, y);
+                        ++n;
+                    }
+                }
+            }
+            return n < 20 ? QPointF() : sum / n / shot.devicePixelRatio() - QPointF(960, 540);
+        };
+        const QString words = QStringLiteral("MMM");
+        QQuickWindow *w = showBox(window, style, words);
+        QVERIFY(w);
+        QTRY_VERIFY(textAt(w).x() < -200);
+
+        style.flipH = true;
+        showBox(window, style, words);
+        QTRY_VERIFY(textAt(w).x() > 200);
+        snapshot(w, window + "-flipped");
+
+        style.rotation = 90;
+        showBox(window, style, words);
+        QTRY_VERIFY(textAt(w).y() > 200);
+        QVERIFY(qAbs(textAt(w).x()) < 60);
+
+        // Flipping the box vertically moves text at the top to the bottom.
+        style = plainBox();
+        style.frame = QRectF(0.25, 0.1, 0.5, 0.8);
+        style.maxSize = style.minSize = 0.1;
+        style.vAlign = VAlign::Top;
+        style.flipV = true;
+        showBox(window, style, words);
+        QTRY_VERIFY(textAt(w).y() > 200);
     }
 
     // A stage box with a shadow that starts empty draws its box once text arrives (#400). The stage
@@ -2372,6 +2461,41 @@ private:
         return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
     }
 
+    static void bothOutputs()
+    {
+        QTest::addColumn<QString>("window");
+        QTest::newRow("audience") << QStringLiteral("audience");
+        QTest::newRow("stage") << QStringLiteral("stage");
+    }
+    // Returns a style with white text and no shadow, because the offscreen tests' renderer can't draw shadows.
+    static RegionStyle plainBox()
+    {
+        RegionStyle s = builtInLyricsTemplate().regions[0].style;
+        s.shadow.enabled = false;
+        s.outline.width = 0;
+        s.color = QStringLiteral("#ffffff");
+        return s;
+    }
+    // Shows `words` in one box of `style`, on the audience output or on the stage. Returns its window.
+    QQuickWindow *showBox(const QString &window, const RegionStyle &style, const QString &words)
+    {
+        if (!m_boxWindow) {
+            openLibrary();
+            m_boxWindow = output(window);
+        }
+        if (window == "stage") {
+            m_boxStage.name = "One box";
+            m_boxStage.kind = TemplateKind::Stage;
+            m_boxStage.regions = {TextRegion{"current", "Current", style, {}}};
+            auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
+            if (!templates->save(m_boxStage).ok)
+                return nullptr;
+            stageLayout()->choose(m_boxStage.id.toString(QUuid::WithoutBraces));
+        }
+        m_live->show(throughTemplate(oneSlide(words), [&](Template &t) { t.regions[0].style = style; }), 0);
+        return m_boxWindow;
+    }
+
     // The color drawn just inside `item`'s left edge, halfway down.
     static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
     {
@@ -2398,6 +2522,8 @@ private:
     // Long enough that a stalled CI runner can't overshoot a fade the test checks midway (#108).
     static constexpr int kLongFadeMs = 2000;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
+    Template m_boxStage;   // showBox's stage template and window
+    QQuickWindow *m_boxWindow = nullptr;
     LiveState *m_live = nullptr;
     std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
     std::vector<std::unique_ptr<QObject>> m_windows;

@@ -8,6 +8,7 @@
 #include "song/grouplist.h"
 #include "song/song.h"
 #include "song/songstore.h"
+#include "template/boxgeometry.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -221,7 +222,8 @@ public:
                                  bool snap = true, double snapThresholdX = -1.0,
                                  double snapThresholdY = -1.0, bool keepAspect = false) const override;
     // Drags or resizes the active region's frame on all selected slides with optional magnetic
-    // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}.
+    // horizontal/vertical center snapping (#178). Returns {frame, snapX, snapY}. Every slide gets the
+    // same frame. If a slide's own rotation doesn't allow it, the frame is moved onto the output (#401).
     QVariantMap dragSlideFrame(const QRectF &start, int edges, double dx, double dy,
                                bool snap = true, double snapThresholdX = -1.0,
                                double snapThresholdY = -1.0, bool keepAspect = false) override;
@@ -231,7 +233,8 @@ public:
     // Aligns the active region's frame on all selected slides ("left", "centerH", "right",
     // "top", "centerV", "bottom") within the template's safe area or canvas center (#179).
     void alignSelectedFrame(const QString &edge) override;
-    // Resets only frame.x/y/w/h on the active region of all selected slides back to the template.
+    // Resets overrides::placementProperties of the active region on all selected slides to the
+    // template's values.
     void resetSlideFrame() override;
     // Copies the given slide's (or active/first selected slide's) shown region style overrides.
     bool copySlideStyle(const QString &key = {}) override;
@@ -405,6 +408,13 @@ private:
     // selected slide has the region.
     bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
                             const QString &mergeKey = {});
+    // Moves the selected region's frame in `o` onto the output if its rotation there doesn't allow it.
+    // An edit that changes the rotation, or pastes a style, calls this last, so it's all one undo step (#401).
+    QString keepFrameOnOutput(QJsonObject &o, const visualis::Template &t) const;
+    // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
+    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
+    // Returns the selected region's style as the first selected slide shows it.
+    std::optional<visualis::RegionStyle> firstSelectedStyle() const;
     // The only place where the inspector follows its template (#544). It runs on every
     // selectionChanged, which also fires after every `changed`. It moves m_regionId to a region
     // that template has, and emits inspectedTemplateChanged when the template differs from the last

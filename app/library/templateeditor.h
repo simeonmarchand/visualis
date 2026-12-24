@@ -3,6 +3,7 @@
 #include "library/edithistory.h"
 #include "live/airguard.h"
 #include "live/liveitem.h"
+#include "template/boxgeometry.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -55,6 +56,9 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
+    // The width / height that the template is drawn at, which is needed to place a turned box (#401). The
+    // view that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
     // Whether the selected stage box is kept in the template but not drawn on the stage (#522).
@@ -125,6 +129,8 @@ public:
     QVariantList regions() const;
     QString regionId() const { return m_regionId; }
     void selectRegion(const QString &id);
+    double outputAspect() const { return m_outputAspect; }
+    void setOutputAspect(double aspect);
     QString regionName() const;
     bool regionRemovable() const;
     bool canMoveUp() const;
@@ -259,6 +265,7 @@ public:
     Q_INVOKABLE bool redoChangesAir(const OnAir &) const { return false; }
 
 signals:
+    void outputAspectChanged();
     void templateChanged();
     void openKindsChanged();
     void nameChanged();            // another template, or the name saved or refused
@@ -270,6 +277,8 @@ signals:
     void historyChanged();
 
 private:
+    // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
+    visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);
     bool requireEditable();        // false, with `error` set, for a built-in
@@ -311,6 +320,7 @@ private:
     QStringList m_warnings;
     QString m_error;
     bool m_pending = false;        // an edit waits to be saved
+    double m_outputAspect = 0.0;
     QTimer m_save;                 // when it will be; backs off while the library is busy
     History m_history;
 };

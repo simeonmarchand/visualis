@@ -13,9 +13,6 @@ namespace {
 
 const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "stage"};
 
-// Dragging all four edges moves a frame. Dragging fewer edges resizes it.
-constexpr Qt::Edges kAllEdges = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
-bool isResize(Qt::Edges edges) { return edges && edges != kAllEdges; }
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
@@ -107,6 +104,12 @@ double RegionStyle::boxPadding() const
     return fill.enabled || (boxStroke.enabled && boxStroke.width > 0) ? fill.padding : 0.0;
 }
 
+void RegionStyle::setUpright()
+{
+    rotation = 0.0;
+    flipH = flipV = false;
+}
+
 const TextRegion *Template::region(const QString &id) const
 {
     for (const TextRegion &r : regions) {
@@ -114,235 +117,6 @@ const TextRegion *Template::region(const QString &id) const
             return &r;
     }
     return nullptr;
-}
-
-QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
-{
-    if (edges == kAllEdges) {
-        const double w = std::clamp(start.width(), kMinFrameSize, 1.0);
-        const double h = std::clamp(start.height(), kMinFrameSize, 1.0);
-        return QRectF(std::clamp(start.x() + delta.x(), 0.0, 1 - w), std::clamp(start.y() + delta.y(), 0.0, 1 - h), w, h);
-    }
-    // Each dragged edge moves on its own, stopping at the output and at the minimum size.
-    double left = start.left(), top = start.top(), right = start.right(), bottom = start.bottom();
-    if (edges & Qt::LeftEdge)
-        left = std::clamp(left + delta.x(), 0.0, std::max(0.0, right - kMinFrameSize));
-    if (edges & Qt::RightEdge)
-        right = std::clamp(right + delta.x(), std::min(1.0, left + kMinFrameSize), 1.0);
-    if (edges & Qt::TopEdge)
-        top = std::clamp(top + delta.y(), 0.0, std::max(0.0, bottom - kMinFrameSize));
-    if (edges & Qt::BottomEdge)
-        bottom = std::clamp(bottom + delta.y(), std::min(1.0, top + kMinFrameSize), 1.0);
-    return QRectF(QPointF(left, top), QPointF(right, bottom));
-}
-
-SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                 double snapThresholdX, double snapThresholdY)
-{
-    QRectF r = draggedFrame(start, edges, delta);
-    SnappedFrame out{r, false, false};
-    const double threshX = snapThresholdX > 0.0 ? snapThresholdX : 0.0;
-    const double threshY = snapThresholdY < 0.0 ? threshX : (snapThresholdY > 0.0 ? snapThresholdY : 0.0);
-    if (threshX <= 0.0 && threshY <= 0.0)
-        return out;
-
-    if (edges == kAllEdges) {
-        const double cx = r.x() + r.width() / 2.0;
-        if (threshX > 0.0 && std::abs(cx - 0.5) <= threshX) {
-            r.moveLeft(0.5 - r.width() / 2.0);
-            out.snapX = true;
-        }
-        const double cy = r.y() + r.height() / 2.0;
-        if (threshY > 0.0 && std::abs(cy - 0.5) <= threshY) {
-            r.moveTop(0.5 - r.height() / 2.0);
-            out.snapY = true;
-        }
-        out.frame = r;
-        return out;
-    }
-
-    double left = r.left(), top = r.top(), right = r.right(), bottom = r.bottom();
-    const bool dragLeft = (edges & Qt::LeftEdge) && !(edges & Qt::RightEdge);
-    const bool dragRight = (edges & Qt::RightEdge) && !(edges & Qt::LeftEdge);
-    const bool dragTop = (edges & Qt::TopEdge) && !(edges & Qt::BottomEdge);
-    const bool dragBottom = (edges & Qt::BottomEdge) && !(edges & Qt::TopEdge);
-
-    if (threshX > 0.0) {
-        if (dragLeft) {
-            const double targetLeft = 1.0 - right;
-            if (targetLeft >= 0.0 && (right - targetLeft) >= kMinFrameSize
-                && std::abs((left + right) / 2.0 - 0.5) <= threshX) {
-                left = targetLeft;
-                out.snapX = true;
-            }
-        } else if (dragRight) {
-            const double targetRight = 1.0 - left;
-            if (targetRight <= 1.0 && (targetRight - left) >= kMinFrameSize
-                && std::abs((left + right) / 2.0 - 0.5) <= threshX) {
-                right = targetRight;
-                out.snapX = true;
-            }
-        }
-    }
-    if (threshY > 0.0) {
-        if (dragTop) {
-            const double targetTop = 1.0 - bottom;
-            if (targetTop >= 0.0 && (bottom - targetTop) >= kMinFrameSize
-                && std::abs((top + bottom) / 2.0 - 0.5) <= threshY) {
-                top = targetTop;
-                out.snapY = true;
-            }
-        } else if (dragBottom) {
-            const double targetBottom = 1.0 - top;
-            if (targetBottom <= 1.0 && (targetBottom - top) >= kMinFrameSize
-                && std::abs((top + bottom) / 2.0 - 0.5) <= threshY) {
-                bottom = targetBottom;
-                out.snapY = true;
-            }
-        }
-    }
-    out.frame = QRectF(QPointF(left, top), QPointF(right, bottom));
-    return out;
-}
-
-namespace {
-
-// The point on one axis that stays fixed when aspectScaledFrame scales a frame, as a fraction of the
-// frame's size along that axis. 0 fixes the start edge, 0.5 the center, and 1 the end edge.
-constexpr double kHoldStart = 0.0, kHoldCenter = 0.5, kHoldEnd = 1.0;
-
-// A frame's size to scale by, never 0.
-double scalable(double size) { return std::max(size, 1e-9); }
-
-// `start` scaled by `scale` on both axes, with the point at `holdX` and `holdY` fixed. The scale is
-// clamped first. The smallest allowed scale leaves both sides at least kMinFrameSize, and the
-// largest keeps the frame on the output.
-QRectF aspectScaledFrame(const QRectF &start, double scale, double holdX, double holdY)
-{
-    // The largest size along an axis that keeps the frame on the output with its point at `t` fixed.
-    const auto room = [](double lo, double hi, double t) {
-        const double p = lo + t * (hi - lo);
-        return std::min(t > 0 ? p / t : 1.0, t < 1 ? (1 - p) / (1 - t) : 1.0);
-    };
-    const double w = scalable(start.width()), h = scalable(start.height());
-    const double most = std::min(room(start.left(), start.right(), holdX) / w,
-                                 room(start.top(), start.bottom(), holdY) / h);
-    const double least = std::min(most, std::max(kMinFrameSize / w, kMinFrameSize / h));
-    const double s = std::clamp(scale, least, most);
-    const auto place = [](double lo, double hi, double size, double t) { return lo + t * (hi - lo) - t * size; };
-    return QRectF(place(start.left(), start.right(), w * s, holdX), place(start.top(), start.bottom(), h * s, holdY),
-                  w * s, h * s);
-}
-
-// A resize of `start` by `edges` and `delta` that keeps its aspect ratio.
-QRectF aspectDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta)
-{
-    const QRectF free = draggedFrame(start, edges, delta);
-    const bool horizontal = edges & (Qt::LeftEdge | Qt::RightEdge);
-    const bool vertical = edges & (Qt::TopEdge | Qt::BottomEdge);
-    const double sx = free.width() / scalable(start.width());
-    const double sy = free.height() / scalable(start.height());
-    const double scale = horizontal && vertical ? (std::abs(sx - 1) >= std::abs(sy - 1) ? sx : sy)
-                                                : (horizontal ? sx : sy);
-    // The edge opposite the dragged edge stays fixed. When neither edge is dragged, the center stays fixed.
-    const auto hold = [](bool startEdge, bool endEdge) {
-        return startEdge ? kHoldEnd : (endEdge ? kHoldStart : kHoldCenter);
-    };
-    return aspectScaledFrame(start, scale, hold(edges & Qt::LeftEdge, edges & Qt::RightEdge),
-                             hold(edges & Qt::TopEdge, edges & Qt::BottomEdge));
-}
-
-double round4(double v) { return std::round(v * 10000.0) / 10000.0; }
-
-// `frame` rounded to 4 decimal places, kept on the output and no smaller than kMinFrameSize.
-QRectF roundedOnOutput(const QRectF &frame)
-{
-    const double x = std::clamp(round4(frame.x()), 0.0, 1.0 - kMinFrameSize);
-    const double y = std::clamp(round4(frame.y()), 0.0, 1.0 - kMinFrameSize);
-    const double maxW = std::floor((1.0 - x) * 10000.0 + 1e-9) / 10000.0;
-    const double maxH = std::floor((1.0 - y) * 10000.0 + 1e-9) / 10000.0;
-    return QRectF(x, y, std::clamp(round4(frame.width()), kMinFrameSize, maxW),
-                  std::clamp(round4(frame.height()), kMinFrameSize, maxH));
-}
-
-bool allFinite(std::initializer_list<double> values)
-{
-    return std::all_of(values.begin(), values.end(), [](double v) { return std::isfinite(v); });
-}
-
-} // namespace
-
-std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY,
-                                               bool keepAspect)
-{
-    if (!allFinite({start.x(), start.y(), start.width(), start.height(), delta.x(), delta.y()}))
-        return std::nullopt;
-    SnappedFrame res;
-    if (keepAspect && isResize(edges)) {
-        res.frame = aspectDraggedFrame(start, edges, delta);
-    } else {
-        const double threshX = !snap ? 0.0
-            : (std::isfinite(snapThresholdX) && snapThresholdX >= 0.0 ? snapThresholdX : kCenterSnapThreshold);
-        const double threshY = !snap ? 0.0
-            : (std::isfinite(snapThresholdY) && snapThresholdY >= 0.0 ? snapThresholdY : threshX);
-        res = snappedDraggedFrame(start, edges, delta, threshX, threshY);
-    }
-    res.frame = roundedOnOutput(res.frame);
-    return res;
-}
-
-std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect)
-{
-    if (!allFinite({frame.x(), frame.y(), frame.width(), frame.height(), size}))
-        return std::nullopt;
-    const bool horizontal = orientation == Qt::Horizontal;
-    if (keepAspect) {
-        const double scale = size / scalable(horizontal ? frame.width() : frame.height());
-        return roundedOnOutput(aspectScaledFrame(frame, scale, kHoldStart, kHoldStart));
-    }
-    QRectF out = frame;
-    if (horizontal)
-        out.setWidth(size);
-    else
-        out.setHeight(size);
-    return roundedOnOutput(out);
-}
-
-std::optional<FrameAlign> frameAlignFromName(const QString &name)
-{
-    static const QHash<QString, FrameAlign> names = {
-        {QStringLiteral("left"), FrameAlign::Left},       {QStringLiteral("centerH"), FrameAlign::CenterH},
-        {QStringLiteral("right"), FrameAlign::Right},     {QStringLiteral("top"), FrameAlign::Top},
-        {QStringLiteral("centerV"), FrameAlign::CenterV}, {QStringLiteral("bottom"), FrameAlign::Bottom},
-    };
-    const auto it = names.constFind(name);
-    return it == names.cend() ? std::nullopt : std::optional(*it);
-}
-
-bool isHorizontal(FrameAlign align)
-{
-    return align == FrameAlign::Left || align == FrameAlign::CenterH || align == FrameAlign::Right;
-}
-
-QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY)
-{
-    const bool horizontal = isHorizontal(align);
-    const double size = std::clamp(horizontal ? frame.width() : frame.height(), 0.0, 1.0);
-    const double safe = horizontal ? safeX : safeY;
-    const double margin = size <= 1.0 - 2 * safe + 1e-9 ? safe : 0.0;
-    double next = 0.5 - size / 2.0;
-    if (align == FrameAlign::Left || align == FrameAlign::Top)
-        next = margin;
-    else if (align == FrameAlign::Right || align == FrameAlign::Bottom)
-        next = 1.0 - margin - size;
-    next = std::clamp(std::round(next * 10000.0) / 10000.0, 0.0, std::max(0.0, 1.0 - size));
-    QRectF out = frame;
-    if (horizontal)
-        out.moveLeft(next);
-    else
-        out.moveTop(next);
-    return out;
 }
 
 bool hasFixedSize(const RegionStyle &style)
@@ -437,6 +211,7 @@ TextRegion newRegion(const Template &tmpl, RegionSource source)
                  RegionSource::FixedText};
     r.text = QStringLiteral("Text");
     r.style.frame = kNewBoxFrame;
+    r.style.setUpright();
     r.style.maxSize = 0.05;
     r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
     return r;
@@ -824,6 +599,7 @@ TextRegion creditRegion(const Template &tmpl)
     s.fill = {};
     s.boxStroke = RegionStyle{}.boxStroke;
     s.boxShadow = RegionStyle{}.boxShadow;
+    s.setUpright();
     return {kCreditRegionId, QStringLiteral("Credit"), s, {}};
 }
 

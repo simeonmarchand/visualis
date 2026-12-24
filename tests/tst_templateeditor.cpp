@@ -1233,6 +1233,99 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.2, 0.2, 0.4, 0.3));
     }
 
+    // Turning a box upright moves a frame that sticks out back onto the output, as one undo step (#401).
+    void turningABoxUprightBringsItBackOntoTheOutput()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle({{"rotation", 90}, {"frame", QVariantMap{{"x", -0.2}, {"y", 0.4}, {"w", 0.5}, {"h", 0.1}}}});
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        m_editor->flush();
+        QCOMPARE(storedStyle().frame, QRectF(-0.2, 0.4, 0.5, 0.1));
+
+        m_editor->setStyle({{"rotation", 0}});
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        m_editor->flush();
+        QCOMPARE(storedStyle().rotation, 0.0);
+        QCOMPARE(storedStyle().frame, QRectF(0, 0.4, 0.5, 0.1));
+        m_editor->undo();
+        m_editor->flush();
+        QCOMPARE(storedStyle().rotation, 90.0);
+        QCOMPARE(storedStyle().frame, QRectF(-0.2, 0.4, 0.5, 0.1));
+
+        // A frame that isn't allowed for an upright box is still refused.
+        m_editor->setStyle({{"rotation", 0}});
+        m_editor->setStyle({{"frame", QVariantMap{{"x", -0.1}}}});
+        QVERIFY(!m_editor->warnings().isEmpty());
+        QCOMPARE(m_editor->style()["frame"].toMap()["x"].toDouble(), 0.0);
+    }
+
+    // Every way to place a box uses the template's own rotation and the aspect ratio the view set (#401).
+    void aTurnedBoxIsPlacedByItsCenter()
+    {
+        m_editor->create("Ours");
+        m_editor->setOutputAspect(4.0 / 3.0);
+        const QRectF start(0.3, 0.4, 0.4, 0.2);
+        m_editor->setStyle({{"rotation", 90}, {"frame", QVariantMap{{"x", 0.3}, {"y", 0.4}, {"w", 0.4}, {"h", 0.2}}}});
+        const auto stored = [this] {
+            m_editor->flush();
+            return storedStyle().frame;
+        };
+        m_editor->resizeFrame(Qt::Horizontal, 0.5, false);
+        QCOMPARE(stored(), QRectF(0.25, 0.4, 0.5, 0.2));
+
+        const QRectF preview = m_editor->previewDragFrame(start, int(Qt::TopEdge), 0.09, 0)["frame"].toRectF();
+        QCOMPARE(preview.size(), QSizeF(0.4, 0.32));
+        m_editor->dragFrame(start, int(Qt::TopEdge), 0.09, 0);
+        QCOMPARE(stored(), preview);
+
+        // At 90 degrees on 4:3, a box 0.32 high is drawn 0.24 of the width.
+        m_editor->alignFrame("left");
+        QVERIFY(qAbs(stored().center().x() - 0.24 / 2 - m_editor->safeAreaX()) < 1e-4);
+    }
+
+    // Turning on the credit line shortens the lyrics box to make room. On a turned box, that would change
+    // another side of the box as drawn, so the box stays as it is (#401).
+    void theCreditLineLeavesATurnedLyricsBoxAlone()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle({{"rotation", 90}});
+        const QRectF before = m_editor->regions()[0].toMap().value("style").value<RegionStyle>().frame;
+        QVERIFY(before.bottom() > 0.88);   // into the credit's strip, if the box were upright
+        m_editor->setCreditSlides("first");
+        m_editor->flush();
+        QVERIFY(stored().region("credit"));
+        QCOMPARE(stored().region("main")->style.frame, before);
+    }
+
+    // Until a view sets the aspect ratio, a turned box isn't moved, and the log says why (#401).
+    void aTurnedBoxWaitsForTheOutputsShape()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle({{"rotation", 90}, {"frame", QVariantMap{{"x", 0.3}, {"y", 0.4}, {"w", 0.4}, {"h", 0.2}}}});
+        const QVariant before = m_editor->style()["frame"];
+        const QRegularExpression why("outputAspect");
+        QTest::ignoreMessage(QtWarningMsg, why);
+        QVERIFY(m_editor->previewDragFrame(QRectF(0.3, 0.4, 0.4, 0.2), kAllEdges, 0.1, 0).isEmpty());
+        QTest::ignoreMessage(QtWarningMsg, why);
+        m_editor->alignFrame("left");
+        QCOMPARE(m_editor->style()["frame"], before);
+    }
+
+    // Paste Style copies how a box looks, but not its position, rotation or flips (#401).
+    void pasteStyleLeavesTheRotationAndFlips()
+    {
+        m_editor->create("Source");
+        m_editor->setStyle({{"rotation", 90}, {"flipH", true}, {"flipV", true}, {"color", "#ffcc00"}});
+        m_editor->copyStyle();
+        m_editor->create("Target");
+        m_editor->setStyle({{"rotation", -10}});
+        m_editor->pasteStyle();
+        m_editor->flush();
+        QCOMPARE(storedStyle().color, QStringLiteral("#ffcc00"));
+        QCOMPARE(storedStyle().rotation, -10.0);
+        QVERIFY(!storedStyle().flipH && !storedStyle().flipV);
+    }
+
     void aBuiltInCantBeResized()
     {
         m_editor->select(idText(builtInLyricsTemplateId()));
