@@ -7,7 +7,8 @@ import Visualis.Ui
 // that was open when it opened (#130), or the service `forServiceId` names, for a sidebar row
 // (#157). Target ids come only from `onAboutToShow`; while the menu is up, `serviceChanged`
 // refreshes the captured item's row by id so `canRelink` and checkmarks stay current, and the
-// menu closes if the open service or selected item changes.
+// menu closes if the open service changes, or if the selected item changes in any way but a slide timer's
+// step (#377).
 VMenu {
     id: menu
 
@@ -22,6 +23,9 @@ VMenu {
     property string itemId: ""
     property var item: null
     property bool shownForOpen: false
+    // The selected item as this menu knows it. It starts as the menu's item, and only a slide timer's step
+    // moves it on.
+    property string selectedId: ""
     readonly property bool serviceIsOpen: serviceId !== "" && serviceId === ServiceList.openId
     // Whether the menu has a service to act on, open or closed (#466).
     readonly property bool forService: serviceId !== ""
@@ -66,6 +70,7 @@ VMenu {
             const current = ServiceList.items[ServiceList.selectedIndex] ?? null
             menu.item = current
             menu.itemId = current ? current.id : ""
+            menu.selectedId = menu.itemId
         } else {
             menu.item = null
             menu.itemId = ""
@@ -112,7 +117,7 @@ VMenu {
                 return
             }
             menu.item = current
-            if (menu.currentSelectedItemId() !== menu.itemId)
+            if (menu.currentSelectedItemId() !== menu.selectedId)
                 menu.dismiss()
         }
         function onServicesChanged() {
@@ -120,10 +125,12 @@ VMenu {
                 menu.readServiceRow()
         }
         function onSelectionChanged() {
-            // The menu acts on its own item, so an automatic step (#377) doesn't close it.
-            if (!menu.visible || !menu.forItem || LiveState.inAutoStep())
+            if (!menu.visible || !menu.forItem)
                 return
-            if (menu.currentSelectedItemId() !== menu.itemId)
+            // The menu acts on its own item, so a slide timer's step doesn't close it.
+            if (LiveState.inAutoStep())
+                menu.selectedId = menu.currentSelectedItemId()
+            else if (menu.currentSelectedItemId() !== menu.selectedId)
                 menu.dismiss()
         }
     }

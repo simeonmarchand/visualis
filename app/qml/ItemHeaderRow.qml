@@ -26,6 +26,8 @@ Item {
     signal focusRestored()
     signal settingsRequested(string itemId, Item button)
 
+    // The operator types a name or drags a chip in the Arrangements bar.
+    readonly property bool busy: serviceArrangementBar.nameMode !== "" || serviceArrangementBar.dragging
     readonly property string itemId: item.id ?? ""
     readonly property string songId: item.songId ?? ""
     readonly property string itemArrangementId: item.arrangementId ?? ""

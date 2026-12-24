@@ -201,6 +201,119 @@ private slots:
         QTRY_VERIFY(liveInView(grid));
     }
 
+    // Once the operator scrolls, automatic steps leave Show there, even with the live slide still in view.
+    // A slide the operator takes live ends that.
+    void onceScrolledShowStaysUntilTheOperatorTakesASlideLive_data()
+    {
+        QTest::addColumn<QString>("way");
+        for (const char *way : {"wheel", "scroll bar", "pick"})
+            QTest::newRow(way) << QString::fromLatin1(way);
+    }
+    void onceScrolledShowStaysUntilTheOperatorTakesASlideLive()
+    {
+        QFETCH(QString, way);
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        click(window, "serviceViewText");
+        QVERIFY(m_services->goLive(0, 5));
+        QTRY_VERIFY(liveInView(grid));
+        window->grabWindow();
+        const auto place = [grid] { return grid->property("contentY").toReal(); };
+        const qreal start = place();
+        if (way == "wheel") {
+            const QPointF at = grid->mapToScene(QPointF(grid->width() / 2, grid->height() / 2));
+            QWheelEvent wheel(at, window->mapToGlobal(at), {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                              Qt::NoScrollPhase, false);
+            QGuiApplication::sendEvent(window, &wheel);
+        } else if (way == "scroll bar") {
+            auto *bar = qvariant_cast<QQuickItem *>(QQmlProperty::read(grid, "ScrollBar.vertical", qmlContext(grid)));
+            QVERIFY(bar);
+            const QPoint top = bar->mapToScene(QPointF(bar->width() / 2, 8)).toPoint();
+            QTest::mousePress(window, Qt::LeftButton, {}, top);
+            QTest::mouseMove(window, top + QPoint(0, 4));
+            QTest::mouseMove(window, top + QPoint(0, 8));
+            QTest::mouseRelease(window, Qt::LeftButton, {}, top + QPoint(0, 8));
+        } else {
+            m_services->pick(1);
+        }
+        QTRY_VERIFY(place() > start && !grid->property("moving").toBool());
+        window->grabWindow();
+        if (way != "pick")
+            QVERIFY(liveInView(grid));
+        const qreal scrolled = place();
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::StartOver));
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::StartOver));   // the next slide
+        window->grabWindow();
+        QCOMPARE(place(), scrolled);
+
+        QVERIFY(m_live->previous());
+        QTRY_VERIFY(liveInView(grid));
+        const qreal back = place();
+        QVERIFY(back < scrolled);
+        for (int step = 0; step < 16; ++step)
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QTRY_VERIFY(liveInView(grid));
+        QVERIFY(place() > back);
+    }
+
+    // The Arrangements bar is inside Show's list. If its row left the view, the typing would be lost and the
+    // rest of it would run live keys.
+    void anAutomaticStepLeavesAnArrangementsNameAlone()
+    {
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(liveInView(grid));
+        click(window, "gridArrangements0");
+        QQuickItem *bar = item(window, "serviceArrangementBar0");
+        QTRY_VERIFY(findItem(bar, "newArrangementButton")->isVisible());
+        window->grabWindow();
+        click(window, findItem(bar, "newArrangementButton"));
+        QQuickItem *name = findItem(bar, "arrangementNameInput");
+        QTRY_VERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_A);
+        const qreal place = grid->property("contentY").toReal();
+        for (int step = 0; step < 14; ++step)
+            QVERIFY(m_live->takeAutoStep(SlideAdvance::Then::NextItem));
+        QCOMPARE(m_live->itemIndex(), 2);
+        window->grabWindow();
+        QCOMPARE(grid->property("contentY").toReal(), place);
+        QVERIFY(name->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_C);   // still typing, not Clear Text
+        QCOMPARE(name->property("text").toString(), QStringLiteral("ac"));
+        QVERIFY(!m_live->textCleared());
+    }
+
+    void anAutomaticStepLeavesAChipDragAlone()
+    {
+        QQuickWindow *window = longServiceWindow();
+        QQuickItem *grid = item(window, "serviceGrid");
+        QVERIFY(m_services->goLive(0, 0));
+        QTRY_VERIFY(liveInView(grid));
+        click(window, "gridArrangements0");
+        QQuickItem *bar = item(window, "serviceArrangementBar0");
+        QTRY_VERIFY(findItem(bar, "masterGroupChip_0"));
+        window->grabWindow();
+        const QPoint chip = centreOf(*findItem(bar, "masterGroupChip_0"));
+        QTest::mousePress(window, Qt::LeftButton, {}, chip);
+        for (int i = 1; i <= 6; ++i)
+            QTest::mouseMove(window, chip + QPoint(i * 5, i));
+        const bool dragged = bar->property("dragging").toBool();
+        const qreal place = grid->property("contentY").toReal();
+        for (int step = 0; step < 14; ++step)
+            m_live->takeAutoStep(SlideAdvance::Then::NextItem);
+        window->grabWindow();
+        const qreal after = grid->property("contentY").toReal();
+        const bool stillDragged = bar->property("dragging").toBool();
+        QTest::mouseMove(window, chip);
+        QTest::mouseRelease(window, Qt::LeftButton, {}, chip);
+        QVERIFY(dragged);
+        QCOMPARE(m_live->itemIndex(), 2);
+        QCOMPARE(after, place);
+        QVERIFY(stillDragged);
+    }
+
     // Nothing moves under an open menu, and a step onto the next item doesn't close the item's menu.
     void anAutomaticStepLeavesAnOpenMenuAlone()
     {
@@ -222,6 +335,13 @@ private slots:
         QCOMPARE(grid->property("contentY").toReal(), place);
         QVERIFY(menu->property("opened").toBool());
         QCOMPARE(menu->property("itemId").toString(), menuItem);
+
+        // Later changes to the service leave it open too. The operator's own selection closes it.
+        QVERIFY(setTimer(5, 10, "stay"));
+        QVERIFY(menu->property("opened").toBool());
+        QCOMPARE(menu->property("itemId").toString(), menuItem);
+        m_services->select(4);
+        QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
     // The tile under a dragged file stays there, so the file lands on the slide it was over.
