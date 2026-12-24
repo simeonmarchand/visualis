@@ -58,6 +58,9 @@ private slots:
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(!popupItem(menu, "renameMediaPlaylist")->isVisible());   // All Media is always there
         QVERIFY(!popupItem(menu, "deleteMediaPlaylist")->isVisible());
+        // The arrow keys and Return would still reach a hidden item that is enabled.
+        QVERIFY(!popupItem(menu, "renameMediaPlaylist")->isEnabled());
+        QVERIFY(!popupItem(menu, "deleteMediaPlaylist")->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("visible").toBool());
 
@@ -240,7 +243,7 @@ private slots:
         rightClick(window, mediaTile(window, cross));
         QTRY_VERIFY(menu->property("opened").toBool());
         for (const QString &entry : entries)
-            QVERIFY2(!popupItem(menu, entry)->isVisible(), qPrintable(entry));
+            QVERIFY2(!popupItem(menu, entry)->isVisible() && !popupItem(menu, entry)->isEnabled(), qPrintable(entry));
         QCOMPARE(popupItem(menu, "deleteMedia")->property("text").toString(), QStringLiteral("Delete…"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
         QTRY_VERIFY(!menu->property("visible").toBool());

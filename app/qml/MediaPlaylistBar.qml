@@ -99,11 +99,13 @@ Button {
             inChoiceList: true
             onTriggered: bar.askNew([])
         }
+        // The items below are also disabled while they're hidden, so the arrow keys pass over them.
         VMenuItem {
             objectName: "renameMediaPlaylist"
             text: "Rename Playlist…"
             inChoiceList: true
             visible: bar.playlistId !== ""
+            enabled: bar.playlistId !== ""
             height: visible ? implicitHeight : 0
             onTriggered: {
                 renameDialog.playlistId = bar.playlistId
@@ -115,8 +117,9 @@ Button {
             objectName: "playlistStillLength"
             text: "How Long Stills Stay Up…"
             inChoiceList: true
-            visible: enabled
-            enabled: bar.playlistId !== "" && bar.hasStills   // the arrow keys pass over a disabled item
+            readonly property bool offered: bar.playlistId !== "" && bar.hasStills
+            visible: offered
+            enabled: offered
             height: visible ? implicitHeight : 0
             onTriggered: bar.stillLengthRequested()
         }
@@ -125,6 +128,7 @@ Button {
             text: "Delete Playlist…"
             inChoiceList: true
             visible: bar.playlistId !== ""
+            enabled: bar.playlistId !== ""
             height: visible ? implicitHeight : 0
             onTriggered: {
                 deleteDialog.playlistId = bar.playlistId
