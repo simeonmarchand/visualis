@@ -751,6 +751,21 @@ private slots:
         QVERIFY(stored(id).contains("Typed"));
     }
 
+    // Reflow has the song open already when the renamed library opens. The field shows the typing too, or the
+    // next key would replace it.
+    void typingFromARenamedLibraryReachesTheOpenField()
+    {
+        QVERIFY(m_services->goLive(0));
+        type(song(0), "Amazing grace", "Typed");
+        moveLibrary();
+        QSignalSpy reset(m_typing.get(), &ReflowTyping::textReset);
+        settleEvents();
+        QVERIFY(m_typing->held());
+        QVERIFY(m_typing->text().contains("Typed"));
+        QVERIFY(reset.count() > 0);
+        QVERIFY(m_typing->canUndo());
+    }
+
     // The same, but the library that opens doesn't have the song.
     void typingWithoutALibraryCanBeCopied()
     {

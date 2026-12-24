@@ -47,6 +47,10 @@ void ReflowTyping::follow(HeldTyping *heldTyping)
     });
     connect(m_held, &HeldTyping::changed, this, &ReflowTyping::changed);
     connect(m_held, &HeldTyping::changed, this, &ReflowTyping::historyChanged);   // canUndo follows `held`
+    connect(m_held, &HeldTyping::found, this, [this](const QString &songId) {
+        if (songId == m_from.songId)
+            followSession();   // the field shows the song without it
+    });
     connect(m_held, &HeldTyping::discarded, this, [this](const QString &songId) {
         if (songId != m_from.songId)
             return;

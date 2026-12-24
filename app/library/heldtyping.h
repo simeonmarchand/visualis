@@ -102,6 +102,8 @@ signals:
     void settleWanted();
     // The session's song now has `text` as its lyrics. Its typing is no longer held.
     void sessionTook(const QString &text);
+    // Typing for song `songId` came from the file, or from a library whose folder is gone.
+    void found(const QString &songId);
     // Song `songId`'s typing was discarded, and its lyrics stay as they are.
     void discarded(const QString &songId);
 

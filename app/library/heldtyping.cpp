@@ -280,7 +280,7 @@ bool HeldTyping::save(const QString &songId, Library::Transaction::Lock lock)
     } else {
         LyricsEdit edit = applyLyricsText(*stored, typing.text, m_songs->groupLibrary()->groups());
         r = m_songs->saveSong(edit.song, lock);
-        for (const QString &w : std::as_const(edit.warnings))
+        for (const QString &w : r.ok ? edit.warnings : QStringList())
             qCWarning(lcHeldTyping).noquote() << QStringLiteral("\"%1\": %2").arg(typing.title, w);
     }
     if (!r.ok) {
@@ -314,6 +314,7 @@ void HeldTyping::check()
 // where it waits for Apply. Otherwise the banner offers it. A folder that is only elsewhere stays alone.
 void HeldTyping::adoptOrphans()
 {
+    QStringList adopted;
     for (Entry &e : m_entries) {
         if (e.typing.folder == m_songs->folder())
             continue;
@@ -326,8 +327,11 @@ void HeldTyping::adoptOrphans()
         } else {
             e.typing.folder = m_songs->folder();
             e.waits = true;
+            adopted << e.typing.songId;
         }
     }
+    for (const QString &songId : std::as_const(adopted))
+        emit found(songId);
 }
 
 // Compares each held song of the open library with the library's copy.
@@ -402,26 +406,28 @@ QString HeldTyping::pathBeside(const QString &journalPath)
 
 void HeldTyping::start(const QString &path)
 {
-    const HeldTypingFile found = readHeldTyping(path);
-    if (!found.error.isEmpty()) {
+    const HeldTypingFile file = readHeldTyping(path);
+    if (!file.error.isEmpty()) {
         // Keeps a copy aside, because the next write replaces the file.
         const QString aside = path + QStringLiteral(".unreadable");
         QFile::remove(aside);
         const bool kept = QFile::copy(path, aside);
-        if (kept && found.songs.isEmpty())
+        if (kept && file.songs.isEmpty())
             QFile::remove(path);   // or each start would copy it again
         qCWarning(lcHeldTyping).noquote() << QStringLiteral("held typing from the last run wasn't all read: %1%2")
-                                                 .arg(found.error, kept ? QStringLiteral("; the file is kept as ") + aside : QString());
+                                                 .arg(file.error, kept ? QStringLiteral("; the file is kept as ") + aside : QString());
     }
-    for (const HeldText &typing : found.songs) {
+    for (const HeldText &typing : file.songs) {
         if (!find(typing.songId, typing.folder))
             m_entries << Entry{.typing = typing, .waits = true};
     }
     m_path = path;
-    m_written = found.songs;
+    m_written = file.songs;
     connect(qApp, &QCoreApplication::aboutToQuit, this, &HeldTyping::finish);
     entriesChanged();
     checkLater(true);
+    for (const HeldText &typing : file.songs)
+        emit found(typing.songId);
 }
 
 void HeldTyping::finish()
