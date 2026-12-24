@@ -1,6 +1,7 @@
 #include "live/airguard.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "service/itemorder.h"
 #include "template/overrides.h"
 
 #include <QSignalSpy>
@@ -66,7 +67,7 @@ QVariantList arrangementsOf(const Song &song)
 
 } // namespace
 
-// Tests which edits change what's on air (#514, #530, #558, #567, #580, #595).
+// Tests which edits change what's on air (#514, #530, #558, #567, #580, #595, #597).
 class AirGuardTest : public QObject
 {
     Q_OBJECT
@@ -567,9 +568,9 @@ private slots:
         QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
     }
 
-    // A stored arrangement can't hold a step that the song has no group for. Any edit to a Planning Center order
-    // drops that step (#595). If the step is live, the question has no words to quote.
-    void aBlankStepOfAnItemsOrderLeavesWithAnyEdit()
+    // An edit takes a live blank step off the screen only if the new order doesn't have the step (#596). The
+    // question then has no words to quote (#595).
+    void aBlankStepOfAnItemsOrderLeavesOnlyIfTheEditDropsIt()
     {
         LiveState live;
         AirGuard guard(&live);
@@ -582,6 +583,7 @@ private slots:
         QCOMPARE(live.currentText(), QString());
         QVERIFY(guard.onAir().blankStep);
         QVERIFY(guard.onAir().changingItemOrder(itemId, steps));
+        QVERIFY(!guard.onAir().changingItemOrder(itemId, steps + QStringList{idText(blankStepId(item.id(), "Intro"))}));
         QVERIFY(!guard.onAir().changingItemOrder(idText(QUuid::createUuid()), steps));
         live.clearAll();
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
@@ -641,6 +643,92 @@ private slots:
         change(live);
         QCOMPARE(guard.onAir().blankStep, onAir);
         QCOMPARE(guard.onAir().changingItemOrder(idText(item.id()), {idText(song.groups[0].id)}), onAir);
+    }
+
+    // A blank slide that belongs to the song, such as an "Instrumental", also shows an empty text layer. The slide
+    // is on air while that layer or its background is up (#597).
+    void aBlankSlideOfTheSongIsOnAirWhileItsTextOrBackgroundIsUp_data()
+    {
+        using Change = std::function<void(LiveState &)>;
+        QTest::addColumn<bool>("lowerThird");
+        QTest::addColumn<SlideBackground::Source>("source");
+        QTest::addColumn<bool>("fileMissing");
+        QTest::addColumn<Change>("change");
+        QTest::addColumn<bool>("onAir");
+        using Source = SlideBackground::Source;
+        const auto rows = [](const char *name, const Change &change, bool onAir) {
+            QTest::addRow("%s", name) << false << Source::Song << false << change << onAir;
+            QTest::addRow("%s, lower third", name) << true << Source::Song << false << change << onAir;
+        };
+        const Change none = [](LiveState &) {}, clearBackground = [](LiveState &live) { live.clearBackground(); };
+        const Change replace = [](LiveState &live) { live.setBackground(BackgroundRef::media(kOther), {}); };
+        const Change clearWords = [](LiveState &live) {
+            live.clearText();
+            live.clearLowerThird();
+        };
+        rows("nothing cleared", none, true);
+        rows("background cleared", clearBackground, true);
+        rows("text cleared", clearWords, true);
+        rows("text and background cleared", [=](LiveState &live) { clearWords(live); clearBackground(live); }, false);
+        rows("all cleared", [](LiveState &live) { live.clearAll(); }, false);
+        rows("black, background cleared", [=](LiveState &live) { clearBackground(live); live.goToBlack(); }, true);
+        rows("logo, background cleared", [=](LiveState &live) {
+            clearBackground(live);
+            live.setLogo(QUuid::createUuid());
+            live.goToLogo();
+        }, true);
+        rows("black, all cleared", [](LiveState &live) { live.clearAll(); live.goToBlack(); }, false);
+        QTest::newRow("another layer cleared") << true << Source::Song << false
+            << Change([=](LiveState &live) { live.clearText(); clearBackground(live); }) << true;
+        for (const auto &[name, source] : {std::pair("slide", Source::Slide), std::pair("item", Source::Item)}) {
+            QTest::addRow("own background of the %s replaced", name) << false << source << false << replace << true;
+            QTest::addRow("own background of the %s replaced, text cleared", name) << false << source << false
+                << Change([=](LiveState &live) { replace(live); clearWords(live); }) << false;
+        }
+        QTest::newRow("background file missing") << false << Source::Song << true << none << true;
+        QTest::newRow("background file missing, text cleared") << false << Source::Song << true << clearWords << false;
+    }
+
+    void aBlankSlideOfTheSongIsOnAirWhileItsTextOrBackgroundIsUp()
+    {
+        QFETCH(bool, lowerThird);
+        QFETCH(SlideBackground::Source, source);
+        QFETCH(bool, fileMissing);
+        QFETCH(std::function<void(LiveState &)>, change);
+        QFETCH(bool, onAir);
+        Song song = joy();
+        song.groups << Group{QUuid::createUuid(), "Instrumental", "", {""}};
+        const QString id = idText(song.id), instrumental = idText(song.groups[2].id), key = instrumental + "/0";
+        song.arrangements[0].sequence.prepend(song.groups[2].id);
+        ServiceItem stored;
+        stored.id = QUuid::createUuid();
+        stored.kind = ServiceItem::Kind::Song;
+        stored.ref = song.id;
+        LiveItem item = liveItem(stored, song, templateSet({}), {});
+        item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, source};
+        if (lowerThird) {
+            for (LiveSlide &s : item.slides)
+                s.lowerThird = std::exchange(s.content, std::nullopt);
+        }
+        LiveState live;
+        AirGuard guard(&live);
+        if (fileMissing)
+            live.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Missing, .message = "The file is missing."}; });
+        QVERIFY(live.show(item, 0));
+        QCOMPARE(live.backgroundAlert().isEmpty(), !fileMissing);
+        change(live);
+
+        const OnAir on = guard.onAir();
+        QVERIFY(!on.blankStep);
+        const QString brief = idText(song.arrangements[1].id);   // it has no Instrumental
+        QCOMPARE(on.changingItemArrangement(idText(item.id()), brief, arrangementsOf(song)), onAir);
+        QCOMPARE(on.changingDefault(id, brief, arrangementsOf(song)), onAir);
+        QCOMPARE(on.removing(id, key), onAir);
+        QCOMPARE(on.disabling({{id, QStringList{key}}}), onAir);
+        QCOMPARE(on.removingGroup(id, instrumental), onAir);
+        Song undone = song;
+        undone.defaultArrangement = song.arrangements[1].id;
+        QCOMPARE(on.changingSong(song, undone), onAir);
     }
 
     // A slide of the song's own that has no lyrics can still show box text or a picture. The question must not call it

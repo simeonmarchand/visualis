@@ -1,119 +1,22 @@
-#include "operatorharness.h"
+#include "arrangementharness.h"
 
-#include "library/arrangementeditor.h"
 #include "live/airguard.h"
 #include "otherprogram.h"
-#include "service/servicestore.h"
 #include "song/songstore.h"
 
 #include <QSignalSpy>
 #include <QtQml/qqmlextensionplugin.h>
-
-#include <functional>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
 // Inline Show-mode Arrangements bar (#189): ArrangementEditor + ServiceList::setItemArrangement
-// across Library songs, Service song items, Planning Center custom sequences, busy DB locks,
-// and live-output safety.
-class ArrangementsTest : public OperatorHarness
+// across Library songs, Service song items, busy DB locks, and live-output safety.
+// tst_planningcenterorder has the cases for a Planning Center order.
+class ArrangementsTest : public ArrangementHarness
 {
     Q_OBJECT
-
-private:
-    QString createMultiGroupSong(const QString &title = QStringLiteral("Test Song"))
-    {
-        const QString lyrics = QStringLiteral(
-            "[Verse 1]\nLine V1\n\n"
-            "[Chorus]\nLine C1\n\n"
-            "[Bridge]\nLine B1");
-        if (!m_songs->createFromPaste(title, lyrics))
-            return {};
-        return m_songs->selectedId();
-    }
-
-    static QStringList sequenceLabels(const ArrangementEditor &editor)
-    {
-        QStringList labels;
-        for (const QVariant &v : editor.sequence())
-            labels << v.toMap().value(QStringLiteral("label")).toString();
-        return labels;
-    }
-
-    static QString idOf(const QUuid &id) { return id.toString(QUuid::WithoutBraces); }
-
-    static QStringList slideLabels(const QVariantList &slides)
-    {
-        QStringList labels;
-        for (const QVariant &v : slides)
-            labels << v.toMap().value(QStringLiteral("groupLabel")).toString();
-        return labels;
-    }
-
-    // Drags `chip` from `grab` onto the left edge of `target` in steps, like a hand, and releases.
-    // False if it picked up another chip or wouldn't drop in `slot`. On a slow CI runner a drag
-    // once pressed a Chorus chip instead of Bridge (#216), so positions are read only once the
-    // window has finished laying out.
-    [[nodiscard]] static bool dragChip(QQuickWindow *window, QQuickItem *bar, QQuickItem *chip, QPointF grab,
-                                       QQuickItem *target, const QString &label, int slot)
-    {
-        // A frame renders only after every pending polish (the chips' Flow layout) has run. The
-        // first frame may have been polished before the last change, so wait for a second.
-        QSignalSpy frames(window, &QQuickWindow::frameSwapped);
-        for (int n = 1; n <= 2; ++n) {
-            window->update();
-            if (!QTest::qWaitFor([&] { return frames.count() >= n; })) {
-                qWarning() << "no frame rendered before the drag";
-                return false;
-            }
-        }
-        const QPoint from = chip->mapToScene(grab).toPoint();
-        const QPoint to = target->mapToScene(QPointF(4, target->height() / 2)).toPoint();
-        QTest::mousePress(window, Qt::LeftButton, {}, from);
-        constexpr int steps = 5;
-        for (int i = 1; i <= steps; ++i)
-            QTest::mouseMove(window, from + (to - from) * i / steps);
-        // Mouse events are delivered synchronously, so the bar's drag state is final here.
-        QQuickItem *ghost = findItem(bar, "arrangementDragGhostLabel");
-        const QString dragged = ghost && bar->property("dragging").toBool() ? ghost->property("text").toString() : QString();
-        const int dropSlot = bar->property("dropSlot").toInt();
-        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
-        if (dragged != label || dropSlot != slot) {
-            qWarning() << "dragged" << dragged << "to slot" << dropSlot << "instead of" << label << "to slot" << slot;
-            return false;
-        }
-        return QTest::qWaitFor([bar] { return !bar->property("dragging").toBool(); });
-    }
-
-    // Opens the bar's editor on a song, or on item `itemId` of the open service.
-    void openEditor(ArrangementEditor &editor, const QString &songId, const QString &itemId = {})
-    {
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        if (!itemId.isEmpty()) {
-            editor.setServiceId(m_services->openId());
-            editor.setItemId(itemId);
-        }
-        editor.setActive(true);
-    }
-
-    // Adds the song to a new service, with a Planning Center order. Returns the item's id, or "" on failure.
-    QString addWithOrder(const QString &songId, const QStringList &order)
-    {
-        if (!m_services->createService(QStringLiteral("Imported Sunday")) || !m_services->addSong(songId))
-            return {};
-        ServiceStore store(*m_songs->library());
-        const QString serviceId = m_services->openId();
-        std::optional<Service> service = store.load(QUuid::fromString(serviceId));
-        if (!service)
-            return {};
-        service->items[0].customSequence = order;
-        if (!store.save(*service).ok || !m_services->openService(serviceId))
-            return {};
-        return idOf(service->items[0].id);
-    }
 
 private slots:
     void init() { QVERIFY(initHarness()); }
@@ -435,160 +338,6 @@ private slots:
         QVERIFY(guard.onAir().changingItemArrangement(itemId, brief, editor.arrangements()));
         QVERIFY(editor.selectArrangement(brief));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line B1"));
-    }
-
-    // A Planning Center custom sequence displays as "This service (Planning Center)" and
-    // materializes into a real named arrangement once edited (clearing customSequence).
-    void pcoCustomSequenceMaterializesOnEdit()
-    {
-        const QString songId = createMultiGroupSong(QStringLiteral("PCO Song"));
-        QVERIFY(!addWithOrder(songId, {"Chorus", "Verse 1"}).isEmpty());
-        const QVariantMap item = m_services->items()[0].toMap();
-        QVERIFY(item.value("hasCustomSequence").toBool());
-        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1"}));
-
-        ArrangementEditor editor;
-        openEditor(editor, songId, item.value("id").toString());
-        QVERIFY(editor.activeIsCustom());
-        QCOMPARE(sequenceLabels(editor), (QStringList{"Chorus", "Verse 1"}));
-
-        // Appending Bridge materializes a real arrangement and clears customSequence.
-        const QString bridgeId = editor.groups()[2].toMap().value("id").toString();
-        QVERIFY(editor.insertStep(bridgeId, -1));
-        QVERIFY(!editor.activeIsCustom());
-        QCOMPARE(editor.activeArrangementName(), QStringLiteral("This service"));
-        QVERIFY(!m_services->items()[0].toMap().value("hasCustomSequence").toBool());
-        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1", "Bridge"}));
-    }
-
-    // Every edit to a Planning Center order stores it as an arrangement, without the steps that the song has no
-    // group for. If one of those steps is live, the edit changes the slide on screen, so the app asks first (#595).
-    void editingAPlanningCenterOrderAsksIfTheLiveSlideGoes_data()
-    {
-        using Edit = std::function<bool(ArrangementEditor &)>;
-        QTest::addColumn<Edit>("edit");
-        QTest::addColumn<QList<int>>("stepsAfter");   // of the steps in the bar: 0 is the verse, 1 the chorus
-        QTest::addColumn<int>("live");
-        QTest::addColumn<bool>("goes");
-        const auto rows = [](const char *name, const Edit &edit, const QList<int> &after, bool verseGoes) {
-            QTest::addRow("%s, blank step live", name) << edit << after << 0 << true;
-            QTest::addRow("%s, verse live", name) << edit << after << 1 << verseGoes;
-            QTest::addRow("%s, chorus live", name) << edit << after << 2 << false;
-        };
-        rows("add", [](ArrangementEditor &e) { return e.insertStep(e.groups()[0].toMap().value("id").toString(), -1); }, {0, 1, 0}, false);
-        rows("move", [](ArrangementEditor &e) { return e.moveStep(0, 1); }, {1, 0}, false);
-        rows("remove", [](ArrangementEditor &e) { return e.removeStep(0); }, {1}, true);
-        rows("new", [](ArrangementEditor &e) { return !e.createArrangement("Sunday").isEmpty(); }, {0, 1}, false);
-    }
-
-    void editingAPlanningCenterOrderAsksIfTheLiveSlideGoes()
-    {
-        QFETCH(std::function<bool(ArrangementEditor &)>, edit);
-        QFETCH(QList<int>, stepsAfter);
-        QFETCH(int, live);
-        QFETCH(bool, goes);
-        const QString songId = createMultiGroupSong();
-        const QString itemId = addWithOrder(songId, {"Intro", "Verse 1", "Chorus"});
-        QVERIFY(!itemId.isEmpty());
-        ArrangementEditor editor;
-        openEditor(editor, songId, itemId);
-        QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", "Chorus"}));
-        QStringList after;
-        for (const int step : std::as_const(stepsAfter))
-            after << editor.sequence()[step].toMap().value("groupId").toString();
-
-        QVERIFY(m_services->goLive(0, live));
-        const QString onScreen = m_live->currentText();
-        QCOMPARE(onScreen, (QStringList{"", "Line V1", "Line C1"})[live]);
-        const AirGuard guard(m_live);
-        QCOMPARE(guard.onAir().changingItemOrder(itemId, after), goes);
-        QVERIFY(edit(editor));
-        QCOMPARE(m_live->currentText() != onScreen, goes);
-        QCOMPARE(sequenceLabels(editor).size(), stepsAfter.size());
-    }
-
-    // Each way to change the order in the bar asks first. Cancel leaves the order as it was (#595).
-    void theBarAsksBeforeAnEditDropsTheLiveBlankStep()
-    {
-        const QString songId = createMultiGroupSong(QStringLiteral("Blank Intro Song"));
-        QVERIFY(!addWithOrder(songId, {"Intro", "Verse 1", "Chorus"}).isEmpty());
-        QQuickWindow *window = loadOperatorWindow();
-        QVERIFY(window);
-        window->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(window));
-        window->resize(1280, 800);
-        QQuickItem *bar = nullptr;
-        const auto openBar = [&] {   // with the blank step live
-            m_services->select(0);
-            QQuickItem *toggle = nullptr;
-            return m_services->goLive(0, 0) && QTest::qWaitFor([&] {
-                toggle = findItem(window->contentItem(), "gridArrangements0");
-                bar = findItem(window->contentItem(), "serviceArrangementBar0");
-                return toggle && toggle->isVisible() && bar && !bar->isVisible();
-            }) && (click(window, toggle), QTest::qWaitFor([&] { return bar->isVisible() && findItem(bar, "sequenceStepChip_0"); }));
-        };
-        QVERIFY(openBar());
-
-        QObject *question = nullptr;
-        const auto asked = [&](const QString &title) {
-            return QTest::qWaitFor([&] {
-                question = bar->findChild<QObject *>("arrangementOrderDialog");
-                return question && question->property("opened").toBool() && question->property("title").toString() == title;
-            });
-        };
-        const auto cancelled = [&] {
-            QTest::keyClick(window, Qt::Key_Return);   // Cancel is the default
-            return QTest::qWaitFor([&] { return !question->property("visible").toBool(); })
-                   && m_services->items()[0].toMap().value("hasCustomSequence").toBool() && m_live->currentText().isEmpty();
-        };
-        click(window, findItem(bar, "masterGroupChip_2"));
-        QVERIFY(asked(QStringLiteral("Add \"Bridge\" to the order?")));
-        QCOMPARE(question->property("message").toString(),
-                 QStringLiteral("The live slide has no lyrics, and the new order leaves it out. Lyrics will appear on the screen. "
-                                "This can't be undone."));
-        snapshot(window, "arrangement-blank-step");
-        QVERIFY(cancelled());
-        click(window, findItem(bar, "removeStepButton_1"));
-        QVERIFY(asked(QStringLiteral("Remove \"Chorus\" from the order?")));
-        QVERIFY(cancelled());
-        QQuickItem *chorus = findItem(bar, "sequenceStepChip_1");
-        QVERIFY(dragChip(window, bar, chorus, QPointF(10, chorus->height() / 2), findItem(bar, "sequenceStepChip_0"), "Chorus", 0));
-        QVERIFY(asked(QStringLiteral("Move \"Chorus\" in the order?")));
-        QVERIFY(cancelled());
-        const auto createSunday = [&] {
-            QMetaObject::invokeMethod(bar, "beginCreate");
-            findItem(bar, "arrangementNameInput")->setProperty("text", QStringLiteral("Sunday"));
-            QTest::keyClick(window, Qt::Key_Return);
-        };
-        createSunday();
-        QVERIFY(asked(QStringLiteral("Create the arrangement \"Sunday\"?")));
-        QVERIFY(cancelled());
-
-        click(window, findItem(bar, "masterGroupChip_2"));
-        QVERIFY(asked(QStringLiteral("Add \"Bridge\" to the order?")));
-        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
-        QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
-        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
-
-        // An order with no steps leaves the old slide up, so it's the next edit that takes the slide off.
-        QVERIFY(!addWithOrder(songId, {"Intro", "Verse 1"}).isEmpty());
-        QVERIFY(openBar());
-        click(window, findItem(bar, "removeStepButton_0"));
-        QVERIFY(asked(QStringLiteral("Remove \"Verse 1\" from the order?")));
-        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
-        QTRY_VERIFY(!findItem(bar, "sequenceStepChip_0") && !question->property("visible").toBool());
-        QVERIFY(m_live->currentText().isEmpty());
-        createSunday();   // it has no steps either, so nothing asks
-        QTRY_COMPARE(bar->property("activeArrangementName").toString(), QStringLiteral("Sunday"));
-        click(window, findItem(bar, "masterGroupChip_1"));
-        QVERIFY(asked(QStringLiteral("Add \"Chorus\" to the order?")));
-        QTest::keyClick(window, Qt::Key_Return);
-        QTRY_VERIFY(!question->property("visible").toBool());
-        click(window, findItem(bar, "resetArrangementButton"));
-        QVERIFY(asked(QStringLiteral("Reset the order to all groups?")));
-        QVERIFY(m_live->currentText().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
-        QTRY_COMPARE(m_live->currentText(), QStringLiteral("Line V1"));
     }
 
     // The question before an arrangement is deleted names the items that lose it (#580).

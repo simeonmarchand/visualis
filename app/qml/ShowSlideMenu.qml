@@ -60,12 +60,12 @@ Item {
     // Whether one of the slides is on air now, from this item, another item or service, or the library.
     // Disable and Delete would take that slide off the screen, so they're disabled then (#514).
     readonly property bool live: AirGuard.onAir.disabling(slides)
-    readonly property string liveTip: count > 1 ? "One of these slides is on screen now." : "This slide is on screen now."
+    readonly property string liveTip: count > 1 ? "One of these slides is live now." : "This slide is live now."
     // Whether Delete, Cut and Group would change what's on air: the slide on air, or an earlier one in
     // its group, which renumbers it.
     readonly property bool removalChangesAir: AirGuard.onAir.removing(songId, slideKey)
     readonly property string removeTip: live ? liveTip
-        : removalChangesAir ? "Removing it would change the slide that's on screen now." : ""
+        : removalChangesAir ? "Removing it would change the slide that's live now." : ""
     // Whether Paste would change what's on air (#530). A slide pasted after an earlier slide of the
     // live slide's group renumbers the live slide.
     readonly property bool pasteChangesAir: AirGuard.onAir.insertingAfter(songId, slideKey)
@@ -324,7 +324,7 @@ Item {
             text: "Paste"
             shortcutText: "\u2318V"
             enabled: root.canInsert && root.session.hasCopiedSlide
-            toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's on screen now." : ""
+            toolTip: root.pasteChangesAir ? "Pasting here would change the slide that's live now." : ""
             onTriggered: root.paste()
         }
         VMenuItem {

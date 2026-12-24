@@ -19,9 +19,9 @@ QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
 QStringList stepGroupIds(const QList<QUuid> &order);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
-// is up on any output. A blank step is on air while its empty text or lower third isn't cleared (#595). A slide is
-// still on air under black or the logo, because it comes back when they are turned off. A cleared slide isn't on air,
-// although the stage still shows it, dimmed (#580).
+// is up on any output. An empty text layer or lower third also counts until it's cleared (#597). For a blank
+// step, only that layer counts (#595). A slide under black or the logo is still on air, because it shows again
+// when they are turned off. A cleared slide isn't on air, although the stage still shows it dimmed (#580).
 //
 // Each function says whether an edit would change what's on air.
 struct OnAir
@@ -53,9 +53,9 @@ public:
     // that disappears.
     Q_INVOKABLE bool removingStep(const QString &songId, const QString &arrangementId, const QString &groupId,
                                   const QVariantList &sequence, const QVariantList &arrangements) const;
-    // For an edit to the Planning Center order of service item `itemId`. `groupIds` are the groups left in the order.
-    // Their position doesn't matter. The edit stores the order as an arrangement, which can't hold a step that the
-    // song has no group for, such as "Intro". That step goes live as a blank slide. Any edit takes it off (#595).
+    // Checks an edit to the Planning Center order of service item `itemId`. `groupIds` are the groups left in the
+    // order, including the groups of its blank steps (#596). Their position doesn't matter. An arrangement can't hold
+    // a blank step, so leave those groups out if the edit turns the order into an arrangement.
     // Also for an edit to a named arrangement that lost all its steps. The live copy keeps the old slide until then.
     Q_INVOKABLE bool changingItemOrder(const QString &itemId, const QStringList &groupIds) const;
     // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live

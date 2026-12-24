@@ -1111,6 +1111,19 @@ bool ServiceList::setItemArrangement(const QString &serviceId, const QString &it
         tr("The arrangement wasn't changed: the library is in use by another program. Try again."));
 }
 
+bool ServiceList::setItemOrder(const QString &serviceId, const QString &itemId, const QStringList &labels)
+{
+    return applyToOpenItem(
+        requireItem(serviceId, itemId),
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind != ServiceItem::Kind::Song)
+                return tr("Nothing was changed: only songs have an order.");
+            s.items[i].customSequence = labels;
+            return QString();
+        },
+        tr("The order wasn't changed: the library is in use by another program. Try again."));
+}
+
 bool ServiceList::itemArrangementInfo(const QString &serviceId, const QString &itemId,
                                       QString *arrangementId, QStringList *customSequence) const
 {

@@ -3,7 +3,6 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/airguard.h"
-#include "song/labels.h"
 #include "song/songlimits.h"
 
 #include <QQmlEngine>
@@ -23,6 +22,31 @@ QString idText(const QUuid &id)
 QString busyMessage()
 {
     return QStringLiteral("Couldn't save arrangement: the library is in use by another program. Try again.");
+}
+
+// One entry of `sequence`.
+QVariantMap stepEntry(int index, const Group &g)
+{
+    return {
+        {QStringLiteral("stepIndex"), index},
+        {QStringLiteral("groupId"), idText(g.id)},
+        {QStringLiteral("label"), g.label.isEmpty() ? QStringLiteral("Group") : g.label},
+        {QStringLiteral("color"), g.color},
+        {QStringLiteral("slideCount"), int(g.slides.size())},
+        {QStringLiteral("isBlank"), false},
+    };
+}
+
+QVariantMap blankStepEntry(int index, const OrderStep &step)
+{
+    return {
+        {QStringLiteral("stepIndex"), index},
+        {QStringLiteral("groupId"), idText(step.groupId)},
+        {QStringLiteral("label"), step.blankLabel},
+        {QStringLiteral("color"), QString()},
+        {QStringLiteral("slideCount"), 1},
+        {QStringLiteral("isBlank"), true},
+    };
 }
 
 } // namespace
@@ -153,7 +177,7 @@ void ArrangementEditor::setActive(bool active)
         reload();
     } else {
         m_song = Song{};
-        m_customSteps.clear();
+        m_order = {};
         emit changed();
     }
 }
@@ -162,7 +186,7 @@ void ArrangementEditor::reload()
 {
     SongLibrary *lib = songs();
     const QUuid uuid = QUuid::fromString(m_songId);
-    m_customSteps.clear();
+    m_order = {};
     if (!lib || uuid.isNull()) {
         m_song = Song{};
         emit changed();
@@ -182,13 +206,7 @@ void ArrangementEditor::reload()
         const bool targetDiff = (m_itemArrangementId != nextArrId || m_hasCustomSequence != nextCustom);
         m_itemArrangementId = nextArrId;
         m_hasCustomSequence = nextCustom;
-        if (nextCustom && !m_song.id.isNull()) {
-            const SequenceMatch match = matchSequence(customLabels, m_song.groups);
-            for (const QUuid &gid : match.steps) {
-                if (!gid.isNull())
-                    m_customSteps << gid;
-            }
-        }
+        m_order = ItemOrder(m_song.groups, QUuid::fromString(m_itemId), customLabels);
         if (targetDiff)
             emit targetChanged();
     }
@@ -215,7 +233,7 @@ QUuid ArrangementEditor::defaultNamedId() const
 QUuid ArrangementEditor::effectiveNamedId() const
 {
     if (inService()) {
-        if (!m_customSteps.isEmpty())
+        if (hasOwnOrder())
             return {};
         const QUuid itemArr = QUuid::fromString(m_itemArrangementId);
         if (!itemArr.isNull() && m_song.arrangement(itemArr))
@@ -228,8 +246,8 @@ QList<QUuid> ArrangementEditor::effectiveSequence() const
 {
     if (m_song.id.isNull())
         return {};
-    if (!m_customSteps.isEmpty())
-        return m_customSteps;
+    if (hasOwnOrder())
+        return m_order.songGroupIds();
     if (const QUuid named = effectiveNamedId(); !named.isNull()) {
         if (const Arrangement *a = m_song.arrangement(named))
             return a->sequence;
@@ -256,12 +274,12 @@ QVariantList ArrangementEditor::arrangements() const
     QVariantList list;
     if (!loaded())
         return list;
-    const bool hasCustom = !m_customSteps.isEmpty();
+    const bool hasCustom = hasOwnOrder();
     if (hasCustom) {
         list.append(QVariantMap{
             {QStringLiteral("id"), QString::fromLatin1(kCustomId)},
             {QStringLiteral("name"), QStringLiteral("This service (Planning Center)")},
-            {QStringLiteral("groupIds"), stepGroupIds(m_customSteps)},
+            {QStringLiteral("groupIds"), stepGroupIds(m_order.groupIds())},
             {QStringLiteral("isDefault"), false},
             {QStringLiteral("isMaster"), false},
             {QStringLiteral("isCustom"), true},
@@ -314,7 +332,7 @@ QString ArrangementEditor::activeArrangementId() const
 {
     if (!loaded())
         return {};
-    if (!m_customSteps.isEmpty())
+    if (hasOwnOrder())
         return QString::fromLatin1(kCustomId);
     return idText(effectiveNamedId());
 }
@@ -323,7 +341,7 @@ QString ArrangementEditor::activeArrangementName() const
 {
     if (!loaded())
         return {};
-    if (!m_customSteps.isEmpty())
+    if (hasOwnOrder())
         return QStringLiteral("This service (Planning Center)");
     if (const Arrangement *a = m_song.arrangement(effectiveNamedId()))
         return a->name;
@@ -332,7 +350,7 @@ QString ArrangementEditor::activeArrangementName() const
 
 bool ArrangementEditor::activeIsDefault() const
 {
-    if (!loaded() || !m_customSteps.isEmpty())
+    if (!loaded() || hasOwnOrder())
         return false;
     const QUuid named = effectiveNamedId();
     return named.isNull() || named == defaultNamedId();
@@ -340,7 +358,7 @@ bool ArrangementEditor::activeIsDefault() const
 
 bool ArrangementEditor::activeIsCustom() const
 {
-    return loaded() && !m_customSteps.isEmpty();
+    return loaded() && hasOwnOrder();
 }
 
 bool ArrangementEditor::activeIsNamed() const
@@ -351,18 +369,16 @@ bool ArrangementEditor::activeIsNamed() const
 QVariantList ArrangementEditor::sequence() const
 {
     QVariantList list;
+    if (hasOwnOrder()) {
+        const QList<OrderStep> steps = m_order.steps();
+        for (int i = 0; i < steps.size(); ++i)
+            list.append(steps[i].isBlank() ? blankStepEntry(i, steps[i]) : stepEntry(i, *m_song.group(steps[i].groupId)));
+        return list;
+    }
     const QList<QUuid> order = effectiveSequence();
     for (int i = 0; i < order.size(); ++i) {
-        const Group *g = m_song.group(order[i]);
-        if (!g)
-            continue;
-        list.append(QVariantMap{
-            {QStringLiteral("stepIndex"), i},
-            {QStringLiteral("groupId"), idText(g->id)},
-            {QStringLiteral("label"), g->label.isEmpty() ? QStringLiteral("Group") : g->label},
-            {QStringLiteral("color"), g->color},
-            {QStringLiteral("slideCount"), int(g->slides.size())},
-        });
+        if (const Group *g = m_song.group(order[i]))
+            list.append(stepEntry(i, *g));
     }
     return list;
 }
@@ -370,19 +386,6 @@ QVariantList ArrangementEditor::sequence() const
 Arrangement *ArrangementEditor::ensureMutableArrangement(Song &candidate, QUuid &outId, bool &bindServiceItem)
 {
     bindServiceItem = false;
-    if (!m_customSteps.isEmpty()) {
-        // Preserve Master as "Default" if the song had no arrangements yet so Library isn't hijacked.
-        if (candidate.arrangements.isEmpty()) {
-            Arrangement def{QUuid::createUuid(), QStringLiteral("Default"), masterOrder(), {}};
-            candidate.arrangements << def;
-            candidate.defaultArrangement = def.id;
-        }
-        Arrangement a{QUuid::createUuid(), QStringLiteral("This service"), m_customSteps, {}};
-        candidate.arrangements << a;
-        outId = a.id;
-        bindServiceItem = true;
-        return &candidate.arrangements.last();
-    }
     const QUuid named = effectiveNamedId();
     if (!named.isNull()) {
         for (Arrangement &a : candidate.arrangements) {
@@ -412,6 +415,31 @@ bool ArrangementEditor::mutateActiveSequence(const std::function<bool(Arrangemen
     if (!a || !edit(*a))
         return false;
     return commitSong(std::move(candidate), bindService ? targetId : QUuid());
+}
+
+bool ArrangementEditor::refuse(const QString &why)
+{
+    m_error = why;
+    emit changed();
+    return false;
+}
+
+bool ArrangementEditor::commitOrder(const ItemOrder &order)
+{
+    if (order.labels() == m_order.labels())
+        return false;
+    if (const QString problem = order.problem(); !problem.isEmpty())
+        return refuse(problem);
+    ServiceList *svc = services();
+    m_committing = true;
+    const bool saved = svc && svc->setItemOrder(m_serviceId, m_itemId, order.labels());
+    m_committing = false;
+    if (!saved)
+        return refuse(svc && !svc->report().isEmpty() ? svc->report() : busyMessage());
+    m_order = order;
+    m_error.clear();
+    emit changed();
+    return true;
 }
 
 bool ArrangementEditor::commitSong(Song &&candidate, const QUuid &bindServiceTo, bool clearServiceToDefault)
@@ -455,7 +483,7 @@ bool ArrangementEditor::commitSong(Song &&candidate, const QUuid &bindServiceTo,
         } else {
             m_itemArrangementId = targetArr;
             m_hasCustomSequence = false;
-            m_customSteps.clear();
+            m_order = {};
         }
     }
     m_committing = false;
@@ -486,7 +514,7 @@ bool ArrangementEditor::selectArrangement(const QString &arrangementId)
         m_error.clear();
         m_itemArrangementId.clear();
         m_hasCustomSequence = false;
-        m_customSteps.clear();
+        m_order = {};
         emit changed();
         return true;
     }
@@ -513,7 +541,7 @@ bool ArrangementEditor::selectArrangement(const QString &arrangementId)
         m_error.clear();
         m_itemArrangementId = idText(uuid);
         m_hasCustomSequence = false;
-        m_customSteps.clear();
+        m_order = {};
         emit changed();
         return true;
     }
@@ -601,6 +629,8 @@ bool ArrangementEditor::makeDefaultArrangement(const QString &arrangementId)
 
 bool ArrangementEditor::resetToMasterOrder()
 {
+    if (hasOwnOrder())
+        return refuse(QStringLiteral("Planning Center's order can't be reset. Use New to make an arrangement first."));
     const QList<QUuid> order = masterOrder();
     return mutateActiveSequence([&](Arrangement &a) {
         if (a.sequence == order)
@@ -613,8 +643,16 @@ bool ArrangementEditor::resetToMasterOrder()
 bool ArrangementEditor::insertStep(const QString &groupId, int atIndex)
 {
     const QUuid gid = QUuid::fromString(groupId);
-    if (gid.isNull() || !m_song.group(gid))
+    const Group *group = gid.isNull() ? nullptr : m_song.group(gid);
+    if (!group)
         return false;
+    if (hasOwnOrder()) {
+        if (!m_order.canHold(*group)) {
+            return refuse(QStringLiteral("\"%1\" can't go into Planning Center's order. Use New to make an arrangement first.")
+                              .arg(group->label.isEmpty() ? QStringLiteral("Group") : group->label));
+        }
+        return commitOrder(m_order.inserted(group->label, atIndex));
+    }
     return mutateActiveSequence([&](Arrangement &a) {
         const int pos = (atIndex < 0 || atIndex > a.sequence.size()) ? int(a.sequence.size()) : atIndex;
         a.sequence.insert(pos, gid);
@@ -626,6 +664,8 @@ bool ArrangementEditor::moveStep(int fromIndex, int toIndex)
 {
     if (fromIndex == toIndex)
         return false;
+    if (hasOwnOrder())
+        return commitOrder(m_order.moved(fromIndex, toIndex));
     return mutateActiveSequence([&](Arrangement &a) {
         if (fromIndex < 0 || fromIndex >= a.sequence.size()
             || toIndex < 0 || toIndex >= a.sequence.size())
@@ -637,10 +677,29 @@ bool ArrangementEditor::moveStep(int fromIndex, int toIndex)
 
 bool ArrangementEditor::removeStep(int index)
 {
+    if (hasOwnOrder())
+        return commitOrder(m_order.removed(index));
     return mutateActiveSequence([&](Arrangement &a) {
         if (index < 0 || index >= a.sequence.size())
             return false;
         a.sequence.removeAt(index);
         return true;
     });
+}
+
+QStringList ArrangementEditor::groupIdsAfterRemove(int index) const
+{
+    if (hasOwnOrder()) {
+        const ItemOrder after = m_order.removed(index);
+        return stepGroupIds((after.problem().isEmpty() ? after : m_order).groupIds());
+    }
+    QList<QUuid> order = effectiveSequence();
+    if (index >= 0 && index < order.size())
+        order.removeAt(index);
+    return stepGroupIds(order);
+}
+
+QStringList ArrangementEditor::newArrangementGroupIds() const
+{
+    return stepGroupIds(effectiveSequence());
 }
