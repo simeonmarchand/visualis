@@ -670,7 +670,8 @@ bool LiveState::advanceBackground(const QUuid &asset)
 {
     BackgroundLayer next{BackgroundRef::media(asset), m_background.cleared, pickTransition()};
     next.playlist = m_background.playlist;
-    next.runMuted = m_background.muted.value_or(m_background.runMuted);
+    // On a still, `muted` can only be from before the run, when it did nothing.
+    next.runMuted = m_showingStill ? m_background.runMuted : m_background.muted.value_or(m_background.runMuted);
     const bool shown = applyBackground(next);
     emit changed();
     return shown;

@@ -669,6 +669,33 @@ private slots:
         QCOMPARE(m_player->muted(), muted);
     }
 
+    // The mute key pressed on a still outside a playlist does nothing visible, so it mustn't decide how the
+    // videos of a later run start.
+    void aMuteKeyPressedOnAStillBeforeTheRunDoesntCount_data()
+    {
+        QTest::addColumn<int>("before");
+        QTest::addColumn<int>("during");
+        QTest::addColumn<bool>("muted");
+        QTest::newRow("once before, once during") << 1 << 1 << true;
+        QTest::newRow("twice before, none during") << 2 << 0 << false;
+    }
+    void aMuteKeyPressedOnAStillBeforeTheRunDoesntCount()
+    {
+        QFETCH(int, before);
+        QFETCH(int, during);
+        const QUuid a = still("a", 5'000), v = video("v", MediaAsset::AtEnd::Next);
+        const QUuid list = playlist({a, v});
+        pick(a, {});
+        for (int i = 0; i < before; ++i)
+            QVERIFY(m_live->toggleBackgroundMuted());
+        pick(a, list);
+        for (int i = 0; i < during; ++i)
+            QVERIFY(m_live->toggleBackgroundMuted());
+        pass(5'000);
+        ready("v");
+        QTEST(m_player->muted(), "muted");
+    }
+
     void blackAndTheLogoDontStopIt()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000);

@@ -66,7 +66,8 @@ class LiveState : public QObject
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
-    // Whether the operator's mute lasts for the later videos of the run through a playlist (#574).
+    // Whether the run through a playlist is muted from an earlier file or on this still (#574). A mute
+    // pressed on the video on screen isn't included, although it lasts for the later videos too.
     Q_PROPERTY(bool backgroundRunMuted READ backgroundRunMuted NOTIFY changed)
     // The background layer's asset id without braces, or its color "#RRGGBB" (#399). Empty for
     // none.
@@ -224,10 +225,10 @@ public:
     bool toggleBackgroundPaused();
     // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
     // a video that loops is muted and one that plays once is heard. A new background starts from its
-    // own end action. In a run through a playlist (#574), a mute lasts for the later videos too, and on
-    // a still this mutes or unmutes the videos after it. Returns false, and does nothing, when there is no background or while it isn't
-    // on screen yet (see backgroundShowing), so a press during a load never changes the next video's
-    // sound.
+    // own end action. In a run through a playlist (#574), a mute lasts for the later videos too, and
+    // on a still this mutes or unmutes the videos after it. Returns false, and does nothing, when
+    // there is no background or while it isn't on screen yet (see backgroundShowing), so a press
+    // during a load never changes the next video's sound.
     bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
