@@ -14,6 +14,9 @@ VDialog {
     property string acceptText: "OK"
     property string acceptVariant: "primary"
     property string acceptIcon: ""
+    // A second action, such as Discard. Its button shows when it has a text. Callers act in onAlternate.
+    property string alternateText: ""
+    signal alternate()
 
     // Whether there is still something to ask. When this turns false, the dialog closes and does nothing.
     property bool needed: true
@@ -50,6 +53,17 @@ VDialog {
         }
 
         Item { Layout.fillWidth: true }
+
+        VButton {
+            objectName: "dialogAlternate"
+            visible: dialog.alternateText !== ""
+            text: dialog.alternateText
+            variant: "secondary"
+            onClicked: {
+                dialog.close()
+                dialog.alternate()
+            }
+        }
 
         VButton {
             objectName: "dialogAccept"

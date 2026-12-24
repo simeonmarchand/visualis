@@ -1,5 +1,8 @@
+#include "library/heldtyping.h"
 #include "operatorharness.h"
+#include "output/airquestions.h"
 #include "output/outputcontroller.h"
+#include "song/songtext.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -63,6 +66,33 @@ private slots:
         QVERIFY(window->isVisible() && audience->isVisible());
         QCOMPARE(m_live->slideIndex(), 0);
         QVERIFY(!m_live->textCleared());
+    }
+
+    // Typing that Reflow holds adds no question of its own (#581). Quit saves it, and the outputs stay as they are.
+    void quittingWithHeldTypingAsksOnce()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->goLive(0));
+        const QString songId = m_live->songId(), live = m_live->currentText();
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songId), Q_ARG(QString, "reflow"));
+        QQuickItem *text = findItem(item(window, "reflowView"), "lyricsText");
+        QTRY_VERIFY(text->isVisible());
+        text->forceActiveFocus();
+        text->setProperty("cursorPosition", int(text->property("text").toString().indexOf("Amazing")));
+        QTest::keyClick(window, 'x');   // and no pause
+        auto *questions = m_engine->singletonInstance<AirQuestions *>("Visualis.Ui", "AirQuestions");
+        QSignalSpy asked(questions, &AirQuestions::quitAsked);
+        QObject *question = window->findChild<QObject *>("quitDialog");
+        QVERIFY(!window->close());
+        QTRY_VERIFY(question->property("opened").toBool());
+        window->grabWindow();
+        click(window, findItem(question->property("footer").value<QQuickItem *>(), "dialogAccept"));
+        QTRY_VERIFY(!window->isVisible());
+        QCOMPARE(asked.count(), 1);
+        QVERIFY(!window->findChild<QObject *>("heldTypingDialog")->property("visible").toBool());
+        m_engine->singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping")->finish();   // aboutToQuit, which no test sends
+        QVERIFY(lyricsText(*m_songs->loadSong(QUuid::fromString(songId))).contains("xAmazing"));
+        QCOMPARE(m_live->currentText(), live);
     }
 
     // Asking to quit again brings the operator window back with the question, in case Settings covers it.

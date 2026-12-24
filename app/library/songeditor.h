@@ -1,10 +1,12 @@
 #pragma once
 
 #include "library/edithistory.h"
+#include "library/library.h"
 #include "library/slidesession.h"
 #include "live/slidechange.h"
 #include "song/grouplist.h"
 #include "song/song.h"
+#include "song/songstore.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -143,6 +145,9 @@ public:
     // `credits`. Credits missing from `fields` keep their values. Logs any unknown name.
     Q_INVOKABLE void setCredits(const QVariantMap &fields);
     Q_INVOKABLE void applyLyrics(const QString &text);
+    // Like applyLyrics, but if the library doesn't take the save, the song stays as it was and nothing is
+    // tried again. Reflow's typing uses it (#581): by the time of another try, the song can be live.
+    visualis::SongStore::Result saveLyrics(const QString &text, visualis::Library::Transaction::Lock lock);
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads
     // the text; "" if the song has no such slide (yet).
     Q_INVOKABLE QString slideKeyAt(const QString &text, int position) const;
@@ -282,6 +287,10 @@ public:
     // it right after that call.
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
+    // Shows the library's copy if something outside the editor changed or deleted the song, and then resets
+    // the history. Reflow calls this before it saves typing (#581), so it never overwrites a
+    // newer copy. Does nothing while an edit here isn't saved yet.
+    void refreshFromLibrary();
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps
     // the edit and is tried again; any other failure goes back to what's stored. After a
     // lyrics or other edit that didn't save, it's false too: the next whole save that works takes it.
@@ -348,6 +357,10 @@ private:
     // `selectedBefore` as its selection, or else the slides selected now.
     void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {},
               qint64 mergeMs = History::kMergeMs);
+    // What save() does once the library has answered with `r`.
+    void finishSave(const visualis::SongStore::Result &r, const QString &mergeKey,
+                    const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs);
+    void takeLyrics(const QString &text);   // into m_song, for the two above
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const { return parseSlideKey(m_song, key); }
@@ -398,8 +411,9 @@ private:
     void resetHistory();   // another song, or another copy of this one
     void showStep(std::optional<History::Step> step);
     // Saves a pending edit, then compares the library's copy with m_song. If something outside the
-    // editor changed or deleted the song, shows the library's copy and returns true.
-    bool takeOutsideChange();
+    // editor changed or deleted the song, shows the library's copy and returns true. `changed` is the
+    // error to show for a changed song.
+    bool takeOutsideChange(const QString &changed);
     // Shows the library's copy with `error` and resets the history. If the library has no copy,
     // the song was deleted.
     void showStored(const std::optional<visualis::Song> &stored, const QString &error);

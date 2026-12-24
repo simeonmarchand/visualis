@@ -110,6 +110,7 @@ qt_add_qml_module(visualis_ui
         qml/ServiceReportLine.qml
         qml/NameDialog.qml
         qml/ConfirmDialog.qml
+        qml/HeldTypingDialog.qml
         qml/DeleteConfirm.qml
         qml/LiveQuestionDialog.qml
         qml/OutputOffDialog.qml
@@ -270,6 +271,9 @@ qt_add_qml_module(visualis_ui
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
         library/songeditor.h library/songeditor.cpp
+        library/heldtyping.h library/heldtyping.cpp
+        library/heldtypingfile.h library/heldtypingfile.cpp
+        library/reflowtyping.h library/reflowtyping.cpp
         library/songusagereportqml.h library/songusagereportqml.cpp
         library/servicelist.h library/servicelist.cpp
         library/templateeditor.cpp

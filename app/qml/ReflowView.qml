@@ -19,28 +19,34 @@ SongSessionView {
     required property PassageEditor readingSession
     property bool showsReading: false
 
+    // Saves the typing after a pause, or holds it while the song is live (#581).
+    readonly property ReflowTyping typing: ReflowTyping {
+        session: view.session
+        document: lyricsArea.textDocument
+        onTextReset: {
+            view._settingText = true
+            lyricsArea.text = text()
+            view._settingText = false
+        }
+    }
+    property bool _settingText: false
+
     function commitPending() {
-        applyPendingLyrics()
+        typing.settle()
         view.session.flush()
     }
 
-    // Lyrics waiting for the typing pause.
-    function applyPendingLyrics() {
-        if (lyricsDirty.running) {
-            lyricsDirty.stop()
-            view.session.applyLyrics(lyricsArea.text)
-        }
-    }
+    // Typing on another slide, or after the text loses focus, is a separate undo step (#404). A key of ""
+    // means text that isn't applied yet, such as a new slide that the operator is typing. The pause applies
+    // it, and the step ends when the key changes to that slide's key.
+    onCursorKeyChanged: if (cursorKey !== "") view.typing.endTypingStep()
 
-    // Applies the typing waiting for a pause and ends its undo step (#404): the next typing, on
-    // another slide or after the text loses focus, undoes on its own. A key of "" is text not yet
-    // applied, such as a new slide being typed: the pause applies it, and the step ends when the
-    // key settles on that slide.
-    function endTypingStep() {
-        applyPendingLyrics()
-        view.session.endTypingStep()
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        autoRepeat: false
+        enabled: view.visible && !view.showsReading && OpenDialogs.count === 0
+        onActivated: view.typing.apply()
     }
-    onCursorKeyChanged: if (cursorKey !== "") endTypingStep()
 
     // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
     // Through `groups` too, so it's found again once a typing pause applies the text: a new
@@ -60,33 +66,19 @@ SongSessionView {
         slides: view.readingSession.previewSlides
     }
 
-    Connections {
-        target: view.session
-        function onLeavingDocument() { view.applyPendingLyrics() }
-        function onLyricsReset() {
-            lyricsArea.text = view.session.lyrics
-            lyricsDirty.stop()
-        }
-    }
-
-    // Typing saves after a short pause, not on every key.
-    Timer {
-        id: lyricsDirty
-        interval: 600
-        onTriggered: view.session.applyLyrics(lyricsArea.text)
-    }
-
     ColumnLayout {
         anchors.fill: parent
         spacing: Theme.sm
         visible: view.session.loaded && !view.showsReading
 
-        // At least as tall as the bar, so the text below doesn't move when the bar shows or hides.
+        // This is at least as tall as the bar and its buttons, so the text below doesn't move when they show or hide.
         RowLayout {
             Layout.fillWidth: true
-            Layout.minimumHeight: songBar.implicitHeight
+            Layout.minimumHeight: Math.max(songBar.implicitHeight, applyButton.implicitHeight)
+            spacing: Theme.sm
             Label {
                 Layout.fillWidth: true
+                Layout.preferredWidth: 0   // in a narrow window, the bar keeps its width
                 text: view.session.title
                 font: Theme.fontTitle
                 elide: Text.ElideRight
@@ -95,6 +87,34 @@ SongSessionView {
                 id: songBar
                 objectName: "reflowOnScreenBar"
                 live: songLive.live
+                // While typing is held (#581), this says so instead. The LIVE marks still show.
+                text: view.typing.held ? view.typing.summary : live ? LiveMark.sentence : ""
+                warns: view.typing.held
+                detail: view.typing.message
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+            }
+            VButton {
+                objectName: "discardTyping"
+                visible: view.typing.held
+                text: "Discard"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: view.typing.discard()
+            }
+            VButton {
+                id: applyButton
+                objectName: "applyTyping"
+                visible: view.typing.held
+                text: "Apply"
+                variant: "primary"
+                compact: true
+                focusPolicy: Qt.NoFocus
+                onClicked: view.typing.apply()
+                VTooltip {
+                    visible: applyButton.hovered
+                    text: "Save, and show it to the audience (⌘Return)"
+                }
             }
         }
         Label {
@@ -108,7 +128,7 @@ SongSessionView {
             objectName: "reflowProblems"
             Layout.fillWidth: true
             visible: text !== ""
-            text: view.problems
+            text: [view.problems, view.typing.problem].filter(s => s !== "").join("\n")
             wrapMode: Text.WordWrap
             color: Theme.warning
         }
@@ -136,10 +156,8 @@ SongSessionView {
                         radius: Theme.radiusSm
                         border.color: lyricsArea.activeFocus ? Theme.accent : Theme.borderDefault
                     }
-                    // The song may have opened before this view was made, missing its lyricsReset.
-                    Component.onCompleted: text = view.session.lyrics
-                    onTextChanged: if (activeFocus) lyricsDirty.restart()
-                    onActiveFocusChanged: if (!activeFocus) view.endTypingStep()
+                    onTextChanged: if (activeFocus && !view._settingText) view.typing.typed(text)
+                    onActiveFocusChanged: if (!activeFocus) view.typing.endTypingStep()
 
                     // The live slide's mark, beside the first line of its block (#578). It is drawn over the text,
                     // not inserted in it, so the text, the caret and the scroll position don't change.
@@ -171,7 +189,7 @@ SongSessionView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
-                slides: view.session.groupSlides   // each group once, as the text has them
+                slides: view.session.groupSlides   // each group once, as the text has them, without held typing
                 currentKey: view.cursorKey
                 liveRow: songLive.row
             }
