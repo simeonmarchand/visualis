@@ -140,7 +140,7 @@ jobs:
     timeout-minutes: 60
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 500MB
+      CCACHE_MAXSIZE: 200MB   # one full build takes about 75 MB
       # Always run the preprocessor. The faster direct mode can miss a new header that now comes
       # first in the include path, and that could hide a broken build.
       CCACHE_NODIRECT: 1
@@ -181,7 +181,8 @@ jobs:
       # By default ccache knows the compiler by the date and size of g++.exe, which only starts the
       # real compiler and assembler. The package versions cover those too.
       # ccache can't cache links, and GNU ld took 14 to 22 minutes for the 150 test programs. lld
-      # takes half a minute. The empty debug flags leave out -g, which nothing here needs.
+      # takes half a minute. The empty debug flags leave out -g, which nothing here needs and which
+      # makes the cache four times as big.
       - name: Configure
         run: |
           compiler=$(pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils | tr '\n' ' ')
