@@ -140,6 +140,29 @@ ColumnLayout {
                 enabled: LiveState.backgroundId !== ""
                 onClicked: Commands.run("fade_background")
             }
+            // The playlist's previous and next file (#423). They're last in the row and it doesn't change
+            // while a file loads, so they stay under the mouse for a second click.
+            Row {
+                objectName: "backgroundSteps"
+                visible: BackgroundSequence.canStep
+
+                VIconButton {
+                    objectName: "backgroundPrevious"
+                    iconName: "skip-back"
+                    tooltipText: "Previous in the playlist"
+                    shortcutText: "\u2318\u2190"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: Commands.run("prev_background")
+                }
+                VIconButton {
+                    objectName: "backgroundNextFile"
+                    iconName: "skip-forward"
+                    tooltipText: "Next in the playlist"
+                    shortcutText: "\u2318\u2192"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: Commands.run("next_background")
+                }
+            }
         }
 
         BackgroundTransport {

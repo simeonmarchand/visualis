@@ -225,6 +225,79 @@ private slots:
         QTRY_VERIFY(!next->isVisible());
     }
 
+    // #423: the rail's previous and next buttons run prev_background and next_background. They're there
+    // only while the background is from a playlist with another file.
+    void theStepButtonsGoThroughThePlaylist()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove"), lamb = importImage("Lamb");
+        const QString loops = playlists()->add("Loops", {cross, dove, lamb});
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *steps = item(window, "backgroundSteps");
+        QVERIFY(m_live->pickBackground(cross));
+        QTRY_COMPARE(item(window, "backgroundStatus")->property("text").toString(), QStringLiteral("Showing a still"));
+        QVERIFY(!steps->isVisible());
+
+        QVERIFY(m_live->pickBackground(cross, loops));
+        QTRY_VERIFY(steps->isVisible());
+        window->grabWindow();   // runs the layouts' polish, which places the row
+        const QPoint next = centre(item(window, "backgroundNextFile"));
+        QTest::mouseClick(window, Qt::LeftButton, {}, next);
+        QTest::mouseClick(window, Qt::LeftButton, {}, next);   // the button hasn't moved
+        QCOMPARE(m_live->backgroundId(), lamb);
+        click(window, "backgroundPrevious");
+        QCOMPARE(m_live->backgroundId(), dove);
+        QTest::keyClick(window, Qt::Key_Right);   // the buttons don't take the slides' keys
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // #423: the Background card's controls fit in the rail at its narrowest.
+    void theStepButtonsFitTheNarrowestRail_data()
+    {
+        QTest::addColumn<QString>("shows");
+        QTest::addColumn<bool>("cleared");
+        QTest::newRow("still") << "still" << false;
+        QTest::newRow("still, cleared") << "still" << true;
+        QTest::newRow("video") << "video" << false;
+        QTest::newRow("no playlist") << "no-playlist" << false;
+    }
+    void theStepButtonsFitTheNarrowestRail()
+    {
+        QFETCH(QString, shows);
+        QFETCH(bool, cleared);
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        const QString loops = playlists()->add("Announcements", {cross, dove});
+        QVERIFY(media()->setStillMs({cross, dove}, 600'000));
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *rail = item(window, "rightRail");
+        QVERIFY(m_live->pickBackground(cross, shows == "no-playlist" ? QString() : loops));
+        QTRY_COMPARE(item(window, "backgroundSteps")->isVisible(), shows != "no-playlist");
+        QTRY_COMPARE(item(window, "backgroundStatus")->property("text").toString(), QStringLiteral("Showing a still"));
+        // Videos don't decode offscreen, so a video's row is shown over the still.
+        if (shows == "video")
+            QVERIFY(QQmlProperty(item(window, "backgroundTransport"), "visible").write(true));
+        if (cleared)
+            m_live->clearBackground();
+        snapshot(window, "rail-" + shows + (cleared ? "-cleared" : "") + "-300");
+        QVERIFY(QQmlProperty(rail, "SplitView.preferredWidth", qmlContext(rail)).write(1));
+        QTRY_COMPARE(rail->width(), 250);
+        window->grabWindow();
+        snapshot(window, "rail-" + shows + (cleared ? "-cleared" : "") + "-250");
+
+        QStringList buttons{"chooseBackground", "backgroundFade"};
+        if (shows != "no-playlist")
+            buttons << "backgroundPrevious" << "backgroundNextFile";
+        if (shows == "video")
+            buttons << "backgroundPlayPause" << "backgroundLoop" << "backgroundMute";
+        const QQuickItem *card = item(window, "templatesButton");   // as wide as the card's contents
+        const QRectF room = card->mapRectToScene(QRectF(0, 0, card->width(), card->height()));
+        for (const QString &name : std::as_const(buttons)) {
+            const QQuickItem *button = item(window, name);
+            const QRectF at = button->mapRectToScene(QRectF(0, 0, button->width(), button->height()));
+            QVERIFY2(button->isVisible() && button->width() >= button->implicitWidth(), qPrintable(name));
+            QVERIFY2(at.left() >= room.left() && at.right() <= room.right() && at.bottom() <= room.top(), qPrintable(name));
+        }
+    }
+
     // In a playlist, the tile's menu also moves the file and removes it from the playlist. All Media's
     // order is fixed, so its menu has none of these items.
     void aTilesMenuInAPlaylistMovesAndRemovesTheFile()
