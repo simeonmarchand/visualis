@@ -19,8 +19,9 @@ QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
 QStringList stepGroupIds(const QList<QUuid> &order);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
-// is up on any output. It is still on air under black or the logo, because it comes back when they are turned
-// off. A cleared slide isn't on air, although the stage still shows it, dimmed (#580).
+// is up on any output. A blank step is on air while its empty text or lower third isn't cleared (#595). A slide is
+// still on air under black or the logo, because it comes back when they are turned off. A cleared slide isn't on air,
+// although the stage still shows it, dimmed (#580).
 //
 // Each function says whether an edit would change what's on air.
 struct OnAir
@@ -29,6 +30,8 @@ struct OnAir
     QML_VALUE_TYPE(onAir)
     // The slide's first line, or its song's title if it has no text.
     Q_PROPERTY(QString name MEMBER name)
+    // Whether the song stores no slide for it. An example is a Planning Center "Intro" that the song has no group for.
+    Q_PROPERTY(bool blankStep MEMBER blankStep)
 
 public:
     static OnAir of(visualis::LiveState *live);
@@ -50,9 +53,11 @@ public:
     // that disappears.
     Q_INVOKABLE bool removingStep(const QString &songId, const QString &arrangementId, const QString &groupId,
                                   const QVariantList &sequence, const QVariantList &arrangements) const;
-    // The same for the Planning Center order of service item `itemId`, which only that item plays.
-    Q_INVOKABLE bool removingItemStep(const QString &songId, const QString &itemId, const QString &groupId,
-                                      const QVariantList &sequence) const;
+    // For an edit to the Planning Center order of service item `itemId`. `groupIds` are the groups left in the order.
+    // Their position doesn't matter. The edit stores the order as an arrangement, which can't hold a step that the
+    // song has no group for, such as "Intro". That step goes live as a blank slide. Any edit takes it off (#595).
+    // Also for an edit to a named arrangement that lost all its steps. The live copy keeps the old slide until then.
+    Q_INVOKABLE bool changingItemOrder(const QString &itemId, const QStringList &groupIds) const;
     // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
     // item then plays another arrangement that has no step of the live group. A service item changes at once. A
     // song taken live from the library changes when its live copy catches up. `arrangements` is the same list that
@@ -77,11 +82,12 @@ public:
     QString songId;
     QString slideKey;
     QString name;
+    bool blankStep = false;
 
     friend bool operator==(const OnAir &, const OnAir &) = default;
 };
 
-// Whether an edit would change what's on air (#514, #530, #558, #567, #580, #594). Edit, Show's Arrangements
+// Whether an edit would change what's on air (#514, #530, #558, #567, #580, #594, #595). Edit, Show's Arrangements
 // bar, Undo and Redo ask before such an edit. Show's menus and the Edit menu's slide commands refuse it.
 class AirGuard : public QObject
 {

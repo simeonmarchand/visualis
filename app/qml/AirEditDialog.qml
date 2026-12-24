@@ -26,7 +26,10 @@ LiveQuestionDialog {
     }
 
     question: changesAir(AirGuard.onAir) ? asked : ""
-    details: "This changes the slide that's live now, \"" + AirGuard.onAir.name + "\". " + undoNote
+    // A blank step has no words to quote. Only an edit to its order takes it off the screen (#595).
+    details: (AirGuard.onAir.blankStep
+              ? "The live slide has no lyrics, and the new order leaves it out. Lyrics will appear on the screen. "
+              : "This changes the slide that's live now, \"" + AirGuard.onAir.name + "\". ") + undoNote
     acceptVariant: "danger"
     onAccepted: edit()
 }
