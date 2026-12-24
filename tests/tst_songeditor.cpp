@@ -2615,7 +2615,7 @@ private slots:
         m_editor->resetSlideScaling();
         QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
         QCOMPARE(previewStyle(1).maxSize, 0.03);
-        QCOMPARE(previewStyle(1).minSize, 0.03);
+        QCOMPARE(previewStyle(1).minSize, 0.025);
         QVERIFY(!previewStyle(1).growToFit);
         QCOMPARE(previewStyle(2), base);
         m_editor->undo();

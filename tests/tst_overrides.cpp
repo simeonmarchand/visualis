@@ -357,6 +357,28 @@ private slots:
         QCOMPARE(o, clean);
     }
 
+    // Resetting the Scaling of text that is smaller than the template's minSize gives the template's choice,
+    // with a minSize that the text size allows (#402).
+    void resettingTheScalingOfSmallTextGivesTheTemplatesChoice()
+    {
+        for (const TextScaling choice : {TextScaling::ShrinkToFit, TextScaling::Fixed, TextScaling::FillBox}) {
+            Template t = builtInLyricsTemplate();
+            RegionStyle &base = t.region("main")->style;
+            base = withTextScaling(base, choice, base);
+            for (const TextScaling own : {TextScaling::ShrinkToFit, TextScaling::Fixed, TextScaling::FillBox}) {
+                QJsonObject o;
+                QCOMPARE(overrides::setProperties(o, "main", {{"maxSize", 0.03}, {"minSize", 0.02}}), QString());
+                QCOMPARE(overrides::setTextScaling(o, "main", t, own), QString());
+                QCOMPARE(overrides::resetTextScaling(o, "main", t), QString());
+                const RegionStyle after = *effectiveStyle(t, "main", o);
+                QCOMPARE(textScaling(after), choice);
+                QCOMPARE(after.maxSize, 0.03);
+                QCOMPARE(after.minSize, choice == TextScaling::Fixed ? 0.03 : 0.025);
+                QVERIFY(!overrides::overriddenProperties(o, "main").contains("growToFit"));
+            }
+        }
+    }
+
     // Several properties are set together or not at all.
     void severalPropertiesAreSetTogether()
     {
