@@ -27,8 +27,11 @@ Menu {
     // False leaves this menu out of the menu it is a submenu of.
     property bool offered: true
     delegate: VMenuItem {
-        visible: (subMenu as VMenu)?.offered ?? true
-        height: visible ? implicitHeight : 0   // no gap
+        readonly property bool offered: (subMenu as VMenu)?.offered ?? true
+        visible: offered
+        // Not from `visible`, which is false until the menu shows. The items would then move just after
+        // it opens, under the click.
+        height: offered ? implicitHeight : 0
     }
 
     CountsAsOpen { open: menu.visible }
