@@ -80,6 +80,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
+    // How the selected box's text gets its size (#402), as textScalingName. Text on a stage never grows.
+    Q_PROPERTY(QString scaling READ scaling NOTIFY templateChanged)
     // What a stage box can show, as {source, name}, in menu order (#161).
     Q_PROPERTY(QVariantList sources READ sources CONSTANT)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY templateChanged)
@@ -136,6 +138,7 @@ public:
     bool canMoveUp() const;
     bool canMoveDown() const;
     QString regionSource() const;
+    QString scaling() const;
     bool regionOnPill() const;
     bool regionHidden() const;
     void setRegionHidden(bool hidden);

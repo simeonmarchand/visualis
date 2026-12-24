@@ -1069,6 +1069,24 @@ private slots:
         QCOMPARE(m_editor->style().value("minSize").toDouble(), 0.12);
     }
 
+    // The inspector's Scaling control reads this (#402). Text on a stage never grows, whatever a pasted
+    // style says.
+    void theScalingIsNamedForTheInspector()
+    {
+        m_editor->create("Ours");
+        QCOMPARE(m_editor->scaling(), QStringLiteral("shrink"));
+        m_editor->setTextScaling("fixed");
+        QCOMPARE(m_editor->scaling(), QStringLiteral("fixed"));
+        m_editor->setTextScaling("fill");
+        QCOMPARE(m_editor->scaling(), QStringLiteral("fill"));
+
+        m_editor->create("Band", "stage");
+        m_editor->setStyle(map("{'growToFit': true, 'maxSize': 0.05, 'minSize': 0.02}"));
+        QCOMPARE(m_editor->scaling(), QStringLiteral("shrink"));
+        m_editor->setStyle(map("{'minSize': 0.05}"));
+        QCOMPARE(m_editor->scaling(), QStringLiteral("fixed"));
+    }
+
     void choosingAScalingSetsTheSmallestSizeAndGrowth()
     {
         m_editor->create("Ours");

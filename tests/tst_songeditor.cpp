@@ -2527,8 +2527,10 @@ private slots:
         QVERIFY(previewStyle(1).growToFit);
         QCOMPARE(previewStyle(1).minSize, base.minSize);
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"growToFit"});
+        QCOMPARE(m_editor->slideScaling(), QStringLiteral("fill"));
 
         m_editor->setSlideScaling("fixed");
+        QCOMPARE(m_editor->slideScaling(), QStringLiteral("fixed"));
         QVERIFY(!previewStyle(1).growToFit);
         QCOMPARE(previewStyle(1).minSize, base.maxSize);
         QCOMPARE(m_editor->overriddenProperties(), QStringList{"minSize"});

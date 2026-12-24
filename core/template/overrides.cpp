@@ -146,13 +146,17 @@ QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Te
     if (!region || !style)
         return {};
     const RegionStyle chosen = withTextScaling(*style, scaling, region->style);
-    resetTextScaling(overrides, regionId);
+    QJsonObject edited = overrides;
+    resetTextScaling(edited, regionId);
     QList<std::pair<QString, QJsonValue>> own;
     if (chosen.minSize != region->style.minSize)
         own.append({QStringLiteral("minSize"), chosen.minSize});
     if (chosen.growToFit != region->style.growToFit)
         own.append({QStringLiteral("growToFit"), chosen.growToFit});
-    return setProperties(overrides, regionId, own);
+    const QString problem = setProperties(edited, regionId, own);
+    if (problem.isEmpty())
+        overrides = edited;
+    return problem;
 }
 
 void resetTextScaling(QJsonObject &overrides, const QString &regionId)

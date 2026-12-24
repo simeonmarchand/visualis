@@ -898,6 +898,8 @@ private slots:
         QCOMPARE(textScalingFromName("fixed"), std::optional(TextScaling::Fixed));
         QCOMPARE(textScalingFromName("fill"), std::optional(TextScaling::FillBox));
         QCOMPARE(textScalingFromName("Fill"), std::nullopt);
+        for (const char *name : {"shrink", "fixed", "fill"})
+            QCOMPARE(textScalingName(*textScalingFromName(name)), QLatin1String(name));
     }
 
     void choosingAScalingSetsTheSmallestSizeAndGrowth_data()

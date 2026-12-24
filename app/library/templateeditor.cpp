@@ -237,6 +237,15 @@ QVariantMap TemplateEditor::style() const
     return r ? regionStyleToJson(r->style).toVariantMap() : QVariantMap();
 }
 
+QString TemplateEditor::scaling() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    RegionStyle style = r ? r->style : RegionStyle{};
+    if (m_tmpl.kind == TemplateKind::Stage)
+        style.growToFit = false;
+    return textScalingName(textScaling(style));
+}
+
 QVariantList TemplateEditor::sources()
 {
     QVariantList list;

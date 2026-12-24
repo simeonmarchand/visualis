@@ -471,6 +471,7 @@ InspectorFrame {
                 Layout.fillWidth: true
                 // Mid-drag, the fields show the frame being dragged, as the canvas does.
                 style: inspector.style
+                scaling: inspector.editor.scaling
                 regions: inspector.regions
                 regionId: inspector.editor.regionId
                 hasCopiedStyle: inspector.editor.hasCopiedStyle

@@ -455,7 +455,7 @@ void keepStoreFields(Template &to, const Template &from);
 Template builtInTemplateFor(TemplateKind kind);
 
 // The largest gap between minSize and maxSize at which a text size counts as fixed, with no
-// shrink to fit. TextStylePanel.qml's scaling uses the same tolerance.
+// shrink to fit.
 constexpr double kFixedSizeTolerance = 0.0005;
 bool hasFixedSize(const RegionStyle &style);
 // The new minSize when `style`'s text size changes to `maxSize`. Returns `maxSize` when `fixed` is
@@ -469,7 +469,8 @@ double shrinkToFitMinSize(double maxSize);
 // How a region's text gets its size, as the Scaling control offers it (#402). ShrinkToFit is maxSize, or
 // smaller when the text doesn't fit. Fixed is always maxSize. FillBox also grows past maxSize.
 enum class TextScaling { ShrinkToFit, Fixed, FillBox };
-std::optional<TextScaling> textScalingFromName(const QString &name);   // "shrink", "fixed" or "fill"
+QString textScalingName(TextScaling scaling);   // "shrink", "fixed" or "fill"
+std::optional<TextScaling> textScalingFromName(const QString &name);
 TextScaling textScaling(const RegionStyle &style);
 // Returns `style` with its minSize and growToFit set for `scaling`. A fixed size that may shrink again gets
 // the minSize of `base`, the style under a slide's overrides, or shrinkToFitMinSize if that one is too

@@ -15,6 +15,7 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
+const QStringList kTextScalingNames = {"shrink", "fixed", "fill"};
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `dimsWhenCleared` is as in
@@ -136,15 +137,17 @@ double shrinkToFitMinSize(double maxSize)
     return std::min(RegionStyle{}.minSize, std::max(0.01, maxSize - 0.005));
 }
 
+QString textScalingName(TextScaling scaling)
+{
+    return kTextScalingNames.value(int(scaling));
+}
+
 std::optional<TextScaling> textScalingFromName(const QString &name)
 {
-    if (name == QLatin1String("shrink"))
-        return TextScaling::ShrinkToFit;
-    if (name == QLatin1String("fixed"))
-        return TextScaling::Fixed;
-    if (name == QLatin1String("fill"))
-        return TextScaling::FillBox;
-    return std::nullopt;
+    const qsizetype i = kTextScalingNames.indexOf(name);
+    if (i < 0)
+        return std::nullopt;
+    return TextScaling(i);
 }
 
 TextScaling textScaling(const RegionStyle &style)

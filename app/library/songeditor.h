@@ -107,6 +107,10 @@ public:
     QString regionId() const override { return m_regionId; }
     void selectRegion(const QString &id) override;
     QVariantMap slideStyle() const override;
+    QString slideScaling() const override
+    {
+        return visualis::textScalingName(visualis::textScaling(firstSelectedStyle().value_or(visualis::RegionStyle{})));
+    }
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
     bool slidesResettable() const override;

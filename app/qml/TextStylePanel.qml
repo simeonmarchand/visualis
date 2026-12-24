@@ -30,6 +30,8 @@ ColumnLayout {
     property string colorNote: ""
     readonly property bool colorFixed: colorNote !== ""
 
+    // How the text gets its size (#402), a name in `scalings`.
+    property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
 
@@ -51,9 +53,6 @@ ColumnLayout {
     readonly property real minSizeVal: style && style.minSize !== undefined ? style.minSize : 0.035
     // The names that textScalingFromName in core/template/template.h accepts, in menu order.
     readonly property list<string> scalings: growthOffered ? ["shrink", "fixed", "fill"] : ["shrink", "fixed"]
-    // As textScaling in core/template/template.h, with its kFixedSizeTolerance.
-    readonly property string scaling: growthOffered && style?.growToFit ? "fill"
-        : Math.abs(maxSizeVal - minSizeVal) < 0.0005 ? "fixed" : "shrink"
     readonly property bool isBold: (style && style.weight !== undefined ? style.weight : 400) >= 700
     readonly property bool isItalic: !!(style && style.italic)
     readonly property bool isUnderline: !!(style && style.underline)

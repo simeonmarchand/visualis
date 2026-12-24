@@ -141,6 +141,7 @@ public:
         }
         return {};
     }
+    QString slideScaling() const override { return QStringLiteral("shrink"); }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
     bool slidesResettable() const override { return resettable; }

@@ -373,6 +373,7 @@ InspectorFrame {
                     id: slideTextPanel
                     Layout.fillWidth: true
                     style: inspector.session.slideStyle
+                    scaling: inspector.session.slideScaling
                     regions: inspector.session.regions
                     regionId: inspector.session.regionId
                     overridden: inspector.session.overriddenProperties
@@ -506,6 +507,7 @@ InspectorFrame {
                 id: objectTextPanel
                 width: parent.width
                 style: inspector.session.slideStyle
+                scaling: inspector.session.slideScaling
                 regions: inspector.session.regions
                 regionId: inspector.session.regionId
                 overridden: inspector.session.overriddenProperties
