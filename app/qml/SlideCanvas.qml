@@ -209,18 +209,21 @@ FocusScope {
         screenItems: [
             // Live rendered slide through AudienceLyrics (hidden while inline editing main).
             // Moves translate smoothly on GPU; resizes preview via frameOverride with
-            // zero SlideStrip thumbnail rebuilds until mouse release.
+            // zero SlideStrip thumbnail rebuilds until mouse release. A move of a turned box also uses
+            // frameOverride (#401). The box can stick out past the slide, and AudienceLyrics clips at its
+            // own edges, so moving all of it would also move the cut.
             AudienceLyrics {
                 readonly property bool mainRegionDragging: canvas.dragging && canvas.session.regionId === "main"
-                x: mainRegionDragging && regionBox.dragIsMove
+                readonly property bool translated: mainRegionDragging && regionBox.dragIsMove && regionBox.turn === 0
+                x: translated
                    ? (regionBox.dragFrame.x - regionBox.dragStart.x) * board.artboard.width : 0
-                y: mainRegionDragging && regionBox.dragIsMove
+                y: translated
                    ? (regionBox.dragFrame.y - regionBox.dragStart.y) * board.artboard.height : 0
                 width: board.artboard.width
                 height: board.artboard.height
                 visible: !canvas.editingText
                 content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
-                frameOverride: mainRegionDragging && !regionBox.dragIsMove
+                frameOverride: mainRegionDragging && !translated
                     ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
                 showsLive: false
             },

@@ -445,6 +445,42 @@ private slots:
         QVERIFY(findItem(m_shell, "canvasGeometryReadout")->property("text").toString().endsWith(QStringLiteral("90°")));
     }
 
+    // A turned box can stick out past the slide's edge. While it's moved, the slide's edge cuts off only
+    // what is past it now, not what was past it when the drag began (#401).
+    void aMovedTurnedBoxIsCutOffOnlyAtTheSlidesEdge()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.25, 0.25, 0.5, 0.2));
+        m_session->turnRegion(QStringLiteral("main"), 90);
+        QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
+        QQuickItem *stage = findItem(m_shell, "editStagePreview");
+        QQuickItem *box = findItem(m_shell, "canvasRegionBox");
+        QVERIFY(artboard && stage && box);
+        QTRY_VERIFY(box->isVisible() && artboard->width() > 200);
+        // The item that clips the slide's text.
+        QQuickItem *slot = findItem(artboard, "lyricsASlot");
+        QVERIFY(slot);
+        QQuickItem *slide = slot;
+        while (slide && !slide->clip())
+            slide = slide->parentItem();
+        QVERIFY(slide && slide != artboard);
+        const char *shown = slide->property("showingA").toBool() ? "lyricsA" : "lyricsB";
+        const auto centerOf = [artboard](QQuickItem *item) {
+            return item->mapToItem(artboard, QPointF(item->width() / 2, item->height() / 2));
+        };
+        const QPointF before = centerOf(box);
+
+        const QPoint from = artboard->mapToScene(before).toPoint();
+        QTest::mousePress(m_window.get(), Qt::LeftButton, {}, from);
+        QTest::mouseMove(m_window.get(), from + QPoint(0, 15));
+        QTest::mouseMove(m_window.get(), from + QPoint(0, 30));
+        QTRY_VERIFY(stage->property("dragging").toBool());
+        QCOMPARE(slide->mapToItem(artboard, QPointF(0, 0)), QPointF(0, 0));
+        QVERIFY(centerOf(box).y() > before.y() + 20);
+        const QPointF off = centerOf(findItem(artboard, shown)) - centerOf(box);
+        QVERIFY2(off.manhattanLength() < 2, qPrintable(QStringLiteral("%1, %2").arg(off.x()).arg(off.y())));
+        QTest::mouseRelease(m_window.get(), Qt::LeftButton, {}, from + QPoint(0, 30));
+    }
+
     // While typing in a turned box, a click places the cursor and a drag selects text where the turned
     // text is drawn. The box behind the text turns too (#401).
     void aTurnedBoxsTextIsEditedWhereItIsDrawn()
