@@ -47,6 +47,8 @@ namespace visualis {
 //     "boxStroke": {"enabled": false, "color": "#ffffff", "width": 0.002},   // the box's stroke
 //     "boxShadow": {"enabled": false, "color": "#000000", "opacity": 0.6, "blur": 0.4, "offset": 0.005},
 //                                  // and shadow (#400), separate from the text's. A missing key means none.
+//     "rotation": 0, "flipH": false, "flipV": false,   // turns and mirrors the whole box (#401), in
+//                                  // degrees clockwise, -180 to 180. The frame is the upright box.
 //     "clock": {"twelveHour": false, "amPm": true, "seconds": true},  // how a clock box shows the
 //                                  // time (#394). Absent means the default. Saving writes it for
 //                                  // clock boxes.
@@ -84,8 +86,9 @@ QJsonObject regionStyleToJson(const RegionStyle &style);
 // properties, so several layers can be applied before enforceRegionConstraints runs once.
 RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &json, const QString &where,
                                   QStringList *warnings);
-// The rules between properties: the frame stays on the output (else `fallback`'s frame) and
-// minSize is at most maxSize (else both are maxSize). Breaking one is reported.
+// The rules between properties: frameAllowed (else `fallback`'s frame, moved onto the output if that
+// one isn't allowed either) and minSize is at most maxSize (else both are maxSize). Breaking one is
+// reported.
 RegionStyle enforceRegionConstraints(RegionStyle style, const RegionStyle &fallback, const QString &where,
                                      QStringList *warnings);
 // Both, for one layer over `base`, as reading a template does.

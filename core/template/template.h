@@ -116,6 +116,9 @@ struct RegionStyle {
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
     Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
     Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
+    Q_PROPERTY(double rotation MEMBER rotation)
+    Q_PROPERTY(bool flipH MEMBER flipH)
+    Q_PROPERTY(bool flipV MEMBER flipV)
     // The fill's padding when the box draws a fill or a stroke wider than 0, so text doesn't overlap
     // a stroke. Otherwise 0.
     Q_PROPERTY(double boxPadding READ boxPadding)
@@ -144,6 +147,11 @@ public:
     BoxStroke boxStroke;
     // Off, but soft and offset so that turning it on shows a shadow, not one right behind the box.
     Shadow boxShadow{false, QStringLiteral("#000000"), 0.6, 0.4, 0.005};
+    // The whole box, text included, is mirrored and then turned about its center (#401). `frame` stays
+    // the upright box, which the text wraps and shrinks in.
+    double rotation = 0.0;          // degrees clockwise, -180 to 180
+    bool flipH = false;
+    bool flipV = false;
 
     bool operator==(const RegionStyle &) const = default;
 
@@ -151,6 +159,8 @@ public:
     int verticalAlignment() const;
     int fontCapitalization() const;
     double boxPadding() const;
+    // Clears the rotation and the flips.
+    void setUpright();
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
@@ -436,6 +446,20 @@ void keepStoreFields(Template &to, const Template &from);
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
 
+// Whether a box turned by `rotation` degrees can have `frame` (#401). An upright box is all on the
+// output. A turned box may stick out past the edge, but its center is on the output and its frame is
+// no larger than the output.
+bool frameAllowed(const QRectF &frame, double rotation);
+// `frame` moved the least distance that makes frameAllowed true. An allowed frame comes back unchanged.
+QRectF frameKeptOnOutput(const QRectF &frame, double rotation);
+
+// How a box is turned (#401), for the frame functions below. A rotation keeps its shape in pixels, not
+// in fractions of the output, so they need the output's shape. An upright box ignores `aspect`.
+struct BoxTurn {
+    double rotation = 0.0;       // degrees clockwise
+    double aspect = 16.0 / 9.0;  // the output's width / height
+};
+
 // The smallest a frame can be dragged to, as a fraction of the output's width or height.
 constexpr double kMinFrameSize = 0.05;
 // Soft magnetic center-snap dead-zone as a fraction of output width/height (~13 px at 1920x1080).
@@ -464,14 +488,20 @@ SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF d
 // more, with the opposite corner fixed. Dragging a side scales the frame with the opposite side
 // fixed, and the other axis grows equally on both sides of the center. The frame is rounded to 4
 // decimal places and kept on the output. Returns nullopt if any input isn't finite.
+//
+// `delta` is always along the output. A turned box (#401) resizes along its own sides, and the opposite
+// corner or side stays where it is on the output. The resize doesn't snap, and it stops when the box's
+// center reaches the output's edge. A turned box's x and y have 5 decimal places.
 std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
                                                bool snap, double snapThresholdX, double snapThresholdY,
-                                               bool keepAspect = false);
+                                               bool keepAspect = false, const BoxTurn &turn = {});
 // `frame` with its width or height set to `size`, as the Box tab's size fields set it (#400).
 // Qt::Horizontal sets the width. The frame keeps its x and y. With `keepAspect`, the other side
 // scales by the same factor. The result stays on the output, is no smaller than kMinFrameSize, and
-// is rounded to 4 decimal places. Returns nullopt if any input isn't finite.
-std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect);
+// is rounded to 4 decimal places. A turned box (#401) keeps its center instead of its x and y.
+// Returns nullopt if any input isn't finite.
+std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect,
+                                   const BoxTurn &turn = {});
 
 // The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
 // it on the output.
@@ -485,8 +515,9 @@ bool isHorizontal(FrameAlign align);
 // side of the safe area, which is `safeX` in from the left and right edges and `safeY` in from the
 // top and bottom. A frame that doesn't fit inside the safe area goes against the output's edge
 // instead. CenterH and CenterV center the frame on the output. Only one axis moves. The result is
-// rounded to 4 decimal places and kept on the output.
-QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY);
+// rounded to 4 decimal places and kept on the output. For a turned box (#401), what goes against the
+// side is the rectangle around the box as it is drawn.
+QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY, const BoxTurn &turn = {});
 
 // The largest gap between minSize and maxSize at which a text size counts as fixed, with no
 // shrink to fit. TextStylePanel.qml's isFixedScaling uses the same tolerance.
