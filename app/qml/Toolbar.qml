@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // The operator window's toolbar (spec §6.1): the mode buttons, the title of what the center
-// shows, the MIDI light, the output on/off pills, Clear All and the right rail toggle.
+// shows, the MIDI light, the output on/off pills, the right rail toggle and Clear All.
 Rectangle {
     id: toolbar
     objectName: "operatorToolbar"
@@ -17,12 +17,11 @@ Rectangle {
     property var modes: []   // Main's modes: name, label, icon, view
     property string title: ""
     property string subtitle: ""
-    property bool anyLive: false
+    property bool clearable: false   // whether Clear All has something to clear
     property bool rightRailVisible: true
     property bool rightRailAvailable: true   // false in a mode that hides the rail
 
     signal modeRequested(string mode)
-    signal templatesRequested()
     signal editStageRequested()
     signal outputsRequested()
     signal outputToggleRequested(string role)
@@ -33,22 +32,28 @@ Rectangle {
 
     // As the window narrows, the toolbar gives up space in this order (#559):
     // 1. The app's name, when the title would otherwise be cut.
-    // 2. The title and some of the search field's width, together.
-    // 3. The Templates… label.
-    // 4. The Edit Stage… label.
-    // A layout shrinks all its items at once, so keeping this order needs the sum below. It is the
-    // width left for labels when both buttons show only their icons and the search field is at its
-    // narrowest. With every pill off, a 900 px window has only 1 or 2 px to spare, so a new toolbar
-    // item needs a place in the sum and something else to give up space.
+    // 2. Some of the search field's width and the title's, until the title is `readableTitleWidth` wide.
+    // 3. The Edit Stage… label.
+    // 4. The rest of the title.
+    // 5. The app's icon.
+    // 6. The MIDI light's caption. Its dot stays.
+    // Clear All's label and tag never shrink or hide (#582). A layout shrinks all its items at once, so
+    // the sum below is needed to keep this order. The sum is the width left when Edit Stage… shows only
+    // its icon and the search field is at its narrowest. It is negative when the app's icon doesn't fit
+    // either. With every pill off, a 900 px window has about 10 px to spare after step 6. A new toolbar
+    // item must be added to the sum, and another item must give up space for it.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
-    readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 3 * leftZone.spacing
+    readonly property real readableTitleWidth: Math.min(100, titles.implicitWidth)
+    readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 2 * leftZone.spacing
         - brandIcon.implicitWidth - modeButtons.implicitWidth
-        - 2 * (editStageButton.iconSize + editStageButton.leftPadding + editStageButton.rightPadding)
+        - (editStageButton.iconSize + editStageButton.leftPadding + editStageButton.rightPadding)
         - (rightZone.implicitWidth - searchWidth + narrowSearchWidth)
-    readonly property bool editStageLabelFits: labelRoom >= editStageLabel.room
-    readonly property bool templatesLabelFits: labelRoom >= editStageLabel.room + templatesLabel.room
-    readonly property bool brandNameFits: labelRoom >= editStageLabel.room + templatesLabel.room
+        - (midiLight.visible ? midiLight.captionedWidth - midiLight.implicitWidth : 0)
+    readonly property bool midiCaptionFits: labelRoom + brandIcon.implicitWidth + leftZone.spacing >= 0
+    readonly property bool brandIconFits: labelRoom >= 0
+    readonly property bool editStageLabelFits: labelRoom >= editStageLabel.room + readableTitleWidth
+    readonly property bool brandNameFits: labelRoom >= editStageLabel.room
         + brandName.implicitWidth + leftZone.spacing
         + searchWidth - narrowSearchWidth + titles.implicitWidth
 
@@ -56,7 +61,6 @@ Rectangle {
         readonly property real room: Math.ceil(advanceWidth) + Theme.xs + 2   // with VButton's gap after the icon
         font: Theme.fontBodyMedium
     }
-    ButtonLabel { id: templatesLabel; text: "Templates…" }
     ButtonLabel { id: editStageLabel; text: "Edit Stage…" }
 
     // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
@@ -69,6 +73,10 @@ Rectangle {
         property color tone
         property bool tinted: false
         property bool framed: false
+        property bool captionShown: true
+        // The pill's width with its caption, whether or not the caption is shown.
+        readonly property real captionedWidth: dot.width + dotRow.spacing + Math.ceil(caption.implicitWidth)
+                                               + Theme.sm * 2
 
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -86,6 +94,7 @@ Rectangle {
                 spacing: Theme.xs + 1
 
                 Rectangle {
+                    id: dot
                     objectName: dotPill.objectName + "Dot"
                     Layout.preferredWidth: 6
                     Layout.preferredHeight: 6
@@ -94,6 +103,8 @@ Rectangle {
                 }
 
                 Text {
+                    id: caption
+                    visible: dotPill.captionShown
                     text: dotPill.text
                     font: Theme.fontCaption
                     color: dotPill.labelColor
@@ -180,6 +191,8 @@ Rectangle {
 
             VIcon {
                 id: brandIcon
+                objectName: "toolbarBrandIcon"
+                visible: toolbar.brandIconFits
                 name: "layers"
                 size: 16
                 color: Theme.accent
@@ -232,28 +245,13 @@ Rectangle {
                 }
             }
 
-            VButton {
-                id: templatesButton
-                objectName: "toolbarTemplatesButton"
-                text: toolbar.templatesLabelFits ? templatesLabel.text : ""
-                iconName: "palette"
-                variant: "ghost"
-                compact: true
-                focusPolicy: Qt.NoFocus
-                onClicked: toolbar.templatesRequested()
-
-                VTooltip {
-                    visible: templatesButton.hovered && !toolbar.templatesLabelFits
-                    text: templatesLabel.text
-                }
-            }
-
             // Opens the stage's template in Theme mode (#559). The Stage pill on the right turns the
             // output on and off.
             VButton {
                 id: editStageButton
                 objectName: "toolbarEditStageButton"
                 text: toolbar.editStageLabelFits ? editStageLabel.text : ""
+                Accessible.name: editStageLabel.text   // also while the label doesn't fit
                 iconName: "edit-stage"
                 variant: "ghost"
                 compact: true
@@ -271,6 +269,7 @@ Rectangle {
         ColumnLayout {
             id: titles
             Layout.fillWidth: true
+            Layout.minimumWidth: Math.max(0, Math.min(toolbar.readableTitleWidth, toolbar.labelRoom))
             spacing: 0
 
             Text {
@@ -295,7 +294,7 @@ Rectangle {
             }
         }
 
-        // Right zone: search, output status pill, quick clear all, right rail toggle
+        // Right zone: search, output on/off pills, right rail toggle, Clear All
         RowLayout {
             id: rightZone
             spacing: Theme.xs + 2
@@ -325,6 +324,7 @@ Rectangle {
                 objectName: "midiActivityLight"
                 visible: MidiInputs.supported
                 text: off ? "MIDI Off" : "MIDI"
+                captionShown: toolbar.midiCaptionFits
                 tone: Theme.warning
                 tinted: off
                 dotColor: failed || off ? Theme.warning
@@ -374,18 +374,6 @@ Rectangle {
             }
 
             VIconButton {
-                objectName: "toolbarClearAll"
-                iconName: "clear-all"
-                danger: true
-                active: toolbar.anyLive || TestPattern.kind !== TestPattern.None   // it ends a pattern too (#426)
-                compact: true
-                focusPolicy: Qt.NoFocus
-                tooltipText: "Clear All"
-                shortcutText: "Esc"
-                onClicked: Commands.run("clear_all")
-            }
-
-            VIconButton {
                 objectName: "toggleRightRail"
                 visible: toolbar.rightRailAvailable
                 iconName: "sidebar-right"
@@ -394,6 +382,30 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 tooltipText: toolbar.rightRailVisible ? "Hide Preview & Outputs" : "Show Preview & Outputs"
                 onClicked: toolbar.rightRailToggled()
+            }
+
+            // Clear All (#582) is the same in every mode. It comes last, so it stays in place when a
+            // mode hides the right rail toggle. It keeps one width, so the other controls here don't move
+            // when a cover goes up. The gap keeps a click that just misses the toggle from clearing
+            // everything. Esc clears only in Show mode.
+            LayerClearPill {
+                id: clearAll
+                objectName: "toolbarClearAll"
+                Layout.leftMargin: Theme.md
+                implicitHeight: 28
+                text: "Clear All"
+                idleLabelColor: Theme.textSecondary
+                layerActive: toolbar.clearable
+                tag: LiveMark.covered ? LiveMark.outputText : ""
+                reservedTag: LiveMark.longestCoverText
+                onClicked: Commands.run("clear_all")
+
+                VTooltip {
+                    objectName: "toolbarClearAllTip"
+                    visible: clearAll.hovered
+                    text: "Clears the text, lower third and background, turns off black or the logo, and ends a test pattern."
+                    shortcutText: toolbar.mode === "show" ? "Esc" : ""
+                }
             }
         }
     }

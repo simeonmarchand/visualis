@@ -471,7 +471,8 @@ private slots:
 
     // Shows every toolbar pill at its widest (#559) and narrows the window from wide to the smallest
     // size. Every item stays inside the window. The toolbar hides the app's name before it cuts the
-    // title, and it hides the Edit Stage… label last.
+    // title. It hides the Edit Stage… label before it cuts the title below 100 px, then the app's icon, then
+    // the MIDI light's caption.
     void theToolbarFitsDownToTheSmallestWindow()
     {
         saveChoice("livestream", "Fake C");
@@ -485,19 +486,40 @@ private slots:
         if (midiShown)
             click(window, midi);
         QStringList names{"modeShowButton", "modeEditButton", "modeReflowButton", "modeThemeButton",
-                          "toolbarTemplatesButton", "toolbarEditStageButton", "globalSearchField"};
+                          "toolbarEditStageButton", "globalSearchField"};
         if (midiShown)
             names << "midiActivityLight";
         names << "audienceOutputToggle" << "stageOutputToggle" << "livestreamOutputToggle"
-              << "outputDisplaySettings" << "toolbarClearAll" << "toggleRightRail";
+              << "outputDisplaySettings" << "toggleRightRail" << "toolbarClearAll";
         QQuickItem *toolbar = item(window, "operatorToolbar");
         QQuickItem *name = item(window, "toolbarBrandName");
         QQuickItem *title = item(window, "toolbarTitle");
-        const auto labelled = [&](const char *button) { return findItem(item(window, button), "buttonLabel")->isVisible(); };
+        QQuickItem *icon = item(window, "toolbarBrandIcon");
+        const auto editStageLabelled = [&] {
+            return findItem(item(window, "toolbarEditStageButton"), "buttonLabel")->isVisible();
+        };
         const auto resizeTo = [&](int width) {
             window->resize(width, 800);
             QTRY_COMPARE(qRound(toolbar->width()), width);
             window->grabWindow();   // runs the layouts' polish
+        };
+        const auto midiCaptioned = [&] { return !midiShown || midi->property("captionShown").toBool(); };
+        const auto titleReadable = [&] { return title->width() >= qMin(100.0, title->implicitWidth()) - 0.5; };
+        // Every control that the mode shows is inside the toolbar's margins and after the control before it.
+        // Only the search field is narrower than its preferred width.
+        const auto allFit = [&](const QString &where) {
+            qreal right = 0;
+            for (const QString &control : std::as_const(names)) {
+                QQuickItem *shown = item(window, control);
+                if (control == "toggleRightRail" && !shown->isVisible())
+                    continue;   // Edit and Theme hide the rail
+                const QRectF r = shown->mapRectToItem(toolbar, QRectF(0, 0, shown->width(), shown->height()));
+                QVERIFY2(shown->isVisible() && r.left() >= right && r.right() <= toolbar->width() - 11.5
+                             && (control == "globalSearchField" || r.width() >= shown->implicitWidth() - 0.5),
+                         qPrintable(QStringLiteral("in %1 %2 is at %3..%4, the one before ends at %5")
+                                        .arg(where, control).arg(r.left()).arg(r.right()).arg(right)));
+                right = r.right();
+            }
         };
         const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
 
@@ -507,24 +529,37 @@ private slots:
                 return;
             if (!dir.isEmpty() && (width == 1280 || width == 1080 || width == window->minimumWidth()))
                 window->grabWindow().save(dir + QStringLiteral("/toolbar-all-off-%1.png").arg(width));
-            qreal right = 0;
-            for (const QString &control : names) {
-                QQuickItem *shown = item(window, control);
-                const QRectF r = shown->mapRectToItem(toolbar, QRectF(0, 0, shown->width(), shown->height()));
-                QVERIFY2(shown->isVisible() && r.left() >= right && r.right() <= toolbar->width()
-                             && (control == "globalSearchField" || r.width() >= shown->implicitWidth() - 0.5),
-                         qPrintable(QStringLiteral("in a %1 px window %2 is at %3..%4, the one before ends at %5")
-                                        .arg(width).arg(control).arg(r.left()).arg(r.right()).arg(right)));
-                right = r.right();
-            }
+            allFit(QStringLiteral("a %1 px window").arg(width));
+            if (QTest::currentTestFailed())
+                return;
             const QByteArray at = "in a " + QByteArray::number(width) + " px window";
             QVERIFY2(!name->isVisible() || title->width() >= title->implicitWidth() - 0.5, at.constData());
-            QVERIFY2(!name->isVisible() || labelled("toolbarTemplatesButton"), at.constData());
-            QVERIFY2(!labelled("toolbarTemplatesButton") || labelled("toolbarEditStageButton"), at.constData());
+            QVERIFY2(!name->isVisible() || editStageLabelled(), at.constData());
+            QVERIFY2(!editStageLabelled() || titleReadable(), at.constData());
+            QVERIFY2(!editStageLabelled() || icon->isVisible(), at.constData());
+            QVERIFY2(!icon->isVisible() || midiCaptioned(), at.constData());
             QVERIFY2(width < 1400 || name->isVisible(), at.constData());
         }
 
-        // With the outputs on and no livestream, the smallest window has room for the label.
+        // The smallest window also has room for Clear All's tag, in every mode (#582).
+        m_live->goToBlack();
+        QTRY_VERIFY(item(window, "toolbarClearAllTag")->isVisible());
+        item(window, "editView")->setProperty("available", true);
+        for (const QString &mode : {"show", "edit", "reflow", "theme"}) {
+            QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, mode)));
+            QCOMPARE(window->property("mode").toString(), mode);
+            window->grabWindow();
+            allFit(QStringLiteral("%1 mode under black").arg(mode));
+            if (!dir.isEmpty())
+                window->grabWindow().save(dir + QStringLiteral("/toolbar-all-off-black-900-%1.png").arg(mode));
+            if (QTest::currentTestFailed())
+                return;
+        }
+        m_live->goToBlack();
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "show")));
+
+        // With the outputs on and no livestream, the title is readable in the smallest window, and only the
+        // Edit Stage… label and the app's name are hidden.
         outputs->unassign("livestream");
         for (const QString &role : roles)
             outputs->setTurnedOff(role, false);
@@ -532,7 +567,7 @@ private slots:
             click(window, midi);
         QTRY_VERIFY(!item(window, "livestreamOutputToggle")->isVisible());
         resizeTo(window->minimumWidth());
-        QVERIFY(labelled("toolbarEditStageButton"));
+        QVERIFY(titleReadable() && icon->isVisible() && midiCaptioned());
         if (!dir.isEmpty())
             window->grabWindow().save(dir + "/toolbar-usual-900.png");
     }
@@ -836,14 +871,14 @@ private slots:
         m_live->clearAll();
         QQuickItem *toolbarButton = item(window, "toolbarClearAll");
         QQuickItem *railButton = item(window, "clearAllButton");
-        QTRY_VERIFY(!toolbarButton->property("active").toBool() && !railButton->property("layerActive").toBool());
+        QTRY_VERIFY(!toolbarButton->property("layerActive").toBool() && !railButton->property("layerActive").toBool());
 
         testPattern()->choose(TestPattern::White, "stage");
-        QVERIFY(toolbarButton->property("active").toBool());
+        QVERIFY(toolbarButton->property("layerActive").toBool());
         QVERIFY(railButton->property("layerActive").toBool());
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_COMPARE(testPattern()->kind(), TestPattern::None);
-        QVERIFY(!toolbarButton->property("active").toBool());
+        QVERIFY(!toolbarButton->property("layerActive").toBool());
         QVERIFY(!railButton->property("layerActive").toBool());
     }
 

@@ -278,9 +278,10 @@ private slots:
     }
 
     // Reflow reserves this much space.
-    void theLongestWordIsKnown()
+    void theLongestWordsAreKnown()
     {
         QCOMPARE(LiveMark::longestText(), QStringLiteral("CLEARED"));
+        QCOMPARE(LiveMark::longestCoverText(), QStringLiteral("BLACK"));   // the toolbar's Clear All reserves this
     }
 
     // The word for the whole output, which the right rail shows. It counts everything that's on,

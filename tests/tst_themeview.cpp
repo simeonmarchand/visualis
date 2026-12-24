@@ -586,19 +586,13 @@ private slots:
             m_window->grabWindow().save(dir + "/template-editor-sample.png");
     }
 
-    // The toolbar's and the outputs' Templates buttons open Theme mode.
-    void theTemplatesButtonsOpenThemeMode()
+    // The right rail's Templates… button opens Theme mode.
+    void theRailsTemplatesButtonOpensThemeMode()
     {
         QVERIFY(openOperatorWindow());
-        auto *toolbar = m_window->findChild<QQuickItem *>("toolbarTemplatesButton");
-        QVERIFY(toolbar);
-        QVERIFY(QMetaObject::invokeMethod(toolbar, "clicked"));
-        QCOMPARE(m_window->property("mode").toString(), QStringLiteral("theme"));
-
-        QVERIFY(QMetaObject::invokeMethod(m_window, "setMode", Q_ARG(QString, "show")));
-        auto *rail = m_window->findChild<QQuickItem *>("rightRail");
-        QVERIFY(rail);
-        QVERIFY(QMetaObject::invokeMethod(rail, "templatesRequested"));
+        auto *button = m_window->findChild<QQuickItem *>("templatesButton");
+        QVERIFY(button);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QCOMPARE(m_window->property("mode").toString(), QStringLiteral("theme"));
     }
 
