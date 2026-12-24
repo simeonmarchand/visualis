@@ -55,22 +55,24 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
     layout.setTextOption(option);
 
     double height = 0;
+    double lastLine = 0;
     double widest = 0;
-    double pastLastLine = 0;
     int lines = 0;
     layout.beginLayout();
     for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
         line.setLineWidth(m_area.width());
-        height += line.height() * m_lineHeight;   // as Text's proportional lineHeight
-        // Text.Fit counts the last line's full height when lineHeight is below 1.
-        pastLastLine = asOutput ? line.height() * std::max(0.0, 1 - m_lineHeight) : 0;
+        lastLine = line.height();
+        height += lastLine * m_lineHeight;   // as Text's proportional lineHeight
         widest = std::max(widest, line.naturalTextWidth());
         if (++lines > 1 && height > m_area.height())
             return {false, true};
     }
     layout.endLayout();
+    // Text.Fit counts the last line's full height when lineHeight is below 1.
+    if (asOutput && m_lineHeight < 1)
+        height += lastLine * (1 - m_lineHeight);
     const bool tooWide = widest > m_area.width();
-    return {!tooWide && height + pastLastLine <= m_area.height(), lines == 1 && tooWide};
+    return {!tooWide && height <= m_area.height(), lines == 1 && tooWide};
 }
 
 namespace {
@@ -82,16 +84,22 @@ struct MarkedText {
     QString text;
     QList<QTextLayout::FormatRange> formats;
 
-    // The formats for words of `pixelSize`. The tagged text is sized as StyledText sizes it.
+    // The formats for words of `pixelSize`. The tagged text is sized as StyledText sizes it, in floats. That
+    // rounds 70% of 45 and 85 px up, and a double would round it down.
     QList<QTextLayout::FormatRange> formatsAt(int pixelSize) const
     {
         QList<QTextLayout::FormatRange> sized = formats;
         for (QTextLayout::FormatRange &range : sized) {
             if (range.format.hasProperty(kShare))
                 range.format.setProperty(QTextFormat::FontPixelSize,
-                                         qRound(pixelSize * range.format.doubleProperty(kShare)));
+                                         qRound(float(pixelSize) * float(range.format.doubleProperty(kShare))));
         }
         return sized;
+    }
+
+    bool hasSizeTags() const
+    {
+        return std::ranges::any_of(formats, [](const QTextLayout::FormatRange &range) { return range.format.hasProperty(kShare); });
     }
 };
 
@@ -174,6 +182,7 @@ public:
     }
 
     bool hasRoom() const { return !m_layout.area().isEmpty(); }
+    bool hasSizeTags() const { return m_marked.hasSizeTags(); }
     int full() const { return m_full; }
     int smallest() const { return m_smallest; }
     RegionLayout::Drawn drawnAt(int pixelSize) const
@@ -193,7 +202,7 @@ private:
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
 {
     const RegionText text(region, outputSize);
-    if (!text.hasRoom() || text.drawnAt(text.full()).fits)
+    if (!text.hasSizeTags() || !text.hasRoom() || text.drawnAt(text.full()).fits)
         return text.full();
     int fits = text.smallest();   // or nothing does, and Text elides at this size
     int tooLarge = text.full();
@@ -214,11 +223,3 @@ bool textIsCut(const ContentRegion &region, QSize outputSize)
 }
 
 } // namespace visualis
-
-int RegionFit::pixelSize(const QString &text, const visualis::RegionStyle &style, const QRectF &frame,
-                         QSizeF outputSize) const
-{
-    visualis::ContentRegion region{text, style, true, 0};
-    region.style.frame = frame;
-    return visualis::fittedPixelSize(region, outputSize);
-}

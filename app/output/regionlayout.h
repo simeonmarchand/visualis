@@ -5,13 +5,10 @@
 
 #include <QFont>
 #include <QList>
-#include <QObject>
-#include <QRectF>
 #include <QSize>
 #include <QSizeF>
 #include <QString>
 #include <QTextLayout>
-#include <QtQml/qqmlregistration.h>
 
 namespace visualis {
 
@@ -52,8 +49,10 @@ private:
     double m_outputHeight;
 };
 
-// Returns the largest whole font size, from the style's largest to its smallest, at which `region`'s text
-// fits. <font size> tags keep their share of each size tried. Returns the smallest when none fits.
+// Returns the size at which AudienceLyrics starts `region`'s text. For text with <font size> tags, this is
+// the largest whole size from the style's largest to its smallest at which the text fits, with the tags at
+// their share of it, or the smallest when none fits. Other text starts at the style's largest size, and
+// Text.Fit shrinks it.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns whether the audience output cuts off the end of `region`'s text. This is C++ because laying out
@@ -62,18 +61,3 @@ int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 bool textIsCut(const ContentRegion &region, QSize outputSize);
 
 } // namespace visualis
-
-// Gives AudienceLyrics the size to draw text with <font size> tags (verse numbers, small capitals).
-// Text.Fit can't find it, because Qt sizes the tags once, from the size that Fit starts at (#592).
-class RegionFit : public QObject
-{
-    Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-public:
-    using QObject::QObject;
-    // Returns fittedPixelSize for StyledText `text` in `frame`, which replaces the style's own.
-    Q_INVOKABLE int pixelSize(const QString &text, const visualis::RegionStyle &style, const QRectF &frame,
-                              QSizeF outputSize) const;
-};

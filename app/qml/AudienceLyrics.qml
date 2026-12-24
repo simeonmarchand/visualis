@@ -217,7 +217,7 @@ Item {
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
         // the size that fits, so Qt sizes the tags from it (#592).
-        readonly property int startPixelSize: styled && text.includes("<font size=")
+        readonly property int startPixelSize: styled
             ? RegionFit.pixelSize(text, textStyle, activeFrame, Qt.size(width, height)) : targetPixelSize
         anchors.fill: parent
 
