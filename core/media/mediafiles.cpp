@@ -98,7 +98,15 @@ QString kindName(MediaAsset::Kind kind)
 
 QString atEndName(MediaAsset::AtEnd atEnd)
 {
-    return atEnd == MediaAsset::AtEnd::Hold ? QStringLiteral("hold") : QStringLiteral("loop");
+    switch (atEnd) {
+    case MediaAsset::AtEnd::Hold:
+        return QStringLiteral("hold");
+    case MediaAsset::AtEnd::Next:
+        return QStringLiteral("next");
+    case MediaAsset::AtEnd::Loop:
+        break;
+    }
+    return QStringLiteral("loop");
 }
 
 std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name)
@@ -107,6 +115,8 @@ std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name)
         return MediaAsset::AtEnd::Loop;
     if (name == QLatin1String("hold"))
         return MediaAsset::AtEnd::Hold;
+    if (name == QLatin1String("next"))
+        return MediaAsset::AtEnd::Next;
     return std::nullopt;
 }
 

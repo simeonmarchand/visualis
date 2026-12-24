@@ -27,8 +27,8 @@ MediaAsset asset(const QString &name, MediaAsset::Kind kind = MediaAsset::Kind::
 
 } // namespace
 
-// What the operator sets on a media file for when it's shown. A video has an end action (#495), and
-// every file has a scaling (#420).
+// What the operator sets on a media file for when it's shown. A video has an end action (#495), a
+// still has how long it stays up (#574), and every file has a scaling (#420).
 class MediaBehaviorTest : public QObject
 {
     Q_OBJECT
@@ -70,14 +70,16 @@ private slots:
         QCOMPARE(store.load(still.id)->atEnd, MediaAsset::AtEnd::Loop);
     }
 
-    // The column stores names, so a new end action such as "next" from #574 needs no new column.
+    // The column stores names, so "next" (#574) needed no new column.
     void endActionsAreStoredByName()
     {
         QCOMPARE(atEndName(MediaAsset::AtEnd::Loop), QStringLiteral("loop"));
         QCOMPARE(atEndName(MediaAsset::AtEnd::Hold), QStringLiteral("hold"));
+        QCOMPARE(atEndName(MediaAsset::AtEnd::Next), QStringLiteral("next"));
         QCOMPARE(atEndFromName("loop"), std::optional(MediaAsset::AtEnd::Loop));
         QCOMPARE(atEndFromName("hold"), std::optional(MediaAsset::AtEnd::Hold));
-        QVERIFY(!atEndFromName("next"));
+        QCOMPARE(atEndFromName("next"), std::optional(MediaAsset::AtEnd::Next));
+        QVERIFY(!atEndFromName("bounce"));
         QVERIFY(!atEndFromName(""));
 
         QTemporaryDir lib;
@@ -89,10 +91,90 @@ private slots:
         QSqlQuery q(library->database());
         QVERIFY(q.exec(QStringLiteral("SELECT end_action FROM media_asset")) && q.next());
         QCOMPARE(q.value(0).toString(), QStringLiteral("hold"));
+        QVERIFY(store.setAtEnd(a.id, MediaAsset::AtEnd::Next).ok);
+        QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Next);
 
         // A value that only a newer build knows loads as "loop" instead of failing.
-        QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET end_action = 'next'")));
+        QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET end_action = 'bounce'")));
         QCOMPARE(store.load(a.id)->atEnd, MediaAsset::AtEnd::Loop);
+    }
+
+    // #574: how long a still stays up. By default it stays until something replaces it.
+    void aStillKeepsHowLongItStaysUp()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset welcome = asset("Welcome.png");
+        MediaAsset potluck = asset("Potluck.png");
+        MediaAsset cross = asset("Cross.png");
+        for (MediaAsset *a : {&welcome, &potluck, &cross})
+            QVERIFY(store.save(*a).ok);
+        QCOMPARE(store.load(welcome.id)->stillMs, 0);
+
+        QVERIFY(store.setStillMs({welcome.id, potluck.id}, 10'000).ok);
+        QCOMPARE(store.load(welcome.id)->stillMs, 10'000);
+        QCOMPARE(store.load(potluck.id)->stillMs, 10'000);
+        QCOMPARE(store.load(cross.id)->stillMs, 0);
+
+        // A later save of the asset keeps its length.
+        welcome = *store.load(welcome.id);
+        welcome.originalName = "Welcome 2026.png";
+        QVERIFY(store.save(welcome).ok);
+        QCOMPARE(store.load(welcome.id)->stillMs, 10'000);
+
+        QVERIFY(store.setStillMs({welcome.id}, 0).ok);
+        QCOMPARE(store.load(welcome.id)->stillMs, 0);
+        QVERIFY(store.setStillMs({}, 5'000).ok);
+    }
+
+    // #574: a length is 0, or from 1 second to 1 hour.
+    void aStillsLengthHasLimits()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset still = asset("Welcome.png");
+        QVERIFY(store.save(still).ok);
+        for (const qint64 ok : {1'000, 3'600'000}) {
+            QVERIFY(store.setStillMs({still.id}, ok).ok);
+            QCOMPARE(store.load(still.id)->stillMs, ok);
+        }
+        for (const qint64 bad : {-5, 999, 3'600'001}) {
+            const MediaStore::Result refused = store.setStillMs({still.id}, bad);
+            QVERIFY(!refused.ok);
+            QVERIFY2(refused.error.contains("1 second to 1 hour"), qPrintable(refused.error));
+            QCOMPARE(store.load(still.id)->stillMs, 3'600'000);
+        }
+        // A row that something else wrote loads as no length instead of failing.
+        QSqlQuery q(library->database());
+        for (const int stored : {-5, 99'999'999}) {
+            QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET still_ms = %1").arg(stored)));
+            QCOMPARE(store.load(still.id)->stillMs, 0);
+        }
+    }
+
+    // #574: a whole playlist's stills change together or not at all.
+    void aLengthThatOneFileCantHaveChangesNone()
+    {
+        QTemporaryDir lib;
+        auto library = Library::open(lib.path()).library;
+        MediaStore store(*library);
+        MediaAsset still = asset("Welcome.png");
+        MediaAsset video = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        QVERIFY(store.save(still).ok);
+        QVERIFY(store.save(video).ok);
+
+        const MediaStore::Result refused = store.setStillMs({still.id, video.id}, 10'000);
+        QVERIFY(!refused.ok);
+        QVERIFY2(refused.error.contains("Only a still"), qPrintable(refused.error));
+        QCOMPARE(store.load(still.id)->stillMs, 0);
+        QCOMPARE(store.load(video.id)->stillMs, 0);
+
+        const MediaStore::Result gone = store.setStillMs({still.id, QUuid::createUuid()}, 10'000);
+        QVERIFY(!gone.ok);
+        QVERIFY2(gone.error.contains("no longer in the library"), qPrintable(gone.error));
+        QCOMPARE(store.load(still.id)->stillMs, 0);
     }
 
     // #420: tests every choice with every kind. Default does what files did before they had a choice.
@@ -236,6 +318,41 @@ private slots:
         const std::optional<MediaAsset> loaded = MediaStore(*now.library).load(still.id);
         QVERIFY(loaded);
         QCOMPARE(loaded->scaling, MediaAsset::Scaling::Default);
+    }
+
+    // #574: a library from before a still had a length opens, its stills stay up, and its videos keep
+    // their end action.
+    void mediaFromBeforeStillLengthsStaysUp()
+    {
+        QTemporaryDir dir;
+        const std::vector<Migration> &all = Library::migrations();
+        const auto before = std::find_if(all.begin(), all.end(), [](const Migration &m) {
+            return m.statements.join(' ').contains("ADD COLUMN still_ms");
+        });
+        QVERIFY(before != all.end());
+        MediaAsset still = asset("Cross.png");
+        MediaAsset video = asset("Countdown.mp4", MediaAsset::Kind::Video);
+        {
+            auto old = Library::open(dir.path(), std::vector<Migration>(all.begin(), before));
+            QVERIFY2(old.library, qPrintable(old.message));
+            QSqlQuery q(old.library->database());
+            for (MediaAsset *a : {&still, &video}) {
+                a->id = QUuid::createUuid();
+                q.prepare("INSERT INTO media_asset (id, content_hash, file, kind, end_action, created_at)"
+                          " VALUES (?, ?, ?, ?, 'hold', '')");
+                q.addBindValue(a->id.toString(QUuid::WithoutBraces));
+                q.addBindValue(a->contentHash);
+                q.addBindValue(a->file);
+                q.addBindValue(kindName(a->kind));
+                QVERIFY(q.exec());
+            }
+        }
+        auto now = Library::open(dir.path());
+        QVERIFY2(now.library, qPrintable(now.message));
+        MediaStore store(*now.library);
+        QCOMPARE(store.load(still.id)->stillMs, 0);
+        QCOMPARE(store.load(video.id)->stillMs, 0);
+        QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
     }
 };
 

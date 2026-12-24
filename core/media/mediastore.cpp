@@ -1,6 +1,7 @@
 #include "media/mediastore.h"
 #include "library/library.h"
 #include "media/mediafiles.h"
+#include "media/medialimits.h"
 
 #include <QFile>
 #include <QSqlError>
@@ -23,7 +24,7 @@ QString text(const QString &s) { return s.isNull() ? QStringLiteral("") : s; }
 QString timestamp(const QDateTime &t) { return t.toUTC().toString(Qt::ISODateWithMs); }
 
 const char *kColumns = "id, content_hash, file, original_name, kind, width, height, duration_ms, frame_rate, codec, "
-                       "created_at, end_action, scaling";
+                       "created_at, end_action, scaling, still_ms";
 
 MediaAsset fromRow(const QSqlQuery &q)
 {
@@ -45,6 +46,8 @@ MediaAsset fromRow(const QSqlQuery &q)
     // failing the row.
     a.atEnd = atEndFromName(q.value(11).toString()).value_or(MediaAsset::AtEnd::Loop);
     a.scaling = scalingFromName(q.value(12).toString()).value_or(MediaAsset::Scaling::Default);
+    const qint64 stillMs = q.value(13).toLongLong();
+    a.stillMs = medialimits::isStillLength(stillMs) ? stillMs : 0;
     return a;
 }
 
@@ -86,7 +89,7 @@ MediaStore::MediaStore(Library &library)
 namespace {
 QString insertStatement()
 {
-    return QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(QLatin1String(kColumns));
+    return QStringLiteral("INSERT INTO media_asset (%1) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").arg(QLatin1String(kColumns));
 }
 
 // Binds every column of `asset`, in kColumns' order.
@@ -95,7 +98,7 @@ void bindColumns(QSqlQuery &q, const MediaAsset &asset)
     for (const QVariant &v : QVariantList{key(asset.id), asset.contentHash, asset.file, text(asset.originalName),
                                           kindName(asset.kind), asset.width, asset.height, asset.durationMs,
                                           asset.frameRate, text(asset.codec), timestamp(asset.created),
-                                          atEndName(asset.atEnd), scalingName(asset.scaling)})
+                                          atEndName(asset.atEnd), scalingName(asset.scaling), asset.stillMs})
         q.addBindValue(v);
 }
 
@@ -129,7 +132,7 @@ MediaStore::Result MediaStore::save(MediaAsset &asset)
     q.prepare(isNew ? insertStatement()
                     : QStringLiteral("UPDATE media_asset SET id = ?, content_hash = ?, file = ?, original_name = ?, "
                                      "kind = ?, width = ?, height = ?, duration_ms = ?, frame_rate = ?, codec = ?, "
-                                     "created_at = ?, end_action = ?, scaling = ? WHERE id = ?"));
+                                     "created_at = ?, end_action = ?, scaling = ?, still_ms = ? WHERE id = ?"));
     bindColumns(q, saved);
     if (!isNew)
         q.addBindValue(key(saved.id));
@@ -158,13 +161,31 @@ MediaStore::Result MediaStore::insert(const MediaAsset &asset)
 MediaStore::Result MediaStore::setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd)
 {
     if (const std::optional<MediaAsset> asset = load(id); asset && asset->kind != MediaAsset::Kind::Video)
-        return {false, QStringLiteral("Only a video can loop or play once.")};
+        return {false, QStringLiteral("Only a video can loop, play once or go on when it ends.")};
     return setColumn(m_library.database(), id, QStringLiteral("end_action"), atEndName(atEnd));
 }
 
 MediaStore::Result MediaStore::setScaling(const QUuid &id, MediaAsset::Scaling scaling)
 {
     return setColumn(m_library.database(), id, QStringLiteral("scaling"), scalingName(scaling));
+}
+
+MediaStore::Result MediaStore::setStillMs(const QList<QUuid> &ids, qint64 ms)
+{
+    if (!medialimits::isStillLength(ms))
+        return {false, QStringLiteral("A still can stay up from 1 second to 1 hour.")};
+    Library::Transaction tx(m_library, Library::Transaction::Lock::NowOrBusy);
+    if (!tx.ok())
+        return {false, tx.error(), tx.busy()};
+    for (const QUuid &id : ids) {
+        if (const std::optional<MediaAsset> asset = load(id); asset && asset->kind != MediaAsset::Kind::Image)
+            return {false, QStringLiteral("Only a still can stay up for a set time.")};
+        if (Result r = setColumn(m_library.database(), id, QStringLiteral("still_ms"), ms); !r.ok)
+            return r;
+    }
+    if (const QString error = tx.commit(); !error.isEmpty())
+        return {false, error};
+    return {};
 }
 
 std::optional<MediaAsset> MediaStore::load(const QUuid &id) const

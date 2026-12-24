@@ -871,8 +871,8 @@ private slots:
         QCOMPARE(announced.count(), 1);
 
         // An end action this build doesn't know is refused, not stored.
-        QVERIFY(!m_media->setAtEnd(id, "next"));
-        QVERIFY2(m_media->report().contains("\"next\""), qPrintable(m_media->report()));
+        QVERIFY(!m_media->setAtEnd(id, "bounce"));
+        QVERIFY2(m_media->report().contains("\"bounce\""), qPrintable(m_media->report()));
         QCOMPARE(store.load(video.id)->atEnd, MediaAsset::AtEnd::Hold);
         QCOMPARE(announced.count(), 1);
     }

@@ -97,6 +97,8 @@ struct TestLibrary {
             a.codec = QStringLiteral("H.264");
             a.atEnd = MediaAsset::AtEnd::Hold;
             a.scaling = MediaAsset::Scaling::Fit;
+        } else {
+            a.stillMs = 10'000;
         }
         writeFile(library->mediaPath() + u'/' + a.file, bytes);
         MediaStore(*library).save(a);
@@ -205,6 +207,7 @@ private slots:
         QCOMPARE(media.load(snow.id)->atEnd, MediaAsset::AtEnd::Hold);
         QCOMPARE(media.load(snow.id)->scaling, MediaAsset::Scaling::Fit);
         QCOMPARE(media.load(art.id)->originalName, QStringLiteral("Art.jpg"));
+        QCOMPARE(media.load(art.id)->stillMs, 10'000);
         QCOMPARE(readAll(to.library->mediaPath() + u'/' + snow.file), QByteArray("snow video"));
         QCOMPARE(TemplateStore(*to.library).load(tmpl.id)->background, snowBg);
         const std::optional<Song> s = SongStore(*to.library).load(song.id);

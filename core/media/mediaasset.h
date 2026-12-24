@@ -13,9 +13,9 @@ namespace visualis {
 // breaks nothing.
 struct MediaAsset {
     enum class Kind { Image, Video };
-    // The video background's end action (#495). The library stores it by name, so #574 can add
-    // "next" without a new column.
-    enum class AtEnd { Loop, Hold };
+    // The video background's end action (#495). Next goes on to the next file in the media playlist
+    // it was started from (#574). The library stores it by name.
+    enum class AtEnd { Loop, Hold, Next };
     // How the file is sized to an output of another shape (#420). fits() says what Default means.
     enum class Scaling { Default, Fill, Fit };
 
@@ -32,10 +32,13 @@ struct MediaAsset {
     QDateTime created;
     AtEnd atEnd = AtEnd::Loop;  // videos
     Scaling scaling = Scaling::Default;
+    // Images: how long it stays up before the next file in its media playlist (#574), or 0 to stay
+    // until something replaces it. medialimits.h has the limits.
+    qint64 stillMs = 0;
 };
 
 QString kindName(MediaAsset::Kind kind);
-// Returns "loop" or "hold", the name the library stores.
+// Returns "loop", "hold" or "next", the name the library stores.
 QString atEndName(MediaAsset::AtEnd atEnd);
 // Returns empty for a name this build doesn't know.
 std::optional<MediaAsset::AtEnd> atEndFromName(const QString &name);
