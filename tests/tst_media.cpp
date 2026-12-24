@@ -837,8 +837,8 @@ private slots:
         QCOMPARE(read.assets[1].stillMs, 10'000);
     }
 
-    // #574: an export from before stills had a length has no such key. A length outside the limits
-    // imports as none, so a damaged export can't flash through the pictures. A video has none.
+    // #574: an export made before stills had a length has no such key. A length outside the limits
+    // imports as none, so a damaged export can't flash through the pictures. A video has no length.
     void mediaJsonWithoutAUsableStillLengthReadsAsNone()
     {
         MediaAsset image = asset("Candles.jpg");

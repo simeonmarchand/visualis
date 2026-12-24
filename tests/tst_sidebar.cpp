@@ -297,8 +297,8 @@ private slots:
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("next"));
     }
 
-    // #574: Stays Up in a still's menu saves its length. A length the menu doesn't offer is listed and
-    // checked too, and Other… opens the length dialog on it.
+    // #574: Stays Up in a still's menu saves its length. If the menu doesn't offer the current length, it
+    // lists and checks that length too. Other… opens the length dialog with that length.
     void staysUpInTheMediaTileMenuSavesTheLength()
     {
         const QString cross = importImage("Cross");

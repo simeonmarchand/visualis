@@ -172,7 +172,7 @@ int main(int argc, char *argv[])
                 qCWarning(lcOutput).noquote() << "--assign: no display named" << name;
         }
     }
-    // Takes the background on through its media playlist (#574), whether or not any QML shows it.
+    // Moves the background through its media playlist (#574), whether or not any QML shows it.
     engine.singletonInstance<BackgroundSequence *>("Visualis.Ui", "BackgroundSequence");
     // Records the songs shown, for the song usage report (#378).
     std::optional<SongUsageRecorder> usage;

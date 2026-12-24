@@ -41,8 +41,8 @@ class MediaLibrary : public QObject
     // Returns the assets matching the search, sorted by name. Each map has id, name, title,
     // kind, thumbnail, details, atEnd, scaling, stillMs and stillLength. title is the name without its extension. kind is
     // "image" or "video". thumbnail is a file URL or empty. atEnd is "loop", "hold" or "next". scaling is
-    // "default", "fill" or "fit". stillMs is how long a still stays up, 0 for until replaced (#574),
-    // and stillLength is that as text, such as "0:10", or empty.
+    // "default", "fill" or "fit". stillMs is how long a still stays up (#574). 0 means until something
+    // replaces it. stillLength is stillMs as text, such as "0:10", or empty.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
@@ -87,10 +87,10 @@ public:
     // was deleted. The report then gives the reason.
     Q_INVOKABLE bool setScaling(const QString &id, const QString &scaling);
 
-    // Sets how long the stills stay up before the next file in their playlist (#574), all of them or
-    // none. 0 is until something replaces them. The save fails when the length is outside the limits in
-    // medialimits.h, the library is busy, or an asset was deleted or is a video. The report then gives
-    // the reason.
+    // Sets how long the stills stay up before the next file in their playlist (#574). It saves all of
+    // them or none. 0 means they stay until something replaces them. The save fails when the length is
+    // outside the limits in medialimits.h, the library is busy, or an asset was deleted or is a video.
+    // The report then gives the reason.
     Q_INVOKABLE bool setStillMs(const QStringList &ids, qint64 ms);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The

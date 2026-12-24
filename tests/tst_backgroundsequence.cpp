@@ -14,8 +14,8 @@ namespace {
 const Transition kCut{TransitionKind::Cut, 600};
 }
 
-// The background goes on through its media playlist by itself (#574). Fakes stand in for the player's
-// sources and the clock, so no test waits.
+// The background moves through its media playlist by itself (#574). Fakes replace the player's sources
+// and the clock, so no test waits.
 class BackgroundSequenceTest : public QObject
 {
     Q_OBJECT
@@ -73,7 +73,7 @@ private slots:
         QCOMPARE(wanted(), a);   // the last goes on to the first
     }
 
-    // The timer calls advanceIfDue(). It starts again when it fires early, as after the Mac slept.
+    // The timer calls advanceIfDue(). It restarts if it fires early, for example after the Mac sleeps.
     void theTimerGoesOn()
     {
         const QUuid a = still("a", 1'000), b = still("b", 0);
@@ -172,7 +172,7 @@ private slots:
         pass(60'000);
         QCOMPARE(wanted(), a);
 
-        // A file added now mustn't change the picture there and then.
+        // Adding a file now mustn't change the picture immediately.
         editPlaylist(list, {a, b});
         m_sequence->advanceIfDue();
         QCOMPARE(wanted(), a);
@@ -216,7 +216,7 @@ private slots:
         ready("c");
         QVERIFY2(m_sequence->alert().contains("\"b\"") && m_sequence->alert().contains("no picture"),
                  qPrintable(m_sequence->alert()));
-        // The next round tries it again.
+        // The next time through the playlist, the file is tried again.
         pass(5'000);
         ready("a");
         pass(5'000);
@@ -225,7 +225,7 @@ private slots:
         QVERIFY(m_sequence->alert().isEmpty());
     }
 
-    // The banner goes away when the operator deals with the file it names.
+    // The banner goes away when the operator fixes or removes the file it names.
     void aSkippedFilesAlertGoesWhenTheFileIsDealtWith_data()
     {
         QTest::addColumn<bool>("wontLoad");   // else it's missing
@@ -266,8 +266,8 @@ private slots:
         QVERIFY(m_sequence->alert().isEmpty());
     }
 
-    // A file check can wait seconds for a sleeping drive, which would hold up the outputs. So the
-    // countdown and slide changes check nothing.
+    // A file check may wait seconds for a sleeping drive, which would delay the outputs. So the
+    // countdown and slide changes check no files.
     void nothingIsCheckedWhileNothingChanges()
     {
         const QUuid a = still("a", 60'000), b = still("b", 5'000), c = still("c", 5'000);
@@ -291,7 +291,7 @@ private slots:
         QCOMPARE(m_lists, 0);
     }
 
-    // A file that goes missing after it was announced is found when its turn comes.
+    // If a file goes missing after it was announced, the check finds that when its turn comes.
     void aFileThatWentMissingSinceIsSkipped()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000), c = still("c", 5'000);
@@ -304,7 +304,7 @@ private slots:
         QVERIFY2(m_sequence->alert().contains("\"b\""), qPrintable(m_sequence->alert()));
     }
 
-    // The still on screen, picked again, gets its full time.
+    // Picking the still on screen again gives it its full time.
     void aPickOfTheStillOnScreenStartsItsTimeOver()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000);
@@ -319,7 +319,7 @@ private slots:
         QCOMPARE(wanted(), b);
     }
 
-    // Trying the same broken files over and over would keep the decoder busy all service.
+    // Retrying the same broken files repeatedly would keep the decoder busy for the whole service.
     void whenNoFileLoadsEachIsTriedOnce_data()
     {
         QTest::addColumn<bool>("isVideo");
@@ -377,7 +377,7 @@ private slots:
         pass(60'000);
         QCOMPARE(wanted(), QUuid());
 
-        // The file on screen, clicked in All Media.
+        // The operator clicks the file on screen in All Media.
         pick(a, list);
         QVERIFY(m_live->pickBackground(a.toString()));
         QVERIFY(!m_sequence->active());
@@ -385,7 +385,7 @@ private slots:
         QCOMPARE(wanted(), a);
     }
 
-    // The operator's click while the next file loads wins, whether that file then loads or not.
+    // The operator's click while the next file loads takes priority, whether that file then loads or not.
     void aPickWhileTheNextFileLoadsWins_data()
     {
         QTest::addColumn<bool>("theOldOne");
@@ -460,7 +460,7 @@ private slots:
         QCOMPARE(wanted(), b);
     }
 
-    // Clear pressed while the next file loads: nothing brings the background back.
+    // If the operator presses Clear while the next file loads, nothing brings the background back.
     void aClearWhileTheNextFileLoadsHolds_data()
     {
         QTest::addColumn<bool>("loads");
@@ -503,7 +503,7 @@ private slots:
         QVERIFY(!m_live->background().paused);
     }
 
-    // Pause pressed while the next file loads stops the run on whichever file is then on screen.
+    // Pressing Pause while the next file loads stops the run on whichever file is then on screen.
     void aPauseWhileTheNextFileLoadsHolds_data()
     {
         QTest::addColumn<bool>("loads");
@@ -564,7 +564,7 @@ private slots:
         QCOMPARE(wanted(), b);
     }
 
-    // A still that got its length while it was up isn't gone the moment the operator sets it.
+    // A still that gets a length while it is on screen isn't replaced the moment the operator sets it.
     void aFirstLengthStartsFromFull()
     {
         const QUuid a = still("a", 0), b = still("b", 5'000);
@@ -587,7 +587,8 @@ private slots:
         QVERIFY(!m_sequence->active());
         end("v");
         QCOMPARE(wanted(), v);
-        // Set to go on while it holds its last frame: it's for the next time it plays.
+        // The operator sets Next while the video holds its last frame. It applies the next time the
+        // video plays.
         m_files[v].atEnd = MediaAsset::AtEnd::Next;
         m_player->setAtEnd(v, MediaAsset::AtEnd::Next);
         m_sequence->refresh();
@@ -599,7 +600,7 @@ private slots:
         QCOMPARE(wanted(), b);
     }
 
-    // It changes with the transition a click would use, which is the operator's when that's set.
+    // The background changes with the transition a click would use. That is the operator's when one is set.
     void itUsesTheTransitionOfAClick()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000);

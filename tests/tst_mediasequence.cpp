@@ -4,7 +4,7 @@
 
 using namespace visualis;
 
-// Which file a media playlist goes on to (#574).
+// Which file a media playlist moves to next (#574).
 class MediaSequenceTest : public QObject
 {
     Q_OBJECT

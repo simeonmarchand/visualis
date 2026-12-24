@@ -17,8 +17,8 @@ using namespace visualis;
 struct BackgroundPlayer::Slot {
     std::unique_ptr<BackgroundSource> video;
     std::unique_ptr<BackgroundSource> still;
-    // The live layer while this slot showed it: what a pick that fails puts back. Its background is null
-    // when the slot is empty.
+    // The live layer as it was while this slot showed it. A failed pick puts this layer back. Its
+    // background is null when the slot is empty.
     BackgroundLayer layer;
     MediaAsset::Kind kind = MediaAsset::Kind::Image;   // an asset's
     MediaAsset::Scaling scaling = MediaAsset::Scaling::Default;   // an asset's (#420)
@@ -444,8 +444,8 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
     BackgroundLayer old = front.layer;
     old.cleared = m_frontCleared;
     old.forceFade = false;
-    // In a playlist, a still keeps its pause, and a pause pressed while the failed one loaded holds, or
-    // the run would go on after the operator stopped it (#574).
+    // In a playlist, a paused still stays paused. A pause pressed while the failed pick loaded also
+    // stays, or the run would continue after the operator stopped it (#574).
     const bool stopped = !old.playlist.isNull() && (old.paused || m_live->storedBackground().paused);
     old.paused = (t && t->paused()) || stopped;
     m_live->backgroundFailed(asset, old, why);

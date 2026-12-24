@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// A dialog that sets one length in minutes and seconds: PlannedLengthDialog and StillLengthDialog. If a
-// save fails, the dialog stays open, keeps what the operator entered and says why.
+// Sets one length in minutes and seconds. PlannedLengthDialog and StillLengthDialog use it. If a save
+// fails, the dialog stays open, keeps what the operator entered and says why.
 VDialog {
     id: dialog
     iconName: "clock"
@@ -125,7 +125,7 @@ VDialog {
             objectName: dialog.namePrefix + "Save"
             text: "Save"
             variant: "primary"
-            // A press here must not take the number being typed. save() takes it, so save() sees
+            // A press here must not commit the number being typed. save() commits it, so save() sees
             // any change.
             focusPolicy: Qt.TabFocus
             onClicked: dialog.save()

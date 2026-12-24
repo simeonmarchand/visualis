@@ -633,7 +633,7 @@ private slots:
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
 
-    // #574: outside a playlist, a pause pressed while a pick that fails loads is the failed one's.
+    // #574: outside a playlist, a pause pressed while a failing pick loads applies only to that pick.
     void aPauseDuringAFailedPickOutsideAPlaylistIsForgotten()
     {
         const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
@@ -647,8 +647,8 @@ private slots:
         QVERIFY(!m_live->background().paused);
     }
 
-    // #574: a pick that fails to load puts back the old file with its playlist, and a paused still
-    // comes back paused.
+    // #574: a pick that fails to load puts back the old file with its playlist. A paused still comes
+    // back paused.
     void aFailedPickKeepsTheOldOnesPlaylist()
     {
         const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), playlist = QUuid::createUuid();
@@ -663,7 +663,7 @@ private slots:
         QCOMPARE(m_live->background().playlist, playlist);
         QVERIFY(m_live->background().paused);
 
-        // The old one was picked again from All Media before the pick that failed.
+        // The old file was picked again from All Media before the pick that failed.
         QVERIFY(m_live->pickBackground(a.toString()));
         QVERIFY(m_live->pickBackground(b.toString(), playlist.toString()));
         sourceFor("/media/b")->fail("no picture");

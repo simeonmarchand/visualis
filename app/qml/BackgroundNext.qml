@@ -4,8 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Says which file the background goes on to by itself, and when (#574), so the operator sees the change
-// coming. A still also has a pause button here, because only a video has the transport.
+// Shows which file the background moves to by itself, and when (#574), so the operator knows about the
+// change in advance. A still also has a pause button here, because only a video has the transport.
 RowLayout {
     id: next
     objectName: "backgroundNext"

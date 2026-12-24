@@ -13,8 +13,8 @@ LengthDialog {
 
     property list<string> stills: []   // asset ids
 
-    // `files` are the stills as MediaLibrary.assets has them. The field starts from the length they
-    // share, or from 10 seconds.
+    // `files` are the stills in the format of MediaLibrary.assets. The field starts at the length they
+    // share, or at 10 seconds.
     function openFor(files: var, what: string) {
         stills = files.map(f => f.id)
         subject = what
@@ -22,6 +22,6 @@ LengthDialog {
         openWith(shared > 0 ? Math.round(shared / 1000) : 10)
     }
 
-    // 0 is until something replaces them.
+    // 0 means they stay up until something replaces them.
     onStoreRequested: length => dialog.stored(MediaLibrary.setStillMs(stills, length * 1000), MediaLibrary.report)
 }

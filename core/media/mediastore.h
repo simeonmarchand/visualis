@@ -42,8 +42,8 @@ public:
     Result setAtEnd(const QUuid &id, MediaAsset::AtEnd atEnd);
     // Changes only the scaling of an image or video (#420). Fails when the asset was deleted.
     Result setScaling(const QUuid &id, MediaAsset::Scaling scaling);
-    // Sets how long the stills stay up (#574), all of them or none. 0 is until something replaces
-    // them. Refuses a video, and a length outside the limits in medialimits.h.
+    // Sets how long the stills stay up (#574). It saves all of them or none. 0 means they stay until
+    // something replaces them. Refuses a video, and a length outside the limits in medialimits.h.
     Result setStillMs(const QList<QUuid> &ids, qint64 ms);
     // Loading checks each row: one whose file isn't exactly its hash's path ("../..", an
     // absolute path) comes back with an empty `file`, so nothing is ever opened or deleted

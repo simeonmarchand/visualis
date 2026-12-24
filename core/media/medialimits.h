@@ -18,7 +18,7 @@ constexpr int kThumbnailPixels = 320;      // the longer side
 constexpr qint64 kMinStillMs = 1000;             // how long a still may stay up (#574)
 constexpr qint64 kMaxStillMs = 60 * 60 * 1000;
 
-// Whether a still may stay up this long. 0 is until something replaces it.
+// Whether a still may stay up this long. 0 means it stays until something replaces it.
 constexpr bool isStillLength(qint64 ms)
 {
     return ms == 0 || (ms >= kMinStillMs && ms <= kMaxStillMs);

@@ -27,8 +27,8 @@ MediaAsset asset(const QString &name, MediaAsset::Kind kind = MediaAsset::Kind::
 
 } // namespace
 
-// What the operator sets on a media file for when it's shown. A video has an end action (#495), a
-// still has how long it stays up (#574), and every file has a scaling (#420).
+// What the operator sets on a media file for when it is shown. A video has an end action (#495), a
+// still has a length (#574), and every file has a scaling (#420).
 class MediaBehaviorTest : public QObject
 {
     Q_OBJECT
@@ -146,7 +146,7 @@ private slots:
             QVERIFY2(refused.error.contains("1 second to 1 hour"), qPrintable(refused.error));
             QCOMPARE(store.load(still.id)->stillMs, 3'600'000);
         }
-        // A row that something else wrote loads as no length instead of failing.
+        // An invalid row written by something else loads with no length instead of failing.
         QSqlQuery q(library->database());
         for (const int stored : {-5, 99'999'999}) {
             QVERIFY(q.exec(QStringLiteral("UPDATE media_asset SET still_ms = %1").arg(stored)));
@@ -154,7 +154,7 @@ private slots:
         }
     }
 
-    // #574: a whole playlist's stills change together or not at all.
+    // #574: a playlist's stills all change together, or none of them change.
     void aLengthThatOneFileCantHaveChangesNone()
     {
         QTemporaryDir lib;
@@ -320,8 +320,8 @@ private slots:
         QCOMPARE(loaded->scaling, MediaAsset::Scaling::Default);
     }
 
-    // #574: a library from before a still had a length opens, its stills stay up, and its videos keep
-    // their end action.
+    // #574: a library made before stills had a length still opens. Its stills stay up, and its videos
+    // keep their end action.
     void mediaFromBeforeStillLengthsStaysUp()
     {
         QTemporaryDir dir;

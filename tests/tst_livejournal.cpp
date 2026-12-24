@@ -534,7 +534,7 @@ private slots:
         QVERIFY(LiveSnapshot{}.isEmpty());
     }
 
-    // #574: a crash brings back the playlist that the background goes on through.
+    // #574: after a crash, the background gets back the playlist it was moving through.
     void roundTripsTheBackgroundsPlaylist()
     {
         LiveSnapshot s;

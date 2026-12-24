@@ -73,12 +73,12 @@ MediaJsonResult mediaAssetsFromJson(const QByteArray &json)
         a.durationMs = x.value("durationMs").toInteger();
         a.frameRate = x.value("frameRate").toDouble();
         a.codec = x.value("codec").toString();
-        // This version doesn't know an end action that a later Visualis added, so it plays the
-        // default.
+        // A later Visualis may add an end action that this version doesn't know. This version then
+        // uses the default.
         a.atEnd = atEndFromName(x.value("endAction").toString()).value_or(MediaAsset::AtEnd::Loop);
         // An export made before #420 doesn't have this.
         a.scaling = scalingFromName(x.value("scaling").toString()).value_or(MediaAsset::Scaling::Default);
-        // Nor this, in one made before #574.
+        // An export made before #574 doesn't have this key either.
         const qint64 stillMs = x.value("stillMs").toInteger();
         a.stillMs = a.kind == MediaAsset::Kind::Image && medialimits::isStillLength(stillMs) ? stillMs : 0;
         a.created = QDateTime::fromString(x.value("created").toString(), Qt::ISODateWithMs);

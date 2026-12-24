@@ -40,7 +40,7 @@ ServiceMenu {
         height: visible ? implicitHeight : 0
     }
 
-    // A submenu for one of a few fixed choices. The file's current one is checked.
+    // A submenu with a few fixed choices. The file's current choice is checked.
     component FixedChoices: VMenu {
         id: fixed
         property var choices: []        // each is {value, text}
@@ -73,7 +73,8 @@ ServiceMenu {
         objectName: "addToPlaylistMenu"
         onNewPlaylistRequested: tileMenu.newPlaylistRequested()
     }
-    // What a video does when it ends (#495). Next goes on through the playlist it was started from (#574).
+    // What a video does when it ends (#495). Next moves to the next file in the playlist it was
+    // started from (#574).
     FixedChoices {
         objectName: "mediaAtEnd"
         title: "When It Ends"

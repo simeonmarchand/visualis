@@ -9,8 +9,8 @@
 
 #include <utility>
 
-// Stands in for a video or still adapter: records what the player asks of it, and becomes
-// ready (or fails) only when the test says.
+// Replaces a video or still adapter in tests. It records what the player asks of it, and becomes
+// ready or fails only when the test says so.
 class FakeSource : public BackgroundSource
 {
 public:
@@ -56,7 +56,7 @@ public:
     void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
     void becomeReady() { emit ready(); }
     void fail(const QString &why) { emit failed(why); }
-    // The last position a player reports can be just short of the length, so `at` stays as it is.
+    // The last position a player reports may be just short of the length, so `at` stays as it is.
     void end()
     {
         isEnded = true;

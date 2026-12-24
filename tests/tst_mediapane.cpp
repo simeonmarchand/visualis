@@ -136,8 +136,8 @@ private slots:
         QCOMPARE(openPlaylistName(window), QStringLiteral("All Media"));
     }
 
-    // #574: the playlist's menu sets how long all its stills stay up. A length that can't be saved keeps
-    // the dialog open and says why.
+    // #574: the playlist's menu sets how long all its stills stay up. If a length can't be saved, the
+    // dialog stays open and says why.
     void thePlaylistsMenuSetsHowLongItsStillsStayUp()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove"), other = importImage("Other");
@@ -171,7 +171,7 @@ private slots:
             QTRY_VERIFY(item(window, "stillLengthProblem")->isVisible());
             QVERIFY(dialog->property("visible").toBool());
         }
-        // Past an hour, and more milliseconds than an int holds.
+        // This length is over an hour, and has more milliseconds than an int can hold.
         dialog->setProperty("seconds", 99'999 * 60);
         click(window, "stillLengthSave");
         QTRY_VERIFY(dialog->property("problem").toString().contains("1 second to 1 hour"));
@@ -184,8 +184,8 @@ private slots:
         QCOMPARE(media()->asset(other).value("stillMs").toInt(), 0);
     }
 
-    // #574: a click in an open playlist starts a run, and the rail says what's next. Its pause button
-    // stops the clock. The same file clicked in All Media goes nowhere.
+    // #574: a click in an open playlist starts a run, and the rail shows the next file. The rail's pause
+    // button stops the clock. The same file clicked in All Media doesn't start a run.
     void aClickInAPlaylistStartsARun()
     {
         const QString cross = importImage("Cross"), dove = importImage("Dove");

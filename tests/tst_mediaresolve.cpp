@@ -91,7 +91,7 @@ private slots:
         QCOMPARE(checkMedia(snapshot(), once.id).atEnd, MediaAsset::AtEnd::Hold);
     }
 
-    // #574: the check returns a still's length to what goes on to the next file.
+    // #574: the check returns a still's length to the code that moves to the next file.
     void theCheckSaysHowLongAStillStaysUp()
     {
         const MediaAsset plain = add("Sunrise.jpg", "sunrise pixels");

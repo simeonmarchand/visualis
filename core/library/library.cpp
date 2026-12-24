@@ -317,8 +317,8 @@ const std::vector<Migration> &Library::migrations()
         // this column existed is on the default. Like end_action, it has no CHECK constraint.
         {18, {"ALTER TABLE media_asset ADD COLUMN scaling TEXT NOT NULL DEFAULT 'default'"}},
         // How long each still stays up before the next file in its media playlist, in milliseconds
-        // (#574). 0, which every still imported before this column existed has, is until something
-        // replaces it.
+        // (#574). 0 means it stays until something replaces it. Every still imported before this column
+        // existed has 0.
         {19, {"ALTER TABLE media_asset ADD COLUMN still_ms INTEGER NOT NULL DEFAULT 0"}},
     };
     return all;

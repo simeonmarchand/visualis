@@ -24,13 +24,13 @@ Menu {
 
     implicitWidth: Math.min(Math.max(minimumWidth, widestItem + leftPadding + rightPadding), maximumWidth)
     padding: Theme.xs
-    // False leaves this menu out of the menu it is a submenu of.
+    // When this is false, the parent menu leaves this submenu out.
     property bool offered: true
     delegate: VMenuItem {
         readonly property bool offered: (subMenu as VMenu)?.offered ?? true
         visible: offered
-        // Not from `visible`, which is false until the menu shows. The items would then move just after
-        // it opens, under the click.
+        // This doesn't use `visible`, which is false until the menu shows. With it, the items would move
+        // under the pointer just after the menu opens.
         height: offered ? implicitHeight : 0
     }
 

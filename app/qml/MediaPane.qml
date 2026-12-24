@@ -31,7 +31,7 @@ ColumnLayout {
     readonly property bool inPlaylist: playlistId !== ""
     readonly property list<string> playlistMedia: MediaPlaylists.revision >= 0 && MediaLibrary.revision >= 0
                                                   ? MediaPlaylists.mediaIn(playlistId) : []
-    // The playlist's stills, also those the filter hides (#574).
+    // The playlist's stills, including those the filter hides (#574).
     readonly property var playlistStills: MediaLibrary.assetsIn(playlistMedia, "").filter(f => f.kind === "image")
     // The filter hides some of a playlist's files, so the position a move refers to is ambiguous.
     readonly property bool canReorder: inPlaylist && MediaLibrary.search === ""

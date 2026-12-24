@@ -877,7 +877,7 @@ private slots:
         QCOMPARE(announced.count(), 1);
     }
 
-    // #574: one still's length, or a whole playlist's at once, all or none.
+    // #574: sets one still's length, or the length of every still in a playlist. It saves all or none.
     void stillLengthsAreSaved()
     {
         MediaStore store(*m_songs->library());

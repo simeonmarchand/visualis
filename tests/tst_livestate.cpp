@@ -2301,7 +2301,7 @@ private slots:
     }
 
     // #574: the background layer remembers the media playlist its file was started from. The last pick
-    // decides, also when the same file is live already.
+    // sets the playlist, even when the same file is already live.
     void aPickRemembersItsPlaylist()
     {
         const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), gone = QUuid::createUuid();
@@ -2324,7 +2324,7 @@ private slots:
         QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));
         QCOMPARE(live.background().playlist, playlist);
 
-        // A pick that is refused leaves the layer as it was.
+        // A refused pick leaves the layer as it was.
         picked.clear();
         QVERIFY(!live.pickBackground(gone.toString(QUuid::WithoutBraces)));
         QCOMPARE(picked.count(), 0);
@@ -2337,8 +2337,8 @@ private slots:
         QVERIFY(live.background().playlist.isNull());
     }
 
-    // #574: a slide's own background isn't from a playlist, even when it's the file on screen. A slide
-    // that carries none leaves the layer and its playlist alone.
+    // #574: a slide's own background isn't from a playlist, even when it is the file on screen. A slide
+    // without a background doesn't change the layer or its playlist.
     void aSlidesOwnBackgroundForgetsThePlaylist()
     {
         const QUuid own = QUuid::createUuid(), other = QUuid::createUuid(), playlist = QUuid::createUuid();

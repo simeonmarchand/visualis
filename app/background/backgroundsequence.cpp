@@ -54,7 +54,7 @@ BackgroundSequence *BackgroundSequence::create(QQmlEngine *qml, QJSEngine *)
             return files;
         },
         [media](const QUuid &asset) { return media ? media->asset(asset.toString()).value("title").toString() : QString(); });
-    // The library's change covers a new length, a new end action, a deleted file and another library.
+    // The library's change signal covers a new length, a new end action, a deleted file and another library.
     if (media)
         connect(media, &MediaLibrary::snapshotChanged, sequence, &BackgroundSequence::refresh);
     if (playlists)
@@ -231,7 +231,7 @@ void BackgroundSequence::show()
         if (still)
             shown.timeText = formatReading(left(), true);
     } else if (!m_asked.isNull() && layer.background.mediaAsset() == m_asked && !layer.cleared) {
-        // The next file is loading. The line stays as it is, so the rail doesn't jump.
+        // The next file is loading. The line keeps its text, so the rail's layout doesn't move.
         shown.active = true;
         shown.nextTitle = m_shown.nextTitle;
         shown.timeText = m_shown.timeText;

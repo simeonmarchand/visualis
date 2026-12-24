@@ -14,7 +14,8 @@ LengthDialog {
     readonly property bool imported: (item?.importedLength ?? "") !== ""
 
     subject: item?.title ?? ""
-    // The length in effect when the dialog opened. Saved unchanged, it still follows Planning Center.
+    // The length in effect when the dialog opened. If it is saved unchanged, the item still follows
+    // Planning Center.
     current: item?.plannedSeconds ?? 0
     zeroProblem: imported ? "Enter a length, or use Planning Center's." : ""
     note: imported ? "Planning Center: " + item.importedLength : ""
