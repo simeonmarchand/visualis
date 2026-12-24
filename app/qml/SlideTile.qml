@@ -289,4 +289,12 @@ Item {
                 tile.clicked(mouse.modifiers)
         }
     }
+
+    CutTextBadge {
+        objectName: "cutTextBadge"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.xs + 2
+        content: tile.content
+    }
 }

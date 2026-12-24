@@ -14,6 +14,7 @@
 #include "live/livemark.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
+#include "output/regionlayout.h"
 #include "pco/songlink.h"
 #include "presentation/presentationsong.h"
 #include "presentation/presentationstore.h"
@@ -283,7 +284,7 @@ void ServiceList::setAudienceAspect(qreal aspect)
 
 QSize ServiceList::audienceSize() const
 {
-    return QSize(qMax(1, qRound(1080 * m_audienceAspect)), 1080);
+    return measuringSize(m_audienceAspect);
 }
 
 void ServiceList::expandReadingsAgain()

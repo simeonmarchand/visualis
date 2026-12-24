@@ -15,13 +15,13 @@ namespace visualis {
 
 // The pre-service check (#354, plan 4 Phase 7) is one list of what could go wrong on Sunday.
 // It runs on demand and before going live. It covers the open service's media, the displays,
-// MIDI, the service's scripture and decks, and whether its Planning Center plan changed since
+// MIDI, the service's scripture, slide text and decks, and whether its Planning Center plan changed since
 // import (#546). Each function turns state the app already holds into lines for the operator. No
 // function reads a file or the network, so the check never blocks on a volume that stopped
 // responding. The app compares the plan in the background and passes in the answer.
 
 struct CheckLine {
-    enum class Area { Media, Displays, Midi, Scripture, Decks, PlanningCenter };
+    enum class Area { Media, Displays, Midi, Scripture, Text, Decks, PlanningCenter };
     enum class Status {
         Ok,
         Warning,    // it will show, but not as planned, e.g. a reading in its fallback translation
@@ -86,6 +86,18 @@ struct ReadingCheck {
 
 QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
 
+// These are an item's slides whose text the audience output cuts off (#583).
+struct TextCheck {
+    QString title;
+    bool hasText = false;     // a slide that can go live shows the audience text
+    QList<int> cutSlides;     // their numbers on Show's tiles
+
+    bool operator==(const TextCheck &) const = default;
+};
+
+// `checking` is true while some of the text isn't measured yet.
+QList<CheckLine> textChecks(const QList<TextCheck> &items, bool checking);
+
 // A presentation item of the service. `state` comes from DeckWatch (#347) and may be stale while
 // a scan hangs. It is none when the item has no deck file on record.
 struct DeckCheck {
@@ -134,14 +146,17 @@ struct ServiceCheck {
     bool mediaChecking = false;
     QString mediaSummary;
     QList<ReadingCheck> readings;
+    QList<TextCheck> texts;
+    bool textChecking = false;
     QList<DeckCheck> decks;
     bool decksStalled = false;    // as deckChecks takes them
     QDateTime decksLastLooked;
     PlanCheck plan;
 };
 
-// The whole list: displays, MIDI, then the service's media, scripture, decks and Planning Center
-// plan. With no service open, each service area has a line saying it wasn't checked.
+// Returns the whole list. Displays and MIDI come first, then the service's media, scripture, slide text,
+// decks and Planning Center plan. With no service open, each service area has a line that says it wasn't
+// checked.
 QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
                                   const std::optional<ServiceCheck> &service);
 

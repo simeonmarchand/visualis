@@ -459,6 +459,14 @@ Rectangle {
                                 radius: Theme.radiusPill
                                 color: Theme.warning
                             }
+
+                            CutTextBadge {
+                                objectName: "cutTextBadge"
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.margins: 4
+                                content: rowItem.slide.content
+                            }
                         }
 
                         // Below the thumbnail: the slide number, the live mark (#578), the slide label (#405), and the

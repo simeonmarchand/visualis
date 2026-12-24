@@ -25,7 +25,7 @@ Item {
 
     // The opacity for the caller's text, so the text fades and dims with the box.
     readonly property real contentOpacity: dim * textStyle.opacity
-    // The box's padding, capped so the content keeps some room. layouttextmeasure.cpp computes the same value.
+    // The box's padding, capped so the content keeps some room. regionlayout.cpp computes the same value.
     readonly property real padPx: Math.min(Math.round(outputHeight * textStyle.boxPadding),
                                            Math.floor(Math.max(0, Math.min(width, height) - 2) / 2))
 

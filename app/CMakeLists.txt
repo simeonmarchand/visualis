@@ -160,6 +160,7 @@ qt_add_qml_module(visualis_ui
         qml/SlideInspector.qml
         qml/SlideHeaderRow.qml
         qml/LiveBadge.qml
+        qml/CutTextBadge.qml
         qml/OnScreenBar.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml
@@ -201,6 +202,7 @@ qt_add_qml_module(visualis_ui
         output/stagestatus.h output/stagestatus.cpp
         output/livestreamlook.h output/livestreamlook.cpp
         output/outputcontent.h output/outputcontent.cpp
+        output/regionlayout.h output/regionlayout.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp
         output/airquestions.h output/airquestions.cpp
@@ -212,6 +214,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/livemark.h live/livemark.cpp
+        live/cuttext.h live/cuttext.cpp
         live/airguard.h live/airguard.cpp
         live/livedocument.h live/livedocument.cpp
         live/livetemplates.h live/livetemplates.cpp

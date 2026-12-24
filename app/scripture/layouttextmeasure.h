@@ -1,11 +1,9 @@
 #pragma once
 
+#include "output/regionlayout.h"
 #include "scripture/passage.h"
-#include "template/template.h"
 
-#include <QFont>
 #include <QSize>
-#include <QSizeF>
 
 namespace visualis {
 
@@ -20,10 +18,7 @@ public:
     bool fits(const QString &text, double size) const override;
 
 private:
-    QFont m_font;        // everything but the size
-    QSizeF m_area;       // where text goes, in pixels
-    double m_lineHeight;
-    int m_outputHeight;
+    RegionLayout m_layout;
 };
 
 } // namespace visualis
