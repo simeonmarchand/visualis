@@ -591,6 +591,58 @@ private slots:
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
     }
 
+    // The next lyrics show at once if the text layer isn't cleared. A blank step puts up an empty text layer, so its
+    // background doesn't matter (#595).
+    void aBlankStepIsOnAirWhileItsTextLayerIsUp_data()
+    {
+        using Change = std::function<void(LiveState &)>;
+        QTest::addColumn<bool>("lowerThird");
+        QTest::addColumn<bool>("fileMissing");
+        QTest::addColumn<Change>("change");
+        QTest::addColumn<bool>("onAir");
+        const auto rows = [](const char *name, const Change &change, bool content, bool lowerThird) {
+            QTest::addRow("%s", name) << false << false << change << content;
+            QTest::addRow("%s, lower third", name) << true << false << change << lowerThird;
+        };
+        const Change none = [](LiveState &) {}, logo = [](LiveState &live) {
+            live.setLogo(QUuid::createUuid());
+            live.goToLogo();
+        };
+        rows("nothing cleared", none, true, true);
+        rows("background cleared", [](LiveState &live) { live.clearBackground(); }, true, true);
+        rows("background replaced", [](LiveState &live) { live.setBackground(BackgroundRef::media(kOther), {}); }, true, true);
+        QTest::newRow("background file missing") << false << true << none << true;
+        rows("text cleared", [](LiveState &live) { live.clearText(); }, false, true);
+        rows("lower third cleared", [](LiveState &live) { live.clearLowerThird(); }, true, false);
+        rows("black", [](LiveState &live) { live.goToBlack(); }, true, true);
+        rows("logo", logo, true, true);
+        rows("all cleared", [](LiveState &live) { live.clearAll(); }, false, false);
+    }
+
+    void aBlankStepIsOnAirWhileItsTextLayerIsUp()
+    {
+        QFETCH(bool, lowerThird);
+        QFETCH(bool, fileMissing);
+        QFETCH(std::function<void(LiveState &)>, change);
+        QFETCH(bool, onAir);
+        const Song song = joy();
+        LiveItem item = inService(song, {"Intro", "Verse"});
+        item.slides[0].background = SlideBackground{BackgroundRef::media(kPicture), {}, SlideBackground::Source::Item};
+        if (lowerThird) {
+            for (LiveSlide &s : item.slides)
+                s.lowerThird = std::exchange(s.content, std::nullopt);
+        }
+        LiveState live;
+        AirGuard guard(&live);
+        if (fileMissing)
+            live.setMediaCheck([](const QUuid &) { return MediaCheck{.status = MediaStatus::Missing, .message = "The file is missing."}; });
+        QVERIFY(live.show(item, 0));
+        QCOMPARE(live.backgroundAlert().isEmpty(), !fileMissing);
+        change(live);
+        QCOMPARE(guard.onAir().blankStep, onAir);
+        QCOMPARE(guard.onAir().changingItemOrder(idText(item.id()), {idText(song.groups[0].id)}), onAir);
+    }
+
     // A slide of the song's own that has no lyrics can still show box text or a picture. The question must not call it
     // a blank step (#595).
     void aStoredSlideWithoutLyricsIsntABlankStep()

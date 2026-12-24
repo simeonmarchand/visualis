@@ -13,8 +13,18 @@ using namespace visualis;
 
 namespace {
 
+// Whether the live slide is one that the song doesn't store, such as a Planning Center "Intro".
+bool isBlankStep(const LiveState &live)
+{
+    return !isStoredSongSlide(live.item(), live.slides().at(live.slideIndex()));
+}
+
 bool isUp(const LiveState &live)
 {
+    // A blank step puts up an empty text layer. While that layer isn't cleared, the next lyrics show at once,
+    // whatever the background does.
+    if (isBlankStep(live))
+        return live.slides().at(live.slideIndex()).lowerThird ? !live.lowerThirdCleared() : !live.textCleared();
     if (LiveMark::uncoveredStateOf(live) != LiveMark::Cleared)
         return true;
     // Clearing the text leaves the slide's background up.
@@ -153,7 +163,7 @@ OnAir OnAir::of(LiveState *live)
     on.songId = live->songId();
     on.slideKey = live->slideKey();
     on.name = nameOf(*live);
-    on.blankStep = !isStoredSongSlide(live->item(), live->slides().at(live->slideIndex()));
+    on.blankStep = isBlankStep(*live);
     return on;
 }
 

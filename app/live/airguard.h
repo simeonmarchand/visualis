@@ -19,8 +19,9 @@ QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
 QStringList stepGroupIds(const QList<QUuid> &order);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
-// is up on any output. It is still on air under black or the logo, because it comes back when they are turned
-// off. A cleared slide isn't on air, although the stage still shows it, dimmed (#580).
+// is up on any output. A blank step is on air while its empty text or lower third isn't cleared (#595). A slide is
+// still on air under black or the logo, because it comes back when they are turned off. A cleared slide isn't on air,
+// although the stage still shows it, dimmed (#580).
 //
 // Each function says whether an edit would change what's on air.
 struct OnAir
