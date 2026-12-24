@@ -236,6 +236,8 @@ visualis_add_test(tst_previewpicker Qt6::Quick visualis_ui visualis_uiplugin vis
 target_include_directories(tst_previewpicker PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_stagemessages Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_stagemessages PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_countdown visualis_ui)
+target_include_directories(tst_countdown PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_slidetimer Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_slidetimer PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_slidetimerui Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

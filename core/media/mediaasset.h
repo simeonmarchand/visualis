@@ -52,5 +52,7 @@ bool fits(MediaAsset::Scaling scaling, MediaAsset::Kind kind, bool stillsFit);
 // A length rounded to the nearest second, as m:ss, or as h:mm:ss from one hour up: "5:05",
 // "1:02:03".
 QString durationText(qint64 ms);
+// A length in words, for example "10 seconds", "2 minutes" or "2 min 30 s".
+QString lengthInWords(int seconds);
 
 } // namespace visualis

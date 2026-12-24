@@ -26,11 +26,4 @@ std::optional<SlideAdvance::Then> advanceThenFromName(const QString &name);
 // The setting as the operator reads it, for example "Each slide stays for 10 seconds, then it starts over".
 QString advanceText(const SlideAdvance &advance);
 
-// What a slide timer does when the slide's time is over. Stay means it does nothing.
-enum class SlideStep { Stay, NextSlide, StartOver, NextItem };
-// The step from slide `index` of `count`, where -1 means no slide is showing. `anotherItem` is whether
-// Next has an item to go to after the last slide. One slide never starts over, because taking the same
-// slide live again would repeat its transition.
-SlideStep slideStepAfter(const SlideAdvance &advance, int index, int count, bool anotherItem);
-
 } // namespace visualis

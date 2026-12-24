@@ -200,6 +200,7 @@ A clock on the item's header shows that it has a slide timer. Point at the clock
 - Next, Previous and clicking a slide still work. The slide you go to gets its full time. If the timer is paused, it stays paused until you press play or go to another item.
 - If you clear something, or put up black, the logo or a test pattern, the slides wait. The right rail shows "Waiting". When you show it again, the slide gets its full time.
 - To carry on after you clear the text, click a slide.
+- If you set the background to **None**, it stays off while the slides move, unless a slide has its own background. The service's default background comes back when you go to a slide yourself.
 - **Next item** starts the next item in the service. That item moves on its own only if it has its own slide timer. At the end of the service, the last slide stays up.
 - To remove the timer, open **Slide timer…** again and click **No Slide Timer**.
 

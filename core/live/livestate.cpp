@@ -117,7 +117,7 @@ bool LiveState::show(const LiveItem &item, int index)
     return valid;
 }
 
-void LiveState::enterItem(const LiveItem &item, int index)
+void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty)
 {
     m_live = item;
     // A library song or a looked-up passage (#416) came from no service.
@@ -127,7 +127,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
-    enterSlide();
+    enterSlide(empty);
     // Log only kind, title, and slide index — never lyrics, scripture verses, or body text (#355).
     const QString title = m_live.song.title.isEmpty() ? QStringLiteral("(untitled)") : m_live.song.title;
     const QString where = m_index >= 0
@@ -177,11 +177,16 @@ void LiveState::updateRunSettings(const ServiceItem &item)
 {
     if (!m_live.source || m_live.id() != item.id)
         return;
-    // The live copy takes both lengths too, so rendering that copy again doesn't bring old ones back.
+    takeRunSettings(item);
+    emit changed();
+}
+
+void LiveState::takeRunSettings(const ServiceItem &item)
+{
+    // The live copy takes them, so rendering that copy again doesn't bring old ones back.
     overrides::takeRunSettings(m_live.source->overrides, item.overrides);
     m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
     m_itemClock.updatePlanned(*m_live.source);
-    emit changed();
 }
 
 bool LiveState::restoreItemTiming(const LiveItemTiming &timing)
@@ -244,7 +249,7 @@ void LiveState::replaceLive(const LiveItem &item)
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")
                          .arg(m_live.song.title, why);
         if (m_live.source && item.source)   // these change nothing on screen
-            overrides::takeRunSettings(m_live.source->overrides, item.source->overrides);
+            takeRunSettings(*item.source);
         return;
     }
     const LiveSlide *prevLiveSlide = currentLiveSlide();
@@ -309,20 +314,33 @@ bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
     return true;
 }
 
-void LiveState::showItem(int n, int slide)
+void LiveState::showItem(int n, int slide, EmptyBackground empty)
 {
-    enterItem(m_items[n], slide);
+    enterItem(m_items[n], slide, empty);
 }
 
 bool LiveState::next()
 {
     const std::optional<Step> step = nextStep();
-    if (!step)
-        return false;
-    if (step->inLiveItem)
-        return moveTo(step->slide);
-    showItem(step->item, step->slide);
-    return true;
+    if (step)
+        take(*step);
+    return step.has_value();
+}
+
+bool LiveState::takeAutoStep(SlideAdvance::Then then)
+{
+    const std::optional<Step> step = resolveAutoStep(then);
+    if (step)
+        take(*step, EmptyBackground::StaysEmpty);
+    return step.has_value();
+}
+
+void LiveState::take(const Step &step, EmptyBackground empty)
+{
+    if (step.inLiveItem)
+        moveTo(step.slide, empty);
+    else
+        showItem(step.item, step.slide, empty);
 }
 
 bool LiveState::previous()
@@ -343,10 +361,10 @@ bool LiveState::goToSlide(int n)
     return n >= 0 && n < m_live.slides.size() && moveTo(n);
 }
 
-bool LiveState::moveTo(int n)
+bool LiveState::moveTo(int n, EmptyBackground empty)
 {
     m_index = n;
-    enterSlide();
+    enterSlide(empty);
     emit changed();
     emit slideWentLive();
     return true;
@@ -416,7 +434,7 @@ std::optional<Content> LiveState::heldLowerThird() const
     return m_lowerThird;
 }
 
-void LiveState::enterSlide()
+void LiveState::enterSlide(EmptyBackground empty)
 {
     m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
@@ -427,7 +445,9 @@ void LiveState::enterSlide()
         m_lowerThirdCleared = false;
     if (!s)
         return;
-    if (const std::optional<SlideBackground> b = backgroundFor(*s, m_live, m_failedDefault))
+    const std::optional<SlideBackground> b =
+        empty == EmptyBackground::StaysEmpty ? s->background : backgroundFor(*s, m_live, m_failedDefault);
+    if (b)
         takeBackground(b->background, b->transition);
 }
 

@@ -227,6 +227,7 @@ qt_add_qml_module(visualis_ui
         live/stagemessages.h live/stagemessages.cpp
         live/stagetimers.h live/stagetimers.cpp
         live/slidetimer.h live/slidetimer.cpp
+        live/countdown.h live/countdown.cpp
         live/slidelabels.h live/slidelabels.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp

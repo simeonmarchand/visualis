@@ -1,13 +1,11 @@
 #pragma once
 
-#include "live/awakeclock.h"
+#include "live/countdown.h"
 #include "live/livestate.h"
-#include "live/slideadvance.h"
 
 #include <QObject>
 #include <QPointer>
 #include <QString>
-#include <QTimer>
 #include <QUuid>
 #include <QtQml/qqmlregistration.h>
 
@@ -22,8 +20,8 @@ class QQmlEngine;
 //
 // The time starts when a command takes a slide of the item live, and each slide gets the full time. The
 // operator's actions always take priority. While black, the logo or a test pattern is up, or a layer is
-// cleared, the time stands still, and it starts again from the full time. A step goes live as Next would,
-// which uncovers the screen, so a step never happens then. After a crash the item comes back paused.
+// cleared, the time stands still, and then it starts again from the full time. A step uncovers the screen,
+// as Next does, so a step never happens then. After a crash the item comes back paused.
 class SlideTimer : public QObject
 {
     Q_OBJECT
@@ -55,7 +53,7 @@ public:
     // Takes the next slide live if this one's time is over. The timer calls this. Tests also call it, with
     // their own clock.
     void stepIfDue();
-    void setClock(std::function<qint64()> awakeMs) { m_clock = std::move(awakeMs); }
+    void setClock(std::function<qint64()> awakeMs) { m_countdown.setClock(std::move(awakeMs)); }
 
 signals:
     void changed();
@@ -68,39 +66,30 @@ private:
         QString text;
         bool operator==(const Shown &) const = default;
     };
-    struct Cleared {
-        bool text = false;
-        bool background = false;
-        bool lowerThird = false;
-    };
 
     void slideWentLive();
     // The live item runs from now on. The layers that are cleared now don't hold it up.
     void run();
-    Cleared clearedNow() const;
+    // Whether the operator paused the live item, or it came back from a crash and nobody started it.
+    bool isPaused() const;
     // Whether the step has to wait for the operator to show something again.
     bool waits() const;
-    // The slide the step takes live. Null for none.
-    const visualis::LiveSlide *nextSlide() const;
     // Updates the values the operator sees. The countdown calls only this.
     void show();
-    qint64 left() const;
 
     QPointer<visualis::LiveState> m_live;
     std::function<bool()> m_patternUp;
-    std::function<qint64()> m_clock = awakeMs;
 
-    QUuid m_item;             // the item that runs. Another live item, as after a crash, is paused.
+    QUuid m_item;             // the last item that ran. After a crash the live item isn't it.
     bool m_paused = false;    // the operator paused m_item
-    Cleared m_cleared;        // the layers that have been cleared since before the slide went live
+    // The layers that have been cleared since before the slide went live.
+    visualis::LiveState::Layers m_cleared;
     // The live state as last read.
     std::optional<visualis::SlideAdvance> m_advance;
     std::pair<QUuid, int> m_slide;   // its group and its index there
-    visualis::SlideStep m_step = visualis::SlideStep::Stay;
+    visualis::LiveState::AutoStep m_step;
     bool m_waits = false;
 
-    std::optional<qint64> m_since;   // when the slide's time started; none while it stands still
+    Countdown m_countdown;   // the slide's time, stopped while it stands still
     Shown m_shown;
-    QTimer m_stepTimer;
-    QTimer m_textTimer;   // the next change of the countdown
 };

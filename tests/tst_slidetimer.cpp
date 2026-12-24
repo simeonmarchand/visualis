@@ -1,7 +1,6 @@
-#include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/slidetimer.h"
-#include "template/overrides.h"
+#include "slidedecks.h"
 
 #include <QSignalSpy>
 #include <QtTest>
@@ -9,60 +8,10 @@
 #include <memory>
 
 using namespace visualis;
+using namespace visualis::testdecks;
 using Then = SlideAdvance::Then;
 
 namespace {
-
-ContentRegion words(const QString &text)
-{
-    ContentRegion region;
-    region.text = text;
-    return region;
-}
-
-// An item with `slides` slides that carry text.
-LiveItem textDeck(int slides, const std::optional<SlideAdvance> &advance)
-{
-    LiveItem item;
-    item.source = ServiceItem{};
-    item.source->id = QUuid::createUuid();
-    item.source->kind = ServiceItem::Kind::Text;
-    item.source->title = item.song.title = QStringLiteral("Announcements");
-    overrides::setSlideAdvance(item.source->overrides, advance);
-    for (int i = 0; i < slides; ++i) {
-        LiveSlide slide;
-        slide.slide.groupId = item.id();
-        slide.slide.indexInGroup = i;
-        slide.content = Content{};
-        slide.content->regions["main"] = words(QStringLiteral("Slide %1").arg(i + 1));
-        item.slides << slide;
-    }
-    return item;
-}
-
-SlideBackground color(const QString &value)
-{
-    return {*parseBackground(value), {}, SlideBackground::Source::Item};
-}
-
-// An item whose slides carry only a background, as a media item's do.
-LiveItem mediaDeck(int slides, const std::optional<SlideAdvance> &advance)
-{
-    LiveItem item = textDeck(slides, advance);
-    for (int i = 0; i < slides; ++i) {
-        item.slides[i].content.reset();
-        item.slides[i].background = color(QStringLiteral("#00000%1").arg(i + 1));
-    }
-    return item;
-}
-
-LiveItem lowerThirdDeck(int slides, const std::optional<SlideAdvance> &advance)
-{
-    LiveItem item = textDeck(slides, advance);
-    for (LiveSlide &slide : item.slides)
-        slide.lowerThird = std::exchange(slide.content, std::nullopt);
-    return item;
-}
 
 constexpr SlideAdvance kStay{10, Then::Stay};
 constexpr SlideAdvance kLoop{10, Then::StartOver};
@@ -71,7 +20,7 @@ constexpr SlideAdvance kOn{10, Then::NextItem};
 } // namespace
 
 // The run of a slide timer (#377), on a real LiveState with the test's own clock. tst_slideadvance tests
-// which step comes next.
+// which step comes next, and what it shows.
 class SlideTimerTest : public QObject
 {
     Q_OBJECT
@@ -323,6 +272,46 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
         pass(60'000);
         QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // The operator picks None while the loop runs. The service's default doesn't come back by itself.
+    void noneStaysNoneWhileItRuns()
+    {
+        m_live->setService(m_service, {textDeck(2, kLoop)}, *parseBackground("#112233"));
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_live->backgroundId(), QStringLiteral("#112233"));
+        QVERIFY(m_live->pickBackground({}));
+        for (const int slide : {1, 0, 1}) {
+            pass(10'000);
+            QCOMPARE(m_live->slideIndex(), slide);
+            QCOMPARE(m_live->backgroundId(), QString());
+        }
+    }
+
+    // A default that the service got after Clear All doesn't show either, on any step.
+    void startingOverNeverBringsTheDefaultBackgroundOn_data()
+    {
+        QTest::addColumn<bool>("lowerThirdLast");   // a lower third doesn't take the default
+        QTest::newRow("a default set later") << false;
+        QTest::newRow("from a lower third to text") << true;
+    }
+
+    void startingOverNeverBringsTheDefaultBackgroundOn()
+    {
+        QFETCH(bool, lowerThirdLast);
+        const BackgroundRef byDefault = *parseBackground("#112233");
+        LiveItem loop = textDeck(2, kLoop);
+        if (lowerThirdLast)
+            makeLowerThird(loop.slides[1]);
+        m_live->setService(m_service, {loop}, lowerThirdLast ? byDefault : BackgroundRef());
+        m_live->clearBackground();
+        QVERIFY(m_live->goToItem(0, 1));
+        m_live->setService(m_service, {loop}, byDefault);
+        QCOMPARE(m_timer->text(), QStringLiteral("Starts over in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(m_live->backgroundCleared());
+        QCOMPARE(m_live->backgroundId(), QString());
     }
 
     void onePressStopsItAndAnotherGivesTheSlideItsFullTime()

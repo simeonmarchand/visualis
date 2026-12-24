@@ -1,4 +1,4 @@
-// Where LiveState's Next goes, and what the stage shows of that slide in advance.
+// Where LiveState's Next and a slide timer go, and what the stage shows of that slide in advance.
 #include "live/livestate.h"
 
 namespace visualis {
@@ -8,6 +8,38 @@ std::optional<LiveState::Step> LiveState::nextStep() const
     if (m_index + 1 < m_live.slides.size())
         return Step{true, itemIndex(), m_index + 1};
     return firstOfNextItem();
+}
+
+std::optional<LiveState::Step> LiveState::resolveAutoStep(SlideAdvance::Then then) const
+{
+    if (!hasSlide())
+        return std::nullopt;
+    const std::optional<Step> next = nextStep();
+    if (next && next->inLiveItem)
+        return next;
+    if (then == SlideAdvance::Then::StartOver && m_live.slides.size() > 1)
+        return Step{true, itemIndex(), 0};
+    return then == SlideAdvance::Then::NextItem ? next : std::nullopt;
+}
+
+LiveState::AutoStep LiveState::autoStep(SlideAdvance::Then then) const
+{
+    const std::optional<Step> step = resolveAutoStep(then);
+    if (!step)
+        return {};
+    // enterSlide() shows a cleared layer again when the slide carries that layer.
+    const LiveSlide &slide = slideAt(*step);
+    const Layers reveals{m_textCleared && !keepsTextCleared(slide), m_background.cleared && slide.background,
+                         m_lowerThirdCleared && slide.lowerThird};
+    const auto kind = !step->inLiveItem       ? AutoStep::Kind::NextItem
+                    : step->slide > m_index ? AutoStep::Kind::NextSlide
+                                            : AutoStep::Kind::StartOver;
+    return {kind, reveals};
+}
+
+const LiveSlide &LiveState::slideAt(const Step &step) const
+{
+    return (step.inLiveItem ? m_live : m_items[step.item]).slides[step.slide];
 }
 
 std::optional<LiveState::Step> LiveState::firstOfNextItem() const
@@ -55,10 +87,7 @@ const LiveSlide *LiveState::lookAhead(const std::optional<Step> &step) const
 {
     // With no slide showing, the stage shows no look-ahead, even though Next would start the
     // service.
-    if (!step || !hasSlide())
-        return nullptr;
-    const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
-    return &item.slides[step->slide];
+    return step && hasSlide() ? &slideAt(*step) : nullptr;
 }
 
 QString LiveState::nextText() const

@@ -6,6 +6,7 @@
 #include "live/stagetimerstate.h"
 #include "media/mediaresolve.h"
 #include "media/mediasequence.h"
+#include "service/slideadvance.h"
 #include "song/grouplist.h"
 
 #include <QObject>
@@ -188,6 +189,27 @@ public:
     // again if it was cleared.
     Q_INVOKABLE bool next();
     Q_INVOKABLE bool previous();
+    // The layers that clearing hides, each with whether it applies.
+    struct Layers {
+        bool text = false;
+        bool background = false;
+        bool lowerThird = false;
+        bool operator==(const Layers &) const = default;
+    };
+    Layers clearedLayers() const { return {m_textCleared, m_background.cleared, m_lowerThirdCleared}; }
+    // The step a slide timer takes from the current slide (#377). Stay means there is none: the item
+    // stays on its last slide, or it is the last item of the service or not in it. One slide never starts
+    // over, because taking the same slide live again would repeat its transition.
+    struct AutoStep {
+        enum class Kind { Stay, NextSlide, StartOver, NextItem };
+        Kind kind = Kind::Stay;
+        Layers reveals;   // the cleared layers that the step would show again
+    };
+    AutoStep autoStep(SlideAdvance::Then then) const;
+    // Takes that step, and returns false for Stay. It takes the slide live as Next does, but leaves an empty
+    // background empty. The service's default went up with the operator's slide, so an empty background
+    // since then is the operator's None.
+    bool takeAutoStep(SlideAdvance::Then then);
     // Also brings back cleared text when n is the current slide.
     Q_INVOKABLE bool goToSlide(int n);
     // Jumps to the start of the next group whose hot key, from GroupMatcher::hotKey, is
@@ -455,8 +477,14 @@ private:
         int item;
         int slide;
     };
+    // Whether entering a slide fills an empty background layer with the service's default.
+    enum class EmptyBackground { TakesDefault, StaysEmpty };
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
+    // Where takeAutoStep() goes; none for Stay.
+    std::optional<Step> resolveAutoStep(SlideAdvance::Then then) const;
+    const LiveSlide &slideAt(const Step &step) const;
+    void take(const Step &step, EmptyBackground empty = EmptyBackground::TakesDefault);
     BackgroundRef nextBackground() const;
     // The first slide of the next service item with slides. With nothing live, it's the first
     // slide of the service's first item with slides. None at the end, or when the live item isn't
@@ -467,19 +495,22 @@ private:
     // The slide `step` goes to, for the stage's look-ahead sources. Null when there is none or
     // when no slide is showing.
     const LiveSlide *lookAhead(const std::optional<Step> &step) const;
-    bool moveTo(int n);
+    bool moveTo(int n, EmptyBackground empty = EmptyBackground::TakesDefault);
     // Makes `id` the service being run, with `items`, without touching what's live.
     void takeService(const QUuid &id, const QList<LiveItem> &items, const BackgroundRef &defaultBackground);
     // False, after refused(), when the item can't be shown.
     bool acceptable(const LiveItem &item);
     // Swaps in `item` as the live one, clamping the slide index to its slides.
     void replaceLive(const LiveItem &item);
-    void showItem(int n, int slide);
+    void showItem(int n, int slide, EmptyBackground empty = EmptyBackground::TakesDefault);
     // Puts `item` live at `index` (-1 for none) and emits changed().
-    void enterItem(const LiveItem &item, int index);
+    void enterItem(const LiveItem &item, int index, EmptyBackground empty = EmptyBackground::TakesDefault);
+    // Copies `item`'s run settings, and Planning Center's length, to the live item. Doesn't emit changed().
+    void takeRunSettings(const ServiceItem &item);
     // Applies the layers the current slide carries: its content (un-clearing the text), its
-    // background, or the service default into an empty layer. Doesn't emit changed().
-    void enterSlide();
+    // background, or the service default into an empty layer unless `empty` says it stays empty.
+    // Doesn't emit changed().
+    void enterSlide(EmptyBackground empty);
     // The current slide's content becomes the text layer; with no slide it empties. A slide
     // carrying none (a media or lower-third item) leaves it.
     void takeContent();

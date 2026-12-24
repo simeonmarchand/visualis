@@ -1,6 +1,6 @@
 #pragma once
 
-#include "live/slideadvance.h"
+#include "service/slideadvance.h"
 #include "template.h"
 
 #include <QJsonObject>

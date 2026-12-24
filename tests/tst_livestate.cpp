@@ -3029,10 +3029,12 @@ private slots:
         gone.song = {};
         gone.slides.clear();
         overrides::setSlideAdvance(gone.source->overrides, std::nullopt);
+        gone.source->importSnapshot["lengthSeconds"] = 200;
         QVERIFY(t.live.update(gone));
         QVERIFY(!t.live.heldBack().isEmpty());
         QCOMPARE(t.live.slideIndex(), 2);
         QCOMPARE(timer(), std::nullopt);
+        QCOMPARE(t.live.itemTiming().plannedSeconds, 200);   // Planning Center's length comes along
     }
 
     void aJournalsItemTimeIsRestoredWhenItCanBeRight()
