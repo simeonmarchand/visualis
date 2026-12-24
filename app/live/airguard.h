@@ -39,13 +39,14 @@ public:
     Q_INVOKABLE bool removingGroup(const QString &songId, const QString &groupId) const;
     // For removing one step of a group from arrangement `arrangementId` ("" if the song has none). This changes
     // what's on air if it leaves the live arrangement with no step of the live group. `sequence` is the order
-    // being edited, as SongEditor and ArrangementEditor list it.
+    // being edited, and each step needs its `groupId`. `arrangements` has the edited song's arrangements. Each
+    // arrangement needs its `id` and `isDefault`. Pass both as SongEditor or ArrangementEditor lists them.
     //
     // The live copy of the song can be older than the edited one, and it catches up later. If it isn't clear
     // whether the arrangement is the live one, this returns true. A question too many is better than a slide
     // that disappears.
     Q_INVOKABLE bool removingStep(const QString &songId, const QString &arrangementId, const QString &groupId,
-                                  const QVariantList &sequence) const;
+                                  const QVariantList &sequence, const QVariantList &arrangements) const;
     // The same for the Planning Center order of service item `itemId`, which only that item plays.
     Q_INVOKABLE bool removingItemStep(const QString &songId, const QString &itemId, const QString &groupId,
                                       const QVariantList &sequence) const;

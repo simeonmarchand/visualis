@@ -80,7 +80,8 @@ Rectangle {
         const itemOrder = editor.activeIsCustom   // Planning Center's order for the day
         question.run("Remove \"" + label + "\" from the order?", "Remove",
                      air => itemOrder ? air.removingItemStep(bar.songId, bar.itemId, groupId, editor.sequence)
-                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence),
+                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence,
+                                                         editor.arrangements),
                      () => {
                          if (editor.sequence[index]?.groupId === groupId)
                              editor.removeStep(index)

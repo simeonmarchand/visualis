@@ -1,6 +1,7 @@
 #include "operatorharness.h"
 
 #include "library/arrangementeditor.h"
+#include "live/airguard.h"
 #include "otherprogram.h"
 #include "service/servicestore.h"
 
@@ -221,6 +222,43 @@ private slots:
         QCOMPARE(editor.activeArrangementName(), QStringLiteral("Default"));
         QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
+    }
+
+    // The editor asks before it removes the live group's only step. It has to check its own list of arrangements,
+    // because the live copy of the song doesn't have the new default yet (#590).
+    void theQuestionAboutTheLiveGroupSeesANewDefault()
+    {
+        const QString songId = createMultiGroupSong();
+        ArrangementEditor library;
+        library.setStores(m_songs, m_services);
+        library.setSongId(songId);
+        library.setActive(true);
+        const QString full = library.createArrangement(QStringLiteral("Full"));
+        const QString brief = library.createArrangement(QStringLiteral("Short"));
+        QVERIFY(library.selectArrangement(full));   // for a library song this makes it the default
+        QVERIFY(m_songs->goLive(1));   // the chorus
+
+        const AirGuard guard(m_live);
+        const QString chorus = library.groups()[1].toMap().value("id").toString();
+        const auto asks = [&](const ArrangementEditor &editor) {
+            return guard.onAir().removingStep(songId, editor.activeArrangementId(), chorus, editor.sequence(), editor.arrangements());
+        };
+        QVERIFY(library.selectArrangement(brief));
+        QCOMPARE(library.activeArrangementId(), brief);
+        QVERIFY(asks(library));
+
+        // When a service item's own arrangement is gone, its bar edits the default. The bar's list ends with
+        // "Follow song default", which isn't an arrangement.
+        ArrangementEditor service;
+        service.setStores(m_songs, m_services);
+        service.setSongId(songId);
+        service.setServiceId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        service.setItemId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        service.setActive(true);
+        service.setItemArrangementId(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(service.arrangements().last().toMap().value("name").toString(), QStringLiteral("Follow song default"));
+        QCOMPARE(service.activeArrangementId(), brief);
+        QVERIFY(asks(service));
     }
 
     // A Planning Center custom sequence displays as "This service (Planning Center)" and
