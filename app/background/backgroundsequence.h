@@ -29,6 +29,9 @@ class QQmlEngine;
 // paused background waits. This never clears or shows the layer, and never changes black, the logo or
 // a test pattern. It changes the background only with LiveState::advanceBackground().
 //
+// It also does the operator's own steps through the playlist (#423, step()). A step is a pick, so unlike
+// the run, it shows a cleared background.
+//
 // This checks the files and the playlist only when another file comes on screen, a run starts, a file
 // fails, or the library or a playlist changes. A slide change or a countdown tick never waits for the
 // disk.
@@ -48,6 +51,9 @@ class BackgroundSequence : public QObject
     // shows, so this keeps the reason. It clears when the skipped file shows, leaves the playlist or is
     // put back, or when the run ends.
     Q_PROPERTY(QString alert READ alert NOTIFY changed)
+    // Whether the background is from a playlist that has another file to show, so next_background and
+    // prev_background have somewhere to go (#423).
+    Q_PROPERTY(bool canStep READ canStep NOTIFY changed)
 
 public:
     // Returns a playlist's files in order, or none if the playlist no longer exists.
@@ -62,6 +68,12 @@ public:
     QString nextTitle() const { return m_shown.nextTitle; }
     QString timeText() const { return m_shown.timeText; }
     QString alert() const { return m_shown.alert; }
+    bool canStep() const { return m_shown.canStep; }
+
+    // Picks the next or the previous file in the layer's playlist (#423), as a click on it would.
+    // LiveState::stepBackground() calls this. Returns false, and changes nothing, when there's no other
+    // file to show.
+    bool step(visualis::SequenceStep direction);
 
     // The library or a playlist changed. Checks the files again.
     void refresh();
@@ -80,6 +92,7 @@ private:
         QString nextTitle;
         QString timeText;
         QString alert;
+        bool canStep = false;
         bool operator==(const Shown &) const = default;
     };
     struct Skipped {
@@ -92,6 +105,12 @@ private:
     struct Next {
         QUuid file;   // null when there's nowhere to go
         std::optional<Skipped> skipped;   // the last file passed over on the way
+    };
+    // A step whose file wouldn't load, which goes on from that file.
+    struct FailedStep {
+        QUuid file;
+        visualis::SequenceStep direction;
+        visualis::BackgroundLayer layer;   // as the failure left it; any change since ends the step
     };
 
     void picked();
@@ -106,7 +125,11 @@ private:
     void fail(const QUuid &asset, const QString &why);
     // Checks the file on screen and finds the one after it.
     void look();
-    Next findNext(const QList<QUuid> &files) const;
+    Next findNext(const QList<QUuid> &files, const QUuid &from, visualis::SequenceStep direction,
+                  const QSet<QUuid> &failed) const;
+    // Picks the file beside `from`. `failed` holds the files that wouldn't load since the operator's
+    // press, and `skipped` the last of them.
+    bool stepFrom(QUuid from, visualis::SequenceStep direction, QSet<QUuid> failed, std::optional<Skipped> skipped);
     // Whether the skipped file may load now, because it was put back or replaced.
     bool isBack(const Skipped &skipped) const;
     // Updates the values the operator sees. The countdown calls only this.
@@ -138,8 +161,12 @@ private:
     visualis::MediaCheck m_file;
     QUuid m_next;
     QString m_nextTitle;
+    bool m_canStep = false;
     QUuid m_asked;                   // the file this asked for, until it's on screen or fails
+    std::optional<visualis::SequenceStep> m_askedStep;   // the direction, when a step asked for it
     bool m_askedPaused = false;      // the operator paused while that file loaded
+    bool m_askedCleared = false;     // or cleared it
+    std::optional<FailedStep> m_failedStep;   // goes on when the timer fires
     QSet<QUuid> m_failed;            // files that failed since one last showed
     std::optional<Skipped> m_skipped;
     Shown m_shown;

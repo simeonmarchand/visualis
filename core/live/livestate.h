@@ -5,6 +5,7 @@
 #include "live/stagemessagestate.h"
 #include "live/stagetimerstate.h"
 #include "media/mediaresolve.h"
+#include "media/mediasequence.h"
 #include "song/grouplist.h"
 
 #include <QObject>
@@ -297,6 +298,11 @@ public:
     // of a pick. A video's sound starts from its own end action. A cleared background stays
     // cleared. Returns false when the file can't be shown, as setBackground() does.
     bool advanceBackground(const QUuid &asset);
+    // Picks the file one step away in the layer's playlist (#423 next_background, prev_background).
+    // Returns false when there's nowhere to go. LiveState doesn't know a playlist's files, so the app
+    // sets what does this: BackgroundSequence::step. Without one, there's nowhere to go.
+    bool stepBackground(SequenceStep step) { return m_stepBackground && m_stepBackground(step); }
+    void setStepBackground(std::function<bool(SequenceStep)> step) { m_stepBackground = std::move(step); }
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -515,6 +521,7 @@ private:
     BackgroundRef m_failedDefault;   // a default the player couldn't show; not filled again until it changes or a new item goes live
     QString m_backgroundAlert;
     MediaCheckFn m_check;
+    std::function<bool(SequenceStep)> m_stepBackground;
     GroupMatcher m_groups;
     QString m_heldBack;
     QUuid m_serviceId;

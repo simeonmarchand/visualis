@@ -4,7 +4,7 @@
 
 using namespace visualis;
 
-// Which file a media playlist moves to next (#574).
+// Which file a media playlist moves to (#574), forward or back (#423).
 class MediaSequenceTest : public QObject
 {
     Q_OBJECT
@@ -33,10 +33,29 @@ private slots:
         QCOMPARE(next({a, b, c}, a, {a}), b);   // whether the current file is usable doesn't matter
     }
 
+    // #423: Previous follows the same rules in the other direction.
+    void goesBack()
+    {
+        QCOMPARE(previous({a, b, c}, c), b);
+        QCOMPARE(previous({a, b, c}, a), c);   // wraps
+        QCOMPARE(previous({a, b, c}, c, {b}), a);
+        QCOMPARE(previous({a, b, c}, a, {b, c}), QUuid());
+        QCOMPARE(previous({a}, a), QUuid());
+        QCOMPARE(previous({b, c}, a), QUuid());
+    }
+
 private:
     static QUuid next(const QList<QUuid> &files, const QUuid &current, const QList<QUuid> &unusable = {})
     {
-        return nextInSequence(files, current, [&](const QUuid &id) { return !unusable.contains(id); });
+        return step(SequenceStep::Next, files, current, unusable);
+    }
+    static QUuid previous(const QList<QUuid> &files, const QUuid &current, const QList<QUuid> &unusable = {})
+    {
+        return step(SequenceStep::Previous, files, current, unusable);
+    }
+    static QUuid step(SequenceStep direction, const QList<QUuid> &files, const QUuid &current, const QList<QUuid> &unusable)
+    {
+        return stepInSequence(files, current, direction, [&](const QUuid &id) { return !unusable.contains(id); });
     }
 
     const QUuid a = QUuid::createUuid();

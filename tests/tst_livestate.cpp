@@ -825,7 +825,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 22);
+        QCOMPARE(commandNames().size(), 24);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
@@ -2298,6 +2298,26 @@ private slots:
         live.backgroundFailed(b, {BackgroundRef::media(a), false, kFade}, "too late");   // the layer has moved on
         QCOMPARE(changed.count(), 0);
         QCOMPARE(live.background().background.mediaAsset(), c);
+    }
+
+    // #423: the app does the step, because it knows the playlist's files. tst_backgroundsequence tests
+    // what a step does.
+    void theBackgroundStepsPassTheirDirectionOn()
+    {
+        LiveState live;
+        QVERIFY(!runCommand(live, "next_background"));
+        QVERIFY(!runCommand(live, "prev_background"));
+
+        QList<SequenceStep> steps;
+        bool moves = true;
+        live.setStepBackground([&](SequenceStep step) {
+            steps << step;
+            return moves;
+        });
+        QVERIFY(runCommand(live, "next_background"));
+        moves = false;
+        QVERIFY(!runCommand(live, "prev_background"));
+        QCOMPARE(steps, (QList{SequenceStep::Next, SequenceStep::Previous}));
     }
 
     // #574: the background layer remembers the media playlist its file was started from. The last pick
