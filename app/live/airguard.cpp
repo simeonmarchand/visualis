@@ -44,6 +44,22 @@ bool isLastStep(const QVariantList &sequence, const QString &groupId)
            }) == 1;
 }
 
+// Puts the arrangements an editor lists into a song that arrangementPlayed can read. ArrangementEditor also lists
+// menu choices such as "Follow song default". Those get a null id, which arrangementPlayed never looks up.
+Song songWithArrangements(const QVariantList &arrangements)
+{
+    Song song;
+    for (const QVariant &entry : arrangements) {
+        const QVariantMap listed = entry.toMap();
+        Arrangement a;
+        a.id = QUuid::fromString(listed.value(QStringLiteral("id")).toString());
+        if (listed.value(QStringLiteral("isDefault")).toBool())
+            song.defaultArrangement = a.id;
+        song.arrangements << a;
+    }
+    return song;
+}
+
 } // namespace
 
 QUuid arrangementPlayed(const Song &song, const QUuid &id)
@@ -88,15 +104,19 @@ bool OnAir::removingGroup(const QString &id, const QString &groupId) const
 }
 
 bool OnAir::removingStep(const QString &id, const QString &arrangementId, const QString &groupId,
-                         const QVariantList &sequence) const
+                         const QVariantList &sequence, const QVariantList &arrangements) const
 {
     if (!removingGroup(id, groupId) || !isLastStep(sequence, groupId))
         return false;
     const LiveItem &item = live->item();
     if (playsOwnOrder(item))   // an edit to the song's arrangements doesn't change it
         return false;
+    const QUuid edited = QUuid::fromString(arrangementId);
+    // The arrangement the live item plays once its copy of the song updates. It may be a new default (#590).
+    if (edited == arrangementPlayed(songWithArrangements(arrangements), item.arrangement))
+        return true;
     // An arrangement the live copy doesn't have yet falls back to the one it plays, so this returns true.
-    return arrangementPlayed(item.song, QUuid::fromString(arrangementId)) == arrangementPlayed(item.song, item.arrangement);
+    return arrangementPlayed(item.song, edited) == arrangementPlayed(item.song, item.arrangement);
 }
 
 bool OnAir::removingItemStep(const QString &id, const QString &itemId, const QString &groupId,
