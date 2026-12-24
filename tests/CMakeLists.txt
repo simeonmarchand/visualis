@@ -235,6 +235,8 @@ visualis_add_test(tst_menushortcuts Qt6::Quick visualis_ui visualis_uiplugin vis
 target_include_directories(tst_menushortcuts PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_reflow Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_reflow PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_heldtyping Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_heldtyping PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_recovery Qt6::Multimedia visualis_ui visualis_core)
 target_include_directories(tst_recovery PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_songusagerecorder Qt6::Quick visualis_ui visualis_uiplugin visualis_core)

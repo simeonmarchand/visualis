@@ -167,23 +167,30 @@ bool SongLibrary::openLibrary(const QString &folder)
     return m_library != nullptr;
 }
 
-QStringList SongLibrary::saveHeldEdits()
+QStringList SongLibrary::saveHeldEdits(QStringList *unapplied)
 {
     QStringList held;
-    emit heldEditsWanted(&held);
+    emit heldEditsWanted(&held, unapplied ? unapplied : &held);
+    held.removeDuplicates();   // the session and HeldTyping can name the same song
     return held;
 }
 
 QString SongLibrary::saveHeldEditsReport()
 {
-    const QStringList held = saveHeldEdits();
-    if (held.isEmpty())
-        return {};
-    QStringList titles;
-    for (const QString &t : held)
-        titles << u'"' + t + u'"';
-    return tr("Another program is using the library, so edits to %1 aren't saved yet.")
-        .arg(QLocale().createSeparatedList(titles));
+    QStringList unapplied;
+    const QStringList held = saveHeldEdits(&unapplied);
+    const auto quoted = [](const QStringList &titles) {
+        QStringList out;
+        for (const QString &t : titles)
+            out << u'"' + t + u'"';
+        return QLocale().createSeparatedList(out);
+    };
+    QStringList report;
+    if (!held.isEmpty())
+        report << tr("Another program is using the library, so edits to %1 aren't saved yet.").arg(quoted(held));
+    if (!unapplied.isEmpty())
+        report << tr("Typing in Reflow waits in %1. Apply or discard it first.").arg(quoted(unapplied));
+    return report.join(u' ');
 }
 
 void SongLibrary::closeLibrary()

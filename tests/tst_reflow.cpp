@@ -1,6 +1,13 @@
+#include "library/heldtyping.h"
+#include "library/medialibrary.h"
+#include "library/mediaplaylists.h"
 #include "library/songeditor.h"
 #include "operatorharness.h"
+#include "song/songtext.h"
 
+#include <QClipboard>
+#include <QFile>
+#include <QGuiApplication>
 #include <QtQml/qqmlextensionplugin.h>
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -215,7 +222,431 @@ private slots:
         QVERIFY(item(window, "reflowOnScreenBar")->isVisible());   // the song is still on screen
     }
 
+    // Typing in a song that is live from the service waits for Apply (#581). HeldTyping's own tests cover the
+    // rules. Nothing below the bar moves when the bar shows.
+    void typingOnALiveSongWaitsForApply()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        QQuickItem *text = lyricsText(window);
+        const QPointF textAt = text->mapToScene(QPointF());
+        const QString live = m_live->currentText();
+        const QVariant tiles = preview(window)->property("model");
+        typeWord(window);
+        QCOMPARE(text->mapToScene(QPointF()), textAt);
+        QVERIFY(text->hasActiveFocus());
+        QCOMPARE(m_live->currentText(), live);
+        QCOMPARE(preview(window)->property("model"), tiles);   // what the audience sees
+        snapshot(window, "reflow-held");
+        QCOMPARE(item(window, "reflowOnScreenBar")->property("text").toString(), QStringLiteral("Changes not on screen"));
+
+        clickPlaced(window, "applyTyping");
+        QTRY_VERIFY(m_live->currentText().contains("xAmazing"));
+        QTRY_VERIFY(!item(window, "applyTyping")->isVisible());
+        QCOMPARE(item(window, "reflowOnScreenBar")->property("text").toString(), QStringLiteral("On screen now"));
+        QCOMPARE(text->mapToScene(QPointF()), textAt);
+        QVERIFY(!text->property("canUndo").toBool());   // Undo takes back the whole Apply
+        undo(window);
+        QTRY_COMPARE(m_live->currentText(), live);
+    }
+
+    void cmdReturnAppliesTheTyping()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(m_live->currentText().contains("xAmazing"));
+        QVERIFY(lyricsText(window)->property("text").toString().contains("xAmazing"));   // no line break typed
+    }
+
+    void discardPutsTheSavedTextBack()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        const QString before = lyricsText(window)->property("text").toString();
+        typeWord(window);
+        clickPlaced(window, "discardTyping");
+        QTRY_COMPARE(lyricsText(window)->property("text").toString(), before);
+        QVERIFY(!item(window, "discardTyping")->isVisible());
+        undo(window);
+        QTRY_VERIFY(lyricsText(window)->property("text").toString().contains("xAmazing"));
+        QVERIFY(item(window, "discardTyping")->isVisible());
+    }
+
+    // This also covers leaving before the typing pause.
+    void leavingAndComingBackKeepsTheTyping()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        const QString live = m_live->currentText();
+        putCursorAt(window, "Amazing");
+        QTest::keyClick(window, 'x');
+        for (const Qt::Key mode : {Qt::Key_1, Qt::Key_4}) {   // Show and Theme
+            QTest::keyClick(window, mode, Qt::ControlModifier);
+            QTRY_VERIFY(!lyricsText(window)->isVisible());
+            QVERIFY(!dialogOpen(window));
+            QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+            QTRY_VERIFY(lyricsText(window)->isVisible());
+            QVERIFY(lyricsText(window)->property("text").toString().contains("xAmazing"));
+            QVERIFY(item(window, "applyTyping")->isVisible());
+        }
+        QCOMPARE(m_live->currentText(), live);
+    }
+
+    void editAsksAboutHeldTyping_data()
+    {
+        QTest::addColumn<QString>("button");
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<bool>("held");
+        QTest::addColumn<bool>("saved");
+        QTest::newRow("Apply") << "dialogAccept" << "edit" << false << true;
+        QTest::newRow("Discard") << "dialogAlternate" << "edit" << false << false;
+        QTest::newRow("Cancel") << "" << "reflow" << true << false;
+    }
+    void editAsksAboutHeldTyping()
+    {
+        QFETCH(QString, button);
+        QFETCH(QString, mode);
+        QFETCH(bool, held);
+        QFETCH(bool, saved);
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
+        auto *dialog = window->findChild<QObject *>("heldTypingDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        snapshot(window, "reflow-edit-asks");
+        if (button.isEmpty())
+            QTest::keyClick(window, Qt::Key_Escape);
+        else
+            clickPlaced(window, button);
+        QTRY_VERIFY(!dialogOpen(window));
+        QTRY_COMPARE(window->property("mode").toString(), mode);
+        QCOMPARE(heldTyping()->holds(session(window)->songId()), held);
+        QCOMPARE(session(window)->lyrics().contains("xAmazing"), saved);
+    }
+
+    // Edit asks before anything switches, so Cancel leaves the other song open. A second try asks again
+    // about the picked song. Apply opens the song first, so that Undo in Edit can take it back.
+    void editAsksBeforeItSwitchesSongs()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString live = session(window)->songId();
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songNamed("Song 2")), Q_ARG(QString, "reflow"));
+        QTRY_VERIFY(session(window)->title() == "Song 2");
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        m_services->pick(0);   // the live song
+        for (int i = 0; i < 2; ++i) {
+            QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+            auto *dialog = window->findChild<QObject *>("heldTypingDialog");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QCOMPARE(session(window)->title(), QStringLiteral("Song 2"));
+            if (i == 0)
+                QTest::keyClick(window, Qt::Key_Escape);
+            else
+                clickPlaced(window, "dialogAccept");
+            QTRY_VERIFY(!dialogOpen(window));
+        }
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QCOMPARE(session(window)->songId(), live);
+        QVERIFY(session(window)->lyrics().contains("xAmazing"));
+        QVERIFY(session(window)->canUndo());
+    }
+
+    // A click in the Songs list picks the song that Edit opens next, whichever song Reflow had open.
+    void editAsksAboutTheSongItOpens_data()
+    {
+        QTest::addColumn<bool>("heldPicked");
+        QTest::newRow("another song is picked") << false;
+        QTest::newRow("the held song is picked, and another was open") << true;
+    }
+    void editAsksAboutTheSongItOpens()
+    {
+        QFETCH(bool, heldPicked);
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        if (heldPicked) {
+            QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songNamed("Song 2")), Q_ARG(QString, "reflow"));
+            QTRY_COMPARE(session(window)->title(), QStringLiteral("Song 2"));
+        }
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        const QString picked = songNamed(heldPicked ? "Song 1" : "Song 3");
+        m_songs->select(picked);   // what a click in the Songs list does
+        m_services->showLibrarySong();
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        if (heldPicked) {
+            QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+            QCOMPARE(heldDialog(window)->property("songId").toString(), picked);
+            return;
+        }
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QVERIFY(!dialogOpen(window));
+        QCOMPARE(session(window)->songId(), picked);
+    }
+
+    // The song changes while Edit asks. Apply doesn't replace words that the question didn't mention.
+    void editsQuestionFollowsTheSong()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        changeLyrics(session(window)->songId(), "Newer");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("changed"));
+        // Another change, and Apply before the question can show it.
+        changeLyrics(session(window)->songId(), "Newest");
+        clickPlaced(window, "dialogAccept", /*draw=*/false);
+        QTest::qWait(300);
+        QVERIFY(lyricsText(window)->isVisible() || dialogOpen(window));
+        QVERIFY(visualis::lyricsText(*m_songs->loadSong(QUuid::fromString(session(window)->songId()))).contains("Newest"));
+    }
+
+    // Discard in the question can be undone too, so it opens the song first.
+    void editsDiscardCanBeUndone()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString live = session(window)->songId();
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songNamed("Song 2")), Q_ARG(QString, "reflow"));
+        QTRY_COMPARE(session(window)->title(), QStringLiteral("Song 2"));
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, live));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAlternate");
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QTest::keyClick(window, Qt::Key_3, Qt::ControlModifier);
+        QTRY_VERIFY(lyricsText(window)->isVisible());
+        undo(window);
+        QTRY_VERIFY(lyricsText(window)->property("text").toString().contains("xAmazing"));
+    }
+
+    // Edit's question can come up in Show during a service, so the live keys keep working. Return and Esc cancel.
+    void theLiveKeysWorkWhileEditAsks()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, m_live->songId()));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        const int slide = m_live->slideIndex();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), slide + 1);
+        QTest::keyClick(window, Qt::Key_C);
+        QVERIFY(m_live->textCleared());
+        QTest::keyClick(window, Qt::Key_Period);
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+        QVERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QVERIFY(heldTyping()->holds(m_live->songId()));
+    }
+
+    // The slide keys can go past the end of the song while Edit asks in Show. Its typing is saved, and the
+    // question only closes: in Edit, the live keys would stop.
+    void editsQuestionNeverLeavesShowByItself()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        const QString songId = m_live->songId();
+        m_services->pick(0);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QCOMPARE(heldDialog(window)->property("songId").toString(), songId);
+        while (m_live->songId() == songId && m_live->slideIndex() < 10)
+            QTest::keyClick(window, Qt::Key_Right);
+        QVERIFY(m_live->songId() != songId);
+        QTRY_VERIFY(!dialogOpen(window));
+        QTRY_VERIFY(!heldTyping()->holds(songId));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        const int slide = m_live->slideIndex();
+        QTest::keyClick(window, Qt::Key_Right);
+        QCOMPARE(m_live->slideIndex(), slide + 1);
+        QTest::keyClick(window, Qt::Key_C);
+        QVERIFY(m_live->textCleared());
+        // The selection followed the live item, which the operator didn't pick.
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true).value("kind").toString(), QString());
+    }
+
+    // A busy library takes the Apply while the question is open in Show. The song stays open, so Undo can
+    // take the Apply back.
+    void aBusyApplyInShowCanBeUndone()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        const QString songId = m_live->songId(), live = m_live->currentText();
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, songId));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Trying again"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QVERIFY(other.releaseLock());
+        QTRY_VERIFY(m_live->currentText().contains("xAmazing"));
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QCOMPARE(session(window)->songId(), songId);
+        QVERIFY(session(window)->canUndo());
+        session(window)->undo();
+        QTRY_COMPARE(m_live->currentText(), live);
+    }
+
+    // Cancel after an Apply that a busy library didn't take withdraws the Apply, or it would still go on screen.
+    void cancelAfterABusyApplyWithdrawsIt()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString songId = m_live->songId(), live = m_live->currentText();
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Trying again"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!dialogOpen(window));
+        QVERIFY(other.releaseLock());
+        QTest::qWait(HeldTyping::kRetryMs + 500);   // past the retry
+        QCOMPARE(m_live->currentText(), live);
+        QVERIFY(heldTyping()->holds(songId));
+    }
+
+    // Apply opens the song before it saves. If the library refuses the save, the question stays, and Cancel
+    // puts back the song that was open.
+    void cancelAfterAFailedApplyPutsTheOpenSongBack()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        const QString live = session(window)->songId(), other = songNamed("Song 2");
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, other), Q_ARG(QString, "reflow"));
+        QTRY_COMPARE(session(window)->songId(), other);
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, live));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Couldn't save"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("reflow"));
+        QCOMPARE(session(window)->songId(), other);
+        QCOMPARE(m_songs->selectedId(), other);
+        QVERIFY(heldTyping()->holds(live));
+    }
+
+    // The song stops being live while Edit asks, so its typing is saved and nothing is left to ask.
+    void editOpensOnceNothingIsLeftToAsk()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QVERIFY(m_services->goLive(1));
+        QTRY_COMPARE(window->property("mode").toString(), QStringLiteral("edit"));
+        QTRY_VERIFY(!dialogOpen(window));
+        QVERIFY(session(window)->lyrics().contains("xAmazing"));
+    }
+
+    void aDeletedSongsTypingHasABanner()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QVERIFY(session(window)->deleteSong());
+        QTRY_VERIFY(item(window, "deletedTyping")->isVisible());
+        clickPlaced(window, "copyDeletedTyping");
+        QTRY_VERIFY(QGuiApplication::clipboard()->text().contains("xAmazing"));
+        clickPlaced(window, "dismissDeletedTyping");
+        QTRY_VERIFY(!item(window, "deletedTyping")->isVisible());
+    }
+
+    // The banner for a file that a playlist skipped (#574) doesn't take the place of the typing's banner.
+    void theTypingsBannerShowsBesideASkippedFiles()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        QVERIFY(media()->setStillMs({cross, dove}, 60'000));
+        const MediaSnapshot files = media()->snapshot();
+        QVERIFY(QFile::remove(files.folder + u'/' + files.assets.value(QUuid::fromString(dove)).file));
+        const QString announcements = playlists()->add("Announcements", {cross, dove});
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QVERIFY(session(window)->deleteSong());
+        QTRY_VERIFY(item(window, "deletedTyping")->isVisible());
+
+        QVERIFY(m_live->pickBackground(cross, announcements));
+        QQuickItem *skipped = item(window, "backgroundAlert");
+        QTRY_VERIFY(skipped->isVisible());
+        QVERIFY2(skipped->property("text").toString().contains("Dove.png"), qPrintable(skipped->property("text").toString()));
+        QQuickItem *typing = item(window, "deletedTyping");
+        QVERIFY(typing->isVisible());
+        QTRY_VERIFY(skipped->y() >= typing->y() + typing->height());
+        snapshot(window, "banners-together");
+    }
+
 private:
+    // Song 1 of the Sunday service is live at its first slide and open in Reflow.
+    QQuickWindow *liveReflowWindow()
+    {
+        QQuickWindow *window = serviceOperatorWindow();
+        if (!m_services->goLive(0))
+            qFatal("couldn't go live");
+        QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, m_live->songId()), Q_ARG(QString, "reflow"));
+        if (!QTest::qWaitFor([&] { return lyricsText(window)->isVisible() && item(window, "reflowOnScreenBar")->isVisible(); }))
+            qFatal("Reflow didn't open the live song: mode %s, song \"%s\"", qPrintable(window->property("mode").toString()),
+                   qPrintable(session(window)->title()));
+        window->grabWindow();   // lays the view out
+        return window;
+    }
+
+    // Triggers Edit > Undo, which takes Cmd+Z in the app.
+    static void undo(QQuickWindow *window)
+    {
+        auto *action = window->findChild<QObject *>("undoAction");
+        if (!action || !action->property("enabled").toBool() || !QMetaObject::invokeMethod(action, "trigger"))
+            qFatal("Undo isn't enabled");
+    }
+
+    static QObject *heldDialog(QQuickWindow *window) { return window->findChild<QObject *>("heldTypingDialog"); }
+
+    // Changes the last line of song `id` as an import does. The library is told, but the session isn't.
+    void changeLyrics(const QString &id, const QString &line)
+    {
+        Song song = *m_songs->loadSong(QUuid::fromString(id));
+        song.groups.last().slides.last() = line;
+        if (!m_songs->saveSong(song).ok)
+            qFatal("the outside edit didn't save");
+    }
+
+    // Clicks an item that has just appeared. It draws a frame first, which puts the item in its place.
+    static void clickPlaced(QQuickWindow *window, const QString &name, bool draw = true)
+    {
+        if (draw)
+            window->grabWindow();
+        click(window, name);
+    }
+
+    // Types an x before "Amazing", and waits until the typing is held.
+    void typeWord(QQuickWindow *window)
+    {
+        putCursorAt(window, "Amazing");
+        QTest::keyClick(window, 'x');
+        if (!QTest::qWaitFor([&] { return item(window, "applyTyping")->isVisible(); }))
+            qFatal("the typing isn't held");
+    }
+    QString songNamed(const QString &title) const
+    {
+        for (const QVariant &song : m_songs->songs()) {
+            if (song.toMap().value("title").toString() == title)
+                return song.toMap().value("id").toString();
+        }
+        qFatal("no song %s", qPrintable(title));
+    }
+    HeldTyping *heldTyping() const { return m_engine->singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping"); }
+
     // A song with Chorus played three times; Verse 3 has two slides. Open in Reflow.
     QQuickWindow *reflowWindow()
     {

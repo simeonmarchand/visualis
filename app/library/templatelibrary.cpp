@@ -21,7 +21,7 @@ TemplateLibrary::TemplateLibrary(SongLibrary *songs)
         emit libraryChanged();
         reload();
     });
-    connect(songs, &SongLibrary::heldEditsWanted, this, &TemplateLibrary::heldEditsWanted);
+    connect(songs, &SongLibrary::heldEditsWanted, this, [this](QStringList *held) { emit heldEditsWanted(held); });
     connect(songs, &SongLibrary::itemsImported, this, &TemplateLibrary::reload);
     reload();
 }

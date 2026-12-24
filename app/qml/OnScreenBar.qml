@@ -11,6 +11,8 @@ Rectangle {
     property string text: live ? LiveMark.sentence : ""
     // True while the audience or the stage sees it. The callout is then orange, like LIVE. Otherwise it is grey.
     property bool lit: LiveMark.onScreen
+    // The operator has something to do here, such as applying held typing (#581). The callout is then yellow.
+    property bool warns: false
     // More detail, shown in a tooltip.
     property string detail: ""
 
@@ -26,7 +28,7 @@ Rectangle {
         enabled: false   // a ScrollView takes clicks
         compact: true
         singleLine: true
-        tone: bar.lit ? "live" : "neutral"
+        tone: bar.warns ? "warning" : bar.lit ? "live" : "neutral"
         icon: "monitor"
         font: Theme.fontCaption
         text: bar.text

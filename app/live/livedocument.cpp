@@ -81,6 +81,16 @@ void LiveDocument::setSlides(const QVariantList &slides)
     update();
 }
 
+bool LiveDocument::editsReachLive(const LiveState &live, const QString &songId)
+{
+    if (!live.item().source || songId.isEmpty() || songId != live.songId())
+        return false;
+    // After a crash, LiveState can follow another service until ServiceList::resumeLive. A save then
+    // brings back the live item's own service, and its song.
+    const bool fromAnotherService = !live.liveServiceId().isNull() && live.liveServiceId() != live.serviceId();
+    return live.itemIndex() >= 0 || fromAnotherService;
+}
+
 void LiveDocument::update()
 {
     const bool isLive = m_live && !m_documentId.isEmpty()

@@ -1,4 +1,5 @@
 #include "background/backgroundsequence.h"
+#include "library/heldtyping.h"
 #include "library/librarylocation.h"
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -147,8 +148,8 @@ int main(int argc, char *argv[])
 
     // Back to what was live if the last run crashed (#25), then journal every change.
     auto *live = engine.singletonInstance<visualis::LiveState *>("Visualis.Ui", "LiveState");
+    const QString journal = parser.isSet(journalOpt) ? parser.value(journalOpt) : Recovery::defaultJournalPath();
     if (auto *recovery = engine.singletonInstance<Recovery *>("Visualis.Ui", "Recovery"); recovery && live) {
-        const QString journal = parser.isSet(journalOpt) ? parser.value(journalOpt) : Recovery::defaultJournalPath();
         if (recovery->start(journal, live)) {
             if (services)
                 services->resumeLive();   // without changing the viewed service (#163)
@@ -156,6 +157,9 @@ int main(int argc, char *argv[])
                 songs->select(live->songId());
         }
     }
+    // Restores the typing that Reflow held when the last run crashed (#581).
+    if (auto *typing = engine.singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping"))
+        typing->start(HeldTyping::pathBeside(journal));
 
     if (outputs) {
         for (const QString &a : parser.values(assignOpt)) {

@@ -102,7 +102,9 @@ ApplicationWindow {
             return
         }
         if (target.kind === "song") {
+            heldTypingDialog.forPick = true   // takeEditTarget used up the pick
             openSongIn(target.id, m)
+            heldTypingDialog.forPick = heldTypingDialog.visible
             return
         }
         enterMode(m)
@@ -112,6 +114,10 @@ ApplicationWindow {
         const next = viewFor(m)
         if (m === mode || !next || !next.available)
             return
+        // Edit opens the song picked in the Songs list, if there is one (SongSessionView).
+        const editing = SongLibrary.selectedId !== "" ? SongLibrary.selectedId : songSession.songId
+        if (m === "edit" && !editingReading && heldTypingDialog.ask(editing))
+            return   // it opens Edit once it's answered
         viewFor(mode).commitPending()
         mode = m
         leaveTextFields()
@@ -179,10 +185,16 @@ ApplicationWindow {
 
     // `m` is "edit" or "reflow", the modes that edit the shared song session.
     function openSongIn(songId: string, m: string) {
+        if (m === "edit" && heldTypingDialog.ask(songId))
+            return   // before anything switches; it opens Edit once it's answered
+        openInSession(songId)
+        enterMode(m)
+    }
+
+    function openInSession(songId: string) {
         showEditing(songId)
         if (songSession.songId !== songId)   // reopening it would drop the slides selected
             songSession.songId = songId
-        enterMode(m)
     }
 
     readonly property bool textLive: LiveState.hasContent
@@ -365,7 +377,9 @@ ApplicationWindow {
         // text field in the dialog keeps its own undo.
         editHistory: root.dialogOpen ? null
             : root.mode === "theme" ? themeView.templateEditor
-            : (root.mode === "edit" || root.mode === "reflow") && !root.editingReading ? songSession : null
+            : root.editingReading ? null
+            : root.mode === "edit" ? songSession
+            : root.mode === "reflow" ? reflowView.typing : null
         pickedSlide: PickedSlide {
             id: editMenuSlide
             session: songSession
@@ -430,6 +444,50 @@ ApplicationWindow {
         onOutputWindowRequested: role => outputsInWindows.open(role)
     }
     AboutDialog { id: aboutDialog }
+    HeldTypingDialog {
+        id: heldTypingDialog
+        objectName: "heldTypingDialog"
+        property bool forPick: false
+        property var before: null   // what was open, for Cancel after an Apply that couldn't save
+        onOpening: songId => {
+            before = before ?? { song: songSession.songId, picked: SongLibrary.selectedId, reading: root.editingReading }
+            root.openInSession(songId)
+        }
+        onRejected: {
+            if (before) {
+                HeldTyping.withdrawApply(songId)   // a busy library may not have taken it yet
+                if (songSession.songId !== before.song)   // reopening a song clears its undo steps
+                    songSession.songId = before.song
+                SongLibrary.select(before.picked)
+                root.editingReading = before.reading
+            }
+            pickAgain()
+            forget()
+        }
+        // A slide key in Show can end the song while this asks. Edit would stop the live keys. After an Apply,
+        // its song stays open, so Undo can take it back.
+        onNothingLeft: songId => {
+            if (root.mode !== "show") {
+                settled(songId)
+                return
+            }
+            pickAgain()
+            forget()
+        }
+        // So that Edit asks about the picked song again. The selection may have followed another item live.
+        function pickAgain() {
+            if (forPick && ServiceList.items[ServiceList.selectedIndex]?.songId === songId)
+                ServiceList.pick(ServiceList.selectedIndex)
+        }
+        onSettled: songId => {
+            forget()
+            root.openSongIn(songId, "edit")
+        }
+        function forget() {
+            before = null
+            forPick = false
+        }
+    }
     ConverterDialog {
         id: converterDialog
         objectName: "converterDialog"
