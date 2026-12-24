@@ -67,12 +67,13 @@ private:
 
         bool operator==(const Key &) const = default;
         // Dragging a style slider in Edit adds a key for each step, all with the same text. So the hash also
-        // uses the style's fields that decide whether the text is cut. The other fields are only compared.
+        // uses some of the style's fields. The other fields are only compared. The frame is one of those:
+        // its == is approximate, so equal frames could hash differently.
         friend size_t qHash(const Key &key, size_t seed = 0)
         {
             const visualis::RegionStyle &s = key.style;
-            return qHashMulti(seed, key.text, s.fontFamily, s.weight, s.frame.width(), s.frame.height(), s.maxSize,
-                              s.minSize, s.letterSpacing, s.lineHeight, s.boxPadding());
+            return qHashMulti(seed, key.text, s.fontFamily, s.weight, s.maxSize, s.minSize, s.letterSpacing,
+                              s.lineHeight, s.boxPadding());
         }
     };
 

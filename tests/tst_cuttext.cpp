@@ -93,6 +93,18 @@ private slots:
         QCOMPARE(m_measured, QStringList{"short"});
     }
 
+    // QRectF's == ignores a difference this small, so the two slides are the same key.
+    void aFrameThatDiffersOnlyByRoundingIsNotMeasuredAgain()
+    {
+        Content content = slide("short");
+        content.regions["main"].style.frame = QRectF(0.1, 0.1, 0.3, 0.3);
+        m_cut->answerFor(content);
+        QTRY_VERIFY(!m_cut->busy());
+        content.regions["main"].style.frame = QRectF(0.1, 0.1, 0.1 + 0.2, 0.1 + 0.2);
+        QCOMPARE(m_cut->answerFor(content), CutText::Answer::Fits);
+        QCOMPARE(m_measured.size(), 1);
+    }
+
     void aChangedStyleOrMarkupIsMeasuredAgain()
     {
         Content content = slide("short");
