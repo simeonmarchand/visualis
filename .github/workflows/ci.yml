@@ -159,6 +159,7 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-ccache
             mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-lld
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-declarative
@@ -187,7 +188,7 @@ jobs:
           echo "CCACHE_COMPILERCHECK=string:$compiler" >> "$GITHUB_ENV"
           ccache --zero-stats
           cmake --preset ci -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_C_FLAGS_DEBUG= -DCMAKE_CXX_FLAGS_DEBUG=
+            -DCMAKE_C_FLAGS_DEBUG= -DCMAKE_CXX_FLAGS_DEBUG= -DCMAKE_LINKER_TYPE=LLD
 
       # Stops before the job's own limit, to leave time to save the cache.
       - name: Build
