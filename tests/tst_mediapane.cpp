@@ -239,9 +239,12 @@ private slots:
 
         QVERIFY(m_live->pickBackground(cross, loops));
         QTRY_VERIFY(steps->isVisible());
+        m_live->clearBackground();   // Show appears in the row, and the first click takes it away
         window->grabWindow();   // runs the layouts' polish, which places the row
         const QPoint next = centre(item(window, "backgroundNextFile"));
         QTest::mouseClick(window, Qt::LeftButton, {}, next);
+        QVERIFY(!m_live->backgroundCleared());
+        window->grabWindow();
         QTest::mouseClick(window, Qt::LeftButton, {}, next);   // the button hasn't moved
         QCOMPARE(m_live->backgroundId(), lamb);
         click(window, "backgroundPrevious");
@@ -258,6 +261,7 @@ private slots:
         QTest::newRow("still") << "still" << false;
         QTest::newRow("still, cleared") << "still" << true;
         QTest::newRow("video") << "video" << false;
+        QTest::newRow("video, cleared") << "video" << true;
         QTest::newRow("no playlist") << "no-playlist" << false;
     }
     void theStepButtonsFitTheNarrowestRail()

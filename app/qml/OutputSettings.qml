@@ -120,6 +120,32 @@ ColumnLayout {
                 enabled: LiveState.backgroundId !== ""
                 onClicked: LiveState.pickBackground("")
             }
+            // The buttons for the playlist's previous and next file (#423). They come before Show, which goes
+            // away when a step brings back a cleared background, so they stay under the mouse for a second
+            // click.
+            Row {
+                objectName: "backgroundSteps"
+                visible: BackgroundSequence.canStep
+
+                VIconButton {
+                    objectName: "backgroundPrevious"
+                    iconName: "skip-back"
+                    tooltipText: "Previous in the playlist"
+                    Accessible.name: tooltipText
+                    shortcutText: "\u2318\u2190"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: Commands.run("prev_background")
+                }
+                VIconButton {
+                    objectName: "backgroundNextFile"
+                    iconName: "skip-forward"
+                    tooltipText: "Next in the playlist"
+                    Accessible.name: tooltipText
+                    shortcutText: "\u2318\u2192"
+                    focusPolicy: Qt.NoFocus
+                    onClicked: Commands.run("next_background")
+                }
+            }
             VButton {
                 objectName: "showBackground"
                 text: "Show"
@@ -139,29 +165,6 @@ ColumnLayout {
                 focusPolicy: Qt.NoFocus
                 enabled: LiveState.backgroundId !== ""
                 onClicked: Commands.run("fade_background")
-            }
-            // The buttons for the playlist's previous and next file (#423). They are last in the row, and
-            // the row doesn't change while a file loads, so they stay under the mouse for a second click.
-            Row {
-                objectName: "backgroundSteps"
-                visible: BackgroundSequence.canStep
-
-                VIconButton {
-                    objectName: "backgroundPrevious"
-                    iconName: "skip-back"
-                    tooltipText: "Previous in the playlist"
-                    shortcutText: "\u2318\u2190"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: Commands.run("prev_background")
-                }
-                VIconButton {
-                    objectName: "backgroundNextFile"
-                    iconName: "skip-forward"
-                    tooltipText: "Next in the playlist"
-                    shortcutText: "\u2318\u2192"
-                    focusPolicy: Qt.NoFocus
-                    onClicked: Commands.run("next_background")
-                }
             }
         }
 

@@ -133,9 +133,9 @@ The **Background** card in the right rail controls the live background:
 
 - **Choose…** picks a still image or a video from the media library.
 - **None** removes the background and forgets it.
-- **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
-- **Show** appears after you clear the background. It brings the background back at once.
 - The previous and next buttons appear when you started the background from a playlist that has at least one other file. See [Media playlists](#media-playlists).
+- **Show** appears after you clear the background. It brings the background back at once.
+- **Fade Out** fades the background out. The button then reads **Fade In**, which fades it back in.
 
 For a video, the card also shows a play/pause button, a scrub bar and the time. To jump to a point in the video, drag the scrub bar and let go.
 
