@@ -56,6 +56,7 @@ public:
     // For an edit to the Planning Center order of service item `itemId`. `groupIds` are the groups left in the order.
     // Their position doesn't matter. The edit stores the order as an arrangement, which can't hold a step that the
     // song has no group for, such as "Intro". That step goes live as a blank slide. Any edit takes it off (#595).
+    // Also for an edit to a named arrangement that lost all its steps. The live copy keeps the old slide until then.
     Q_INVOKABLE bool changingItemOrder(const QString &itemId, const QStringList &groupIds) const;
     // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
     // item then plays another arrangement that has no step of the live group. A service item changes at once. A

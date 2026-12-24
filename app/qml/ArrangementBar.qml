@@ -86,6 +86,8 @@ Rectangle {
         const order = () => [editor.activeArrangementId, ...stepGroupIds()].join()
         const before = order()
         const changesAir = air => {
+            if (editor.sequence.length === 0 && groupIds.length === 0)
+                return false   // still no steps, so the old slide stays up
             // Also for a named arrangement: one that lost all its steps leaves the old slide up until the next edit.
             if (air.changingItemOrder(bar.itemId, groupIds))
                 return true
@@ -108,6 +110,11 @@ Rectangle {
     function removeStep(index: int, groupId: string, label: string) {
         changeOrder("Remove \"" + label + "\" from the order?", "Remove", stepGroupIds().filter((id, i) => i !== index), groupId,
                     () => editor.removeStep(index))
+    }
+
+    function resetOrder() {
+        changeOrder("Reset the order to all groups?", "Reset", editor.groups.map(group => group.id), "",
+                    () => editor.resetToMasterOrder())
     }
 
     // The new arrangement copies the order.
@@ -550,7 +557,7 @@ Rectangle {
                     iconName: "rotate-ccw"
                     tooltipText: "Reset to all groups in order"
                     focusPolicy: Qt.NoFocus
-                    onClicked: editor.resetToMasterOrder()
+                    onClicked: bar.resetOrder()
                 }
 
                 VIconButton {

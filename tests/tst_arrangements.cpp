@@ -517,15 +517,17 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
         window->resize(1280, 800);
-        m_services->select(0);
-        QVERIFY(m_services->goLive(0, 0));
-        QQuickItem *toggle = findItem(window->contentItem(), "gridArrangements0");
-        QQuickItem *bar = findItem(window->contentItem(), "serviceArrangementBar0");
-        QVERIFY(toggle && bar);
-        QTRY_VERIFY(toggle->isVisible());
-        click(window, toggle);
-        QTRY_VERIFY(bar->isVisible());
-        QTRY_VERIFY(findItem(bar, "sequenceStepChip_1"));
+        QQuickItem *bar = nullptr;
+        const auto openBar = [&] {   // with the blank step live
+            m_services->select(0);
+            QQuickItem *toggle = nullptr;
+            return m_services->goLive(0, 0) && QTest::qWaitFor([&] {
+                toggle = findItem(window->contentItem(), "gridArrangements0");
+                bar = findItem(window->contentItem(), "serviceArrangementBar0");
+                return toggle && toggle->isVisible() && bar && !bar->isVisible();
+            }) && (click(window, toggle), QTest::qWaitFor([&] { return bar->isVisible() && findItem(bar, "sequenceStepChip_0"); }));
+        };
+        QVERIFY(openBar());
 
         QObject *question = nullptr;
         const auto asked = [&](const QString &title) {
@@ -553,9 +555,12 @@ private slots:
         QVERIFY(dragChip(window, bar, chorus, QPointF(10, chorus->height() / 2), findItem(bar, "sequenceStepChip_0"), "Chorus", 0));
         QVERIFY(asked(QStringLiteral("Move \"Chorus\" in the order?")));
         QVERIFY(cancelled());
-        QVERIFY(QMetaObject::invokeMethod(bar, "beginCreate"));
-        findItem(bar, "arrangementNameInput")->setProperty("text", QStringLiteral("Sunday"));
-        QTest::keyClick(window, Qt::Key_Return);
+        const auto createSunday = [&] {
+            QMetaObject::invokeMethod(bar, "beginCreate");
+            findItem(bar, "arrangementNameInput")->setProperty("text", QStringLiteral("Sunday"));
+            QTest::keyClick(window, Qt::Key_Return);
+        };
+        createSunday();
         QVERIFY(asked(QStringLiteral("Create the arrangement \"Sunday\"?")));
         QVERIFY(cancelled());
 
@@ -565,25 +570,25 @@ private slots:
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
 
-        // An order with no steps leaves the old slide up, so it's the next step that takes the slide off.
-        QTRY_VERIFY(!question->property("visible").toBool());
-        for (int steps = 3; steps > 1; --steps) {
-            click(window, findItem(bar, qPrintable(QStringLiteral("removeStepButton_%1").arg(steps - 1))));
-            QTRY_VERIFY(!findItem(bar, qPrintable(QStringLiteral("sequenceStepChip_%1").arg(steps - 1))));
-        }
+        // An order with no steps leaves the old slide up, so it's the next edit that takes the slide off.
+        QVERIFY(!addWithOrder(songId, {"Intro", "Verse 1"}).isEmpty());
+        QVERIFY(openBar());
         click(window, findItem(bar, "removeStepButton_0"));
         QVERIFY(asked(QStringLiteral("Remove \"Verse 1\" from the order?")));
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_VERIFY(!findItem(bar, "sequenceStepChip_0") && !question->property("visible").toBool());
-        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
+        QVERIFY(m_live->currentText().isEmpty());
+        createSunday();   // it has no steps either, so nothing asks
+        QTRY_COMPARE(bar->property("activeArrangementName").toString(), QStringLiteral("Sunday"));
         click(window, findItem(bar, "masterGroupChip_1"));
         QVERIFY(asked(QStringLiteral("Add \"Chorus\" to the order?")));
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_VERIFY(!question->property("visible").toBool());
-        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
-        click(window, findItem(bar, "masterGroupChip_0"));   // the live group comes back
-        QTRY_VERIFY(findItem(bar, "sequenceStepChip_0"));
-        QVERIFY(!question->property("visible").toBool());
+        click(window, findItem(bar, "resetArrangementButton"));
+        QVERIFY(asked(QStringLiteral("Reset the order to all groups?")));
+        QVERIFY(m_live->currentText().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QTRY_COMPARE(m_live->currentText(), QStringLiteral("Line V1"));
     }
 
     // The question before an arrangement is deleted names the items that lose it (#580).
