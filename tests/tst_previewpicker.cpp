@@ -69,6 +69,19 @@ private slots:
             QCOMPARE(aspect, 4.0 / 3.0);
     }
 
+    // While the audience output has no display, Edit and Theme keep the shape of its last one, as the tiles do
+    // (#402).
+    void editAndThemeKeepTheAudiencesLastShape()
+    {
+        QSettings().setValue("outputs/audience-aspect", 4.0 / 3.0);
+        QQuickWindow *window = liveOperatorWindow();
+        for (const char *view : {"editView", "themeView"}) {
+            QQuickItem *found = item(window, view);
+            QVERIFY2(found, view);
+            QCOMPARE(found->property("aspect").toDouble(), 4.0 / 3.0);
+        }
+    }
+
     // The tile of a lower third that only the livestream shows grows its text for the livestream's shape (#402).
     void aLivestreamTileStandsForTheLivestreamsShape()
     {
