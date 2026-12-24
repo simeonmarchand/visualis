@@ -177,6 +177,7 @@ qt_add_qml_module(visualis_ui
         qml/ItemHeaderRow.qml
         qml/ReflowView.qml
         qml/RightRail.qml
+        qml/LayerClearPill.qml
         qml/SearchPanel.qml
         qml/ServiceGridView.qml
         qml/ServiceSlideRow.qml

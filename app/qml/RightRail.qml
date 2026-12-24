@@ -17,85 +17,12 @@ Rectangle {
     property bool backgroundRestorable: false
     property bool lowerThirdLive: false
     property bool anyLive: false
+    property bool clearable: false   // whether Clear All has something to clear
 
     signal templatesRequested()
 
-    component LayerClearPill: AbstractButton {
-        id: pill
-        property string labelText: ""
-        property string shortcutHint: ""
-        property bool layerActive: false
-
-        hoverEnabled: true
-        focusPolicy: Qt.NoFocus
-        implicitHeight: 32
-        leftPadding: Theme.sm
-        rightPadding: Theme.sm
-        topPadding: 0
-        bottomPadding: 0
+    component RailPill: LayerClearPill {
         Layout.fillWidth: true
-
-        readonly property color fillColor: {
-            if (layerActive) {
-                if (down)
-                    return Theme.dangerPressed
-                return hovered ? Qt.alpha(Theme.danger, 0.28) : Theme.dangerMuted
-            }
-            if (down)
-                return Theme.bgSurfacePressed
-            return hovered ? Theme.bgSurfaceHover : Theme.bgSurface
-        }
-
-        contentItem: RowLayout {
-            spacing: Theme.xs + 1
-
-            Rectangle {
-                Layout.preferredWidth: 6
-                Layout.preferredHeight: 6
-                radius: Theme.radiusPill
-                color: pill.layerActive ? Theme.danger : Theme.textTertiary
-                opacity: pill.layerActive ? 1.0 : 0.45
-                Layout.alignment: Qt.AlignVCenter
-            }
-
-            Text {
-                Layout.fillWidth: true
-                text: pill.labelText
-                font.pixelSize: Theme.fontSizeCaption
-                font.weight: pill.layerActive ? Font.DemiBold : Font.Medium
-                color: pill.layerActive ? Theme.textPrimary : (pill.hovered ? Theme.textSecondary : Theme.textTertiary)
-                elide: Text.ElideRight
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            Text {
-                visible: pill.shortcutHint !== ""
-                text: pill.shortcutHint
-                font: Theme.fontMonoCaption
-                color: pill.layerActive ? Theme.textSecondary : Theme.textTertiary
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-
-        background: Rectangle {
-            radius: Theme.radiusSm
-            color: pill.fillColor
-            border.width: 1
-            border.color: pill.layerActive ? Theme.danger : (pill.hovered ? Theme.borderStrong : Theme.borderSubtle)
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-            Behavior on border.color {
-                ColorAnimation {
-                    duration: Theme.durationFast
-                    easing.type: Theme.easingType
-                }
-            }
-        }
     }
 
     ColumnLayout {
@@ -273,13 +200,11 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: Theme.xs + 2
 
-                LayerClearPill {
+                RailPill {
                     objectName: "clearAllButton"
-                    labelText: "Clear All"
+                    text: "Clear All"
                     shortcutHint: "Esc"
-                    // Clear All also removes a cover (#360) and a test pattern (#426).
-                    layerActive: rightRail.anyLive || LiveState.cover !== LiveState.None
-                                 || TestPattern.kind !== TestPattern.None
+                    layerActive: rightRail.clearable
                     onClicked: Commands.run("clear_all")
                 }
 
@@ -287,26 +212,26 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.xs + 2
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "clearTextButton"
-                        labelText: "Clear Text"
+                        text: "Clear Text"
                         shortcutHint: "C"
                         layerActive: rightRail.textLive
                         onClicked: Commands.run("clear_text")
                     }
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "clearBackgroundButton"
-                        labelText: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
+                        text: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
                     }
                 }
 
-                LayerClearPill {
+                RailPill {
                     objectName: "clearLowerThirdButton"
-                    labelText: "Clear Lower Third"
+                    text: "Clear Lower Third"
                     layerActive: rightRail.lowerThirdLive
                     onClicked: Commands.run("clear_lower_third")
                 }
@@ -316,19 +241,19 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.xs + 2
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "blackButton"
-                        labelText: "Black"
+                        text: "Black"
                         shortcutHint: "."
                         layerActive: LiveState.cover === LiveState.Black
                         onClicked: Commands.run("black")
                     }
 
-                    LayerClearPill {
+                    RailPill {
                         id: logoPill
                         objectName: "logoButton"
                         readonly property bool hasLogo: LiveState.logoId !== ""
-                        labelText: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
+                        text: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")

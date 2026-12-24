@@ -3,11 +3,11 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Unified button primitive with primary, secondary, ghost, and danger variants (spec §5).
+// The shared button, with primary, secondary, ghost, danger, and live variants (spec §5).
 Button {
     id: control
 
-    // "primary" | "secondary" | "ghost" | "danger"
+    // "primary" | "secondary" | "ghost" | "danger" | "live". A live button puts something on screen.
     property string variant: "secondary"
     property string iconName: ""
     property real iconSize: compact ? 14 : 16
@@ -21,11 +21,13 @@ Button {
     readonly property bool isPrimary: variant === "primary"
     readonly property bool isGhost: variant === "ghost"
     readonly property bool isDanger: variant === "danger"
+    readonly property bool isLive: variant === "live"
+    readonly property bool isFilled: isPrimary || isDanger || isLive
 
     readonly property color fillColor: {
-        // A disabled primary or danger button draws as a plain control, because muted text is
+        // A disabled filled button is drawn as a plain control, because muted text is
         // unreadable on a colored fill.
-        if (!control.enabled && (isPrimary || isDanger))
+        if (!control.enabled && isFilled)
             return Theme.bgSurface
         if (active)
             return control.down ? Theme.bgSurfacePressed : Theme.accentMuted
@@ -39,6 +41,11 @@ Button {
                 return Theme.dangerPressed
             return control.hovered ? Theme.dangerHover : Theme.danger
         }
+        if (isLive) {
+            if (control.down)
+                return Theme.livePressed
+            return control.hovered ? Theme.liveHover : Theme.live
+        }
         if (isGhost) {
             if (control.down)
                 return Theme.bgSurfacePressed
@@ -51,10 +58,10 @@ Button {
 
     readonly property color strokeColor: {
         if (control.visualFocus)
-            return isPrimary || isDanger ? Theme.textOnAccent : Theme.accent
+            return isFilled ? control.foregroundColor : Theme.accent
         if (active)
             return control.hovered ? Theme.accent : "transparent"
-        if (isPrimary || isDanger)
+        if (isFilled)
             return control.enabled ? "transparent" : Theme.borderDefault
         if (isGhost)
             return control.hovered ? Theme.borderSubtle : "transparent"
@@ -68,6 +75,8 @@ Button {
             return Theme.textPrimary
         if (isPrimary || isDanger)
             return Theme.textOnAccent
+        if (isLive)
+            return Theme.textOn(control.fillColor)
         if (isGhost)
             return control.hovered || control.down ? Theme.textPrimary : Theme.textSecondary
         return Theme.textPrimary

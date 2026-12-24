@@ -202,6 +202,9 @@ ApplicationWindow {
     readonly property bool backgroundRestorable: LiveState.backgroundId !== "" && LiveState.backgroundCleared
     readonly property bool lowerThirdLive: LiveState.hasLowerThird
     readonly property bool anyLive: textLive || backgroundLive || lowerThirdLive
+    // Whether Clear All has something to clear. It also removes a cover (#360) and a test pattern (#426).
+    readonly property bool clearable: anyLive || LiveState.cover !== LiveState.None
+                                      || TestPattern.kind !== TestPattern.None
 
     // Keys (#24). Application-wide, so they work whichever window has focus; buttons, lists,
     // and the grid don't take focus, so Space never presses a button instead (P1 keyboard
@@ -631,11 +634,10 @@ ApplicationWindow {
             modes: root.modes
             title: showView.title
             subtitle: showView.subtitle
-            anyLive: root.anyLive
+            clearable: root.clearable
             rightRailVisible: root.rightRailVisible
             rightRailAvailable: !root.editorFillsWindow
             onModeRequested: m => root.setMode(m)
-            onTemplatesRequested: root.setMode("theme")
             onEditStageRequested: {
                 root.setMode("theme")
                 themeView.editStage()
@@ -737,6 +739,7 @@ ApplicationWindow {
                 backgroundRestorable: root.backgroundRestorable
                 lowerThirdLive: root.lowerThirdLive
                 anyLive: root.anyLive
+                clearable: root.clearable
                 onTemplatesRequested: root.setMode("theme")
             }
         }

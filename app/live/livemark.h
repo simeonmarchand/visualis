@@ -23,6 +23,8 @@ class LiveMark : public QObject
     Q_PROPERTY(QString text READ text NOTIFY changed)
     // The longest of those words, for a view that reserves space for the mark (#578).
     Q_PROPERTY(QString longestText READ longestText CONSTANT)
+    // The longest word that names a cover. Clear All always has room for it (#582).
+    Q_PROPERTY(QString longestCoverText READ longestCoverText CONSTANT)
     // Whether the audience sees the slide. If they do, the mark says LIVE.
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)
     // Why the audience doesn't see the live slide. It ends a sentence such as "Live, but cleared" (#578).
@@ -32,8 +34,8 @@ class LiveMark : public QObject
     Q_PROPERTY(QString sentence READ sentence NOTIFY changed)
     // Whether black or the logo covers the audience output, whatever is live.
     Q_PROPERTY(bool covered READ covered NOTIFY changed)
-    // The mark for the whole output and its word, for the right rail. It counts everything that's on,
-    // such as a background with no slide. Cleared means nothing is on.
+    // The mark for the whole output and its word, for the right rail and the toolbar's Clear All. It counts
+    // everything that's on, such as a background with no slide. Cleared means nothing is on.
     Q_PROPERTY(State outputState READ outputState NOTIFY changed)
     Q_PROPERTY(QString outputText READ outputText NOTIFY changed)
 
@@ -53,6 +55,7 @@ public:
     State state() const { return m_state; }
     QString text() const;
     static QString longestText();
+    static QString longestCoverText();
     bool onScreen() const { return m_state == Live; }
     QString offScreenReason() const;
     QString sentence() const;

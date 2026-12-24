@@ -584,7 +584,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *black = item(window, "blackButton");
         QQuickItem *logo = item(window, "logoButton");
-        QCOMPARE(logo->property("labelText").toString(), QStringLiteral("No Logo"));
+        QCOMPARE(logo->property("text").toString(), QStringLiteral("No Logo"));
 
         click(window, black);
         QTRY_COMPARE(m_live->cover(), LiveState::Cover::Black);
@@ -595,7 +595,7 @@ private slots:
         QTRY_VERIFY(item(window, "clearAllButton")->property("layerActive").toBool());
 
         QVERIFY(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(importImage("Logo")));
-        QTRY_COMPARE(logo->property("labelText").toString(), QStringLiteral("Logo"));
+        QTRY_COMPARE(logo->property("text").toString(), QStringLiteral("Logo"));
         click(window, logo);
         QTRY_COMPARE(m_live->cover(), LiveState::Cover::Logo);
         QTRY_VERIFY(logo->property("layerActive").toBool());
@@ -608,9 +608,9 @@ private slots:
         QVERIFY(m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->choose(logo));
         QQuickWindow *window = liveOperatorWindow();
         QQuickItem *button = item(window, "logoButton");
-        QTRY_COMPARE(button->property("labelText").toString(), QStringLiteral("Logo"));
+        QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Logo"));
         QVERIFY(m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary")->removeAsset(logo));
-        QTRY_COMPARE(button->property("labelText").toString(), QStringLiteral("Logo Missing"));
+        QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Logo Missing"));
         QCOMPARE(m_live->cover(), LiveState::Cover::None);
     }
 
@@ -4291,13 +4291,13 @@ private slots:
         click(window, clearBg);
         QTRY_VERIFY(m_live->backgroundCleared());
         QTRY_VERIFY(!clearBg->property("layerActive").toBool());
-        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Show Bg"));
+        QCOMPARE(clearBg->property("text").toString(), QStringLiteral("Show Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QString());
 
         click(window, clearBg);
         QTRY_VERIFY(!m_live->backgroundCleared());
         QTRY_VERIFY(clearBg->property("layerActive").toBool());
-        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
+        QCOMPARE(clearBg->property("text").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
 
         // Clear All clears both text and background.
@@ -4310,7 +4310,7 @@ private slots:
         QVERIFY(m_live->pickBackground(""));
         click(window, clearAll);
         QTRY_VERIFY(m_live->backgroundCleared());
-        QCOMPARE(clearBg->property("labelText").toString(), QStringLiteral("Clear Bg"));
+        QCOMPARE(clearBg->property("text").toString(), QStringLiteral("Clear Bg"));
         QCOMPARE(clearBg->property("shortcutHint").toString(), QStringLiteral("B"));
     }
 
