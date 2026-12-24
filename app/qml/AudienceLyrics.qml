@@ -302,10 +302,11 @@ Item {
         onReadyChanged: root.reveal()
 
         function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
-            textLayer.text = main
+            textLayer.text = ""   // so the search for the text's size runs once, not at each property
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
             textLayer.styled = region.styled
+            textLayer.text = main
             textLayer.others = regions
             textLayer.textKey = key
             textLayer.image = image
