@@ -116,7 +116,7 @@ void PreserviceCheck::addTextChecks(visualis::ServiceCheck &check) const
         // `slides` leaves out the disabled slides. Show's tiles number only the enabled ones.
         for (qsizetype i = 0; i < item.slides.size(); ++i) {
             const visualis::Content content = item.slides[i].previewContent();
-            text.hasText = text.hasText || hasText(content);
+            text.hasText = text.hasText || (content.showsOnMain() && hasText(content));
             const CutText::Answer answer = m_cutText->answerFor(content);
             if (answer == CutText::Answer::Cut)
                 text.cutSlides << int(i) + 1;

@@ -90,6 +90,8 @@ std::optional<bool> CutText::known(const ContentRegion &region)
 
 CutText::Answer CutText::answerFor(const Content &content)
 {
+    if (!content.showsOnMain())
+        return Answer::Fits;
     Answer answer = Answer::Fits;
     for (const ContentRegion &region : content.regions) {
         const std::optional<bool> cut = known(region);   // asked for every region, so all are queued
@@ -103,6 +105,8 @@ CutText::Answer CutText::answerFor(const Content &content)
 
 QStringList CutText::cutRegions(const Content &content)
 {
+    if (!content.showsOnMain())
+        return {};
     QStringList ids;
     for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
         if (known(*it).value_or(false))

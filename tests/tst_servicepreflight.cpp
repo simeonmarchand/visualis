@@ -16,6 +16,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 
@@ -160,6 +161,26 @@ private slots:
         QVERIFY(m_services->addHeader(service, "Offering"));   // the check looks again
         QVERIFY(cutText->busy());
         QCOMPARE(textLines(), QStringList{"ok: All slide text fits."});
+    }
+
+    // The audience never sees a lower third that goes only to the livestream, so its text isn't checked.
+    void thePreserviceCheckSkipsTextOnlyOnTheLivestream()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        const auto says = [check](const QString &text) {
+            const QVariantList lines = check->lines();
+            return std::any_of(lines.cbegin(), lines.cend(),
+                               [&](const QVariant &l) { return l.toMap().value("text").toString() == text; });
+        };
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QVERIFY(m_services->addText(service, "Speaker", QStringList(60, "far too many words for one slide").join('\n')));
+        const QString id = item(0).value("id").toString();
+        QVERIFY(m_services->setItemTemplate(service, id, builtInLowerThirdTemplateId().toString(QUuid::WithoutBraces)));
+        QTRY_VERIFY(says("Speaker: text is cut off on slide 1."));
+        QVERIFY(m_services->setItemLowerThirdRoute(service, id, "livestream"));
+        QTRY_VERIFY(says("Not checked: the service has no slides with text."));
+        QVERIFY(!says("Speaker: text is cut off on slide 1."));
     }
 
     // #528: when the operator deletes a song while its service is open, the preflight reports it

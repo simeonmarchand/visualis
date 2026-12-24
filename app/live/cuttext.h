@@ -44,6 +44,7 @@ public:
     // Sets the size to measure at. An empty size is ignored.
     void setOutputSize(QSize size);
     // Returns Cut as soon as one region is known to be cut. Returns Fits only when every region is known.
+    // Content that goes only to the livestream always fits, because the audience output doesn't draw it.
     Answer answerFor(const visualis::Content &content);
     // Returns the sorted ids of the regions that are known to be cut.
     QStringList cutRegions(const visualis::Content &content);
@@ -65,8 +66,14 @@ private:
         visualis::RegionStyle style;
 
         bool operator==(const Key &) const = default;
-        // Few regions share a text, so the hash uses only the text. The other fields are only compared.
-        friend size_t qHash(const Key &key, size_t seed = 0) { return ::qHash(key.text, seed); }
+        // Dragging a style slider in Edit adds a key for each step, all with the same text. So the hash also
+        // uses the style's fields that decide whether the text is cut. The other fields are only compared.
+        friend size_t qHash(const Key &key, size_t seed = 0)
+        {
+            const visualis::RegionStyle &s = key.style;
+            return qHashMulti(seed, key.text, s.fontFamily, s.weight, s.frame.width(), s.frame.height(), s.maxSize,
+                              s.minSize, s.letterSpacing, s.lineHeight, s.boxPadding());
+        }
     };
 
     std::optional<bool> known(const visualis::ContentRegion &region);

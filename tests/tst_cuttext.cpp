@@ -126,6 +126,23 @@ private slots:
         QVERIFY(!m_cut->busy());
     }
 
+    // The audience output doesn't draw a lower third that goes only to the livestream (#387), and a
+    // livestream of another shape could fit it.
+    void textOnlyOnTheLivestreamIsNeverCut()
+    {
+        Content content = slide("long");
+        content.route = LowerThirdRoute::Livestream;
+        QCOMPARE(m_cut->answerFor(content), CutText::Answer::Fits);
+        QVERIFY(!m_cut->busy());
+
+        content.route = LowerThirdRoute::Both;
+        QCOMPARE(m_cut->answerFor(content), CutText::Answer::Unknown);
+        QTRY_COMPARE(m_cut->answerFor(content), CutText::Answer::Cut);
+        content.route = LowerThirdRoute::Livestream;   // the same text, now measured
+        QCOMPARE(m_cut->answerFor(content), CutText::Answer::Fits);
+        QCOMPARE(m_cut->messageFor(content), QString());
+    }
+
     void anotherSizeForgetsTheAnswers()
     {
         m_cut->answerFor(slide("long"));

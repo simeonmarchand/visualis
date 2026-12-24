@@ -89,7 +89,7 @@ QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
 // These are an item's slides whose text the audience output cuts off (#583).
 struct TextCheck {
     QString title;
-    bool hasText = false;     // a slide that can go live has text
+    bool hasText = false;     // a slide that can go live shows the audience text
     QList<int> cutSlides;     // their numbers on Show's tiles
 
     bool operator==(const TextCheck &) const = default;
