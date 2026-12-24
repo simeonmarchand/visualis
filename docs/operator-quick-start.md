@@ -185,6 +185,24 @@ While the playlist runs, the **Background** card shows the next file. For a pict
 - Black and the logo don't stop the playlist.
 - If a file is missing or won't open, Visualis skips it. A banner above the panes names the file.
 
+### Slides that move on their own
+
+An item in the service can move through its slides by itself. For example, an imported deck of announcements can loop before the service.
+
+1. Right-click the item in the service and choose **Slide timer…**.
+2. Enter how long each slide stays, from 1 second to 1 hour.
+3. Under **After the last slide**, pick **Stay**, **Start over** or **Next item**, then click **Save**.
+4. In Show mode, click the item's first slide.
+
+A clock on the item's header shows that it has a slide timer. Point at the clock to read the setting. While the item is live, the bottom of the right rail shows what happens next, such as "Next slide in 0:07".
+
+- To stop it, click the pause button beside that text. Click the button again to go on. You can also give **Play/Pause Slide Timer** a key or a MIDI cue in Settings, under Mappings.
+- Next, Previous and clicking a slide still work. The slide you go to gets its full time. If the timer is paused, it stays paused until you press play or go to another item.
+- If you clear something, or put up black, the logo or a test pattern, the slides wait. The right rail shows "Waiting". When you show it again, the slide gets its full time.
+- To carry on after you clear the text, click a slide.
+- **Next item** starts the next item in the service. That item moves on its own only if it has its own slide timer. At the end of the service, the last slide stays up.
+- To remove the timer, open **Slide timer…** again and click **No Slide Timer**.
+
 ## Transitions
 
 Each template sets one transition for its text and one for its background. Both are a cut unless someone changed them in Theme mode.
@@ -278,7 +296,7 @@ If a banner says "Identical displays", two displays report the same name, so Vis
 ### Visualis froze, quit or crashed
 
 1. Open Visualis again. If it's still open but doesn't respond, first press ⌥⌘Esc, choose Visualis and click **Force Quit**.
-2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. If a stage timer was up, it comes back too, and it counts the time Visualis was closed. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or timer is still up.
+2. Visualis reopens on the slide and background that were live. If black or the logo was on, it stays on. If a stage message was up, it comes back unless its time has run out. If a stage timer was up, it comes back too, and it counts the time Visualis was closed. If the live item has a slide timer, it comes back paused. Click play at the bottom of the right rail to start it. A banner starts with "Visualis didn't quit normally last time". The banner names the slide Visualis reopened on and says if a stage message or timer is still up.
 3. Check the preview, then click **OK** on the banner and carry on.
 
 If the banner says the live slide "wasn't restored", the slide stays off. Only the background and any stage message or timer come back. If black or the logo was on, the output comes back as black. To go live again, click the slide you need.
