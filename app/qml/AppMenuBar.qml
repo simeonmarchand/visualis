@@ -49,13 +49,14 @@ MenuBar {
     // The editor for the operator window's current mode, which has its own undo history (#404),
     // or null. It is a SongEditor or a TemplateEditor, and the two share no type. Main sets it.
     property var editHistory: null
+    // Undo or Redo is for editHistory. Main asks first if the step changes what's on air (#594).
+    signal undoRequested()
+    signal redoRequested()
     readonly property var _history: frontWindow === operatorWindow ? editHistory : null
     // Undo and Redo act on the field being typed in while it has something to undo or redo, else
-    // on that editor. This is null when neither has anything to undo or redo.
-    readonly property var _undoTarget: (focusedText?.canUndo ?? false) ? focusedText
-                                       : (_history?.canUndo ?? false) ? _history : null
-    readonly property var _redoTarget: (focusedText?.canRedo ?? false) ? focusedText
-                                       : (_history?.canRedo ?? false) ? _history : null
+    // on that editor.
+    readonly property bool _textUndoes: focusedText?.canUndo ?? false
+    readonly property bool _textRedoes: focusedText?.canRedo ?? false
 
     Menu {
         title: "&File"
@@ -162,15 +163,15 @@ MenuBar {
             objectName: "undoAction"
             text: "Undo"
             shortcut: StandardKey.Undo
-            enabled: bar._undoTarget !== null
-            onTriggered: bar._undoTarget.undo()
+            enabled: bar._textUndoes || (bar._history?.canUndo ?? false)
+            onTriggered: bar._textUndoes ? bar.focusedText.undo() : bar.undoRequested()
         }
         Action {
             objectName: "redoAction"
             text: "Redo"
             shortcut: StandardKey.Redo
-            enabled: bar._redoTarget !== null
-            onTriggered: bar._redoTarget.redo()
+            enabled: bar._textRedoes || (bar._history?.canRedo ?? false)
+            onTriggered: bar._textRedoes ? bar.focusedText.redo() : bar.redoRequested()
         }
         MenuSeparator {}
         // These four act on the text while the operator types, and on slides otherwise (#558).

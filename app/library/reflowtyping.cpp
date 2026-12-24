@@ -179,32 +179,52 @@ void ReflowTyping::endTypingStep()
         m_session->endTypingStep();
 }
 
+bool ReflowTyping::undoIsSessions() const
+{
+    return !m_history.canUndo() && !held() && m_session && m_session->canUndo();
+}
+
+bool ReflowTyping::redoIsSessions() const
+{
+    return !m_history.canRedo() && !held() && m_session && m_session->canRedo();
+}
+
 bool ReflowTyping::canUndo() const
 {
-    return m_history.canUndo() || (!held() && m_session && m_session->canUndo());
+    return m_history.canUndo() || undoIsSessions();
 }
 
 bool ReflowTyping::canRedo() const
 {
-    return m_history.canRedo() || (!held() && m_session && m_session->canRedo());
+    return m_history.canRedo() || redoIsSessions();
 }
 
 void ReflowTyping::undo()
 {
     settle();
-    if (m_history.canUndo())
-        showStep(m_history.undo({now(), 0})->doc);
-    else if (!held() && m_session)
+    if (undoIsSessions())
         m_session->undo();
+    else if (m_history.canUndo())
+        showStep(m_history.undo({now(), 0})->doc);
 }
 
 void ReflowTyping::redo()
 {
     settle();
-    if (m_history.canRedo())
-        showStep(m_history.redo({now(), 0})->doc);
-    else if (!held() && m_session)
+    if (redoIsSessions())
         m_session->redo();
+    else if (m_history.canRedo())
+        showStep(m_history.redo({now(), 0})->doc);
+}
+
+bool ReflowTyping::undoChangesAir(const OnAir &onAir) const
+{
+    return undoIsSessions() && m_session->undoChangesAir(onAir);
+}
+
+bool ReflowTyping::redoChangesAir(const OnAir &onAir) const
+{
+    return redoIsSessions() && m_session->redoChangesAir(onAir);
 }
 
 void ReflowTyping::showStep(const Typed &step)

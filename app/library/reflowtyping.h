@@ -63,6 +63,12 @@ public:
     Q_INVOKABLE void endTypingStep();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // These three work as they do in SongEditor. prepareUndo() settles, because that can change what undo() takes
+    // back.
+    Q_INVOKABLE void prepareUndo() { settle(); }
+    // The audience doesn't see held typing, so only the session's steps count (#594).
+    Q_INVOKABLE bool undoChangesAir(const OnAir &onAir) const;
+    Q_INVOKABLE bool redoChangesAir(const OnAir &onAir) const;
     // Calls HeldTyping::apply with what the bar tells the operator now.
     Q_INVOKABLE void apply();
     Q_INVOKABLE void discard();
@@ -87,6 +93,9 @@ private:
     void sessionTook(const QString &text);   // the field's text is the song's lyrics now
     void showStep(const Typed &step);      // an undo or redo step
     bool sessionHasSong() const;
+    // Whether undo() or redo() acts on the session, because there is no typing to undo or redo.
+    bool undoIsSessions() const;
+    bool redoIsSessions() const;
 
     QPointer<HeldTyping> m_held;
     SongEditor *m_session = nullptr;

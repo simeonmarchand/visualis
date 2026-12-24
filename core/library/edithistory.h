@@ -41,6 +41,9 @@ public:
     bool canRedo() const { return !m_redo.isEmpty(); }
     // The document as of the last step.
     const Doc &baseline() const { return m_baseline; }
+    // The document that undo() or redo() would return, or null if there is no step.
+    const Doc *nextUndo() const { return m_undo.isEmpty() ? nullptr : &m_undo.last().doc; }
+    const Doc *nextRedo() const { return m_redo.isEmpty() ? nullptr : &m_redo.last().doc; }
 
     // Resets to `doc`, with nothing to undo or redo.
     void reset(const Doc &doc)
