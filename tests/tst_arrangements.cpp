@@ -262,6 +262,32 @@ private slots:
         QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1", "Bridge"}));
     }
 
+    // The question before an arrangement is deleted names the items that lose it (#580).
+    void theOpenServiceSaysWhichItemsUseAnArrangement()
+    {
+        const QString songId = createMultiGroupSong(QStringLiteral("Joy"));
+        ArrangementEditor editor;
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        editor.setActive(true);
+        const QString main = editor.createArrangement(QStringLiteral("Main"));
+        const QString brief = editor.createArrangement(QStringLiteral("Brief"));
+        QVERIFY(!main.isEmpty() && !brief.isEmpty());
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList());   // no service is open
+
+        QVERIFY(m_services->createService(QStringLiteral("Sunday")));
+        QVERIFY(m_services->addSong(songId));
+        QVERIFY(m_services->addSong(songId));
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList());
+        QCOMPARE(m_services->arrangementUsedBy(songId, main, true),
+                 (QStringList{"Joy", "Joy"}));
+
+        const QString second = m_services->items()[1].toMap().value("id").toString();
+        QVERIFY(m_services->setItemArrangement(m_services->openId(), second, brief));
+        QCOMPARE(m_services->arrangementUsedBy(songId, brief, false), QStringList{"Joy"});
+        QCOMPARE(m_services->arrangementUsedBy(songId, main, true), QStringList{"Joy"});
+    }
+
     // SQLite Lock::NowOrBusy fails soft with a clear error message instead of blocking the GUI.
     void busyDatabaseFailsSoftWithoutBlocking()
     {
@@ -424,6 +450,51 @@ private slots:
         click(window, masterBridge);
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)),
                      (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
+
+        // Deleting that arrangement always asks first, whatever is live. The question says that the service
+        // uses the arrangement (#580).
+        QCOMPARE(m_live->slideIndex(), -1);
+        const auto askToDelete = [&]() -> QObject * {
+            click(window, findItem(bar, "deleteArrangementButton"));
+            auto *question = bar->findChild<QObject *>("arrangementDeleteDialog");
+            return question && QTest::qWaitFor([question] { return question->property("opened").toBool(); }) ? question : nullptr;
+        };
+        const QString name = bar->property("activeArrangementName").toString();
+        QTRY_VERIFY(findItem(bar, "deleteArrangementButton")->isVisible());
+        QObject *question = askToDelete();
+        QVERIFY(question);
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Delete the arrangement \"%1\"?").arg(name));
+        QCOMPARE(question->property("message").toString(),
+                 QStringLiteral("\"Service Bar Song\" uses it in the open service. This can't be undone."));
+        snapshot(window, "arrangement-delete");
+        QTest::keyClick(window, Qt::Key_Return);   // Cancel is the default
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QCOMPARE(bar->property("activeArrangementName").toString(), name);
+
+        // The grid can reuse the row for another item while the question is open, so the question closes.
+        QVERIFY(askToDelete());
+        const QVariant itemId = bar->property("itemId");
+        bar->setProperty("itemId", QStringLiteral("another item"));
+        QTRY_VERIFY(!question->property("visible").toBool());
+        bar->setProperty("itemId", itemId);
+        QTRY_COMPARE(bar->property("activeArrangementName").toString(), name);
+
+        // Taking the live group's only step out asks first, as in Edit.
+        QVERIFY(m_services->goLive(0, 0));   // Verse 1
+        QTRY_VERIFY(findItem(bar, "removeStepButton_0"));
+        click(window, findItem(bar, "removeStepButton_0"));
+        QObject *removal = nullptr;
+        QTRY_VERIFY((removal = bar->findChild<QObject *>("arrangementRemoveStepDialog")) && removal->property("opened").toBool());
+        QVERIFY(removal->property("message").toString().endsWith("This can't be undone."));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!removal->property("visible").toBool());
+        QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge", "Bridge"}));
+        m_live->clearAll();
+
+        QVERIFY(askToDelete());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
+        QVERIFY(bar->property("activeArrangementName").toString() != name);
     }
 };
 

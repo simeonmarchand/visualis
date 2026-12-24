@@ -440,6 +440,7 @@ private slots:
         QVERIFY(!pill->property("waiting").toBool());
         QVERIFY(item(window, "previewDisplayBadge")->isVisible());
 
+        m_live->clearAll();   // so it doesn't ask (#580)
         click(window, pill);
         auto *tip = window->findChild<QObject *>("audienceOutputTip");
         QTRY_VERIFY2(tip->property("text").toString().contains("showing black"),
@@ -453,6 +454,7 @@ private slots:
     {
         saveChoice("audience", "Fake A");
         QQuickWindow *window = liveOperatorWindow();
+        m_live->clearAll();   // so it doesn't ask (#580)
         click(window, item(window, "audienceOutputToggle"));
         click(window, item(window, "outputDisplaySettings"));
         auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
@@ -638,6 +640,7 @@ private slots:
         QQuickWindow *window = liveOperatorWindow();
         auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
         outputs->assign("livestream", outputs->displays().last().toMap().value("ref").toString());
+        m_live->clearAll();   // so it doesn't ask (#580)
         holdKey(window, key, 3, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(outputs->turnedOff(), QStringList{role});
     }
@@ -858,15 +861,6 @@ private:
     TestPattern *testPattern() const
     {
         return m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern");
-    }
-
-    static QQuickWindow *openDisplaysPage(QQuickWindow *window)
-    {
-        click(window, item(window, "outputDisplaySettings"));
-        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
-        if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
-            qFatal("the Displays page didn't open");
-        return settings;
     }
 
     // Picks the entry whose label starts with `label`, as the operator would.

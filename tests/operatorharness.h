@@ -285,6 +285,16 @@ protected:
         }, 2000);
     }
 
+    // Opens Settings on its Displays page.
+    static QQuickWindow *openDisplaysPage(QQuickWindow *window)
+    {
+        click(window, item(window, "outputDisplaySettings"));
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        if (!QTest::qWaitFor([settings] { return findItem(settings->contentItem(), "displaysPane")->isVisible(); }))
+            qFatal("the Displays page didn't open");
+        return settings;
+    }
+
     static bool dialogOpen(QQuickWindow *window) { return window->property("dialogOpen").toBool(); }
 
     // Opens the menu of row `row` in a rail list of `count` rows named `list`<N>, such as

@@ -46,6 +46,9 @@ public:
     static LiveMark *create(QQmlEngine *qml, QJSEngine *);
     // The current `state` for `live`, for code that has no LiveMark.
     static State stateOf(const visualis::LiveState &live);
+    // The same, and the current `outputState`, but ignoring black and the logo (#580).
+    static State uncoveredStateOf(const visualis::LiveState &live);
+    static State uncoveredOutputStateOf(const visualis::LiveState &live);
 
     State state() const { return m_state; }
     QString text() const;

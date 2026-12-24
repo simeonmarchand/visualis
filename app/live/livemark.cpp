@@ -89,6 +89,16 @@ LiveMark::State LiveMark::stateOf(const LiveState &live)
     return coverOr(live, slideMark(live));
 }
 
+LiveMark::State LiveMark::uncoveredStateOf(const LiveState &live)
+{
+    return slideMark(live);
+}
+
+LiveMark::State LiveMark::uncoveredOutputStateOf(const LiveState &live)
+{
+    return layersMark(live);
+}
+
 QString LiveMark::text() const
 {
     return wordFor(m_state);

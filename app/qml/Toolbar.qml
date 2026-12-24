@@ -25,6 +25,7 @@ Rectangle {
     signal templatesRequested()
     signal editStageRequested()
     signal outputsRequested()
+    signal outputToggleRequested(string role)
     signal rightRailToggled()
     signal searchLeft()
     signal songEditRequested(string songId)
@@ -138,7 +139,7 @@ Rectangle {
         text: off ? title + " Off" : title
         dotColor: tone
         labelColor: waiting && hovered ? Theme.textPrimary : tone
-        onClicked: OutputController.toggle(role)
+        onClicked: toolbar.outputToggleRequested(role)
 
         VTooltip {
             objectName: pill.role + "OutputTip"

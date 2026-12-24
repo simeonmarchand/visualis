@@ -8,6 +8,7 @@
 #include "live/recovery.h"
 #include "live/songusagerecorder.h"
 #include "midi/midiinputs.h"
+#include "output/airquestions.h"
 #include "output/outputcontroller.h"
 #include "output/testpattern.h"
 #include "pco/planimporter.h"
@@ -82,7 +83,9 @@ int main(int argc, char *argv[])
         "Run an operator command after startup, e.g. next_slide or goto_slide=2. Repeatable.", "name[=arg]");
     const QCommandLineOption importOpt("import",
         "Import the Visualis song and service exports in this folder, and open the last service.", "dir");
-    parser.addOptions({settingsDirOpt, assignOpt, libraryOpt, journalOpt, logOpt, commandOpt, importOpt});
+    const QCommandLineOption quitOpt("quit-without-asking",
+        "Quit when asked to, even while an output shows something live.");
+    parser.addOptions({settingsDirOpt, assignOpt, libraryOpt, journalOpt, logOpt, commandOpt, importOpt, quitOpt});
     parser.process(app);
 
     AppLog::SessionGuard appLogGuard;
@@ -177,6 +180,11 @@ int main(int argc, char *argv[])
     if (songs && live && outputs && pattern) {
         usage.emplace(songs, live);
         usage->followOutputs(outputs, pattern);
+    }
+
+    if (parser.isSet(quitOpt)) {
+        if (auto *questions = engine.singletonInstance<AirQuestions *>("Visualis.Ui", "AirQuestions"))
+            questions->quitAnyway();
     }
 
     // MIDI cues (#380) work from launch, without opening Settings. Starting returns at once;

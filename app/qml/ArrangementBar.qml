@@ -50,6 +50,49 @@ Rectangle {
         }
     }
 
+    // Loaded on first use, because each song in the whole-service grid has a bar.
+    Loader {
+        id: deleteDialog
+        active: false
+        sourceComponent: ArrangementDeleteDialog {
+            objectName: "arrangementDeleteDialog"
+            undoNote: "This can't be undone."
+            onAccepted: {
+                if (bar.songId === songId)
+                    editor.deleteArrangement(arrangementId)
+            }
+        }
+    }
+
+    Loader {
+        id: removeStepDialog
+        active: false
+        sourceComponent: AirEditDialog {
+            objectName: "arrangementRemoveStepDialog"
+            undoNote: "This can't be undone."
+        }
+    }
+
+    // Asks first if this would take the live slide's group out of the order, as Edit does (#580).
+    function removeStep(index: int, groupId: string, label: string) {
+        removeStepDialog.active = true
+        const question = removeStepDialog.item as AirEditDialog
+        const itemOrder = editor.activeIsCustom   // Planning Center's order for the day
+        question.run("Remove \"" + label + "\" from the order?", "Remove",
+                     air => itemOrder ? air.removingItemStep(bar.songId, bar.itemId, groupId, editor.sequence)
+                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence),
+                     () => {
+                         if (editor.sequence[index]?.groupId === groupId)
+                             editor.removeStep(index)
+                     })
+    }
+
+    // The whole-service grid can reuse this row for another item while a question is open, so it closes.
+    function closeQuestions() {
+        for (const loader of [deleteDialog, removeStepDialog])
+            (loader.item as ConfirmDialog)?.close()
+    }
+
     // Inline create / rename state ("" | "create" | "rename").
     property string nameMode: ""
 
@@ -110,6 +153,7 @@ Rectangle {
     }
 
     function resetTransientState() {
+        closeQuestions()
         cancelDrag()
         focusCancelTimer.stop()
         if (nameMode !== "") {
@@ -463,7 +507,12 @@ Rectangle {
                     iconName: "trash"
                     tooltipText: "Delete arrangement"
                     focusPolicy: Qt.NoFocus
-                    onClicked: editor.deleteArrangement(editor.activeArrangementId)
+                    onClicked: {
+                        deleteDialog.active = true
+                        const question = deleteDialog.item as ArrangementDeleteDialog
+                        question.ask(bar.songId, editor.activeArrangementId, editor.activeArrangementName,
+                                     editor.activeIsDefault)
+                    }
                 }
             }
 
@@ -684,7 +733,7 @@ Rectangle {
                                         hoverEnabled: true
                                         preventStealing: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: editor.removeStep(stepChip.index)
+                                        onClicked: bar.removeStep(stepChip.index, stepChip.modelData.groupId, stepChip.modelData.label)
                                     }
                                 }
                             }

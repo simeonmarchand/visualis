@@ -23,6 +23,8 @@ Dialog {
     property real squeezedHeight: 200
     // False hides the header's close button, for a dialog that ends only through its own buttons.
     property bool closable: true
+    // For a question that can come up during a service (#580). The live keys keep working while it's open.
+    property bool duringService: false
 
     modal: true
     parent: Overlay.overlay
@@ -31,7 +33,10 @@ Dialog {
     height: parent ? Math.min(implicitHeight, Math.max(squeezedHeight, parent.height - 48)) : implicitHeight
     padding: 20
 
-    CountsAsOpen { open: dialog.visible }
+    CountsAsOpen {
+        open: dialog.visible
+        liveQuestion: dialog.duringService ? dialog : null
+    }
     SecondClickGuard { popup: dialog }
 
     Overlay.modal: Rectangle {

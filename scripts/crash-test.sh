@@ -33,7 +33,7 @@ launch() { # log file, extra options...
     local log=$1; shift
     QT_MESSAGE_PATTERN="%{time process} %{category}: %{message}" "$app" \
         --settings-dir "$work/settings" --library "$work/library" --journal "$journal" \
-        --assign "audience=Fake Audience" --assign "stage=Fake Stage" "$@" > "$log" 2>&1 &
+        --quit-without-asking --assign "audience=Fake Audience" --assign "stage=Fake Stage" "$@" > "$log" 2>&1 &
     app_pid=$!
 }
 wait_for() { # log, pattern, seconds: prints the process time of the matching line

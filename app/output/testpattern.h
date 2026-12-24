@@ -1,5 +1,7 @@
 #pragma once
 
+#include "output/outputcontent.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -71,14 +73,8 @@ signals:
     void changed();
 
 private:
-    // Whether the output `role` draws anything live now.
-    bool drawsSomething(const QString &role) const;
-
     QPointer<OutputController> m_outputs;
-    QPointer<visualis::LiveState> m_live;
-    QPointer<StageLayout> m_stage;
-    QPointer<LivestreamLook> m_livestream;
-    QPointer<BackgroundPlayer> m_player;
+    OutputContent m_content;
     Kind m_kind = None;
     QString m_role;
 };
