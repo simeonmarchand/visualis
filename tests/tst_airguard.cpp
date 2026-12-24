@@ -44,7 +44,7 @@ QVariantList arrangementsOf(const Song &song)
     const QUuid byDefault = song.defaultArrangement.isNull() ? first : song.defaultArrangement;
     QVariantList list;
     for (const Arrangement &a : song.arrangements)
-        list << QVariantMap{{"id", idText(a.id)}, {"isDefault", a.id == byDefault}};
+        list << QVariantMap{{"id", idText(a.id)}, {"isDefault", a.id == byDefault}, {"groupIds", stepGroupIds(a.sequence)}};
     return list;
 }
 
@@ -211,6 +211,105 @@ private slots:
 
         // Another song is live.
         QVERIFY(live.show(taken(joy()), 2));
+        QVERIFY(!changes(brief));
+    }
+
+    // A new default takes the live slide off if the live item will play it and it has no step of the live group (#591).
+    void anotherDefaultWithoutTheLiveGroupChangesAir()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();   // the default plays verse, chorus, verse, and Short only the verse
+        const QUuid full = song.arrangements[0].id, brief = song.arrangements[1].id, chorus = song.groups[1].id;
+        const auto changes = [&](const QUuid &arrangement) {
+            return guard.onAir().changingDefault(idText(song.id), idText(arrangement), arrangementsOf(song));
+        };
+        QVERIFY(!changes(brief));   // nothing is live
+        QVERIFY(live.show(taken(song), 0));
+        QVERIFY(!changes(brief));   // the verse is in Short too
+        QVERIFY(live.show(taken(song), 2));   // the chorus
+        QVERIFY(changes(brief));
+        QVERIFY(!changes(full));   // the default already, as the first one
+        QVERIFY(!changes(QUuid::createUuid()));   // deleted while the question was open
+
+        // The live copy still has the old default after this change, so a third arrangement takes the slide off too.
+        song.defaultArrangement = brief;
+        QVERIFY(!changes(brief));
+        QVERIFY(!changes(full));
+        song.arrangements << Arrangement{QUuid::createUuid(), "Verse twice", {song.groups[0].id, song.groups[0].id}, {}};
+        QVERIFY(changes(song.arrangements.last().id));
+        song.arrangements.last().sequence << chorus;
+        QVERIFY(!changes(song.arrangements.last().id));
+
+        // The live copy catches up, and the slide leaves the screen.
+        QVERIFY(live.update(taken(song)));
+        QVERIFY(live.currentSlide()->groupId != chorus);
+
+        QVERIFY(live.show(taken(joy()), 2));   // another song
+        song.defaultArrangement = full;
+        QVERIFY(!changes(brief));
+    }
+
+    // A live service item plays the song's default, its own arrangement, or its Planning Center order.
+    void anotherDefaultCountsOnlyIfTheItemFollowsIt()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        const QUuid full = song.arrangements[0].id, brief = song.arrangements[1].id;
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Song;
+        item.ref = song.id;
+        const auto take = [&](int slide) { return live.show(liveItem(item, song, templateSet({}), {}), slide); };
+        const auto changes = [&] {
+            return guard.onAir().changingDefault(idText(song.id), idText(brief), arrangementsOf(song));
+        };
+        QVERIFY(take(2));   // the chorus
+        QVERIFY(changes());
+        item.arrangement = full;
+        QVERIFY(take(2));
+        QVERIFY(!changes());
+        item.customSequence = {"Chorus", "Verse"};
+        item.arrangement = QUuid();
+        QVERIFY(take(0));
+        QVERIFY(!changes());
+
+        // The item's own arrangement was deleted, so the item follows the default.
+        item.customSequence.clear();
+        item.arrangement = QUuid::createUuid();
+        QVERIFY(take(2));
+        QVERIFY(changes());
+    }
+
+    // The bar's menu also picks the arrangement of one service item. If that item is live, its slide changes at once.
+    void anotherArrangementForTheLiveItemChangesAir()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        const QUuid full = song.arrangements[0].id, brief = song.arrangements[1].id;
+        ServiceItem item;
+        item.id = QUuid::createUuid();
+        item.kind = ServiceItem::Kind::Song;
+        item.ref = song.id;
+        const auto take = [&](int slide) { return live.show(liveItem(item, song, templateSet({}), {}), slide); };
+        const auto changes = [&](const QUuid &arrangement) {
+            return guard.onAir().changingItemArrangement(idText(item.id), idText(arrangement), arrangementsOf(song));
+        };
+        QVERIFY(take(2));   // the chorus
+        QVERIFY(changes(brief));
+        QVERIFY(!changes(full));
+        QVERIFY(!guard.onAir().changingItemArrangement(idText(QUuid::createUuid()), idText(brief), arrangementsOf(song)));
+        QVERIFY(!changes(QUuid::createUuid()));   // deleted while the question was open
+
+        // An arrangement replaces the item's Planning Center order.
+        item.customSequence = {"Chorus", "Verse"};
+        QVERIFY(take(0));
+        QVERIFY(changes(brief));
+        QVERIFY(!changes(full));
+
+        QVERIFY(live.show(taken(song, full), 2));   // live from the library, so no item is live
         QVERIFY(!changes(brief));
     }
 

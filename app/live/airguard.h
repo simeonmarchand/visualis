@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -14,6 +15,8 @@ class QQmlEngine;
 
 // The arrangement that Song::playOrder plays for `id`, or null if the song has none.
 QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
+// The groups of a play order, for the `groupIds` in an editor's list of arrangements.
+QStringList stepGroupIds(const QList<QUuid> &order);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
 // is up on any output. It is still on air under black or the logo, because it comes back when they are turned
@@ -50,6 +53,20 @@ public:
     // The same for the Planning Center order of service item `itemId`, which only that item plays.
     Q_INVOKABLE bool removingItemStep(const QString &songId, const QString &itemId, const QString &groupId,
                                       const QVariantList &sequence) const;
+    // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
+    // item then plays another arrangement that has no step of the live group. A service item changes at once. A
+    // song taken live from the library changes when its live copy catches up. `arrangements` is the same list that
+    // removingStep takes, but each arrangement also needs its `groupIds`. This returns false if the arrangement
+    // isn't in the list any more.
+    Q_INVOKABLE bool changingDefault(const QString &songId, const QString &arrangementId,
+                                     const QVariantList &arrangements) const;
+    // The same for picking entry `entryId` of ArrangementEditor::arrangements for service item `itemId`. Picking the
+    // editor's active entry can change what's on air too. If another program changed the item or the arrangement
+    // while the item was live, the live copy is older, and the pick usually replaces it. The live copy stays
+    // only if ServiceList keeps it (#176) and the pick doesn't change the stored item. AirGuard can't see that, so
+    // this can ask when nothing would change.
+    Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QString &entryId,
+                                             const QVariantList &arrangements) const;
 
     QPointer<visualis::LiveState> live;   // null when no song slide is on air
     QString songId;
