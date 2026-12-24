@@ -29,8 +29,8 @@ struct OnAir
     QML_VALUE_TYPE(onAir)
     // The slide's first line, or its song's title if it has no text.
     Q_PROPERTY(QString name MEMBER name)
-    // Whether the slide has no lyrics, so there is no first line to quote.
-    Q_PROPERTY(bool blank MEMBER blank)
+    // Whether the song stores no slide for it, such as a Planning Center "Intro" that the song has no group for.
+    Q_PROPERTY(bool blankStep MEMBER blankStep)
 
 public:
     static OnAir of(visualis::LiveState *live);
@@ -52,10 +52,10 @@ public:
     // that disappears.
     Q_INVOKABLE bool removingStep(const QString &songId, const QString &arrangementId, const QString &groupId,
                                   const QVariantList &sequence, const QVariantList &arrangements) const;
-    // For an edit to the Planning Center order of service item `itemId`. `sequence` is the order after the edit, as
-    // ArrangementEditor lists it. The edit stores the order as an arrangement, which can't hold a step that the song
-    // has no group for, such as "Intro". Such a step goes live as a blank slide, so any edit takes it off (#595).
-    Q_INVOKABLE bool changingItemOrder(const QString &itemId, const QVariantList &sequence) const;
+    // For an edit to the Planning Center order of service item `itemId`. `groupIds` are the groups left in the order;
+    // their position doesn't matter. The edit stores the order as an arrangement, which can't hold a step that the
+    // song has no group for, such as "Intro". Such a step goes live as a blank slide, so any edit takes it off (#595).
+    Q_INVOKABLE bool changingItemOrder(const QString &itemId, const QStringList &groupIds) const;
     // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
     // item then plays another arrangement that has no step of the live group. A service item changes at once. A
     // song taken live from the library changes when its live copy catches up. `arrangements` is the same list that
@@ -80,7 +80,7 @@ public:
     QString songId;
     QString slideKey;
     QString name;
-    bool blank = false;
+    bool blankStep = false;
 
     friend bool operator==(const OnAir &, const OnAir &) = default;
 };

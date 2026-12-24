@@ -23,15 +23,14 @@ bool isUp(const LiveState &live)
            && live.storedBackground().background == background->background;
 }
 
-// The live slide's first line with text, or "" if it has none.
-QString firstLine(const LiveState &live)
+QString nameOf(const LiveState &live)
 {
     const QStringList lines = live.currentSlide()->text.split(u'\n');
     for (const QString &line : lines) {
         if (const QString text = line.trimmed(); !text.isEmpty())
             return text;
     }
-    return {};
+    return live.songTitle();
 }
 
 // A Planning Center order goes live as an arrangement with its item's id.
@@ -40,19 +39,12 @@ bool playsOwnOrder(const LiveItem &item)
     return !item.arrangement.isNull() && item.arrangement == item.id();
 }
 
-// The group ids of an order, as the editors list it.
-QStringList groupIdsOf(const QVariantList &sequence)
-{
-    QStringList ids;
-    for (const QVariant &step : sequence)
-        ids << step.toMap().value(QStringLiteral("groupId")).toString();
-    return ids;
-}
-
 // Whether the order has one step of the group.
 bool isLastStep(const QVariantList &sequence, const QString &groupId)
 {
-    return groupIdsOf(sequence).count(groupId) == 1;
+    return std::count_if(sequence.cbegin(), sequence.cend(), [&](const QVariant &step) {
+               return step.toMap().value(QStringLiteral("groupId")).toString() == groupId;
+           }) == 1;
 }
 
 // Puts the arrangements an editor lists into a song that arrangementPlayed can read. ArrangementEditor also lists
@@ -160,10 +152,8 @@ OnAir OnAir::of(LiveState *live)
     on.live = live;
     on.songId = live->songId();
     on.slideKey = live->slideKey();
-    on.name = firstLine(*live);
-    on.blank = on.name.isEmpty();
-    if (on.blank)
-        on.name = live->songTitle();
+    on.name = nameOf(*live);
+    on.blankStep = !isStoredSongSlide(live->item(), live->slides().at(live->slideIndex()));
     return on;
 }
 
@@ -203,10 +193,10 @@ bool OnAir::removingStep(const QString &id, const QString &arrangementId, const 
     return arrangementPlayed(item.song, edited) == arrangementPlayed(item.song, item.arrangement);
 }
 
-bool OnAir::changingItemOrder(const QString &itemId, const QVariantList &sequence) const
+bool OnAir::changingItemOrder(const QString &itemId, const QStringList &groupIds) const
 {
     return live && live->item().source && live->item().id() == QUuid::fromString(itemId)
-           && dropsLiveGroup(groupIdsOf(sequence), *live);
+           && dropsLiveGroup(groupIds, *live);
 }
 
 bool OnAir::changingDefault(const QString &id, const QString &arrangementId, const QVariantList &arrangements) const

@@ -70,61 +70,49 @@ Rectangle {
         sourceComponent: AirEditDialog {
             objectName: "arrangementOrderDialog"
             undoNote: "This can't be undone."
-            // A blank slide has no words to quote.
-            details: AirGuard.onAir.blank
-                     ? "The live slide is blank, and the new order leaves it out. Lyrics will appear on the screen. " + undoNote
-                     : changesLiveSlide
         }
     }
 
-    // Runs an edit to the order, where `after` is the order it makes. Any edit to a Planning Center order stores it
-    // as an arrangement without its blank steps, so this asks first if that takes the live slide off (#595).
-    function changeOrder(asked: string, acceptText: string, after: var, edit: var) {
-        if (!editor.activeIsCustom) {
-            edit()
-            return
-        }
+    function stepGroupIds(): var {
+        return editor.sequence.map(step => step.groupId)
+    }
+
+    // Makes an edit to the order, and asks first if the edit takes the live slide off the screen (#580, #595).
+    // `groupIds` are the groups it leaves in the order. `removed` is the group it takes a step from, or "". Any edit
+    // to a Planning Center order drops its blank steps, but only a removal takes a slide out of a named arrangement.
+    function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
         orderDialog.active = true
         const question = orderDialog.item as AirEditDialog
-        const groupIds = () => editor.sequence.map(step => step.groupId).join()
-        const before = groupIds()
-        // The question closes if the order changes while it's open, because `after` and `edit` are for the old one.
-        question.run(asked, acceptText,
-                     air => editor.activeIsCustom && groupIds() === before && air.changingItemOrder(bar.itemId, after),
-                     edit)
+        const order = () => [editor.activeArrangementId, ...stepGroupIds()].join()
+        const before = order()
+        const changesAir = air => {
+            if (editor.activeIsCustom)
+                return air.changingItemOrder(bar.itemId, groupIds)
+            return removed !== "" && air.removingStep(bar.songId, editor.activeArrangementId, removed, editor.sequence,
+                                                      editor.arrangements)
+        }
+        // The question closes if the order changes while it's open, because the edit is for the old one.
+        question.run(asked, acceptText, air => order() === before && changesAir(air), edit)
     }
 
     function insertStep(groupId: string, label: string, slot: int) {
-        changeOrder("Add \"" + label + "\" to the order?", "Add", editor.sequence.concat([{ groupId: groupId }]),
+        changeOrder("Add \"" + label + "\" to the order?", "Add", [...stepGroupIds(), groupId], "",
                     () => editor.insertStep(groupId, slot))
     }
 
     function moveStep(from: int, to: int, label: string) {
-        changeOrder("Move \"" + label + "\" in the order?", "Move", editor.sequence, () => editor.moveStep(from, to))
+        changeOrder("Move \"" + label + "\" in the order?", "Move", stepGroupIds(), "", () => editor.moveStep(from, to))
     }
 
-    // Asks first if this would take the live slide's group out of the order, as Edit does (#580).
     function removeStep(index: int, groupId: string, label: string) {
-        const asked = "Remove \"" + label + "\" from the order?"
-        if (editor.activeIsCustom) {
-            changeOrder(asked, "Remove", editor.sequence.filter((step, i) => i !== index), () => editor.removeStep(index))
-            return
-        }
-        orderDialog.active = true
-        const question = orderDialog.item as AirEditDialog
-        question.run(asked, "Remove",
-                     air => air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence,
-                                             editor.arrangements),
-                     () => {
-                         if (editor.sequence[index]?.groupId === groupId)
-                             editor.removeStep(index)
-                     })
+        changeOrder("Remove \"" + label + "\" from the order?", "Remove", stepGroupIds().filter((id, i) => i !== index), groupId,
+                    () => editor.removeStep(index))
     }
 
-    // The new arrangement copies the order, without the blank steps of a Planning Center order.
+    // The new arrangement copies the order.
     function createArrangement(name: string) {
         changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
-                    editor.sequence, () => editor.createArrangement(name))
+                    stepGroupIds(), "", () => editor.createArrangement(name))
     }
 
     Loader {

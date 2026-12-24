@@ -539,8 +539,7 @@ private slots:
             return liveItem(item, song, templateSet({}), {});
         };
         const QString another = idText(QUuid::createUuid());
-        const QVariantList verseOnly{QVariantMap{{"groupId", idText(song.groups[0].id)}}};
-        const QVariantList both = verseOnly + QVariantList{QVariantMap{{"groupId", chorus}}};
+        const QStringList verseOnly{idText(song.groups[0].id)}, both = verseOnly + QStringList{chorus};
 
         // The live item plays the default, and another item with this song has its own order.
         const LiveItem plain = itemWithOrder(song, {});
@@ -577,19 +576,40 @@ private slots:
         const Song song = joy();
         const LiveItem item = inService(song, {"Intro", "Verse", "Chorus"});
         const QString itemId = idText(item.id());
-        const QVariantList steps{QVariantMap{{"groupId", idText(song.groups[1].id)}}, QVariantMap{{"groupId", idText(song.groups[0].id)}}};
+        const QStringList steps{idText(song.groups[1].id), idText(song.groups[0].id)};
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));   // nothing is live
         QVERIFY(live.show(item, 0));
         QCOMPARE(live.currentText(), QString());
-        QVERIFY(guard.onAir().blank);
+        QVERIFY(guard.onAir().blankStep);
         QVERIFY(guard.onAir().changingItemOrder(itemId, steps));
         QVERIFY(!guard.onAir().changingItemOrder(idText(QUuid::createUuid()), steps));
         live.clearAll();
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
 
         QVERIFY(live.show(item, 1));
-        QVERIFY(!guard.onAir().blank);
+        QVERIFY(!guard.onAir().blankStep);
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));
+    }
+
+    // A slide of the song's own that has no lyrics can still show box text or a picture. The question must not call it
+    // a blank step (#595).
+    void aStoredSlideWithoutLyricsIsntABlankStep()
+    {
+        LiveState live;
+        AirGuard guard(&live);
+        Song song = joy();
+        song.groups[0].slides = {"", ""};
+        song.groups[0].fitSlideOverrides();
+        overrides::setRegionText(song.groups[0].slideOverrides[0], "box", "Welcome");
+        overrides::setBackground(song.groups[0].slideOverrides[1], BackgroundRef::media(kPicture));
+        const LiveItem item = inService(song, {"Verse", "Intro"});
+        for (const int slide : {0, 1}) {
+            QVERIFY(live.show(item, slide));
+            QCOMPARE(guard.onAir().name, song.title);
+            QVERIFY(!guard.onAir().blankStep);
+        }
+        QVERIFY(live.show(item, 2));   // the order's Intro
+        QVERIFY(guard.onAir().blankStep);
     }
 
     // arrangementPlayed copies the fallbacks of Song::playOrder, so they must agree.

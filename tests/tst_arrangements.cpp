@@ -87,6 +87,18 @@ private:
         return QTest::qWaitFor([bar] { return !bar->property("dragging").toBool(); });
     }
 
+    // Opens the bar's editor on a song, or on item `itemId` of the open service.
+    void openEditor(ArrangementEditor &editor, const QString &songId, const QString &itemId = {})
+    {
+        editor.setStores(m_songs, m_services);
+        editor.setSongId(songId);
+        if (!itemId.isEmpty()) {
+            editor.setServiceId(m_services->openId());
+            editor.setItemId(itemId);
+        }
+        editor.setActive(true);
+    }
+
     // Adds the song to a new service, with a Planning Center order. Returns the item's id, or "" on failure.
     QString addWithOrder(const QString &songId, const QStringList &order)
     {
@@ -195,11 +207,7 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
 
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setServiceId(serviceId);
-        editor.setItemId(itemId);
-        editor.setActive(true);
+        openEditor(editor, songId, itemId);
         QVERIFY(editor.loaded());
         QVERIFY(editor.inService());
 
@@ -251,9 +259,7 @@ private slots:
     {
         const QString songId = createMultiGroupSong();
         ArrangementEditor library;
-        library.setStores(m_songs, m_services);
-        library.setSongId(songId);
-        library.setActive(true);
+        openEditor(library, songId);
         const QString full = library.createArrangement(QStringLiteral("Full"));
         const QString brief = library.createArrangement(QStringLiteral("Short"));
         QVERIFY(library.selectArrangement(full));   // for a library song this makes it the default
@@ -288,9 +294,7 @@ private slots:
     {
         const QString songId = createMultiGroupSong();
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setActive(true);
+        openEditor(editor, songId);
         const QString full = editor.createArrangement(QStringLiteral("Full"));
         const QString brief = editor.createArrangement(QStringLiteral("Short"));
         QVERIFY(editor.removeStep(1));   // no chorus
@@ -339,11 +343,7 @@ private slots:
         const QString serviceId = m_services->openId();
         QString itemId = m_services->items()[0].toMap().value("id").toString();
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setServiceId(serviceId);
-        editor.setItemId(itemId);
-        editor.setActive(true);
+        openEditor(editor, songId, itemId);
         const AirGuard guard(m_live);
         const auto asks = [&](const QString &name) {
             for (const QVariant &entry : editor.arrangements()) {
@@ -414,9 +414,7 @@ private slots:
         QVERIFY(m_services->addSong(songId));
         const QString serviceId = m_services->openId(), itemId = m_services->items()[0].toMap().value("id").toString();
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setActive(true);
+        openEditor(editor, songId);
         const QString full = editor.createArrangement(QStringLiteral("Full"));
         const QString brief = editor.createArrangement(QStringLiteral("Short"));   // the default
         QVERIFY(editor.removeStep(1));   // no chorus
@@ -444,28 +442,13 @@ private slots:
     void pcoCustomSequenceMaterializesOnEdit()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("PCO Song"));
-        QVERIFY(m_services->createService(QStringLiteral("Imported Sunday")));
-        const QString serviceId = m_services->openId();
-        QVERIFY(m_services->addSong(songId));
-
-        // Attach a PCO customSequence to the stored service item directly via ServiceStore.
-        ServiceStore store(*m_songs->library());
-        std::optional<Service> svc = store.load(QUuid::fromString(serviceId));
-        QVERIFY(svc.has_value());
-        svc->items[0].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1")};
-        QVERIFY(store.save(*svc).ok);
-        QVERIFY(m_services->openService(serviceId));
-
+        QVERIFY(!addWithOrder(songId, {"Chorus", "Verse 1"}).isEmpty());
         const QVariantMap item = m_services->items()[0].toMap();
         QVERIFY(item.value("hasCustomSequence").toBool());
         QCOMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Chorus", "Verse 1"}));
 
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setServiceId(serviceId);
-        editor.setItemId(item.value("id").toString());
-        editor.setActive(true);
+        openEditor(editor, songId, item.value("id").toString());
         QVERIFY(editor.activeIsCustom());
         QCOMPARE(sequenceLabels(editor), (QStringList{"Chorus", "Verse 1"}));
 
@@ -508,15 +491,11 @@ private slots:
         const QString itemId = addWithOrder(songId, {"Intro", "Verse 1", "Chorus"});
         QVERIFY(!itemId.isEmpty());
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setServiceId(m_services->openId());
-        editor.setItemId(itemId);
-        editor.setActive(true);
+        openEditor(editor, songId, itemId);
         QCOMPARE(sequenceLabels(editor), (QStringList{"Verse 1", "Chorus"}));
-        QVariantList after;
+        QStringList after;
         for (const int step : std::as_const(stepsAfter))
-            after << editor.sequence()[step];
+            after << editor.sequence()[step].toMap().value("groupId").toString();
 
         QVERIFY(m_services->goLive(0, live));
         const QString onScreen = m_live->currentText();
@@ -563,7 +542,7 @@ private slots:
         click(window, findItem(bar, "masterGroupChip_2"));
         QVERIFY(asked(QStringLiteral("Add \"Bridge\" to the order?")));
         QCOMPARE(question->property("message").toString(),
-                 QStringLiteral("The live slide is blank, and the new order leaves it out. Lyrics will appear on the screen. "
+                 QStringLiteral("The live slide has no lyrics, and the new order leaves it out. Lyrics will appear on the screen. "
                                 "This can't be undone."));
         snapshot(window, "arrangement-blank-step");
         QVERIFY(cancelled());
@@ -592,9 +571,7 @@ private slots:
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Joy"));
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setActive(true);
+        openEditor(editor, songId);
         const QString main = editor.createArrangement(QStringLiteral("Main"));
         const QString brief = editor.createArrangement(QStringLiteral("Brief"));
         QVERIFY(!main.isEmpty() && !brief.isEmpty());
@@ -618,9 +595,7 @@ private slots:
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Busy Song"));
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setActive(true);
+        openEditor(editor, songId);
 
         OtherProgram blocker(m_songs->library()->folder());
         QVERIFY(blocker.holdWriteLock());
@@ -831,9 +806,7 @@ private slots:
         QVERIFY(m_services->addSong(songId));
         const QString serviceId = m_services->openId(), itemId = m_services->items()[0].toMap().value("id").toString();
         ArrangementEditor library;
-        library.setStores(m_songs, m_services);
-        library.setSongId(songId);
-        library.setActive(true);
+        openEditor(library, songId);
         const QString full = library.createArrangement(QStringLiteral("Full"));
         const AirGuard guard(m_live);
         const auto asks = [&](const QString &id) { return guard.onAir().changingItemArrangement(itemId, id, library.arrangements()); };
@@ -872,9 +845,7 @@ private slots:
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Asked Song"));
         ArrangementEditor editor;
-        editor.setStores(m_songs, m_services);
-        editor.setSongId(songId);
-        editor.setActive(true);
+        openEditor(editor, songId);
         const QString full = editor.createArrangement(QStringLiteral("Full"));
         const QString brief = editor.createArrangement(QStringLiteral("Short"));
         QVERIFY(editor.removeStep(1));   // no chorus
