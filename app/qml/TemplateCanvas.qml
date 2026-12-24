@@ -61,6 +61,7 @@ EditorCanvas {
     safeAreaX: editor.safeAreaX
     safeAreaY: editor.safeAreaY
     frame: regionFrame.dragFrame
+    turn: regionFrame.turn
     frameSelected: true   // a template always has a box selected
     panEnabled: !regionFrame.dragging
 
@@ -138,10 +139,16 @@ EditorCanvas {
                     id: box
                     required property int index
                     readonly property var region: canvas.regions[index] ?? {id: "", name: "", caption: "", hidden: false,
-                                                                            style: {frame: Qt.rect(0, 0, 0, 0)}}
+                                                                            style: {frame: Qt.rect(0, 0, 0, 0), rotation: 0}}
                     readonly property bool hidden: region.hidden
                     readonly property bool selected: region.id === canvas.editor.regionId
                     readonly property rect frame: regionFrame.dragging && selected ? regionFrame.dragFrame : region.style.frame
+                    // The upright rectangle around the box as drawn (#401), in pixels.
+                    readonly property real turn: region.style.rotation
+                    readonly property real turnCos: Math.abs(Math.cos(turn * Math.PI / 180))
+                    readonly property real turnSin: Math.abs(Math.sin(turn * Math.PI / 180))
+                    readonly property real drawnWidth: width * turnCos + height * turnSin
+                    readonly property real drawnHeight: width * turnSin + height * turnCos
 
                     objectName: "stageBox_" + region.id
                     // Shown boxes stack above every hidden box, so a shown box gets the press where
@@ -153,22 +160,24 @@ EditorCanvas {
                     height: boxes.height * frame.height
 
                     Rectangle {
+                        objectName: "stageOutline_" + box.region.id
                         anchors.fill: parent
+                        rotation: box.turn
                         color: "transparent"
                         border.color: Theme.borderStrong
                         border.width: 1
                         opacity: box.hidden ? 0.5 : 1
                     }
-                    // The box's caption is above the box, as in ProPresenter, and shows only on the
-                    // editor's canvas (#522). It can overlap the box above or extend past the
-                    // screen's edge.
+                    // The box's caption is above the box as drawn, as in ProPresenter, and shows only on
+                    // the editor's canvas (#522). It stays upright when the box is turned (#401). It can
+                    // overlap the box above or extend past the screen's edge.
                     Text {
                         objectName: "stageCaption_" + box.region.id
-                        x: 0
-                        y: -height - 1
+                        x: (box.width - box.drawnWidth) / 2
+                        y: (box.height - box.drawnHeight) / 2 - height - 1
                         // A narrow box's caption is at least 80 px wide, but it doesn't extend past
                         // the space around the screen.
-                        width: Math.max(box.width, Math.min(80, boxes.width + canvas.margin - box.x))
+                        width: Math.max(box.drawnWidth, Math.min(80, boxes.width + canvas.margin - box.x - x))
                         text: box.region.caption
                         color: box.selected ? Theme.accent : Theme.textSecondary
                         opacity: box.hidden ? 0.6 : 1
@@ -180,6 +189,7 @@ EditorCanvas {
                     MouseArea {
                         id: boxArea
                         anchors.fill: parent
+                        rotation: box.turn
                         preventStealing: true   // from the canvas, which pans while zoomed in
                         cursorShape: canvas.editor.builtIn ? Qt.ArrowCursor : Qt.SizeAllCursor
                         onPressed: mouse => {
@@ -208,6 +218,7 @@ EditorCanvas {
             const f = canvas.editor.style.frame
             return f ? Qt.rect(f.x, f.y, f.w, f.h) : Qt.rect(0, 0, 1, 1)
         }
+        turn: canvas.editor.style.rotation ?? 0
         preview: canvas.editor.previewDragFrame
         commit: canvas.editor.dragFrame
         snapEnabled: canvas.guidesVisible

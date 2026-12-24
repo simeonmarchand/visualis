@@ -33,6 +33,7 @@ qt_add_library(visualis_core STATIC
     deck/zipreader.h deck/zipreader.cpp
     song/songstore.h song/songstore.cpp
     template/overrides.h template/overrides.cpp
+    template/boxgeometry.h template/boxgeometry.cpp
     template/template.h template/template.cpp
     template/templatejson.h template/templatejson.cpp
     template/templatestore.h template/templatestore.cpp

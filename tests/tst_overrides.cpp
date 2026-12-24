@@ -296,6 +296,40 @@ private slots:
         QCOMPARE(styled.shadow, builtInLyricsTemplate().region("main")->style.shadow);
     }
 
+    // A slide can turn and mirror its box, and everything else follows the template (#401).
+    void rotationAndFlipOverrides()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "rotation", -15), QString());
+        RegionStyle expected = builtInLyricsTemplate().region("main")->style;
+        expected.rotation = -15;
+        QCOMPARE(*effectiveStyle(builtInLyricsTemplate(), "main", o), expected);
+
+        QCOMPARE(overrides::setProperty(o, "main", "flipH", true), QString());
+        QCOMPARE(overrides::setProperty(o, "main", "flipV", true), QString());
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "rotation", 181).isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "flipH", 1).isEmpty());
+        QCOMPARE(o, valid);
+        QCOMPARE(overrides::overriddenProperties(o, "main"), (QStringList{"flipH", "flipV", "rotation"}));
+        expected.flipH = expected.flipV = true;
+        QCOMPARE(*effectiveStyle(builtInLyricsTemplate(), "main", o), expected);
+    }
+
+    // Several properties are set together or not at all.
+    void severalPropertiesAreSetTogether()
+    {
+        QJsonObject o;
+        QCOMPARE(overrides::setProperties(o, "main", {{"frame.x", 0.2}, {"rotation", 45}}), QString());
+        QCOMPARE(overrides::overriddenProperties(o, "main"), (QStringList{"frame.x", "rotation"}));
+        const QJsonObject valid = o;
+        QVERIFY(overrides::setProperties(o, "main", {{"frame.y", 0.3}, {"rotation", 200}}).contains("rotation"));
+        QCOMPARE(o, valid);
+        // Every placement property is a region property.
+        for (const QString &path : overrides::placementProperties())
+            QVERIFY2(overrides::regionProperties().contains(path), qPrintable(path));
+    }
+
     // The operator's planned length for a service item (#562), in whole seconds.
     void aPlannedLengthIsSetReadAndReset()
     {

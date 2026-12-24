@@ -116,6 +116,9 @@ struct RegionStyle {
     Q_PROPERTY(visualis::BoxFill fill MEMBER fill)
     Q_PROPERTY(visualis::BoxStroke boxStroke MEMBER boxStroke)
     Q_PROPERTY(visualis::Shadow boxShadow MEMBER boxShadow)
+    Q_PROPERTY(double rotation MEMBER rotation)
+    Q_PROPERTY(bool flipH MEMBER flipH)
+    Q_PROPERTY(bool flipV MEMBER flipV)
     // The fill's padding when the box draws a fill or a stroke wider than 0, so text doesn't overlap
     // a stroke. Otherwise 0.
     Q_PROPERTY(double boxPadding READ boxPadding)
@@ -144,6 +147,11 @@ public:
     BoxStroke boxStroke;
     // Off, but soft and offset so that turning it on shows a shadow, not one right behind the box.
     Shadow boxShadow{false, QStringLiteral("#000000"), 0.6, 0.4, 0.005};
+    // The whole box, including its text, is mirrored and then turned about its center (#401). `frame`
+    // is still the upright box, and the text wraps and shrinks to fit it.
+    double rotation = 0.0;          // degrees clockwise, -180 to 180
+    bool flipH = false;
+    bool flipV = false;
 
     bool operator==(const RegionStyle &) const = default;
 
@@ -151,6 +159,8 @@ public:
     int verticalAlignment() const;
     int fontCapitalization() const;
     double boxPadding() const;
+    // Clears the rotation and the flips.
+    void setUpright();
 };
 
 // What a stage template's region shows (#140, plan 5.5). Other kinds of template show their
@@ -435,58 +445,6 @@ void keepStoreFields(Template &to, const Template &from);
 // The built-in a template of `kind` gives way to when it's gone: Default for a stage
 // template, Scripture for a scripture one, Title for a title one, and Lyrics for any other.
 Template builtInTemplateFor(TemplateKind kind);
-
-// The smallest a frame can be dragged to, as a fraction of the output's width or height.
-constexpr double kMinFrameSize = 0.05;
-// Soft magnetic center-snap dead-zone as a fraction of output width/height (~13 px at 1920x1080).
-constexpr double kCenterSnapThreshold = 0.007;
-// `start` after dragging `edges` by `delta` (fractions of the output) in the template editor:
-// all four edges move it, fewer resize it. It stays on the output and no smaller than
-// kMinFrameSize, so a drag past the edge stops there.
-QRectF draggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta);
-
-// Result of draggedFrame with optional magnetic horizontal/vertical center snapping (#178).
-struct SnappedFrame {
-    QRectF frame;
-    bool snapX = false;   // box horizontal center snapped to 0.50
-    bool snapY = false;   // box vertical center snapped to 0.50
-};
-// Like draggedFrame, plus Photoshop-style center snapping when thresholds > 0.
-// Pass `snapThresholdX <= 0` (e.g. while holding Option/Alt) to bypass snapping;
-// omit `snapThresholdY` (or pass < 0) to reuse `snapThresholdX` for both axes.
-SnappedFrame snappedDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                 double snapThresholdX = kCenterSnapThreshold,
-                                 double snapThresholdY = -1.0);
-// A drag as an editor's canvas sends it (#200), the same for every editor: with `snap`, the
-// center snaps within each axis's threshold (one that isn't finite or is below zero takes
-// the default; Y's, X's); without it, never. With `keepAspect` (#400), a resize keeps
-// `start`'s aspect ratio and doesn't snap. Dragging a corner scales the frame by the side that moved
-// more, with the opposite corner fixed. Dragging a side scales the frame with the opposite side
-// fixed, and the other axis grows equally on both sides of the center. The frame is rounded to 4
-// decimal places and kept on the output. Returns nullopt if any input isn't finite.
-std::optional<SnappedFrame> canvasDraggedFrame(const QRectF &start, Qt::Edges edges, QPointF delta,
-                                               bool snap, double snapThresholdX, double snapThresholdY,
-                                               bool keepAspect = false);
-// `frame` with its width or height set to `size`, as the Box tab's size fields set it (#400).
-// Qt::Horizontal sets the width. The frame keeps its x and y. With `keepAspect`, the other side
-// scales by the same factor. The result stays on the output, is no smaller than kMinFrameSize, and
-// is rounded to 4 decimal places. Returns nullopt if any input isn't finite.
-std::optional<QRectF> resizedFrame(const QRectF &frame, Qt::Orientation orientation, double size, bool keepAspect);
-
-// The Box align buttons (#390). Each one puts a box against one side of the safe area, or centers
-// it on the output.
-enum class FrameAlign { Left, CenterH, Right, Top, CenterV, Bottom };
-
-// Parses "left", "centerH", "right", "top", "centerV" or "bottom". Returns nullopt for any other name.
-std::optional<FrameAlign> frameAlignFromName(const QString &name);
-// True when `align` moves a frame's x, left or right. False when it moves the frame's y, up or down.
-bool isHorizontal(FrameAlign align);
-// Returns `frame` moved by the Box align button `align`. For a side, the frame goes against that
-// side of the safe area, which is `safeX` in from the left and right edges and `safeY` in from the
-// top and bottom. A frame that doesn't fit inside the safe area goes against the output's edge
-// instead. CenterH and CenterV center the frame on the output. Only one axis moves. The result is
-// rounded to 4 decimal places and kept on the output.
-QRectF alignedFrame(const QRectF &frame, FrameAlign align, double safeX, double safeY);
 
 // The largest gap between minSize and maxSize at which a text size counts as fixed, with no
 // shrink to fit. TextStylePanel.qml's isFixedScaling uses the same tolerance.

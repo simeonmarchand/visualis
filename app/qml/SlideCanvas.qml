@@ -46,16 +46,24 @@ FocusScope {
     }
 
     readonly property rect activeFrame: regionBox.dragFrame
+    // The style of the box that the canvas shows. It comes from the first selected slide, or from the
+    // active slide if none is selected. It is null when there is neither.
+    readonly property var shownStyle: {
+        if (canvas.session.selectedKeys.length > 0) {
+            const selected = canvas.session.slideStyle
+            if (selected.frame)
+                return selected
+        }
+        return canvas.activeRegionContent?.style ?? null
+    }
     // The frame with no drag under way.
     readonly property rect restingFrame: {
-        if (canvas.session.selectedKeys.length > 0 && canvas.session.slideStyle && canvas.session.slideStyle.frame) {
-            const f = canvas.session.slideStyle.frame
-            return Qt.rect(f.x, f.y, f.w, f.h)
-        }
-        if (canvas.activeRegionContent && canvas.activeRegionContent.style)
-            return canvas.activeRegionContent.style.frame
-        return Qt.rect(canvas.session.safeAreaX, canvas.session.safeAreaY,
-                       1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
+        const f = canvas.shownStyle?.frame
+        if (!f)
+            return Qt.rect(canvas.session.safeAreaX, canvas.session.safeAreaY,
+                           1 - 2 * canvas.session.safeAreaX, 1 - 2 * canvas.session.safeAreaY)
+        // slideStyle has the template JSON's w and h. A regionStyle has a rect.
+        return f.w !== undefined ? Qt.rect(f.x, f.y, f.w, f.h) : f
     }
 
     function startInlineEdit() {
@@ -171,6 +179,7 @@ FocusScope {
         safeAreaX: canvas.session.safeAreaX
         safeAreaY: canvas.session.safeAreaY
         frame: canvas.activeFrame
+        turn: canvas.shownStyle?.rotation ?? 0
         frameSelected: canvas.objectSelected && canvas.activeSlide !== null
         statusText: {
             const total = canvas.session.previewSlides.length
@@ -200,30 +209,35 @@ FocusScope {
         screenItems: [
             // Live rendered slide through AudienceLyrics (hidden while inline editing main).
             // Moves translate smoothly on GPU; resizes preview via frameOverride with
-            // zero SlideStrip thumbnail rebuilds until mouse release.
+            // zero SlideStrip thumbnail rebuilds until mouse release. A move of a turned box also uses
+            // frameOverride (#401). The box can stick out past the slide, and AudienceLyrics clips at its
+            // own edges, so moving all of it would also move the cut.
             AudienceLyrics {
                 readonly property bool mainRegionDragging: canvas.dragging && canvas.session.regionId === "main"
-                x: mainRegionDragging && regionBox.dragIsMove
+                readonly property bool translated: mainRegionDragging && regionBox.dragIsMove && regionBox.turn === 0
+                x: translated
                    ? (regionBox.dragFrame.x - regionBox.dragStart.x) * board.artboard.width : 0
-                y: mainRegionDragging && regionBox.dragIsMove
+                y: translated
                    ? (regionBox.dragFrame.y - regionBox.dragStart.y) * board.artboard.height : 0
                 width: board.artboard.width
                 height: board.artboard.height
                 visible: !canvas.editingText
                 content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
-                frameOverride: mainRegionDragging && !regionBox.dragIsMove
+                frameOverride: mainRegionDragging && !translated
                     ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
                 showsLive: false
             },
 
             // The box as the outputs draw it, behind the text being edited, which
             // AudienceLyrics stops drawing meanwhile. Here and not in regionBox, so the
-            // box's shadow falls past its frame but stops at the slide's edge.
+            // box's shadow extends past its frame but stops at the slide's edge. It turns with the box.
+            // It isn't mirrored, because the text isn't mirrored while it's edited (#401).
             Loader {
                 x: regionBox.x
                 y: regionBox.y
                 width: regionBox.width
                 height: regionBox.height
+                rotation: regionBox.turn
                 visible: canvas.editingText
                 active: inlineContainer.styleObj !== null
                 sourceComponent: BoxShape {
@@ -243,6 +257,7 @@ FocusScope {
             visible: canvas.activeSlide !== null
             z: 10
             frame: canvas.restingFrame
+            turn: canvas.shownStyle?.rotation ?? 0
             preview: canvas.session.previewDragFrame
             commit: canvas.session.dragSlideFrame
             // What a drag edits. A save landing mid-drag refreshes previewSlides and

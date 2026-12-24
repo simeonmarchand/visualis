@@ -269,6 +269,9 @@ private slots:
         mainStyle.lineHeight = 1.25;
         mainStyle.shadow = {true, QStringLiteral("#112233"), 0.75, 0.4, 0.005};
         mainStyle.outline = {QStringLiteral("#445566"), 0.002};
+        mainStyle.rotation = 90;   // and past the left edge, as only a turned box can be (#401)
+        mainStyle.frame = QRectF(-0.2, 0.4, 0.5, 0.1);
+        mainStyle.flipV = true;
         // Drawn over the footer, as in a template that lists the footer first (#397).
         held.regions.insert(QStringLiteral("main"), {QStringLiteral("Joy to the world\nLet earth receive"), mainStyle, false, 1});
 
