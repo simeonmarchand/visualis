@@ -14,6 +14,9 @@ Item {
     property real outputHeight
     // Scales the fill's and the stroke's opacity, so the box fades and dims with its text.
     property real dim: 1
+    // The rects to fill instead of the whole box, for a fill behind each line (#402). The owner sets them
+    // from RegionFit.lineBars when the style has that fill. Null fills the whole box.
+    property var bars: null
     property string fillName
     property string strokeName
     property string shadowName
@@ -26,16 +29,43 @@ Item {
     Item {
         id: body
         anchors.fill: parent
-        visible: !shape.boxStyle.boxShadow.enabled   // drawn through the shadow effect instead
 
         Rectangle {
             objectName: shape.fillName
             anchors.fill: parent
-            visible: shape.boxStyle.fill.enabled
+            visible: shape.boxStyle.fill.enabled && shape.bars === null
             color: shape.boxStyle.fill.color
             opacity: shape.dim * shape.boxStyle.fill.opacity
             radius: shape.radiusPx
             antialiasing: shape.smoothEdges
+        }
+
+        // The bars are opaque and share one layer. The opacity applies to the layer, so the color is no
+        // darker where two bars overlap. The layer is a pixel larger than the box. That leaves a clear edge,
+        // which smooths the bars of a turned box.
+        Loader {
+            anchors.fill: parent
+            anchors.margins: -1
+            active: shape.bars !== null
+            sourceComponent: Item {
+                objectName: shape.fillName + "Lines"
+                opacity: shape.dim * shape.boxStyle.fill.opacity
+                layer.enabled: true
+                layer.smooth: true
+
+                Repeater {
+                    model: shape.bars
+                    delegate: Rectangle {
+                        required property rect modelData
+                        x: modelData.x + 1
+                        y: modelData.y + 1
+                        width: modelData.width
+                        height: modelData.height
+                        color: shape.boxStyle.fill.color
+                        radius: shape.radiusPx
+                    }
+                }
+            }
         }
 
         // Drawn inside the frame and at least 1 pixel wide, so a small preview still shows it.
@@ -52,12 +82,20 @@ Item {
         }
     }
 
+    // While the shadow is enabled, this takes the body out of the scene, and the effect below draws it. The
+    // body isn't hidden with `visible`, because on a GPU, Qt doesn't draw a fill or stroke that is turned on
+    // while its parent is hidden. This item draws nothing itself.
+    ShaderEffectSource {
+        visible: false
+        sourceItem: shape.boxStyle.boxShadow.enabled ? body : null
+        hideSource: true
+    }
+
     // Created only while the shadow is enabled, so the effect itself is never hidden and shown again.
     // On a GPU, an effect that always existed drew nothing at all when the audience revealed its idle
-    // layer and showed the effect in the same step, after a slide turned the shadow on. Shown while
-    // its box was visible, or created while its box was hidden, it drew fine. The box changes only
-    // when its frame or style changes, so this effect redraws less often than the text's shadow,
-    // which redraws on every slide.
+    // layer and showed the effect in the same step, after a slide turned the shadow on. The box changes only
+    // when its frame, style or bars change. Without bars, this effect redraws less often than the text's
+    // shadow, which redraws on every slide.
     Loader {
         anchors.fill: body
         active: shape.boxStyle.boxShadow.enabled

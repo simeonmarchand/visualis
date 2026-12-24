@@ -3,6 +3,7 @@
 // the shell's Objects panel, canvas selection, and Box/Text inspector.
 #include "fakeslidesession.h"
 #include "live/liveitem.h"
+#include "quickitems.h"
 #include "template/templatejson.h"
 
 #include <QFile>
@@ -19,18 +20,6 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 using namespace visualis;
 
 namespace {
-
-// By the visual tree: view delegates have no QObject parent.
-QQuickItem *findItem(QQuickItem *item, const char *name)
-{
-    if (item->objectName() == QLatin1String(name))
-        return item;
-    for (QQuickItem *child : item->childItems()) {
-        if (QQuickItem *found = findItem(child, name))
-            return found;
-    }
-    return nullptr;
-}
 
 void click(QQuickWindow *window, QQuickItem *item)
 {
@@ -410,6 +399,12 @@ private slots:
         QQuickItem *artboard = findItem(m_shell, "editSlideArtboard");
         QVERIFY(artboard);
         QTRY_VERIFY(qAbs(artboard->width() / artboard->height() - 4.0 / 3.0) < 0.01);
+        // The canvas and the strip's tiles are in whole pixels, but they grow text for the exact shape (#402).
+        const double exact = 1.51237;   // no size in whole pixels has it
+        m_shell->setProperty("aspect", exact);
+        const QList<double> aspects = outputAspects(m_shell);
+        QVERIFY2(aspects.size() > 1, qPrintable(QString::number(aspects.size())));
+        QCOMPARE(aspects, QList<double>(aspects.size(), exact));
     }
 
     // A press on the canvas hits a turned box where it is drawn, not where its upright frame is (#401).

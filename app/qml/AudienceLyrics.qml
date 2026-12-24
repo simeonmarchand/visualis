@@ -25,6 +25,9 @@ Item {
     // Optional normalized frame override for zero-churn live resize previews in the editor.
     // Only the main region follows it: it's the one the editor drags.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
+    // The width / height of the output that this view stands for. Text that grows to fill its box takes the
+    // size it has on that output (#402), even in a preview whose own shape is rounded or fixed at 16:9.
+    property real outputAspect: width / height
     // Prefix for the A/B layers' objectNames, so lower-third layers don't collide with lyrics.
     property string layerPrefix: "lyrics"
     // Which LiveState layer to track when `showsLive` is true: "content" or "lowerThird" (#385).
@@ -216,9 +219,11 @@ Item {
             ? frameOverride : textStyle.frame
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
-        // the size that fits, so Qt sizes the tags from it (#592).
-        readonly property int startPixelSize: styled
-            ? RegionFit.pixelSize(text, textStyle, activeFrame, Qt.size(width, height)) : targetPixelSize
+        // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
+        // fills the box (#402).
+        readonly property int startPixelSize: styled || textStyle.growToFit
+            ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
+            : targetPixelSize
         anchors.fill: parent
 
         RegionBox {
@@ -231,11 +236,17 @@ Item {
             outputHeight: slot.height
             dim: slot.textOpacity
             hasContent: slot.text !== ""
+            // The bars use the size that Text.Fit chose.
+            bars: slot.textStyle.fill.enabled && slot.textStyle.fill.lines
+                ? RegionFit.lineBars(slot.text, slot.textStyle, slot.styled, slot.activeFrame,
+                                     Qt.size(slot.width, slot.height), slot.startPixelSize,
+                                     words.fontInfo.pixelSize) : null
             fillName: slot.textName + "Fill"
             strokeName: slot.textName + "Stroke"
             boxShadowName: slot.textName + "BoxShadow"
 
             Text {
+                id: words
                 objectName: slot.textName
                 anchors.fill: parent
                 text: slot.text
@@ -291,10 +302,11 @@ Item {
         onReadyChanged: root.reveal()
 
         function show(main: string, region: contentRegion, regions: var, key: string, image: url) {
-            textLayer.text = main
+            textLayer.text = ""   // so the search for the text's size runs once, not at each property
             textLayer.textStyle = region.style
             textLayer.textOrder = region.order
             textLayer.styled = region.styled
+            textLayer.text = main
             textLayer.others = regions
             textLayer.textKey = key
             textLayer.image = image

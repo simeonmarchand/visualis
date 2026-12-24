@@ -80,6 +80,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     // The selected region's style with the template JSON's keys (templatejson.h):
     // style.frame.x, style.shadow.opacity...
     Q_PROPERTY(QVariantMap style READ style NOTIFY templateChanged)
+    // How the selected box's text gets its size (#402), as textScalingName. Text on a stage never grows.
+    Q_PROPERTY(QString scaling READ scaling NOTIFY templateChanged)
     // What a stage box can show, as {source, name}, in menu order (#161).
     Q_PROPERTY(QVariantList sources READ sources CONSTANT)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY templateChanged)
@@ -136,6 +138,7 @@ public:
     bool canMoveUp() const;
     bool canMoveDown() const;
     QString regionSource() const;
+    QString scaling() const;
     bool regionOnPill() const;
     bool regionHidden() const;
     void setRegionHidden(bool hidden);
@@ -188,9 +191,9 @@ public:
     // The text size control (#390) sets maxSize. It also sets minSize to the same value when
     // `fixed` is true or when minSize would otherwise be larger than maxSize.
     Q_INVOKABLE void setTextSize(double maxSize, bool fixed);
-    // Choosing a fixed text size sets minSize to maxSize. Choosing shrink to fit sets minSize back
-    // to shrinkToFitMinSize. A size already in the chosen mode is left unchanged.
-    Q_INVOKABLE void setFixedScaling(bool fixed);
+    // Sets how the text gets its size (withTextScaling), in its own undo step. `scaling` is a name that
+    // textScalingFromName accepts. Any other name changes nothing.
+    Q_INVOKABLE void setTextScaling(const QString &scaling);
     // The Box align buttons (#390) put the box against the template's safe area, or center it.
     // `edge` is a name that frameAlignFromName accepts. Any other name changes nothing.
     Q_INVOKABLE void alignFrame(const QString &edge);

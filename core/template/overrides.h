@@ -89,6 +89,12 @@ QString setProperty(QJsonObject &overrides, const QString &regionId, const QStri
 // Sets several region properties, each given as a path and its value. Returns an empty string when all
 // are set. Otherwise it returns why the first refused value isn't valid, and `overrides` is unchanged.
 QString setProperties(QJsonObject &overrides, const QString &regionId, const QList<std::pair<QString, QJsonValue>> &values);
+// Sets how the text of the box `regionId` gets its size (withTextScaling). It overrides minSize and growToFit
+// only where the result differs from `tmpl`, the template the slide uses.
+QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Template &tmpl, TextScaling scaling);
+// Removes both overrides, so the template decides how the text scales. A slide with its own maxSize can keep a
+// minSize of its own, where the template's minSize wouldn't give the template's Scaling choice at that size.
+QString resetTextScaling(QJsonObject &overrides, const QString &regionId, const Template &tmpl);
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);
 // Removes every region property, the transition, and the template choice. The background, notes,

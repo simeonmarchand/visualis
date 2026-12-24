@@ -237,6 +237,15 @@ QVariantMap TemplateEditor::style() const
     return r ? regionStyleToJson(r->style).toVariantMap() : QVariantMap();
 }
 
+QString TemplateEditor::scaling() const
+{
+    const TextRegion *r = m_tmpl.region(m_regionId);
+    RegionStyle style = r ? r->style : RegionStyle{};
+    if (m_tmpl.kind == TemplateKind::Stage)
+        style.growToFit = false;
+    return textScalingName(textScaling(style));
+}
+
 QVariantList TemplateEditor::sources()
 {
     QVariantList list;
@@ -432,13 +441,17 @@ void TemplateEditor::setTextSize(double maxSize, bool fixed)
     setStyle(change);
 }
 
-void TemplateEditor::setFixedScaling(bool fixed)
+void TemplateEditor::setTextScaling(const QString &scaling)
 {
-    const TextRegion *r = m_tmpl.region(m_regionId);
-    if (!r || fixed == hasFixedSize(r->style))
+    TextRegion *r = m_tmpl.region(m_regionId);
+    const std::optional<TextScaling> chosen = textScalingFromName(scaling);
+    if (!r || !chosen || !requireEditable())
         return;
-    const double maxSize = r->style.maxSize;
-    setStyle({{QStringLiteral("minSize"), fixed ? maxSize : shrinkToFitMinSize(maxSize)}});
+    const RegionStyle style = withTextScaling(r->style, *chosen, r->style);
+    if (style == r->style)
+        return;
+    r->style = style;
+    edited({});
 }
 
 void TemplateEditor::alignFrame(const QString &edge)

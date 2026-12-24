@@ -1210,21 +1210,18 @@ void SongEditor::setSlideTextSize(double maxSize, bool fixed)
     }, QStringLiteral("size:") + m_regionId);
 }
 
-void SongEditor::setSlideFixedScaling(bool fixed)
+void SongEditor::setSlideScaling(const QString &scaling)
 {
-    editSelectedRegion([&](QJsonObject &o, const Template &t) -> QString {
-        const std::optional<RegionStyle> style = effectiveStyle(t, m_regionId, o);
-        if (!style)
-            return {};
-        const RegionStyle &baseStyle = t.region(m_regionId)->style;
-        if (fixed)
-            return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), style->maxSize);
-        if (baseStyle.minSize < style->maxSize - kFixedSizeTolerance) {
-            overrides::resetProperty(o, m_regionId, QStringLiteral("minSize"));
-            return {};
-        }
-        return overrides::setProperty(o, m_regionId, QStringLiteral("minSize"), shrinkToFitMinSize(style->maxSize));
-    });
+    if (const std::optional<TextScaling> chosen = textScalingFromName(scaling)) {
+        editSelectedRegion([&](QJsonObject &o, const Template &t) {
+            return overrides::setTextScaling(o, m_regionId, t, *chosen);
+        });
+    }
+}
+
+void SongEditor::resetSlideScaling()
+{
+    editSelectedRegion([&](QJsonObject &o, const Template &t) { return overrides::resetTextScaling(o, m_regionId, t); });
 }
 
 void SongEditor::clearSelection()

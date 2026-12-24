@@ -373,6 +373,7 @@ InspectorFrame {
                     id: slideTextPanel
                     Layout.fillWidth: true
                     style: inspector.session.slideStyle
+                    scaling: inspector.session.slideScaling
                     regions: inspector.session.regions
                     regionId: inspector.session.regionId
                     overridden: inspector.session.overriddenProperties
@@ -387,7 +388,8 @@ InspectorFrame {
                     }
                     onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                     onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                    onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                    onScalingChosen: scaling => inspector.session.setSlideScaling(scaling)
+                    onScalingResetRequested: inspector.session.resetSlideScaling()
                     onResetRequested: path => inspector.session.resetSlideProperty(path)
                     onCopyStyleRequested: inspector.session.copySlideStyle()
                     onPasteStyleRequested: inspector.session.pasteSlideStyle()
@@ -505,6 +507,7 @@ InspectorFrame {
                 id: objectTextPanel
                 width: parent.width
                 style: inspector.session.slideStyle
+                scaling: inspector.session.slideScaling
                 regions: inspector.session.regions
                 regionId: inspector.session.regionId
                 overridden: inspector.session.overriddenProperties
@@ -519,7 +522,8 @@ InspectorFrame {
                 }
                 onEdited: (path, value) => inspector.session.setSlideProperty(path, value)
                 onTextSizeEdited: (sz, fixed) => inspector.session.setSlideTextSize(sz, fixed)
-                onFixedScalingToggled: fixed => inspector.session.setSlideFixedScaling(fixed)
+                onScalingChosen: scaling => inspector.session.setSlideScaling(scaling)
+                onScalingResetRequested: inspector.session.resetSlideScaling()
                 onResetRequested: path => inspector.session.resetSlideProperty(path)
                 onCopyStyleRequested: inspector.session.copySlideStyle()
                 onPasteStyleRequested: inspector.session.pasteSlideStyle()

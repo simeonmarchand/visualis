@@ -18,6 +18,8 @@ Item {
     property real dim: 1
     // The box shows only when it has content.
     property bool hasContent: true
+    // The place of each bar, for a fill behind each line (BoxShape.bars).
+    property var bars: null
     property string fillName
     property string strokeName
     property string boxShadowName
@@ -52,6 +54,7 @@ Item {
         boxStyle: box.textStyle
         outputHeight: box.outputHeight
         dim: box.contentOpacity
+        bars: box.bars
         fillName: box.fillName
         strokeName: box.strokeName
         shadowName: box.boxShadowName

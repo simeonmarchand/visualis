@@ -715,8 +715,7 @@ ApplicationWindow {
                     session: songSession
                     readingSession: readingEditor
                     showsReading: root.editingReading
-                    aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
-                        ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    aspect: OutputController.audienceAspect
                     onThemeRequested: root.setMode("theme")
                     onLabelSettingsRequested: settings.bringToFront("Labels")
                     onShowRequested: root.setMode("show")
@@ -729,9 +728,7 @@ ApplicationWindow {
                 }
                 ThemeView {
                     id: themeView
-                    // The audience's shape once it's on a display; until then the usual 16:9.
-                    aspect: audienceOutput.visible && audienceOutput.width > 0 && audienceOutput.height > 0
-                        ? audienceOutput.width / audienceOutput.height : 16 / 9
+                    aspect: OutputController.audienceAspect
                     onShowRequested: root.setMode("show")
                 }
             }
