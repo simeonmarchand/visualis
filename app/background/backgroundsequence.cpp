@@ -8,8 +8,10 @@
 
 #include <QFileInfo>
 #include <QQmlEngine>
+#include <QScopedValueRollback>
 
 #include <algorithm>
+#include <utility>
 
 using namespace visualis;
 
@@ -29,6 +31,7 @@ BackgroundSequence::BackgroundSequence(LiveState *live, BackgroundPlayer *player
     connect(&m_textTimer, &QTimer::timeout, this, &BackgroundSequence::show);
     if (!m_live || !m_player)
         return;
+    m_live->setStepBackground([self = QPointer(this)](SequenceStep step) { return self && self->step(step); });
     connect(m_live, &LiveState::changed, this, &BackgroundSequence::update);
     connect(m_live, &LiveState::backgroundPicked, this, &BackgroundSequence::picked);
     connect(m_player, &BackgroundPlayer::loadFailed, this, &BackgroundSequence::loadFailed);
@@ -93,7 +96,8 @@ void BackgroundSequence::startOver()
 {
     resetClock();
     m_videoDone = false;
-    m_asked = QUuid();
+    m_asked.reset();
+    m_failedStep.reset();
     m_failed.clear();
     m_skipped.reset();
     m_file = {};
@@ -103,23 +107,30 @@ void BackgroundSequence::startOver()
 
 void BackgroundSequence::refresh()
 {
+    if (!m_playlist.isNull())
+        m_files = m_filesIn(m_playlist);
     m_stale = true;
     update();
 }
 
 void BackgroundSequence::picked()
 {
+    if (m_picking)
+        return;   // step() started the run over before it picked
     startOver();
     update();
 }
 
 void BackgroundSequence::loadFailed(const QUuid &asset, const QString &why)
 {
-    if (asset.isNull() || asset != m_asked)
+    if (!m_asked || asset != m_asked->file)
         return;   // the operator's own pick failed, which LiveState reports
+    const Asked asked = *m_asked;
     fail(asset, why);
-    if (m_askedPaused)
+    if (asked.paused)
         m_videoDone = false;   // the operator stopped the run while the file loaded
+    if (asked.step && !asked.paused && !asked.cleared)
+        m_failedStep = FailedStep{asset, *asked.step, m_live->storedBackground()};
     update();
 }
 
@@ -136,15 +147,16 @@ void BackgroundSequence::fail(const QUuid &asset, const QString &why)
     m_skipped = Skipped{asset, QStringLiteral("\"%1\" was skipped. %2").arg(m_titleOf(asset), why),
                         QFileInfo(m_live->checkMedia(asset).path).lastModified()};
     m_failed << asset;
-    m_asked = QUuid();
+    m_asked.reset();
     m_stale = true;
 }
 
-BackgroundSequence::Next BackgroundSequence::findNext(const QList<QUuid> &files) const
+BackgroundSequence::Next BackgroundSequence::findNext(const QUuid &from, SequenceStep direction,
+                                                      const QSet<QUuid> &failed) const
 {
     Next next;
-    next.file = nextInSequence(files, m_front, [this, &next](const QUuid &file) {
-        if (m_failed.contains(file))
+    next.file = stepInSequence(m_files, from, direction, [&](const QUuid &file) {
+        if (failed.contains(file))
             return false;
         const MediaCheck check = m_live->checkMedia(file);
         if (!check.ok())
@@ -164,12 +176,11 @@ void BackgroundSequence::look()
 {
     m_stale = false;
     m_file = m_live->checkMedia(m_front);
-    const QList<QUuid> files = m_filesIn(m_playlist);
-    if (m_skipped && (!files.contains(m_skipped->asset) || isBack(*m_skipped)))
+    if (m_skipped && (!m_files.contains(m_skipped->asset) || isBack(*m_skipped)))
         m_skipped.reset();
     const bool goesOn = m_file.kind == MediaAsset::Kind::Image ? m_file.stillMs > 0
                                                                : m_file.atEnd == MediaAsset::AtEnd::Next;
-    const Next next = goesOn ? findNext(files) : Next{};
+    const Next next = goesOn ? findNext(m_front, SequenceStep::Next, m_failed) : Next{};
     if (next.skipped)
         m_skipped = next.skipped;
     m_next = next.file;
@@ -184,21 +195,24 @@ void BackgroundSequence::update()
     if (layer.playlist != m_playlist) {   // a pick, or a slide with its own background
         startOver();
         m_playlist = layer.playlist;
+        m_files = m_playlist.isNull() ? QList<QUuid>() : m_filesIn(m_playlist);
     }
     if (const QUuid front = m_player->showing().mediaAsset(); front != m_front) {
         m_front = front;
         resetClock();
         m_videoDone = false;
         m_failed.clear();
-        if (m_asked == front)
-            m_asked = QUuid();
         if (m_skipped && m_skipped->asset == front)
             m_skipped.reset();
         m_stale = true;
     }
+    if (m_asked && m_asked->file == m_front)
+        m_asked.reset();
     // Kept after the layer goes back to the old file, for loadFailed().
-    if (!m_asked.isNull() && layer.background.mediaAsset() == m_asked)
-        m_askedPaused = layer.paused;
+    if (m_asked && layer.background.mediaAsset() == m_asked->file) {
+        m_asked->paused = layer.paused;
+        m_asked->cleared = layer.cleared;
+    }
     const bool onScreen = !m_playlist.isNull() && !m_front.isNull() && layer.background.mediaAsset() == m_front;
     if (onScreen && m_stale)
         look();
@@ -217,7 +231,9 @@ void BackgroundSequence::update()
     m_awaitsPicture = timed && !m_player->frontOnScreen();
     runClock(timed && !m_awaitsPicture);
     m_due = m_goesOn && (still ? m_since && left() == 0 : m_videoDone);
-    if (m_due || m_since)
+    if (m_failedStep)
+        m_dueTimer.start(0);
+    else if (m_due || m_since)
         m_dueTimer.start(still ? int(left()) : 0);
     else
         m_dueTimer.stop();
@@ -229,6 +245,7 @@ void BackgroundSequence::show()
     const bool still = m_file.kind == MediaAsset::Kind::Image;
     const BackgroundLayer &layer = m_live->storedBackground();
     Shown shown;
+    shown.canStep = m_files.size() > 1 && m_files.contains(layer.background.mediaAsset());
     if (m_skipped)
         shown.alert = m_skipped->why;
     if (m_goesOn) {
@@ -236,8 +253,8 @@ void BackgroundSequence::show()
         shown.nextTitle = m_nextTitle;
         if (still)
             shown.timeText = formatReading(left(), true);
-    } else if (!m_asked.isNull() && layer.background.mediaAsset() == m_asked && !layer.cleared) {
-        // The next file is loading. The line keeps its text, so the rail's layout doesn't move.
+    } else if (m_asked && !m_asked->step && layer.background.mediaAsset() == m_asked->file && !layer.cleared) {
+        // The run's next file is loading. The line keeps its text, so the rail's layout doesn't move.
         shown.active = true;
         shown.nextTitle = m_shown.nextTitle;
         shown.timeText = m_shown.timeText;
@@ -252,15 +269,68 @@ void BackgroundSequence::show()
     emit changed();
 }
 
-void BackgroundSequence::advanceIfDue()
+bool BackgroundSequence::step(SequenceStep direction)
 {
-    update();   // the timer can be early, for example after the computer slept
-    if (!m_due)
-        return;
-    m_asked = m_next;
-    m_askedPaused = false;
+    if (!m_live || !m_player)
+        return false;
+    // Starts from the layer's file, not the file on screen, so two quick presses move two files. A press
+    // also retries the files that failed to load.
+    const Next next = findNext(m_live->storedBackground().background.mediaAsset(), direction, {});
+    if (next.file.isNull()) {
+        if (next.skipped) {
+            m_skipped = next.skipped;
+            show();
+        }
+        return false;
+    }
+    startOver();
+    pickStep(next, direction);
+    return true;
+}
+
+void BackgroundSequence::pickStep(const Next &next, SequenceStep direction)
+{
+    if (next.skipped)
+        m_skipped = next.skipped;
+    // This is set before the pick because the player can refuse the file during the pick.
+    m_asked = Asked{next.file, direction};
+    {
+        const QScopedValueRollback picking(m_picking, true);
+        // This checks the file again, so a file that went missing after findNext() fails here.
+        if (!m_live->pickBackground(next.file.toString(QUuid::WithoutBraces), m_playlist.toString(QUuid::WithoutBraces)))
+            loadFailed(next.file, m_live->backgroundAlert());
+    }
+    update();
+}
+
+void BackgroundSequence::continueFailedStep()
+{
+    const std::optional<FailedStep> step = std::exchange(m_failedStep, std::nullopt);
+    const BackgroundLayer &layer = m_live->storedBackground();
+    const Next next = layer == step->layer ? findNext(step->file, step->direction, m_failed) : Next{};
+    // The list wraps, so the search can return to the file on screen. That ends the step.
+    if (next.file.isNull() || next.file == layer.background.mediaAsset())
+        update();
+    else
+        pickStep(next, step->direction);
+}
+
+void BackgroundSequence::advance()
+{
+    m_asked = Asked{m_next, std::nullopt};
     // This checks the file again. A file that went missing since look() fails here.
     if (!m_live->advanceBackground(m_next))
         fail(m_next, m_live->backgroundAlert());
     update();
+}
+
+void BackgroundSequence::advanceIfDue()
+{
+    if (!m_live || !m_player)
+        return;
+    update();   // the timer can be early, for example after the computer slept
+    if (m_failedStep)
+        continueFailedStep();
+    else if (m_due)
+        advance();
 }

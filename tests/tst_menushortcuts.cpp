@@ -65,6 +65,50 @@ private slots:
         QTRY_VERIFY(isOpen(items[1]));
     }
 
+    // #423. The Live menu's items and keys step the background through its playlist. The keys are off
+    // whenever the mapped live keys are off.
+    void theLiveMenuStepsTheBackground()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove"), lamb = importImage("Lamb");
+        const QString loops = playlists()->add("Loops", {cross, dove, lamb});
+        QQuickWindow *window = liveOperatorWindow();
+        auto *next = window->findChild<QObject *>("nextBackgroundAction");
+        auto *previous = window->findChild<QObject *>("previousBackgroundAction");
+        QVERIFY(next && previous);
+        QVERIFY(m_live->pickBackground(cross));
+        QVERIFY(!next->property("enabled").toBool() && !previous->property("enabled").toBool());
+        QVERIFY(m_live->pickBackground(cross, loops));
+        QTRY_VERIFY(next->property("enabled").toBool() && previous->property("enabled").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(next, "trigger"));
+        QCOMPARE(m_live->backgroundId(), dove);
+        QVERIFY(QMetaObject::invokeMethod(previous, "trigger"));
+        QCOMPARE(m_live->backgroundId(), cross);
+        QTest::keyClick(window, Qt::Key_Left, Qt::ControlModifier);
+        QCOMPARE(m_live->backgroundId(), lamb);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(m_live->backgroundId(), cross);
+        QCOMPARE(m_live->slideIndex(), 0);   // plain arrows step the slides
+
+        // In a text field, the keys move the cursor.
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->property("editingText").toBool());
+        QObject *field = window->activeFocusItem();
+        for (const Qt::Key key : {Qt::Key_A, Qt::Key_B})
+            QTest::keyClick(window, key);
+        QCOMPARE(field->property("cursorPosition").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_Left, Qt::ControlModifier);
+        QVERIFY(field->property("cursorPosition").toInt() < 2);
+        QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(m_live->backgroundId(), cross);
+
+        // Only Show mode drives the output.
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
+        QTRY_VERIFY(!window->property("liveKeysEnabled").toBool());
+        QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(m_live->backgroundId(), cross);
+    }
+
     // #558. Edit mode hides the sidebar, so a song made there opens in Edit.
     void aNewSongMadeInEditOpensThere()
     {

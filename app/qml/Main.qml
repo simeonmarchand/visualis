@@ -376,6 +376,7 @@ ApplicationWindow {
         // The native menu bar isn't blocked by a modal dialog. A library that couldn't open can't
         // keep an imported service, as for the Services +.
         libraryActionsEnabled: !root.dialogOpen && SongLibrary.error === ""
+        liveKeysEnabled: root.liveKeysEnabled
         // A reading's slides aren't editable, so a reading has no undo history. A modal dialog
         // doesn't block the native menu bar, so the editor's history is off while one is open. A
         // text field in the dialog keeps its own undo.

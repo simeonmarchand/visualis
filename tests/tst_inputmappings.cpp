@@ -116,7 +116,7 @@ private slots:
                     repeating << command;
             }
         }
-        QCOMPARE(repeating, (QStringList{"next_slide", "prev_slide"}));
+        QCOMPARE(repeating, (QStringList{"next_slide", "prev_slide", "next_background", "prev_background"}));
     }
 
     void editsAreKeptInTheLibrary()

@@ -2,13 +2,15 @@
 
 namespace visualis {
 
-QUuid nextInSequence(const QList<QUuid> &files, const QUuid &current, const std::function<bool(const QUuid &)> &usable)
+QUuid stepInSequence(const QList<QUuid> &files, const QUuid &current, SequenceStep step,
+                     const std::function<bool(const QUuid &)> &usable)
 {
     const qsizetype from = files.indexOf(current);
     if (from < 0)
         return {};
-    for (qsizetype step = 1; step < files.size(); ++step) {
-        const QUuid &file = files[(from + step) % files.size()];
+    const qsizetype count = files.size();
+    for (qsizetype distance = 1; distance < count; ++distance) {
+        const QUuid &file = files[(from + int(step) * distance + count) % count];
         if (usable(file))
             return file;
     }

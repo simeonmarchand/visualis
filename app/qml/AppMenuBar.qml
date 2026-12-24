@@ -19,6 +19,11 @@ MenuBar {
     // Those items work from Settings, but their keys don't (#558).
     readonly property bool _fileKeys: !settingsWindow.active
 
+    // Whether the Live menu's keys work. Main turns them off when it turns off the mapped live keys, for
+    // example while the operator types, because ⌘← and ⌘→ move the cursor in a text field. The menu items
+    // still work.
+    property bool liveKeysEnabled: false
+
     // What the Edit menu acts on while the operator isn't typing (#558).
     required property PickedSlide pickedSlide
     property bool canDuplicateTemplate: false
@@ -209,6 +214,25 @@ MenuBar {
             shortcut: StandardKey.SelectAll
             enabled: bar.focusedText !== null || bar.canSelectAllSlides
             onTriggered: bar.focusedText ? bar.focusedText.selectAll() : bar.selectAllSlidesRequested()
+        }
+    }
+    Menu {
+        title: "&Live"
+        // Steps through the media playlist that the background was started from (#423). ProPresenter uses
+        // the same keys.
+        Action {
+            objectName: "nextBackgroundAction"
+            text: "Next Background"
+            shortcut: bar.liveKeysEnabled ? "Ctrl+Right" : ""
+            enabled: BackgroundSequence.canStep
+            onTriggered: Commands.run("next_background")
+        }
+        Action {
+            objectName: "previousBackgroundAction"
+            text: "Previous Background"
+            shortcut: bar.liveKeysEnabled ? "Ctrl+Left" : ""
+            enabled: BackgroundSequence.canStep
+            onTriggered: Commands.run("prev_background")
         }
     }
     Menu {
