@@ -581,12 +581,16 @@ private slots:
         QTRY_VERIFY(item(window, "readingOnScreenBar")->isVisible());
         QQuickItem *verses = item(window, "reflowVerses");
         const QVariantList rows = verses->property("model").toList();
+        // The list builds its rows a step at a time, so wait for the live slide's row (#598).
+        const int liveRow = rowStartingSlide(rows, 1);
+        QVERIFY(liveRow > 0);
+        QTRY_VERIFY(placedItem(verses, liveRow));
         int marked = 0;
         for (int i = 0; i < rows.size(); ++i) {
             const QVariantMap verse = rows[i].toMap();
             QQuickItem *placed = placedItem(verses, i);
             if (!placed)
-                continue;   // below the fold
+                continue;   // below the fold, or not built yet
             const bool isMarked = findItem(placed, "verseSlideLive")->isVisible();
             QCOMPARE(isMarked, verse.value("startsSlide").toBool() && verse.value("slide").toInt() == 1);
             marked += isMarked;
@@ -621,8 +625,12 @@ private slots:
         QQuickItem *verses = item(window, "reflowVerses");
         QTRY_VERIFY(marked(placedItem(verses, 0)));
         const QVariantList rows = verses->property("model").toList();
+        const int secondSlide = rowStartingSlide(rows, 1);
+        QVERIFY(secondSlide > 0);
+        QTRY_VERIFY(placedItem(verses, secondSlide));
+        QTRY_VERIFY(!cutText->busy());   // every placed row's slide is measured
         for (int i = 0; i < rows.size(); ++i) {
-            if (QQuickItem *placed = placedItem(verses, i))   // else below the fold
+            if (QQuickItem *placed = placedItem(verses, i))   // else below the fold, or not built yet
                 QCOMPARE(marked(placed), rows[i].toMap().value("startsSlide").toBool());
         }
         cutText->setOutputSize(QSize(1920, 1080));
@@ -793,12 +801,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
         QTRY_VERIFY(item(window, "reflowReading")->isVisible());
         // Esther 8:9 is cut across slides: its later parts are listed, each without a box.
-        QQuickItem *cont = item(window, "verseBreak_EST.8.9_continued");
+        QQuickItem *verses = item(window, "reflowVerses");
+        QQuickItem *cont = waitForPlacedNamed(verses, "verseBreak_EST.8.9_continued");
+        QVERIFY(cont);
         QVERIFY(!cont->property("enabled").toBool());
         auto *box = cont->property("indicator").value<QQuickItem *>();
         QVERIFY(box);
         QVERIFY(!box->isVisible());
-        QVERIFY(item(window, "verseBreak_EST.8.10")->property("enabled").toBool());
+        QQuickItem *verse10 = waitForPlacedNamed(verses, "verseBreak_EST.8.10");
+        QVERIFY(verse10);
+        QVERIFY(verse10->property("enabled").toBool());
     }
 
     // Review #233 round 2: a song titled like a reference opens on Return, ahead of the reading.
@@ -828,9 +840,13 @@ private slots:
         const int before = m_services->slidesFor(0).size();
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
         QTRY_VERIFY(item(window, "reflowReading")->isVisible());
-        QQuickItem *verse33 = item(window, "verseBreak_ROM.8.33");
-        QVERIFY(item(window, "verseBreak_ROM.8.31")->property("checked").toBool());
-        QVERIFY(!item(window, "verseBreak_ROM.8.31")->property("enabled").toBool());   // the first starts the first
+        QQuickItem *verses = item(window, "reflowVerses");
+        QTRY_VERIFY(verses->height() > 0);   // laid out, so the click below lands on the row
+        QQuickItem *verse31 = waitForPlacedNamed(verses, "verseBreak_ROM.8.31");
+        QQuickItem *verse33 = waitForPlacedNamed(verses, "verseBreak_ROM.8.33");
+        QVERIFY(verse31 && verse33);
+        QVERIFY(verse31->property("checked").toBool());
+        QVERIFY(!verse31->property("enabled").toBool());   // the first starts the first
 
         const bool started = verse33->property("checked").toBool();
         click(window, verse33);
@@ -850,6 +866,17 @@ private:
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // The first of Reflow's verse rows on slide `slide`, or -1.
+    static int rowStartingSlide(const QVariantList &rows, int slide)
+    {
+        for (int i = 0; i < rows.size(); ++i) {
+            const QVariantMap verse = rows[i].toMap();
+            if (verse.value("startsSlide").toBool() && verse.value("slide").toInt() == slide)
+                return i;
+        }
+        return -1;
     }
 
     // A translation the app can't look up, so the Reading tab offers to paste its text.
