@@ -93,11 +93,11 @@ void BackgroundSequence::startOver()
 {
     resetClock();
     m_videoDone = false;
-    m_asked = {};
+    m_asked = QUuid();
     m_failed.clear();
     m_skipped.reset();
     m_file = {};
-    m_next = {};
+    m_next = QUuid();
     m_stale = true;
 }
 
@@ -136,7 +136,7 @@ void BackgroundSequence::fail(const QUuid &asset, const QString &why)
     m_skipped = Skipped{asset, QStringLiteral("\"%1\" was skipped. %2").arg(m_titleOf(asset), why),
                         QFileInfo(m_live->checkMedia(asset).path).lastModified()};
     m_failed << asset;
-    m_asked = {};
+    m_asked = QUuid();
     m_stale = true;
 }
 
@@ -191,7 +191,7 @@ void BackgroundSequence::update()
         m_videoDone = false;
         m_failed.clear();
         if (m_asked == front)
-            m_asked = {};
+            m_asked = QUuid();
         if (m_skipped && m_skipped->asset == front)
             m_skipped.reset();
         m_stale = true;
