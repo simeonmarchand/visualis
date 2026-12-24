@@ -1,9 +1,11 @@
 #include "live/liveitem.h"
 #include "output/regionlayout.h"
 
+#include <QFontMetricsF>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QtQml/qqmlextensionplugin.h>
 #include <QtTest>
 
@@ -104,6 +106,103 @@ private slots:
         row("styled spaces and breaks", same, true, "For", {"  God", "\nso", " \u00a0loved", " the"});
         row("styled letters apart", [](RegionStyle &s) { s.letterSpacing = 0.05; }, true,
             "<font size=\"1\">16</font> For", {" God", " so", " <i>loved</i>"});
+    }
+
+    // The fill behind each line needs the place of every line the output draws (#402). Each row adds words
+    // to `start` until the text is elided, so the text passes through every size and both kinds of break.
+    void linesAreWhereTheOutputDrawsThem_data() { placedText(); }
+    void linesAreWhereTheOutputDrawsThem()
+    {
+        QFETCH(RegionStyle, style);
+        QFETCH(bool, styled);
+        QFETCH(QString, start);
+        QFETCH(QStringList, unit);
+
+        QString text = start;
+        int elided = 0;
+        QStringList wrong;
+        for (int i = 0; i < 300 && elided < 4; ++i, text += unit[(i - 1) % unit.size()]) {
+            const ContentRegion r = region(text, style, styled);
+            const TextDrawn output = drawn(r);
+            elided += output.cut;
+            const QList<QRectF> lines = drawnLines(r, kWide, output.pixelSize);
+            double widest = 0;
+            for (const QRectF &line : lines)
+                widest = std::max(widest, line.width());
+            const double height = lines.isEmpty() ? 0 : lines.last().top() - lines.first().top() + lines.last().height() * style.lineHeight;
+            // Text counts more below the last of close lines. The next test finds where those are.
+            const bool sameHeight = style.lineHeight < 1 || std::abs(height - output.height) <= 1;
+            if (lines.size() != output.lines || std::abs(widest - output.width) > 1 || !sameHeight)
+                wrong << QStringLiteral("%1 words%2: output %3 lines, %4 x %5; C++ %6, %7 x %8")
+                             .arg(i).arg(output.cut ? ", elided" : "").arg(output.lines).arg(output.width).arg(output.height)
+                             .arg(lines.size()).arg(widest).arg(height);
+        }
+        QCOMPARE(elided, 4);
+        QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1 wrong: %2").arg(wrong.size()).arg(wrong.first(qMin(8, wrong.size())).join("; "))));
+    }
+
+    // The test above compares sizes. This one compares places: the rows of "H" that the output draws start,
+    // end and stand where C++ says each line does. An H has no slant and stands on the baseline.
+    void linesArePlacedWhereTheirLettersAre_data()
+    {
+        QTest::addColumn<RegionStyle>("style");
+        QTest::addColumn<QString>("text");
+        const std::pair<const char *, HAlign> across[]{{"left", HAlign::Left}, {"center", HAlign::Center},
+                                                       {"right", HAlign::Right}, {"justified", HAlign::Justify}};
+        const std::pair<const char *, VAlign> down[]{{"top", VAlign::Top}, {"middle", VAlign::Center}, {"bottom", VAlign::Bottom}};
+        const std::pair<const char *, QString> texts[]{
+            {"full size", "HH H\nH"}, {"shrunk", "HHH HH HHHH H HHH HHHH HH H\nHHHH\n\nHH HHHHH HHH HHHH"},
+            {"elided", QStringLiteral("HHH HH HHHH H HHH HHHH HH H ").repeated(12)},
+            {"elided at a break", QStringLiteral("HHH HH HHHH HHHHH\n").repeated(12)},
+            {"elided at a break, short lines", "HHHH\nHHHH\nHHH H\nHHH H\nHHH H\nHHH H\nHHH H\nHHH H\nHH"},
+            {"long words", "HHHHHHHHHH HHHHHHHHHHH HHHHHHHHHH HH"}};
+        for (const auto &[acrossName, hAlign] : across) {
+            for (const auto &[downName, vAlign] : down) {
+                for (double lineHeight : {0.8, 1.0, 1.6}) {
+                    for (const auto &[textName, text] : texts) {
+                        RegionStyle style = lyricBox();
+                        style.frame = QRectF(0.3, 0.3, 0.4, 0.3);
+                        style.hAlign = hAlign;
+                        style.vAlign = vAlign;
+                        style.lineHeight = lineHeight;
+                        style.fill.enabled = true;
+                        style.fill.padding = 0.02;
+                        style.shadow.enabled = false;
+                        QTest::addRow("%s, %s, %.1f, %s", acrossName, downName, lineHeight, textName) << style << text;
+                    }
+                }
+            }
+        }
+    }
+
+    void linesArePlacedWhereTheirLettersAre()
+    {
+        QFETCH(RegionStyle, style);
+        QFETCH(QString, text);
+        style.fill.opacity = 0;   // only the letters are light
+        const ContentRegion r = region(text, style);
+        const TextDrawn output = drawn(r);
+        QList<QRectF> lines = drawnLines(r, kWide, output.pixelSize);
+        lines.removeIf([](const QRectF &line) { return line.width() == 0; });
+        const QList<QRect> letters = rowsOfLetters();
+        QCOMPARE(letters.size(), lines.size());
+
+        QFont font(style.fontFamily);
+        font.setPixelSize(output.pixelSize);
+        const QFontMetricsF metrics(font);
+        const QPointF area = QPointF(0.3 * 1920 + 22, 0.3 * 1080 + 22);   // the frame plus the padding
+        for (int i = 0; i < lines.size(); ++i) {
+            const QRectF line = lines[i].translated(area);
+            const auto near = [&](const char *side, double drawnAt, double expected) {
+                return std::abs(drawnAt - expected) < 2   // up to a pixel is the letter's smooth edge
+                    || (qWarning("line %d, %s: drawn at %.1f, expected %.1f", i, side, drawnAt, expected), false);
+            };
+            QVERIFY(near("left", letters[i].left(), line.left() + metrics.leftBearing('H')));
+            QVERIFY(near("baseline", letters[i].bottom() + 1, line.top() + std::ceil(metrics.ascent())));
+            const bool ellipsis = output.cut && i == lines.size() - 1 && !text.startsWith("HHHH\n");
+            const QChar end = ellipsis ? QChar(0x2026) : QChar('H');
+            QVERIFY(near("right", letters[i].right() + 1, line.right() - metrics.rightBearing(end)));
+        }
     }
 
     // One word can't wrap. The rows above grow by words, so they don't cover these cases.
@@ -263,6 +362,41 @@ private slots:
     }
 
 private:
+    // Styles and texts for which the place of each line is checked. Each row adds `unit` to `start`.
+    static void placedText()
+    {
+        QTest::addColumn<RegionStyle>("style");
+        QTest::addColumn<bool>("styled");
+        QTest::addColumn<QString>("start");
+        QTest::addColumn<QStringList>("unit");
+        const QStringList plain{" amazing", " grace", " how", " sweet", " the", " sound", " that", " saved"};
+        const auto row = [&](const char *name, auto edit, const QStringList &unit = {}, bool styled = false,
+                             const QString &start = "Oh") {
+            RegionStyle style = lyricBox();
+            edit(style);
+            QTest::newRow(name) << style << styled << start << (unit.isEmpty() ? plain : unit);
+        };
+        const auto same = [](RegionStyle &) {};
+        row("center", same);
+        row("left, top", [](RegionStyle &s) { s.hAlign = HAlign::Left; s.vAlign = VAlign::Top; });
+        row("right, bottom", [](RegionStyle &s) { s.hAlign = HAlign::Right; s.vAlign = VAlign::Bottom; });
+        row("justified", [](RegionStyle &s) { s.hAlign = HAlign::Justify; });
+        row("justified, hard breaks", [](RegionStyle &s) { s.hAlign = HAlign::Justify; }, {" amazing", " grace how sweet", " the\nsound"});
+        row("hard line breaks", same, {" amazing", " grace\nhow", " sweet", " the\nsound"});
+        row("empty lines", same, {" amazing", " grace\n\nhow", " sweet"});
+        row("double spaces", same, {"  amazing", "   grace", " how"});
+        row("line height 0.8", [](RegionStyle &s) { s.lineHeight = 0.8; });
+        row("line height 0.8, bottom", [](RegionStyle &s) { s.lineHeight = 0.8; s.vAlign = VAlign::Bottom; });
+        row("line height 1.6", [](RegionStyle &s) { s.lineHeight = 1.6; });
+        row("line height 1.6, bottom", [](RegionStyle &s) { s.lineHeight = 1.6; s.vAlign = VAlign::Bottom; });
+        row("letters apart", [](RegionStyle &s) { s.letterSpacing = 0.1; });
+        row("padding", [](RegionStyle &s) { s.fill.enabled = true; s.fill.padding = 0.04; });
+        row("other scripts", same, {" \u00e9l\u00e8ve", " \u4f60\u597d", " \u05e9\u05dc\u05d5\u05dd"});
+        row("verse numbers", same, {" God", " so", " loved", " <font size=\"1\">17</font> the", " world"}, true,
+            "<font size=\"1\">16</font> For");
+        row("styled breaks", [](RegionStyle &s) { s.hAlign = HAlign::Left; }, {" so", " <i>loved</i>", " the", " world<br>and"}, true, "For God");
+    }
+
     // This is how the audience output's text item draws a region, in pixels.
     struct TextDrawn {
         int pixelSize = 0;   // of the words
@@ -290,6 +424,38 @@ private:
                     item->property("lineCount").toInt(), item->property("truncated").toBool()};
         d.spare = d.cut || d.width > item->width() ? -1 : item->height() - d.height;
         return d;
+    }
+
+    // Returns the bounds of each row of light pixels the output shows, from the top down.
+    QList<QRect> rowsOfLetters()
+    {
+        if (!m_window) {
+            m_window = std::make_unique<QQuickWindow>();
+            m_window->setColor(Qt::black);
+            m_window->resize(kWide);
+            m_window->show();
+        }
+        m_lyrics->setParentItem(m_window->contentItem());
+        const QImage shot = m_window->grabWindow().convertToFormat(QImage::Format_RGB32);
+        QList<QRect> rows;
+        for (int y = 0; y < shot.height(); ++y) {
+            const auto *pixel = reinterpret_cast<const QRgb *>(shot.constScanLine(y));
+            int left = -1, right = -1;
+            for (int x = 0; x < shot.width(); ++x) {
+                if (qGray(pixel[x]) > 100) {
+                    left = left < 0 ? x : left;
+                    right = x;
+                }
+            }
+            if (left < 0)
+                continue;
+            const QRect pixels(QPoint(left, y), QPoint(right, y));
+            if (!rows.isEmpty() && rows.last().bottom() == y - 1)
+                rows.last() |= pixels;
+            else
+                rows << pixels;
+        }
+        return rows;
     }
 
     // Reads from the audience output's text item whether it cuts `r`'s text. Returns nullopt when there is
@@ -324,6 +490,7 @@ private:
     }
 
     std::unique_ptr<QQmlApplicationEngine> m_engine;
+    std::unique_ptr<QQuickWindow> m_window;
     std::unique_ptr<QQuickItem> m_lyrics;
 };
 
