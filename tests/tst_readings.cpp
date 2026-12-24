@@ -581,16 +581,18 @@ private slots:
         QTRY_VERIFY(item(window, "readingOnScreenBar")->isVisible());
         QQuickItem *verses = item(window, "reflowVerses");
         const QVariantList rows = verses->property("model").toList();
-        // The list builds its rows a step at a time, so wait for the live slide's row (#598).
+        // Wait until the list is laid out, so it has built every row in view, and for the live
+        // slide's row (#598).
         const int liveRow = rowStartingSlide(rows, 1);
         QVERIFY(liveRow > 0);
+        QTRY_VERIFY(verses->height() > 0);
         QTRY_VERIFY(placedItem(verses, liveRow));
         int marked = 0;
         for (int i = 0; i < rows.size(); ++i) {
             const QVariantMap verse = rows[i].toMap();
             QQuickItem *placed = placedItem(verses, i);
             if (!placed)
-                continue;   // below the fold, or not built yet
+                continue;   // below the fold
             const bool isMarked = findItem(placed, "verseSlideLive")->isVisible();
             QCOMPARE(isMarked, verse.value("startsSlide").toBool() && verse.value("slide").toInt() == 1);
             marked += isMarked;
@@ -627,10 +629,11 @@ private slots:
         const QVariantList rows = verses->property("model").toList();
         const int secondSlide = rowStartingSlide(rows, 1);
         QVERIFY(secondSlide > 0);
+        QTRY_VERIFY(verses->height() > 0);   // laid out, so every row in view is built
         QTRY_VERIFY(placedItem(verses, secondSlide));
         QTRY_VERIFY(!cutText->busy());   // every placed row's slide is measured
         for (int i = 0; i < rows.size(); ++i) {
-            if (QQuickItem *placed = placedItem(verses, i))   // else below the fold, or not built yet
+            if (QQuickItem *placed = placedItem(verses, i))   // else below the fold
                 QCOMPARE(marked(placed), rows[i].toMap().value("startsSlide").toBool());
         }
         cutText->setOutputSize(QSize(1920, 1080));
