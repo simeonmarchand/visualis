@@ -779,11 +779,16 @@ private slots:
         QTRY_VERIFY(badge->property("active").toBool());
         QVERIFY(!findItem(serviceTile(window, itemTitled("Short"), 0, row), "cutTextBadge")->property("active").toBool());
 
-        const QPoint centre = sceneRect(badge).center().toPoint();
-        QTest::mouseMove(window, centre);
         auto *toolTip = badge->findChild<QObject *>("cutTextToolTip");
         QVERIFY(toolTip);
-        QTRY_VERIFY(toolTip->property("visible").toBool());
+        // The text view places the mark on the next layout pass, so the mouse follows it there.
+        QPoint centre;
+        const auto hoverShowsToolTip = [&] {
+            centre = sceneRect(badge).center().toPoint();
+            QTest::mouseMove(window, centre);
+            return toolTip->property("visible").toBool();
+        };
+        QTRY_VERIFY(hoverShowsToolTip());
         QCOMPARE(toolTip->property("text").toString(), QStringLiteral("The end of the text is cut off on the screen."));
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centre);
         QCOMPARE(m_live->itemIndex(), tooLong);
