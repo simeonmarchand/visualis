@@ -44,23 +44,20 @@ bool isLastStep(const QVariantList &sequence, const QString &groupId)
            }) == 1;
 }
 
-// arrangementPlayed for a song's arrangements as the editors list them.
-QUuid listedArrangementPlayed(const QVariantList &arrangements, const QUuid &id)
+// The arrangements an editor lists, as a song that arrangementPlayed can read. ArrangementEditor also lists menu
+// choices such as "Follow song default". They get a null id, which arrangementPlayed never looks up.
+Song songWithArrangements(const QVariantList &arrangements)
 {
-    QUuid first, byDefault;
+    Song song;
     for (const QVariant &entry : arrangements) {
-        const QVariantMap a = entry.toMap();
-        const QUuid listed = QUuid::fromString(a.value(QStringLiteral("id")).toString());
-        if (listed.isNull())   // a menu choice of ArrangementEditor's, such as "Follow song default"
-            continue;
-        if (listed == id)
-            return listed;
-        if (first.isNull())
-            first = listed;
-        if (a.value(QStringLiteral("isDefault")).toBool())
-            byDefault = listed;
+        const QVariantMap listed = entry.toMap();
+        Arrangement a;
+        a.id = QUuid::fromString(listed.value(QStringLiteral("id")).toString());
+        if (listed.value(QStringLiteral("isDefault")).toBool())
+            song.defaultArrangement = a.id;
+        song.arrangements << a;
     }
-    return byDefault.isNull() ? first : byDefault;
+    return song;
 }
 
 } // namespace
@@ -116,7 +113,7 @@ bool OnAir::removingStep(const QString &id, const QString &arrangementId, const 
         return false;
     const QUuid edited = QUuid::fromString(arrangementId);
     // The one the live item plays once its copy of the song catches up, which can be a new default (#590).
-    if (edited == listedArrangementPlayed(arrangements, item.arrangement))
+    if (edited == arrangementPlayed(songWithArrangements(arrangements), item.arrangement))
         return true;
     // An arrangement the live copy doesn't have yet falls back to the one it plays, so this returns true.
     return arrangementPlayed(item.song, edited) == arrangementPlayed(item.song, item.arrangement);

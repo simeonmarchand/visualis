@@ -8,6 +8,7 @@
 #include "library/songlibrary.h"
 #include "library/templatelibrary.h"
 #include "library/library.h"
+#include "live/airguard.h"
 #include "live/livestate.h"
 #include "live/slidelabel.h"
 #include "song/slidelist.h"
@@ -803,6 +804,19 @@ private slots:
         m_editor->removeArrangement(added);
         QCOMPARE(m_editor->arrangementId(), original);
         QCOMPARE(m_songs->selectedSlides().size(), 5);
+    }
+
+    // The question before the live group's only step goes needs this editor's own list of arrangements to see a
+    // default that the live copy of the song doesn't have yet (#590).
+    void theQuestionAboutTheLiveGroupSeesANewDefault()
+    {
+        const QString added = m_editor->addArrangement("Short");
+        QVERIFY(m_songs->goLive(0));   // the Intro, which plays once
+        const AirGuard guard(m_live);
+        const QString intro = strings(m_editor->groups(), "id")[0];
+        m_editor->makeDefaultArrangement(added);
+        QCOMPARE(m_editor->arrangementId(), added);
+        QVERIFY(guard.onAir().removingStep(m_editor->songId(), added, intro, m_editor->sequence(), m_editor->arrangements()));
     }
 
     void aSongWithoutAnArrangementGetsOneOnTheFirstStepChange()
