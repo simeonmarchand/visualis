@@ -216,8 +216,9 @@ public:
     // Clears the background, or shows it again if it's cleared. Always fades, even when the
     // layer's transition is a cut (#361 fade_background). Returns false when there is no background.
     bool fadeBackground();
-    // Pauses the background's video, or plays it again (#361 play_pause_background). A still
-    // ignores it. A new background starts playing. Returns false when there is no background.
+    // Pauses the background's video, or plays it again (#361 play_pause_background). For a still that
+    // moves through its playlist, this stops or starts its time (#574). Any other still shows no
+    // change. A new background starts playing. Returns false when there is no background.
     bool toggleBackgroundPaused();
     // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
     // a video that loops is muted and one that plays once is heard. A new background starts from its
@@ -283,13 +284,19 @@ public:
     // cleared background, which shows again. Another asset is checked first
     // (setMediaCheck): when its file isn't there the layer stays as it was, backgroundAlert()
     // says why, and it returns false. A solid color (#399) has no file and always shows. A null
-    // background empties the layer.
-    bool setBackground(const BackgroundRef &background, const Transition &transition);
+    // background empties the layer. The layer remembers the media playlist the asset is from
+    // (#574). A slide's background has no playlist.
+    bool setBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist = {});
     // The operator picked `id` from the media library or the picker. `id` is an asset id, a color
     // "#RRGGBB", or empty for none. The background changes with the live item's template's
     // background transition. Any other `id` is refused. It returns false and the layer keeps its
-    // background.
-    Q_INVOKABLE bool pickBackground(const QString &id);
+    // background. `playlist` is the id of the media playlist it was picked in. The background then
+    // moves through that playlist (#574). `playlist` is empty for a pick from anywhere else.
+    Q_INVOKABLE bool pickBackground(const QString &id, const QString &playlist = {});
+    // Moves the background to `asset`, the next file in the layer's playlist (#574), with the transition
+    // of a pick. A video's sound starts from its own end action. A cleared background stays
+    // cleared. Returns false when the file can't be shown, as setBackground() does.
+    bool advanceBackground(const QUuid &asset);
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -419,6 +426,9 @@ signals:
     // Sent when Clear All runs, even if everything was already clear and changed() isn't sent. Clear All
     // is the panic action, so it also ends a test pattern (#426), which isn't live state.
     void allCleared();
+    // Sent when pickBackground() takes a background, even if it was already live and changed() isn't
+    // sent. It comes after changed(). Picking the file on screen again restarts its time (#574).
+    void backgroundPicked();
     void operatorTransitionsChanged();
     // A song wasn't taken live because it's too big to expand; for the operator.
     void refused(const QString &reason);
@@ -476,8 +486,10 @@ private:
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                  const BackgroundRef &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
+    // The background transition of the template the live slide renders with (#531).
+    const Transition &pickTransition() const;
     // setBackground() without changed().
-    bool takeBackground(const BackgroundRef &background, const Transition &transition);
+    bool takeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist = {});
     // The operator's transition for `layer`, kept while it's unset (#414).
     Transition &rememberedTransition(Layer layer);
     const Transition &rememberedTransition(Layer layer) const;

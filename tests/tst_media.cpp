@@ -802,7 +802,7 @@ private slots:
         video.durationMs = 61000;
         video.frameRate = 29.97;
         video.codec = QStringLiteral("H.264");
-        video.atEnd = MediaAsset::AtEnd::Hold;
+        video.atEnd = MediaAsset::AtEnd::Next;
         video.scaling = MediaAsset::Scaling::Fit;
         video.created = QDateTime(QDate(2026, 12, 1), QTime(9, 0, 0, 500), QTimeZone::UTC);
         MediaAsset image;
@@ -810,6 +810,7 @@ private slots:
         image.contentHash = QString(64, u'b');
         image.file = mediaFileFor(image.contentHash, "jpg");
         image.originalName = QStringLiteral("Candles.jpg");
+        image.stillMs = 10'000;
         image.created = video.created;
 
         const MediaJsonResult read = mediaAssetsFromJson(mediaAssetsToJson({video, image}));
@@ -828,11 +829,34 @@ private slots:
         QCOMPARE(v.durationMs, 61000);
         QCOMPARE(v.frameRate, 29.97);
         QCOMPARE(v.codec, video.codec);
-        QCOMPARE(v.atEnd, MediaAsset::AtEnd::Hold);
+        QCOMPARE(v.atEnd, MediaAsset::AtEnd::Next);
         QCOMPARE(v.scaling, MediaAsset::Scaling::Fit);
         QCOMPARE(v.created, video.created);
         QCOMPARE(read.assets[1].kind, MediaAsset::Kind::Image);
         QCOMPARE(read.assets[1].scaling, MediaAsset::Scaling::Default);
+        QCOMPARE(read.assets[1].stillMs, 10'000);
+    }
+
+    // #574: an export made before stills had a length has no such key. A length outside the limits
+    // imports as none, so a damaged export can't flash through the pictures. A video has no length.
+    void mediaJsonWithoutAUsableStillLengthReadsAsNone()
+    {
+        MediaAsset image = asset("Candles.jpg");
+        image.id = QUuid::createUuid();
+        image.stillMs = 10'000;
+        const QByteArray json = mediaAssetsToJson({image});
+        QVERIFY(json.contains("\"stillMs\": 10000"));
+        for (const QByteArray &other : {QByteArray("\"later\": 10000"), QByteArray("\"stillMs\": 5"), QByteArray("\"stillMs\": -5"),
+                                        QByteArray("\"stillMs\": 99999999"), QByteArray("\"stillMs\": \"soon\"")}) {
+            const MediaJsonResult read = mediaAssetsFromJson(QByteArray(json).replace("\"stillMs\": 10000", other));
+            QVERIFY2(read.error.isEmpty(), qPrintable(read.error));
+            QCOMPARE(read.assets.size(), 1);
+            QCOMPARE(read.assets.first().stillMs, 0);
+        }
+        const MediaJsonResult video =
+            mediaAssetsFromJson(QByteArray(json).replace("\"kind\": \"image\"", "\"kind\": \"video\""));
+        QCOMPARE(video.assets.size(), 1);
+        QCOMPARE(video.assets.first().stillMs, 0);
     }
 
     // #420: an export from before scaling has no such key, and one from a later Visualis may have a

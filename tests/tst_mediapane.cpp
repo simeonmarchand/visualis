@@ -58,6 +58,9 @@ private slots:
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(!popupItem(menu, "renameMediaPlaylist")->isVisible());   // All Media is always there
         QVERIFY(!popupItem(menu, "deleteMediaPlaylist")->isVisible());
+        // The arrow keys and Return would still reach a hidden item that is enabled.
+        QVERIFY(!popupItem(menu, "renameMediaPlaylist")->isEnabled());
+        QVERIFY(!popupItem(menu, "deleteMediaPlaylist")->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("visible").toBool());
 
@@ -136,6 +139,92 @@ private slots:
         QCOMPARE(openPlaylistName(window), QStringLiteral("All Media"));
     }
 
+    // #574: the playlist's menu sets how long all its stills stay up. If a length can't be saved, the
+    // dialog stays open and says why.
+    void thePlaylistsMenuSetsHowLongItsStillsStayUp()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove"), other = importImage("Other");
+        const QString loops = playlists()->add("Announcements", {dove, cross});
+        QQuickWindow *window = liveOperatorWindow();
+        QObject *menu = window->findChild<QObject *>("mediaPlaylistMenu");
+        QObject *dialog = window->findChild<QObject *>("stillLengthDialog");
+        QVERIFY(menu && dialog);
+        click(window, item(window, "mediaTab"));
+        click(window, "mediaPlaylistButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!popupItem(menu, "playlistStillLength")->isVisible());   // All Media has no order
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        openPlaylist(window, loops);
+        click(window, "mediaPlaylistButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(popupItem(menu, "playlistStillLength")->isVisible());
+        QVERIFY(trigger(menu, "playlistStillLength"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "stillLengthSubject")->property("text").toString(),
+                 QStringLiteral("2 stills in \"Announcements\""));
+        QCOMPARE(item(window, "stillLengthSeconds")->property("value").toInt(), 10);
+        snapshot(window, "still-length-playlist");
+        {
+            OtherProgram program(m_songs->library()->folder());
+            QVERIFY(program.holdWriteLock());
+            click(window, "stillLengthSave");
+            QTRY_VERIFY(item(window, "stillLengthProblem")->isVisible());
+            QVERIFY(dialog->property("visible").toBool());
+        }
+        // This length is over an hour, and has more milliseconds than an int can hold.
+        dialog->setProperty("seconds", 99'999 * 60);
+        click(window, "stillLengthSave");
+        QTRY_VERIFY(dialog->property("problem").toString().contains("1 second to 1 hour"));
+        QCOMPARE(media()->asset(cross).value("stillMs").toInt(), 0);
+        dialog->setProperty("seconds", 10);
+        click(window, "stillLengthSave");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(media()->asset(cross).value("stillMs").toInt(), 10'000);
+        QCOMPARE(media()->asset(dove).value("stillMs").toInt(), 10'000);
+        QCOMPARE(media()->asset(other).value("stillMs").toInt(), 0);
+
+        // Opened again, it starts from the length the stills now have.
+        QVERIFY(media()->setStillMs({cross, dove}, 30'000));
+        click(window, "mediaPlaylistButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(trigger(menu, "playlistStillLength"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "stillLengthSeconds")->property("value").toInt(), 30);
+    }
+
+    // #574: a click in an open playlist starts a run, and the rail shows the next file. The rail's pause
+    // button stops the clock. The same file clicked in All Media doesn't start a run.
+    void aClickInAPlaylistStartsARun()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        const QString loops = playlists()->add("Announcements", {cross, dove});
+        QVERIFY(media()->setStillMs({cross, dove}, 600'000));
+        QQuickWindow *window = liveOperatorWindow();
+        QQuickItem *next = item(window, "backgroundNext");
+        click(window, item(window, "mediaTab"));
+        click(window, mediaTile(window, cross));
+        QTRY_COMPARE(m_live->backgroundId(), cross);
+        QVERIFY(!next->isVisible());
+
+        openPlaylist(window, loops);
+        click(window, mediaTile(window, cross));
+        QTRY_VERIFY(next->isVisible());
+        QCOMPARE(item(window, "backgroundNextTitle")->property("text").toString(), QStringLiteral("Next: Dove"));
+        QVERIFY(item(window, "backgroundNextTime")->property("text").toString().startsWith("in "));
+        snapshot(window, "rail-next");
+        click(window, "backgroundNextPause");
+        QVERIFY(m_live->backgroundPaused());
+        QTRY_VERIFY(item(window, "backgroundNextTime")->property("text").toString().startsWith("paused, "));
+        snapshot(window, "rail-next-paused");
+
+        m_live->clearBackground();
+        QTRY_VERIFY(!next->isVisible());
+    }
+
     // In a playlist, the tile's menu also moves the file and removes it from the playlist. All Media's
     // order is fixed, so its menu has none of these items.
     void aTilesMenuInAPlaylistMovesAndRemovesTheFile()
@@ -154,7 +243,7 @@ private slots:
         rightClick(window, mediaTile(window, cross));
         QTRY_VERIFY(menu->property("opened").toBool());
         for (const QString &entry : entries)
-            QVERIFY2(!popupItem(menu, entry)->isVisible(), qPrintable(entry));
+            QVERIFY2(!popupItem(menu, entry)->isVisible() && !popupItem(menu, entry)->isEnabled(), qPrintable(entry));
         QCOMPARE(popupItem(menu, "deleteMedia")->property("text").toString(), QStringLiteral("Delete…"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
         QTRY_VERIFY(!menu->property("visible").toBool());

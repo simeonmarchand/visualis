@@ -6,12 +6,16 @@ import Visualis.Ui
 
 // The button above the media grid (#419). Its label is the name of what the grid shows, either All
 // Media or the open playlist. Its menu switches between them, and creates, renames and deletes playlists.
+// It also sets how long the open playlist's stills stay up (#574).
 Button {
     id: bar
     objectName: "mediaPlaylistButton"
 
     property string playlistId: ""   // the open playlist; "" for All Media
     readonly property string playlistName: MediaPlaylists.entries.find(e => e.id === playlistId)?.name ?? ""
+
+    property bool hasStills: false   // the open playlist has an image; set by the pane
+    signal stillLengthRequested()
 
     // Asks for a name and creates a playlist with these files. When there are no files, it opens the new
     // playlist so the operator can add some.
@@ -95,11 +99,13 @@ Button {
             inChoiceList: true
             onTriggered: bar.askNew([])
         }
+        // The items below are also disabled while they're hidden, so the arrow keys pass over them.
         VMenuItem {
             objectName: "renameMediaPlaylist"
             text: "Rename Playlist…"
             inChoiceList: true
             visible: bar.playlistId !== ""
+            enabled: bar.playlistId !== ""
             height: visible ? implicitHeight : 0
             onTriggered: {
                 renameDialog.playlistId = bar.playlistId
@@ -108,10 +114,21 @@ Button {
             }
         }
         VMenuItem {
+            objectName: "playlistStillLength"
+            text: "How Long Stills Stay Up…"
+            inChoiceList: true
+            readonly property bool offered: bar.playlistId !== "" && bar.hasStills
+            visible: offered
+            enabled: offered
+            height: visible ? implicitHeight : 0
+            onTriggered: bar.stillLengthRequested()
+        }
+        VMenuItem {
             objectName: "deleteMediaPlaylist"
             text: "Delete Playlist…"
             inChoiceList: true
             visible: bar.playlistId !== ""
+            enabled: bar.playlistId !== ""
             height: visible ? implicitHeight : 0
             onTriggered: {
                 deleteDialog.playlistId = bar.playlistId

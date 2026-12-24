@@ -147,6 +147,10 @@ ColumnLayout {
             visible: BackgroundPlayer.hasTransport
             player: BackgroundPlayer
         }
+        BackgroundNext {
+            Layout.fillWidth: true
+            visible: BackgroundSequence.active
+        }
 
         Rectangle {
             Layout.fillWidth: true

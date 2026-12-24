@@ -50,6 +50,7 @@ struct MediaCheck {
     MediaAsset::Kind kind = MediaAsset::Kind::Image;
     MediaAsset::AtEnd atEnd = MediaAsset::AtEnd::Loop;   // the asset's (#495), whenever it's known
     MediaAsset::Scaling scaling = MediaAsset::Scaling::Default;   // likewise (#420)
+    qint64 stillMs = 0;   // likewise (#574)
     QString message;   // for the operator; empty when Ok
     std::optional<KnownGood> verified;   // verifyMedia, when Ok
 

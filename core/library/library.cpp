@@ -300,7 +300,7 @@ const std::vector<Migration> &Library::migrations()
         {15, {"ALTER TABLE presentation ADD COLUMN source_size INTEGER NOT NULL DEFAULT -1",
               "ALTER TABLE presentation ADD COLUMN source_modified TEXT NOT NULL DEFAULT ''"}},
         // The video background's end action, 'loop' or 'hold' (#495). Every video imported before
-        // this column existed loops. The column has no CHECK constraint, so #574 can add 'next'
+        // this column existed loops. The column has no CHECK constraint, so #574 added 'next'
         // without rebuilding the table.
         {16, {"ALTER TABLE media_asset ADD COLUMN end_action TEXT NOT NULL DEFAULT 'loop'"}},
         // Which songs were shown (#378), with one entry per song, service and usage day. A usage day
@@ -316,6 +316,10 @@ const std::vector<Migration> &Library::migrations()
         // Each image's or video's scaling, 'default', 'fill' or 'fit' (#420). Media imported before
         // this column existed is on the default. Like end_action, it has no CHECK constraint.
         {18, {"ALTER TABLE media_asset ADD COLUMN scaling TEXT NOT NULL DEFAULT 'default'"}},
+        // How long each still stays up before the next file in its media playlist, in milliseconds
+        // (#574). 0 means it stays until something replaces it. Every still imported before this column
+        // existed has 0.
+        {19, {"ALTER TABLE media_asset ADD COLUMN still_ms INTEGER NOT NULL DEFAULT 0"}},
     };
     return all;
 }

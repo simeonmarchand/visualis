@@ -258,10 +258,10 @@ private slots:
         QTRY_VERIFY(!marker->isVisible());
     }
 
-    // #495: Play Once in a video tile's menu saves the end action on the asset. Videos don't import
-    // offscreen, so the test opens the menu on an image's tile and points it at a video row saved
+    // #495, #574: When It Ends in a video tile's menu saves the end action on the asset. Videos don't
+    // import offscreen, so the test opens the menu on an image's tile and points it at a video row saved
     // directly.
-    void playOnceInTheMediaTileMenuSavesTheChoice()
+    void whenItEndsInTheMediaTileMenuSavesTheChoice()
     {
         const QString cross = importImage("Cross");
         QQuickWindow *window = liveOperatorWindow();
@@ -273,22 +273,71 @@ private slots:
         QVERIFY(MediaStore(*m_songs->library()).save(video).ok);
         auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
         QObject *menu = window->findChild<QObject *>("mediaTileMenu");
-        QObject *playOnce = window->findChild<QObject *>("mediaPlayOnce");
-        QVERIFY(menu && playOnce);
+        QObject *atEnd = window->findChild<QObject *>("mediaAtEnd");
+        QObject *staysUp = window->findChild<QObject *>("mediaStaysUp");
+        QVERIFY(menu && atEnd && staysUp);
         click(window, item(window, "mediaTab"));
         rightClick(window, mediaTile(window, cross));
         QTRY_VERIFY(menu->property("visible").toBool());
-        QVERIFY(!playOnce->property("visible").toBool());   // an image has nothing to loop
-        menu->setProperty("assetId", video.id.toString(QUuid::WithoutBraces));
-        menu->setProperty("isVideo", true);
-        QVERIFY(playOnce->property("visible").toBool());
-        QVERIFY(!playOnce->property("chosen").toBool());
-        // Its Scaling item lines up with the items that leave room for a check (#420).
-        QQuickItem *scaling = submenuItem(menu, window->findChild<QObject *>("mediaScaling"));
-        QVERIFY(scaling && scaling->property("inChoiceList").toBool());
+        QVERIFY(!submenuItem(menu, atEnd)->isVisible());   // an image has no end
+        QVERIFY(submenuItem(menu, staysUp)->isVisible());
+        menu->setProperty("file", QVariantMap{{"id", video.id.toString(QUuid::WithoutBraces)}, {"kind", "video"},
+                                              {"atEnd", "loop"}, {"scaling", "default"}});
+        QVERIFY(submenuItem(menu, atEnd)->isVisible());
+        QVERIFY(!submenuItem(menu, staysUp)->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(atEnd, "open"));
+        QTRY_VERIFY(atEnd->property("opened").toBool());
+        QVERIFY(popupItem(atEnd, "mediaAtEnd_loop")->property("chosen").toBool());
+        QVERIFY(!popupItem(atEnd, "mediaAtEnd_next")->property("chosen").toBool());
+        snapshot(window, "media-tile-when-it-ends");
 
-        QVERIFY(QMetaObject::invokeMethod(playOnce, "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(popupItem(atEnd, "mediaAtEnd_hold"), "triggered"));
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("hold"));
+        QVERIFY(QMetaObject::invokeMethod(popupItem(atEnd, "mediaAtEnd_next"), "triggered"));
+        QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("next"));
+    }
+
+    // #574: Stays Up in a still's menu saves its length. If the menu doesn't offer the current length, it
+    // lists and checks that length too. Other… opens the length dialog with that length.
+    void staysUpInTheMediaTileMenuSavesTheLength()
+    {
+        const QString cross = importImage("Cross");
+        QQuickWindow *window = liveOperatorWindow();
+        auto *media = m_engine->singletonInstance<MediaLibrary *>("Visualis.Ui", "MediaLibrary");
+        QObject *menu = window->findChild<QObject *>("mediaTileMenu");
+        QObject *staysUp = window->findChild<QObject *>("mediaStaysUp");
+        QObject *dialog = window->findChild<QObject *>("stillLengthDialog");
+        QVERIFY(menu && staysUp && dialog);
+        const auto open = [&] {
+            rightClick(window, mediaTile(window, cross));
+            return QTest::qWaitFor([&] { return menu->property("opened").toBool(); })
+                   && QMetaObject::invokeMethod(staysUp, "open")
+                   && QTest::qWaitFor([&] { return staysUp->property("opened").toBool(); });
+        };
+        click(window, item(window, "mediaTab"));
+        QVERIFY(open());
+        QVERIFY(popupItem(staysUp, "mediaStaysUp_none")->property("chosen").toBool());
+        QVERIFY(QMetaObject::invokeMethod(popupItem(staysUp, "mediaStaysUp_10000"), "triggered"));
+        QCOMPARE(media->asset(cross).value("stillMs").toInt(), 10'000);
+        QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        QVERIFY(media->setStillMs({cross}, 42'000));
+        QVERIFY(open());
+        QQuickItem *own = popupItem(staysUp, "mediaStaysUp_42000");
+        QVERIFY(own && own->property("chosen").toBool());
+        QCOMPARE(own->property("text").toString(), QStringLiteral("0:42"));
+        QQuickItem *other = popupItem(staysUp, "mediaStaysUp_other");
+        QVERIFY(other);
+        snapshot(window, "media-tile-stays-up");
+        QVERIFY(QMetaObject::invokeMethod(other, "triggered"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "stillLengthSeconds")->property("value").toInt(), 42);
+        snapshot(window, "still-length-one-file");
+        click(window, "stillLengthReset");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(media->asset(cross).value("stillMs").toInt(), 0);
     }
 
     // #420: Fit in a tile's Scaling menu saves the choice on the file. The menu says what Default

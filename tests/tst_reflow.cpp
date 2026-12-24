@@ -1,9 +1,12 @@
 #include "library/heldtyping.h"
+#include "library/medialibrary.h"
+#include "library/mediaplaylists.h"
 #include "library/songeditor.h"
 #include "operatorharness.h"
 #include "song/songtext.h"
 
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -559,6 +562,29 @@ private slots:
         QTRY_VERIFY(QGuiApplication::clipboard()->text().contains("xAmazing"));
         clickPlaced(window, "dismissDeletedTyping");
         QTRY_VERIFY(!item(window, "deletedTyping")->isVisible());
+    }
+
+    // The banner for a file that a playlist skipped (#574) doesn't take the place of the typing's banner.
+    void theTypingsBannerShowsBesideASkippedFiles()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        QVERIFY(media()->setStillMs({cross, dove}, 60'000));
+        const MediaSnapshot files = media()->snapshot();
+        QVERIFY(QFile::remove(files.folder + u'/' + files.assets.value(QUuid::fromString(dove)).file));
+        const QString announcements = playlists()->add("Announcements", {cross, dove});
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QVERIFY(session(window)->deleteSong());
+        QTRY_VERIFY(item(window, "deletedTyping")->isVisible());
+
+        QVERIFY(m_live->pickBackground(cross, announcements));
+        QQuickItem *skipped = item(window, "backgroundAlert");
+        QTRY_VERIFY(skipped->isVisible());
+        QVERIFY2(skipped->property("text").toString().contains("Dove.png"), qPrintable(skipped->property("text").toString()));
+        QQuickItem *typing = item(window, "deletedTyping");
+        QVERIFY(typing->isVisible());
+        QTRY_VERIFY(skipped->y() >= typing->y() + typing->height());
+        snapshot(window, "banners-together");
     }
 
 private:
