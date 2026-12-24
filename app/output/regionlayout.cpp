@@ -15,7 +15,7 @@ QSize measuringSize(qreal aspect)
     return std::isfinite(aspect) && aspect > 0 ? QSize(qMax(1, qRound(1080 * aspect)), 1080) : QSize();
 }
 
-RegionLayout::RegionLayout(const RegionStyle &style, QSize outputSize)
+RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
     : m_lineHeight(style.lineHeight), m_outputHeight(outputSize.height())
 {
     const double width = outputSize.width() * style.frame.width();
@@ -55,33 +55,58 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
     layout.setTextOption(option);
 
     double height = 0;
+    double lastLine = 0;
     double widest = 0;
     int lines = 0;
     layout.beginLayout();
     for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
         line.setLineWidth(m_area.width());
-        height += line.height() * m_lineHeight;   // as Text's proportional lineHeight
+        lastLine = line.height();
+        height += lastLine * m_lineHeight;   // as Text's proportional lineHeight
         widest = std::max(widest, line.naturalTextWidth());
         if (++lines > 1 && height > m_area.height())
             return {false, true};
     }
     layout.endLayout();
+    // Text.Fit counts the last line's full height when lineHeight is below 1.
+    if (asOutput && m_lineHeight < 1)
+        height += lastLine * (1 - m_lineHeight);
     const bool tooWide = widest > m_area.width();
     return {!tooWide && height <= m_area.height(), lines == 1 && tooWide};
 }
 
 namespace {
 
+// This is a <font size> tag's share of the size of the words around it, stored on a format.
+constexpr int kShare = QTextFormat::UserProperty;
+
 struct MarkedText {
     QString text;
     QList<QTextLayout::FormatRange> formats;
+
+    // Returns the formats for words of `pixelSize`. The tagged text is sized in floats, as StyledText sizes
+    // it. A float rounds 70% of 45 and 85 px up, and a double would round it down.
+    QList<QTextLayout::FormatRange> formatsAt(int pixelSize) const
+    {
+        QList<QTextLayout::FormatRange> sized = formats;
+        for (QTextLayout::FormatRange &range : sized) {
+            if (range.format.hasProperty(kShare))
+                range.format.setProperty(QTextFormat::FontPixelSize,
+                                         qRound(float(pixelSize) * float(range.format.doubleProperty(kShare))));
+        }
+        return sized;
+    }
+
+    bool hasSizeTags() const
+    {
+        return std::ranges::any_of(formats, [](const QTextLayout::FormatRange &range) { return range.format.hasProperty(kShare); });
+    }
 };
 
 // Parses `styled` the way QML's Text.StyledText does. A run of spaces becomes one space. The tags that
 // scripture's expansion writes (<font size>, <i>, <br>) become formats and line breaks. Colors are skipped
-// because they don't change the layout. `fullPixelSize` is the text's size before it shrinks. Text.Fit
-// keeps <font size> text at its share of that size, however small the surrounding text gets.
-MarkedText readStyled(const QString &styled, int fullPixelSize)
+// because they don't change the layout.
+MarkedText readStyled(const QString &styled)
 {
     static const QRegularExpression token(
         QStringLiteral("<br>|<(/?)(i|font)(?: size=\"([12])\")?[^>]*>|&(amp|lt|gt|quot);|\\s+"),
@@ -127,8 +152,7 @@ MarkedText readStyled(const QString &styled, int fullPixelSize)
             if (m.captured(2) == QLatin1String("i"))
                 format.setFontItalic(true);
             else if (m.hasCaptured(3))   // StyledText's sizes 1 and 2
-                format.setProperty(QTextFormat::FontPixelSize,
-                                   qRound(fullPixelSize * (m.captured(3) == QLatin1String("1") ? 0.7 : 0.8)));
+                format.setProperty(kShare, m.captured(3) == QLatin1String("1") ? 0.7 : 0.8);
             open << format;
         }
     }
@@ -137,40 +161,65 @@ MarkedText readStyled(const QString &styled, int fullPixelSize)
     return out;
 }
 
+// This is one region's text, as the audience output lays it out.
+class RegionText
+{
+public:
+    RegionText(const ContentRegion &region, QSizeF outputSize)
+        : m_layout(region.style, outputSize),
+          m_full(m_layout.pixelSize(region.style.maxSize)),
+          // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
+          m_smallest(std::min(m_layout.pixelSize(region.style.minSize), m_full))
+    {
+        m_layout.setFontFamily(region.style.fontFamily);   // Text takes "" as a family of its own, not as the app's font
+        if (region.styled)
+            m_marked = readStyled(region.text);
+        else
+            m_marked.text = QString(region.text).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
+        // Text doesn't draw an empty line after a break at the very end.
+        if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
+            m_marked.text.chop(1);
+    }
+
+    bool hasRoom() const { return !m_layout.area().isEmpty(); }
+    bool hasSizeTags() const { return m_marked.hasSizeTags(); }
+    int full() const { return m_full; }
+    int smallest() const { return m_smallest; }
+    RegionLayout::Drawn drawnAt(int pixelSize) const
+    {
+        return m_layout.draw(m_marked.text, pixelSize, m_marked.formatsAt(pixelSize), true);
+    }
+
+private:
+    RegionLayout m_layout;
+    int m_full;
+    int m_smallest;
+    MarkedText m_marked;
+};
+
 } // namespace
+
+int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
+{
+    const RegionText text(region, outputSize);
+    if (!text.hasSizeTags() || !text.hasRoom() || text.drawnAt(text.full()).fits)
+        return text.full();
+    int fits = text.smallest();   // or nothing does, and Text elides at this size
+    int tooLarge = text.full();
+    while (tooLarge - fits > 1) {
+        const int size = (fits + tooLarge) / 2;
+        (text.drawnAt(size).fits ? fits : tooLarge) = size;
+    }
+    return fits;
+}
 
 bool textIsCut(const ContentRegion &region, QSize outputSize)
 {
-    RegionLayout layout(region.style, outputSize);
-    if (layout.area().isEmpty())
+    const RegionText text(region, outputSize);
+    if (!text.hasRoom())
         return !region.text.isEmpty();
-    layout.setFontFamily(region.style.fontFamily);   // Text takes "" as a family of its own, not as the app's font
-    const int full = layout.pixelSize(region.style.maxSize);
-    // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
-    const int smallest = std::min(layout.pixelSize(region.style.minSize), full);
-
-    MarkedText marked;
-    if (region.styled)
-        marked = readStyled(region.text, full);
-    else
-        marked.text = QString(region.text).replace(QLatin1Char('\n'), QChar(QChar::LineSeparator));
-    // Text draws no empty line after a break at the very end.
-    if (marked.text.endsWith(QChar(QChar::LineSeparator)))
-        marked.text.chop(1);
-
-    const auto drawnAt = [&](int pixelSize) { return layout.draw(marked.text, pixelSize, marked.formats, true); };
-    if (!drawnAt(smallest).cut)
-        return false;
-    // Verse numbers don't shrink, so the lines can break better at a size above the smallest. Text.Fit
-    // tries the full size first. It then repeatedly halves the distance to the smallest size and keeps a
-    // size that fits.
-    double size = full;
-    for (int tried = 0; int(size) > smallest; size = (smallest + size) / 2) {
-        if (int(size) != tried && drawnAt(int(size)).fits)
-            return false;
-        tried = int(size);
-    }
-    return true;
+    // All of the text shrinks together, so text that is cut at the smallest size is cut at every size.
+    return text.drawnAt(text.smallest()).cut;
 }
 
 } // namespace visualis
