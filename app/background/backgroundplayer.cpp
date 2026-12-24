@@ -27,7 +27,7 @@ struct BackgroundPlayer::Slot {
     quint64 imageGeneration = 0;   // so each new still is a new URL, which QML loads afresh
     bool playsOnce = false;
 
-    bool muted() const { return layer.muted.value_or(layer.runMuted || !playsOnce); }
+    bool muted() const { return layer.muted.value_or(!playsOnce); }
     void setPlaysOnce(bool once)
     {
         playsOnce = once;
@@ -775,7 +775,7 @@ bool BackgroundPlayer::fitsAsset(const QString &scaling, const QString &kind) co
 void BackgroundPlayer::reportShowing()
 {
     if (m_live)
-        m_live->backgroundShowing(showing().mediaAsset(), !m_slots[m_front]->playsOnce, !transport());
+        m_live->backgroundShowing(showing().mediaAsset(), !m_slots[m_front]->playsOnce);
 }
 
 bool BackgroundPlayer::muted() const

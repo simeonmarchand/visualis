@@ -26,8 +26,7 @@ RowLayout {
         objectName: "backgroundNextTitle"
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        // A video's own speaker button shows its mute, so this is for a still.
-        text: (next.isStill && LiveState.backgroundRunMuted ? "Next (muted): " : "Next: ") + BackgroundSequence.nextTitle
+        text: "Next: " + BackgroundSequence.nextTitle
         textFormat: Text.PlainText
         font: Theme.fontCaption
         color: Theme.textSecondary

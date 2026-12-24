@@ -174,7 +174,7 @@ While the playlist runs, the **Background** card shows the next file. For a pict
 
 - To stop the playlist, pause it, pick another background, or click **None**. A slide with its own background also stops the playlist. A slide without one leaves the playlist running behind the text.
 - If you clear the background, the playlist waits. When you show the background again, a picture gets its full time.
-- If you mute a video, the playlist's later videos start muted too, until you turn the sound back on, pick another file, or the playlist stops. If you set up a key or MIDI note for mute, it also works while a picture is up. The **Background** card then says **Next (muted)**.
+- If you mute a video, only that video is muted. The next one starts with sound, unless it loops.
 - Black and the logo don't stop the playlist.
 - If a file is missing or won't open, Visualis skips it. A banner above the panes names the file.
 

@@ -110,9 +110,6 @@ struct BackgroundLayer {
     // The media playlist the operator started the background from (#574). The background moves through
     // it by itself. Null for a background that isn't from a playlist.
     QUuid playlist;
-    // The operator muted this run through the playlist on an earlier file, or on this one if it's a
-    // still (#574). A video then starts muted unless `muted` says otherwise. The crash journal doesn't keep it.
-    bool runMuted = false;
 
     bool operator==(const BackgroundLayer &) const = default;
 };

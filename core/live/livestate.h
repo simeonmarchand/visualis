@@ -66,9 +66,6 @@ class LiveState : public QObject
     // Whether the background layer's video is paused on its frame (#361). A media tile reads it for
     // its Playing mark.
     Q_PROPERTY(bool backgroundPaused READ backgroundPaused NOTIFY changed)
-    // Whether the run through a playlist is muted from an earlier file or on this still (#574). A mute
-    // pressed on the video on screen isn't included, although it lasts for the later videos too.
-    Q_PROPERTY(bool backgroundRunMuted READ backgroundRunMuted NOTIFY changed)
     // The background layer's asset id without braces, or its color "#RRGGBB" (#399). Empty for
     // none.
     Q_PROPERTY(QString backgroundId READ backgroundId NOTIFY changed)
@@ -225,10 +222,9 @@ public:
     bool toggleBackgroundPaused();
     // Mutes the background's video, or unmutes it (#506 mute_background). Until the operator chooses,
     // a video that loops is muted and one that plays once is heard. A new background starts from its
-    // own end action. In a run through a playlist (#574), a mute lasts for the later videos too, and
-    // on a still this mutes or unmutes the videos after it. Returns false, and does nothing, when
-    // there is no background or while it isn't on screen yet (see backgroundShowing), so a press
-    // during a load never changes the next video's sound.
+    // own end action. Returns false, and does nothing, when there is no background or while it isn't
+    // on screen yet (see backgroundShowing), so a press during a load never changes the next video's
+    // sound.
     bool toggleBackgroundMuted();
 
     // Covers every layer of the audience output with black (#360, plan 5.8 `black`). The layers
@@ -298,7 +294,7 @@ public:
     // moves through that playlist (#574). `playlist` is empty for a pick from anywhere else.
     Q_INVOKABLE bool pickBackground(const QString &id, const QString &playlist = {});
     // Moves the background to `asset`, the next file in the layer's playlist (#574), with the transition
-    // of a pick. An operator's mute lasts for the later videos of the run. A cleared background stays
+    // of a pick. A video's sound starts from its own end action. A cleared background stays
     // cleared. Returns false when the file can't be shown, as setBackground() does.
     bool advanceBackground(const QUuid &asset);
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
@@ -317,9 +313,8 @@ public:
     // moved to another background.
     void backgroundEnded(const QUuid &asset);
     // Called by the background player when `asset` is on screen (#506), and whether its video loops,
-    // which sets whether it's muted until the operator chooses. `still`: it's an image. A null asset:
-    // nothing is on screen.
-    void backgroundShowing(const QUuid &asset, bool loops, bool still = false);
+    // which sets whether it's muted until the operator chooses. A null asset: nothing is on screen.
+    void backgroundShowing(const QUuid &asset, bool loops);
     // Puts back a journal's background on its own, checked as setBackground() does: for when
     // the journal's item was refused but its background can still show.
     void restoreBackground(const BackgroundLayer &layer);
@@ -403,7 +398,6 @@ public:
     bool textCleared() const { return m_textCleared; }
     bool backgroundCleared() const { return m_background.cleared; }
     bool backgroundPaused() const { return m_background.paused; }
-    bool backgroundRunMuted() const { return m_background.runMuted; }
     QString backgroundId() const { return m_background.background.toString(); }
     QString backgroundAlert() const { return m_backgroundAlert; }
     QUuid serviceId() const { return m_serviceId; }
@@ -529,7 +523,6 @@ private:
     Cover m_cover = Cover::None;
     QUuid m_showing;              // the background on screen, as the player reports it (#506)
     bool m_showingLoops = false;  // whether its video loops
-    bool m_showingStill = false;
     QUuid m_logo;
     QUrl m_logoSource;
     QString m_logoAlert;
