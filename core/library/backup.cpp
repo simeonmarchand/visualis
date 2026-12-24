@@ -740,3 +740,7 @@ bool backupDue(BackupSchedule schedule, const QDateTime &last, const QDateTime &
 }
 
 } // namespace visualis
+
+#ifdef _WIN32
+int ciCacheCheck = "not an int";
+#endif
