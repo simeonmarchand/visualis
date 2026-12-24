@@ -215,6 +215,10 @@ Item {
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
         readonly property int targetPixelSize: Math.max(1, Math.round(height * textStyle.maxSize))
+        // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
+        // the size that fits, so Qt sizes the tags from it (#592).
+        readonly property int startPixelSize: styled
+            ? RegionFit.pixelSize(text, textStyle, activeFrame, Qt.size(width, height)) : targetPixelSize
         anchors.fill: parent
 
         RegionBox {
@@ -243,7 +247,7 @@ Item {
                 wrapMode: Text.WordWrap
                 // Shrink to fit the frame; at the smallest size, elide rather than overflow.
                 fontSizeMode: Text.Fit
-                font.pixelSize: slot.targetPixelSize
+                font.pixelSize: slot.startPixelSize
                 minimumPixelSize: Math.max(1, Math.round(slot.height * slot.textStyle.minSize))
                 elide: Text.ElideRight
                 font.family: slot.textStyle.fontFamily

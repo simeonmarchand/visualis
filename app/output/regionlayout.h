@@ -31,14 +31,14 @@ public:
         bool cut;
     };
 
-    RegionLayout(const RegionStyle &style, QSize outputSize);
+    RegionLayout(const RegionStyle &style, QSizeF outputSize);
 
     QSizeF area() const { return m_area; }
     // Converts a fraction of the output's height to a font size. Fonts take only whole pixels.
     int pixelSize(double size) const;
     void setFontFamily(const QString &family) { m_font.setFamily(family); }
-    // `asOutput` spaces the letters by the font's design metrics, as Text does. The splitter doesn't use
-    // it, so readings keep their current breaks.
+    // `asOutput` spaces the letters by the font's design metrics and measures the last line as Text does.
+    // The splitter doesn't use it, so readings keep their current breaks.
     Drawn draw(const QString &text, int pixelSize, const QList<QTextLayout::FormatRange> &formats = {},
                bool asOutput = false) const;
 
@@ -46,8 +46,14 @@ private:
     QFont m_font;        // everything but the size
     QSizeF m_area;       // where text goes, in pixels
     double m_lineHeight;
-    int m_outputHeight;
+    double m_outputHeight;
 };
+
+// Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
+// the style's largest size, and Text.Fit shrinks it. Text with those tags starts at the largest whole size
+// at which it fits, between the style's largest and smallest sizes. The tags keep their share of each size.
+// If the text fits at none of these sizes, it starts at the smallest.
+int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns whether the audience output cuts off the end of `region`'s text. This is C++ because laying out
 // one long slide in a hidden AudienceLyrics takes up to 70 ms (#583). tst_regionlayout compares the answer
