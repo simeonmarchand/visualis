@@ -40,16 +40,28 @@ ServiceMenu {
         height: visible ? implicitHeight : 0
     }
 
-    // A submenu that only some kinds of file have. Its item in this menu comes from the delegate.
-    component KindMenu: VMenu {
-        property bool offered: true
+    // A submenu for one of a few fixed choices. The file's current one is checked.
+    component FixedChoices: VMenu {
+        id: fixed
+        property var choices: []        // each is {value, text}
+        property string current: ""
+        property string choicePrefix    // starts each item's object name, before the value
+        signal picked(string value)
         minimumWidth: 160
+
+        Repeater {
+            model: fixed.choices
+            delegate: VMenuItem {
+                required property var modelData
+                objectName: fixed.choicePrefix + modelData.value
+                text: modelData.text
+                inChoiceList: true
+                chosen: fixed.current === modelData.value
+                onTriggered: fixed.picked(modelData.value)
+            }
+        }
     }
-    delegate: VMenuItem {
-        readonly property KindMenu kindMenu: subMenu as KindMenu
-        visible: kindMenu?.offered ?? true
-        height: visible ? implicitHeight : 0
-    }
+
     VMenuItem {
         objectName: "addMediaToService"
         text: tileMenu.addToServiceText
@@ -62,80 +74,54 @@ ServiceMenu {
         onNewPlaylistRequested: tileMenu.newPlaylistRequested()
     }
     // What a video does when it ends (#495). Next goes on through the playlist it was started from (#574).
-    KindMenu {
+    FixedChoices {
         objectName: "mediaAtEnd"
         title: "When It Ends"
         offered: tileMenu.isVideo
-
-        Repeater {
-            model: [{ value: "loop", text: "Loop" },
-                    { value: "hold", text: "Hold the Last Frame" },
-                    { value: "next", text: "Next in Playlist" }]
-            delegate: VMenuItem {
-                required property var modelData
-                objectName: "mediaAtEnd_" + modelData.value
-                text: modelData.text
-                inChoiceList: true
-                chosen: tileMenu.file.atEnd === modelData.value
-                onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, modelData.value)
-            }
-        }
+        choicePrefix: "mediaAtEnd_"
+        choices: [{ value: "loop", text: "Loop" },
+                  { value: "hold", text: "Hold the Last Frame" },
+                  { value: "next", text: "Next in Playlist" }]
+        current: tileMenu.file.atEnd ?? ""
+        onPicked: value => MediaLibrary.setAtEnd(tileMenu.assetId, value)
     }
-    // How long a still stays up before the next file in its playlist (#574).
-    KindMenu {
-        id: staysUp
+    // How long a still stays up before the next file in its playlist (#574). The ids are milliseconds.
+    ChoiceMenu {
         objectName: "mediaStaysUp"
         title: "Stays Up"
         offered: !tileMenu.isVideo
-        readonly property int current: tileMenu.file.stillMs ?? 0
-        readonly property var choices: [{ ms: 0, text: "Until Replaced" },
-                                        { ms: 5000, text: "5 seconds" },
-                                        { ms: 10000, text: "10 seconds" },
-                                        { ms: 15000, text: "15 seconds" },
-                                        { ms: 30000, text: "30 seconds" },
-                                        { ms: 60000, text: "1 minute" }]
+        minimumWidth: 160
+        noneText: "Until Replaced"
+        noneObjectName: "mediaStaysUp_none"
+        entryObjectNamePrefix: "mediaStaysUp_"
+        entries: [{ id: "5000", name: "5 seconds" },
+                  { id: "10000", name: "10 seconds" },
+                  { id: "15000", name: "15 seconds" },
+                  { id: "30000", name: "30 seconds" },
+                  { id: "60000", name: "1 minute" }]
+        chosen: (tileMenu.file.stillMs ?? 0) > 0 ? String(tileMenu.file.stillMs) : ""
+        unlistedEntry: ({ id: chosen, name: tileMenu.file.stillLength ?? "" })
+        onPicked: entry => MediaLibrary.setStillMs([tileMenu.assetId], Number(entry.id))
 
-        Repeater {
-            model: staysUp.choices
-            delegate: VMenuItem {
-                required property var modelData
-                objectName: "mediaStaysUp_" + modelData.ms
-                text: modelData.text
-                inChoiceList: true
-                chosen: staysUp.current === modelData.ms
-                onTriggered: MediaLibrary.setStillMs([tileMenu.assetId], modelData.ms)
-            }
-        }
         VMenuItem {
             objectName: "mediaStaysUp_other"
-            text: chosen ? "Other (" + tileMenu.file.stillLength + ")…" : "Other…"
+            text: "Other…"
             inChoiceList: true
-            chosen: !staysUp.choices.some(c => c.ms === staysUp.current)
             onTriggered: tileMenu.stillLengthRequested()
         }
     }
     // How the file is sized to the output (#420). The Default item says what it currently does for this file.
-    VMenu {
-        id: scalingMenu
+    FixedChoices {
         objectName: "mediaScaling"
         title: "Scaling"
-        minimumWidth: 160
         readonly property bool defaultFits: BackgroundPlayer.fillMode !== ""
                                             && BackgroundPlayer.fitsAsset("default", tileMenu.isVideo ? "video" : "image")
-
-        Repeater {
-            model: [{ value: "default", text: scalingMenu.defaultFits ? "Default (Fit)" : "Default (Fill)" },
-                    { value: "fill", text: "Fill" },
-                    { value: "fit", text: "Fit" }]
-            delegate: VMenuItem {
-                required property var modelData
-                objectName: "mediaScaling_" + modelData.value
-                text: modelData.text
-                inChoiceList: true
-                chosen: tileMenu.file.scaling === modelData.value
-                onTriggered: MediaLibrary.setScaling(tileMenu.assetId, modelData.value)
-            }
-        }
+        choicePrefix: "mediaScaling_"
+        choices: [{ value: "default", text: defaultFits ? "Default (Fit)" : "Default (Fill)" },
+                  { value: "fill", text: "Fill" },
+                  { value: "fit", text: "Fit" }]
+        current: tileMenu.file.scaling ?? ""
+        onPicked: value => MediaLibrary.setScaling(tileMenu.assetId, value)
     }
     PlaylistItem {
         objectName: "moveMediaEarlier"

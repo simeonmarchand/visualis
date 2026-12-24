@@ -24,7 +24,12 @@ Menu {
 
     implicitWidth: Math.min(Math.max(minimumWidth, widestItem + leftPadding + rightPadding), maximumWidth)
     padding: Theme.xs
-    delegate: VMenuItem {}
+    // False leaves this menu out of the menu it is a submenu of.
+    property bool offered: true
+    delegate: VMenuItem {
+        visible: (subMenu as VMenu)?.offered ?? true
+        height: visible ? implicitHeight : 0   // no gap
+    }
 
     CountsAsOpen { open: menu.visible }
     // The menu closes on the first click of a double-click on an item, so the second click would

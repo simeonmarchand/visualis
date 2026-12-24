@@ -297,8 +297,8 @@ private slots:
         QCOMPARE(media->asset(video.id.toString()).value("atEnd"), QVariant("next"));
     }
 
-    // #574: Stays Up in a still's menu saves its length. A length the menu doesn't list has its check on
-    // Other…, which opens the length dialog.
+    // #574: Stays Up in a still's menu saves its length. A length the menu doesn't offer is listed and
+    // checked too, and Other… opens the length dialog on it.
     void staysUpInTheMediaTileMenuSavesTheLength()
     {
         const QString cross = importImage("Cross");
@@ -316,7 +316,7 @@ private slots:
         };
         click(window, item(window, "mediaTab"));
         QVERIFY(open());
-        QVERIFY(popupItem(staysUp, "mediaStaysUp_0")->property("chosen").toBool());
+        QVERIFY(popupItem(staysUp, "mediaStaysUp_none")->property("chosen").toBool());
         QVERIFY(QMetaObject::invokeMethod(popupItem(staysUp, "mediaStaysUp_10000"), "triggered"));
         QCOMPARE(media->asset(cross).value("stillMs").toInt(), 10'000);
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
@@ -324,17 +324,18 @@ private slots:
 
         QVERIFY(media->setStillMs({cross}, 42'000));
         QVERIFY(open());
+        QQuickItem *own = popupItem(staysUp, "mediaStaysUp_42000");
+        QVERIFY(own && own->property("chosen").toBool());
+        QCOMPARE(own->property("text").toString(), QStringLiteral("0:42"));
         QQuickItem *other = popupItem(staysUp, "mediaStaysUp_other");
-        QVERIFY(other && other->property("chosen").toBool());
-        QCOMPARE(other->property("text").toString(), QStringLiteral("Other (0:42)…"));
-        QVERIFY(other->y() > popupItem(staysUp, "mediaStaysUp_60000")->y());
+        QVERIFY(other);
         snapshot(window, "media-tile-stays-up");
         QVERIFY(QMetaObject::invokeMethod(other, "triggered"));
         QVERIFY(QMetaObject::invokeMethod(menu, "dismiss"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QCOMPARE(item(window, "stillLengthSeconds")->property("value").toInt(), 42);
         snapshot(window, "still-length-one-file");
-        click(window, "stillLengthNone");
+        click(window, "stillLengthReset");
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(media->asset(cross).value("stillMs").toInt(), 0);
     }

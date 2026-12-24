@@ -105,6 +105,7 @@ qt_add_qml_module(visualis_ui
         qml/SongRow.qml
         qml/ServiceMenu.qml
         qml/ServicePane.qml
+        qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml

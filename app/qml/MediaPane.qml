@@ -61,9 +61,11 @@ ColumnLayout {
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         enabled: SongLibrary.error === ""
-        stills: pane.playlistStills
-        onStillLengthRequested: stillLengthDialog.openFor(
-            stills, (stills.length === 1 ? "1 still in \"" : stills.length + " stills in \"") + playlistName + "\"")
+        hasStills: pane.playlistStills.length > 0
+        onStillLengthRequested: {
+            const count = pane.playlistStills.length
+            stillLengthDialog.openFor(pane.playlistStills, (count === 1 ? "1 still" : count + " stills") + " in \"" + playlistName + "\"")
+        }
         // Moves focus out of the filter. Otherwise focus returns to the filter when the menu closes, and
         // the keys stop controlling the output.
         onPressed: pane.forceActiveFocus()

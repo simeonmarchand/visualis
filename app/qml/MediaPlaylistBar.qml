@@ -14,7 +14,7 @@ Button {
     property string playlistId: ""   // the open playlist; "" for All Media
     readonly property string playlistName: MediaPlaylists.entries.find(e => e.id === playlistId)?.name ?? ""
 
-    property var stills: []   // the open playlist's images, as MediaLibrary.assets has them; set by the pane
+    property bool hasStills: false   // the open playlist has an image; set by the pane
     signal stillLengthRequested()
 
     // Asks for a name and creates a playlist with these files. When there are no files, it opens the new
@@ -115,7 +115,7 @@ Button {
             objectName: "playlistStillLength"
             text: "How Long Stills Stay Up…"
             inChoiceList: true
-            visible: bar.playlistId !== "" && bar.stills.length > 0
+            visible: bar.playlistId !== "" && bar.hasStills
             height: visible ? implicitHeight : 0
             onTriggered: bar.stillLengthRequested()
         }
