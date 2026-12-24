@@ -2600,6 +2600,29 @@ private slots:
         QCOMPARE(previewStyle(1), filled);
     }
 
+    // A slide whose text is smaller than the template's smallest size keeps a smallest size of its own, so
+    // its growth can be reset, alone or with other slides (#402).
+    void resettingTheScalingOfSmallText()
+    {
+        const RegionStyle base = previewStyle(1);
+        QVERIFY(base.minSize > 0.03);
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideTextSize(0.03, false);
+        m_editor->setSlideScaling("fill");
+        const RegionStyle small = previewStyle(1);
+        m_editor->selectSlide(slideKey(2), true);
+        m_editor->setSlideScaling("fill");
+        m_editor->resetSlideScaling();
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        QCOMPARE(previewStyle(1).maxSize, 0.03);
+        QCOMPARE(previewStyle(1).minSize, 0.03);
+        QVERIFY(!previewStyle(1).growToFit);
+        QCOMPARE(previewStyle(2), base);
+        m_editor->undo();
+        QCOMPARE(previewStyle(1), small);
+        QVERIFY(previewStyle(2).growToFit);
+    }
+
     // Paste Style copies the Scaling choice and the fill behind the lines (#402).
     void pasteStyleCopiesGrowthAndTheLineFill()
     {

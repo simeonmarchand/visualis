@@ -1221,10 +1221,7 @@ void SongEditor::setSlideScaling(const QString &scaling)
 
 void SongEditor::resetSlideScaling()
 {
-    editSelectedRegion([&](QJsonObject &o, const Template &) {
-        overrides::resetTextScaling(o, m_regionId);
-        return QString();
-    });
+    editSelectedRegion([&](QJsonObject &o, const Template &t) { return overrides::resetTextScaling(o, m_regionId, t); });
 }
 
 void SongEditor::clearSelection()

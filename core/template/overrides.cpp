@@ -139,6 +139,12 @@ QString setProperties(QJsonObject &overrides, const QString &regionId, const QLi
     return {};
 }
 
+static void removeTextScaling(QJsonObject &overrides, const QString &regionId)
+{
+    resetProperty(overrides, regionId, QStringLiteral("minSize"));
+    resetProperty(overrides, regionId, QStringLiteral("growToFit"));
+}
+
 QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Template &tmpl, TextScaling scaling)
 {
     const TextRegion *region = tmpl.region(regionId);
@@ -147,7 +153,7 @@ QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Te
         return {};
     const RegionStyle chosen = withTextScaling(*style, scaling, region->style);
     QJsonObject edited = overrides;
-    resetTextScaling(edited, regionId);
+    removeTextScaling(edited, regionId);
     QList<std::pair<QString, QJsonValue>> own;
     if (chosen.minSize != region->style.minSize)
         own.append({QStringLiteral("minSize"), chosen.minSize});
@@ -159,10 +165,15 @@ QString setTextScaling(QJsonObject &overrides, const QString &regionId, const Te
     return problem;
 }
 
-void resetTextScaling(QJsonObject &overrides, const QString &regionId)
+QString resetTextScaling(QJsonObject &overrides, const QString &regionId, const Template &tmpl)
 {
-    resetProperty(overrides, regionId, QStringLiteral("minSize"));
-    resetProperty(overrides, regionId, QStringLiteral("growToFit"));
+    const TextRegion *region = tmpl.region(regionId);
+    const std::optional<RegionStyle> style = effectiveStyle(tmpl, regionId, overrides);
+    if (!region || !style)
+        return {};
+    removeTextScaling(overrides, regionId);
+    return region->style.minSize > style->maxSize
+        ? setProperty(overrides, regionId, QStringLiteral("minSize"), style->maxSize) : QString();
 }
 
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path)
