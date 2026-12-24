@@ -876,6 +876,30 @@ private slots:
         QCOMPARE(m.doubleClicks(), 0);
     }
 
+    // A submenu that isn't offered (#574) takes no room in its menu, and the arrow keys pass over it.
+    void theArrowKeysPassOverASubmenuThatIsNotOffered()
+    {
+        QQmlApplicationEngine engine;
+        MenusOverClicks m;
+        QVERIFY(loadMenusOverClicks(engine, m));
+        QQuickItem *title = submenuItem(m.menu, m.submenu);
+        QVERIFY(title);
+        m.submenu->setProperty("offered", false);
+        QVERIFY(m.openMenu());
+        QVERIFY(!title->isVisible());
+        QCOMPARE(title->height(), 0.0);
+        QTest::keyClick(m.window, Qt::Key_Down);
+        QTRY_COMPARE(m.menu->property("currentIndex").toInt(), 0);
+        QTest::keyClick(m.window, Qt::Key_Down);
+        QTest::qWait(50);   // nothing to wait for: show that it stays on the last item it can reach
+        QCOMPARE(m.menu->property("currentIndex").toInt(), 0);
+        QVERIFY(!m.submenu->property("visible").toBool());
+
+        m.submenu->setProperty("offered", true);
+        QTest::keyClick(m.window, Qt::Key_Down);
+        QTRY_COMPARE(m.menu->property("currentIndex").toInt(), 1);
+    }
+
     // A menu isn't modal, so a press outside it closes it and lands on what's under it. The guard
     // doesn't count that press. The whole double-click lands on the item under the popup, such as a
     // text box that a double-click edits (#493).

@@ -182,6 +182,15 @@ private slots:
         QCOMPARE(media()->asset(cross).value("stillMs").toInt(), 10'000);
         QCOMPARE(media()->asset(dove).value("stillMs").toInt(), 10'000);
         QCOMPARE(media()->asset(other).value("stillMs").toInt(), 0);
+
+        // Opened again, it starts from the length the stills now have.
+        QVERIFY(media()->setStillMs({cross, dove}, 30'000));
+        click(window, "mediaPlaylistButton");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(trigger(menu, "playlistStillLength"));
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(item(window, "stillLengthSeconds")->property("value").toInt(), 30);
     }
 
     // #574: a click in an open playlist starts a run, and the rail shows the next file. The rail's pause

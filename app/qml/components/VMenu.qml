@@ -27,11 +27,17 @@ Menu {
     // When this is false, the parent menu leaves this submenu out.
     property bool offered: true
     delegate: VMenuItem {
+        id: item
         readonly property bool offered: (subMenu as VMenu)?.offered ?? true
-        visible: offered
+        visible: item.offered
         // This doesn't use `visible`, which is false until the menu shows. With it, the items would move
         // under the pointer just after the menu opens.
-        height: offered ? implicitHeight : 0
+        height: item.offered ? implicitHeight : 0
+        // The arrow keys pass over a disabled item, but not over a hidden one.
+        Binding on enabled {
+            when: !item.offered
+            value: false
+        }
     }
 
     CountsAsOpen { open: menu.visible }

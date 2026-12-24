@@ -115,7 +115,8 @@ Button {
             objectName: "playlistStillLength"
             text: "How Long Stills Stay Up…"
             inChoiceList: true
-            visible: bar.playlistId !== "" && bar.hasStills
+            visible: enabled
+            enabled: bar.playlistId !== "" && bar.hasStills   // the arrow keys pass over a disabled item
             height: visible ? implicitHeight : 0
             onTriggered: bar.stillLengthRequested()
         }
