@@ -140,7 +140,10 @@ jobs:
     timeout-minutes: 60
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 1GB
+      CCACHE_MAXSIZE: 500MB
+      # Always run the preprocessor. The faster direct mode can miss a new header that now comes
+      # first in the include path, and that could hide a broken build.
+      CCACHE_NODIRECT: 1
     defaults:
       run:
         shell: msys2 {0}
@@ -176,12 +179,15 @@ jobs:
 
       # By default ccache knows the compiler by the date and size of g++.exe, which only starts the
       # real compiler and assembler. The package versions cover those too.
+      # The empty debug flags leave out -g. Nothing runs here, and copying the debug info into
+      # each of the 150 test programs took 20 minutes of linking, which ccache can't save.
       - name: Configure
         run: |
           compiler=$(pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils | tr '\n' ' ')
           echo "CCACHE_COMPILERCHECK=string:$compiler" >> "$GITHUB_ENV"
           ccache --zero-stats
-          cmake --preset ci -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --preset ci -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_C_FLAGS_DEBUG= -DCMAKE_CXX_FLAGS_DEBUG=
 
       # Stops before the job's own limit, to leave time to save the cache.
       - name: Build
