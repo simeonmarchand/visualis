@@ -4,6 +4,8 @@
 
 #include <QQmlEngine>
 
+#include <initializer_list>
+
 using namespace visualis;
 
 namespace {
@@ -69,6 +71,16 @@ QString wordFor(LiveMark::State state)
     return {};
 }
 
+QString longestOf(std::initializer_list<LiveMark::State> states)
+{
+    QString longest;
+    for (const LiveMark::State state : states) {
+        if (const QString word = wordFor(state); word.size() > longest.size())
+            longest = word;
+    }
+    return longest;
+}
+
 } // namespace
 
 LiveMark::LiveMark(LiveState *live, QObject *parent)
@@ -106,12 +118,12 @@ QString LiveMark::text() const
 
 QString LiveMark::longestText()
 {
-    QString longest;
-    for (const State state : {Live, Cleared, Black, Logo, Stream}) {
-        if (const QString word = wordFor(state); word.size() > longest.size())
-            longest = word;
-    }
-    return longest;
+    return longestOf({Live, Cleared, Black, Logo, Stream});
+}
+
+QString LiveMark::longestCoverText()
+{
+    return longestOf({Black, Logo});
 }
 
 QString LiveMark::offScreenReason() const

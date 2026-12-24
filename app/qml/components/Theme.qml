@@ -57,8 +57,11 @@ QtObject {
     readonly property color accentPressed: "#4176D0"
     readonly property color accentMuted: Qt.alpha(accent, 0.15)
 
-    // Marks what's live on the output. Never marks a selection.
+    // Marks what's live on the output. Never marks a selection. Hover mixes 15% toward white, and
+    // pressed mixes 15% toward black.
     readonly property color live: "#FF7A2F"
+    readonly property color liveHover: "#FF8E4E"
+    readonly property color livePressed: "#D96828"
     readonly property color liveGlow: Qt.alpha(live, 0.25)
     readonly property color liveGlowOuter: Qt.alpha(live, 0.125)   // the glow's fainter outer ring
     readonly property color liveMuted: Qt.alpha(live, 0.18)

@@ -39,7 +39,7 @@ Rectangle {
     // Clear All's label and tag never give way (#582). A layout shrinks all its items at once, so keeping
     // this order needs the sum below. It is the width left when Edit Stage… shows only its icon and the
     // search field is at its narrowest, and it is negative when the app's icon doesn't fit either. With
-    // every pill off and black on, a 900 px window has about 20 px to spare after step 5, so a new
+    // every pill off, a 900 px window has about 20 px to spare after step 5, so a new
     // toolbar item needs a place in the sum and something else to give up space.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
@@ -61,8 +61,6 @@ Rectangle {
     }
     ButtonLabel { id: editStageLabel; text: "Edit Stage…" }
 
-    TextMetrics { id: midiCaption; text: midiLight.caption; font: Theme.fontCaption }
-
     // A pill with a status dot and a caption. The output and MIDI buttons use this shape. A tinted
     // pill has a fill and outline in `tone`. Outputs that are on or off and MIDI that's off use it.
     // An untinted pill shows a hover and pressed fill. If it's framed, it also has a plain fill and outline.
@@ -73,6 +71,10 @@ Rectangle {
         property color tone
         property bool tinted: false
         property bool framed: false
+        property bool captionShown: true
+        // The pill's width with its caption, whether or not the caption is shown.
+        readonly property real captionedWidth: dot.width + dotRow.spacing + Math.ceil(caption.implicitWidth)
+                                               + Theme.sm * 2
 
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -90,6 +92,7 @@ Rectangle {
                 spacing: Theme.xs + 1
 
                 Rectangle {
+                    id: dot
                     objectName: dotPill.objectName + "Dot"
                     Layout.preferredWidth: 6
                     Layout.preferredHeight: 6
@@ -98,7 +101,8 @@ Rectangle {
                 }
 
                 Text {
-                    visible: text !== ""
+                    id: caption
+                    visible: dotPill.captionShown
                     text: dotPill.text
                     font: Theme.fontCaption
                     color: dotPill.labelColor
@@ -245,6 +249,7 @@ Rectangle {
                 id: editStageButton
                 objectName: "toolbarEditStageButton"
                 text: toolbar.editStageLabelFits ? editStageLabel.text : ""
+                Accessible.name: editStageLabel.text   // also while the label doesn't fit
                 iconName: "edit-stage"
                 variant: "ghost"
                 compact: true
@@ -313,13 +318,10 @@ Rectangle {
                 id: midiLight
                 readonly property bool failed: MidiInputs.unavailableReason !== ""
                 readonly property bool off: !InputMappings.midiEnabled
-                readonly property string caption: off ? "MIDI Off" : "MIDI"
-                // The light's width with its caption, whether or not the caption fits now.
-                readonly property real captionedWidth: 6 + Theme.sm * 2 + Theme.xs + 1 + Math.ceil(midiCaption.advanceWidth)
                 objectName: "midiActivityLight"
                 visible: MidiInputs.supported
-                text: toolbar.midiCaptionFits ? caption : ""
-                Accessible.name: caption
+                text: off ? "MIDI Off" : "MIDI"
+                captionShown: toolbar.midiCaptionFits
                 tone: Theme.warning
                 tinted: off
                 dotColor: failed || off ? Theme.warning
@@ -379,18 +381,18 @@ Rectangle {
                 onClicked: toolbar.rightRailToggled()
             }
 
-            // Clear All (#582) is the same in every mode. It comes last, so it stays in one place when a
-            // mode hides the rail toggle. Esc clears only in Show mode.
+            // Clear All (#582) is the same in every mode. It comes last and keeps one width, so nothing here
+            // moves under the hand when a mode hides the rail toggle or a cover goes up. Esc clears only in
+            // Show mode.
             LayerClearPill {
                 id: clearAll
                 objectName: "toolbarClearAll"
-                Layout.fillWidth: false
-                implicitWidth: implicitContentWidth + leftPadding + rightPadding
                 implicitHeight: 28
-                labelText: "Clear All"
+                text: "Clear All"
                 idleLabelColor: Theme.textSecondary
                 layerActive: toolbar.clearable
                 tag: LiveMark.covered ? LiveMark.outputText : ""
+                reservedTag: LiveMark.longestCoverText
                 onClicked: Commands.run("clear_all")
 
                 VTooltip {

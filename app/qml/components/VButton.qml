@@ -42,10 +42,9 @@ Button {
             return control.hovered ? Theme.dangerHover : Theme.danger
         }
         if (isLive) {
-            // The same mixes as the hover and pressed fills in Theme.
             if (control.down)
-                return Qt.tint(Theme.live, Qt.rgba(0, 0, 0, 0.15))
-            return control.hovered ? Qt.tint(Theme.live, Qt.rgba(1, 1, 1, 0.15)) : Theme.live
+                return Theme.livePressed
+            return control.hovered ? Theme.liveHover : Theme.live
         }
         if (isGhost) {
             if (control.down)

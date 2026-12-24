@@ -470,7 +470,7 @@ private slots:
         QCOMPARE(color("fillColor"), QColor("#FF7A2F"));
         QVERIFY(readable());
         button->setProperty("down", true);
-        QVERIFY(color("fillColor") != QColor("#FF7A2F"));
+        QCOMPARE(color("fillColor"), QColor("#D96828"));
         QVERIFY(readable());
     }
 

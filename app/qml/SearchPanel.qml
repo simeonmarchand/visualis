@@ -17,7 +17,7 @@ Popup {
 
     signal leaveRequested()   // out of the field, so the keys drive the output again
     signal songEditRequested(string songId)
-    signal showRequested()   // Show mode, before Show takes a result live
+    signal showRequested()   // Show mode, before Show live takes a result live
 
     parent: field
     x: field.width - width

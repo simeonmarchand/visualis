@@ -21,6 +21,10 @@ Rectangle {
 
     signal templatesRequested()
 
+    component RailPill: LayerClearPill {
+        Layout.fillWidth: true
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -196,9 +200,9 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: Theme.xs + 2
 
-                LayerClearPill {
+                RailPill {
                     objectName: "clearAllButton"
-                    labelText: "Clear All"
+                    text: "Clear All"
                     shortcutHint: "Esc"
                     layerActive: rightRail.clearable
                     onClicked: Commands.run("clear_all")
@@ -208,26 +212,26 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.xs + 2
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "clearTextButton"
-                        labelText: "Clear Text"
+                        text: "Clear Text"
                         shortcutHint: "C"
                         layerActive: rightRail.textLive
                         onClicked: Commands.run("clear_text")
                     }
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "clearBackgroundButton"
-                        labelText: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
+                        text: rightRail.backgroundRestorable ? "Show Bg" : "Clear Bg"
                         shortcutHint: rightRail.backgroundRestorable ? "" : "B"
                         layerActive: rightRail.backgroundLive
                         onClicked: Commands.run(rightRail.backgroundRestorable ? "show_background" : "clear_background")
                     }
                 }
 
-                LayerClearPill {
+                RailPill {
                     objectName: "clearLowerThirdButton"
-                    labelText: "Clear Lower Third"
+                    text: "Clear Lower Third"
                     layerActive: rightRail.lowerThirdLive
                     onClicked: Commands.run("clear_lower_third")
                 }
@@ -237,19 +241,19 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: Theme.xs + 2
 
-                    LayerClearPill {
+                    RailPill {
                         objectName: "blackButton"
-                        labelText: "Black"
+                        text: "Black"
                         shortcutHint: "."
                         layerActive: LiveState.cover === LiveState.Black
                         onClicked: Commands.run("black")
                     }
 
-                    LayerClearPill {
+                    RailPill {
                         id: logoPill
                         objectName: "logoButton"
                         readonly property bool hasLogo: LiveState.logoId !== ""
-                        labelText: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
+                        text: !hasLogo ? "No Logo" : LiveState.logoAlert !== "" ? "Logo Missing" : "Logo"
                         shortcutHint: "F12"
                         layerActive: LiveState.cover === LiveState.Logo
                         onClicked: Commands.run("logo")
