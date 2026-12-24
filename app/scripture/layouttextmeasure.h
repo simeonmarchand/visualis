@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/liveitem.h"
 #include "scripture/passage.h"
 #include "template/template.h"
 
@@ -18,6 +19,9 @@ class LayoutTextMeasure : public TextMeasure
 public:
     LayoutTextMeasure(const RegionStyle &style, QSize outputSize);
     bool fits(const QString &text, double size) const override;
+    // Whether the output cuts off the end of `region`, whose style is this measure's: at the smallest
+    // size, QML's Text elides it. Unlike fits(), this reads line breaks and styled text.
+    bool cuts(const ContentRegion &region) const;
 
 private:
     QFont m_font;        // everything but the size
@@ -25,5 +29,8 @@ private:
     double m_lineHeight;
     int m_outputHeight;
 };
+
+// LayoutTextMeasure::cuts for the region's own style.
+bool textIsCut(const ContentRegion &region, QSize outputSize);
 
 } // namespace visualis
