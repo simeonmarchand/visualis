@@ -603,6 +603,25 @@ private slots:
         QVERIFY(m_live->groupLabel() != QStringLiteral("Tag"));
     }
 
+    // The first Undo takes the typing back in the text field. The second comes before Reflow has seen that, so
+    // Reflow must catch up before it decides whether to ask (#594).
+    void aQuickSecondUndoAsksToo()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        auto *question = window->findChild<QObject *>("undoDialog");
+        QVERIFY(question);
+        QVERIFY(!session(window)->addGroup("Tag").isEmpty());
+        QVERIFY(m_services->goLive(0, int(session(window)->previewSlides().size()) - 1));
+        typeWord(window);
+        undo(window);
+        QVERIFY(!lyricsText(window)->property("canUndo").toBool());
+        undo(window);
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(m_live->groupLabel(), QStringLiteral("Tag"));
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(m_live->groupLabel() != QStringLiteral("Tag"));
+    }
+
 private:
     // Song 1 of the Sunday service is live at its first slide and open in Reflow.
     QQuickWindow *liveReflowWindow()

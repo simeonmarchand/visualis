@@ -369,6 +369,7 @@ ApplicationWindow {
     }
 
     menuBar: AppMenuBar {
+        id: appMenuBar
         operatorWindow: root
         settingsWindow: settings
         outputInWindow: outputsInWindows.front
@@ -383,8 +384,8 @@ ApplicationWindow {
             : root.editingReading ? null
             : root.mode === "edit" ? songSession
             : root.mode === "reflow" ? reflowView.typing : null
-        onUndoRequested: editor => undoDialog.undo(editor)
-        onRedoRequested: editor => undoDialog.redo(editor)
+        onUndoRequested: undoDialog.undo(appMenuBar.editHistory)
+        onRedoRequested: undoDialog.redo(appMenuBar.editHistory)
         pickedSlide: PickedSlide {
             id: editMenuSlide
             session: songSession

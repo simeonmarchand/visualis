@@ -1877,14 +1877,15 @@ void SongEditor::undo()
 
 bool SongEditor::undoChangesAir(const OnAir &onAir) const
 {
-    const Song *after = hasRefusedEdit() ? &m_history.baseline() : m_history.nextUndo();   // as undo() picks it
-    return after && onAir.changingSong(m_song, *after);
+    // Undo goes back to the baseline after a refused edit, which the library and the live copy never had.
+    const Song *after = hasRefusedEdit() ? &m_history.baseline() : m_history.nextUndo();
+    return after && onAir.changingSong(m_history.baseline(), *after);
 }
 
 bool SongEditor::redoChangesAir(const OnAir &onAir) const
 {
     const Song *after = m_history.nextRedo();
-    return after && onAir.changingSong(m_song, *after);
+    return after && onAir.changingSong(m_history.baseline(), *after);
 }
 
 void SongEditor::endTypingStep()

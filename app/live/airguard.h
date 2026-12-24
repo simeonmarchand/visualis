@@ -82,7 +82,7 @@ public:
 };
 
 // Whether an edit would change what's on air (#514, #530, #558, #567, #580, #594). Edit and Show's Arrangements bar
-// ask before such an edit. Show's menus and the Edit menu's keys refuse it.
+// ask before such an edit, and so do Undo and Redo. Show's menus and the Edit menu's slide commands refuse it.
 class AirGuard : public QObject
 {
     Q_OBJECT

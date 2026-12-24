@@ -137,6 +137,9 @@ public:
     // copy and resets its history instead, so an undo never overwrites another program's change.
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
+    // Call this before undoChangesAir() or redoChangesAir(). It saves a waiting style edit, because a refused
+    // save clears the history.
+    Q_INVOKABLE void prepareUndo() { flush(); }
     // Whether undo() or redo() would take the slide on air off the screen (#594). Neither changes the song or
     // its history.
     Q_INVOKABLE bool undoChangesAir(const OnAir &onAir) const;

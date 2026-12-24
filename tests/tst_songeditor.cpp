@@ -923,6 +923,24 @@ private slots:
         QVERIFY(m_editor->undoChangesAir(guard.onAir()));
     }
 
+    // Redo drops a refused edit before it takes its step, so the refused edit can't hide what the step does (#594).
+    void redoAfterARefusedEditStillAsks()
+    {
+        const QString chorus = strings(m_editor->groups(), "id")[2];
+        m_editor->removeGroup(chorus);
+        m_editor->undo();
+        QVERIFY(m_songs->goLive(2));   // the Chorus
+        QSqlQuery q(m_songs->library()->database());
+        QVERIFY(q.exec("CREATE TRIGGER refuse BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'refused'); END"));
+        m_editor->removeGroup(chorus);
+        QVERIFY(!m_editor->error().isEmpty());
+        QVERIFY(q.exec("DROP TRIGGER refuse"));
+        const AirGuard guard(m_live);
+        QVERIFY(m_editor->canRedo());
+        QVERIFY(m_editor->redoChangesAir(guard.onAir()));
+        QVERIFY(!m_editor->undoChangesAir(guard.onAir()));   // brings the Chorus back
+    }
+
     void aSongWithoutAnArrangementGetsOneOnTheFirstStepChange()
     {
         QVERIFY(m_songs->createFromPaste("Simple", "Verse 1\nOne\n\nChorus\nTwo\n"));   // played in order: no arrangement

@@ -356,6 +356,14 @@ private slots:
             [](Song &s) { s.groups[0].slides = {"Amen"}; }, false);
         row("its words", 0, none, [](Song &s) { s.groups[0].slides[0] = "Joy to the earth"; }, false);
         row("all the words of its group", 0, none, [](Song &s) { s.groups[0].slides = {"One", "Two"}; }, false);
+        row("the next slide in its place, and a new one after it", 0, none,
+            [](Song &s) { s.groups[0].slides = {s.groups[0].slides[1], "New"}; }, true);
+        row("the slide before it in its place", 1, none,
+            [](Song &s) { s.groups[0].slides = {"New", s.groups[0].slides[0]}; }, true);
+        const SongEdit amens = [](Song &s) { s.groups[0].slides = {"Amen", "Amen"}; };
+        const SongEdit oneReworded = [](Song &s) { s.groups[0].slides = {"So be it", "Amen"}; };
+        row("its words, beside a slide with the same words", 0, amens, oneReworded, false);
+        row("its words back, beside a slide with the same words", 0, oneReworded, amens, false);
         row("its look", 0, none, [](Song &s) {
             s.groups[0].fitSlideOverrides();
             s.groups[0].slideOverrides[0] = QJsonObject{{"notes", "Softly"}};
@@ -436,8 +444,18 @@ private slots:
         reworded.groups[1].slides[0] = "And heaven and angels sing";
         QVERIFY(live.show(taken(song), 2));
         QVERIFY(!changes(reworded, song));
-        reworded.title = "Joy";
         QVERIFY(!changes(song, reworded));
+
+        // The live copy of a service item is older, and the step only changes the words of its slide.
+        QVERIFY(live.show(inService(song), 2));
+        QVERIFY(!changes(brief, reworded));
+        // The live copy's slide has moved since, so the step's save puts another slide on screen.
+        Song moved = song, movedRetitled;
+        moved.groups[0].slides.move(0, 1);
+        movedRetitled = moved;
+        movedRetitled.title = "Joy";
+        QVERIFY(live.show(inService(song), 0));
+        QVERIFY(changes(moved, movedRetitled));
     }
 
     // The bar's menu also picks the arrangement of one service item. If that item is live, its slide changes at once.

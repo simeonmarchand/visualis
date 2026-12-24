@@ -556,6 +556,12 @@ private slots:
         m_typing->undo();
         QVERIFY(!m_typing->redoChangesAir(guard.onAir()));
         QVERIFY(m_typing->undoChangesAir(guard.onAir()));
+
+        // The text field took the typing back by itself, less than a pause ago. Undo is the session's again.
+        type(song(0), "Amazing grace", "Typed");
+        typeOnly(song(0), "Typed", "Amazing grace");
+        m_typing->prepareUndo();
+        QVERIFY(m_typing->undoChangesAir(guard.onAir()));
         m_typing->undo();
         QVERIFY(m_live->groupLabel() != QStringLiteral("Tag"));
     }

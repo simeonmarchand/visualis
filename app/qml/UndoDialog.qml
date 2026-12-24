@@ -2,8 +2,7 @@ import QtQuick
 import Visualis.Ui
 
 // Runs Undo and Redo, and asks first if the step takes the live slide off the screen (#594). `editor` is the current
-// mode's SongEditor, ReflowTyping or TemplateEditor, which share no type. A TemplateEditor has no undoChangesAir,
-// because a template's steps don't change which slides play.
+// mode's SongEditor, ReflowTyping or TemplateEditor. They share no type, so each one has the functions called here.
 AirEditDialog {
     id: dialog
 
@@ -12,14 +11,16 @@ AirEditDialog {
 
     // Reading canUndo and canRedo checks the question again when the history changes while it's open.
     function undo(editor: var) {
+        editor.prepareUndo()
         dialog.run("Undo the last change?", "Undo",
-                   air => editor.canUndo && (editor.undoChangesAir?.(air) ?? false),
+                   air => editor.canUndo && editor.undoChangesAir(air),
                    () => editor.undo())
     }
 
     function redo(editor: var) {
+        editor.prepareUndo()
         dialog.run("Redo the change?", "Redo",
-                   air => editor.canRedo && (editor.redoChangesAir?.(air) ?? false),
+                   air => editor.canRedo && editor.redoChangesAir(air),
                    () => editor.redo())
     }
 }
