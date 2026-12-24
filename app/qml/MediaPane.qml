@@ -31,6 +31,8 @@ ColumnLayout {
     readonly property bool inPlaylist: playlistId !== ""
     readonly property list<string> playlistMedia: MediaPlaylists.revision >= 0 && MediaLibrary.revision >= 0
                                                   ? MediaPlaylists.mediaIn(playlistId) : []
+    // The playlist's stills, also those the filter hides (#574).
+    readonly property var playlistStills: MediaLibrary.assetsIn(playlistMedia, "").filter(f => f.kind === "image")
     // The filter hides some of a playlist's files, so the position a move refers to is ambiguous.
     readonly property bool canReorder: inPlaylist && MediaLibrary.search === ""
 
@@ -59,6 +61,9 @@ ColumnLayout {
         Layout.leftMargin: Theme.sm
         Layout.rightMargin: Theme.sm
         enabled: SongLibrary.error === ""
+        stills: pane.playlistStills
+        onStillLengthRequested: stillLengthDialog.openFor(
+            stills, (stills.length === 1 ? "1 still in \"" : stills.length + " stills in \"") + playlistName + "\"")
         // Moves focus out of the filter. Otherwise focus returns to the filter when the menu closes, and
         // the keys stop controlling the output.
         onPressed: pane.forceActiveFocus()
@@ -163,7 +168,7 @@ ColumnLayout {
             onPicked: {
                 pane.selectedId = modelData.id
                 if (pane.clicksGoLive)
-                    LiveState.pickBackground(modelData.id)
+                    LiveState.pickBackground(modelData.id, pane.playlistId)
             }
             onMenuRequested: tileMenu.popupFor(modelData, index)
             onRemoveRequested: pane.removeTile(modelData)
@@ -277,8 +282,13 @@ ColumnLayout {
         lastPlace: grid.count - 1
         onNewPlaylistRequested: playlistBar.askNew([assetId])
         onMoveRequested: to => pane.moveInPlaylist(assetId, to)
+        onStillLengthRequested: stillLengthDialog.openFor([file], file.title)
         onRemoveRequested: pane.removeTile(file)
         onDeleteRequested: deleteDialog.ask(assetId, file.name)
+    }
+
+    StillLengthDialog {
+        id: stillLengthDialog
     }
 
     FileDialog {

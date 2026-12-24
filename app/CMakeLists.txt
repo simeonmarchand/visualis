@@ -62,6 +62,7 @@ qt_add_qml_module(visualis_ui
         qml/BoxShape.qml
         qml/RegionBox.qml
         qml/ShadowEffect.qml
+        qml/BackgroundNext.qml
         qml/BackgroundPicker.qml
         qml/BackgroundTransport.qml
         qml/BackgroundView.qml
@@ -132,6 +133,7 @@ qt_add_qml_module(visualis_ui
         qml/MediaTile.qml
         qml/MediaTileMenu.qml
         qml/MediaPlaylistBar.qml
+        qml/StillLengthDialog.qml
         qml/AddToPlaylistMenu.qml
         qml/PresentationsPane.qml
         qml/PercentField.qml

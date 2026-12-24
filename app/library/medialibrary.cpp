@@ -152,6 +152,10 @@ QString details(const MediaAsset &a)
             parts << QStringLiteral("%1 fps").arg(QString::number(a.frameRate, 'g', 4));
         if (!a.codec.isEmpty())
             parts << a.codec;
+        if (a.atEnd == MediaAsset::AtEnd::Next)
+            parts << QStringLiteral("then next");
+    } else if (a.stillMs > 0) {
+        parts << QStringLiteral("stays ") + durationText(a.stillMs);
     }
     return parts.join(QStringLiteral(" · "));
 }
@@ -569,9 +573,12 @@ bool MediaLibrary::setAtEnd(const QString &id, const QString &atEnd)
         return false;
     }
     const QUuid asset = QUuid::fromString(id);
-    if (!finishChange(asset, m_store->setAtEnd(asset, *choice),
-                      *choice == MediaAsset::AtEnd::Hold ? QStringLiteral("Couldn't change \"%1\" to play once")
-                                                         : QStringLiteral("Couldn't change \"%1\" to loop")))
+    QString failure = QStringLiteral("Couldn't change \"%1\" to loop");
+    if (*choice == MediaAsset::AtEnd::Hold)
+        failure = QStringLiteral("Couldn't change \"%1\" to play once");
+    else if (*choice == MediaAsset::AtEnd::Next)
+        failure = QStringLiteral("Couldn't change \"%1\" to go on to the next file");
+    if (!finishChange(asset, m_store->setAtEnd(asset, *choice), failure))
         return false;
     emit atEndChanged(asset, *choice);
     return true;
@@ -591,6 +598,24 @@ bool MediaLibrary::setScaling(const QString &id, const QString &scaling)
                       QStringLiteral("Couldn't change the scaling of \"%1\" to ") + scaling))
         return false;
     emit scalingChanged(asset, *choice);
+    return true;
+}
+
+bool MediaLibrary::setStillMs(const QStringList &ids, qint64 ms)
+{
+    if (!m_store || ids.isEmpty())
+        return false;
+    QList<QUuid> assets;
+    for (const QString &id : ids)
+        assets << QUuid::fromString(id);
+    const MediaStore::Result result = m_store->setStillMs(assets, ms);
+    if (assets.size() == 1)
+        return finishChange(assets.first(), result, QStringLiteral("Couldn't change how long \"%1\" stays up"));
+    if (!result.ok) {
+        setReport(QStringLiteral("Couldn't change how long the stills stay up: ") + whyNotSaved(result));
+        return false;
+    }
+    reloadAssets();
     return true;
 }
 
@@ -686,6 +711,8 @@ QVariantMap MediaLibrary::assetMap(const MediaAsset &a) const
         {"details", details(a)},
         {"atEnd", atEndName(a.atEnd)},
         {"scaling", scalingName(a.scaling)},
+        {"stillMs", a.stillMs},
+        {"stillLength", a.stillMs > 0 ? durationText(a.stillMs) : QString()},
     };
 }
 

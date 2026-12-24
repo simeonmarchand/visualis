@@ -6,12 +6,16 @@ import Visualis.Ui
 
 // The button above the media grid (#419). Its label is the name of what the grid shows, either All
 // Media or the open playlist. Its menu switches between them, and creates, renames and deletes playlists.
+// It also sets how long the open playlist's stills stay up (#574).
 Button {
     id: bar
     objectName: "mediaPlaylistButton"
 
     property string playlistId: ""   // the open playlist; "" for All Media
     readonly property string playlistName: MediaPlaylists.entries.find(e => e.id === playlistId)?.name ?? ""
+
+    property var stills: []   // the open playlist's images, as MediaLibrary.assets has them; set by the pane
+    signal stillLengthRequested()
 
     // Asks for a name and creates a playlist with these files. When there are no files, it opens the new
     // playlist so the operator can add some.
@@ -106,6 +110,14 @@ Button {
                 renameDialog.initialName = bar.playlistName
                 renameDialog.open()
             }
+        }
+        VMenuItem {
+            objectName: "playlistStillLength"
+            text: "How Long Stills Stay Up…"
+            inChoiceList: true
+            visible: bar.playlistId !== "" && bar.stills.length > 0
+            height: visible ? implicitHeight : 0
+            onTriggered: bar.stillLengthRequested()
         }
         VMenuItem {
             objectName: "deleteMediaPlaylist"

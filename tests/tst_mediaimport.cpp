@@ -877,6 +877,45 @@ private slots:
         QCOMPARE(announced.count(), 1);
     }
 
+    // #574: one still's length, or a whole playlist's at once, all or none.
+    void stillLengthsAreSaved()
+    {
+        MediaStore store(*m_songs->library());
+        QStringList ids;
+        for (const char fill : {'a', 'b', 'c'}) {
+            MediaAsset a;
+            a.contentHash = QString(64, QLatin1Char(fill));
+            a.kind = fill == 'c' ? MediaAsset::Kind::Video : MediaAsset::Kind::Image;
+            a.file = mediaFileFor(a.contentHash, fill == 'c' ? "mp4" : "png");
+            a.originalName = QLatin1Char(fill) + (fill == 'c' ? QStringLiteral(".mp4") : QStringLiteral(".png"));
+            QVERIFY(store.save(a).ok);
+            ids << a.id.toString(QUuid::WithoutBraces);
+        }
+        QSignalSpy changed(m_media.get(), &MediaLibrary::snapshotChanged);
+
+        QVERIFY(m_media->setStillMs({ids[0], ids[1]}, 90'000));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(asset("a.png").value("stillMs").toLongLong(), 90'000);
+        QCOMPARE(asset("b.png").value("details"), QVariant("stays 1:30"));
+        QCOMPARE(asset("b.png").value("stillLength"), QVariant("1:30"));
+        QVERIFY(m_media->setAtEnd(ids[2], "next"));
+        QCOMPARE(asset("c.mp4").value("details"), QVariant("then next"));
+
+        QVERIFY(!m_media->setStillMs({ids[0], ids[2]}, 5'000));
+        QVERIFY2(m_media->report().contains("Couldn't change how long the stills stay up: Only a still"),
+                 qPrintable(m_media->report()));
+        QCOMPARE(asset("a.png").value("stillMs").toLongLong(), 90'000);
+        {
+            OtherProgram other(m_songs->library()->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!m_media->setStillMs({ids[0]}, 0));
+        }
+        QVERIFY2(m_media->report().contains("Couldn't change how long \"a.png\" stays up: another program"),
+                 qPrintable(m_media->report()));
+        QVERIFY(m_media->setStillMs({ids[0]}, 0));
+        QCOMPARE(asset("a.png").value("details"), QVariant(""));
+    }
+
     // Opening another library mid-import drops what's left for the old one.
     void switchingLibrariesStopsTheImport()
     {

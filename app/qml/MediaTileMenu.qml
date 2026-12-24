@@ -22,6 +22,7 @@ ServiceMenu {
     property bool isVideo: file.kind === "video"
 
     signal newPlaylistRequested()
+    signal stillLengthRequested()   // a length that the menu doesn't list
     signal moveRequested(int to)
     signal removeRequested()   // from the playlist
     signal deleteRequested()   // from the library
@@ -37,15 +38,20 @@ ServiceMenu {
     component PlaylistItem: VMenuItem {
         visible: tileMenu.inPlaylist
         height: visible ? implicitHeight : 0
-        inChoiceList: tileMenu.isVideo
     }
 
-    // On a video's menu, every item reserves space for the Play Once checkmark, so the labels
-    // line up. The submenus' items use the delegate.
-    delegate: VMenuItem { inChoiceList: tileMenu.isVideo }
+    // A submenu that only some kinds of file have. Its item in this menu comes from the delegate.
+    component KindMenu: VMenu {
+        property bool offered: true
+        minimumWidth: 160
+    }
+    delegate: VMenuItem {
+        readonly property KindMenu kindMenu: subMenu as KindMenu
+        visible: kindMenu?.offered ?? true
+        height: visible ? implicitHeight : 0
+    }
     VMenuItem {
         objectName: "addMediaToService"
-        inChoiceList: tileMenu.isVideo
         text: tileMenu.addToServiceText
         enabled: tileMenu.serviceId !== ""
         onTriggered: ServiceList.addMedia(tileMenu.serviceId, tileMenu.assetId, tileMenu.mediaTitle, -1)
@@ -55,15 +61,58 @@ ServiceMenu {
         objectName: "addToPlaylistMenu"
         onNewPlaylistRequested: tileMenu.newPlaylistRequested()
     }
-    // A video background loops unless it's set to play once and hold its last frame (#495).
-    VMenuItem {
-        objectName: "mediaPlayOnce"
-        text: "Play Once"
-        visible: tileMenu.isVideo
-        height: visible ? implicitHeight : 0   // no gap in an image's menu
-        inChoiceList: true
-        chosen: tileMenu.file.atEnd === "hold"
-        onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, chosen ? "loop" : "hold")
+    // What a video does when it ends (#495). Next goes on through the playlist it was started from (#574).
+    KindMenu {
+        objectName: "mediaAtEnd"
+        title: "When It Ends"
+        offered: tileMenu.isVideo
+
+        Repeater {
+            model: [{ value: "loop", text: "Loop" },
+                    { value: "hold", text: "Hold the Last Frame" },
+                    { value: "next", text: "Next in Playlist" }]
+            delegate: VMenuItem {
+                required property var modelData
+                objectName: "mediaAtEnd_" + modelData.value
+                text: modelData.text
+                inChoiceList: true
+                chosen: tileMenu.file.atEnd === modelData.value
+                onTriggered: MediaLibrary.setAtEnd(tileMenu.assetId, modelData.value)
+            }
+        }
+    }
+    // How long a still stays up before the next file in its playlist (#574).
+    KindMenu {
+        id: staysUp
+        objectName: "mediaStaysUp"
+        title: "Stays Up"
+        offered: !tileMenu.isVideo
+        readonly property int current: tileMenu.file.stillMs ?? 0
+        readonly property var choices: [{ ms: 0, text: "Until Replaced" },
+                                        { ms: 5000, text: "5 seconds" },
+                                        { ms: 10000, text: "10 seconds" },
+                                        { ms: 15000, text: "15 seconds" },
+                                        { ms: 30000, text: "30 seconds" },
+                                        { ms: 60000, text: "1 minute" }]
+
+        Repeater {
+            model: staysUp.choices
+            delegate: VMenuItem {
+                required property var modelData
+                objectName: "mediaStaysUp_" + modelData.ms
+                text: modelData.text
+                inChoiceList: true
+                chosen: staysUp.current === modelData.ms
+                onTriggered: MediaLibrary.setStillMs([tileMenu.assetId], modelData.ms)
+            }
+        }
+        VMenuItem {
+            objectName: "mediaStaysUp_other"
+            text: chosen ? "Other (" + tileMenu.file.stillLength + ")…" : "Other…"
+            inChoiceList: true
+            chosen: !staysUp.choices.some(c => c.ms === staysUp.current)
+            onTriggered: tileMenu.stillLengthRequested()
+        }
     }
     // How the file is sized to the output (#420). The Default item says what it currently does for this file.
     VMenu {
@@ -112,7 +161,6 @@ ServiceMenu {
         // could confuse the two.
         text: tileMenu.inPlaylist ? "Delete from Library…" : "Delete…"
         shortcutText: tileMenu.inPlaylist ? "" : "\u232B"   // the key's action in this list
-        inChoiceList: tileMenu.isVideo
         onTriggered: tileMenu.deleteRequested()
     }
 }

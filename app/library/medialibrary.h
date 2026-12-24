@@ -39,9 +39,10 @@ class MediaLibrary : public QObject
     QML_SINGLETON
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY assetsChanged)
     // Returns the assets matching the search, sorted by name. Each map has id, name, title,
-    // kind, thumbnail, details, atEnd, and scaling. title is the name without its extension. kind is
-    // "image" or "video". thumbnail is a file URL or empty. atEnd is "loop" or "hold". scaling is
-    // "default", "fill" or "fit".
+    // kind, thumbnail, details, atEnd, scaling, stillMs and stillLength. title is the name without its extension. kind is
+    // "image" or "video". thumbnail is a file URL or empty. atEnd is "loop", "hold" or "next". scaling is
+    // "default", "fill" or "fit". stillMs is how long a still stays up, 0 for until replaced (#574),
+    // and stillLength is that as text, such as "0:10", or empty.
     Q_PROPERTY(QVariantList assets READ assets NOTIFY assetsChanged)
     // Counts changes to the library's assets. Search changes don't count. A binding that
     // calls asset(id) reads this so it re-evaluates when the assets change.
@@ -77,7 +78,7 @@ public:
     // match `search` and ids that no asset has. Used to show a media playlist (#419).
     Q_INVOKABLE QVariantList assetsIn(const QStringList &ids, const QString &search) const;
     Q_INVOKABLE bool removeAsset(const QString &id);
-    // Sets the video's end action to "loop" or "hold" (#495) and emits atEndChanged. The save fails
+    // Sets the video's end action to "loop", "hold" (#495) or "next" (#574) and emits atEndChanged. The save fails
     // when the end action is unknown, the library is busy, or the asset was deleted or isn't a
     // video. The report then gives the reason.
     Q_INVOKABLE bool setAtEnd(const QString &id, const QString &atEnd);
@@ -85,6 +86,12 @@ public:
     // scalingChanged. The save fails when the scaling is unknown, the library is busy, or the asset
     // was deleted. The report then gives the reason.
     Q_INVOKABLE bool setScaling(const QString &id, const QString &scaling);
+
+    // Sets how long the stills stay up before the next file in their playlist (#574), all of them or
+    // none. 0 is until something replaces them. The save fails when the length is outside the limits in
+    // medialimits.h, the library is busy, or an asset was deleted or is a video. The report then gives
+    // the reason.
+    Q_INVOKABLE bool setStillMs(const QStringList &ids, qint64 ms);
 
     // Copies in media/.partial/ of a missing file's content (#421) and of its thumbnail. The
     // thumbnail copy is empty unless the thumbnail is missing too.
