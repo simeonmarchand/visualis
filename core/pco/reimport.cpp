@@ -170,7 +170,13 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
     const QString songBefore = songId(local.importSnapshot);
     const QString songNow = songId(fresh.importSnapshot);
     const bool anotherSong = !songBefore.isEmpty() && !songNow.isEmpty() && songBefore != songNow;
-    const bool orderEdited = !base || local.customSequence != base->customSequence;
+    // An order the operator edited was for the old song, so the new song takes Planning Center's (#596). The
+    // item is a placeholder if the old song was deleted from the library.
+    const bool isSong = local.kind == ServiceItem::Kind::Song || local.kind == ServiceItem::Kind::Placeholder;
+    const bool dropsOrder = anotherSong && isSong && (!base || local.customSequence != base->customSequence);
+    const bool losesOrder = dropsOrder && local.customSequence != fresh.customSequence;
+    if (dropsOrder)
+        out.customSequence = fresh.customSequence;
     bool relinked = false;
     if (base && sameLink(local, *base)) {
         m.linkable = true;
@@ -182,22 +188,21 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         m.linkable = true;
         relinked = true;
         takeLink(out, fresh);
-        // The operator's order was for the old song, so the new song takes Planning Center's (#596).
-        out.customSequence = fresh.customSequence;
-        const bool lostOrder = orderEdited && local.customSequence != fresh.customSequence;
-        add(Change::Kind::Relink, {}, lostOrder ? QStringLiteral("Your changes to the old song's order aren't kept.") : QString());
     } else if ((anotherSong || !base || !sameLink(*base, fresh)) && !sameLink(local, fresh)) {
         add(Change::Kind::KeptEdit, QStringLiteral("kind"),
             anotherSong ? QStringLiteral("kept your %1; Planning Center has another song here").arg(kindName(local.kind))
                         : QStringLiteral("kept %1; Planning Center has %2").arg(kindName(local.kind), kindName(fresh.kind)));
     }
 
+    if (relinked || losesOrder)
+        add(Change::Kind::Relink, {}, losesOrder ? QStringLiteral("Your changes to the old song's order aren't kept.") : QString());
+
     const auto pcoChanged = [&](const Field &f) { return !base || !f.same(*base, fresh); };
     const auto operatorEdited = [&](const Field &f) { return !base || !f.same(local, *base); };
     for (const Field &f : kFields) {
         if (!pcoChanged(f))
             continue;
-        if (relinked && orderEdited && QLatin1String(f.name) == QLatin1String("sequence"))
+        if (dropsOrder && QLatin1String(f.name) == QLatin1String("sequence"))
             continue;   // the Relink line says it
         if (!operatorEdited(f)) {
             f.take(out, fresh);

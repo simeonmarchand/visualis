@@ -469,10 +469,14 @@ QString check(Run run, ServiceStore &store)
         const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);
         const bool chosen = !sameLink(mine, orig);
         const bool relink = chosen && mine.kind == Kind::Song && !mine.ref.isNull() && swapped;
+        // Also a placeholder, which is what a song deleted from the library leaves.
+        const bool orderGoes = swapped && (mine.kind == Kind::Song || mine.kind == Kind::Placeholder)
+                               && mine.customSequence != orig.customSequence;
+        const bool orderLost = orderGoes && mine.customSequence != now.customSequence;
         for (const F &f : fields) {
             const bool edited = f.get(mine) != f.get(orig);
             const bool pcoChanged = f.get(now) != f.get(orig);
-            if (relink && edited && f.name == "sequence") {
+            if (orderGoes && f.name == "sequence") {
                 CHECK(f.get(m) == f.get(now), "sequence of the new song in " + mine.title);
                 CHECK(!has(mine.id, CK::Changed, f.name) && !has(mine.id, CK::KeptEdit, f.name), "sequence line for " + mine.title);
                 continue;
@@ -525,7 +529,9 @@ QString check(Run run, ServiceStore &store)
         CHECK(sameLink(m, relink || !chosen ? now : mine), "what " + mine.title + " shows");
         if (relink || !chosen)
             expectLinkable << mine.id;   // Planning Center's placeholder: linking it undoes nothing
-        CHECK(has(mine.id, CK::Relink) == relink, "Relink line for " + mine.title);
+        CHECK(has(mine.id, CK::Relink) == (relink || orderLost), "Relink line for " + mine.title);
+        for (const ReimportChange &c : changesOf(mine.id))
+            CHECK(c.kind != CK::Relink || c.detail.isEmpty() == !orderLost, "Relink detail for " + mine.title);
         CHECK(has(mine.id, CK::Changed, "kind") == (!chosen && !sameLink(orig, now)), "Changed kind line for " + mine.title);
         CHECK(has(mine.id, CK::KeptEdit, "kind") == (chosen && !relink && (swapped || !sameLink(orig, now)) && !sameLink(mine, now)),
               "kept-choice line for " + mine.title);

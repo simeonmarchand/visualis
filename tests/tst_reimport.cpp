@@ -186,6 +186,55 @@ private slots:
         QCOMPARE(line.has_value(), edited == planned);   // an order nobody edited just changes
     }
 
+    // An item is a placeholder again once its song is deleted from the library. Its order stays, for the same song.
+    void aDeletedSongsOrderIsForThatSong_data()
+    {
+        QTest::addColumn<bool>("anotherSong");
+        QTest::addColumn<bool>("edited");
+        QTest::addColumn<bool>("kept");
+        QTest::addColumn<QList<CK>>("lines");
+        QTest::newRow("another song, edited") << true << true << false << QList<CK>{CK::Relink};
+        QTest::newRow("another song, not edited") << true << false << false << QList<CK>{CK::Changed};
+        QTest::newRow("the same song, edited") << false << true << true << QList<CK>{CK::KeptEdit};
+        QTest::newRow("the same song, not edited") << false << false << false << QList<CK>{CK::Changed};
+    }
+
+    void aDeletedSongsOrderIsForThatSong()
+    {
+        QFETCH(bool, anotherSong);
+        QFETCH(bool, edited);
+        QFETCH(bool, kept);
+        QFETCH(QList<CK>, lines);
+        Service mine = local({song("1", "Amazing Grace", {"Intro", "Verse 1", "Chorus"})});
+        QCOMPARE(mine.items[0].kind, Kind::Placeholder);
+        if (edited)
+            mine.items[0].customSequence << "Bridge";
+        const QStringList order = mine.items[0].customSequence, now{"Verse 1", "Chorus", "Verse 2"};
+        PcoItem fresh = song("1", "Amazing Grace", now);
+        if (anotherSong)
+            fresh.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({fresh}));
+        QCOMPARE(r.service.items[0].customSequence, kept ? order : now);
+        QCOMPARE(kinds(r), lines);
+        if (lines.first() == CK::Relink)
+            QCOMPARE(r.changes[0].detail, QStringLiteral("Your changes to the old song's order aren't kept."));
+        QVERIFY(r.linkable.contains(mine.items[0].id));
+    }
+
+    // The operator made the item a text slide, so another song there changes nothing about it.
+    void anItemThatIsntASongAnyMoreKeepsItsOrder()
+    {
+        Service mine = local({song("1", "Amazing Grace")});
+        mine.items[0].kind = Kind::Text;
+        const QStringList order = mine.items[0].customSequence << "Bridge";
+        PcoItem other = song("1", "Amazing Grace", {"Verse 2"});
+        other.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({other}));
+        QCOMPARE(r.service.items[0].kind, Kind::Text);
+        QCOMPARE(r.service.items[0].customSequence, order);
+        QVERIFY(!kinds(r).contains(CK::Relink));
+    }
+
     void aRemovedItemIsFlaggedAndCanComeBack()
     {
         const QList<PcoItem> plan{plain("1", "Welcome"), song("2", "Amazing Grace"), plain("3", "Sermon")};
