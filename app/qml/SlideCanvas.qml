@@ -225,6 +225,7 @@ FocusScope {
                 content: canvas.activeSlide ? canvas.activeSlide.content : canvas.emptyContent
                 frameOverride: mainRegionDragging && !translated
                     ? regionBox.dragFrame : Qt.rect(0, 0, 0, 0)
+                outputAspect: canvas.aspect
                 showsLive: false
             },
 

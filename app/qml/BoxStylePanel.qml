@@ -27,6 +27,8 @@ ColumnLayout {
     property bool aspectLocked: false
     // False when there is nothing to reset to, as for a template. When false, the panel hides Reset box.
     property bool resettable: true
+    // False for a stage template, whose fill is always behind the whole box (#402).
+    property bool lineFillOffered: true
 
     signal alignRequested(string edge)
     signal edited(string path, var value)
@@ -420,6 +422,28 @@ ColumnLayout {
                 onClicked: panel.edited("fill.enabled", checked)
             }
             Item { Layout.fillWidth: true }
+        }
+
+        // Whether the fill is behind the whole box or behind each line of text (#402).
+        VInspectorRow {
+            Layout.fillWidth: true
+            visible: panel.lineFillOffered
+            label: "Behind"
+            labelWidth: 64
+            overridden: panel.isOverridden("fill.lines")
+            mixed: panel.isMixed("fill.lines")
+            resetObjectName: "reset_fill.lines"
+            onResetRequested: panel.resetRequested("fill.lines")
+
+            VSegmentedControl {
+                objectName: "fillLinesControl"
+                Layout.fillWidth: true
+                compact: true
+                segmentFocusPolicy: Qt.NoFocus
+                model: ["Box", "Lines"]
+                currentIndex: panel.style.fill?.lines ? 1 : 0
+                onActivated: index => panel.edited("fill.lines", index === 1)
+            }
         }
 
         VInspectorRow {

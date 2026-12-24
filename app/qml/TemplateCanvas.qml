@@ -78,6 +78,7 @@ EditorCanvas {
             active: !canvas.stageKind
             sourceComponent: SlideImage {
                 content: canvas.editor.preview
+                outputAspect: canvas.aspect
                 backdrop: false   // the canvas is the screen
                 liveBackground: canvas.editor.backgroundId === ""
                 backgroundColor: canvas.editor.backgroundId.startsWith("#") ? canvas.editor.backgroundId : ""

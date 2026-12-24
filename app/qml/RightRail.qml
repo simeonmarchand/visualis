@@ -121,6 +121,7 @@ Rectangle {
 
                         AudienceLyrics {
                             anchors.fill: parent
+                            outputAspect: OutputController.audienceAspect
                             showsLive: true
                         }
 
@@ -129,6 +130,7 @@ Rectangle {
                             layerPrefix: "lowerThird"
                             liveLayer: "lowerThird"
                             outputRole: "main"
+                            outputAspect: OutputController.audienceAspect
                             anchors.fill: parent
                             showsLive: true
                             showsImage: false

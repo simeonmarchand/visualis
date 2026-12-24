@@ -165,6 +165,8 @@ Item {
                 content: tile.content
                 backgroundAsset: tile.backgroundAsset
                 backgroundColor: tile.backgroundColor
+                // The tile is always 16:9. A lower third can be on the livestream alone (#387).
+                outputAspect: OutputController.aspects[tile.content.showsOnMain ? "audience" : "livestream"]
                 backdrop: false   // the preview's own black has the tile's rounded corners
             }
 

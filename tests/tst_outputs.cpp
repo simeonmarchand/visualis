@@ -1,4 +1,5 @@
 #include "fakevideo.h"
+#include "outputharness.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -58,48 +59,6 @@ double bestAfterWarmUp(const QList<double> &times)
     return *std::min_element(times.cbegin() + 1, times.cend());
 }
 
-// A song taken live from the library, through the built-in template.
-LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
-{
-    return liveSong(song, arrangement, templateSet({}), {});
-}
-
-// Joy to the World (public domain): a blank intro, a two-slide verse, and a chorus.
-Song sample()
-{
-    Song s;
-    s.title = "Joy to the World";
-    s.groups = {
-        Group{QUuid::createUuid(), "Intro", "#b3a624", {""}},
-        Group{QUuid::createUuid(), "Verse 1", "#0078cc", {"Joy to the world\nThe Lord is come", "Let earth receive her King"}},
-        Group{QUuid::createUuid(), "Chorus", "#cc004f", {"And heaven and nature sing"}},
-    };
-    const auto &g = s.groups;
-    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {g[0].id, g[1].id, g[2].id}, {}}};
-    return s;
-}
-
-Song oneSlide(const QString &text)
-{
-    Song s;
-    s.title = "Test";
-    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {text}}};
-    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {s.groups[0].id}, {}}};
-    return s;
-}
-
-// `song` through a template of its own, made with `edit` from the built-in.
-template <typename Edit>
-LiveItem throughTemplate(Song song, Edit edit)
-{
-    Template t = builtInLyricsTemplate();
-    t.id = QUuid::createUuid();
-    t.name = "Test";
-    edit(t);
-    song.defaultTemplate = t.id;
-    return liveSong(song, {}, templateSet({t}), {});
-}
-
 // A scripture item through `tmpl` (#205), as its expansion makes it: each slide's passage
 // styled in "main", with its reference and attribution.
 LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
@@ -135,16 +94,14 @@ QString fontFamily(const QObject *text)
 
 // Renders real output windows offscreen at 1920x1080 and checks what they show. Set
 // VISUALIS_SNAPSHOT_DIR to save a PNG of each check for a look by eye.
-class OutputsTest : public QObject
+class OutputsTest : public QObject, private OutputHarness
 {
     Q_OBJECT
 
 private slots:
     void init()
     {
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-        QVERIFY(m_live);
+        QVERIFY(startEngine());
         // Media is checked against the files made here, not a library.
         m_live->setMediaCheck([this](const QUuid &id) {
             MediaCheck c;
@@ -158,13 +115,10 @@ private slots:
 
     void cleanup()
     {
-        m_windows.clear();
-        m_engine.reset();
+        closeOutputs();
         m_fakePlayer.reset();
         m_media.clear();
         m_scaling.clear();
-        m_boxStage = {};
-        m_boxWindow = nullptr;
         QSettings().clear();
     }
 
@@ -2212,11 +2166,6 @@ private:
         return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
     }
 
-    LivestreamLook *livestreamLook() const
-    {
-        return m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook");
-    }
-
     // A song with no text shadow, so its lyrics draw as plain Text. MultiEffect draws nothing offscreen.
     static LiveItem plainLyrics()
     {
@@ -2274,18 +2223,6 @@ private:
             }
         }
         return total > 0 && matching > total * 9 / 10;
-    }
-
-    StageLayout *stageLayout() const
-    {
-        return m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
-    }
-
-    void openLibrary()
-    {
-        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
-        if (!songs->openLibrary(m_files.path() + "/library"))
-            qFatal("library didn't open");
     }
 
     // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
@@ -2353,19 +2290,6 @@ private:
         return t;
     }
 
-    // By the item tree: a Repeater's delegates aren't QObject children of the window.
-    static QQuickItem *findItem(QQuickWindow *w, const char *name) { return findItem(w->contentItem(), QLatin1String(name)); }
-    static QQuickItem *findItem(QQuickItem *item, QLatin1String name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
-                return found;
-        }
-        return nullptr;
-    }
-
     // A new instance of the Visualis.Ui type `type`.
     std::unique_ptr<QObject> create(const char *type)
     {
@@ -2390,36 +2314,6 @@ private:
         const QList<QQuickItem *> children = root->childItems();
         return std::any_of(children.cbegin(), children.cend(),
                            [&part](QQuickItem *child) { return anyTextContains(child, part); });
-    }
-
-    QQuickWindow *output(const QString &role)
-    {
-        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
-        std::unique_ptr<QObject> obj(component.createWithInitialProperties({{"role", role}}));
-        auto *w = qobject_cast<QQuickWindow *>(obj.get());
-        if (!w)
-            qFatal("%s", qPrintable(component.errorString()));
-        w->setGeometry(0, 0, 1920, 1080);
-        w->show();
-        if (!QTest::qWaitForWindowExposed(w))
-            qFatal("output window not exposed");
-        m_windows.push_back(std::move(obj));
-        return w;
-    }
-
-    // The lyric Text that's fading in or shown (the other one is fading out).
-    static QObject *lyricsLayer(QQuickWindow *w)
-    {
-        auto *layer = w->findChild<QObject *>("audienceLyrics");
-        return layer ? layer : w->findChild<QObject *>("livestreamLyrics");
-    }
-
-    static QQuickItem *visibleLyrics(QQuickWindow *w)
-    {
-        auto *layer = lyricsLayer(w);
-        if (!layer)
-            return nullptr;
-        return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsA" : "lyricsB");
     }
 
     // Runs the event loop for `ms`. QTest::qWait sleeps between batches of events, which
@@ -2449,53 +2343,12 @@ private:
         return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsB" : "lyricsA");
     }
 
-    static QString shownLyrics(QQuickWindow *w)
-    {
-        QQuickItem *t = visibleLyrics(w);
-        return t ? t->property("text").toString() : QString();
-    }
-
-    static QString text(QQuickWindow *w, const char *name)
-    {
-        auto *o = findItem(w, name);
-        return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
-    }
-
     static void bothOutputs()
     {
         QTest::addColumn<QString>("window");
         QTest::newRow("audience") << QStringLiteral("audience");
         QTest::newRow("stage") << QStringLiteral("stage");
     }
-    // Returns a style with white text and no shadow, because the offscreen tests' renderer can't draw shadows.
-    static RegionStyle plainBox()
-    {
-        RegionStyle s = builtInLyricsTemplate().regions[0].style;
-        s.shadow.enabled = false;
-        s.outline.width = 0;
-        s.color = QStringLiteral("#ffffff");
-        return s;
-    }
-    // Shows `words` in one box of `style`, on the audience output or on the stage. Returns its window.
-    QQuickWindow *showBox(const QString &window, const RegionStyle &style, const QString &words)
-    {
-        if (!m_boxWindow) {
-            openLibrary();
-            m_boxWindow = output(window);
-        }
-        if (window == "stage") {
-            m_boxStage.name = "One box";
-            m_boxStage.kind = TemplateKind::Stage;
-            m_boxStage.regions = {TextRegion{"current", "Current", style, {}}};
-            auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
-            if (!templates->save(m_boxStage).ok)
-                return nullptr;
-            stageLayout()->choose(m_boxStage.id.toString(QUuid::WithoutBraces));
-        }
-        m_live->show(throughTemplate(oneSlide(words), [&](Template &t) { t.regions[0].style = style; }), 0);
-        return m_boxWindow;
-    }
-
     // The color drawn just inside `item`'s left edge, halfway down.
     static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
     {
@@ -2509,25 +2362,7 @@ private:
         return c.red() > 100 && c.red() > 2 * c.blue();
     }
 
-    static void snapshot(QQuickWindow *w, const QString &name)
-    {
-        const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
-        if (dir.isEmpty())
-            return;
-        QTest::qWait(LyricsFadeWaitMs);
-        w->grabWindow().save(dir + "/" + name + ".png");
-    }
-
-    static constexpr int LyricsFadeWaitMs = 700;
-    // Long enough that a stalled CI runner can't overshoot a fade the test checks midway (#108).
-    static constexpr int kLongFadeMs = 2000;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    Template m_boxStage;   // showBox's stage template and window
-    QQuickWindow *m_boxWindow = nullptr;
-    LiveState *m_live = nullptr;
     std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
-    std::vector<std::unique_ptr<QObject>> m_windows;
-    QTemporaryDir m_files;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
     QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };

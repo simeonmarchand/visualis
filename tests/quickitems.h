@@ -28,6 +28,17 @@ inline QQuickItem *findItem(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
+// Returns the output shape that each AudienceLyrics at or under `item` grows its text for (#402).
+inline QList<double> outputAspects(const QQuickItem *item)
+{
+    QList<double> found;
+    if (item->property("layerPrefix").isValid())
+        found << item->property("outputAspect").toDouble();
+    for (const QQuickItem *child : item->childItems())
+        found += outputAspects(child);
+    return found;
+}
+
 // Covers `window` with a MouseArea placed just under its popup overlay. The MouseArea counts the
 // presses that reach it in its `presses` property. Tests use the count to show that nothing under
 // a closing popup got the second click of a double-click (#493). The window owns the MouseArea.

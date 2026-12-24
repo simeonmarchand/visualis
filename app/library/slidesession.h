@@ -47,6 +47,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
     // The first selected slide's style in that region, as it shows, with the template JSON's keys.
     Q_PROPERTY(QVariantMap slideStyle READ slideStyle NOTIFY selectionChanged)
+    // How that style's text gets its size (#402), as textScalingName.
+    Q_PROPERTY(QString slideScaling READ slideScaling NOTIFY selectionChanged)
     // The paths any selected slide overrides, and those whose value differs between them.
     Q_PROPERTY(QStringList overriddenProperties READ overriddenProperties NOTIFY selectionChanged)
     Q_PROPERTY(QStringList mixedProperties READ mixedProperties NOTIFY selectionChanged)
@@ -102,6 +104,7 @@ public:
     virtual QString regionId() const = 0;
     virtual void selectRegion(const QString &id) = 0;
     virtual QVariantMap slideStyle() const = 0;
+    virtual QString slideScaling() const = 0;
     virtual QStringList overriddenProperties() const = 0;
     virtual QStringList mixedProperties() const = 0;
     virtual bool slidesResettable() const = 0;
@@ -161,7 +164,8 @@ public:
     Q_INVOKABLE virtual bool copySlideStyle(const QString &key = {}) = 0;
     Q_INVOKABLE virtual bool pasteSlideStyle() = 0;
     Q_INVOKABLE virtual void setSlideTextSize(double maxSize, bool fixed) = 0;
-    Q_INVOKABLE virtual void setSlideFixedScaling(bool fixed) = 0;
+    Q_INVOKABLE virtual void setSlideScaling(const QString &scaling) = 0;
+    Q_INVOKABLE virtual void resetSlideScaling() = 0;
     Q_INVOKABLE virtual void setSlideProperty(const QString &path, const QVariant &value) = 0;
     Q_INVOKABLE virtual void resetSlideProperty(const QString &path) = 0;
     Q_INVOKABLE virtual void resetSlides() = 0;
@@ -216,6 +220,7 @@ public:
     bool slidesEditable() const override { return false; }
     bool hasCopiedStyle() const override { return false; }
     QVariantMap slideStyle() const override { return {}; }
+    QString slideScaling() const override { return {}; }
     QStringList overriddenProperties() const override { return {}; }
     QStringList mixedProperties() const override { return {}; }
     bool slidesResettable() const override { return false; }
@@ -253,7 +258,8 @@ public:
     bool copySlideStyle(const QString &) override { return false; }
     bool pasteSlideStyle() override { return false; }
     void setSlideTextSize(double, bool) override {}
-    void setSlideFixedScaling(bool) override {}
+    void setSlideScaling(const QString &) override {}
+    void resetSlideScaling() override {}
     void setSlideProperty(const QString &, const QVariant &) override {}
     void resetSlideProperty(const QString &) override {}
     void resetSlides() override {}

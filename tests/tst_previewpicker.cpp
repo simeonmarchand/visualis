@@ -56,6 +56,48 @@ private slots:
         QCOMPARE(ids(preview()->options()), (QStringList{"", defaultId, band}));
     }
 
+    // The rail's preview and Show's tiles are always 16:9, but they grow text for the audience's own shape
+    // (#402).
+    void previewsStandForTheAudiencesShape()
+    {
+        QSettings().setValue("outputs/audience-aspect", 4.0 / 3.0);
+        QQuickWindow *window = liveOperatorWindow();
+        QCOMPARE(outputAspects(item(window, "audiencePreview")), (QList<double>{4.0 / 3.0, 4.0 / 3.0}));   // text and lower third
+        QQuickItem *show = nullptr;
+        QTRY_VERIFY((show = item(window, "showView")) && !outputAspects(show).isEmpty());
+        for (const double aspect : outputAspects(show))
+            QCOMPARE(aspect, 4.0 / 3.0);
+    }
+
+    // While the audience output has no display, Edit and Theme keep the shape of its last one, as the tiles do
+    // (#402).
+    void editAndThemeKeepTheAudiencesLastShape()
+    {
+        QSettings().setValue("outputs/audience-aspect", 4.0 / 3.0);
+        QQuickWindow *window = liveOperatorWindow();
+        for (const char *view : {"editView", "themeView"}) {
+            QQuickItem *found = item(window, view);
+            QVERIFY2(found, view);
+            QCOMPARE(found->property("aspect").toDouble(), 4.0 / 3.0);
+        }
+    }
+
+    // The tile of a lower third that only the livestream shows grows its text for the livestream's shape (#402).
+    void aLivestreamTileStandsForTheLivestreamsShape()
+    {
+        QSettings().setValue("outputs/audience-aspect", 4.0 / 3.0);
+        for (const LowerThirdRoute route : {LowerThirdRoute::Both, LowerThirdRoute::Main, LowerThirdRoute::Livestream}) {
+            Content content;
+            content.route = route;
+            QQmlComponent component(m_engine.get());
+            component.setData("import Visualis.Ui\nSlideTile { width: 200 }", {});
+            const std::unique_ptr<QObject> tile(component.createWithInitialProperties({{"content", QVariant::fromValue(content)}}));
+            QVERIFY2(tile, qPrintable(component.errorString()));
+            QCOMPARE(outputAspects(qobject_cast<QQuickItem *>(tile.get())),
+                     QList<double>{route == LowerThirdRoute::Livestream ? 16.0 / 9.0 : 4.0 / 3.0});
+        }
+    }
+
     void pickingAStageTemplateShowsItsRegions()
     {
         const QString band = saveStageTemplate("Band");

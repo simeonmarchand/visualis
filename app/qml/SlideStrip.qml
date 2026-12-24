@@ -405,6 +405,7 @@ Rectangle {
                             AudienceLyrics {
                                 anchors.fill: parent
                                 content: rowItem.slide.content
+                                outputAspect: strip.aspect
                                 showsLive: false
                             }
 

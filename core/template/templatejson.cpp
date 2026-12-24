@@ -265,6 +265,7 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"fontFamily", s.fontFamily},
         {"maxSize", s.maxSize},
         {"minSize", s.minSize},
+        {"growToFit", s.growToFit},
         {"weight", s.weight},
         {"italic", s.italic},
         {"underline", s.underline},
@@ -279,7 +280,7 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"shadow", shadowToJson(s.shadow)},
         {"outline", QJsonObject{{"color", s.outline.color}, {"width", s.outline.width}}},
         {"fill", QJsonObject{{"enabled", s.fill.enabled}, {"color", s.fill.color}, {"opacity", s.fill.opacity},
-                             {"radius", s.fill.radius}, {"padding", s.fill.padding}}},
+                             {"radius", s.fill.radius}, {"padding", s.fill.padding}, {"lines", s.fill.lines}}},
         {"boxStroke", QJsonObject{{"enabled", s.boxStroke.enabled}, {"color", s.boxStroke.color},
                                   {"width", s.boxStroke.width}}},
         {"boxShadow", shadowToJson(s.boxShadow)},
@@ -309,6 +310,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     r.text("fontFamily", s.fontFamily, true);   // "" is the platform's font
     r.number("maxSize", 0, 1, s.maxSize, true);
     r.number("minSize", 0, 1, s.minSize, true);
+    r.boolean("growToFit", s.growToFit);
     r.integer("weight", 1, 1000, s.weight);
     r.boolean("italic", s.italic);
     r.boolean("underline", s.underline);
@@ -337,6 +339,7 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
         flr.number("opacity", 0, 1, s.fill.opacity);
         flr.number("radius", 0, 0.25, s.fill.radius);
         flr.number("padding", 0, 0.2, s.fill.padding);
+        flr.boolean("lines", s.fill.lines);
     }
     if (const QJsonObject st = r.object("boxStroke"); !st.isEmpty()) {
         Reader str(st, r.where("boxStroke"), warnings);

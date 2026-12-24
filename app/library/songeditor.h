@@ -107,6 +107,10 @@ public:
     QString regionId() const override { return m_regionId; }
     void selectRegion(const QString &id) override;
     QVariantMap slideStyle() const override;
+    QString slideScaling() const override
+    {
+        return visualis::textScalingName(visualis::textScaling(firstSelectedStyle().value_or(visualis::RegionStyle{})));
+    }
     QStringList overriddenProperties() const override;
     QStringList mixedProperties() const override;
     bool slidesResettable() const override;
@@ -243,8 +247,10 @@ public:
     bool pasteSlideStyle() override;
     // Atomically updates maxSize (and minSize when fixed or when minSize > maxSize) on all selected slides.
     void setSlideTextSize(double maxSize, bool fixed) override;
-    // Switches all selected slides between Fixed (minSize == each slide's maxSize) and Shrink to Fit.
-    void setSlideFixedScaling(bool fixed) override;
+    // Sets how each selected slide's text gets its size, from the slide's own maxSize. `scaling` is a name
+    // that textScalingFromName accepts. Any other name changes nothing.
+    void setSlideScaling(const QString &scaling) override;
+    void resetSlideScaling() override;
 
     // Returns the new arrangement's id.
     Q_INVOKABLE QString addArrangement(const QString &name);
