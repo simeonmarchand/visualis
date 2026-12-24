@@ -383,6 +383,21 @@ private slots:
             s.groups[0].fitSlideOverrides();
             overrides::setRegionText(s.groups[0].slideOverrides[0], "box", "Welcome");
         }, false);
+        // Without words, only a slide's own template or background tells it apart.
+        const auto looks = [](const QList<QJsonObject> &overrides) {
+            return SongEdit([overrides](Song &s) {
+                s.groups[0].slides = QStringList(overrides.size(), QString());
+                s.groups[0].slideOverrides = overrides;
+            });
+        };
+        const auto own = [](const char *key, const QUuid &id) { return QJsonObject{{key, idText(id)}}; };
+        const QJsonObject picture = own("background", kPicture), other = own("background", kOther);
+        const QJsonObject title = own("template", kPicture), closing = own("template", kOther);
+        row("moved in its group, both with only a background", 0, looks({picture, other}), looks({other, picture}), true);
+        row("moved in its group, both with only a template", 0, looks({title, closing}), looks({closing, title}), true);
+        row("its background, with no words", 0, looks({picture, other}), looks({{}, other}), false);
+        row("its background, the same as the next slide's now", 0, looks({picture, other}), looks({other, other}), false);
+        row("its template, with no words", 0, looks({title, closing}), looks({{}, closing}), false);
         row("its look", 0, none, [](Song &s) {
             s.groups[0].fitSlideOverrides();
             s.groups[0].slideOverrides[0] = QJsonObject{{"notes", "Softly"}};
