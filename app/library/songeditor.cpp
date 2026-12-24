@@ -1186,8 +1186,8 @@ bool SongEditor::pasteSlideStyle()
             if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty())
                 return err;
         }
-        // The pasted frame may stick out past the edge because the source box is turned, or this slide's
-        // template may have the frame that does. Either can meet an upright box here.
+        // The pasted properties and this slide's template together can give a position that isn't allowed at
+        // the box's rotation. The paste then moves the box onto the output.
         return keepFrameOnOutput(o, t);
     });
 }
