@@ -79,17 +79,18 @@ Rectangle {
 
     // Edits the order. Asks first if the edit takes the live slide off the screen (#580, #595).
     // `groupIds` are the groups the edit leaves in the order. `removed` is the group it takes a step from, or "". Any
-    // edit to a Planning Center order drops its blank steps. Only a removal takes a slide out of a named arrangement.
+    // edit to a Planning Center order drops its blank steps.
     function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
         orderDialog.active = true
         const question = orderDialog.item as AirEditDialog
         const order = () => [editor.activeArrangementId, ...stepGroupIds()].join()
         const before = order()
         const changesAir = air => {
-            if (editor.activeIsCustom)
-                return air.changingItemOrder(bar.itemId, groupIds)
-            return removed !== "" && air.removingStep(bar.songId, editor.activeArrangementId, removed, editor.sequence,
-                                                      editor.arrangements)
+            // Also for a named arrangement: one that lost all its steps leaves the old slide up until the next edit.
+            if (air.changingItemOrder(bar.itemId, groupIds))
+                return true
+            return !editor.activeIsCustom && removed !== ""
+                   && air.removingStep(bar.songId, editor.activeArrangementId, removed, editor.sequence, editor.arrangements)
         }
         // The question closes if the order changes while it's open, because the edit is for the old order.
         question.run(asked, acceptText, air => order() === before && changesAir(air), edit)

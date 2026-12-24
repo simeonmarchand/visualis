@@ -564,6 +564,26 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(question, "accept"));
         QTRY_COMPARE(slideLabels(m_services->slidesFor(0)), (QStringList{"Verse 1", "Chorus", "Bridge"}));
         QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
+
+        // An order with no steps leaves the old slide up, so it's the next step that takes the slide off.
+        QTRY_VERIFY(!question->property("visible").toBool());
+        for (int steps = 3; steps > 1; --steps) {
+            click(window, findItem(bar, qPrintable(QStringLiteral("removeStepButton_%1").arg(steps - 1))));
+            QTRY_VERIFY(!findItem(bar, qPrintable(QStringLiteral("sequenceStepChip_%1").arg(steps - 1))));
+        }
+        click(window, findItem(bar, "removeStepButton_0"));
+        QVERIFY(asked(QStringLiteral("Remove \"Verse 1\" from the order?")));
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QTRY_VERIFY(!findItem(bar, "sequenceStepChip_0") && !question->property("visible").toBool());
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
+        click(window, findItem(bar, "masterGroupChip_1"));
+        QVERIFY(asked(QStringLiteral("Add \"Chorus\" to the order?")));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QCOMPARE(m_live->currentText(), QStringLiteral("Line V1"));
+        click(window, findItem(bar, "masterGroupChip_0"));   // the live group comes back
+        QTRY_VERIFY(findItem(bar, "sequenceStepChip_0"));
+        QVERIFY(!question->property("visible").toBool());
     }
 
     // The question before an arrangement is deleted names the items that lose it (#580).
