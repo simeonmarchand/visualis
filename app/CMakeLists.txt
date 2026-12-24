@@ -210,6 +210,7 @@ qt_add_qml_module(visualis_ui
         background/backgroundsource.h background/backgroundsource.cpp
         live/livestateqml.h
         live/livemark.h live/livemark.cpp
+        live/cuttext.h live/cuttext.cpp
         live/airguard.h live/airguard.cpp
         live/livedocument.h live/livedocument.cpp
         live/livetemplates.h live/livetemplates.cpp
