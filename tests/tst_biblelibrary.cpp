@@ -15,6 +15,7 @@
 #include "scripture/passagepastepreview.h"
 #include "scripture/translationstore.h"
 #include "scripture/usfx.h"
+#include "template/overrides.h"
 
 #include <QBuffer>
 #include <QElapsedTimer>
@@ -341,6 +342,11 @@ private slots:
         QVERIFY(services.setItemPlannedLength(services.openId(), itemId, 240));
         QCOMPARE(translation(), QStringLiteral("KJV"));
         QCOMPARE(live.itemTiming().plannedSeconds, 240);
+        // The same for its slide timer (#377).
+        QVERIFY(services.setItemAdvance(services.openId(), itemId, 10, "startOver"));
+        QCOMPARE(translation(), QStringLiteral("KJV"));
+        QCOMPARE(overrides::slideAdvance(live.item().source->overrides),
+                 (SlideAdvance{10, SlideAdvance::Then::StartOver}));
 
         Template ours = builtInScriptureTemplate();
         ours.id = QUuid();

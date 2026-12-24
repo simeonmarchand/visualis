@@ -106,6 +106,25 @@ Item {
                     objectName: "gridHeaderLive" + header.itemIndex
                     visible: header.live
                 }
+                // The item has a slide timer, so it moves through its slides by itself (#377).
+                VIcon {
+                    id: slideTimerMark
+                    objectName: "gridHeaderSlideTimer" + header.itemIndex
+                    readonly property string description: header.item.advanceText ?? ""
+                    visible: description !== ""
+                    name: "clock"
+                    size: 14
+                    color: Theme.textSecondary
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: description
+
+                    HoverHandler { id: timerHover }
+                    VTooltip {
+                        objectName: "slideTimerTooltip"
+                        visible: timerHover.hovered
+                        text: slideTimerMark.description
+                    }
+                }
 
                 // Counts the slides that can go live, as the tiles are numbered, and notes the
                 // disabled ones the grid lists too (#533).

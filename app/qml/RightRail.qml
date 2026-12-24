@@ -294,8 +294,11 @@ Rectangle {
             }
         }
 
-        // These are below the scrolling part, so starting a timer or showing a message doesn't move the
-        // row the operator just clicked.
+        // These are below the scrolling part, so a slide going live, starting a timer or showing a message
+        // doesn't move the row the operator just clicked.
+        SlideTimerRow {
+            Layout.fillWidth: true
+        }
         StageTimerStrip {
             Layout.fillWidth: true
         }

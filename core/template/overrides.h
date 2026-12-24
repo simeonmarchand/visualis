@@ -1,5 +1,6 @@
 #pragma once
 
+#include "live/slideadvance.h"
 #include "template.h"
 
 #include <QJsonObject>
@@ -40,6 +41,10 @@
 //  - "plannedSeconds": the operator's planned length for a service item (#562), in place of
 //    Planning Center's. It is in whole seconds, from 1 second to 24 hours. It is omitted when the
 //    item follows Planning Center. It isn't style, so resetAll keeps it.
+//  - "advance": {"seconds": 10, "then": "startOver"} on a service item (#377). This is its slide timer:
+//    how long each slide stays, in whole seconds from 1 to 3600, and what follows the last slide,
+//    "startOver" or "nextItem". "then" is omitted when the last slide stays up. "advance" is omitted
+//    when the item doesn't move by itself. It isn't style, so resetAll keeps it.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -106,6 +111,14 @@ void setLowerThirdRoute(QJsonObject &overrides, const std::optional<LowerThirdRo
 std::optional<int> ownPlannedSeconds(const QJsonObject &overrides);
 // `seconds` must be valid (validPlannedSeconds in service/service.h). Nullopt removes the override.
 void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
+// A service item's slide timer (#377), or none. If "then" isn't one this version knows, the last slide
+// stays up.
+std::optional<SlideAdvance> slideAdvance(const QJsonObject &overrides);
+// `advance` must have valid seconds (validAdvanceSeconds). Nullopt removes the timer.
+void setSlideAdvance(QJsonObject &overrides, const std::optional<SlideAdvance> &advance);
+// Copies the settings that change how an item runs but nothing on screen: the planned length and the
+// slide timer. A setting that `from` doesn't have is removed from `to`.
+void takeRunSettings(QJsonObject &to, const QJsonObject &from);
 
 // Whether a slide is enabled for live playback (#180; default true, omitted when true).
 bool slideEnabled(const QJsonObject &overrides);

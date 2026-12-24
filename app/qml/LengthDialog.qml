@@ -5,8 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Sets one length in minutes and seconds. PlannedLengthDialog and StillLengthDialog use it. If a save
-// fails, the dialog stays open, keeps what the operator entered and says why.
+// Sets one length in minutes and seconds. PlannedLengthDialog, StillLengthDialog and SlideTimerDialog use
+// it. If a save fails, the dialog stays open, keeps what the operator entered and says why.
 VDialog {
     id: dialog
     iconName: "clock"
@@ -19,6 +19,9 @@ VDialog {
     property string noteName: ""       // the note's object name
     property string resetText: ""      // the button that goes back to no length of its own
     property bool resetEnabled: true
+    // Controls for another setting that is saved with the length, and whether the operator changed it.
+    property alias extraControls: extraColumn.data
+    property bool extraEdited: false
 
     property int seconds: 0
     // Why a typed number was changed, or why the save failed. It is "" if neither happened.
@@ -54,7 +57,7 @@ VDialog {
             return
         if (seconds === 0 && zeroProblem !== "")
             problem = zeroProblem
-        else if (seconds === current)
+        else if (seconds === current && !extraEdited)
             accept()
         else
             storeRequested(seconds)
@@ -87,6 +90,13 @@ VDialog {
             seconds: dialog.seconds
             onSecondsEdited: s => dialog.seconds = s
             onTypedTextChanged: problem => dialog.reportTyped(problem)
+        }
+
+        ColumnLayout {
+            id: extraColumn
+            Layout.fillWidth: true
+            visible: children.length > 0
+            spacing: Theme.xs + 2
         }
 
         RowLayout {

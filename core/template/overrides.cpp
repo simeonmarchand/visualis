@@ -211,6 +211,41 @@ void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds)
         overrides.remove("plannedSeconds");
 }
 
+std::optional<SlideAdvance> slideAdvance(const QJsonObject &overrides)
+{
+    const QJsonObject stored = overrides.value("advance").toObject();
+    const std::optional<int> seconds = validAdvanceSeconds(stored.value("seconds").toInt());   // 0 for text and fractions
+    if (!seconds)
+        return std::nullopt;
+    return SlideAdvance{*seconds,
+                        advanceThenFromName(stored.value("then").toString()).value_or(SlideAdvance::Then::Stay)};
+}
+
+void setSlideAdvance(QJsonObject &overrides, const std::optional<SlideAdvance> &advance)
+{
+    if (!advance) {
+        overrides.remove("advance");
+        return;
+    }
+    QJsonObject stored = overrides.value("advance").toObject();
+    stored["seconds"] = advance->seconds;
+    if (advance->then == SlideAdvance::Then::Stay)
+        stored.remove("then");
+    else
+        stored["then"] = advanceThenName(advance->then);
+    overrides["advance"] = stored;
+}
+
+void takeRunSettings(QJsonObject &to, const QJsonObject &from)
+{
+    for (const QString key : {"plannedSeconds", "advance"}) {
+        if (from.contains(key))
+            to[key] = from.value(key);
+        else
+            to.remove(key);
+    }
+}
+
 bool slideEnabled(const QJsonObject &overrides)
 {
     const QJsonValue v = overrides.value("enabled");

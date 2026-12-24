@@ -1,0 +1,575 @@
+#include "live/liveitem.h"
+#include "live/livestate.h"
+#include "live/slidetimer.h"
+#include "template/overrides.h"
+
+#include <QSignalSpy>
+#include <QtTest>
+
+#include <memory>
+
+using namespace visualis;
+using Then = SlideAdvance::Then;
+
+namespace {
+
+ContentRegion words(const QString &text)
+{
+    ContentRegion region;
+    region.text = text;
+    return region;
+}
+
+// An item with `slides` slides that carry text.
+LiveItem textDeck(int slides, const std::optional<SlideAdvance> &advance)
+{
+    LiveItem item;
+    item.source = ServiceItem{};
+    item.source->id = QUuid::createUuid();
+    item.source->kind = ServiceItem::Kind::Text;
+    item.source->title = item.song.title = QStringLiteral("Announcements");
+    overrides::setSlideAdvance(item.source->overrides, advance);
+    for (int i = 0; i < slides; ++i) {
+        LiveSlide slide;
+        slide.slide.groupId = item.id();
+        slide.slide.indexInGroup = i;
+        slide.content = Content{};
+        slide.content->regions["main"] = words(QStringLiteral("Slide %1").arg(i + 1));
+        item.slides << slide;
+    }
+    return item;
+}
+
+SlideBackground color(const QString &value)
+{
+    return {*parseBackground(value), {}, SlideBackground::Source::Item};
+}
+
+// An item whose slides carry only a background, as a media item's do.
+LiveItem mediaDeck(int slides, const std::optional<SlideAdvance> &advance)
+{
+    LiveItem item = textDeck(slides, advance);
+    for (int i = 0; i < slides; ++i) {
+        item.slides[i].content.reset();
+        item.slides[i].background = color(QStringLiteral("#00000%1").arg(i + 1));
+    }
+    return item;
+}
+
+LiveItem lowerThirdDeck(int slides, const std::optional<SlideAdvance> &advance)
+{
+    LiveItem item = textDeck(slides, advance);
+    for (LiveSlide &slide : item.slides)
+        slide.lowerThird = std::exchange(slide.content, std::nullopt);
+    return item;
+}
+
+constexpr SlideAdvance kStay{10, Then::Stay};
+constexpr SlideAdvance kLoop{10, Then::StartOver};
+constexpr SlideAdvance kOn{10, Then::NextItem};
+
+} // namespace
+
+// The run of a slide timer (#377), on a real LiveState with the test's own clock. tst_slideadvance tests
+// which step comes next.
+class SlideTimerTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        m_now = 1000;
+        m_patternUp = false;
+        m_live = std::make_unique<LiveState>();
+        start();
+    }
+
+    void eachSlideStaysForItsFullTime()
+    {
+        open({textDeck(3, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(9999);
+        QCOMPARE(m_live->slideIndex(), 0);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 2);
+        // Then the last slide stays up.
+        QVERIFY(!m_timer->active());
+        QCOMPARE(m_timer->text(), QString());
+        QVERIFY(!m_timer->toggle());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    void anItemWithNoSlideTimerNeverMoves()
+    {
+        open({textDeck(3, std::nullopt), textDeck(3, kLoop)});
+        QSignalSpy changed(m_timer.get(), &SlideTimer::changed);
+        QVERIFY(m_live->goToItem(0));
+        pass(kMaxAdvanceSeconds * 2000LL);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(!m_timer->active());
+        QVERIFY(!m_timer->toggle());
+        QCOMPARE(changed.count(), 0);
+        QVERIFY(m_live->show(liveItemFromLibrary(), 0));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    void itStartsOverAfterTheLastSlide()
+    {
+        open({textDeck(2, kLoop), textDeck(1, std::nullopt)});
+        QVERIFY(m_live->goToItem(0, 1));
+        QCOMPARE(m_timer->text(), QStringLiteral("Starts over in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+    }
+
+    void startOverWithOneSlideDoesNothing()
+    {
+        open({textDeck(1, kLoop)});
+        QVERIFY(m_live->goToItem(0));
+        QSignalSpy wentLive(m_live.get(), &LiveState::slideWentLive);
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(wentLive.count(), 0);
+    }
+
+    // The next item moves on only if it has its own timer. A header has no slides, so Next passes it.
+    void twoItemsHandOverToEachOther()
+    {
+        open({textDeck(2, kOn), textDeck(0, std::nullopt), textDeck(1, SlideAdvance{5, Then::NextItem}),
+              textDeck(2, std::nullopt)});
+        QVERIFY(m_live->goToItem(0, 1));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next item in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->itemIndex(), 2);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next item in 0:05"));
+        pass(5000);
+        QCOMPARE(m_live->itemIndex(), 3);
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->itemIndex(), 3);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    void nextItemStaysAtTheEndOfTheService()
+    {
+        open({textDeck(2, kOn)});
+        QVERIFY(m_live->goToItem(0, 1));
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Any slide the operator takes live gets its full time, also one 10 ms before the step.
+    void theOperatorsSlideGetsItsFullTime()
+    {
+        open({textDeck(4, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        pass(9990);
+        QVERIFY(m_live->next());
+        pass(10);
+        QCOMPARE(m_live->slideIndex(), 1);
+        pass(9980);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_live->goToSlide(1));   // the same slide again
+        pass(9999);
+        QCOMPARE(m_live->slideIndex(), 1);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    // A step would uncover the screen, so it waits (decision 4). Then the slide gets its full time.
+    void itWaitsWhileTheOperatorHidesSomething_data()
+    {
+        QTest::addColumn<std::function<void()>>("hide");
+        QTest::addColumn<std::function<void()>>("showAgain");
+        const auto black = [this] { m_live->goToBlack(); };
+        QTest::newRow("black") << std::function<void()>(black) << std::function<void()>(black);
+        const auto logo = [this] {
+            m_live->setLogo(QUuid::createUuid());
+            m_live->goToLogo();
+        };
+        QTest::newRow("logo") << std::function<void()>(logo) << std::function<void()>([this] { m_live->goToLogo(); });
+        QTest::newRow("background") << std::function<void()>([this] { m_live->clearBackground(); })
+                                    << std::function<void()>([this] { m_live->showBackground(); });
+        QTest::newRow("faded background") << std::function<void()>([this] { m_live->fadeBackground(); })
+                                          << std::function<void()>([this] { m_live->fadeBackground(); });
+        QTest::newRow("test pattern") << std::function<void()>([this] { setPatternUp(true); })
+                                      << std::function<void()>([this] { setPatternUp(false); });
+    }
+
+    void itWaitsWhileTheOperatorHidesSomething()
+    {
+        QFETCH(std::function<void()>, hide);
+        QFETCH(std::function<void()>, showAgain);
+        open({textDeck(3, kStay)});
+        QVERIFY(m_live->setBackground(*parseBackground("#112233"), {}));
+        QVERIFY(m_live->goToItem(0));
+        pass(9000);
+        hide();
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        QVERIFY(m_timer->active());
+        QVERIFY(!m_timer->paused());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        showAgain();
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(9999);
+        QCOMPARE(m_live->slideIndex(), 0);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Only a slide brings cleared text and a cleared lower third back.
+    void itWaitsWhileTheTextOrTheLowerThirdIsCleared_data()
+    {
+        QTest::addColumn<bool>("lowerThird");
+        QTest::addColumn<bool>("all");
+        QTest::newRow("text") << false << false;
+        QTest::newRow("lower third") << true << false;
+        QTest::newRow("all, text") << false << true;
+        QTest::newRow("all, lower third") << true << true;
+    }
+
+    void itWaitsWhileTheTextOrTheLowerThirdIsCleared()
+    {
+        QFETCH(bool, lowerThird);
+        QFETCH(bool, all);
+        open({lowerThird ? lowerThirdDeck(3, kStay) : textDeck(3, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        if (all)
+            m_live->clearAll();
+        else if (lowerThird)
+            m_live->clearLowerThird();
+        else
+            m_live->clearText();
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QVERIFY(lowerThird ? m_live->lowerThirdCleared() : m_live->textCleared());
+        QVERIFY(m_live->next());
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    // Clear All also clears a lower third that isn't there, and nothing but a lower-third slide shows it
+    // again. An announcement deck taken live after that still runs, and the layers stay cleared.
+    void aLayerClearedBeforeTheSlideWentLiveDoesntHoldItUp()
+    {
+        open({textDeck(3, kLoop)});
+        m_live->clearAll();
+        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_live->backgroundCleared());
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        for (const int slide : {1, 2, 0}) {
+            pass(10'000);
+            QCOMPARE(m_live->slideIndex(), slide);
+        }
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(m_live->lowerThirdCleared());
+
+        // Shown and cleared again, it does.
+        m_live->showBackground();
+        m_live->clearBackground();
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+    }
+
+    // It waits for a layer that the step would bring back, whenever the operator cleared it.
+    void aStepNeverBringsAClearedLayerBack_data()
+    {
+        QTest::addColumn<LiveItem>("item");
+        QTest::addColumn<LiveItem>("after");
+        LiveItem mixed = textDeck(2, kStay);
+        mixed.slides[1].background = color("#445566");
+        QTest::newRow("a background in the item") << mixed << textDeck(1, std::nullopt);
+        QTest::newRow("a lower third in the next item") << textDeck(1, kOn) << lowerThirdDeck(1, std::nullopt);
+        QTest::newRow("a background in the next item") << textDeck(1, kOn) << mediaDeck(1, std::nullopt);
+        LiveItem noBackground = mediaDeck(1, kOn);
+        noBackground.slides[0].background.reset();
+        QTest::newRow("text in the next item") << noBackground << textDeck(1, std::nullopt);
+    }
+
+    void aStepNeverBringsAClearedLayerBack()
+    {
+        QFETCH(LiveItem, item);
+        QFETCH(LiveItem, after);
+        open({item, after});
+        m_live->clearAll();
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->itemIndex(), 0);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    void startingOverNeverBringsAClearedBackgroundBack()
+    {
+        LiveItem loop = textDeck(2, kLoop);
+        loop.slides[0].background = color("#445566");
+        open({loop});
+        QVERIFY(m_live->goToItem(0));
+        m_live->clearBackground();
+        QVERIFY(m_live->goToSlide(1));
+        QVERIFY(m_live->backgroundCleared());
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    void onePressStopsItAndAnotherGivesTheSlideItsFullTime()
+    {
+        open({textDeck(3, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        pass(9000);
+        QVERIFY(m_timer->toggle());
+        QVERIFY(m_timer->paused());
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        m_live->goToBlack();
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        m_live->goToBlack();
+        QVERIFY(m_timer->toggle());
+        QVERIFY(!m_timer->paused());
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Next and Previous inside the item leave it paused. A slide of another item ends the pause.
+    void aPauseLastsForTheItem()
+    {
+        open({textDeck(4, kStay), textDeck(2, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_timer->toggle());
+        QVERIFY(m_live->next());
+        QVERIFY(m_live->next());
+        QVERIFY(m_live->previous());
+        QVERIFY(m_timer->paused());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_live->goToItem(1));
+        QVERIFY(!m_timer->paused());
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+    }
+
+    void afterACrashTheItemComesBackPaused()
+    {
+        const LiveItem item = textDeck(4, kStay);
+        QVERIFY(m_live->restore(item, 1, false, {}, m_service));
+        start();   // the app creates it after the recovery
+        open({item});
+        QVERIFY(m_timer->active());
+        QVERIFY(m_timer->paused());
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_timer->toggle());
+        pass(9999);
+        QCOMPARE(m_live->slideIndex(), 1);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    void aSlideTakenLiveAfterACrashStartsIt()
+    {
+        const LiveItem item = textDeck(4, kStay);
+        QVERIFY(m_live->restore(item, 1, false, {}, m_service));
+        QVERIFY(m_timer->paused());
+        QVERIFY(m_live->next());
+        QVERIFY(!m_timer->paused());
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 3);
+    }
+
+    // The app was busy, or the timer fired late.
+    void aLateTimerStepsOnce()
+    {
+        open({textDeck(5, kStay)});
+        QVERIFY(m_live->goToItem(0));
+        QSignalSpy wentLive(m_live.get(), &LiveState::slideWentLive);
+        pass(35'000);
+        m_timer->stepIfDue();
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(wentLive.count(), 1);
+        pass(9999);
+        QCOMPARE(m_live->slideIndex(), 1);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 2);
+    }
+
+    void aNewSettingAppliesAtOnceAndGivesTheFullTime()
+    {
+        LiveItem item = textDeck(3, std::nullopt);
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        pass(60'000);
+        QSignalSpy wentLive(m_live.get(), &LiveState::slideWentLive);
+        const auto set = [&](const std::optional<SlideAdvance> &advance) {
+            overrides::setSlideAdvance(item.source->overrides, advance);
+            m_live->updateRunSettings(*item.source);
+        };
+        set(kStay);   // turned on for the item that's live
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(9000);
+        set(SlideAdvance{20, Then::Stay});
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        pass(19'000);
+        set(SlideAdvance{20, Then::StartOver});
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        set(std::nullopt);
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(wentLive.count(), 0);
+
+        // A pause holds through a new time, and ends with the timer it paused.
+        set(kStay);
+        QVERIFY(m_timer->toggle());
+        set(kLoop);
+        QVERIFY(m_timer->paused());
+        set(std::nullopt);
+        set(kLoop);
+        QVERIFY(!m_timer->paused());
+    }
+
+    void anEditThatKeepsTheSlideKeepsItsTime()
+    {
+        LiveItem item = textDeck(3, kStay);
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        pass(6000);
+        item.slides[0].content->regions["main"].text = QStringLiteral("Edited");
+        item.slides[2].content->regions["main"].text = QStringLiteral("Edited too");
+        QVERIFY(m_live->update(item));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:04"));
+        LiveItem heldBack = item;   // its song is gone, so the copy on screen stays
+        heldBack.slides.clear();
+        QVERIFY(m_live->update(heldBack));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:04"));
+        pass(4000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    void anEditThatReplacesTheSlideGivesTheNewOneItsFullTime()
+    {
+        LiveItem item = textDeck(4, kStay);
+        open({item});
+        QVERIFY(m_live->goToItem(0, 1));
+        pass(6000);
+        item.slides.removeAt(1);
+        QVERIFY(m_live->update(item));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+    }
+
+    void anItemCutToOneSlideStopsStartingOver()
+    {
+        LiveItem item = textDeck(2, kLoop);
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_timer->active());
+        item.slides.removeLast();
+        QVERIFY(m_live->update(item));
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->slideCount(), 1);
+    }
+
+    // The slides of what's live still show, and Next still moves through them. The timer does the same.
+    void anItemRemovedOrLeftBehindFinishesAndStays_data()
+    {
+        QTest::addColumn<bool>("anotherService");
+        QTest::newRow("removed from the service") << false;
+        QTest::newRow("another service opened") << true;
+    }
+
+    void anItemRemovedOrLeftBehindFinishesAndStays()
+    {
+        QFETCH(bool, anotherService);
+        const LiveItem after = textDeck(2, std::nullopt);
+        open({textDeck(2, kOn), after});
+        QVERIFY(m_live->goToItem(0));
+        pass(6000);
+        if (anotherService)
+            m_service = QUuid::createUuid();
+        open({after});
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:04"));
+        pass(4000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->itemIndex(), -1);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // The countdown rounds up, and tells the views only when the text changes.
+    void theCountdownReadsAsTheOperatorSeesIt()
+    {
+        open({textDeck(2, SlideAdvance{90, Then::Stay})});
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 1:30"));
+        QSignalSpy changed(m_timer.get(), &SlideTimer::changed);
+        m_timer->update();
+        QCOMPARE(changed.count(), 0);
+        pass(1);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 1:30"));
+        pass(83'000);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:07"));
+    }
+
+    // Everything else uses the test's clock. This shows that the timers run by themselves.
+    void itMovesOnWithNobodyCallingIt()
+    {
+        start(awakeMs);
+        open({textDeck(2, SlideAdvance{1, Then::Stay})});
+        QVERIFY(m_live->goToItem(0));
+        QTRY_COMPARE(m_live->slideIndex(), 1);
+        QVERIFY(!m_timer->active());
+    }
+
+private:
+    void start(std::function<qint64()> clock = {})
+    {
+        m_timer = std::make_unique<SlideTimer>(m_live.get(), [this] { return m_patternUp; });
+        m_timer->setClock(clock ? std::move(clock) : [this] { return m_now; });
+    }
+    void open(const QList<LiveItem> &items) { m_live->setService(m_service, items); }
+    // Time passes, and then the timer fires if it's due.
+    void pass(qint64 ms)
+    {
+        m_now += ms;
+        m_timer->stepIfDue();
+    }
+    void setPatternUp(bool up)
+    {
+        m_patternUp = up;
+        m_timer->update();
+    }
+    static LiveItem liveItemFromLibrary()
+    {
+        LiveItem item = textDeck(2, std::nullopt);
+        item.source.reset();
+        return item;
+    }
+
+    qint64 m_now = 0;
+    bool m_patternUp = false;
+    QUuid m_service = QUuid::createUuid();
+    std::unique_ptr<LiveState> m_live;
+    std::unique_ptr<SlideTimer> m_timer;
+};
+
+QTEST_GUILESS_MAIN(SlideTimerTest)
+#include "tst_slidetimer.moc"

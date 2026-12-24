@@ -362,6 +362,63 @@ private slots:
         QCOMPARE(o, parse("{'plannedSeconds': 300}"));
     }
 
+    // An item's slide timer (#377): how long each slide stays, and what follows the last one.
+    void aSlideTimerIsSetReadAndRemoved()
+    {
+        QJsonObject o = parse("{'template': 'x', 'future': 1}");
+        const QJsonObject original = o;
+        QCOMPARE(overrides::slideAdvance(o), std::nullopt);
+        overrides::setSlideAdvance(o, SlideAdvance{10, SlideAdvance::Then::StartOver});
+        QCOMPARE(o, parse("{'template': 'x', 'future': 1, 'advance': {'seconds': 10, 'then': 'startOver'}}"));
+        QCOMPARE(overrides::slideAdvance(o), (SlideAdvance{10, SlideAdvance::Then::StartOver}));
+        overrides::setSlideAdvance(o, SlideAdvance{20, SlideAdvance::Then::NextItem});
+        QCOMPARE(o.value("advance").toObject(), parse("{'seconds': 20, 'then': 'nextItem'}"));
+        overrides::setSlideAdvance(o, SlideAdvance{20, SlideAdvance::Then::Stay});
+        QCOMPARE(o.value("advance").toObject(), parse("{'seconds': 20}"));
+        QCOMPARE(overrides::slideAdvance(o), (SlideAdvance{20, SlideAdvance::Then::Stay}));
+        overrides::setSlideAdvance(o, std::nullopt);
+        QCOMPARE(o, original);
+    }
+
+    void aSlideTimerKeepsTheKeysItDoesntKnow()
+    {
+        QJsonObject o = parse("{'advance': {'seconds': 10, 'then': 'startOver', 'future': 1}}");
+        overrides::setSlideAdvance(o, SlideAdvance{5, SlideAdvance::Then::Stay});
+        QCOMPARE(o, parse("{'advance': {'seconds': 5, 'future': 1}}"));
+    }
+
+    void aSlideTimerThatIsntValidReadsAsNone()
+    {
+        for (const char *bad : {"0", "-5", "3601", "1.5", "'10'", "null", "true"}) {
+            const QJsonObject o = parse(qPrintable(QStringLiteral("{'advance': {'seconds': %1}}").arg(QLatin1String(bad))));
+            QVERIFY2(!overrides::slideAdvance(o), bad);
+        }
+        QVERIFY(!overrides::slideAdvance(parse("{'advance': 10}")));
+        QVERIFY(!overrides::slideAdvance(parse("{'advance': {'then': 'startOver'}}")));
+        QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 1}}"))->seconds, 1);
+        QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 3600}}"))->seconds, 3600);
+        // From a newer version. Staying on the last slide is the safe choice.
+        QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 10, 'then': 'explode'}}")),
+                 (SlideAdvance{10, SlideAdvance::Then::Stay}));
+    }
+
+    void resettingTheStyleKeepsTheSlideTimer()
+    {
+        QJsonObject o = parse("{'advance': {'seconds': 10}, 'regions': {'main': {'color': '#ffcc00'}}}");
+        overrides::resetAll(o);
+        QCOMPARE(o, parse("{'advance': {'seconds': 10}}"));
+    }
+
+    // The planned length and the slide timer change nothing on screen. They are copied as stored.
+    void runSettingsAreTakenWithoutTheRest()
+    {
+        QJsonObject to = parse("{'template': 'x', 'plannedSeconds': 60}");
+        overrides::takeRunSettings(to, parse("{'template': 'y', 'advance': {'seconds': 10, 'future': 1}}"));
+        QCOMPARE(to, parse("{'template': 'x', 'advance': {'seconds': 10, 'future': 1}}"));
+        overrides::takeRunSettings(to, parse("{'plannedSeconds': 300}"));
+        QCOMPARE(to, parse("{'template': 'x', 'plannedSeconds': 300}"));
+    }
+
     // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
     void slideEnabledAndNotesMetadata()
     {

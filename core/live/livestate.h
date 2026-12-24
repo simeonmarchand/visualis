@@ -269,9 +269,9 @@ public:
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
     // outside the service doesn't affect it either.
     const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
-    // Takes `item`'s planned length for the live item and its time, and leaves the slides as they are.
-    // Does nothing unless `item` is live.
-    void updatePlannedLength(const ServiceItem &item);
+    // Takes `item`'s run settings (overrides::takeRunSettings) for the live item: its planned length and
+    // its slide timer. Leaves the slides as they are. Does nothing unless `item` is live.
+    void updateRunSettings(const ServiceItem &item);
     // Restores the crash journal's timing and counts the time the app was closed. If the timing
     // can't be correct, this returns false and changes nothing.
     bool restoreItemTiming(const LiveItemTiming &timing);
@@ -304,6 +304,11 @@ public:
     // function, this returns false.
     bool stepBackground(SequenceStep step) { return m_stepBackground && m_stepBackground(step); }
     void setStepBackground(std::function<bool(SequenceStep)> step) { m_stepBackground = std::move(step); }
+    // Pauses the live item's slide timer, or starts it again (#377 play_pause_slides). Returns false when
+    // the item has none, or has no slide to go to. The app runs the timer, so it sets the function that
+    // does this, SlideTimer::toggle. Without that function, this returns false.
+    bool toggleSlideTimer() { return m_toggleSlideTimer && m_toggleSlideTimer(); }
+    void setToggleSlideTimer(std::function<bool()> toggle) { m_toggleSlideTimer = std::move(toggle); }
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -428,7 +433,7 @@ signals:
     void changed();
     // Sent when Next, a click, a cue or any other command takes a slide live, even if that slide was
     // already live. It comes after changed(). Clearing, covering, editing the live item and restore()
-    // don't send it. It ends a test pattern (#426).
+    // don't send it. It ends a test pattern (#426) and starts the slide's time (#377).
     void slideWentLive();
     // Sent when Clear All runs, even if everything was already clear and changed() isn't sent. Clear All
     // is the panic action, so it also ends a test pattern (#426), which isn't live state.
@@ -523,6 +528,7 @@ private:
     QString m_backgroundAlert;
     MediaCheckFn m_check;
     std::function<bool(SequenceStep)> m_stepBackground;
+    std::function<bool()> m_toggleSlideTimer;
     GroupMatcher m_groups;
     QString m_heldBack;
     QUuid m_serviceId;

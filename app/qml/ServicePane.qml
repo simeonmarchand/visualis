@@ -906,6 +906,13 @@ ColumnLayout {
             enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
             onTriggered: plannedLengthDialog.openFor(itemMenu.serviceId, itemMenu.item)
         }
+        // Moves the item through its slides by itself (#377).
+        VMenuItem {
+            objectName: "itemSlideTimer"
+            text: "Slide timer…"
+            enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
+            onTriggered: slideTimerDialog.openFor(itemMenu.serviceId, itemMenu.item)
+        }
         // The item's own media is missing or damaged (#100). A song's or group's own background
         // is changed in the song editor.
         VMenuSeparator {}
@@ -1027,6 +1034,7 @@ ColumnLayout {
     }
 
     PlannedLengthDialog { id: plannedLengthDialog }
+    SlideTimerDialog { id: slideTimerDialog }
 
     DeleteConfirm {
         id: deleteDialog

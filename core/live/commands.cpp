@@ -38,6 +38,8 @@ bool runCommand(LiveState &live, const QString &name, const QVariant &arg)
         const std::optional<SongSlideRef> slide = songSlideRef(arg);
         return slide && live.goToSongSlide(*slide);
     }
+    if (name == "play_pause_slides")
+        return live.toggleSlideTimer();
     if (name == "clear_text") {
         live.clearText();
         return true;
@@ -106,6 +108,7 @@ constexpr CommandInfo kCommands[] = {
     {"goto_group", "Go to Group", CommandArgument::GroupKey},
     {"goto_item", "Go to Item", CommandArgument::ItemIndex},
     {"goto_song_slide", "Go to Song Slide", CommandArgument::SongSlide},
+    {"play_pause_slides", "Play/Pause Slide Timer", CommandArgument::None},
     {"clear_text", "Clear Text", CommandArgument::None},
     {"clear_lower_third", "Clear Lower Third", CommandArgument::None},
     {"clear_background", "Clear Background", CommandArgument::None},

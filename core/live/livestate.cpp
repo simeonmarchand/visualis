@@ -173,12 +173,12 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
-void LiveState::updatePlannedLength(const ServiceItem &item)
+void LiveState::updateRunSettings(const ServiceItem &item)
 {
     if (!m_live.source || m_live.id() != item.id)
         return;
     // The live copy takes both lengths too, so rendering that copy again doesn't bring old ones back.
-    overrides::setOwnPlannedSeconds(m_live.source->overrides, overrides::ownPlannedSeconds(item.overrides));
+    overrides::takeRunSettings(m_live.source->overrides, item.overrides);
     m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
     m_itemClock.updatePlanned(*m_live.source);
     emit changed();
@@ -243,6 +243,8 @@ void LiveState::replaceLive(const LiveItem &item)
                                                         : QStringLiteral("this arrangement has no slides"));
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")
                          .arg(m_live.song.title, why);
+        if (m_live.source && item.source)   // these change nothing on screen
+            overrides::takeRunSettings(m_live.source->overrides, item.source->overrides);
         return;
     }
     const LiveSlide *prevLiveSlide = currentLiveSlide();

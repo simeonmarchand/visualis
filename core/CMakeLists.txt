@@ -47,6 +47,7 @@ qt_add_library(visualis_core STATIC
     live/stagetimer.h live/stagetimer.cpp
     live/stagetimerstate.h live/stagetimerstate.cpp
     live/itemtiming.h live/itemtiming.cpp
+    live/slideadvance.h live/slideadvance.cpp
     live/songusage.h live/songusage.cpp
     live/songusagereport.h live/songusagereport.cpp
     live/songusagestore.h live/songusagestore.cpp
