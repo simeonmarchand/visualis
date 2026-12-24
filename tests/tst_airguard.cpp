@@ -545,7 +545,7 @@ private slots:
         const LiveItem plain = itemWithOrder(song, {});
         QVERIFY(live.show(plain, 2));   // the chorus
         QVERIFY(!guard.onAir().changingItemOrder(another, verseOnly));
-        // Another program gave the live item an order, and the live copy is older. The edit replaces the copy.
+        // Another program gave the live item an order, and the live copy is older. The edit replaces the live copy.
         QVERIFY(guard.onAir().changingItemOrder(idText(plain.id()), verseOnly));
         QVERIFY(guard.onAir().removingStep(id, main, chorus, sequenceOf(song), arrangementsOf(song)));
 
@@ -567,8 +567,8 @@ private slots:
         QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
     }
 
-    // A stored arrangement can't hold a step that the song has no group for, so any edit to a Planning Center order
-    // drops it (#595). The live slide then has no words for the question to quote.
+    // A stored arrangement can't hold a step that the song has no group for. Any edit to a Planning Center order
+    // drops that step (#595). If the step is live, the question has no words to quote.
     void aBlankStepOfAnItemsOrderLeavesWithAnyEdit()
     {
         LiveState live;

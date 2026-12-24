@@ -89,8 +89,8 @@ bool plays(const QList<LiveSlide> &slides, const SongSlide &slide)
     });
 }
 
-// What tells two slides of a group apart: the lyrics, the text of the slide's own boxes by region id (#504), and
-// its own template and background. The rest of its style isn't included.
+// The parts that tell two slides of a group apart: the lyrics, the text of the slide's own boxes by region id
+// (#504), and the slide's own template and background. The rest of the slide's style isn't included.
 struct SlideIdentity
 {
     QString lyrics;
@@ -114,7 +114,7 @@ QList<SlideIdentity> groupSlides(const Song &song, const QUuid &id)
 }
 
 // Whether a change to a group's slides puts another slide at `place`, where followLiveSlide tracks the live
-// slide. If this returns false, at most the words or the look there changed.
+// slide. If this returns false, only the words or the look there can have changed.
 bool anotherSlideTakesPlace(const QList<SlideIdentity> &before, const QList<SlideIdentity> &after, int place)
 {
     const SlideIdentity was = before.value(place), now = after.value(place);

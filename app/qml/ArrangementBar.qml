@@ -77,9 +77,9 @@ Rectangle {
         return editor.sequence.map(step => step.groupId)
     }
 
-    // Makes an edit to the order, and asks first if the edit takes the live slide off the screen (#580, #595).
-    // `groupIds` are the groups it leaves in the order. `removed` is the group it takes a step from, or "". Any edit
-    // to a Planning Center order drops its blank steps, but only a removal takes a slide out of a named arrangement.
+    // Edits the order. Asks first if the edit takes the live slide off the screen (#580, #595).
+    // `groupIds` are the groups the edit leaves in the order. `removed` is the group it takes a step from, or "". Any
+    // edit to a Planning Center order drops its blank steps. Only a removal takes a slide out of a named arrangement.
     function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
         orderDialog.active = true
         const question = orderDialog.item as AirEditDialog
@@ -91,7 +91,7 @@ Rectangle {
             return removed !== "" && air.removingStep(bar.songId, editor.activeArrangementId, removed, editor.sequence,
                                                       editor.arrangements)
         }
-        // The question closes if the order changes while it's open, because the edit is for the old one.
+        // The question closes if the order changes while it's open, because the edit is for the old order.
         question.run(asked, acceptText, air => order() === before && changesAir(air), edit)
     }
 
@@ -200,7 +200,7 @@ Rectangle {
         nameMode = ""
         nameInput.focus = false
         bar.focusRestored()
-        // Last, because this can open a question, which takes the focus.
+        // This runs last because it can open a question, which takes the focus.
         if (mode === "create")
             createArrangement(text)
     }

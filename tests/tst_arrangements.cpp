@@ -462,7 +462,7 @@ private slots:
     }
 
     // Every edit to a Planning Center order stores it as an arrangement, without the steps that the song has no
-    // group for. If one of those is live, the audience sees another slide, so the app asks first (#595).
+    // group for. If one of those steps is live, the edit changes the slide on screen, so the app asks first (#595).
     void editingAPlanningCenterOrderAsksIfTheLiveSlideGoes_data()
     {
         using Edit = std::function<bool(ArrangementEditor &)>;
@@ -507,7 +507,7 @@ private slots:
         QCOMPARE(sequenceLabels(editor).size(), stepsAfter.size());
     }
 
-    // Each way to change the order in the bar asks, and Cancel leaves the order as it was (#595).
+    // Each way to change the order in the bar asks first. Cancel leaves the order as it was (#595).
     void theBarAsksBeforeAnEditDropsTheLiveBlankStep()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Blank Intro Song"));
