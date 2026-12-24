@@ -47,7 +47,6 @@ private slots:
         QTest::newRow("a slide's own background") << "slide";
         QTest::newRow("a color") << "color";
         QTest::newRow("the only file") << "only";
-        QTest::newRow("the others are missing") << "missing";
         QTest::newRow("taken out of the playlist") << "taken out";
         QTest::newRow("the playlist was deleted") << "deleted";
     }
@@ -62,10 +61,6 @@ private slots:
             QVERIFY(m_live->setBackground(BackgroundRef::media(a), kCut) && m_live->setBackground(BackgroundRef::media(b), kCut));
         if (live == "color")
             QVERIFY(m_live->pickBackground("#102030"));
-        if (live == "missing") {
-            m_missing << b;
-            m_sequence->refresh();
-        }
         if (live == "only")
             editPlaylist(list, {a});
         if (live == "taken out")
@@ -79,6 +74,51 @@ private slots:
         QVERIFY(!previous());
         QCOMPARE(changed.count(), 0);
         QCOMPARE(m_live->background(), before);
+    }
+
+    // When no other file can be shown, the banner says why nothing happened.
+    void whenTheOthersAreMissingAStepNamesOne()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0);
+        pick(a, playlist({a, b}));
+        m_missing << b;
+        const BackgroundLayer before = m_live->background();
+        QSignalSpy changed(m_live.get(), &LiveState::changed);
+        QVERIFY(!next());
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(m_live->background(), before);
+        QVERIFY2(m_sequence->alert().contains("\"b\" is missing"), qPrintable(m_sequence->alert()));
+    }
+
+    // The rail's buttons, the Live menu and its keys go by canStep, and a mapped key runs the command. So
+    // canStep must be right before the first file is on screen, while a file loads and after one fails.
+    void canStepIsRightBeforeAFileIsOnScreen()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0), alone = still("alone", 0);
+        const QUuid list = playlist({a, b});
+        QVERIFY(m_live->pickBackground(a.toString(), list.toString()));
+        QVERIFY(m_sequence->canStep());
+        QVERIFY(next());
+        QCOMPARE(wanted(), b);
+        QVERIFY(m_sequence->canStep());
+
+        QVERIFY(m_live->pickBackground(alone.toString(), playlist({alone}).toString()));
+        QVERIFY(!m_sequence->canStep());
+        QVERIFY(!next());
+
+        QVERIFY(m_live->pickBackground(a.toString(), list.toString()));
+        QVERIFY(m_sequence->canStep());
+        editPlaylist(list, {a});   // while it loads
+        QVERIFY(!m_sequence->canStep());
+        QVERIFY(!next());
+
+        // A missing file that comes back with no word from the library.
+        const QUuid other = playlist({a, b});
+        m_missing << b;
+        pick(a, other);
+        m_missing.clear();
+        QVERIFY(m_sequence->canStep());
+        QVERIFY(next());
     }
 
     // As a click does: it shows a cleared background, ends a pause and starts the sound rule over. Black
@@ -230,6 +270,7 @@ private slots:
     {
         QTest::addColumn<QString>("action");
         QTest::addColumn<bool>("afterTheFailure");
+        QTest::newRow("a click on the same file while it loads") << "same file" << false;
         for (const char *action : {"clear", "pause", "pick"}) {
             QTest::addRow("%s while it loads", action) << action << false;
             QTest::addRow("%s just after it failed", action) << action << true;
@@ -240,12 +281,15 @@ private slots:
         QFETCH(QString, action);
         QFETCH(bool, afterTheFailure);
         const QUuid a = video("a", MediaAsset::AtEnd::Loop), b = still("b", 0), c = still("c", 0), other = still("other", 0);
-        pick(a, playlist({a, b, c}));
+        const QUuid list = playlist({a, b, c});
+        pick(a, list);
         const auto act = [&] {
             if (action == "clear")
                 m_live->clearBackground();
             else if (action == "pause")
                 m_live->toggleBackgroundPaused();
+            else if (action == "same file")
+                m_live->pickBackground(b.toString(), list.toString());
             else
                 m_live->pickBackground(other.toString());
         };
@@ -260,6 +304,55 @@ private slots:
         QCOMPARE(wanted(), action == "pick" ? other : a);
         QCOMPARE(m_live->backgroundCleared(), action == "clear");
         QCOMPARE(m_live->backgroundPaused(), action == "pause");
+    }
+
+    // A step checks the file, then LiveState does, then the player. The file can go missing in between, so
+    // it is refused during the pick itself.
+    void aFileThatVanishesDuringTheStepIsSkipped_data()
+    {
+        QTest::addColumn<int>("checks");
+        QTest::newRow("LiveState refuses it") << 1;
+        QTest::newRow("the player refuses it") << 2;
+    }
+    void aFileThatVanishesDuringTheStepIsSkipped()
+    {
+        QFETCH(int, checks);
+        const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
+        const QUuid list = playlist({a, b, c});
+        pick(a, list);
+        m_vanishAfter[b] = checks;
+        QVERIFY(next());
+        QVERIFY(m_missing.contains(b));
+        QCOMPARE(wanted(), a);
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), c);
+        ready("c");
+        QVERIFY2(m_sequence->alert().contains("\"b\" was skipped"), qPrintable(m_sequence->alert()));
+
+        // Nothing is left of the step. When the operator's own pick of that file fails, it ends there.
+        m_missing.clear();
+        QVERIFY(m_live->pickBackground(b.toString(), list.toString()));
+        fail("b");
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), c);
+        QVERIFY(m_sequence->alert().isEmpty());
+    }
+
+    // The banner stays up while a step goes past a bad file.
+    void theAlertStaysWhileAStepGoesOn()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0), c = still("c", 0);
+        pick(a, playlist({a, b, c}));
+        QVERIFY(next());
+        fail("b");
+        QVERIFY(!m_sequence->alert().isEmpty());
+        int blanks = 0;
+        connect(m_sequence.get(), &BackgroundSequence::changed, this, [&] { blanks += m_sequence->alert().isEmpty(); });
+        m_sequence->advanceIfDue();
+        QCOMPARE(wanted(), c);
+        ready("c");
+        QCOMPARE(blanks, 0);
+        QVERIFY(!m_sequence->alert().isEmpty());
     }
 
     // The timer goes on past a failed file, not only a test's own call.
