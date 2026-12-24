@@ -129,19 +129,68 @@ private slots:
         }
     }
 
-    // Verse numbers keep their size while the text shrinks. Here the lines break better at a size above the
-    // smallest, so the text fits at that size but not at the smallest.
-    void aSizeAboveTheSmallestCanFit()
+    // A verse number is 70% of the words' size and small capitals are 80%, however far the text shrinks
+    // (#592). So shrunk text measures the same as that text at that size in a style that can't shrink.
+    void sizeTagsShrinkWithTheText_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QRectF>("dragged");
+        const QString numbers = QStringLiteral("<font size=\"1\">16</font> For God so loved the world "
+                                               "<font size=\"1\">17</font> For God sent not his Son");
+        QTest::newRow("verse numbers") << numbers << QRectF();
+        QTest::newRow("small LORD") << QStringLiteral("The L<font size=\"2\">ORD</font> is my shepherd; the "
+                                                      "L<font size=\"2\">ORD</font> is my light, whom shall I fear")
+                                    << QRectF();
+        QTest::newRow("while the box is dragged in Edit") << numbers << QRectF(0.3, 0.3, 0.3, 0.15);
+    }
+
+    void sizeTagsShrinkWithTheText()
+    {
+        QFETCH(QString, text);
+        QFETCH(QRectF, dragged);
+        const TextDrawn shrunk = drawn(region(text, lyricBox(), true), dragged);
+        QVERIFY2(shrunk.pixelSize > 38 && shrunk.pixelSize < 92, qPrintable(QString::number(shrunk.pixelSize)));
+
+        RegionStyle fixed = lyricBox();
+        fixed.maxSize = fixed.minSize = shrunk.pixelSize / 1080.0;
+        QCOMPARE(drawn(region(text, fixed, true), dragged), shrunk);
+        fixed.maxSize = fixed.minSize = (shrunk.pixelSize + 1) / 1080.0;   // no larger size fits
+        QVERIFY(drawn(region(text, fixed, true), dragged).cut);
+    }
+
+    // Text gives the last line its full height even when the lines are close together, so a size can fit by
+    // the line heights and still be too large.
+    void sizeTagsShrinkWithCloseLines()
     {
         RegionStyle style = lyricBox();
-        style.frame = QRectF(0.1, 0.1, 0.369633, 0.141153);
-        style.minSize = 0.0336594;
-        style.letterSpacing = 0.0195715;
-        style.lineHeight = 1.15269;
-        const ContentRegion r = region("world righteousness the world so <font size=\"1\">55</font> world the world "
-                                       "<font size=\"1\">36</font> the", style, true);
-        QCOMPARE(outputCuts(r, kWide), std::optional(false));
-        QVERIFY(!textIsCut(r, kWide));
+        style.lineHeight = 0.8;
+        QString text = QStringLiteral("<font size=\"1\">16</font> For");
+        int shrunkTexts = 0;
+        for (int i = 0; i < 40; ++i) {
+            text += i % 5 ? QStringLiteral(" world") : QStringLiteral(" <font size=\"1\">17</font> so");
+            const TextDrawn shrunk = drawn(region(text, style, true));
+            RegionStyle fixed = style;
+            fixed.maxSize = fixed.minSize = shrunk.pixelSize / 1080.0;
+            QCOMPARE(drawn(region(text, fixed, true)), shrunk);
+            shrunkTexts += !shrunk.cut && shrunk.pixelSize < 92;
+        }
+        QVERIFY(shrunkTexts > 5);
+    }
+
+    // A line that is all verse number is as wide as plain text at 70% of the size.
+    void aVerseNumberIsSeventyPercentOfTheShrunkSize()
+    {
+        RegionStyle style = lyricBox();
+        style.frame.setHeight(0.05);
+        const TextDrawn number = drawn(region("<font size=\"1\">16</font>", style, true));
+        QVERIFY2(number.pixelSize < 92, qPrintable(QString::number(number.pixelSize)));
+        style.maxSize = style.minSize = qRound(number.pixelSize * 0.7) / 1080.0;
+        QCOMPARE(number.width, drawn(region("16", style)).width);
+    }
+
+    void textThatFitsKeepsItsFullSize()
+    {
+        QCOMPARE(drawn(region("<font size=\"1\">16</font> For God", lyricBox(), true)).pixelSize, 92);
     }
 
     void agreesWithTheAudienceOutput()
@@ -169,9 +218,42 @@ private slots:
     }
 
 private:
+    // How the audience output's text item draws a region, in pixels.
+    struct TextDrawn {
+        int pixelSize = 0;   // of the words
+        double width = 0;
+        double height = 0;
+        int lines = 0;
+        bool cut = false;
+        bool operator==(const TextDrawn &) const = default;
+        friend char *toString(const TextDrawn &d)
+        {
+            return qstrdup(qPrintable(QStringLiteral("%1 px, %2 x %3 in %4 lines, cut %5")
+                                          .arg(d.pixelSize).arg(d.width).arg(d.height).arg(d.lines).arg(d.cut)));
+        }
+    };
+
+    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {})
+    {
+        QQuickItem *item = drawnItem(r, kWide, dragged);
+        if (!item)
+            return {};
+        item->ensurePolished();   // as before a frame; a changed smallest size waits for it
+        return {item->property("fontInfo").value<QJSValue>().property("pixelSize").toInt(),
+                item->property("contentWidth").toDouble(), item->property("contentHeight").toDouble(),
+                item->property("lineCount").toInt(), item->property("truncated").toBool()};
+    }
+
     // Reads from the audience output's text item whether it cuts `r`'s text. Returns nullopt when there is
     // no text item.
     std::optional<bool> outputCuts(const ContentRegion &r, QSize size)
+    {
+        const QQuickItem *item = drawnItem(r, size);
+        return item ? std::optional(item->property("truncated").toBool()) : std::nullopt;
+    }
+
+    // Returns the audience output's text item, showing `r`. `dragged` is a frame that Edit previews.
+    QQuickItem *drawnItem(const ContentRegion &r, QSize size, const QRectF &dragged = {})
     {
         if (!m_engine) {
             m_engine = std::make_unique<QQmlApplicationEngine>();
@@ -180,18 +262,17 @@ private:
             m_lyrics.reset(qobject_cast<QQuickItem *>(component.create()));
             if (!m_lyrics) {
                 qWarning() << component.errorString();
-                return std::nullopt;
+                return nullptr;
             }
         }
         m_lyrics->setSize(size);
+        m_lyrics->setProperty("frameOverride", dragged);
         Content content;
         content.regions.insert(QStringLiteral("main"), r);
         m_lyrics->setProperty("content", QVariant::fromValue(content));
         const QString shown = m_lyrics->property("showingA").toBool() ? QStringLiteral("lyricsA") : QStringLiteral("lyricsB");
         QQuickItem *item = m_lyrics->findChild<QQuickItem *>(shown);
-        if (!item || item->property("text").toString() != r.text)
-            return std::nullopt;
-        return item->property("truncated").toBool();
+        return item && item->property("text").toString() == r.text ? item : nullptr;
     }
 
     std::unique_ptr<QQmlApplicationEngine> m_engine;
