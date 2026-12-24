@@ -180,8 +180,8 @@ jobs:
 
       # By default ccache knows the compiler by the date and size of g++.exe, which only starts the
       # real compiler and assembler. The package versions cover those too.
-      # The empty debug flags leave out -g. Nothing runs here, and copying the debug info into
-      # each of the 150 test programs took 20 minutes of linking, which ccache can't save.
+      # ccache can't cache links, and GNU ld took 14 to 22 minutes for the 150 test programs. lld
+      # takes half a minute. The empty debug flags leave out -g, which nothing here needs.
       - name: Configure
         run: |
           compiler=$(pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils | tr '\n' ' ')
