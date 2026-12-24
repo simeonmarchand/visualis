@@ -29,6 +29,8 @@ Item {
     property bool backdrop: true
     // AudienceLyrics.frameOverride, for an editor's preview while it drags the main region.
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
+    // AudienceLyrics.outputAspect, for a preview whose shape isn't exactly the output's.
+    property real outputAspect: width / height
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
@@ -79,6 +81,7 @@ Item {
         content: root.content
         showsLive: root.mirrorsAudience
         frameOverride: root.frameOverride
+        outputAspect: root.outputAspect
     }
 
     // Lower-third layer (#385), above the content layer and below the cover.
@@ -91,6 +94,7 @@ Item {
             layerPrefix: "lowerThird"
             liveLayer: "lowerThird"
             outputRole: "main"
+            outputAspect: root.outputAspect
             showsLive: true
             showsImage: false
         }

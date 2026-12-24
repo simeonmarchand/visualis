@@ -436,17 +436,23 @@ private slots:
     // of the box's width the text takes on the output before it grows.
     void aTileGrowsTextThatOnlyJustFitsAsTheOutputDoes_data()
     {
+        QTest::addColumn<QSize>("output");
         QTest::addColumn<QSizeF>("tile");
         QTest::addColumn<double>("maxSize");
         QTest::addColumn<double>("share");
         for (const QSizeF &tile : {QSizeF(220, 124), QSizeF(220, 123.75), QSizeF(160, 90)}) {
-            QTest::addRow("%g x %g, rounds up, just fits", tile.width(), tile.height()) << tile << 0.085 << 0.97;
-            QTest::addRow("%g x %g, rounds down, just wraps", tile.width(), tile.height()) << tile << 0.06 << 1.03;
+            QTest::addRow("%g x %g, rounds up, just fits", tile.width(), tile.height()) << kWide << tile << 0.085 << 0.97;
+            QTest::addRow("%g x %g, rounds down, just wraps", tile.width(), tile.height()) << kWide << tile << 0.06 << 1.03;
         }
+        // The preview's shape differs from the output's by its rounded height, or because it's always 16:9.
+        QTest::addRow("a tile a little narrower than the output") << kWide << QSizeF(220, 124) << 0.085 << 0.999;
+        QTest::addRow("a preview a little wider than the output") << kWide << QSizeF(282, 158) << 0.06 << 1.002;
+        QTest::addRow("a 16:9 tile of a 4:3 output") << QSize(1440, 1080) << QSizeF(220, 124) << 0.06 << 1.1;
     }
 
     void aTileGrowsTextThatOnlyJustFitsAsTheOutputDoes()
     {
+        QFETCH(QSize, output);
         QFETCH(QSizeF, tile);
         QFETCH(double, maxSize);
         QFETCH(double, share);
@@ -454,18 +460,19 @@ private slots:
         RegionStyle style = lyricBox();
         style.maxSize = maxSize;
         style.frame = QRectF(0, 0.1, 1, 0.8);
-        const TextDrawn plain = drawn(region(text, style));
+        const TextDrawn plain = drawn(region(text, style), {}, output);
         QCOMPARE(plain.lines, 1);
-        style.frame.setWidth(plain.width / share / kWide.width());
+        style.frame.setWidth(plain.width / share / output.width());
         style.growToFit = true;
-        const TextDrawn output = drawn(region(text, style));
-        QCOMPARE(output.lines, share < 1 ? 1 : 2);
-        const TextDrawn onTile = drawn(region(text, style), {}, tile);
+        const TextDrawn full = drawn(region(text, style), {}, output);
+        QCOMPARE(full.lines, share < 1 ? 1 : 2);
+        const TextDrawn onTile = drawn(region(text, style), {}, tile, double(output.width()) / output.height());
         const double scale = 1080 / tile.height();
-        QCOMPARE(onTile.lines, output.lines);
-        QVERIFY2(std::abs(onTile.pixelSize * scale - output.pixelSize) <= 1.5 * scale,
+        if (output == kWide)   // a 16:9 tile of a 4:3 output has room for more words on a line
+            QCOMPARE(onTile.lines, full.lines);
+        QVERIFY2(std::abs(onTile.pixelSize * scale - full.pixelSize) <= 1.5 * scale,
                  qPrintable(QStringLiteral("%1 px, like %2 on the output, which has %3")
-                                .arg(onTile.pixelSize).arg(onTile.pixelSize * scale).arg(output.pixelSize)));
+                                .arg(onTile.pixelSize).arg(onTile.pixelSize * scale).arg(full.pixelSize)));
     }
 
     // Text of every length, in views of every kind. A view's text can still break its lines in other places,
@@ -669,9 +676,10 @@ private:
         }
     };
 
-    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {}, QSizeF size = kWide)
+    // `outputAspect` is the shape of the output that a preview stands for, or 0 for an output of its own shape.
+    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {}, QSizeF size = kWide, double outputAspect = 0)
     {
-        QQuickItem *item = drawnItem(r, size, dragged);
+        QQuickItem *item = drawnItem(r, size, dragged, outputAspect);
         if (!item)
             return {};
         item->ensurePolished();   // as before a frame; a changed smallest size waits for it
@@ -704,12 +712,17 @@ private:
     }
 
     // Returns the audience output's text item, showing `r`. `dragged` is a frame that Edit previews.
-    QQuickItem *drawnItem(const ContentRegion &r, QSizeF size, const QRectF &dragged = {})
+    // `outputAspect` is as for drawn().
+    QQuickItem *drawnItem(const ContentRegion &r, QSizeF size, const QRectF &dragged = {}, double outputAspect = 0)
     {
-        if (!m_engine) {
+        if (!m_engine)
             m_engine = std::make_unique<QQmlApplicationEngine>();
+        if (!m_lyrics || outputAspect != m_outputAspect) {   // a new item, so 0 leaves AudienceLyrics' own default
+            m_outputAspect = outputAspect;
             QQmlComponent component(m_engine.get());
-            component.setData("import Visualis.Ui\nAudienceLyrics { showsLive: false }", {});
+            component.setData("import Visualis.Ui\nAudienceLyrics { showsLive: false"
+                                  + (outputAspect > 0 ? "; outputAspect: " + QByteArray::number(outputAspect, 'g', 17) : QByteArray())
+                                  + " }", {});
             m_lyrics.reset(qobject_cast<QQuickItem *>(component.create()));
             if (!m_lyrics) {
                 qWarning() << component.errorString();
@@ -729,6 +742,7 @@ private:
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     std::unique_ptr<QQuickWindow> m_window;
     std::unique_ptr<QQuickItem> m_lyrics;
+    double m_outputAspect = 0;
 };
 
 QTEST_MAIN(RegionLayoutTest)

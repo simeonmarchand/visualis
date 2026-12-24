@@ -23,9 +23,9 @@ class RegionFit : public QObject
 public:
     using QObject::QObject;
 
-    // Returns fittedPixelSize for `text`. `frame` replaces the style's own frame.
+    // Returns fittedPixelSize for `text` in a view of `viewSize`. `frame` replaces the style's own frame.
     Q_INVOKABLE static int pixelSize(const QString &text, const visualis::RegionStyle &style, bool styled,
-                                     const QRectF &frame, QSizeF outputSize);
+                                     const QRectF &frame, QSizeF viewSize, qreal outputAspect);
     // Returns lineBars for text that starts at `startSize` and that the output draws at `pixelSize`. `frame`
     // replaces the style's own frame.
     Q_INVOKABLE static QList<QRectF> lineBars(const QString &text, const visualis::RegionStyle &style, bool styled,

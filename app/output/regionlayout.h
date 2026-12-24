@@ -86,8 +86,12 @@ private:
 //
 // With growToFit, text that fits at the style's largest size starts at the largest whole size at which it
 // still fits in no more lines (#402). Growing therefore never adds a line break. That size is found at
-// measuringSize and scaled to `outputSize`, rounded down. On a small preview, the rounded text size could
-// otherwise give another number of lines, and with it a much larger or smaller size than on the output.
+// measuringSize(outputAspect) and scaled to `viewSize`, rounded down. On a small preview, the rounded text
+// size could otherwise give another number of lines, and with it a much larger or smaller size than on the
+// output. `outputAspect` is the width / height of the output that the view stands for, because a preview's own
+// shape can differ from it.
+int fittedPixelSize(const ContentRegion &region, QSizeF viewSize, qreal outputAspect);
+// Returns the size for an output, or for a view of exactly its shape.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
 // Returns where the audience output draws each line of `region`'s text, as placedLines does. Text.Fit started

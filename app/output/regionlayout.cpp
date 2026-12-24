@@ -256,17 +256,22 @@ private:
 
 } // namespace
 
-int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
+int fittedPixelSize(const ContentRegion &region, QSizeF viewSize, qreal outputAspect)
 {
-    const RegionText text(region, outputSize);
+    const RegionText text(region, viewSize);
     if (region.style.growToFit) {
-        const QSize measured = measuringSize(outputSize.width() / outputSize.height());
+        const QSize measured = measuringSize(outputAspect);
         if (measured.isEmpty())
             return text.startSize();
         if (const std::optional<int> grown = RegionText(region, measured).grownSize())
-            return text.largestThatFits(std::max(1, int(*grown * outputSize.height() / measured.height())));
+            return text.largestThatFits(std::max(1, int(*grown * viewSize.height() / measured.height())));
     }
     return text.startSize();
+}
+
+int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
+{
+    return fittedPixelSize(region, outputSize, outputSize.width() / outputSize.height());
 }
 
 QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)

@@ -379,6 +379,15 @@ private slots:
         QVERIFY(shown.flipH && shown.flipV);
     }
 
+    // The canvas is in whole pixels, but it grows text for the output's exact shape (#402).
+    void theCanvasGrowsTextForTheOutputsShape()
+    {
+        QVERIFY(openThemeView());
+        const double exact = 1.51237;   // no size in whole pixels has it
+        themeItem("themeView")->setProperty("aspect", exact);
+        QCOMPARE(outputAspects(themeItem("templatePreview")), QList<double>{exact});
+    }
+
     // On a stage template, each box's outline turns, and its caption stays upright above the box as drawn (#401).
     void aTurnedStageBoxKeepsItsCaptionUpright()
     {
