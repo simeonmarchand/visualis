@@ -187,6 +187,22 @@ private slots:
         QVERIFY(text->hasActiveFocus());
     }
 
+    // The preview marks a slide whose text the audience output cuts off (#583).
+    void aSlideWithCutTextIsMarkedInThePreview()
+    {
+        QQuickWindow *window = reflowWindow();
+        const auto marked = [&](int index) {
+            QQuickItem *tile = findItem(preview(window), QStringLiteral("previewTile%1").arg(index));
+            QQuickItem *badge = tile ? findItem(tile, "cutTextBadge") : nullptr;
+            return badge && badge->property("active").toBool();
+        };
+        QTRY_VERIFY(findItem(preview(window), "previewTile0"));
+        QVERIFY(!marked(0));
+        session(window)->applyLyrics("Verse 1\n" + QStringList(60, "far too many words for one slide").join('\n') + "\n\nChorus\nSing it");
+        QTRY_VERIFY(marked(0));
+        QVERIFY(!marked(1));
+    }
+
     // Splitting a slide after the live one may hide the mark, but only until the typing pause applies the split.
     void splittingALaterSlideKeepsTheMark()
     {

@@ -253,6 +253,9 @@ SongSessionView {
                 id: verseRow
                 required property var modelData
                 required property int index
+                // This is the slide that this verse starts, if it starts one.
+                readonly property var startedSlide: modelData.startsSlide ? view.readingSession.previewSlides[modelData.slide] : undefined
+                property slideContent blank
                 width: ListView.view.width
                 spacing: 2
 
@@ -265,12 +268,20 @@ SongSessionView {
 
                     // Beside the text and outside the layout, so the verses don't move (#578).
                     LiveBadge {
+                        id: verseSlideLive
                         objectName: "verseSlideLive"
                         visible: verseRow.modelData.startsSlide && verseRow.modelData.slide === readingLive.row
                         anchors.left: parent.right
                         anchors.leftMargin: Theme.sm
                         anchors.verticalCenter: parent.verticalCenter
                         height: 18
+                    }
+                    CutTextBadge {
+                        objectName: "cutTextBadge"
+                        anchors.left: verseSlideLive.visible ? verseSlideLive.right : parent.right
+                        anchors.leftMargin: Theme.sm
+                        anchors.verticalCenter: parent.verticalCenter
+                        content: verseRow.startedSlide?.content ?? verseRow.blank
                     }
                 }
                 RowLayout {

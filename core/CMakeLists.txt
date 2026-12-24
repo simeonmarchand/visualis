@@ -53,6 +53,7 @@ qt_add_library(visualis_core STATIC
     live/livejournal.h live/livejournal.cpp
     live/preflight.h live/preflight.cpp
     live/preservicecheck.h live/preservicecheck.cpp
+    live/wordlist.h
     midi/midimessage.h midi/midimessage.cpp
     input/mappingprofile.h input/mappingprofile.cpp
     media/backgroundref.cpp

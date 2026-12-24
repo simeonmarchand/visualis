@@ -749,6 +749,52 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // A slide whose text the audience output cuts off has a warning mark that says what is cut (#583). The
+    // mark takes no clicks, so a click on it takes the slide live.
+    void aSlideWithCutTextIsMarked_data()
+    {
+        rowViews();
+        QTest::newRow("grid") << int(ServiceGridSettings::Grid) << "serviceTile";
+    }
+
+    void aSlideWithCutTextIsMarked()
+    {
+        QFETCH(int, view);
+        QFETCH(QString, row);
+        gridSettings()->setView(ServiceGridSettings::View(view));
+        QQuickWindow *window = serviceOperatorWindow();
+        QVERIFY(m_services->addText(m_services->openId(), "Short", "Welcome"));
+        QVERIFY(m_services->addText(m_services->openId(), "Long", QStringList(200, "far too many words for one slide").join(' ')));
+        const auto itemTitled = [&](const QString &title) {
+            int index = 0;
+            while (index < m_services->items().size() && itemField(index, "title") != title)
+                ++index;
+            return index;
+        };
+        const int tooLong = itemTitled("Long");
+        m_services->pick(tooLong);
+        QTRY_VERIFY(serviceTile(window, tooLong, 0, row));
+        QQuickItem *badge = findItem(serviceTile(window, tooLong, 0, row), "cutTextBadge");
+        QVERIFY(badge);
+        QTRY_VERIFY(badge->property("active").toBool());
+        QVERIFY(!findItem(serviceTile(window, itemTitled("Short"), 0, row), "cutTextBadge")->property("active").toBool());
+
+        auto *toolTip = badge->findChild<QObject *>("cutTextToolTip");
+        QVERIFY(toolTip);
+        // The text view places the mark on the next layout pass, so each try moves the mouse to where it is
+        // now.
+        QPoint centre;
+        const auto hoverShowsToolTip = [&] {
+            centre = sceneRect(badge).center().toPoint();
+            QTest::mouseMove(window, centre);
+            return toolTip->property("visible").toBool();
+        };
+        QTRY_VERIFY(hoverShowsToolTip());
+        QCOMPARE(toolTip->property("text").toString(), QStringLiteral("The end of the text is cut off on the screen."));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centre);
+        QCOMPARE(m_live->itemIndex(), tooLong);
+    }
+
     // #577: after a clear or a cover, the mark says so instead of LIVE. It changes at once and has
     // none of LIVE's orange. tst_livemark tests the rule.
     void theLiveSlidesMarkFollowsClearsAndCovers_data()

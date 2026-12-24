@@ -62,6 +62,10 @@ private slots:
     void midiTurnedOff();
     void midiChosenInputDisconnected();
     void midiNoInputChosen();
+    void allSlideTextFits();
+    void cutTextIsListedByItemAndSlide();
+    void cutTextFoundSoFarShowsWhileChecking();
+    void noSlideTextIsSkipped();
     void readingsWithTheirText();
     void readingInItsFallback();
     void readingWithNoText();
@@ -269,6 +273,44 @@ void TestPreserviceCheck::midiNoInputChosen()
     midi.inputs = {{"Launchpad", false, true}};
     QCOMPARE(midiChecks(midi), (QList<CheckLine>{{Area::Midi, Status::Problem,
                                                   "No MIDI input is chosen. Tick one in the MIDI tab of Settings."}}));
+}
+
+void TestPreserviceCheck::allSlideTextFits()
+{
+    QCOMPARE(textChecks({{"Amazing Grace", true, {}}, {"Countdown", false, {}}}, false),
+             (QList<CheckLine>{{Area::Text, Status::Ok, "All slide text fits."}}));
+}
+
+void TestPreserviceCheck::cutTextIsListedByItemAndSlide()
+{
+    QCOMPARE(textChecks({{"Amazing Grace", true, {3}},
+                         {"Joy to the World", true, {}},
+                         {"John 3", true, {3, 5}},
+                         {"Psalm 119", true, {3, 5, 7}},
+                         {"Notices", true, {1, 2, 3, 4, 5, 6, 7, 8}},
+                         {"Sermon", true, {1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14}}},
+                        false),
+             (QList<CheckLine>{
+                 {Area::Text, Status::Problem, "Amazing Grace: text is cut off on slide 3."},
+                 {Area::Text, Status::Problem, "John 3: text is cut off on slides 3 and 5."},
+                 {Area::Text, Status::Problem, "Psalm 119: text is cut off on slides 3, 5 and 7."},
+                 {Area::Text, Status::Problem, "Notices: text is cut off on slides 1, 2, 3, 4, 5, 6, 7 and 8."},
+                 {Area::Text, Status::Problem, "Sermon: text is cut off on slides 1, 2, 3, 4, 5, 6, 7, 8 and 4 more."},
+             }));
+}
+
+void TestPreserviceCheck::cutTextFoundSoFarShowsWhileChecking()
+{
+    QCOMPARE(textChecks({{"Amazing Grace", true, {3}}, {"John 3", true, {}}}, true),
+             (QList<CheckLine>{{Area::Text, Status::Problem, "Amazing Grace: text is cut off on slide 3."},
+                               {Area::Text, Status::Checking, "Checking slide text…"}}));
+}
+
+void TestPreserviceCheck::noSlideTextIsSkipped()
+{
+    const QList<CheckLine> skipped{{Area::Text, Status::Skipped, "Not checked: the service has no slides with text."}};
+    QCOMPARE(textChecks({}, false), skipped);
+    QCOMPARE(textChecks({{"Countdown", false, {}}}, false), skipped);
 }
 
 void TestPreserviceCheck::readingsWithTheirText()
@@ -517,10 +559,10 @@ void TestPreserviceCheck::theListGoesDisplaysMidiThenTheService()
     QList<Area> areas;
     for (const CheckLine &line : lines)
         areas << line.area;
-    QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Media, Area::Scripture, Area::Decks,
+    QCOMPARE(areas, (QList<Area>{Area::Displays, Area::Midi, Area::Media, Area::Scripture, Area::Text, Area::Decks,
                                  Area::PlanningCenter}));
     QCOMPARE(lines[2], mediaCheck(false, ""));
-    QCOMPARE(lines[5], planCheck({}));
+    QCOMPARE(lines[6], planCheck({}));
 }
 
 void TestPreserviceCheck::noServiceOpen()
@@ -530,6 +572,7 @@ void TestPreserviceCheck::noServiceOpen()
                                                     midiReady(), std::nullopt);
     QCOMPARE(lines.mid(2), (QList<CheckLine>{{Area::Media, Status::Skipped, "Not checked: no service is open."},
                                              {Area::Scripture, Status::Skipped, "Not checked: no service is open."},
+                                             {Area::Text, Status::Skipped, "Not checked: no service is open."},
                                              {Area::Decks, Status::Skipped, "Not checked: no service is open."},
                                              {Area::PlanningCenter, Status::Skipped, "Not checked: no service is open."}}));
     QCOMPARE(lines[0].area, Area::Displays);

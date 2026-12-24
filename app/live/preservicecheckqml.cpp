@@ -2,6 +2,8 @@
 
 #include "input/inputmappings.h"
 #include "library/servicelist.h"
+#include "live/audienceview.h"
+#include "live/cuttext.h"
 #include "live/plancomparison.h"
 #include "midi/midiinputs.h"
 #include "output/outputcontroller.h"
@@ -20,6 +22,7 @@ QString areaName(CheckLine::Area area)
     case CheckLine::Area::Displays: return QStringLiteral("Displays");
     case CheckLine::Area::Midi: return QStringLiteral("MIDI");
     case CheckLine::Area::Scripture: return QStringLiteral("Scripture");
+    case CheckLine::Area::Text: return QStringLiteral("Slide text");
     case CheckLine::Area::Decks: return QStringLiteral("Decks");
     case CheckLine::Area::PlanningCenter: return QStringLiteral("Planning Center");
     }
@@ -50,8 +53,10 @@ QString actionName(CheckLine::Action action)
 } // namespace
 
 PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi,
-                                 InputMappings *mappings, PlanImporter *importer, QObject *parent)
+                                 InputMappings *mappings, PlanImporter *importer, CutText *cutText,
+                                 QObject *parent)
     : QObject(parent), m_services(services), m_outputs(outputs), m_midi(midi), m_mappings(mappings),
+      m_cutText(cutText),
       m_plan(new PlanComparison(services, importer, this))
 {
     connect(services, &ServiceList::serviceChanged, this, &PreserviceCheck::update);
@@ -64,6 +69,7 @@ PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *output
     connect(mappings, &InputMappings::mappingsChanged, this, &PreserviceCheck::update);
     connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
     connect(m_plan, &PlanComparison::changed, this, &PreserviceCheck::update);
+    connect(cutText, &CutText::answersChanged, this, &PreserviceCheck::update);
     update();
 }
 
@@ -73,7 +79,8 @@ PreserviceCheck *PreserviceCheck::create(QQmlEngine *qml, QJSEngine *)
                                qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController"),
                                qml->singletonInstance<MidiInputs *>("Visualis.Ui", "MidiInputs"),
                                qml->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings"),
-                               qml->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter"));
+                               qml->singletonInstance<PlanImporter *>("Visualis.Ui", "PlanImporter"),
+                               qml->singletonInstance<CutText *>("Visualis.Ui", "CutText"));
 }
 
 void PreserviceCheck::run()
@@ -102,14 +109,33 @@ visualis::MidiCheck PreserviceCheck::midiCheck() const
     return check;
 }
 
+void PreserviceCheck::addTextChecks(visualis::ServiceCheck &check) const
+{
+    for (const visualis::LiveItem &item : m_services->liveItems()) {
+        visualis::TextCheck text{.title = item.source->title};
+        // `slides` leaves out the disabled slides. Show's tiles number only the enabled ones.
+        for (qsizetype i = 0; i < item.slides.size(); ++i) {
+            const visualis::Content content = item.slides[i].previewContent();
+            text.hasText = text.hasText || (content.showsOnMain() && hasText(content));
+            const CutText::Answer answer = m_cutText->answerFor(content);
+            if (answer == CutText::Answer::Cut)
+                text.cutSlides << int(i) + 1;
+            check.textChecking = check.textChecking || answer == CutText::Answer::Unknown;
+        }
+        check.texts << text;
+    }
+}
+
 void PreserviceCheck::update()
 {
     // The engine may destroy its singletons in any order at exit.
-    if (!m_services || !m_outputs || !m_midi || !m_mappings)
+    if (!m_services || !m_outputs || !m_midi || !m_mappings || !m_cutText)
         return;
     std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
-    if (service)
+    if (service) {
         service->plan.comparison = m_plan->comparison();
+        addTextChecks(*service);
+    }
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),
                                                               midiCheck(), service);
     if (lines == m_lines)
