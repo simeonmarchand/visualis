@@ -115,6 +115,7 @@ Visualis asks before you do any of these:
 - **Turn off the audience output** while the audience sees something. Visualis doesn't ask when you turn it back on, or when you use the stage and livestream buttons.
 - **Disable or delete the live slide** in Edit mode. Visualis also asks before you remove the slide's group from the song or from the arrangement's order.
 - **Remove the live slide's group from the order** in Show mode's Arrangements bar, if the group is in the order only once. You can't undo this in Show mode.
+- **Change a Planning Center order while one of its blank steps is live**, in Show mode's Arrangements bar. These are steps the song has no group for, such as "Intro". Any change to the order removes them, so lyrics would appear on the screen. You can't undo this.
 - **Switch to an arrangement without the live slide.** You switch when you pick another arrangement for the live service item. You also switch when you make another arrangement the song's default, in Edit mode or in Show mode's Arrangements bar.
 - **Undo or redo a change to the live song** in Edit or Reflow mode, if that would take the live slide off the screen. For example, Undo can bring back an arrangement that doesn't have the slide. Visualis doesn't ask if only the slide's words or look change.
 

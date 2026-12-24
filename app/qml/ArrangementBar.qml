@@ -65,27 +65,66 @@ Rectangle {
     }
 
     Loader {
-        id: removeStepDialog
+        id: orderDialog
         active: false
         sourceComponent: AirEditDialog {
-            objectName: "arrangementRemoveStepDialog"
+            objectName: "arrangementOrderDialog"
             undoNote: "This can't be undone."
+            // A blank slide has no words to quote.
+            details: AirGuard.onAir.blank
+                     ? "The live slide is blank, and the new order leaves it out. Lyrics will appear on the screen. " + undoNote
+                     : changesLiveSlide
         }
+    }
+
+    // Runs an edit to the order, where `after` is the order it makes. Any edit to a Planning Center order stores it
+    // as an arrangement without its blank steps, so this asks first if that takes the live slide off (#595).
+    function changeOrder(asked: string, acceptText: string, after: var, edit: var) {
+        if (!editor.activeIsCustom) {
+            edit()
+            return
+        }
+        orderDialog.active = true
+        const question = orderDialog.item as AirEditDialog
+        const groupIds = () => editor.sequence.map(step => step.groupId).join()
+        const before = groupIds()
+        // The question closes if the order changes while it's open, because `after` and `edit` are for the old one.
+        question.run(asked, acceptText,
+                     air => editor.activeIsCustom && groupIds() === before && air.changingItemOrder(bar.itemId, after),
+                     edit)
+    }
+
+    function insertStep(groupId: string, label: string, slot: int) {
+        changeOrder("Add \"" + label + "\" to the order?", "Add", editor.sequence.concat([{ groupId: groupId }]),
+                    () => editor.insertStep(groupId, slot))
+    }
+
+    function moveStep(from: int, to: int, label: string) {
+        changeOrder("Move \"" + label + "\" in the order?", "Move", editor.sequence, () => editor.moveStep(from, to))
     }
 
     // Asks first if this would take the live slide's group out of the order, as Edit does (#580).
     function removeStep(index: int, groupId: string, label: string) {
-        removeStepDialog.active = true
-        const question = removeStepDialog.item as AirEditDialog
-        const itemOrder = editor.activeIsCustom   // Planning Center's order for the day
-        question.run("Remove \"" + label + "\" from the order?", "Remove",
-                     air => itemOrder ? air.removingItemStep(bar.songId, bar.itemId, groupId, editor.sequence)
-                                      : air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence,
-                                                         editor.arrangements),
+        const asked = "Remove \"" + label + "\" from the order?"
+        if (editor.activeIsCustom) {
+            changeOrder(asked, "Remove", editor.sequence.filter((step, i) => i !== index), () => editor.removeStep(index))
+            return
+        }
+        orderDialog.active = true
+        const question = orderDialog.item as AirEditDialog
+        question.run(asked, "Remove",
+                     air => air.removingStep(bar.songId, editor.activeArrangementId, groupId, editor.sequence,
+                                             editor.arrangements),
                      () => {
                          if (editor.sequence[index]?.groupId === groupId)
                              editor.removeStep(index)
                      })
+    }
+
+    // The new arrangement copies the order, without the blank steps of a Planning Center order.
+    function createArrangement(name: string) {
+        changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
+                    editor.sequence, () => editor.createArrangement(name))
     }
 
     Loader {
@@ -115,7 +154,7 @@ Rectangle {
 
     // The whole-service grid can reuse this row for another item while a question is open, so it closes.
     function closeQuestions() {
-        for (const loader of [deleteDialog, removeStepDialog, defaultDialog])
+        for (const loader of [deleteDialog, orderDialog, defaultDialog])
             (loader.item as ConfirmDialog)?.close()
     }
 
@@ -168,14 +207,14 @@ Rectangle {
         const text = nameInput.text.trim()
         if (mode === "")
             return
-        if (mode === "create") {
-            editor.createArrangement(text)
-        } else if (mode === "rename" && text !== "") {
+        if (mode === "rename" && text !== "")
             editor.renameArrangement(editor.activeArrangementId, text)
-        }
         nameMode = ""
         nameInput.focus = false
         bar.focusRestored()
+        // Last, because this can open a question, which takes the focus.
+        if (mode === "create")
+            createArrangement(text)
     }
 
     function resetTransientState() {
@@ -295,17 +334,18 @@ Rectangle {
         const src = dragState.source
         const gid = dragState.groupId
         const from = dragState.fromIndex
+        const label = dragState.label
         const slot = bar.dropSlot
         cancelDrag()
         if (slot < 0)
             return
         if (src === "master") {
-            editor.insertStep(gid, slot)
+            bar.insertStep(gid, label, slot)
         } else if (src === "sequence") {
             if (slot === from || slot === from + 1)
                 return
             const target = slot > from ? slot - 1 : slot
-            editor.moveStep(from, target)
+            bar.moveStep(from, target, label)
         }
     }
 
@@ -351,7 +391,7 @@ Rectangle {
                 didDrag = false
                 bar.finishDrag()
             } else if (area.clickAppends) {
-                editor.insertStep(area.groupId, -1)
+                bar.insertStep(area.groupId, area.chipLabel, -1)
             }
         }
         onCanceled: {

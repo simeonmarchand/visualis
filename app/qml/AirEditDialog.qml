@@ -7,6 +7,8 @@ LiveQuestionDialog {
 
     // The end of the message, which says whether Undo can revert the edit.
     property string undoNote: "Undo brings it back."
+    readonly property string changesLiveSlide:
+        "This changes the slide that's live now, \"" + AirGuard.onAir.name + "\". " + undoNote
     // Set by run().
     property string asked: ""
     property var changesAir: air => false
@@ -26,7 +28,7 @@ LiveQuestionDialog {
     }
 
     question: changesAir(AirGuard.onAir) ? asked : ""
-    details: "This changes the slide that's live now, \"" + AirGuard.onAir.name + "\". " + undoNote
+    details: changesLiveSlide
     acceptVariant: "danger"
     onAccepted: edit()
 }
