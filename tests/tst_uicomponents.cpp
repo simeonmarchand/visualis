@@ -455,7 +455,7 @@ private slots:
         QCOMPARE(property("delete", "fillColor"), danger);
     }
 
-    // #582: a button that goes live is filled with the live color, and its label is readable on it.
+    // A button that goes live is filled with the live color, and its label is readable on it (#582).
     void aLiveButtonsLabelIsReadable()
     {
         QQmlApplicationEngine engine;

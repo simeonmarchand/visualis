@@ -328,8 +328,8 @@ Popup {
                         onClicked: panel.add(row.modelData)
                     }
 
-                    // Goes live at once, so it is well away from Add (#582). A row without it keeps its space,
-                    // which keeps every Add in one column.
+                    // This button goes live at once, so it is well away from Add (#582). A row without the
+                    // button keeps the space for it, so every Add is in one column.
                     Item {
                         Layout.leftMargin: Theme.xl
                         Layout.rightMargin: Theme.xs

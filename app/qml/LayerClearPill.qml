@@ -10,10 +10,10 @@ AbstractButton {
     id: pill
     property string shortcutHint: ""
     property bool layerActive: false
-    // The word on a badge that replaces the dot, such as BLACK. Empty shows the dot.
+    // The word on the badge that replaces the dot, such as BLACK. If it is empty, the button shows the dot.
     property string tag: ""
-    // The widest `tag` this button can show. The button then keeps one width in every state, and centers
-    // what it shows. Empty reserves nothing.
+    // The widest `tag` this button can show. The button uses it to keep one width in every state, and
+    // centers its content. If it is empty, the button reserves no space.
     property string reservedTag: ""
     property color idleLabelColor: Theme.textTertiary
 
@@ -38,7 +38,7 @@ AbstractButton {
     }
 
     contentItem: Item {
-        // The lit label is bolder, so it is the wider one.
+        // The lit label is bolder, so it is wider than the unlit one.
         readonly property real reservedWidth: pill.reservedTag === "" ? 0
             : Math.ceil(widestTag.implicitWidth) + row.spacing + Math.ceil(widestLabel.implicitWidth)
         implicitWidth: Math.max(row.implicitWidth, reservedWidth)

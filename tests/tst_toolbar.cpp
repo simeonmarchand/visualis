@@ -6,7 +6,7 @@
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
-// The toolbar's Clear All (#582). tst_outputdisplays checks that the toolbar fits a narrow window.
+// Tests the toolbar's Clear All (#582). tst_outputdisplays checks that the toolbar fits a narrow window.
 class ToolbarTest : public OperatorHarness
 {
     Q_OBJECT
@@ -16,8 +16,8 @@ private slots:
     void cleanup() { m_engine.reset(); }
 
     // The toolbar's Clear All (#582) has the same words, look and place in every mode. It is lit while
-    // there is something to clear, and names the cover that hides the live state. Esc clears only in
-    // Show mode, so only there does the tooltip name it.
+    // there is something to clear, and it names the cover that hides the live state. Esc clears only in
+    // Show mode, so the tooltip names Esc only in that mode.
     void theToolbarsClearAllIsTheSameInEveryMode()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -46,7 +46,7 @@ private slots:
             QVERIFY(button->isVisible());
             QCOMPARE(button->property("text").toString(), QStringLiteral("Clear All"));
             QCOMPARE(tip->property("shortcutText").toString(), mode == "show" ? QStringLiteral("Esc") : QString());
-            // Always at the toolbar's right margin.
+            // Clear All is always at the toolbar's right margin.
             QCOMPARE(qRound(window->width() - button->mapToScene(QPointF(button->width(), 0)).x()), 12);
 
             QVERIFY(m_live->goToSlide(0));
@@ -57,7 +57,7 @@ private slots:
             QVERIFY(button->isEnabled());
             snapshot(mode + "-cleared");
 
-            // Covers light it even with nothing under them.
+            // A cover lights Clear All even when nothing is under the cover.
             m_live->goToBlack();
             QVERIFY2(lit() && tag->isVisible(), qPrintable(mode));
             QCOMPARE(tag->property("text").toString(), QStringLiteral("BLACK"));
@@ -72,8 +72,8 @@ private slots:
         }
     }
 
-    // Clear All keeps one width (#582). If it grew under black or the logo, it would push the pills and
-    // the rail toggle out from under the hand, and a click meant for one of them could clear everything.
+    // Clear All keeps one width (#582). If it grew under black or the logo, it would move the pills and
+    // the right rail toggle, and a click meant for one of them could clear everything.
     void nothingInTheToolbarMovesWhenTheLiveStateChanges_data()
     {
         QTest::addColumn<int>("width");

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Unified button primitive with primary, secondary, ghost, danger, and live variants (spec §5).
+// The shared button, with primary, secondary, ghost, danger, and live variants (spec §5).
 Button {
     id: control
 
@@ -25,7 +25,7 @@ Button {
     readonly property bool isFilled: isPrimary || isDanger || isLive
 
     readonly property color fillColor: {
-        // A disabled filled button draws as a plain control, because muted text is
+        // A disabled filled button is drawn as a plain control, because muted text is
         // unreadable on a colored fill.
         if (!control.enabled && isFilled)
             return Theme.bgSurface

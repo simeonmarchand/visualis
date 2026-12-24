@@ -23,7 +23,7 @@ class LiveMark : public QObject
     Q_PROPERTY(QString text READ text NOTIFY changed)
     // The longest of those words, for a view that reserves space for the mark (#578).
     Q_PROPERTY(QString longestText READ longestText CONSTANT)
-    // The longest word for a cover, for Clear All's tag (#582).
+    // The longest word that names a cover. Clear All always has room for it (#582).
     Q_PROPERTY(QString longestCoverText READ longestCoverText CONSTANT)
     // Whether the audience sees the slide. If they do, the mark says LIVE.
     Q_PROPERTY(bool onScreen READ onScreen NOTIFY changed)

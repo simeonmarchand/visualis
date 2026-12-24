@@ -36,11 +36,11 @@ Rectangle {
     // 3. The Edit Stage… label.
     // 4. The app's icon.
     // 5. The MIDI light's caption. Its dot stays.
-    // Clear All's label and tag never give way (#582). A layout shrinks all its items at once, so keeping
-    // this order needs the sum below. It is the width left when Edit Stage… shows only its icon and the
-    // search field is at its narrowest, and it is negative when the app's icon doesn't fit either. With
-    // every pill off, a 900 px window has about 20 px to spare after step 5, so a new
-    // toolbar item needs a place in the sum and something else to give up space.
+    // Clear All's label and tag never shrink or hide (#582). A layout shrinks all its items at once, so
+    // the sum below is needed to keep this order. The sum is the width left when Edit Stage… shows only
+    // its icon and the search field is at its narrowest. It is negative when the app's icon doesn't fit
+    // either. With every pill off, a 900 px window has about 20 px to spare after step 5. A new toolbar
+    // item must be added to the sum, and another item must give up space for it.
     readonly property real searchWidth: 220
     readonly property real narrowSearchWidth: 104
     readonly property real labelRoom: width - 2 * Theme.md - 2 * zones.spacing - 2 * leftZone.spacing
@@ -291,7 +291,7 @@ Rectangle {
             }
         }
 
-        // Right zone: search, output status pills, right rail toggle, Clear All
+        // Right zone: search, output on/off pills, right rail toggle, Clear All
         RowLayout {
             id: rightZone
             spacing: Theme.xs + 2
@@ -381,9 +381,9 @@ Rectangle {
                 onClicked: toolbar.rightRailToggled()
             }
 
-            // Clear All (#582) is the same in every mode. It comes last and keeps one width, so nothing here
-            // moves under the hand when a mode hides the rail toggle or a cover goes up. Esc clears only in
-            // Show mode.
+            // Clear All (#582) is the same in every mode. It comes last, so it stays in place when a
+            // mode hides the right rail toggle. It keeps one width, so the other controls here don't move
+            // when a cover goes up. Esc clears only in Show mode.
             LayerClearPill {
                 id: clearAll
                 objectName: "toolbarClearAll"

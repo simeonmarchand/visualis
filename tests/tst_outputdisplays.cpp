@@ -503,8 +503,8 @@ private slots:
             window->grabWindow();   // runs the layouts' polish
         };
         const auto midiCaptioned = [&] { return !midiShown || midi->property("captionShown").toBool(); };
-        // Every control that the mode shows is inside the toolbar's margins, after the one before it, and only the
-        // search field is narrower than it wants to be.
+        // Every control that the mode shows is inside the toolbar's margins and after the control before it.
+        // Only the search field is narrower than its preferred width.
         const auto allFit = [&](const QString &where) {
             qreal right = 0;
             for (const QString &control : std::as_const(names)) {

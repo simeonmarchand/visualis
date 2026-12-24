@@ -186,8 +186,8 @@ private slots:
         QVERIFY(!item(window, "showView")->property("showsService").toBool());
     }
 
-    // #582: the button that goes live says so, and is well away from Add. Add stays in one column, so
-    // the hand that added media never lands on the next row's Show live.
+    // The button that goes live says so, and it is well away from Add (#582). Add stays in one column, so
+    // after a click on Add, the pointer is never over the next row's Show live.
     void showLiveIsLabeledAndApartFromAdd()
     {
         makeSongs({"Amazing Grace"});
@@ -209,7 +209,7 @@ private slots:
 
         const auto place = [](const QQuickItem *i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); };
         const QRectF added = place(add), shown = place(show);
-        // More than Add's own width, so a click that misses Add by a whole button isn't on Show live.
+        // The gap is wider than Add, so a click that misses Add by a whole button isn't on Show live.
         QVERIFY2(shown.left() - added.right() > added.width(),
                  qPrintable(QStringLiteral("Add ends at %1, Show live starts at %2").arg(added.right()).arg(shown.left())));
         QCOMPARE(place(addMedia).left(), added.left());

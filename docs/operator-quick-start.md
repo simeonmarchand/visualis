@@ -43,7 +43,7 @@ Edit mode and Theme mode never show the sidebar or the right rail. The right rai
    Hold down one of these keys to keep stepping. Every other Show mode key acts once per press, however long you hold it.
 3. **Jump to a group.** Press Shift and a group's hot key to go to the next group with that key in the live song. If there isn't one after the current slide, it goes back to the first one. By default the hot key is the group's first letter. For example, Shift+C goes to the next chorus, and Shift+V goes to the next verse. Groups that start with the same letter share a key, such as Verse and Vamp, unless someone changes it in Settings, under Groups. Song tiles show each group's hot key.
 4. **Find something fast.** Press ⌘F in any mode to search songs, lyrics, media and Bible verses. Each result has buttons on its right:
-   - **Show live** (the orange button) takes a song or a Bible verse live at once. It isn't added to the service, so Next stops at its last slide. To carry on, click the next item in the sidebar and press Return.
+   - **Show live** is the orange button. It takes a song or a Bible verse live immediately. It doesn't add the item to the service, so Next stops at the item's last slide. To carry on, click the next item in the sidebar and press Return.
    - **Add to service** (the + button) adds a song, verse or media item to the service, after the selected item.
 
    Pressing Return or clicking a song opens it in Edit mode, where the slide keys don't work. Press ⌘1 to get back to Show mode. For a Bible result, Return or a click adds it to the service after the selected item, without taking it live: click its slide to take it live. After you click **Add to service**, the search results stay open and the search box keeps the keys. While the results are still showing, press Esc once to close them. If they've already closed, don't press Esc: in Show mode it's Clear All.
@@ -104,7 +104,7 @@ The **Logo** button reads **No Logo** until someone sets a logo in Settings, und
 
 On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't work. On many clickers the blank button sends a period, so it goes to black. If yours removes the background instead, it sends B: use the **Black** button or the period key.
 
-The toolbar also has a **Clear All** button at its right end. It works in every mode, so you can clear the screen from Edit, Reflow or Theme, where the Esc key doesn't clear. It is red while there is something to clear, and it shows **BLACK** or **LOGO** while one of them is on.
+The toolbar also has a **Clear All** button at its right end. The button works in every mode. Use it to clear the screen in Edit, Reflow or Theme, where the Esc key doesn't clear. The button is red while there is something to clear. It shows **BLACK** or **LOGO** while one of them is on.
 
 ### When Visualis asks first
 
