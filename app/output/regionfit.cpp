@@ -20,7 +20,7 @@ int RegionFit::pixelSize(const QString &text, const visualis::RegionStyle &style
 }
 
 QList<QRectF> RegionFit::lineBars(const QString &text, const visualis::RegionStyle &style, bool styled,
-                                  const QRectF &frame, QSizeF outputSize, int pixelSize)
+                                  const QRectF &frame, QSizeF outputSize, int startSize, int pixelSize)
 {
-    return visualis::lineBars(regionOf(text, style, styled, frame), outputSize, pixelSize);
+    return visualis::lineBars(regionOf(text, style, styled, frame), outputSize, startSize, pixelSize);
 }

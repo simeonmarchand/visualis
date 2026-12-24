@@ -30,13 +30,14 @@ public:
         // box, or when the only line is too wide. A single line that is too tall extends past the box but
         // isn't cut. The same is true of a long word among other lines.
         bool cut;
-        int lines;   // how many were laid out before the text ran out of room
+        int lines;   // how many lines there are, or how many come before the cut
     };
 
     RegionLayout(const RegionStyle &style, QSizeF outputSize);
 
     QSizeF area() const { return m_area; }
-    double padding() const { return m_padding; }
+    double lineHeight() const { return m_lineHeight; }   // a multiple of the font's
+    QFont font(int pixelSize) const;
     // Converts a fraction of the output's height to a font size. Fonts take only whole pixels.
     int pixelSize(double size) const;
     void setFontFamily(const QString &family) { m_font.setFamily(family); }
@@ -44,26 +45,38 @@ public:
     // The splitter doesn't use it, so readings keep their current breaks.
     Drawn draw(const QString &text, int pixelSize, const QList<QTextLayout::FormatRange> &formats = {},
                bool asOutput = false) const;
-    // Returns a rect for each line that Text draws, as drawnLines does. `startSize` is the size Text starts
-    // from, before Text.Fit shrinks it to `pixelSize`.
-    QList<QRectF> lines(const QString &text, int startSize, int pixelSize,
-                        const QList<QTextLayout::FormatRange> &formats) const;
+    // Readies `layout`, which holds the text, for its lines to be laid out as draw() does.
+    void prepare(QTextLayout &layout, int pixelSize, const QList<QTextLayout::FormatRange> &formats, bool asOutput) const;
+    // Lays out the lines of a prepared `layout` from the top down, and calls `visit(line, bottom)` for each,
+    // with the height that the text takes up to its end. Stops at a second or later line that ends below the
+    // box, where Text starts to cut, and then returns false.
+    template <typename Visit>
+    bool layOutLines(QTextLayout &layout, Visit visit) const
+    {
+        double bottom = 0;
+        bool first = true;
+        bool allFit = true;
+        layout.beginLayout();
+        for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+            line.setLineWidth(m_area.width());
+            line.setPosition(QPointF(0, bottom));
+            bottom += line.height() * m_lineHeight;   // as Text's proportional lineHeight
+            if (!first && bottom > m_area.height()) {
+                allFit = false;
+                break;
+            }
+            first = false;
+            visit(line, bottom);
+        }
+        layout.endLayout();
+        return allFit;
+    }
 
 private:
-    // Readies `layout`, which holds the text, for its lines to be laid out.
-    void prepare(QTextLayout &layout, int pixelSize, const QList<QTextLayout::FormatRange> &formats, bool asOutput) const;
-    // Returns where `text`, which starts at `from` in the region's text, goes when it can't wrap.
-    QRectF unwrappedLine(const QString &text, int from, int pixelSize, const QList<QTextLayout::FormatRange> &formats) const;
-    // Returns the last line of cut text, which starts at `from` in the text, with its end replaced by an
-    // ellipsis as Text does.
-    QRectF elidedLine(const QString &line, int from, int pixelSize, const QList<QTextLayout::FormatRange> &formats) const;
-
     QFont m_font;        // everything but the size
     QSizeF m_area;       // where text goes, in pixels
-    double m_padding;    // around that area, in pixels
     double m_lineHeight;
     double m_outputHeight;
-    Qt::Alignment m_alignment;
 };
 
 // Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
@@ -75,15 +88,14 @@ private:
 // still fits in no more lines (#402). So growing never adds a line break.
 int fittedPixelSize(const ContentRegion &region, QSizeF outputSize);
 
-// Returns where the audience output draws each line of `region`'s text when the words are `pixelSize`
-// pixels, measured from the top left of the area inside the box's padding. A line's height is its font's,
-// without the style's line height. A line with nothing to see has no width.
-QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int pixelSize);
+// Returns where the audience output draws each line of `region`'s text, as placedLines does. Text.Fit started
+// at `startSize`, which is fittedPixelSize, and drew the words at `pixelSize`.
+QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize);
 
 // Returns a bar for each line that has something to see, for a fill behind the lines (#402). Each is as
 // wide and as high as its line plus the box's padding on every side, in whole pixels from the box's top
 // left. None goes past the box's edges.
-QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int pixelSize);
+QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize);
 
 // Returns whether the audience output cuts off the end of `region`'s text. This is C++ because laying out
 // one long slide in a hidden AudienceLyrics takes up to 70 ms (#583). tst_regionlayout compares the answer

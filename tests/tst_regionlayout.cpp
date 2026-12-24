@@ -1,6 +1,8 @@
 #include "live/liveitem.h"
 #include "output/regionlayout.h"
 
+#include "pixelrows.h"
+
 #include <QFontMetricsF>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -125,7 +127,7 @@ private slots:
             const ContentRegion r = region(text, style, styled);
             const TextDrawn output = drawn(r);
             elided += output.cut;
-            const QList<QRectF> lines = drawnLines(r, kWide, output.pixelSize);
+            const QList<QRectF> lines = drawnLines(r, kWide, fittedPixelSize(r, kWide), output.pixelSize);
             double widest = 0;
             for (const QRectF &line : lines)
                 widest = std::max(widest, line.width());
@@ -156,6 +158,7 @@ private slots:
             {"elided", QStringLiteral("HHH HH HHHH H HHH HHHH HH H ").repeated(12)},
             {"elided at a break", QStringLiteral("HHH HH HHHH HHHHH\n").repeated(12)},
             {"elided at a break, short lines", "HHHH\nHHHH\nHHH H\nHHH H\nHHH H\nHHH H\nHHH H\nHHH H\nHH"},
+            {"cut at an empty line", "HHHH\nHHHH\n\n" + QStringLiteral("HHHHHHHHHH HHHHHHHHHH ").repeated(12)},
             {"long words", "HHHHHHHHHH HHHHHHHHHHH HHHHHHHHHH HH"}};
         for (const auto &[acrossName, hAlign] : across) {
             for (const auto &[downName, vAlign] : down) {
@@ -201,7 +204,8 @@ private slots:
         style.fill.opacity = 0;   // only the letters are light
         const ContentRegion r = region(text, style, styled);
         const TextDrawn output = drawn(r);
-        QList<QRectF> lines = drawnLines(r, kWide, output.pixelSize);
+        QList<QRectF> lines = drawnLines(r, kWide, fittedPixelSize(r, kWide), output.pixelSize);
+        const bool endsEmpty = lines.last().width() == 0;
         lines.removeIf([](const QRectF &line) { return line.width() == 0; });
         const QList<QRect> letters = rowsOfLetters();
         QCOMPARE(letters.size(), lines.size());
@@ -218,7 +222,9 @@ private slots:
             };
             QVERIFY(near("left", letters[i].left(), line.left() + metrics.leftBearing('H')));
             QVERIFY(near("baseline", letters[i].bottom() + 1, line.top() + std::ceil(metrics.ascent())));
-            const bool ellipsis = output.cut && i == lines.size() - 1 && !text.startsWith("HHHH\n");
+            // Text ends cut text with an ellipsis, unless the text left would fit on one line. An empty last
+            // line has none either.
+            const bool ellipsis = output.cut && !endsEmpty && i == lines.size() - 1 && !text.startsWith("HHHH\nHHHH\nHHH H");
             const QChar end = ellipsis ? QChar(0x2026) : QChar('H');
             QVERIFY(near("right", letters[i].right() + 1, line.right() - metrics.rightBearing(end)));
         }
@@ -586,26 +592,7 @@ private:
             m_window->show();
         }
         m_lyrics->setParentItem(m_window->contentItem());
-        const QImage shot = m_window->grabWindow().convertToFormat(QImage::Format_RGB32);
-        QList<QRect> rows;
-        for (int y = 0; y < shot.height(); ++y) {
-            const auto *pixel = reinterpret_cast<const QRgb *>(shot.constScanLine(y));
-            int left = -1, right = -1;
-            for (int x = 0; x < shot.width(); ++x) {
-                if (qGray(pixel[x]) > 100) {
-                    left = left < 0 ? x : left;
-                    right = x;
-                }
-            }
-            if (left < 0)
-                continue;
-            const QRect pixels(QPoint(left, y), QPoint(right, y));
-            if (!rows.isEmpty() && rows.last().bottom() == y - 1)
-                rows.last() |= pixels;
-            else
-                rows << pixels;
-        }
-        return rows;
+        return pixelRows(m_window->grabWindow(), GroupRows::Touching, 100);
     }
 
     // Reads from the audience output's text item whether it cuts `r`'s text. Returns nullopt when there is

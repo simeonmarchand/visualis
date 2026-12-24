@@ -14,14 +14,13 @@ Item {
     property real outputHeight
     // Scales the fill's and the stroke's opacity, so the box fades and dims with its text.
     property real dim: 1
-    // The rects to fill when the style's fill goes behind each line (#402), from RegionFit.lineBars. Null
-    // when the owner doesn't know where the lines are: the fill is then behind the whole box.
+    // The rects to fill instead of the whole box, for a fill behind each line (#402). The owner sets them
+    // from RegionFit.lineBars when the style asks for that fill. Null fills the whole box.
     property var bars: null
     property string fillName
     property string strokeName
     property string shadowName
 
-    readonly property bool fillsLines: boxStyle.fill.lines && bars !== null
     readonly property real radiusPx: Math.round(outputHeight * boxStyle.fill.radius)
     // Without antialiasing, a turned box's edges are jagged (#401). An upright box keeps the Rectangle
     // default, which smooths only round corners.
@@ -34,7 +33,7 @@ Item {
         Rectangle {
             objectName: shape.fillName
             anchors.fill: parent
-            visible: shape.boxStyle.fill.enabled && !shape.fillsLines
+            visible: shape.boxStyle.fill.enabled && shape.bars === null
             color: shape.boxStyle.fill.color
             opacity: shape.dim * shape.boxStyle.fill.opacity
             radius: shape.radiusPx
@@ -47,7 +46,7 @@ Item {
         Loader {
             anchors.fill: parent
             anchors.margins: -1
-            active: shape.boxStyle.fill.enabled && shape.fillsLines
+            active: shape.bars !== null
             sourceComponent: Item {
                 objectName: shape.fillName + "Lines"
                 opacity: shape.dim * shape.boxStyle.fill.opacity

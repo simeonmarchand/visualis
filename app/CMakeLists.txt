@@ -203,6 +203,7 @@ qt_add_qml_module(visualis_ui
         output/livestreamlook.h output/livestreamlook.cpp
         output/outputcontent.h output/outputcontent.cpp
         output/regionlayout.h output/regionlayout.cpp
+        output/lineplacement.h output/lineplacement.cpp
         output/regionfit.h output/regionfit.cpp
         output/testpattern.h output/testpattern.cpp
         output/testpatternitem.h output/testpatternitem.cpp

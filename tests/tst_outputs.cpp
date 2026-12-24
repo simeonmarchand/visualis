@@ -1,4 +1,5 @@
 #include "fakevideo.h"
+#include "outputharness.h"
 #include "live/livestate.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -58,48 +59,6 @@ double bestAfterWarmUp(const QList<double> &times)
     return *std::min_element(times.cbegin() + 1, times.cend());
 }
 
-// A song taken live from the library, through the built-in template.
-LiveItem libraryItem(const Song &song, const QUuid &arrangement = {})
-{
-    return liveSong(song, arrangement, templateSet({}), {});
-}
-
-// Joy to the World (public domain): a blank intro, a two-slide verse, and a chorus.
-Song sample()
-{
-    Song s;
-    s.title = "Joy to the World";
-    s.groups = {
-        Group{QUuid::createUuid(), "Intro", "#b3a624", {""}},
-        Group{QUuid::createUuid(), "Verse 1", "#0078cc", {"Joy to the world\nThe Lord is come", "Let earth receive her King"}},
-        Group{QUuid::createUuid(), "Chorus", "#cc004f", {"And heaven and nature sing"}},
-    };
-    const auto &g = s.groups;
-    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {g[0].id, g[1].id, g[2].id}, {}}};
-    return s;
-}
-
-Song oneSlide(const QString &text)
-{
-    Song s;
-    s.title = "Test";
-    s.groups = {Group{QUuid::createUuid(), "Verse", "#0078cc", {text}}};
-    s.arrangements = {Arrangement{QUuid::createUuid(), "Default", {s.groups[0].id}, {}}};
-    return s;
-}
-
-// `song` through a template of its own, made with `edit` from the built-in.
-template <typename Edit>
-LiveItem throughTemplate(Song song, Edit edit)
-{
-    Template t = builtInLyricsTemplate();
-    t.id = QUuid::createUuid();
-    t.name = "Test";
-    edit(t);
-    song.defaultTemplate = t.id;
-    return liveSong(song, {}, templateSet({t}), {});
-}
-
 // A scripture item through `tmpl` (#205), as its expansion makes it: each slide's passage
 // styled in "main", with its reference and attribution.
 LiveItem scriptureReading(const Template &tmpl = builtInScriptureTemplate())
@@ -135,16 +94,14 @@ QString fontFamily(const QObject *text)
 
 // Renders real output windows offscreen at 1920x1080 and checks what they show. Set
 // VISUALIS_SNAPSHOT_DIR to save a PNG of each check for a look by eye.
-class OutputsTest : public QObject
+class OutputsTest : public QObject, private OutputHarness
 {
     Q_OBJECT
 
 private slots:
     void init()
     {
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
-        QVERIFY(m_live);
+        QVERIFY(startEngine());
         // Media is checked against the files made here, not a library.
         m_live->setMediaCheck([this](const QUuid &id) {
             MediaCheck c;
@@ -158,13 +115,10 @@ private slots:
 
     void cleanup()
     {
-        m_windows.clear();
-        m_engine.reset();
+        closeOutputs();
         m_fakePlayer.reset();
         m_media.clear();
         m_scaling.clear();
-        m_boxStage = {};
-        m_boxWindow = nullptr;
         QSettings().clear();
     }
 
@@ -343,33 +297,6 @@ private slots:
             QQuickItem *stroke = findItem(w, qPrintable(name + "Stroke"));
             QTRY_VERIFY2(edgeIsOrange(w, stroke), qPrintable(edgeColor(w, stroke).name()));
         }
-    }
-
-    // On a GPU, a fill or stroke turned on inside a hidden parent is never drawn, not even by the shadow
-    // effect (#402). So the box stays visible while its shadow is on, and the effect alone draws it.
-    void aFillTurnedOnUnderTheBoxShadowIsShown()
-    {
-        RegionStyle style = lineFill();
-        style.fill.enabled = false;
-        style.boxShadow.enabled = true;
-        QQuickWindow *w = showBox("audience", style, QStringLiteral("Joy"));
-        QVERIFY(w);
-        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy"));
-        const QString name = visibleLyrics(w)->objectName();
-        QVERIFY(!findItem(w, qPrintable(name + "Fill"))->isVisible());
-
-        style.fill.enabled = true;
-        style.fill.lines = false;
-        style.boxStroke.enabled = true;
-        showBox("audience", style, QStringLiteral("Joy"));
-        QTRY_VERIFY(findItem(w, qPrintable(name + "Fill"))->isVisible());
-        QVERIFY(findItem(w, qPrintable(name + "Stroke"))->isVisible());
-        QVERIFY(findItem(w, qPrintable(name + "BoxShadow"))->isVisible());
-
-        style.fill.lines = true;
-        showBox("audience", style, QStringLiteral("Joy"));
-        QTRY_VERIFY(findItem(w, qPrintable(name + "FillLines")) && findItem(w, qPrintable(name + "FillLines"))->isVisible());
-        QVERIFY(!findItem(w, qPrintable(name + "Fill"))->isVisible());
     }
 
     // #205: every text region of the template draws, each in its own frame and style, and
@@ -559,185 +486,6 @@ private slots:
         QVERIFY(orangeAt(w, {574, 436}));
         QVERIFY(!orangeAt(w, {1346, 436}));
         snapshot(w, window + "-turned-15");
-    }
-
-    // The fill goes behind each line that has words, and the output shows between and beside them (#402).
-    void aLineFillLeavesTheRestOfTheBoxClear()
-    {
-        QQuickWindow *w = showBox("audience", lineFill(), QStringLiteral("Joy\n\nWorld of wonders"));
-        QVERIFY(w);
-        QTRY_COMPARE(shownLyrics(w), QStringLiteral("Joy\n\nWorld of wonders"));
-        const QList<QRect> bars = barsIn(w);
-        QCOMPARE(bars.size(), 2);   // the empty line has none
-        const int line = visibleLyrics(w)->property("contentHeight").toInt() / 3;
-        const int words = visibleLyrics(w)->property("contentWidth").toInt();
-        QVERIFY2(qAbs(bars[1].width() - (words + 2 * 11)) <= 2, qPrintable(QString::number(bars[1].width())));
-        QVERIFY(bars[0].width() < bars[1].width() / 2);
-        for (const QRect &bar : bars) {
-            QVERIFY(qAbs(bar.center().x() - 960) <= 1);
-            QVERIFY2(qAbs(bar.height() - (line + 2 * 11)) <= 2, qPrintable(QString::number(bar.height())));
-        }
-        QVERIFY(qAbs(bars[1].top() - bars[0].top() - 2 * line) <= 2);
-        snapshot(w, "audience-line-fill");
-
-        // Cleared, the bars go with the words.
-        m_live->clearText();
-        QTRY_COMPARE(barsIn(w).size(), 0);
-    }
-
-    // Bars that overlap are one shade, and their opacity is the fill's times the text's (#402).
-    void overlappingBarsAreOneShade()
-    {
-        RegionStyle style = lineFill();
-        style.fill.padding = 0.03;   // 32 pixels, so two lines' bars overlap by 64
-        style.opacity = 0.5;
-        QQuickWindow *w = showBox("audience", style, QStringLiteral("Joy\nJoy"));
-        QVERIFY(w);
-        QTRY_COMPARE(barsIn(w).size(), 1);
-        const QRect bars = barsIn(w).first();
-        QVERIFY(bars.height() < 2 * (visibleLyrics(w)->property("contentHeight").toInt() / 2 + 64) - 60);
-        const QImage shot = w->grabWindow();
-        for (int y = bars.top() + 1; y < bars.bottom(); ++y) {
-            const QColor c = shot.pixelColor(QPoint(bars.left() + 10, y) * shot.devicePixelRatio());
-            QVERIFY2(qAbs(c.red() - 64) <= 2 && qAbs(c.green() - 34) <= 2 && c.blue() <= 2, qPrintable(c.name()));
-        }
-    }
-
-    // The bars are where the words are, and never past the frame's sides (#402).
-    void barsFollowTheTextsAlignment()
-    {
-        RegionStyle style = lineFill();
-        style.hAlign = HAlign::Right;
-        style.vAlign = VAlign::Bottom;
-        QQuickWindow *w = showBox("audience", style, QStringLiteral("Joy\n\nWorld"));
-        QVERIFY(w);
-        const auto right = [](const QRect &bar) { return bar.right() + 1; };
-        QTRY_COMPARE(barsIn(w).size(), 2);
-        QTRY_COMPARE(right(barsIn(w).first()), 1440);
-        QCOMPARE(right(barsIn(w).last()), 1440);
-        QVERIFY(qAbs(barsIn(w).last().bottom() + 1 - 756) <= 1);
-
-        style.hAlign = HAlign::Left;
-        style.vAlign = VAlign::Top;
-        showBox("audience", style, QStringLiteral("Joy\n\nWorld"));
-        QTRY_COMPARE(barsIn(w).first().topLeft(), QPoint(480, 324));
-        QCOMPARE(barsIn(w).last().left(), 480);
-
-        // Text that wraps to the full width, and text too long for the box, stay inside it as well.
-        showBox("audience", style, QStringLiteral("World of wonders ").repeated(20));
-        QTRY_VERIFY(visibleLyrics(w)->property("truncated").toBool());
-        for (const QRect &bar : barsIn(w))
-            QVERIFY(QRect(480, 324, 960, 432).contains(bar));
-    }
-
-    // The bars turn and flip with the box (#401, #402).
-    void barsTurnAndFlipWithTheBox()
-    {
-        RegionStyle style = lineFill();
-        style.hAlign = HAlign::Left;
-        style.vAlign = VAlign::Top;
-        style.flipH = true;
-        QQuickWindow *w = showBox("audience", style, QStringLiteral("Joy"));
-        QVERIFY(w);
-        QTRY_COMPARE(barsIn(w).size(), 1);
-        QTRY_COMPARE(barsIn(w).first().topRight(), QPoint(1439, 324));
-
-        // Turned a quarter clockwise about (960, 540), the box's top left corner is at the top right.
-        style.flipH = false;
-        const QSize upright = barsIn(w).first().size();
-        QVERIFY(upright.width() < 300 && upright.height() < 150);   // the bar, not the 960 by 432 box
-        style.rotation = 90;
-        showBox("audience", style, QStringLiteral("Joy"));
-        QTRY_VERIFY(barsIn(w).size() == 1 && qAbs(barsIn(w).first().top() - 60) <= 1);
-        const QRect turned = barsIn(w).first();
-        QVERIFY(qAbs(turned.right() + 1 - 1176) <= 1);
-        QVERIFY(qAbs(turned.height() - upright.width()) <= 2 && qAbs(turned.width() - upright.height()) <= 2);
-        snapshot(w, "audience-line-fill-turned");
-    }
-
-    // The first frame after a cut has the new slide's bars, at the size its text shrank to (#402).
-    void theBarsCutWithTheText()
-    {
-        RegionStyle style = lineFill();
-        style.minSize = 0.03;
-        Song song = oneSlide(QStringLiteral("Joy"));
-        const QString longSlide = QStringLiteral("Let every heart prepare him room ").repeated(5);
-        song.groups[0].slides << longSlide << QStringLiteral("World");
-        QQuickWindow *w = output("audience");
-        m_live->show(throughTemplate(song, [&](Template &t) { t.regions[0].style = style; }), 0);
-        QTRY_COMPARE(barsIn(w).size(), 1);
-        for (const QString &slide : {longSlide, QStringLiteral("World")}) {
-            m_live->next();
-            const QImage first = w->grabWindow();
-            QCOMPARE(shownLyrics(w), slide);
-            QTest::qWait(100);
-            QCOMPARE(w->grabWindow(), first);
-            const int words = visibleLyrics(w)->property("contentWidth").toInt();
-            int widest = 0;
-            for (const QRect &bar : barsIn(w))
-                widest = std::max(widest, bar.width());
-            QVERIFY2(qAbs(widest - (words + 2 * 11)) <= 2, qPrintable(QStringLiteral("%1, words %2").arg(widest).arg(words)));
-        }
-    }
-
-    // During a fade the bars are as faint as their words (#402).
-    void theBarsFadeWithTheText()
-    {
-        QQuickWindow *w = output("audience");
-        m_live->show(throughTemplate(sample(), [](Template &t) {
-            t.regions[0].style = lineFill();
-            t.transitions.content = {TransitionKind::Fade, kLongFadeMs};
-        }), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(visibleLyrics(w)->opacity(), 1.0, 3 * kLongFadeMs);
-        m_live->next();
-        QTRY_VERIFY(visibleLyrics(w)->opacity() > 0.2);
-        for (const char *name : {"lyricsA", "lyricsB"}) {
-            QQuickItem *bars = findItem(w, qPrintable(QString(name) + "FillLines"));
-            QVERIFY(bars);
-            QVERIFY(qAbs(bars->opacity() - 0.5 * findItem(w, name)->opacity()) < 1e-4);
-        }
-    }
-
-    // A lower third's bars show on the audience output and on the livestream (#402).
-    void aLowerThirdHasBarsOnBothOutputs()
-    {
-        livestreamLook()->setKeyed(true);
-        QQuickWindow *audience = output("audience");
-        QQuickWindow *livestream = output("livestream");
-        Template t = builtInLowerThirdTemplate();
-        t.id = QUuid::createUuid();
-        const QRectF frame = t.regions[0].style.frame;
-        t.regions[0].style = lineFill();
-        t.regions[0].style.frame = frame;
-        t.regions[0].style.maxSize = t.regions[0].style.minSize = 0.04;
-        ServiceItem item;
-        item.id = QUuid::createUuid();
-        item.kind = ServiceItem::Kind::Text;
-        item.title = item.body = QStringLiteral("Pastor Jane Doe\nWelcome");
-        overrides::setTemplate(item.overrides, t.id);
-        m_live->show(liveItem(item, std::nullopt, templateSet({t}), {}), 0);
-        QTRY_COMPARE(barsIn(audience).size(), 2);
-        for (const QRect &bar : barsIn(audience))
-            QVERIFY(bar.width() < 0.5 * 1920 * frame.width());
-        snapshot(audience, "audience-line-fill-lower-third");
-        for (QQuickWindow *w : {audience, livestream}) {
-            QObject *layer = findItem(w, w == audience ? "audienceLowerThird" : "livestreamLowerThird");
-            QVERIFY(layer);
-            QQuickItem *bars = findItem(w, "lowerThirdAFillLines");
-            if (!bars || !bars->isVisible())
-                bars = findItem(w, "lowerThirdBFillLines");
-            QVERIFY2(bars && bars->isVisible(), qPrintable(w->title()));
-        }
-    }
-
-    // The stage has no lines to put a fill behind, so a file that asks for it gets a filled box (#402).
-    void aStageBoxFillsTheWholeBox()
-    {
-        QQuickWindow *w = showBox("stage", lineFill(), QStringLiteral("Joy"));
-        QVERIFY(w);
-        QTRY_COMPARE(text(w, "stageText_current"), QStringLiteral("Joy"));
-        QTRY_VERIFY(findItem(w, "stageFill_current") && findItem(w, "stageFill_current")->isVisible());
-        QTRY_VERIFY(qAbs(w->grabWindow().pixelColor(490, 334).red() - 128) <= 1);
     }
 
     // A flip mirrors the text with its box. The flip applies before the rotation. Text on the left is
@@ -2418,11 +2166,6 @@ private:
         return m_engine->singletonInstance<PerformanceStats *>("Visualis.Ui", "PerformanceStats");
     }
 
-    LivestreamLook *livestreamLook() const
-    {
-        return m_engine->singletonInstance<LivestreamLook *>("Visualis.Ui", "LivestreamLook");
-    }
-
     // A song with no text shadow, so its lyrics draw as plain Text. MultiEffect draws nothing offscreen.
     static LiveItem plainLyrics()
     {
@@ -2480,18 +2223,6 @@ private:
             }
         }
         return total > 0 && matching > total * 9 / 10;
-    }
-
-    StageLayout *stageLayout() const
-    {
-        return m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
-    }
-
-    void openLibrary()
-    {
-        auto *songs = m_engine->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary");
-        if (!songs->openLibrary(m_files.path() + "/library"))
-            qFatal("library didn't open");
     }
 
     // Saved to a library opened for the test and chosen for the stage. It puts three boxes side by
@@ -2559,19 +2290,6 @@ private:
         return t;
     }
 
-    // By the item tree: a Repeater's delegates aren't QObject children of the window.
-    static QQuickItem *findItem(QQuickWindow *w, const char *name) { return findItem(w->contentItem(), QLatin1String(name)); }
-    static QQuickItem *findItem(QQuickItem *item, QLatin1String name)
-    {
-        if (item->objectName() == name)
-            return item;
-        for (QQuickItem *child : item->childItems()) {
-            if (QQuickItem *found = findItem(child, name))
-                return found;
-        }
-        return nullptr;
-    }
-
     // A new instance of the Visualis.Ui type `type`.
     std::unique_ptr<QObject> create(const char *type)
     {
@@ -2596,36 +2314,6 @@ private:
         const QList<QQuickItem *> children = root->childItems();
         return std::any_of(children.cbegin(), children.cend(),
                            [&part](QQuickItem *child) { return anyTextContains(child, part); });
-    }
-
-    QQuickWindow *output(const QString &role)
-    {
-        QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
-        std::unique_ptr<QObject> obj(component.createWithInitialProperties({{"role", role}}));
-        auto *w = qobject_cast<QQuickWindow *>(obj.get());
-        if (!w)
-            qFatal("%s", qPrintable(component.errorString()));
-        w->setGeometry(0, 0, 1920, 1080);
-        w->show();
-        if (!QTest::qWaitForWindowExposed(w))
-            qFatal("output window not exposed");
-        m_windows.push_back(std::move(obj));
-        return w;
-    }
-
-    // The lyric Text that's fading in or shown (the other one is fading out).
-    static QObject *lyricsLayer(QQuickWindow *w)
-    {
-        auto *layer = w->findChild<QObject *>("audienceLyrics");
-        return layer ? layer : w->findChild<QObject *>("livestreamLyrics");
-    }
-
-    static QQuickItem *visibleLyrics(QQuickWindow *w)
-    {
-        auto *layer = lyricsLayer(w);
-        if (!layer)
-            return nullptr;
-        return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsA" : "lyricsB");
     }
 
     // Runs the event loop for `ms`. QTest::qWait sleeps between batches of events, which
@@ -2655,87 +2343,12 @@ private:
         return w->findChild<QQuickItem *>(layer->property("showingA").toBool() ? "lyricsB" : "lyricsA");
     }
 
-    static QString shownLyrics(QQuickWindow *w)
-    {
-        QQuickItem *t = visibleLyrics(w);
-        return t ? t->property("text").toString() : QString();
-    }
-
-    static QString text(QQuickWindow *w, const char *name)
-    {
-        auto *o = findItem(w, name);
-        return o ? o->property("text").toString() : QStringLiteral("<missing %1>").arg(name);
-    }
-
     static void bothOutputs()
     {
         QTest::addColumn<QString>("window");
         QTest::newRow("audience") << QStringLiteral("audience");
         QTest::newRow("stage") << QStringLiteral("stage");
     }
-    // Returns a style with white text and no shadow, because the offscreen tests' renderer can't draw shadows.
-    static RegionStyle plainBox()
-    {
-        RegionStyle s = builtInLyricsTemplate().regions[0].style;
-        s.shadow.enabled = false;
-        s.outline.width = 0;
-        s.color = QStringLiteral("#ffffff");
-        return s;
-    }
-    // Returns that style with a half-clear orange fill behind each line, in a box from (480, 324) to
-    // (1440, 756). The fill's padding is 11 pixels.
-    static RegionStyle lineFill()
-    {
-        RegionStyle s = plainBox();
-        s.frame = QRectF(0.25, 0.3, 0.5, 0.4);
-        s.maxSize = s.minSize = 0.08;
-        s.lineHeight = 1.0;
-        s.fill = {true, QStringLiteral("#ff8800"), 0.5, 0.0, 0.01, true};
-        return s;
-    }
-    // Returns the bounds of each run of rows in which something is drawn over the black output, with a new
-    // run where the width changes.
-    static QList<QRect> barsIn(QQuickWindow *w)
-    {
-        const QImage shot = w->grabWindow().convertToFormat(QImage::Format_RGB32);
-        QList<QRect> bars;
-        for (int y = 0; y < shot.height(); ++y) {
-            const auto *pixel = reinterpret_cast<const QRgb *>(shot.constScanLine(y));
-            int left = 0, right = shot.width() - 1;
-            while (left <= right && qRed(pixel[left]) < 40)
-                ++left;
-            while (right > left && qRed(pixel[right]) < 40)
-                --right;
-            if (left > right)
-                continue;
-            const QRect row(QPoint(left, y), QPoint(right, y));
-            if (!bars.isEmpty() && bars.last().bottom() == y - 1 && bars.last().left() == left && bars.last().right() == right)
-                bars.last() |= row;
-            else
-                bars << row;
-        }
-        return bars;
-    }
-    // Shows `words` in one box of `style`, on the audience output or on the stage. Returns its window.
-    QQuickWindow *showBox(const QString &window, const RegionStyle &style, const QString &words)
-    {
-        if (!m_boxWindow) {
-            openLibrary();
-            m_boxWindow = output(window);
-        }
-        if (window == "stage") {
-            m_boxStage.name = "One box";
-            m_boxStage.kind = TemplateKind::Stage;
-            m_boxStage.regions = {TextRegion{"current", "Current", style, {}}};
-            auto *templates = m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary");
-            if (!templates->save(m_boxStage).ok)
-                return nullptr;
-            stageLayout()->choose(m_boxStage.id.toString(QUuid::WithoutBraces));
-        }
-        m_live->show(throughTemplate(oneSlide(words), [&](Template &t) { t.regions[0].style = style; }), 0);
-        return m_boxWindow;
-    }
-
     // The color drawn just inside `item`'s left edge, halfway down.
     static QColor edgeColor(QQuickWindow *w, QQuickItem *item)
     {
@@ -2749,25 +2362,7 @@ private:
         return c.red() > 100 && c.red() > 2 * c.blue();
     }
 
-    static void snapshot(QQuickWindow *w, const QString &name)
-    {
-        const QString dir = qEnvironmentVariable("VISUALIS_SNAPSHOT_DIR");
-        if (dir.isEmpty())
-            return;
-        QTest::qWait(LyricsFadeWaitMs);
-        w->grabWindow().save(dir + "/" + name + ".png");
-    }
-
-    static constexpr int LyricsFadeWaitMs = 700;
-    // Long enough that a stalled CI runner can't overshoot a fade the test checks midway (#108).
-    static constexpr int kLongFadeMs = 2000;
-    std::unique_ptr<QQmlApplicationEngine> m_engine;
-    Template m_boxStage;   // showBox's stage template and window
-    QQuickWindow *m_boxWindow = nullptr;
-    LiveState *m_live = nullptr;
     std::unique_ptr<BackgroundPlayer> m_fakePlayer;   // in place of the engine's own, when a test sets it
-    std::vector<std::unique_ptr<QObject>> m_windows;
-    QTemporaryDir m_files;
     QHash<QUuid, std::pair<MediaAsset::Kind, QString>> m_media;
     QHash<QUuid, MediaAsset::Scaling> m_scaling;   // the files with their own scaling (#420)
 };

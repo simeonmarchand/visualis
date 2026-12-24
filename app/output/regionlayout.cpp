@@ -1,6 +1,7 @@
 #include "output/regionlayout.h"
 
-#include <QFontMetricsF>
+#include "output/lineplacement.h"
+
 #include <QHash>
 #include <QRegularExpression>
 #include <QTextCharFormat>
@@ -18,16 +19,15 @@ QSize measuringSize(qreal aspect)
 }
 
 RegionLayout::RegionLayout(const RegionStyle &style, QSizeF outputSize)
-    : m_lineHeight(style.lineHeight), m_outputHeight(outputSize.height()),
-      m_alignment(Qt::Alignment(style.horizontalAlignment()) | Qt::Alignment(style.verticalAlignment()))
+    : m_lineHeight(style.lineHeight), m_outputHeight(outputSize.height())
 {
     const double width = outputSize.width() * style.frame.width();
     const double height = outputSize.height() * style.frame.height();
     // This is the box's padding, capped so that some of the frame is left. It matches padPx in
     // RegionBox.qml.
-    m_padding = std::min(std::round(m_outputHeight * style.boxPadding()),
-                         std::floor(std::max(0.0, std::min(width, height) - 2) / 2));
-    m_area = QSizeF(width - 2 * m_padding, height - 2 * m_padding);
+    const double padding = std::min(std::round(m_outputHeight * style.boxPadding()),
+                                    std::floor(std::max(0.0, std::min(width, height) - 2) / 2));
+    m_area = QSizeF(width - 2 * padding, height - 2 * padding);
 
     if (!style.fontFamily.isEmpty())
         m_font.setFamily(style.fontFamily);
@@ -45,16 +45,19 @@ int RegionLayout::pixelSize(double size) const
     return std::max(1, int(std::round(m_outputHeight * size)));
 }
 
-void RegionLayout::prepare(QTextLayout &layout, int pixelSize, const QList<QTextLayout::FormatRange> &formats,
-                           bool asOutput) const
+QFont RegionLayout::font(int pixelSize) const
 {
     QFont font = m_font;
     font.setPixelSize(pixelSize);
-    layout.setFont(font);
+    return font;
+}
+
+void RegionLayout::prepare(QTextLayout &layout, int pixelSize, const QList<QTextLayout::FormatRange> &formats,
+                           bool asOutput) const
+{
+    layout.setFont(font(pixelSize));
     layout.setFormats(formats);
     QTextOption option;
-    if (asOutput)
-        option.setAlignment(m_alignment & Qt::AlignHorizontal_Mask);
     option.setWrapMode(QTextOption::WordWrap);
     option.setUseDesignMetrics(asOutput);
     layout.setTextOption(option);
@@ -70,117 +73,19 @@ RegionLayout::Drawn RegionLayout::draw(const QString &text, int pixelSize, const
     double lastLine = 0;
     double widest = 0;
     int lines = 0;
-    layout.beginLayout();
-    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
-        line.setLineWidth(m_area.width());
+    const bool allFit = layOutLines(layout, [&](const QTextLine &line, double bottom) {
+        height = bottom;
         lastLine = line.height();
-        height += lastLine * m_lineHeight;   // as Text's proportional lineHeight
         widest = std::max(widest, line.naturalTextWidth());
-        if (++lines > 1 && height > m_area.height())
-            return {false, true, lines};
-    }
-    layout.endLayout();
+        ++lines;
+    });
+    if (!allFit)
+        return {false, true, lines};
     // Text.Fit counts the last line's full height when lineHeight is below 1.
     if (asOutput && m_lineHeight < 1)
         height += lastLine * (1 - m_lineHeight);
     const bool tooWide = widest > m_area.width();
     return {!tooWide && height <= m_area.height(), lines == 1 && tooWide, lines};
-}
-
-QList<QRectF> RegionLayout::lines(const QString &text, int startSize, int pixelSize,
-                                  const QList<QTextLayout::FormatRange> &formats) const
-{
-    QTextLayout layout(text);
-    prepare(layout, pixelSize, formats, true);
-
-    QList<QRectF> lines;
-    double height = 0;
-    int from = 0;   // where the last line starts
-    int length = 0;
-    bool ellipsis = false;
-    layout.beginLayout();
-    for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
-        line.setLineWidth(m_area.width());
-        line.setPosition(QPointF(0, height));
-        const double next = height + line.height() * m_lineHeight;
-        if (!lines.isEmpty() && next > m_area.height()) {
-            // Text leaves the ellipsis out when all the text from the last line on would fit on one line.
-            // The breaks in it then keep the rest from showing. A zero-width space stands in for each.
-            const QString rest = text.mid(from).replace(QChar(QChar::LineSeparator), QChar(0x200b));
-            ellipsis = unwrappedLine(rest, from, pixelSize, formats).width() > m_area.width();
-            break;
-        }
-        height = next;
-        from = line.textStart();
-        length = line.textLength();
-        const QStringView words = QStringView(text).mid(from, length);
-        QRectF rect = line.naturalTextRect();
-        rect.setHeight(line.height());   // rounded up, as Text counts it
-        // Text stretches each line but a paragraph's last.
-        const bool stretched = m_alignment.testFlag(Qt::AlignJustify) && from + words.size() < text.size()
-            && !words.endsWith(QChar(QChar::LineSeparator)) && words.trimmed().contains(QLatin1Char(' '));
-        if (stretched)
-            rect = QRectF(0, rect.y(), m_area.width(), rect.height());
-        else if (words.trimmed().isEmpty())
-            rect.setWidth(0);
-        lines << rect;
-    }
-    layout.endLayout();
-    if (lines.isEmpty())
-        return lines;
-    if (ellipsis || (lines.size() == 1 && lines.first().width() > m_area.width())) {
-        const QRectF elided = elidedLine(text.mid(from, length), from, pixelSize, formats);
-        lines.last().setLeft(elided.left());
-        lines.last().setWidth(elided.width());
-    }
-
-    // Text places the lines in the box by their height less the space its line height adds below the last
-    // one. It takes that space from the font at the size it starts from.
-    QFont font = m_font;
-    font.setPixelSize(startSize);
-    const double spare = m_area.height() - height - int((1 - m_lineHeight) * std::ceil(QFontMetricsF(font).height()));
-    const double top = m_alignment.testFlag(Qt::AlignBottom) ? spare : m_alignment.testFlag(Qt::AlignVCenter) ? spare / 2 : 0;
-    for (QRectF &line : lines)
-        line.translate(0, top);
-    return lines;
-}
-
-QRectF RegionLayout::unwrappedLine(const QString &text, int from, int pixelSize,
-                                   const QList<QTextLayout::FormatRange> &formats) const
-{
-    QList<QTextLayout::FormatRange> shifted;
-    for (QTextLayout::FormatRange range : formats) {
-        const int end = std::min(range.start + range.length - from, int(text.size()));
-        range.start = std::max(0, range.start - from);
-        range.length = end - range.start;
-        if (range.length > 0)
-            shifted << range;
-    }
-    QTextLayout layout(text);
-    prepare(layout, pixelSize, shifted, true);
-    QTextOption option = layout.textOption();
-    option.setWrapMode(QTextOption::NoWrap);
-    layout.setTextOption(option);
-    layout.beginLayout();
-    QTextLine line = layout.createLine();
-    line.setLineWidth(m_area.width());
-    layout.endLayout();
-    return line.naturalTextRect();
-}
-
-QRectF RegionLayout::elidedLine(const QString &line, int from, int pixelSize,
-                                const QList<QTextLayout::FormatRange> &formats) const
-{
-    const auto shortened = [&](qsizetype kept) {
-        return unwrappedLine(line.first(kept) + QChar(0x2026), from, pixelSize, formats);
-    };
-    qsizetype fits = 0;
-    qsizetype tooMany = line.size();   // the ellipsis takes the place of at least one character
-    while (tooMany - fits > 1) {
-        const qsizetype kept = (fits + tooMany) / 2;
-        (shortened(kept).width() <= m_area.width() ? fits : tooMany) = kept;
-    }
-    return shortened(fits);
 }
 
 namespace {
@@ -274,7 +179,9 @@ class RegionText
 {
 public:
     RegionText(const ContentRegion &region, QSizeF outputSize)
-        : m_layout(region.style, outputSize), m_grows(region.style.growToFit),
+        : m_layout(region.style, outputSize),
+          m_alignment(Qt::Alignment(region.style.horizontalAlignment()) | Qt::Alignment(region.style.verticalAlignment())),
+          m_grows(region.style.growToFit),
           m_full(m_layout.pixelSize(region.style.maxSize)),
           // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
           m_smallest(std::min(m_layout.pixelSize(region.style.minSize), m_full))
@@ -289,16 +196,18 @@ public:
             m_marked.text.chop(1);
     }
 
-    bool hasRoom() const { return !m_layout.area().isEmpty(); }
+    QSizeF area() const { return m_layout.area(); }
+    bool hasRoom() const { return !area().isEmpty(); }
     int smallest() const { return m_smallest; }
     RegionLayout::Drawn drawnAt(int pixelSize) const
     {
         return m_layout.draw(m_marked.text, pixelSize, m_marked.formatsAt(pixelSize), true);
     }
 
-    QList<QRectF> linesAt(int pixelSize) const
+    QList<QRectF> linesAt(int startSize, int pixelSize) const
     {
-        return m_layout.lines(m_marked.text, startSize(), pixelSize, m_marked.formatsAt(pixelSize));
+        return hasRoom() ? placedLines(m_layout, m_alignment, m_marked.text, m_marked.formatsAt(pixelSize), startSize, pixelSize)
+                         : QList<QRectF>();
     }
     // Returns the size for fittedPixelSize.
     int startSize() const
@@ -330,6 +239,7 @@ private:
     }
 
     RegionLayout m_layout;
+    Qt::Alignment m_alignment;
     bool m_grows;
     int m_full;
     int m_smallest;
@@ -343,21 +253,22 @@ int fittedPixelSize(const ContentRegion &region, QSizeF outputSize)
     return RegionText(region, outputSize).startSize();
 }
 
-QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int pixelSize)
+QList<QRectF> drawnLines(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)
 {
-    const RegionText text(region, outputSize);
-    return text.hasRoom() ? text.linesAt(pixelSize) : QList<QRectF>();
+    return RegionText(region, outputSize).linesAt(startSize, pixelSize);
 }
 
-QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int pixelSize)
+QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int startSize, int pixelSize)
 {
-    const RegionLayout box(region.style, outputSize);
-    const double padding = box.padding();
-    const QRectF edges(0, 0, box.area().width() + 2 * padding, box.area().height() + 2 * padding);
+    const RegionText text(region, outputSize);
+    const QSizeF box(outputSize.width() * region.style.frame.width(), outputSize.height() * region.style.frame.height());
+    const double padding = (box.width() - text.area().width()) / 2;
+    // The whole pixels inside the box. The allowance is for a width such as 959.9999.
+    const QRect inside(0, 0, int(box.width() + 0.01), int(box.height() + 0.01));
     QList<QRectF> bars;
-    for (const QRectF &line : drawnLines(region, outputSize, pixelSize)) {
+    for (const QRectF &line : text.linesAt(startSize, pixelSize)) {
         if (line.width() > 0)
-            bars << (QRectF(line.adjusted(0, 0, 2 * padding, 2 * padding).toAlignedRect()) & edges);
+            bars << QRectF(line.adjusted(0, 0, 2 * padding, 2 * padding).toAlignedRect() & inside);
     }
     return bars;
 }
