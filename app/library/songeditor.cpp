@@ -1178,7 +1178,7 @@ bool SongEditor::pasteSlideStyle()
         return false;
     const QJsonObject sourceWrapper{{QStringLiteral("regions"), QJsonObject{{QStringLiteral("_"), m_copiedRegionStyle}}}};
     const QStringList toSet = overrides::overriddenProperties(sourceWrapper, QStringLiteral("_"));
-    return editSelectedRegion([&](QJsonObject &o, const Template &) -> QString {
+    return editSelectedRegion([&](QJsonObject &o, const Template &t) -> QString {
         for (const QString &path : overrides::regionProperties())
             overrides::resetProperty(o, m_regionId, path);
         for (const QString &path : toSet) {
@@ -1186,7 +1186,8 @@ bool SongEditor::pasteSlideStyle()
             if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty())
                 return err;
         }
-        return {};
+        // A pasted rotation of 0 can meet a template whose turned box sticks out.
+        return toSet.contains(QStringLiteral("rotation")) ? keepFrameOnOutput(o, t) : QString();
     });
 }
 

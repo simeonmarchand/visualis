@@ -2601,6 +2601,34 @@ private slots:
         QCOMPARE(previewStyle(1).frame, preview["frame"].toRectF());
     }
 
+    // A pasted style can turn a box upright on a slide whose template has it turned and past the edge.
+    // The paste works and moves the box onto the output (#401).
+    void pastingARotationOfZeroKeepsTheBoxOnTheOutput()
+    {
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
+        own.region("main")->style.rotation = 90;
+        own.region("main")->style.frame = QRectF(-0.2, 0.4, 0.5, 0.1);
+        QVERIFY(m_templates->save(own).ok);
+        QTRY_COMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.1));
+
+        m_editor->selectSlide(slideKey(2), false);
+        m_editor->selectRegion("main");
+        m_editor->setSlideProperty("rotation", 0);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QVERIFY(m_editor->copySlideStyle());
+        m_editor->selectSlide(slideKey(1), false);
+        QVERIFY(m_editor->pasteSlideStyle());
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        QCOMPARE(previewStyle(1).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(1).rotation, 0.0);
+        QCOMPARE(previewStyle(1).frame, QRectF(0, 0.4, 0.5, 0.1));
+        m_editor->undo();
+        QCOMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.1));
+    }
+
     // Reset box also turns the box back, and keeps the text's style (#401).
     void resetBoxClearsTheRotationAndFlips()
     {
