@@ -2,15 +2,15 @@ import QtQuick
 import Visualis.Ui
 
 // Asks before another arrangement takes the live slide off the screen (#591). Show's Arrangements bar and Edit's
-// Song tab use it. `editor` is the ArrangementEditor or SongEditor that makes the change, and `arrangement` is an
+// Song tab use it. `editor` is the ArrangementEditor or SongEditor that makes the change. `arrangement` is an
 // entry of its `arrangements`.
 AirEditDialog {
     id: dialog
 
     property string arrangementName: ""   // set by the functions below
 
-    // This leaves out `undoNote`. In Show "This can't be undone" would mislead, because the operator can pick the
-    // old arrangement again, and in Edit Undo restores the default but not the slide that was live.
+    // This leaves out `undoNote`, because "This can't be undone" would mislead. In Show, the operator can pick the
+    // old arrangement again. In Edit, Undo restores the default but not the slide that was live.
     details: "The live slide, \"" + AirGuard.onAir.name + "\", isn't in \"" + arrangementName + "\". It will leave the screen."
 
     function makeDefault(editor: var, arrangement: var) {

@@ -214,7 +214,7 @@ private slots:
         QVERIFY(!changes(brief));
     }
 
-    // Another default counts if the live item will play it and it has no step of the live group (#591).
+    // A new default takes the live slide off if the live item will play it and it has no step of the live group (#591).
     void anotherDefaultWithoutTheLiveGroupChangesAir()
     {
         LiveState live;
@@ -231,7 +231,7 @@ private slots:
         QVERIFY(changes(brief));
         QVERIFY(!changes(full));   // the default already, as the first one
 
-        // The live copy still has the old default after this change, so a third arrangement counts as well.
+        // The live copy still has the old default after this change, so a third arrangement takes the slide off too.
         song.defaultArrangement = brief;
         QVERIFY(!changes(brief));
         QVERIFY(!changes(full));
@@ -240,7 +240,7 @@ private slots:
         song.arrangements.last().sequence << chorus;
         QVERIFY(!changes(song.arrangements.last().id));
 
-        // The live copy catches up, and the slide goes.
+        // The live copy catches up, and the slide leaves the screen.
         QVERIFY(live.update(taken(song)));
         QVERIFY(live.currentSlide()->groupId != chorus);
 
@@ -249,7 +249,7 @@ private slots:
         QVERIFY(!changes(brief));
     }
 
-    // A live service item follows the song's default, or plays its own arrangement or Planning Center order.
+    // A live service item plays the song's default, its own arrangement, or its Planning Center order.
     void anotherDefaultCountsOnlyIfTheItemFollowsIt()
     {
         LiveState live;
@@ -274,7 +274,7 @@ private slots:
         QVERIFY(take(0));
         QVERIFY(!changes());
 
-        // The item's own arrangement was deleted, so it follows the default.
+        // The item's own arrangement was deleted, so the item follows the default.
         item.customSequence.clear();
         item.arrangement = QUuid::createUuid();
         QVERIFY(take(2));

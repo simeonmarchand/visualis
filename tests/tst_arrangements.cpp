@@ -263,8 +263,8 @@ private slots:
         QVERIFY(asks(service));
     }
 
-    // Making another arrangement the default takes the live slide off if its group isn't in that arrangement. The
-    // operator is asked before the change, because a service item changes at once and a library song later (#591).
+    // A new default takes the live slide off the screen if the slide's group isn't in that arrangement. A service
+    // item changes at once and a library song changes later, so the app asks the operator before the change (#591).
     void anotherDefaultIsAskedAboutBeforeTheLiveSlideGoes()
     {
         const QString songId = createMultiGroupSong();
@@ -312,7 +312,7 @@ private slots:
         QVERIFY(!asks(brief));   // the item doesn't follow the default any more
     }
 
-    // Picking the entry that the live item already plays changes nothing, so it must not ask (#591).
+    // Picking the entry that the live item already plays changes nothing, so the bar must not ask (#591).
     void pickingTheCurrentEntryAgainDoesntAsk()
     {
         const QString songId = createMultiGroupSong();
@@ -341,7 +341,7 @@ private slots:
         QVERIFY(!asks("Master (all groups)"));
         QVERIFY(!guard.onAir().changingDefault(songId, QString(), editor.arrangements()));
 
-        // A Planning Center order, on the second item.
+        // The second item has a Planning Center order.
         ServiceStore store(*m_songs->library());
         Service service = store.load(QUuid::fromString(serviceId)).value();
         service.items[1].customSequence = {QStringLiteral("Chorus"), QStringLiteral("Verse 1")};
@@ -354,7 +354,7 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
         QVERIFY(!asks("This service (Planning Center)"));
 
-        // An arrangement of the item's own.
+        // The item has its own arrangement.
         const QString brief = editor.createArrangement(QStringLiteral("Short"));   // chorus, verse
         QCOMPARE(editor.activeArrangementId(), brief);
         QVERIFY(!asks("Short"));
@@ -362,7 +362,7 @@ private slots:
         QVERIFY(!asks("Short"));
         QVERIFY(!asks("Follow song default"));   // all the groups
 
-        // The item's own arrangement was deleted, so it follows the default already. The menu still has the entry.
+        // The item's own arrangement was deleted, so the item already follows the default. The menu still has the entry.
         const QString gone = QUuid::createUuid().toString(QUuid::WithoutBraces);
         QVERIFY(m_services->setItemArrangement(serviceId, itemId, gone));
         QCOMPARE(editor.activeArrangementName(), QStringLiteral("Default"));
@@ -738,7 +738,7 @@ private slots:
         QCOMPARE(itemArrangement(0), QString());
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
 
-        // Set Default in another item's bar changes the live item, which follows the default.
+        // Set Default in another item's bar changes the live item, because the live item follows the default.
         QVERIFY(openBar(1));
         QVERIFY(pick(1));   // the second item isn't live
         QCOMPARE(itemArrangement(1), brief);

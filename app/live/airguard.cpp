@@ -45,7 +45,7 @@ bool isLastStep(const QVariantList &sequence, const QString &groupId)
 }
 
 // Puts the arrangements an editor lists into a song that arrangementPlayed can read. ArrangementEditor also lists
-// menu choices such as "Follow song default". Those have no arrangement's id, so this skips them.
+// menu choices such as "Follow song default". Those have no arrangement id, so this skips them.
 Song songWithArrangements(const QVariantList &arrangements)
 {
     Song song;
@@ -64,9 +64,9 @@ Song songWithArrangements(const QVariantList &arrangements)
     return song;
 }
 
-// Whether the live slide goes when the live item plays this order. The slide stays as long as its group is in the
-// order (followLiveSlide). An empty order counts too: the live copy keeps the old slides until the order has a
-// step again, and then the slide goes.
+// Whether the live slide leaves the screen when the live item plays this order. The slide stays if its group is
+// in the order (followLiveSlide). An empty order also takes the slide off, but later. The live copy keeps the old
+// slides until the order has a step again, and then the slide leaves the screen.
 bool dropsLiveGroup(const QStringList &groupIds, const LiveState &live)
 {
     return live.currentSlide() && !groupIds.contains(live.currentSlide()->groupId.toString(QUuid::WithoutBraces));

@@ -96,7 +96,7 @@ Rectangle {
         }
     }
 
-    // These ask first if the live slide isn't in the arrangement (#591).
+    // These ask first if the live slide's group isn't in the arrangement (#591).
     function makeDefault(arrangement: var) {
         defaultDialog.active = true
         const question = defaultDialog.item as ArrangementDefaultDialog
@@ -409,7 +409,7 @@ Rectangle {
                     onActivated: idx => {
                         if (idx >= 0 && idx < editor.arrangements.length)
                             bar.pickArrangement(editor.arrangements[idx])
-                        // Re-sync in case nothing changed: a question is open, or the library was busy.
+                        // Re-sync in case nothing changed, because a question is open or the library was busy.
                         arrangementCombo.currentIndex = bar.activeComboIndex
                     }
 

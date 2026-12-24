@@ -819,7 +819,7 @@ private slots:
         QVERIFY(guard.onAir().removingStep(m_editor->songId(), added, intro, m_editor->sequence(), m_editor->arrangements()));
     }
 
-    // Edit's list of arrangements says which groups each one plays, for the question before Default (#591).
+    // Edit's list of arrangements has the groups that each one plays. The question before Default needs them (#591).
     void theQuestionBeforeAnotherDefaultSeesEachArrangementsGroups()
     {
         const QString full = m_editor->arrangementId(), brief = m_editor->addArrangement("Short");

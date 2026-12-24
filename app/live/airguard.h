@@ -15,7 +15,7 @@ class QQmlEngine;
 
 // The arrangement that Song::playOrder plays for `id`, or null if the song has none.
 QUuid arrangementPlayed(const visualis::Song &song, const QUuid &id);
-// The groups of a play order, for the `groupIds` of an editor's list of arrangements.
+// The groups of a play order, for the `groupIds` in an editor's list of arrangements.
 QStringList stepGroupIds(const QList<QUuid> &order);
 
 // The song slide on air now, or nothing. A slide is on air while its text, its lower third or its background
@@ -53,14 +53,14 @@ public:
     // The same for the Planning Center order of service item `itemId`, which only that item plays.
     Q_INVOKABLE bool removingItemStep(const QString &songId, const QString &itemId, const QString &groupId,
                                       const QVariantList &sequence) const;
-    // For making `arrangementId` the song's default (#591). This changes what's on air if the live item then
-    // plays another arrangement and that one has no step of the live group. A service item changes at once, and a
-    // song taken live from the library changes when its live copy catches up. `arrangements` is the list for
-    // removingStep, and each arrangement also needs its `groupIds`.
+    // For making `arrangementId` the song's default (#591). This takes the live slide off the screen if the live
+    // item then plays another arrangement that has no step of the live group. A service item changes at once. A
+    // song taken live from the library changes when its live copy catches up. `arrangements` is the same list that
+    // removingStep takes, but each arrangement also needs its `groupIds`.
     Q_INVOKABLE bool changingDefault(const QString &songId, const QString &arrangementId,
                                      const QVariantList &arrangements) const;
-    // For picking what service item `itemId` plays. `groupIds` is the order it would then play, from the entry the
-    // operator picked in ArrangementEditor::arrangements.
+    // For picking what service item `itemId` plays. `groupIds` is the order it would then play. It comes from the
+    // entry that the operator picked in ArrangementEditor::arrangements.
     Q_INVOKABLE bool changingItemArrangement(const QString &itemId, const QStringList &groupIds) const;
 
     QPointer<visualis::LiveState> live;   // null when no song slide is on air
