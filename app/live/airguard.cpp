@@ -21,10 +21,13 @@ bool isBlankStep(const LiveState &live)
 
 bool isUp(const LiveState &live)
 {
-    // A blank step puts up an empty text layer. While that layer isn't cleared, the next lyrics show at once,
-    // whatever the background does.
+    // A song's slide puts up a text layer or a lower third, empty if it has no lyrics. While that layer isn't
+    // cleared, the next lyrics show at once, whatever the background does (#595, #597).
+    if (live.slides().at(live.slideIndex()).lowerThird ? !live.lowerThirdCleared() : !live.textCleared())
+        return true;
+    // A blank step has nothing else of its own, but a slide of the song can show its own picture.
     if (isBlankStep(live))
-        return live.slides().at(live.slideIndex()).lowerThird ? !live.lowerThirdCleared() : !live.textCleared();
+        return false;
     if (LiveMark::uncoveredStateOf(live) != LiveMark::Cleared)
         return true;
     // Clearing the text leaves the slide's background up.
