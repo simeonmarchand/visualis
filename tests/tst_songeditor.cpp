@@ -806,8 +806,8 @@ private slots:
         QCOMPARE(m_songs->selectedSlides().size(), 5);
     }
 
-    // The question before the live group's only step goes needs this editor's own list of arrangements to see a
-    // default that the live copy of the song doesn't have yet (#590).
+    // The editor asks before it removes the live group's only step. It has to check its own list of arrangements,
+    // because the live copy of the song doesn't have the new default yet (#590).
     void theQuestionAboutTheLiveGroupSeesANewDefault()
     {
         const QString added = m_editor->addArrangement("Short");

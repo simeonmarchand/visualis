@@ -37,7 +37,7 @@ QVariantList sequenceOf(const Song &song, const QUuid &arrangement = {})
     return list;
 }
 
-// A song's arrangements as SongEditor and ArrangementEditor list them.
+// A song's arrangements, in the form SongEditor and ArrangementEditor list them.
 QVariantList arrangementsOf(const Song &song)
 {
     const QUuid first = song.arrangements.isEmpty() ? QUuid() : song.arrangements.first().id;
@@ -146,7 +146,7 @@ private slots:
         QVERIFY(live.currentSlide()->groupId != song.groups[1].id);
     }
 
-    // The live copy still has the old default after the operator picks another one, in Show or in Edit (#590).
+    // The operator picks another default in Show or in Edit, and the live copy still has the old one (#590).
     void aNewDefaultTheLiveCopyDoesntHaveYetCounts()
     {
         LiveState live;
@@ -170,13 +170,13 @@ private slots:
         song.arrangements[1].sequence << chorus;
         QVERIFY(!changes(brief, chorus));   // it plays twice
 
-        // The live copy catches up, and the slide would indeed go.
+        // Once the live copy updates, the slide would go.
         song.arrangements[1].sequence = {verse};
         QVERIFY(live.update(taken(song)));
         QVERIFY(live.currentSlide()->groupId != chorus);
     }
 
-    // A service item is live on an arrangement of its own, or on its Planning Center order.
+    // The live service item plays its own arrangement or its Planning Center order.
     void aNewDefaultCountsOnlyIfTheItemWillPlayIt()
     {
         LiveState live;
@@ -191,7 +191,7 @@ private slots:
         QVERIFY(live.show(taken(song, brief), 0));
         QVERIFY(!changes(full));   // the item keeps its own arrangement
 
-        // The item's arrangement was deleted, and the live copy still has it because the library was busy.
+        // The item's arrangement was deleted. The live copy still has it because the library was busy.
         const Song before = song;
         song.arrangements.removeLast();
         QVERIFY(changes(full));

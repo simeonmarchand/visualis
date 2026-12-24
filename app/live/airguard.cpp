@@ -44,8 +44,8 @@ bool isLastStep(const QVariantList &sequence, const QString &groupId)
            }) == 1;
 }
 
-// The arrangements an editor lists, as a song that arrangementPlayed can read. ArrangementEditor also lists menu
-// choices such as "Follow song default". They get a null id, which arrangementPlayed never looks up.
+// Puts the arrangements an editor lists into a song that arrangementPlayed can read. ArrangementEditor also lists
+// menu choices such as "Follow song default". Those get a null id, which arrangementPlayed never looks up.
 Song songWithArrangements(const QVariantList &arrangements)
 {
     Song song;
@@ -112,7 +112,7 @@ bool OnAir::removingStep(const QString &id, const QString &arrangementId, const 
     if (playsOwnOrder(item))   // an edit to the song's arrangements doesn't change it
         return false;
     const QUuid edited = QUuid::fromString(arrangementId);
-    // The one the live item plays once its copy of the song catches up, which can be a new default (#590).
+    // The arrangement the live item plays once its copy of the song updates. It may be a new default (#590).
     if (edited == arrangementPlayed(songWithArrangements(arrangements), item.arrangement))
         return true;
     // An arrangement the live copy doesn't have yet falls back to the one it plays, so this returns true.
