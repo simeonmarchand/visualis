@@ -1283,6 +1283,20 @@ private slots:
         QVERIFY(qAbs(stored().center().x() - 0.24 / 2 - m_editor->safeAreaX()) < 1e-4);
     }
 
+    // Turning on the credit line shortens the lyrics box to make room. On a turned box, that would change
+    // another side of the box as drawn, so the box stays as it is (#401).
+    void theCreditLineLeavesATurnedLyricsBoxAlone()
+    {
+        m_editor->create("Ours");
+        m_editor->setStyle({{"rotation", 90}});
+        const QRectF before = m_editor->regions()[0].toMap().value("style").value<RegionStyle>().frame;
+        QVERIFY(before.bottom() > 0.88);   // into the credit's strip, if the box were upright
+        m_editor->setCreditSlides("first");
+        m_editor->flush();
+        QVERIFY(stored().region("credit"));
+        QCOMPARE(stored().region("main")->style.frame, before);
+    }
+
     // Until a view sets the aspect ratio, a turned box isn't moved, and the log says why (#401).
     void aTurnedBoxWaitsForTheOutputsShape()
     {

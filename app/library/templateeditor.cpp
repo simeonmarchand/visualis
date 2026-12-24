@@ -537,10 +537,12 @@ void TemplateEditor::setCreditSlides(const QString &slides)
     if (*next != CreditSlides::None && !m_tmpl.region(kCreditRegionId)) {
         const TextRegion credit = creditRegion(m_tmpl);
         // The lyrics end where the strip starts, so a long verse doesn't run into the credit.
-        // Lyrics already clear of it, or too small to give up the room, stay as they are.
+        // Lyrics already clear of it, or too small to give up the room, stay as they are. So does a turned
+        // box (#401), whose frame's bottom isn't its bottom as drawn.
         const double top = credit.style.frame.top();
         if (TextRegion *main = m_tmpl.region(QStringLiteral("main"));
-            main && main->style.frame.bottom() > top && top - main->style.frame.top() >= kMinFrameSize)
+            main && main->style.rotation == 0 && main->style.frame.bottom() > top
+            && top - main->style.frame.top() >= kMinFrameSize)
             main->style.frame.setBottom(top);
         m_tmpl.regions << credit;
     }
