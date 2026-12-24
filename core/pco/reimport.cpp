@@ -170,6 +170,8 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
     const QString songBefore = songId(local.importSnapshot);
     const QString songNow = songId(fresh.importSnapshot);
     const bool anotherSong = !songBefore.isEmpty() && !songNow.isEmpty() && songBefore != songNow;
+    const bool orderEdited = !base || local.customSequence != base->customSequence;
+    bool relinked = false;
     if (base && sameLink(local, *base)) {
         m.linkable = true;
         if (!sameLink(*base, fresh)) {
@@ -178,8 +180,12 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
         }
     } else if (anotherSong && local.kind == ServiceItem::Kind::Song && !local.ref.isNull()) {
         m.linkable = true;
+        relinked = true;
         takeLink(out, fresh);
-        add(Change::Kind::Relink, {}, {});
+        // The operator's order was for the old song, so the new song takes Planning Center's (#596).
+        out.customSequence = fresh.customSequence;
+        const bool lostOrder = orderEdited && local.customSequence != fresh.customSequence;
+        add(Change::Kind::Relink, {}, lostOrder ? QStringLiteral("Your changes to the old song's order aren't kept.") : QString());
     } else if ((anotherSong || !base || !sameLink(*base, fresh)) && !sameLink(local, fresh)) {
         add(Change::Kind::KeptEdit, QStringLiteral("kind"),
             anotherSong ? QStringLiteral("kept your %1; Planning Center has another song here").arg(kindName(local.kind))
@@ -191,6 +197,8 @@ ItemMerge mergeItem(const ServiceItem &local, const ServiceItem &fresh)
     for (const Field &f : kFields) {
         if (!pcoChanged(f))
             continue;
+        if (relinked && orderEdited && QLatin1String(f.name) == QLatin1String("sequence"))
+            continue;   // the Relink line says it
         if (!operatorEdited(f)) {
             f.take(out, fresh);
             add(Change::Kind::Changed, QString::fromLatin1(f.name), arrow(f.show(local), f.show(fresh)));

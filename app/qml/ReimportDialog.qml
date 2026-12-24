@@ -37,7 +37,7 @@ VDialog {
         case "keptPosition":
             return { text: c.title + ": kept where you put it; Planning Center moved it", color: Theme.textTertiary, muted: true }
         case "relink":
-            return { text: c.title + ": Planning Center has another song here, so it needs a song again", color: Theme.warning, muted: false }
+            return { text: c.title + ": Planning Center has another song here, so it needs a song again" + (c.detail !== "" ? ". " + c.detail : ""), color: Theme.warning, muted: false }
         case "changedButDeleted":
         case "linked":
             return { text: c.title + ": " + c.detail, color: Theme.accent, muted: false }

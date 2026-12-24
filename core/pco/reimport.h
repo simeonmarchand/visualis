@@ -21,7 +21,8 @@ struct ReimportChange {
         Changed,        // Planning Center changed `field`
         KeptEdit,       // Planning Center has something else for `field`, but the operator's is kept
         KeptPosition,   // Planning Center moved it, but so did the operator: theirs is kept
-        Relink,         // Planning Center put another song here: the item needs a song again
+        Relink,         // Planning Center put another song here: the item needs a song again. `detail` says
+                        // whether the operator loses changes to the old song's order.
         ChangedButDeleted,   // the operator deleted it, and Planning Center changed it since: not
                              // added back unless they ask (ReimportOptions::addBack)
         Unreadable,     // Planning Center's record couldn't be read: the item is left as it was
@@ -76,8 +77,9 @@ struct ReimportResult {
 // touched: slide splits, backgrounds and other overrides, what a filled placeholder shows,
 // items they added. The one exception is a placeholder the operator linked to a library
 // song when Planning Center put a different song in its place: it's a placeholder again
-// (Relink), with its overrides kept. Any other choice of theirs is kept, and listed if
-// Planning Center now has something else.
+// (Relink), with its overrides kept. It takes Planning Center's order for the new song, because
+// an order the operator edited was for the old one (#596). Any other choice of theirs is kept, and
+// listed if Planning Center now has something else.
 //
 // A reading's passage (translations, layout, pasted text, slide breaks) is the operator's too,
 // with one exception: when what Planning Center changed makes the reading's reference (its

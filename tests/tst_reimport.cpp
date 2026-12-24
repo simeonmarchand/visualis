@@ -148,6 +148,44 @@ private slots:
         QCOMPARE(r.summary(), QStringLiteral("1 changed, 1 needs a song again."));
     }
 
+    // The operator's order was for the old song, so it goes with it, and the line says so (#596). The two songs'
+    // orders can have the same labels, and then Planning Center's order didn't change.
+    void anotherSongInItsPlaceDropsTheEditedOrder_data()
+    {
+        QTest::addColumn<QStringList>("edited");
+        QTest::addColumn<QStringList>("now");
+        QTest::addColumn<bool>("said");
+        const QStringList planned{"Intro", "Verse 1", "Chorus"}, added = planned + QStringList{"Bridge"};
+        const QStringList another{"Verse 1", "Chorus", "Verse 2"};
+        QTest::newRow("another order") << added << another << true;
+        QTest::newRow("the same labels") << added << planned << true;
+        QTest::newRow("no order") << added << QStringList() << true;
+        QTest::newRow("an arrangement was picked") << QStringList() << another << true;
+        QTest::newRow("edited to the new order") << another << another << false;
+        QTest::newRow("not edited") << planned << another << false;
+    }
+
+    void anotherSongInItsPlaceDropsTheEditedOrder()
+    {
+        QFETCH(QStringList, edited);
+        QFETCH(QStringList, now);
+        QFETCH(bool, said);
+        const QStringList planned{"Intro", "Verse 1", "Chorus"};
+        Service mine = local({song("1", "Amazing Grace", planned)});
+        mine.items[0].kind = Kind::Song;
+        mine.items[0].ref = QUuid::createUuid();
+        mine.items[0].customSequence = edited;
+        PcoItem other = song("1", "Amazing Grace", now);   // so only the order can change
+        other.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({other}));
+        QCOMPARE(r.service.items[0].customSequence, now);
+        QVERIFY(!kinds(r).contains(CK::KeptEdit));
+        QCOMPARE(r.changes[0].kind, CK::Relink);
+        QCOMPARE(r.changes[0].detail, said ? QStringLiteral("Your changes to the old song's order aren't kept.") : QString());
+        const std::optional<ReimportChange> line = changeFor(r, "sequence");
+        QCOMPARE(line.has_value(), edited == planned);   // an order nobody edited just changes
+    }
+
     void aRemovedItemIsFlaggedAndCanComeBack()
     {
         const QList<PcoItem> plan{plain("1", "Welcome"), song("2", "Amazing Grace"), plain("3", "Sermon")};

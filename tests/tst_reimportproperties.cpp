@@ -115,6 +115,10 @@ Run generate(quint32 seed)
                 it.ref = QUuid::createUuid();
                 it.arrangement = QUuid::createUuid();
                 run.log << "fill " + it.title;
+                if (rng.bounded(2) == 0) {   // Show's Arrangements bar edits the order of a linked song
+                    it.customSequence << "Bridge " + next();
+                    run.log << "add a step to " + it.title;
+                }
             }
             break;
         case 3:
@@ -460,9 +464,19 @@ QString check(Run run, ServiceStore &store)
 
         // Every field is the operator's if they changed it, else Planning Center's.
         const ServiceItem &orig = *byPco(run.original, mine.pcoItemId);
+        // What it shows is the operator's choice, unless they linked a library song and
+        // Planning Center put a different song here. Their order was for the old song.
+        const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);
+        const bool chosen = !sameLink(mine, orig);
+        const bool relink = chosen && mine.kind == Kind::Song && !mine.ref.isNull() && swapped;
         for (const F &f : fields) {
             const bool edited = f.get(mine) != f.get(orig);
             const bool pcoChanged = f.get(now) != f.get(orig);
+            if (relink && edited && f.name == "sequence") {
+                CHECK(f.get(m) == f.get(now), "sequence of the new song in " + mine.title);
+                CHECK(!has(mine.id, CK::Changed, f.name) && !has(mine.id, CK::KeptEdit, f.name), "sequence line for " + mine.title);
+                continue;
+            }
             CHECK(f.get(m) == (edited ? f.get(mine) : f.get(now)), f.name + " of " + mine.title);
             CHECK(has(mine.id, CK::Changed, f.name) == (pcoChanged && !edited), "Changed line for " + f.name + " of " + mine.title);
             CHECK(has(mine.id, CK::KeptEdit, f.name) == (pcoChanged && edited && f.get(mine) != f.get(now)),
@@ -508,11 +522,6 @@ QString check(Run run, ServiceStore &store)
         const bool reading = m.kind == Kind::Scripture;
         CHECK(referenceLine.contains("for other verses") == (reading && newVerses && otherVerses), "pasted line for " + mine.title);
         CHECK(referenceLine.contains("slide breaks reset") == (newVerses && hadBreaks), "breaks line for " + mine.title);
-        // What it shows is the operator's choice, unless they linked a library song and
-        // Planning Center put a different song here.
-        const bool swapped = !songOf(orig).isEmpty() && !songOf(now).isEmpty() && songOf(orig) != songOf(now);
-        const bool chosen = !sameLink(mine, orig);
-        const bool relink = chosen && mine.kind == Kind::Song && !mine.ref.isNull() && swapped;
         CHECK(sameLink(m, relink || !chosen ? now : mine), "what " + mine.title + " shows");
         if (relink || !chosen)
             expectLinkable << mine.id;   // Planning Center's placeholder: linking it undoes nothing

@@ -1233,6 +1233,16 @@ private slots:
         QObject *checking = window->findChild<QObject *>("checkingSignInDialog");
         QObject *reimport = window->findChild<QObject *>("reimportDialog");
         QVERIFY(menu && update && checking && reimport);
+        // The line for another song in the plan ends with what the merge says about the operator's order (#596).
+        const auto line = [&](const QString &detail) {
+            QVariant text;
+            QMetaObject::invokeMethod(reimport, "line", Q_RETURN_ARG(QVariant, text),
+                                      Q_ARG(QVariant, (QVariantMap{{"kind", "relink"}, {"title", "Hymn"}, {"detail", detail}})));
+            return text.toString();
+        };
+        const QString again = QStringLiteral("Hymn: Planning Center has another song here, so it needs a song again");
+        QCOMPARE(line(QString()), again);
+        QCOMPARE(line(QStringLiteral("Gone.")), again + QStringLiteral(". Gone."));
 
         menu->setProperty("forServiceId", service);
         QVERIFY(QMetaObject::invokeMethod(update, "triggered"));
