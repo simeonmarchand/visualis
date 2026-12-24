@@ -131,6 +131,43 @@ QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings)
     return lines;
 }
 
+namespace {
+
+// "slide 3", "slides 3 and 5", "slides 3, 5 and 7". Past eight, the rest are counted.
+QString slidesText(const QList<int> &numbers)
+{
+    constexpr qsizetype kNamed = 8;
+    QStringList parts;
+    for (const int number : numbers.first(qMin(kNamed, numbers.size())))
+        parts << QString::number(number);
+    if (numbers.size() > kNamed)
+        parts << QStringLiteral("%1 more").arg(numbers.size() - kNamed);
+    if (parts.size() == 1)
+        return QStringLiteral("slide ") + parts.first();
+    return QStringLiteral("slides %1 and %2").arg(parts.first(parts.size() - 1).join(QStringLiteral(", ")), parts.last());
+}
+
+} // namespace
+
+QList<CheckLine> textChecks(const QList<TextCheck> &items, bool checking)
+{
+    const auto line = [](Status status, const QString &text) { return CheckLine{Area::Text, status, text}; };
+    if (std::none_of(items.cbegin(), items.cend(), [](const TextCheck &item) { return item.hasText; }))
+        return {line(Status::Skipped, QStringLiteral("Not checked: the service has no slides with text."))};
+    QList<CheckLine> lines;
+    for (const TextCheck &item : items) {
+        if (!item.cutSlides.isEmpty()) {
+            lines << line(Status::Problem,
+                          QStringLiteral("%1: text is cut off on %2.").arg(item.title, slidesText(item.cutSlides)));
+        }
+    }
+    if (checking)
+        lines << line(Status::Checking, QStringLiteral("Checking slide text…"));
+    else if (lines.isEmpty())
+        lines << line(Status::Ok, QStringLiteral("All slide text fits."));
+    return lines;
+}
+
 QList<CheckLine> deckChecks(const QList<DeckCheck> &decks, bool stalled, const QDateTime &lastLooked)
 {
     const auto line = [](Status status, const QString &text) { return CheckLine{Area::Decks, status, text}; };
@@ -241,12 +278,12 @@ QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settli
 {
     QList<CheckLine> lines = displayChecks(outputs, settling) + midiChecks(midi);
     if (!service) {
-        for (const Area area : {Area::Media, Area::Scripture, Area::Decks, Area::PlanningCenter})
+        for (const Area area : {Area::Media, Area::Scripture, Area::Text, Area::Decks, Area::PlanningCenter})
             lines.append({area, Status::Skipped, QStringLiteral("Not checked: no service is open.")});
         return lines;
     }
     lines << mediaCheck(service->mediaChecking, service->mediaSummary);
-    lines << scriptureChecks(service->readings)
+    lines << scriptureChecks(service->readings) << textChecks(service->texts, service->textChecking)
           << deckChecks(service->decks, service->decksStalled, service->decksLastLooked);
     lines << planCheck(service->plan);
     return lines;

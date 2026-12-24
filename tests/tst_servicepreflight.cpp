@@ -1,5 +1,6 @@
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
+#include "library/songeditor.h"
 #include "live/preservicecheckqml.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
@@ -7,6 +8,7 @@
 
 #include <QElapsedTimer>
 #include <QImage>
+#include <QQmlComponent>
 #include <QSemaphore>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -14,6 +16,7 @@
 #include <QtTest>
 
 #include <functional>
+#include <memory>
 
 #include "contrast.h"
 #include "operatorharness.h"
@@ -99,6 +102,53 @@ private slots:
         QVERIFY(m_services->createService("Christmas"));
         QTRY_COMPARE(line("Media").value("status").toString(), QStringLiteral("ok"));
         QCOMPARE(line("Scripture").value("status").toString(), QStringLiteral("skipped"));
+    }
+
+    // #583. A slide with too much text is a problem until it's shortened. Disabled slides don't show, so
+    // they don't count, and the numbers are the ones on Show's tiles.
+    void thePreserviceCheckListsCutText()
+    {
+        auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
+        const auto textLines = [check] {
+            QStringList lines;
+            bool inArea = false;
+            for (const QVariant &l : check->property("lines").toList()) {
+                const QVariantMap map = l.toMap();
+                if (const QString heading = map.value("heading").toString(); !heading.isEmpty())
+                    inArea = heading == "Slide text";
+                if (inArea)
+                    lines << map.value("status").toString() + ": " + map.value("text").toString();
+            }
+            return lines;
+        };
+        QVERIFY(m_services->createService("Sunday"));
+        const QString service = m_services->openId();
+        QTRY_COMPARE(textLines(), QStringList{"skipped: Not checked: the service has no slides with text."});
+
+        const QString tooLong = QStringList(60, "far too many words for one slide").join('\n');
+        QVERIFY(m_songs->createFromPaste("Long Song", kLyrics));
+        const QString songId = m_songs->selectedId();
+        QQmlComponent component(m_engine.get());
+        component.setData("import Visualis.Ui\nSongEditor {}", {});
+        const std::unique_ptr<SongEditor> editor(qobject_cast<SongEditor *>(component.create()));
+        QVERIFY2(editor, qPrintable(component.errorString()));
+        editor->setSongId(songId);
+        editor->applyLyrics("Verse 1\nshort\n\nVerse 2\n" + tooLong + "\n\nVerse 3\nshort\n\nVerse 4\n" + tooLong);
+        QVERIFY(editor->flush());
+        QVERIFY(m_services->addSong(songId));
+        QTRY_COMPARE(textLines(), QStringList{"problem: Long Song: text is cut off on slides 2 and 4."});
+        const int problems = check->problems();
+
+        const QString verse2 = m_services->slidesFor(0).value(1).toMap().value("slideKey").toString();
+        QVERIFY(editor->selectSlidesOf(songId, {verse2}));
+        editor->setSlideEnabled(false);
+        QVERIFY(editor->flush());
+        QTRY_COMPARE(textLines(), QStringList{"problem: Long Song: text is cut off on slide 3."});
+
+        editor->applyLyrics("Verse 1\nshort\n\nVerse 2\nshorter\n\nVerse 3\nshort\n\nVerse 4\nshorter");
+        QVERIFY(editor->flush());
+        QTRY_COMPARE(textLines(), QStringList{"ok: All slide text fits."});
+        QCOMPARE(check->problems(), problems - 1);
     }
 
     // #528: when the operator deletes a song while its service is open, the preflight reports it

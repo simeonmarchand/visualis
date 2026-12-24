@@ -9,6 +9,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+class CutText;
 class InputMappings;
 class MidiInputs;
 class OutputController;
@@ -38,7 +39,7 @@ class PreserviceCheck : public QObject
 
 public:
     PreserviceCheck(ServiceList *services, OutputController *outputs, MidiInputs *midi, InputMappings *mappings,
-                    PlanImporter *importer, QObject *parent = nullptr);
+                    PlanImporter *importer, CutText *cutText, QObject *parent = nullptr);
     static PreserviceCheck *create(QQmlEngine *qml, QJSEngine *);
 
     QVariantList lines() const { return m_forQml; }
@@ -56,12 +57,14 @@ signals:
 
 private:
     visualis::MidiCheck midiCheck() const;
+    QList<visualis::TextCheck> textChecks() const;
     void update();
 
     QPointer<ServiceList> m_services;
     QPointer<OutputController> m_outputs;
     QPointer<MidiInputs> m_midi;
     QPointer<InputMappings> m_mappings;
+    QPointer<CutText> m_cutText;
     PlanComparison *m_plan;
     QList<visualis::CheckLine> m_lines;
     QVariantList m_forQml;   // m_lines as `lines` gives them, built once per change
