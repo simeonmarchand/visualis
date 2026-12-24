@@ -131,8 +131,21 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        model: pane.rows
         boundsBehavior: Flickable.StopAtBounds
+        // A new model scrolls the list to the top, which is correct for another service or filter. After a
+        // change to the service shown, the list returns to its previous position. MediaPane does the same.
+        readonly property var rows: pane.rows
+        property string shownList: ""
+        function showRows() {
+            const shown = ServiceList.openId + "\n" + pane.itemFilter
+            const y = shown === shownList ? contentY - originY : 0
+            shownList = shown
+            model = rows
+            forceLayout()
+            contentY = originY + Math.max(0, Math.min(y, contentHeight - height))
+        }
+        onRowsChanged: showRows()
+        Component.onCompleted: showRows()
         ScrollBar.vertical: VScrollBar {}
 
         delegate: Item {

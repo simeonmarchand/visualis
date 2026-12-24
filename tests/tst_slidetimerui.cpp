@@ -250,6 +250,33 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, {}, from);
     }
 
+    // A step can rebuild the service's items, for example when it leaves a reading that was kept through a
+    // change of Bibles. The sidebar's list stays where it is, as after any edit. Another service starts at
+    // the top.
+    void theSidebarKeepsItsPlaceWhenTheItemsAreRebuilt()
+    {
+        QVERIFY(m_services->createService("Evening"));
+        const QString evening = m_services->openId();
+        for (int i = 0; i < 30; ++i)
+            QVERIFY(m_services->addText(evening, QStringLiteral("Item %1").arg(i), "Text"));
+        QQuickWindow *window = longServiceWindow();
+        const QString song = itemField(0, "songId");
+        for (int i = 0; i < 20; ++i)
+            QVERIFY(m_services->addSong(song));
+        QQuickItem *list = item(window, "serviceItems");
+        window->grabWindow();
+        QVERIFY(list->setProperty("contentY", 200));
+        const auto place = [&] {
+            window->grabWindow();
+            return list->property("contentY").toReal() - list->property("originY").toReal();
+        };
+        QCOMPARE(place(), 200);
+        QVERIFY(setTimer(0, 10, "stay"));
+        QCOMPARE(place(), 200);
+        QVERIFY(m_services->openService(evening));
+        QCOMPARE(place(), 0);
+    }
+
     // The operator's flick goes on where it was going.
     void anAutomaticStepLeavesAFlickAlone()
     {
