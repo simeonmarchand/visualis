@@ -1,6 +1,7 @@
 #include "live/airguard.h"
 #include "live/liveitem.h"
 #include "live/livestate.h"
+#include "service/itemorder.h"
 #include "template/overrides.h"
 
 #include <QSignalSpy>
@@ -567,9 +568,9 @@ private slots:
         QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
     }
 
-    // A stored arrangement can't hold a step that the song has no group for. Any edit to a Planning Center order
-    // drops that step (#595). If the step is live, the question has no words to quote.
-    void aBlankStepOfAnItemsOrderLeavesWithAnyEdit()
+    // An edit takes a live blank step off the screen only if the step isn't in the new order (#596). The question then
+    // has no words to quote (#595).
+    void aBlankStepOfAnItemsOrderLeavesOnlyIfTheEditDropsIt()
     {
         LiveState live;
         AirGuard guard(&live);
@@ -582,6 +583,7 @@ private slots:
         QCOMPARE(live.currentText(), QString());
         QVERIFY(guard.onAir().blankStep);
         QVERIFY(guard.onAir().changingItemOrder(itemId, steps));
+        QVERIFY(!guard.onAir().changingItemOrder(itemId, steps + QStringList{idText(blankStepId(item.id(), "Intro"))}));
         QVERIFY(!guard.onAir().changingItemOrder(idText(QUuid::createUuid()), steps));
         live.clearAll();
         QVERIFY(!guard.onAir().changingItemOrder(itemId, steps));

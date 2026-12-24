@@ -289,6 +289,9 @@ public:
     // The arrangement a song item plays in this service (#189); "" uses the song's default.
     // Clears any Planning Center custom sequence on the item. Never waits on another program's lock.
     Q_INVOKABLE bool setItemArrangement(const QString &serviceId, const QString &itemId, const QString &arrangementId);
+    // The item's own order, as labels in the format of its Planning Center order (#596). Its arrangement stays as it is.
+    // Never waits on another program's lock.
+    bool setItemOrder(const QString &serviceId, const QString &itemId, const QStringList &labels);
     // Reads a song item's arrangement id and Planning Center custom sequence directly (without
     // serializing items() maps). Returns false if `serviceId` isn't open or `itemId` isn't in it.
     bool itemArrangementInfo(const QString &serviceId, const QString &itemId,

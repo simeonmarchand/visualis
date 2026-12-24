@@ -68,6 +68,23 @@ private slots:
         QCOMPARE(r.summary(), QStringLiteral("Kept 1 of your edits."));
     }
 
+    // Show's Arrangements bar edits the order on the item, blank steps included (#596).
+    void anEditedOrderIsKept()
+    {
+        const PcoItem planned = song("1", "Amazing Grace", {"Intro", "Verse 1", "Chorus"});
+        Service mine = local({planned});
+        const QStringList edited{"Intro", "Verse 1", "Chorus", "Bridge"};
+        mine.items[0].customSequence = edited;
+        const ReimportResult same = mergeReimport(mine, import({planned}));
+        QCOMPARE(same.service.items[0].customSequence, edited);
+
+        const ReimportResult r = mergeReimport(mine, import({song("1", "Amazing Grace", {"Intro", "Chorus"})}));
+        QCOMPARE(r.service.items[0].customSequence, edited);
+        QCOMPARE(kinds(r), QList<CK>{CK::KeptEdit});
+        QVERIFY2(r.changes[0].detail.contains("kept “Intro, Verse 1, Chorus, Bridge”; Planning Center has “Intro, Chorus”"),
+                 qPrintable(r.changes[0].detail));
+    }
+
     void localWorkIsNeverTouched()
     {
         Service mine = local({song("1", "Amazing Grace"), plain("2", "Welcome")});
