@@ -343,6 +343,16 @@ inline bool routesToLivestream(LowerThirdRoute route)
     return route == LowerThirdRoute::Livestream || route == LowerThirdRoute::Both;
 }
 
+// The shape a stage layout is drawn at (#437). Screen fills whatever screen it's on.
+enum class StageShape { Screen, Ratio16x9, Ratio16x10, Ratio4x3, Ratio3x2, Ratio5x4, Ratio21x9, Ratio32x9, Ratio9x16 };
+
+QString stageShapeName(StageShape shape);   // "screen", "4:3"
+std::optional<StageShape> stageShapeFromName(const QString &name);
+// Its width divided by its height; 0 for Screen.
+double stageShapeAspect(StageShape shape);
+// Every shape, in the order a menu offers them.
+QList<StageShape> stageShapes();
+
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
 // The id of the region a slide's own text goes in.
@@ -367,6 +377,8 @@ struct Template {
     // What a stage template draws behind its boxes (#395), as "#rrggbb". Other kinds draw the
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");
+    // The shape a stage template is drawn at (#437). Other kinds ignore it.
+    StageShape stageShape = StageShape::Screen;
     // The background its slides show when the item, slide, group and song set none (#535). Null
     // for none. A stage template has none, and reading one drops it.
     BackgroundRef background;

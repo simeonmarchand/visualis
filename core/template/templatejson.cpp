@@ -416,6 +416,11 @@ QByteArray templateToJson(const Template &t)
     });
     if (writesKey(t.kind == TemplateKind::Stage, t.backgroundColor != Template{}.backgroundColor, t.extra, "backgroundColor"))
         o["backgroundColor"] = t.backgroundColor;
+    // Screen has no key. A size this version doesn't know read as Screen, so it stays in the file.
+    if (t.stageShape != StageShape::Screen)
+        o["aspect"] = stageShapeName(t.stageShape);
+    else if (t.kind == TemplateKind::Stage && stageShapeFromName(o.value("aspect").toString()))
+        o.remove("aspect");
     if (t.kind != TemplateKind::LowerThird && t.lowerThirdRoute == Template{}.lowerThirdRoute)
         o.remove("lowerThirdRoute");
     else if (writesKey(t.kind == TemplateKind::LowerThird, t.lowerThirdRoute != Template{}.lowerThirdRoute, t.extra, "lowerThirdRoute"))
@@ -515,6 +520,17 @@ TemplateJsonResult templateFromJson(const QByteArray &json)
     }
 
     r.opaqueColor("backgroundColor", t.backgroundColor);
+    if (const QJsonValue aspect = o.value("aspect"); !aspect.isUndefined()) {
+        const std::optional<StageShape> shape = stageShapeFromName(aspect.toString());
+        if (t.kind != TemplateKind::Stage)
+            result.kept << QStringLiteral("%1 is %2, but only stage templates have a size; ignored")
+                               .arg(r.where("aspect"), show(aspect));
+        else if (shape)
+            t.stageShape = *shape;
+        else
+            result.kept << QStringLiteral("%1 is %2, which this version doesn't know; the layout fills the stage screen")
+                               .arg(r.where("aspect"), show(aspect));
+    }
     r.background("background", t.background);
     if ((t.kind == TemplateKind::Stage || t.kind == TemplateKind::LowerThird) && !t.background.isNull()) {
         r.report(t.kind == TemplateKind::Stage

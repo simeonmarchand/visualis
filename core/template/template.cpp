@@ -16,6 +16,23 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
 const QStringList kTextScalingNames = {"shrink", "fixed", "fill"};
+// In StageShape order.
+struct ShapeInfo {
+    const char *name;
+    double aspect;
+};
+constexpr ShapeInfo kStageShapes[] = {
+    {"screen", 0},
+    {"16:9", 16.0 / 9.0},
+    {"16:10", 16.0 / 10.0},
+    {"4:3", 4.0 / 3.0},
+    {"3:2", 3.0 / 2.0},
+    {"5:4", 5.0 / 4.0},
+    {"21:9", 21.0 / 9.0},
+    {"32:9", 32.0 / 9.0},
+    {"9:16", 9.0 / 16.0},
+};
+static_assert(std::size(kStageShapes) == size_t(StageShape::Ratio9x16) + 1);
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `dimsWhenCleared` is as in
@@ -329,6 +346,33 @@ std::optional<LowerThirdRoute> lowerThirdRouteFromName(const QString &name)
     if (i < 0)
         return std::nullopt;
     return LowerThirdRoute(i);
+}
+
+QString stageShapeName(StageShape shape)
+{
+    return QString::fromLatin1(kStageShapes[int(shape)].name);
+}
+
+std::optional<StageShape> stageShapeFromName(const QString &name)
+{
+    for (const StageShape shape : stageShapes()) {
+        if (stageShapeName(shape) == name)
+            return shape;
+    }
+    return std::nullopt;
+}
+
+double stageShapeAspect(StageShape shape)
+{
+    return kStageShapes[int(shape)].aspect;
+}
+
+QList<StageShape> stageShapes()
+{
+    QList<StageShape> shapes;
+    for (size_t i = 0; i < std::size(kStageShapes); ++i)
+        shapes << StageShape(i);
+    return shapes;
 }
 
 QString transitionKindName(TransitionKind kind)
