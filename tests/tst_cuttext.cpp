@@ -24,7 +24,7 @@ Content slide(const QString &text)
     return content;
 }
 
-// Takes 0.1 ms, and calls everything cut.
+// This stand-in takes 0.1 ms and reports all text as cut.
 bool slowMeasure(const ContentRegion &, QSize)
 {
     QElapsedTimer t;
@@ -35,8 +35,9 @@ bool slowMeasure(const ContentRegion &, QSize)
 
 } // namespace
 
-// CutText's bookkeeping, with a stand-in for the measuring: text that contains "long" is cut.
-// tst_regionlayout checks the real measuring against the audience output.
+// These tests check which answers CutText queues, stores and forgets. A stand-in replaces the measuring and
+// reports text that contains "long" as cut. tst_regionlayout checks the real measuring against the audience
+// output.
 class CutTextTest : public QObject
 {
     Q_OBJECT
@@ -70,7 +71,7 @@ private slots:
         QCOMPARE(m_cut->cutRegions(slide("long")), QStringList{"main"});
     }
 
-    // Otherwise every tile would look its slide up again for each slide that fits.
+    // Otherwise every tile would look up its slide again for each slide that fits.
     void textThatFitsChangesNothing()
     {
         QSignalSpy changed(m_cut.get(), &CutText::revisionChanged);
@@ -107,7 +108,7 @@ private slots:
         QCOMPARE(m_measured.size(), 3);
     }
 
-    // Moving a box in front of another doesn't change its text's room.
+    // Moving a box in front of another doesn't change the room that its text has.
     void aChangedOrderIsNotMeasuredAgain()
     {
         Content content = slide("short");
@@ -146,8 +147,8 @@ private slots:
         QCOMPARE(m_size, QSize(1440, 1080));
     }
 
-    // The window keeps handling events while a long service is measured, and the views and the check are
-    // told once, at the end.
+    // The window keeps handling events while CutText measures a long service. CutText notifies the views
+    // and the check once, at the end.
     void manySlidesAreMeasuredInSlices()
     {
         CutText slow(slowMeasure);
@@ -166,8 +167,7 @@ private slots:
         QCOMPARE(slow.answerFor(slide("1999")), CutText::Answer::Cut);
     }
 
-    // Someone who types in Edit or Reflow asks for another draft all the time. The answers asked for
-    // before still come in.
+    // Typing in Edit or Reflow keeps asking for new drafts. The answers asked for earlier still come in.
     void typingDoesntHoldUpTheAnswers()
     {
         CutText slow(slowMeasure);
@@ -186,7 +186,8 @@ private slots:
         QCOMPARE(slow.answerFor(slide("199")), CutText::Answer::Cut);
     }
 
-    // Once it has more answers than it keeps, it starts over, and still answers everything asked.
+    // When CutText has more answers than it keeps, it forgets them all and starts over. It still answers
+    // every request.
     void itForgetsWhenFull()
     {
         const int many = CutText::kKept + 10;

@@ -594,8 +594,9 @@ private slots:
         QCOMPARE(marked, 1);
     }
 
-    // #583: a reading's slides whose text the audience output cuts off are marked in Edit's strip and beside
-    // "Slide N" in Reflow. Readings are split to fit, so this checks them against a shape far too narrow.
+    // Edit's strip and Reflow mark a reading's slides whose text the audience output cuts off (#583).
+    // Reflow puts the mark beside "Slide N". Readings are split to fit, so this test checks them against a
+    // shape that is far too narrow.
     void aReadingWithCutTextIsMarkedInEditAndReflow()
     {
         QVERIFY(m_services->addScripture(m_services->openId(), QStringLiteral("Rom 8:28-39")));

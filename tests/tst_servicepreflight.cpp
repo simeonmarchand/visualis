@@ -105,8 +105,8 @@ private slots:
         QCOMPARE(line("Scripture").value("status").toString(), QStringLiteral("skipped"));
     }
 
-    // #583. A slide with too much text is a problem until it's shortened. Disabled slides don't show, so
-    // they don't count, and the numbers are the ones on Show's tiles.
+    // A slide with too much text is a problem until someone shortens the text (#583). Disabled slides don't
+    // show, so they don't count. The slide numbers match the ones on Show's tiles.
     void thePreserviceCheckListsCutText()
     {
         auto *check = m_engine->singletonInstance<PreserviceCheck *>("Visualis.Ui", "PreserviceCheck");
@@ -151,7 +151,7 @@ private slots:
         QTRY_COMPARE(textLines(), QStringList{"ok: All slide text fits."});
         QCOMPARE(check->problems(), problems - 1);
 
-        // A draft being measured for Edit isn't the service's text.
+        // A draft that CutText is measuring for Edit isn't part of the service's text.
         auto *cutText = m_engine->singletonInstance<CutText *>("Visualis.Ui", "CutText");
         QTRY_VERIFY(!cutText->busy());
         Content draft;

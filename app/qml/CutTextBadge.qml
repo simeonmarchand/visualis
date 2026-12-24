@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Warns that the audience output cuts off some of a slide's text (#583), and names it in a tooltip.
-// Nothing is built, and it has no size, until something is cut. It takes no clicks, so a click on it is a
-// click on the slide. Put it above the slide's MouseArea, or that keeps the hover to itself.
+// Warns that the audience output cuts off some of a slide's text (#583). A tooltip names the cut text. The
+// badge builds nothing and has no size until something is cut. It takes no clicks, so a click on it goes to
+// the slide. Put it above the slide's MouseArea. Otherwise the MouseArea takes the hover events.
 Loader {
     id: badge
 

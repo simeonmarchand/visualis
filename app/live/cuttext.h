@@ -16,53 +16,56 @@
 class QJSEngine;
 class QQmlEngine;
 
-// Which slides have text that the audience output cuts off (#583). It measures each text region once
-// for the audience output's shape, in short slices on the GUI thread, and remembers the answer. Asking
-// for a slide it hasn't measured queues it. The answers come in batches: what is asked for during one
-// waits for the next, so typing in Edit or Reflow can't hold up the slides asked for before it.
+// CutText finds the slides whose text the audience output cuts off (#583). It measures each text region
+// once for the audience output's shape and stores the answer. It measures in short slices on the GUI
+// thread. Asking for a slide that it hasn't measured queues that slide. The answers come in batches. A
+// slide asked for during one batch waits for the next, so typing in Edit or Reflow can't delay the slides
+// asked for before it.
 class CutText : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Goes up when a view may have to change its mark. A binding that reads it stays current.
+    // This number goes up when a view may have to change its mark. A binding that reads it stays current.
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 
 public:
     enum class Answer { Unknown, Fits, Cut };
     using Measure = std::function<bool(const visualis::ContentRegion &region, QSize outputSize)>;
 
-    // More regions than a service has. Past it, every answer is forgotten and asked for again.
+    // This limit is higher than the number of regions in a service. Past the limit, CutText forgets every
+    // answer, and the callers ask again.
     static constexpr int kKept = 20000;
 
     explicit CutText(Measure isCut, QObject *parent = nullptr);
     static CutText *create(QQmlEngine *qml, QJSEngine *);
 
     int revision() const { return m_revision; }
-    // The size to measure at. An empty one is ignored.
+    // Sets the size to measure at. An empty size is ignored.
     void setOutputSize(QSize size);
-    // Cut as soon as one region is known to be, and Fits only when they're all known.
+    // Returns Cut as soon as one region is known to be cut. Returns Fits only when every region is known.
     Answer answerFor(const visualis::Content &content);
-    // The ids of the regions known to be cut, sorted.
+    // Returns the sorted ids of the regions that are known to be cut.
     QStringList cutRegions(const visualis::Content &content);
-    // What is cut, as a sentence. "" when nothing is known to be.
+    // Returns a sentence that says what is cut, or "" when nothing is known to be cut.
     Q_INVOKABLE QString messageFor(const visualis::Content &content);
     bool busy() const { return !m_batch.isEmpty() || !m_queue.isEmpty(); }
 
 signals:
     void revisionChanged();
-    // A batch of answers is in, or all of them were forgotten. Whoever has an Unknown asks again.
+    // Emitted when a batch of answers is in, or when CutText forgets all of them. Any caller that has an
+    // Unknown asks again.
     void answersChanged();
 
 private:
-    // A region's text and everything that decides whether it's cut.
+    // This holds a region's text and everything else that decides whether the text is cut.
     struct Key {
         QString text;
         bool styled = false;
         visualis::RegionStyle style;
 
         bool operator==(const Key &) const = default;
-        // Few regions share a text, so the rest is only compared.
+        // Few regions share a text, so the hash uses only the text. The other fields are only compared.
         friend size_t qHash(const Key &key, size_t seed = 0) { return ::qHash(key.text, seed); }
     };
 

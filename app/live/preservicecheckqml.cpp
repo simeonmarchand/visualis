@@ -113,7 +113,7 @@ void PreserviceCheck::addTextChecks(visualis::ServiceCheck &check) const
 {
     for (const visualis::LiveItem &item : m_services->liveItems()) {
         visualis::TextCheck text{.title = item.source->title};
-        // `slides` leaves out the disabled ones, and Show's tiles number only these.
+        // `slides` leaves out the disabled slides. Show's tiles number only the enabled ones.
         for (qsizetype i = 0; i < item.slides.size(); ++i) {
             const visualis::Content content = item.slides[i].previewContent();
             text.hasText = text.hasText || hasText(content);

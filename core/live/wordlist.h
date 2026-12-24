@@ -5,7 +5,7 @@
 
 namespace visualis {
 
-// "a", "a and b", "a, b and c".
+// Returns "a", "a and b" or "a, b and c".
 inline QString inWords(const QStringList &parts)
 {
     if (parts.size() < 2)

@@ -253,7 +253,7 @@ SongSessionView {
                 id: verseRow
                 required property var modelData
                 required property int index
-                // The slide this verse starts, if it starts one.
+                // This is the slide that this verse starts, if it starts one.
                 readonly property var startedSlide: modelData.startsSlide ? view.readingSession.previewSlides[modelData.slide] : undefined
                 property slideContent blank
                 width: ListView.view.width

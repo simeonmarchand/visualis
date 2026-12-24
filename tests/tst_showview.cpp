@@ -749,8 +749,8 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // #583: a slide whose text the audience output cuts off has a warning mark that says what is cut. The mark
-    // takes no clicks: one on it takes the slide live.
+    // A slide whose text the audience output cuts off has a warning mark that says what is cut (#583). The
+    // mark takes no clicks, so a click on it takes the slide live.
     void aSlideWithCutTextIsMarked_data()
     {
         rowViews();
@@ -781,7 +781,8 @@ private slots:
 
         auto *toolTip = badge->findChild<QObject *>("cutTextToolTip");
         QVERIFY(toolTip);
-        // The text view places the mark on the next layout pass, so the mouse follows it there.
+        // The text view places the mark on the next layout pass, so each try moves the mouse to where it is
+        // now.
         QPoint centre;
         const auto hoverShowsToolTip = [&] {
             centre = sceneRect(badge).center().toPoint();

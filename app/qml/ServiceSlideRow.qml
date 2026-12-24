@@ -125,7 +125,7 @@ Rectangle {
                 inSelection: row.inSelection
             }
 
-            // The list view's tile has its own.
+            // The list view's tile has its own badge.
             CutTextBadge {
                 objectName: "cutTextBadge"
                 visible: active

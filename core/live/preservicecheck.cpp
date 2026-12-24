@@ -135,7 +135,8 @@ QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings)
 
 namespace {
 
-// "slide 3", "slides 3 and 5", "slides 3, 5 and 7". Past eight, the rest are counted.
+// Returns "slide 3", "slides 3 and 5" or "slides 3, 5 and 7". Past eight slides, it gives a count of the
+// rest.
 QString slidesText(const QList<int> &numbers)
 {
     constexpr qsizetype kNamed = 8;

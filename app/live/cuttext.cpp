@@ -15,7 +15,8 @@ namespace {
 
 constexpr int kSliceMs = 4;
 
-// In the order the message names them. Both columns of a side-by-side reading read the same.
+// The regions are in the order that the message names them. The message uses the same name for both columns
+// of a side-by-side reading.
 const std::pair<QString, QString> kRegionNames[] = {
     {QStringLiteral("main"), QStringLiteral("the text")},
     {QStringLiteral("main_2"), QStringLiteral("the text")},
@@ -77,7 +78,7 @@ std::optional<bool> CutText::known(const ContentRegion &region)
     const Key key{region.text, region.styled, region.style};
     if (const auto it = m_known.constFind(key); it != m_known.cend())
         return *it;
-    // Only when nothing is queued, so whoever waits for an answer gets it.
+    // This happens only when nothing is queued, so every caller that waits for an answer gets it.
     if (m_known.size() >= kKept && !busy())
         m_known.clear();
     m_known.insert(key, std::nullopt);

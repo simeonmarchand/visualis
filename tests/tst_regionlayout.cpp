@@ -16,10 +16,10 @@ using namespace visualis;
 
 namespace {
 
-// The size a region gets on the audience output, 1080 lines high.
+// The audience output's size, 1080 lines high.
 const QSize kWide(1920, 1080);
 
-// A short frame, so a few lines reach its smallest size.
+// The frame is short, so a few lines are enough to reach its smallest size.
 RegionStyle lyricBox()
 {
     RegionStyle style;
@@ -41,9 +41,9 @@ class RegionLayoutTest : public QObject
     Q_OBJECT
 
 private slots:
-    // The mark and the pre-service check (#583) say what the audience output cuts off, so the C++ answer
-    // is compared with the output's own text item. Each row grows `unit` onto `start` one word at a
-    // time, through the point where the output starts to cut.
+    // The mark and the pre-service check (#583) say what the audience output cuts off, so this test
+    // compares the C++ answer with the output's own text item. Each row adds `unit` to `start` one word at
+    // a time, until after the output starts to cut.
     void agreesWithTheAudienceOutput_data()
     {
         QTest::addColumn<RegionStyle>("style");
@@ -106,7 +106,7 @@ private slots:
             "<font size=\"1\">16</font> For", {" God", " so", " <i>loved</i>"});
     }
 
-    // One word can't wrap, so the rows above, which grow by words, don't reach these.
+    // One word can't wrap. The rows above grow by words, so they don't cover these cases.
     void agreesOnLongWords_data()
     {
         QTest::addColumn<QString>("before");
@@ -129,8 +129,8 @@ private slots:
         }
     }
 
-    // Verse numbers keep their size while the text shrinks, so here the lines break better, and fit, at a
-    // size above the smallest one, where they don't.
+    // Verse numbers keep their size while the text shrinks. Here the lines break better at a size above the
+    // smallest, so the text fits at that size but not at the smallest.
     void aSizeAboveTheSmallestCanFit()
     {
         RegionStyle style = lyricBox();
@@ -169,7 +169,8 @@ private slots:
     }
 
 private:
-    // Whether the audience output cuts `r`'s text, read from its text item. nullopt when it has none.
+    // Reads from the audience output's text item whether it cuts `r`'s text. Returns nullopt when there is
+    // no text item.
     std::optional<bool> outputCuts(const ContentRegion &r, QSize size)
     {
         if (!m_engine) {

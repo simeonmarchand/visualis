@@ -86,7 +86,7 @@ struct ReadingCheck {
 
 QList<CheckLine> scriptureChecks(const QList<ReadingCheck> &readings);
 
-// An item's slides whose text the audience output cuts off (#583).
+// These are an item's slides whose text the audience output cuts off (#583).
 struct TextCheck {
     QString title;
     bool hasText = false;     // a slide that can go live has text
@@ -95,7 +95,7 @@ struct TextCheck {
     bool operator==(const TextCheck &) const = default;
 };
 
-// `checking`: some of the text isn't measured yet.
+// `checking` is true while some of the text isn't measured yet.
 QList<CheckLine> textChecks(const QList<TextCheck> &items, bool checking);
 
 // A presentation item of the service. `state` comes from DeckWatch (#347) and may be stale while
@@ -154,8 +154,9 @@ struct ServiceCheck {
     PlanCheck plan;
 };
 
-// The whole list: displays, MIDI, then the service's media, scripture, slide text, decks and Planning
-// Center plan. With no service open, each service area has a line saying it wasn't checked.
+// Returns the whole list. Displays and MIDI come first, then the service's media, scripture, slide text,
+// decks and Planning Center plan. With no service open, each service area has a line that says it wasn't
+// checked.
 QList<CheckLine> preserviceChecks(const QList<OutputCheck> &outputs, bool settling, const MidiCheck &midi,
                                   const std::optional<ServiceCheck> &service);
 

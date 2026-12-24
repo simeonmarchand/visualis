@@ -420,7 +420,7 @@ public:
     QString preflightSummary() const;
     // What the pre-service check (#354) needs from the open service. None when no service is open.
     std::optional<visualis::ServiceCheck> serviceCheck() const;
-    // The open service's items as they go live, in service order.
+    // These are the open service's items as they go live, in service order.
     const QList<visualis::LiveItem> &liveItems() const { return m_liveItems; }
     QStringList collapsed() const;
 

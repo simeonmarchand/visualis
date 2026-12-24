@@ -20,7 +20,8 @@ RegionLayout::RegionLayout(const RegionStyle &style, QSize outputSize)
 {
     const double width = outputSize.width() * style.frame.width();
     const double height = outputSize.height() * style.frame.height();
-    // The box's padding, capped so some of the frame is left. Matches padPx in RegionBox.qml.
+    // This is the box's padding, capped so that some of the frame is left. It matches padPx in
+    // RegionBox.qml.
     const double padding = std::min(std::round(m_outputHeight * style.boxPadding()),
                                     std::floor(std::max(0.0, std::min(width, height) - 2) / 2));
     m_area = QSizeF(width - 2 * padding, height - 2 * padding);
@@ -32,7 +33,7 @@ RegionLayout::RegionLayout(const RegionStyle &style, QSize outputSize)
     m_font.setUnderline(style.underline);
     m_font.setStrikeOut(style.strikeout);
     m_font.setCapitalization(QFont::Capitalization(style.fontCapitalization()));
-    // The output spaces letters by the size the text would have before shrinking.
+    // The output bases letter spacing on the size that the text would have before it shrinks.
     m_font.setLetterSpacing(QFont::AbsoluteSpacing, pixelSize(style.maxSize) * style.letterSpacing);
 }
 
@@ -76,10 +77,10 @@ struct MarkedText {
     QList<QTextLayout::FormatRange> formats;
 };
 
-// `styled` as QML's Text.StyledText reads it: runs of space become one space, and the tags that
-// scripture's expansion writes (<font size>, <i>, <br>) become formats and line breaks. Colors take no
-// room. `fullPixelSize` is the text's size before it shrinks: Text.Fit leaves <font size> text at its
-// share of that, however small the text around it gets.
+// Parses `styled` the way QML's Text.StyledText does. A run of spaces becomes one space. The tags that
+// scripture's expansion writes (<font size>, <i>, <br>) become formats and line breaks. Colors are skipped
+// because they don't change the layout. `fullPixelSize` is the text's size before it shrinks. Text.Fit
+// keeps <font size> text at its share of that size, however small the surrounding text gets.
 MarkedText readStyled(const QString &styled, int fullPixelSize)
 {
     static const QRegularExpression token(
@@ -145,7 +146,7 @@ bool textIsCut(const ContentRegion &region, QSize outputSize)
         return !region.text.isEmpty();
     layout.setFontFamily(region.style.fontFamily);   // Text takes "" as a family of its own, not as the app's font
     const int full = layout.pixelSize(region.style.maxSize);
-    // Text.Fit starts from the full size, so a smallest size above it has no effect.
+    // Text.Fit starts from the full size, so a smallest size above the full size has no effect.
     const int smallest = std::min(layout.pixelSize(region.style.minSize), full);
 
     MarkedText marked;
@@ -160,8 +161,9 @@ bool textIsCut(const ContentRegion &region, QSize outputSize)
     const auto drawnAt = [&](int pixelSize) { return layout.draw(marked.text, pixelSize, marked.formats, true); };
     if (!drawnAt(smallest).cut)
         return false;
-    // Verse numbers don't shrink, so the lines can break better at a size above the smallest. Text.Fit tries
-    // the full size and then halves the way down to the smallest, and it keeps a size that fits.
+    // Verse numbers don't shrink, so the lines can break better at a size above the smallest. Text.Fit
+    // tries the full size first. It then repeatedly halves the distance to the smallest size and keeps a
+    // size that fits.
     double size = full;
     for (int tried = 0; int(size) > smallest; size = (smallest + size) / 2) {
         if (int(size) != tried && drawnAt(int(size)).fits)

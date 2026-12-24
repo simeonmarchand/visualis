@@ -187,7 +187,7 @@ private slots:
         QVERIFY(text->hasActiveFocus());
     }
 
-    // #583: the preview marks a slide whose text the audience output cuts off.
+    // The preview marks a slide whose text the audience output cuts off (#583).
     void aSlideWithCutTextIsMarkedInThePreview()
     {
         QQuickWindow *window = reflowWindow();
