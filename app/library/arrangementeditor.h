@@ -1,5 +1,6 @@
 #pragma once
 
+#include "service/itemorder.h"
 #include "song/song.h"
 
 #include <QObject>
@@ -34,14 +35,15 @@ class ArrangementEditor : public QObject
     // Master groups palette: [{ id, label, color, slideCount }].
     Q_PROPERTY(QVariantList groups READ groups NOTIFY changed)
     // Dropdown options: [{ id, name, isDefault, isMaster, isCustom, followsDefault, groupIds }]. `groupIds` is
-    // the order that the entry plays, without the blank steps of a Planning Center order. AirGuard reads it (#591).
+    // the order that the entry plays, with the blank steps of a Planning Center order. AirGuard reads it (#591).
     Q_PROPERTY(QVariantList arrangements READ arrangements NOTIFY changed)
     Q_PROPERTY(QString activeArrangementId READ activeArrangementId NOTIFY changed)
     Q_PROPERTY(QString activeArrangementName READ activeArrangementName NOTIFY changed)
     Q_PROPERTY(bool activeIsDefault READ activeIsDefault NOTIFY changed)
     Q_PROPERTY(bool activeIsCustom READ activeIsCustom NOTIFY changed)
     Q_PROPERTY(bool activeIsNamed READ activeIsNamed NOTIFY changed)
-    // Active arrangement play order: [{ stepIndex, groupId, label, color, slideCount }].
+    // The play order of the active arrangement: [{ stepIndex, groupId, label, color, slideCount, isBlank }].
+    // A blank step of a Planning Center order has the `groupId` of its group in the live copy (#596).
     Q_PROPERTY(QVariantList sequence READ sequence NOTIFY changed)
 
 public:
@@ -87,11 +89,18 @@ public:
     // Resets the active arrangement's play order back to all groups in Master order.
     Q_INVOKABLE bool resetToMasterOrder();
 
-    // Sequence mutations on the active arrangement. If currently on Master or a PCO custom
-    // sequence, automatically materializes a real named arrangement first.
+    // These edit the sequence of the active arrangement. If Master is active, they create a named
+    // arrangement first. They edit a Planning Center order on the service item, so the order keeps
+    // its blank steps and the song doesn't change (#596). Such an order refuses a group if looking up
+    // its label doesn't find that group (ItemOrder::canHold). `error` then says what to do.
     Q_INVOKABLE bool insertStep(const QString &groupId, int atIndex = -1);
     Q_INVOKABLE bool moveStep(int fromIndex, int toIndex);
     Q_INVOKABLE bool removeStep(int index);
+    // Returns the groups that the order has after removeStep, for AirGuard. If removeStep would refuse,
+    // returns the groups of the unchanged order.
+    Q_INVOKABLE QStringList groupIdsAfterRemove(int index) const;
+    // Returns the groups that createArrangement gives the new arrangement, for AirGuard.
+    Q_INVOKABLE QStringList newArrangementGroupIds() const;
 
     Q_INVOKABLE void reload();
 
@@ -104,12 +113,15 @@ private:
     ServiceList *services();
     void connectStores();
     QList<QUuid> masterOrder() const;
+    // Returns the play order without its blank steps, because an arrangement can't hold them.
     QList<QUuid> effectiveSequence() const;
+    bool hasOwnOrder() const { return !m_order.steps().isEmpty(); }
+    bool commitOrder(const visualis::ItemOrder &order);
+    bool refuse(const QString &why);   // sets `error`; always false
     QUuid effectiveNamedId() const;
     QUuid defaultNamedId() const;
-    // Ensures `candidate` has a mutable named arrangement matching the active view; preserves
-    // the song's Master order as "Default" when creating a service-specific arrangement on a
-    // song that had no arrangements yet, so the Library default is never hijacked.
+    // Makes sure `candidate` has a mutable named arrangement that matches the active view. Don't call
+    // it for an item with its own order. commitOrder changes that order.
     visualis::Arrangement *ensureMutableArrangement(visualis::Song &candidate, QUuid &outId, bool &bindServiceItem);
     bool mutateActiveSequence(const std::function<bool(visualis::Arrangement &)> &edit);
     bool commitSong(visualis::Song &&candidate, const QUuid &bindServiceTo = {}, bool clearServiceToDefault = false);
@@ -128,6 +140,6 @@ private:
     bool m_servicesConnected = false;
 
     visualis::Song m_song;
-    QList<QUuid> m_customSteps;
+    visualis::ItemOrder m_order;   // the service item's Planning Center order; no steps if it has none
     QString m_error;
 };

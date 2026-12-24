@@ -68,6 +68,23 @@ private slots:
         QCOMPARE(r.summary(), QStringLiteral("Kept 1 of your edits."));
     }
 
+    // The Arrangements bar in Show edits the order on the item, including its blank steps (#596).
+    void anEditedOrderIsKept()
+    {
+        const PcoItem planned = song("1", "Amazing Grace", {"Intro", "Verse 1", "Chorus"});
+        Service mine = local({planned});
+        const QStringList edited{"Intro", "Verse 1", "Chorus", "Bridge"};
+        mine.items[0].customSequence = edited;
+        const ReimportResult same = mergeReimport(mine, import({planned}));
+        QCOMPARE(same.service.items[0].customSequence, edited);
+
+        const ReimportResult r = mergeReimport(mine, import({song("1", "Amazing Grace", {"Intro", "Chorus"})}));
+        QCOMPARE(r.service.items[0].customSequence, edited);
+        QCOMPARE(kinds(r), QList<CK>{CK::KeptEdit});
+        QVERIFY2(r.changes[0].detail.contains("kept “Intro, Verse 1, Chorus, Bridge”; Planning Center has “Intro, Chorus”"),
+                 qPrintable(r.changes[0].detail));
+    }
+
     void localWorkIsNeverTouched()
     {
         Service mine = local({song("1", "Amazing Grace"), plain("2", "Welcome")});
@@ -129,6 +146,93 @@ private slots:
         QCOMPARE(r.service.items[0].overrides, mine.items[0].overrides);
         QCOMPARE(kinds(r), (QList<CK>{CK::Relink, CK::Changed}));
         QCOMPARE(r.summary(), QStringLiteral("1 changed, 1 needs a song again."));
+    }
+
+    // The operator's order was for the old song, so it goes with it, and the line says so (#596). The two songs'
+    // orders can have the same labels, and then Planning Center's order didn't change.
+    void anotherSongInItsPlaceDropsTheEditedOrder_data()
+    {
+        QTest::addColumn<QStringList>("edited");
+        QTest::addColumn<QStringList>("now");
+        QTest::addColumn<bool>("said");
+        const QStringList planned{"Intro", "Verse 1", "Chorus"}, added = planned + QStringList{"Bridge"};
+        const QStringList another{"Verse 1", "Chorus", "Verse 2"};
+        QTest::newRow("another order") << added << another << true;
+        QTest::newRow("the same labels") << added << planned << true;
+        QTest::newRow("no order") << added << QStringList() << true;
+        QTest::newRow("an arrangement was picked") << QStringList() << another << true;
+        QTest::newRow("edited to the new order") << another << another << false;
+        QTest::newRow("not edited") << planned << another << false;
+    }
+
+    void anotherSongInItsPlaceDropsTheEditedOrder()
+    {
+        QFETCH(QStringList, edited);
+        QFETCH(QStringList, now);
+        QFETCH(bool, said);
+        const QStringList planned{"Intro", "Verse 1", "Chorus"};
+        Service mine = local({song("1", "Amazing Grace", planned)});
+        mine.items[0].kind = Kind::Song;
+        mine.items[0].ref = QUuid::createUuid();
+        mine.items[0].customSequence = edited;
+        PcoItem other = song("1", "Amazing Grace", now);   // so only the order can change
+        other.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({other}));
+        QCOMPARE(r.service.items[0].customSequence, now);
+        QVERIFY(!kinds(r).contains(CK::KeptEdit));
+        QCOMPARE(r.changes[0].kind, CK::Relink);
+        QCOMPARE(r.changes[0].detail, said ? QStringLiteral("Your changes to the old song's order aren't kept.") : QString());
+        const std::optional<ReimportChange> line = changeFor(r, "sequence");
+        QCOMPARE(line.has_value(), edited == planned);   // an order nobody edited just changes
+    }
+
+    // An item is a placeholder again once its song is deleted from the library. Its order stays, for the same song.
+    void aDeletedSongsOrderIsForThatSong_data()
+    {
+        QTest::addColumn<bool>("anotherSong");
+        QTest::addColumn<bool>("edited");
+        QTest::addColumn<bool>("kept");
+        QTest::addColumn<QList<CK>>("lines");
+        QTest::newRow("another song, edited") << true << true << false << QList<CK>{CK::Relink};
+        QTest::newRow("another song, not edited") << true << false << false << QList<CK>{CK::Changed};
+        QTest::newRow("the same song, edited") << false << true << true << QList<CK>{CK::KeptEdit};
+        QTest::newRow("the same song, not edited") << false << false << false << QList<CK>{CK::Changed};
+    }
+
+    void aDeletedSongsOrderIsForThatSong()
+    {
+        QFETCH(bool, anotherSong);
+        QFETCH(bool, edited);
+        QFETCH(bool, kept);
+        QFETCH(QList<CK>, lines);
+        Service mine = local({song("1", "Amazing Grace", {"Intro", "Verse 1", "Chorus"})});
+        QCOMPARE(mine.items[0].kind, Kind::Placeholder);
+        if (edited)
+            mine.items[0].customSequence << "Bridge";
+        const QStringList order = mine.items[0].customSequence, now{"Verse 1", "Chorus", "Verse 2"};
+        PcoItem fresh = song("1", "Amazing Grace", now);
+        if (anotherSong)
+            fresh.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({fresh}));
+        QCOMPARE(r.service.items[0].customSequence, kept ? order : now);
+        QCOMPARE(kinds(r), lines);
+        if (lines.first() == CK::Relink)
+            QCOMPARE(r.changes[0].detail, QStringLiteral("Your changes to the old song's order aren't kept."));
+        QVERIFY(r.linkable.contains(mine.items[0].id));
+    }
+
+    // The operator made the item a text slide, so another song there changes nothing about it.
+    void anItemThatIsntASongAnyMoreKeepsItsOrder()
+    {
+        Service mine = local({song("1", "Amazing Grace")});
+        mine.items[0].kind = Kind::Text;
+        const QStringList order = mine.items[0].customSequence << "Bridge";
+        PcoItem other = song("1", "Amazing Grace", {"Verse 2"});
+        other.song->id = "s-other";
+        const ReimportResult r = mergeReimport(mine, import({other}));
+        QCOMPARE(r.service.items[0].kind, Kind::Text);
+        QCOMPARE(r.service.items[0].customSequence, order);
+        QVERIFY(!kinds(r).contains(CK::Relink));
     }
 
     void aRemovedItemIsFlaggedAndCanComeBack()

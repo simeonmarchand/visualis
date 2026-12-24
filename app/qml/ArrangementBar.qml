@@ -73,13 +73,16 @@ Rectangle {
         }
     }
 
+    // The labels of the order's blank steps, each listed once. A new arrangement can't hold these steps (#596).
+    readonly property var blankStepLabels: editor.sequence.filter(step => step.isBlank).map(step => step.label)
+                                                 .filter((label, i, all) => all.indexOf(label) === i)
+
     function stepGroupIds(): var {
         return editor.sequence.map(step => step.groupId)
     }
 
     // Edits the order. Asks first if the edit takes the live slide off the screen (#580, #595).
-    // `groupIds` are the groups the edit leaves in the order. `removed` is the group it takes a step from, or "". Any
-    // edit to a Planning Center order drops its blank steps.
+    // `groupIds` are the groups that the edit leaves in the order. `removed` is the group that loses a step, or "".
     function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
         orderDialog.active = true
         const question = orderDialog.item as AirEditDialog
@@ -108,7 +111,7 @@ Rectangle {
     }
 
     function removeStep(index: int, groupId: string, label: string) {
-        changeOrder("Remove \"" + label + "\" from the order?", "Remove", stepGroupIds().filter((id, i) => i !== index), groupId,
+        changeOrder("Remove \"" + label + "\" from the order?", "Remove", editor.groupIdsAfterRemove(index), groupId,
                     () => editor.removeStep(index))
     }
 
@@ -117,10 +120,11 @@ Rectangle {
                     () => editor.resetToMasterOrder())
     }
 
-    // The new arrangement copies the order.
+    // The new arrangement copies the order without its blank steps.
     function createArrangement(name: string) {
         changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
-                    stepGroupIds(), "", () => editor.createArrangement(name))
+                    editor.newArrangementGroupIds(), "",
+                    () => editor.createArrangement(name))
     }
 
     Loader {
@@ -513,6 +517,18 @@ Rectangle {
                     onClicked: bar.cancelNameEdit(true)
                 }
 
+                Text {
+                    objectName: "blankStepsNote"
+                    visible: bar.nameMode === "create" && bar.blankStepLabels.length > 0
+                    width: Math.min(implicitWidth, 320)
+                    height: 26
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    text: "Blank steps (" + bar.blankStepLabels.join(", ") + ") aren't copied."
+                    font: Theme.fontCaption
+                    color: Theme.textSecondary
+                }
+
                 VButton {
                     objectName: "newArrangementButton"
                     visible: bar.nameMode === ""
@@ -724,6 +740,9 @@ Rectangle {
                             required property int index
                             objectName: "sequenceStepChip_" + index
 
+                            // True if the song has no group for this step, such as a Planning Center "Intro".
+                            // The chip then has an outline, with no fill or color bar.
+                            readonly property bool isBlank: modelData.isBlank
                             readonly property color accentCol: Theme.groupFill(modelData.color ?? "")
                             readonly property bool isBeingDragged: dragState.source === "sequence" && dragState.fromIndex === index
                             readonly property bool hovered: stepArea.containsMouse || removeArea.containsMouse
@@ -732,14 +751,20 @@ Rectangle {
                             width: stepChipRow.implicitWidth + 12
                             radius: Theme.radiusSm
                             opacity: isBeingDragged ? 0.30 : 1.0
-                            color: hovered ? Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.38)
+                            color: isBlank ? "transparent"
+                                 : hovered ? Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.38)
                                            : Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.25)
                             border.width: 1
                             border.color: hovered ? accentCol
                                                   : Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.60)
 
+                            ToolTip.visible: isBlank && stepArea.containsMouse && !bar.dragging
+                            ToolTip.delay: 600
+                            ToolTip.text: "A blank slide. The song has no group for it."
+
                             // Left color bar matching SlideTile's group badge.
                             Rectangle {
+                                visible: !stepChip.isBlank
                                 anchors.left: parent.left
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
@@ -770,7 +795,7 @@ Rectangle {
                                 Text {
                                     text: stepChip.modelData.label ?? ""
                                     font: Theme.fontCaption
-                                    color: Theme.textPrimary
+                                    color: stepChip.isBlank ? Theme.textSecondary : Theme.textPrimary
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
 
@@ -837,7 +862,7 @@ Rectangle {
             text: editor.error
             font: Theme.fontCaption
             color: Theme.warning
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap   // a long group name can be in it
         }
     }
 

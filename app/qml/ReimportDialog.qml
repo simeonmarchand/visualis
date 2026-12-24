@@ -6,7 +6,8 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // What a re-import would change (#56), shown before anything is saved: Apply or Cancel.
-// The operator's own edits are always kept; the list says where Planning Center differs.
+// The operator's own edits are kept, except the linked song and its edited order when Planning Center
+// has put another song there. The list says so, and it says where Planning Center differs.
 VDialog {
     id: dialog
     objectName: "reimportDialog"
@@ -37,7 +38,7 @@ VDialog {
         case "keptPosition":
             return { text: c.title + ": kept where you put it; Planning Center moved it", color: Theme.textTertiary, muted: true }
         case "relink":
-            return { text: c.title + ": Planning Center has another song here, so it needs a song again", color: Theme.warning, muted: false }
+            return { text: c.title + ": Planning Center has another song here, so it needs a song again" + (c.detail !== "" ? ". " + c.detail : ""), color: Theme.warning, muted: false }
         case "changedButDeleted":
         case "linked":
             return { text: c.title + ": " + c.detail, color: Theme.accent, muted: false }

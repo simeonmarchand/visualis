@@ -2,8 +2,8 @@
 
 #include "live/slidelabel.h"
 #include "scripture/itempassage.h"
+#include "service/itemorder.h"
 #include "service/servicestore.h"
-#include "song/labels.h"
 #include "song/songlimits.h"
 #include "template/overrides.h"
 
@@ -15,39 +15,18 @@ namespace visualis {
 
 namespace {
 
-// The id of the blank group customSteps adds for lyricless label `label` of item `itemId`. Named
-// from the item and label, so it's the same id each time the service loads.
-QUuid stepGroupId(const QUuid &itemId, const QString &label)
-{
-    return QUuid::createUuidV5(itemId, label.trimmed().toLower());
-}
-
-// This service's order for a song, from its Planning Center labels (#55). Labels match
-// groups forgivingly (matchSequence: "Pre Chorus 1" finds "PreChorus"). A lyric-less label
-// the song has no group for (Intro, Turnaround, Ending) gets a blank group of its own, added
-// to `song`, so the operator still lands on it; other unmatched labels are left out. Empty
-// when no label names one of the song's own groups.
+// Builds this service's order for a song from its Planning Center labels (ItemOrder). Adds a group to
+// `song` for each blank step, so the operator can still go to it. Repeats of a blank step share one group.
 QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &labels)
 {
-    const SequenceMatch match = matchSequence(labels, song.groups);
-    QList<QUuid> steps;
-    bool any = false;
+    const ItemOrder order(song.groups, itemId, labels);
     QList<Group> blanks;
-    for (int i = 0; i < labels.size(); ++i) {
-        if (!match.steps[i].isNull()) {
-            steps << match.steps[i];
-            any = true;
-        } else if (isLyricless(labels[i])) {
-            const QUuid id = stepGroupId(itemId, labels[i]);
-            if (std::none_of(blanks.cbegin(), blanks.cend(), [&](const Group &g) { return g.id == id; }))
-                blanks << Group{id, labels[i].trimmed(), {}, {QString()}};
-            steps << id;
-        }
+    for (const OrderStep &step : order.steps()) {
+        if (step.isBlank() && std::ranges::find(blanks, step.groupId, &Group::id) == blanks.cend())
+            blanks << Group{step.groupId, step.blankLabel, {}, {QString()}};
     }
-    if (!any)
-        return {};
     song.groups << blanks;
-    return steps;
+    return order.groupIds();
 }
 
 // The text goes in the "main" region, which isRequiredRegion stops a template from losing. A
@@ -391,7 +370,7 @@ bool isStoredSongSlide(const LiveItem &live, const LiveSlide &s)
     // Only a custom sequence adds blank groups, and only for lyricless labels, so most slides skip
     // the hash.
     return !live.source || live.source->customSequence.isEmpty() || !isLyricless(group->label)
-           || group->id != stepGroupId(live.source->id, group->label);
+           || group->id != blankStepId(live.source->id, group->label);
 }
 
 QVariantMap songSlideFields(const LiveItem &live, const LiveSlide &s, const QUuid &songId)
