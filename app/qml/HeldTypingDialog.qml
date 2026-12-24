@@ -7,9 +7,14 @@ ConfirmDialog {
     id: dialog
 
     property string songId: ""
-    // The operator chose Apply. Main opens the song in the session first, so that Apply is an undo step there.
-    signal applying(string songId)
-    // The operator applied or discarded the typing, so Edit can open the song.
+    // What `message` says about the song (HeldTyping::changeFor). Apply replaces newer lyrics only if the
+    // operator read about them here.
+    property int seen: 0
+    property bool answered: false
+    // The operator chose Apply or Discard. Main opens the song in the session first, so that Undo can take
+    // it back.
+    signal opening(string songId)
+    // The operator applied or discarded the typing, or it was saved meanwhile, so Edit can open the song.
     signal settled(string songId)
 
     title: "Apply your typing in Reflow?"
@@ -22,9 +27,15 @@ ConfirmDialog {
         if (!HeldTyping.holds(id))
             return false
         songId = id
-        message = HeldTyping.messageFor(id) + " Edit shows the saved song, without your typing."
+        answered = false
+        refresh()
         open()
         return true
+    }
+
+    function refresh() {
+        seen = HeldTyping.changeFor(songId)
+        message = HeldTyping.messageFor(songId) + " Edit shows the saved song, without your typing."
     }
 
     // Asks again if Apply couldn't save the typing, for example because the lyrics changed after it began.
@@ -34,22 +45,30 @@ ConfirmDialog {
     }
 
     onAccepted: {
-        applying(songId)
-        HeldTyping.apply(songId)
+        answered = true
+        opening(songId)
+        HeldTyping.apply(songId, seen)
         Qt.callLater(finish)
     }
     onAlternate: {
+        answered = true
+        opening(songId)
         HeldTyping.discard(songId)
         Qt.callLater(finish)
     }
 
-    // There is nothing left to ask, for example because the song stopped being live.
     Connections {
         target: HeldTyping
-        enabled: dialog.visible
+        enabled: dialog.visible && !dialog.answered
         function onChanged() {
-            if (!HeldTyping.holds(dialog.songId))
-                dialog.close()
+            if (HeldTyping.holds(dialog.songId)) {
+                dialog.refresh()
+                return
+            }
+            // There is nothing left to ask, for example because the song stopped being live.
+            dialog.answered = true
+            dialog.close()
+            dialog.settled(dialog.songId)
         }
     }
 }

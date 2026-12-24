@@ -1,10 +1,12 @@
 #pragma once
 
 #include "library/edithistory.h"
+#include "library/library.h"
 #include "library/slidesession.h"
 #include "live/slidechange.h"
 #include "song/grouplist.h"
 #include "song/song.h"
+#include "song/songstore.h"
 #include "template/template.h"
 
 #include <QObject>
@@ -143,6 +145,9 @@ public:
     // `credits`. Credits missing from `fields` keep their values. Logs any unknown name.
     Q_INVOKABLE void setCredits(const QVariantMap &fields);
     Q_INVOKABLE void applyLyrics(const QString &text);
+    // Like applyLyrics, but if the library doesn't take the save, the song stays as it was and nothing is
+    // tried again. Reflow's typing uses it (#581): by the time of another try, the song can be live.
+    visualis::SongStore::Result saveLyrics(const QString &text, visualis::Library::Transaction::Lock lock);
     // The key of the slide a cursor at `position` in lyrics text is on, as applyLyrics reads
     // the text; "" if the song has no such slide (yet).
     Q_INVOKABLE QString slideKeyAt(const QString &text, int position) const;
@@ -352,6 +357,10 @@ private:
     // `selectedBefore` as its selection, or else the slides selected now.
     void save(const QString &mergeKey = {}, const std::optional<QList<SlideRef>> &selectedBefore = {},
               qint64 mergeMs = History::kMergeMs);
+    // What save() does once the library has answered with `r`.
+    void finishSave(const visualis::SongStore::Result &r, const QString &mergeKey,
+                    const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs);
+    void takeLyrics(const QString &text);   // into m_song, for the two above
     // The group holding the slide, or null if the slide is gone.
     const visualis::Group *groupOf(const SlideRef &slide) const;
     std::optional<SlideRef> parseSlideKey(const QString &key) const { return parseSlideKey(m_song, key); }

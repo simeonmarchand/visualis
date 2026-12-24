@@ -258,11 +258,16 @@ void SongEditor::showSong(const std::optional<Song> &song, const QString &error)
 
 void SongEditor::save(const QString &mergeKey, const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs)
 {
-    const bool held = m_pending == Pending::SongBusy || m_pending == Pending::SongRefused;
     SongLibrary *lib = library();
     // From the GUI thread, often mid-service: never wait on another program's lock.
-    const SongStore::Result r = lib ? lib->saveSong(m_song)
-                                    : SongStore::Result{false, QStringLiteral("no library")};
+    finishSave(lib ? lib->saveSong(m_song) : SongStore::Result{false, QStringLiteral("no library")},
+               mergeKey, selectedBefore, mergeMs);
+}
+
+void SongEditor::finishSave(const SongStore::Result &r, const QString &mergeKey,
+                            const std::optional<QList<SlideRef>> &selectedBefore, qint64 mergeMs)
+{
+    const bool held = m_pending == Pending::SongBusy || m_pending == Pending::SongRefused;
     if (r.ok)
         m_error.clear();
     else if (r.busy)
@@ -376,6 +381,37 @@ void SongEditor::applyLyrics(const QString &text)
     if (!loaded() || text == lyricsText(m_song))
         return;
     const QList<SlideRef> selectedBefore = m_selected;
+    takeLyrics(text);
+    // Reflow applies typing at each pause. The pauses of one burst of typing make one undo step.
+    save(QStringLiteral("lyrics"), selectedBefore, kTypingMergeMs);
+}
+
+SongStore::Result SongEditor::saveLyrics(const QString &text, Library::Transaction::Lock lock)
+{
+    SongLibrary *lib = library();
+    if (!loaded() || !lib)
+        return {false, QStringLiteral("The song isn't open.")};
+    if (text == lyricsText(m_song))
+        return {true, {}};
+    const Song song = m_song;
+    const QList<SlideRef> selected = m_selected;
+    const QStringList warnings = m_warnings;
+    const QUuid arrangement = m_arrangement;
+    takeLyrics(text);
+    const SongStore::Result r = lib->saveSong(m_song, lock);
+    if (r.ok) {
+        finishSave(r, QStringLiteral("lyrics"), selected, kTypingMergeMs);
+    } else {
+        m_song = song;
+        m_selected = selected;
+        m_warnings = warnings;
+        m_arrangement = arrangement;
+    }
+    return r;
+}
+
+void SongEditor::takeLyrics(const QString &text)
+{
     LyricsEdit edit = applyLyricsText(m_song, text, groupList().list());
     m_song = edit.song;
     m_warnings = edit.warnings;
@@ -388,8 +424,6 @@ void SongEditor::applyLyrics(const QString &text)
     }
     m_selected = selected;
     fitArrangement();
-    // Reflow applies typing at each pause. The pauses of one burst of typing make one undo step.
-    save(QStringLiteral("lyrics"), selectedBefore, kTypingMergeMs);
 }
 
 QString SongEditor::slideKeyAt(const QString &text, int position) const

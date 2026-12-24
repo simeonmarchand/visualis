@@ -27,6 +27,10 @@ class ReflowTyping : public QObject, public QQmlParserStatus
     // These are HeldTyping::summaryFor and messageFor. They are "" when nothing is held.
     Q_PROPERTY(QString summary READ summary NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
+    Q_PROPERTY(QString problem READ problem NOTIFY changed)   // HeldTyping::problemFor
+    // The field's document. When held typing is saved, its undo steps are cleared, so Undo takes back the
+    // whole change.
+    Q_PROPERTY(QQuickTextDocument *document MEMBER m_document)
     // Undo and Redo in Reflow. While typing is held, they undo and redo that typing, and Discard is one of
     // the steps. Otherwise they are the session's.
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY historyChanged)
@@ -45,6 +49,7 @@ public:
     bool held() const { return m_held && m_held->holds(m_from.songId); }
     QString summary() const { return m_held ? m_held->summaryFor(m_from.songId) : QString(); }
     QString message() const { return m_held ? m_held->messageFor(m_from.songId) : QString(); }
+    QString problem() const { return m_held ? m_held->problemFor(m_from.songId) : QString(); }
     bool canUndo() const;
     bool canRedo() const;
 
@@ -58,9 +63,8 @@ public:
     Q_INVOKABLE void endTypingStep();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
-    // Calls HeldTyping::apply. If the song took the typing, this also clears the undo steps of the field's
-    // own `document`, so Undo takes back the whole change.
-    Q_INVOKABLE void apply(QQuickTextDocument *document = nullptr);
+    // Calls HeldTyping::apply with what the bar tells the operator now.
+    Q_INVOKABLE void apply();
     Q_INVOKABLE void discard();
 
 signals:
@@ -70,19 +74,27 @@ signals:
     void textReset();
 
 private:
+    // The field's text at an undo step, with the lyrics that it was typed on. Undo can bring back typing from
+    // before the song changed elsewhere, and it must still count as older (#581).
+    struct Typed {
+        QString text;
+        QString base;
+    };
     void follow(HeldTyping *heldTyping);
     void followSession();
-    void take(const QString &text);
+    void take(const Typed &typed);
+    Typed now() const;   // what the field shows
     void sessionTook(const QString &text);   // the field's text is the song's lyrics now
-    void showStep(const QString &text);      // an undo or redo step
+    void showStep(const Typed &step);      // an undo or redo step
     bool sessionHasSong() const;
 
     QPointer<HeldTyping> m_held;
     SongEditor *m_session = nullptr;
+    QPointer<QQuickTextDocument> m_document;
     // The session's song when it was last read. New typing starts from it. `base` has its lyrics.
     HeldText m_from;
     QString m_clean;   // the field's text then, which can differ from the lyrics in its spacing
     std::optional<QString> m_pending;   // typed, waiting for the pause
-    visualis::EditHistory<QString, int> m_history;
+    visualis::EditHistory<Typed, int> m_history;
     QTimer m_pause;
 };

@@ -28,7 +28,10 @@ class LiveState;
 //  - If the song's lyrics changed after the typing began, the typing stays held until Apply or Discard. Only
 //    Apply replaces the newer lyrics. Changes to the rest of the song, such as its credits, are kept.
 //  - If the song was deleted, the typing stays until the operator copies or dismisses it.
+//  - Only a retry from here saves typing that a busy library didn't take, because by then the song can be live.
 //  - Typing belongs to its song's library. While another library is open, the typing is kept but not shown.
+//    If its library's folder is gone when a library opens, it goes to this one if the song is here. Otherwise
+//    the operator can copy or dismiss it.
 //  - The app saves held typing when it quits, without changing the outputs.
 //  - A small file keeps the held typing through a crash. The app doesn't save typing read from that file by
 //    itself until the song has been live and no longer is.
@@ -37,7 +40,7 @@ class HeldTyping : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // The banner's message about the first deleted song that still has typing. It is "" if there is none.
+    // The banner's message about the first typing whose song is gone. It is "" if there is none.
     Q_PROPERTY(QString deletedMessage READ deletedMessage NOTIFY changed)
 
 public:
@@ -61,11 +64,13 @@ public:
     void setSession(SongEditor *session);
     // The session opened another song, or the lyrics of this one changed.
     void sessionReset();
-    // Holds `typing`, or replaces the text held for its song. If the song isn't live, the app saves it soon.
+    // Holds `typing`, or replaces the typing held for its song. If the song isn't live, the app saves it soon.
     void hold(const HeldText &typing);
+    // The library didn't take the typing held for this song. If it was busy, it's tried again.
+    void notSaved(const QString &songId, const visualis::SongStore::Result &result);
     // Whether typing in this song has to be held.
     bool mustHold(const QString &songId) const;
-    std::optional<QString> heldText(const QString &songId) const;
+    std::optional<HeldText> heldTyping(const QString &songId) const;
     // The operator typed the song's own lyrics again.
     void drop(const QString &songId);
     const SongLibrary *songLibrary() const { return m_songs; }
@@ -75,10 +80,15 @@ public:
     // Why the typing is held. One is a few words for the bar, and the other is a full sentence.
     QString summaryFor(const QString &songId) const;
     Q_INVOKABLE QString messageFor(const QString &songId) const;
-    // Saves song `songId`'s held typing. Returns false if nothing was held or it isn't saved. A session that
-    // can't save it yet keeps it like any other edit, and shows why. If the lyrics changed after the typing
-    // began, `messageFor` says so and nothing is replaced. A second call then replaces them.
-    Q_INVOKABLE bool apply(const QString &songId);
+    // Why the library didn't take the typing, or "".
+    QString problemFor(const QString &songId) const;
+    // Names the newer lyrics that `messageFor` tells about now. It is 0 if the lyrics haven't changed.
+    Q_INVOKABLE int changeFor(const QString &songId) const;
+    // Saves song `songId`'s held typing. Returns false if nothing was held or it isn't saved yet. `seen` is
+    // the changeFor that the operator was shown when they chose Apply. Newer lyrics are replaced only if
+    // they are still that change. Otherwise the typing stays held, and `messageFor` says so. If the library is
+    // busy, the save is tried again under the same rule.
+    Q_INVOKABLE bool apply(const QString &songId, int seen);
     Q_INVOKABLE void discard(const QString &songId);
 
     QString deletedMessage() const;
@@ -101,8 +111,12 @@ private:
     struct Entry {
         HeldText typing;
         Stored stored = Stored::Same;
-        bool waits = false;       // from the last run, or refused by the library: only Apply saves it
-        bool inSession = false;   // the session has the text but the library doesn't yet
+        QString newer;     // the song's lyrics, when `stored` is Changed
+        int change = 0;    // see changeFor
+        bool waits = false;     // from the last run, or refused by the library: only Apply saves it
+        bool applied = false;   // the operator chose Apply, and a busy library hasn't taken it yet
+        int seen = 0;           // the change that Apply can replace
+        QString problem;
     };
 
     // The entry for a song of library `folder`, or of the open library.
@@ -112,7 +126,9 @@ private:
     void remove(const QString &songId, const QString &folder);
     bool savesItself(const Entry &e) const;
     bool sessionHas(const QString &songId) const;
-    bool save(const QString &songId, bool replaceNewer, visualis::Library::Transaction::Lock lock);
+    void compare(Entry &e, const QString &lyrics);
+    bool save(const QString &songId, visualis::Library::Transaction::Lock lock);
+    void adoptOrphans();
     void saveDue(visualis::Library::Transaction::Lock lock);
     void nameUnsaved(QStringList *busy, QStringList *unapplied);
     void checkLater(bool stored);
@@ -127,7 +143,9 @@ private:
     QTimer m_check;   // queued, so a slide key is done before anything is saved
     QTimer m_retry;
     bool m_checkStored = false;
+    bool m_checkFolders = true;   // since a library opened
+    int m_changes = 0;
     QString m_path;
-    QList<HeldText> m_written;   // what the file has
+    std::optional<QList<HeldText>> m_written;   // what the file has
     bool m_warnedWriteFailure = false;
 };

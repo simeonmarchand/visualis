@@ -36,6 +36,7 @@ HeldTyping::HeldTyping(LiveState *live, SongLibrary *songs, QObject *parent)
     connect(&m_retry, &QTimer::timeout, this, &HeldTyping::check);
     connect(live, &LiveState::changed, this, [this] { checkLater(false); });
     connect(songs, &SongLibrary::storedSongsChanged, this, [this] { checkLater(true); });
+    connect(songs, &SongLibrary::libraryChanged, this, [this] { m_checkFolders = true; });   // checked with the songs
     connect(songs, &SongLibrary::heldEditsWanted, this, &HeldTyping::nameUnsaved);
 }
 
@@ -47,34 +48,15 @@ HeldTyping *HeldTyping::create(QQmlEngine *qml, QJSEngine *)
 
 void HeldTyping::setSession(SongEditor *session)
 {
-    if (m_session)
-        disconnect(m_session, nullptr, this, nullptr);
     m_session = session;
-    if (!session)
-        return;
-    connect(session, &SongEditor::heldEditSaved, this, [this] {
-        const QString songId = m_session->songId();
-        if (const Entry *e = find(songId); e && e->inSession)
-            remove(songId, m_songs->folder());
-    });
-    sessionReset();
+    if (session)
+        sessionReset();
 }
 
 void HeldTyping::sessionReset()
 {
-    const QString songId = m_session->songId(), lyrics = m_session->lyrics();
-    // An undo took the session back to the lyrics before an edit that it couldn't save.
-    if (const Entry *e = find(songId); e && e->inSession && e->typing.base == lyrics)
-        remove(songId, m_songs->folder());
-    for (Entry &e : m_entries) {
-        const bool here = e.typing.songId == songId && e.typing.folder == m_songs->folder();
-        if (here) {
-            e.stored = e.typing.base == lyrics ? Stored::Same : Stored::Changed;
-        } else if (e.inSession) {   // the session left without saving it
-            e.inSession = false;
-            e.waits = true;
-        }
-    }
+    if (Entry *e = find(m_session->songId(), m_songs->folder()))
+        compare(*e, m_session->lyrics());
     checkLater(true);
     entriesChanged();
 }
@@ -94,9 +76,8 @@ const HeldTyping::Entry *HeldTyping::find(const QString &songId) const
 
 const HeldTyping::Entry *HeldTyping::firstDeleted() const
 {
-    const auto it = std::find_if(m_entries.cbegin(), m_entries.cend(), [this](const Entry &e) {
-        return e.stored == Stored::Deleted && e.typing.folder == m_songs->folder();
-    });
+    const auto it = std::find_if(m_entries.cbegin(), m_entries.cend(),
+                                 [](const Entry &e) { return e.stored == Stored::Deleted; });
     return it == m_entries.cend() ? nullptr : &*it;
 }
 
@@ -110,7 +91,7 @@ void HeldTyping::remove(const QString &songId, const QString &folder)
 // Whether the app saves the typing without asking the operator once its song isn't live.
 bool HeldTyping::savesItself(const Entry &e) const
 {
-    return e.typing.folder == m_songs->folder() && e.stored == Stored::Same && !e.waits && !e.inSession;
+    return e.typing.folder == m_songs->folder() && e.stored == Stored::Same && !e.waits;
 }
 
 bool HeldTyping::sessionHas(const QString &songId) const
@@ -125,26 +106,60 @@ bool HeldTyping::mustHold(const QString &songId) const
 
 void HeldTyping::hold(const HeldText &typing)
 {
-    if (Entry *e = find(typing.songId, typing.folder); e && !e->inSession) {
-        e->typing.text = typing.text;
-        e->waits = false;
-    } else {
-        remove(typing.songId, typing.folder);   // the session's, which this follows
-        m_entries << Entry{.typing = typing};
+    Entry *e = find(typing.songId, typing.folder);
+    if (!e) {
+        m_entries << Entry{};
+        e = &m_entries.last();
     }
+    e->typing = typing;
+    e->waits = e->applied = false;   // the operator chose Apply for the text before
+    e->problem.clear();
+    if (sessionHas(typing.songId) && typing.folder == m_songs->folder())
+        compare(*e, m_session->lyrics());
     entriesChanged();
     checkLater(false);
 }
 
-std::optional<QString> HeldTyping::heldText(const QString &songId) const
+void HeldTyping::notSaved(const QString &songId, const SongStore::Result &result)
 {
-    return holds(songId) ? std::optional(find(songId)->typing.text) : std::nullopt;
+    Entry *e = find(songId, m_songs->folder());
+    if (!e)
+        return;
+    if (result.busy) {
+        e->problem = QStringLiteral("Not saved yet: the library is in use by another program. Trying again.");
+        m_retry.start();
+    } else {
+        e->problem = QStringLiteral("Couldn't save: %1").arg(result.error);
+        e->applied = false;
+        e->waits = true;
+        qCWarning(lcHeldTyping).noquote()
+            << QStringLiteral("the held typing in \"%1\" was not saved: %2").arg(e->typing.title, result.error);
+    }
+    entriesChanged();
+}
+
+// Notes whether the song's lyrics are still the ones that the typing began from.
+void HeldTyping::compare(Entry &e, const QString &lyrics)
+{
+    if (lyrics == e.typing.base) {
+        e.stored = Stored::Same;
+        e.change = 0;
+    } else if (e.stored != Stored::Changed || e.newer != lyrics) {
+        e.stored = Stored::Changed;
+        e.newer = lyrics;
+        e.change = ++m_changes;
+    }
+}
+
+std::optional<HeldText> HeldTyping::heldTyping(const QString &songId) const
+{
+    return holds(songId) ? std::optional(find(songId)->typing) : std::nullopt;
 }
 
 bool HeldTyping::holds(const QString &songId) const
 {
     const Entry *e = find(songId);
-    return e && !e->inSession && e->stored != Stored::Deleted;
+    return e && e->stored != Stored::Deleted;
 }
 
 // This is short enough for the smallest window.
@@ -154,8 +169,9 @@ QString HeldTyping::summaryFor(const QString &songId) const
         return {};
     if (find(songId)->stored == Stored::Changed)
         return QStringLiteral("Song changed elsewhere");
-    return LiveDocument::editsReachLive(*m_live, songId) ? QStringLiteral("Changes not on screen")
-                                                         : QStringLiteral("Changes not saved");
+    return LiveDocument::editsReachLive(*m_live, songId) && find(songId)->problem.isEmpty()
+               ? QStringLiteral("Changes not on screen")
+               : QStringLiteral("Changes not saved");
 }
 
 QString HeldTyping::messageFor(const QString &songId) const
@@ -164,15 +180,31 @@ QString HeldTyping::messageFor(const QString &songId) const
         return {};
     if (find(songId)->stored == Stored::Changed)
         return QStringLiteral("The song's lyrics changed since you typed. Apply replaces them with yours.");
+    if (!find(songId)->problem.isEmpty())
+        return find(songId)->problem;
     return LiveDocument::editsReachLive(*m_live, songId) ? QStringLiteral("The audience doesn't see your changes yet.")
                                                          : QStringLiteral("Your changes aren't saved yet.");
+}
+
+QString HeldTyping::problemFor(const QString &songId) const
+{
+    return holds(songId) ? find(songId)->problem : QString();
+}
+
+int HeldTyping::changeFor(const QString &songId) const
+{
+    return holds(songId) ? find(songId)->change : 0;
 }
 
 QString HeldTyping::deletedMessage() const
 {
     const Entry *e = firstDeleted();
-    return e ? QStringLiteral("\"%1\" was deleted with typing in Reflow that wasn't applied.").arg(e->typing.title)
-             : QString();
+    if (!e)
+        return {};
+    return (e->typing.folder == m_songs->folder()
+                ? QStringLiteral("\"%1\" was deleted with typing in Reflow that wasn't applied.")
+                : QStringLiteral("Typing in Reflow for \"%1\" wasn't applied, and its library's folder is gone."))
+        .arg(e->typing.title);
 }
 
 void HeldTyping::copyDeleted() const
@@ -189,10 +221,15 @@ void HeldTyping::dismissDeleted()
     }
 }
 
-bool HeldTyping::apply(const QString &songId)
+bool HeldTyping::apply(const QString &songId, int seen)
 {
     emit settleWanted();
-    return holds(songId) && save(songId, /*replaceNewer=*/true, Library::Transaction::Lock::NowOrBusy);
+    if (!holds(songId))
+        return false;
+    Entry *e = find(songId, m_songs->folder());
+    e->applied = true;
+    e->seen = seen;
+    return save(songId, Library::Transaction::Lock::NowOrBusy);
 }
 
 void HeldTyping::drop(const QString &songId)
@@ -210,63 +247,50 @@ void HeldTyping::discard(const QString &songId)
     emit discarded(songId);
 }
 
-// `replaceNewer` means that the operator chose Apply. If they were told that the lyrics changed, replace them.
-bool HeldTyping::save(const QString &songId, bool replaceNewer, Library::Transaction::Lock lock)
+// Replaces newer lyrics only if the operator chose Apply after they were told about them.
+bool HeldTyping::save(const QString &songId, Library::Transaction::Lock lock)
 {
     const QString folder = m_songs->folder();
-    Entry *e = find(songId, folder);
-    const bool told = e && e->stored == Stored::Changed;   // before the refresh below, which can find the change
     const bool open = sessionHas(songId);
-    if (open) {
+    if (open)
         m_session->refreshFromLibrary();   // can come back through sessionReset
-        e = find(songId, folder);
-    }
+    Entry *e = find(songId, folder);
     if (!e || !m_songs->library())
         return false;
     const std::optional<Song> stored = m_songs->loadSong(QUuid::fromString(songId));
     if (!stored) {
         e->stored = Stored::Deleted;
+        e->applied = false;
         entriesChanged();
         return false;
     }
     // The session can hold an edit that it hasn't saved yet because the library is busy.
-    const QString now = open ? m_session->lyrics() : lyricsText(*stored);
-    if (now != e->typing.base && !(replaceNewer && told)) {
-        e->stored = Stored::Changed;
+    compare(*e, open ? m_session->lyrics() : lyricsText(*stored));
+    if (e->stored == Stored::Changed && !(e->applied && e->seen == e->change)) {
+        e->applied = false;
         entriesChanged();
         return false;
     }
     const HeldText typing = e->typing;
+    SongStore::Result r;
     if (open) {
         m_session->endTypingStep();
-        m_session->applyLyrics(typing.text);
+        r = m_session->saveLyrics(typing.text, lock);
         m_session->endTypingStep();
-        const bool saved = m_session->flush();
-        if (saved)
-            remove(songId, folder);
-        else if ((e = find(songId, folder)))
-            e->inSession = true;   // the session tries again, and shows why it isn't saved
-        entriesChanged();
-        emit sessionTook(typing.text);
-        return saved;
-    }
-    LyricsEdit edit = applyLyricsText(*stored, typing.text, m_songs->groupLibrary()->groups());
-    const SongStore::Result r = m_songs->saveSong(edit.song, lock);
-    if (r.ok) {
+    } else {
+        LyricsEdit edit = applyLyricsText(*stored, typing.text, m_songs->groupLibrary()->groups());
+        r = m_songs->saveSong(edit.song, lock);
         for (const QString &w : std::as_const(edit.warnings))
-            qCWarning(lcHeldTyping).noquote() << QStringLiteral("\"%1\": %2").arg(edit.song.title, w);
-        remove(songId, folder);
-        return true;
+            qCWarning(lcHeldTyping).noquote() << QStringLiteral("\"%1\": %2").arg(typing.title, w);
     }
-    if (r.busy) {
-        m_retry.start();
-    } else if ((e = find(songId, folder))) {
-        e->waits = true;
-        qCWarning(lcHeldTyping).noquote()
-            << QStringLiteral("the held typing in \"%1\" was not saved: %2").arg(typing.title, r.error);
+    if (!r.ok) {
+        notSaved(songId, r);
+        return false;
     }
-    entriesChanged();
-    return false;
+    remove(songId, folder);
+    if (open)
+        emit sessionTook(typing.text);
+    return true;
 }
 
 void HeldTyping::checkLater(bool stored)
@@ -286,22 +310,44 @@ void HeldTyping::check()
     saveDue(Library::Transaction::Lock::NowOrBusy);
 }
 
+// When a library opens, typing whose own library's folder is gone goes to the open one if the song is here,
+// where it waits for Apply. Otherwise the banner offers it. A folder that is only elsewhere stays alone.
+void HeldTyping::adoptOrphans()
+{
+    for (Entry &e : m_entries) {
+        if (e.typing.folder == m_songs->folder())
+            continue;
+        e.stored = Stored::Same;
+        if (QDir(e.typing.folder).exists())
+            continue;
+        // If the song has typing here too, one song can't have both.
+        if (find(e.typing.songId) || !m_songs->loadSong(QUuid::fromString(e.typing.songId))) {
+            e.stored = Stored::Deleted;
+        } else {
+            e.typing.folder = m_songs->folder();
+            e.waits = true;
+        }
+    }
+}
+
 // Compares each held song of the open library with the library's copy.
 void HeldTyping::checkStored()
 {
+    if (std::exchange(m_checkFolders, false))
+        adoptOrphans();
     if (m_session && find(m_session->songId()))
         m_session->refreshFromLibrary();   // so Reflow shows the lyrics that the audience sees
     QStringList done;
     for (Entry &e : m_entries) {
-        if (e.inSession || e.typing.folder != m_songs->folder())
+        if (e.typing.folder != m_songs->folder())
             continue;
         const std::optional<Song> song = m_songs->loadSong(QUuid::fromString(e.typing.songId));
         if (!song) {
             e.stored = Stored::Deleted;
             continue;
         }
-        const QString now = lyricsText(*song);
-        e.stored = now == e.typing.base ? Stored::Same : Stored::Changed;
+        const QString now = sessionHas(e.typing.songId) ? m_session->lyrics() : lyricsText(*song);
+        compare(e, now);
         if (e.stored == Stored::Changed
             && lyricsText(applyLyricsText(*song, e.typing.text, m_songs->groupLibrary()->groups()).song) == now)
             done << e.typing.songId;   // the song has the typing already
@@ -318,13 +364,15 @@ void HeldTyping::saveDue(Library::Transaction::Lock lock)
 {
     QStringList due;
     for (Entry &e : m_entries) {
-        if (e.typing.folder == m_songs->folder() && LiveDocument::editsReachLive(*m_live, e.typing.songId))
+        if (e.applied)
+            due << e.typing.songId;
+        else if (e.typing.folder == m_songs->folder() && LiveDocument::editsReachLive(*m_live, e.typing.songId))
             e.waits = false;   // once it's no longer live, it's saved
         else if (savesItself(e))
             due << e.typing.songId;
     }
     for (const QString &songId : std::as_const(due))
-        save(songId, /*replaceNewer=*/false, lock);
+        save(songId, lock);
     emit changed();   // the messages say whether the song is live
 }
 
@@ -341,7 +389,7 @@ void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
         // No backup can include a deleted song's typing. Its banner stays until the operator dismisses it.
         if (e.typing.folder != m_songs->folder() || e.stored == Stored::Deleted)
             continue;
-        const bool triedToSave = e.inSession
+        const bool triedToSave = e.applied
             || (savesItself(e) && !LiveDocument::editsReachLive(*m_live, e.typing.songId));
         *(triedToSave ? busy : unapplied) << e.typing.title;
     }
@@ -360,6 +408,8 @@ void HeldTyping::start(const QString &path)
         const QString aside = path + QStringLiteral(".unreadable");
         QFile::remove(aside);
         const bool kept = QFile::copy(path, aside);
+        if (kept && found.songs.isEmpty())
+            QFile::remove(path);   // or each start would copy it again
         qCWarning(lcHeldTyping).noquote() << QStringLiteral("held typing from the last run wasn't all read: %1%2")
                                                  .arg(found.error, kept ? QStringLiteral("; the file is kept as ") + aside : QString());
     }
@@ -382,19 +432,18 @@ void HeldTyping::finish()
         const QSignalBlocker quiet(m_songs);
         QStringList due;
         for (const Entry &e : std::as_const(m_entries)) {
-            if (savesItself(e))
+            if (savesItself(e) || e.applied)
                 due << e.typing.songId;
         }
         // The outputs close too, so this can wait for another program, as SongEditor's last save does.
         for (const QString &songId : std::as_const(due))
-            save(songId, /*replaceNewer=*/false, Library::Transaction::Lock::Wait);
+            save(songId, Library::Transaction::Lock::Wait);
     }
     m_check.stop();
     m_retry.stop();
     for (const Entry &e : std::as_const(m_entries)) {
-        if (!e.inSession)   // the session saves it as it closes, or logs it
-            qCWarning(lcHeldTyping).noquote()
-                << QStringLiteral("typing held in \"%1\" isn't saved; it's kept for the next start").arg(e.typing.title);
+        qCWarning(lcHeldTyping).noquote()
+            << QStringLiteral("typing held in \"%1\" isn't saved; it's kept for the next start").arg(e.typing.title);
     }
 }
 
@@ -406,7 +455,7 @@ void HeldTyping::entriesChanged()
     QList<HeldText> songs;
     for (const Entry &e : std::as_const(m_entries))
         songs << e.typing;
-    if (songs == m_written)
+    if (m_written == songs)
         return;
     if (const QString error = writeHeldTyping(m_path, songs); !error.isEmpty() && !m_warnedWriteFailure) {
         // This only matters after a crash. The typing is still held.

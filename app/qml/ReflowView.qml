@@ -22,6 +22,7 @@ SongSessionView {
     // Saves the typing after a pause, or holds it while the song is live (#581).
     readonly property ReflowTyping typing: ReflowTyping {
         session: view.session
+        document: lyricsArea.textDocument
         onTextReset: {
             view._settingText = true
             lyricsArea.text = text()
@@ -44,7 +45,7 @@ SongSessionView {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         autoRepeat: false
         enabled: view.visible && !view.showsReading && OpenDialogs.count === 0
-        onActivated: view.typing.apply(lyricsArea.textDocument)
+        onActivated: view.typing.apply()
     }
 
     // The slide the text cursor is on (#185). The preview shows it; nothing goes live.
@@ -109,7 +110,7 @@ SongSessionView {
                 variant: "primary"
                 compact: true
                 focusPolicy: Qt.NoFocus
-                onClicked: view.typing.apply(lyricsArea.textDocument)
+                onClicked: view.typing.apply()
                 VTooltip {
                     visible: applyButton.hovered
                     text: "Save, and show it to the audience (⌘Return)"
@@ -127,7 +128,7 @@ SongSessionView {
             objectName: "reflowProblems"
             Layout.fillWidth: true
             visible: text !== ""
-            text: view.problems
+            text: [view.problems, view.typing.problem].filter(s => s !== "").join("\n")
             wrapMode: Text.WordWrap
             color: Theme.warning
         }

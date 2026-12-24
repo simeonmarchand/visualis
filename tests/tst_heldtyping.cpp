@@ -88,7 +88,7 @@ private slots:
     {
         QVERIFY(m_services->goLive(0));
         type(song(0), "Amazing grace", "Typed");
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(!m_typing->held());
         QVERIFY(stored(song(0)).contains("Typed"));
         QTRY_VERIFY(m_live->currentText().contains("Typed"));
@@ -100,7 +100,7 @@ private slots:
     {
         QVERIFY(m_services->goLive(0));
         typeOnly(song(0), "Amazing grace", "Typed");
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
@@ -197,7 +197,7 @@ private slots:
         QVERIFY(stored(song(0)).contains("Newer"));
         QVERIFY(!stored(song(0)).contains("Typed"));
 
-        QVERIFY(m_held->apply(song(0)));   // the operator has read the message
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));   // the operator has read the message
         QVERIFY(stored(song(0)).contains("Typed"));
         QVERIFY(!stored(song(0)).contains("Newer"));
     }
@@ -208,11 +208,45 @@ private slots:
         QVERIFY(m_services->goLive(0));
         type(song(0), "Amazing grace", "Typed");
         saveElsewhere(song(0), "My chains are gone", "Newer");
-        QVERIFY(!m_held->apply(song(0)));
+        QVERIFY(!m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(m_typing->message().contains("changed"));
         QVERIFY(stored(song(0)).contains("Newer"));
         m_held->discard(song(0));
         QVERIFY(m_typing->text().contains("Newer"));
+    }
+
+    // Undo and Redo bring back typing from before the change, so it's still held against the older lyrics.
+    void typingBroughtBackByUndoStillKnowsTheSongChanged_data()
+    {
+        QTest::addColumn<bool>("discard");
+        QTest::newRow("Discard, Undo") << true;
+        QTest::newRow("Undo, Redo") << false;
+    }
+    void typingBroughtBackByUndoStillKnowsTheSongChanged()
+    {
+        QFETCH(bool, discard);
+        QVERIFY(m_services->goLive(0));
+        type(song(0), "Amazing grace", "Typed");
+        saveElsewhere(song(0), "My chains are gone", "Newer");
+        QTRY_VERIFY(m_typing->message().contains("changed"));
+        if (discard)
+            m_held->discard(song(0));
+        else
+            m_typing->undo();
+        QVERIFY(!m_typing->held());
+        QVERIFY(m_typing->text().contains("Newer"));
+        if (discard)
+            m_typing->undo();
+        else
+            m_typing->redo();
+        QVERIFY(m_typing->text().contains("Typed"));
+        QVERIFY2(m_typing->message().contains("changed"), qPrintable(m_typing->message()));
+
+        QVERIFY(m_services->goLive(1));
+        settleEvents();
+        QVERIFY(stored(song(0)).contains("Newer"));
+        QVERIFY(!stored(song(0)).contains("Typed"));
+        QVERIFY(m_typing->held());
     }
 
     void aChangeToTheRestOfTheSongIsKept()
@@ -222,7 +256,7 @@ private slots:
         Song edited = *m_songs->loadSong(QUuid::fromString(song(0)));
         edited.credits.authors = "Newton";
         QVERIFY(m_songs->saveSong(edited).ok);
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         const Song now = *m_songs->loadSong(QUuid::fromString(song(0)));
         QVERIFY(lyricsText(now).contains("Typed"));
         QCOMPARE(now.credits.authors, QStringLiteral("Newton"));
@@ -266,6 +300,39 @@ private slots:
 
     // --- A library that can't save
 
+    // Another program has the library while the operator types. The song goes live before the typing could
+    // be saved, so it's held from then on.
+    void typingThatWaitedForABusyLibraryNeverGoesOnScreen_data()
+    {
+        QTest::addColumn<bool>("wasLive");
+        QTest::newRow("typed before the song was live") << false;
+        QTest::newRow("held, then not live for a moment") << true;
+    }
+    void typingThatWaitedForABusyLibraryNeverGoesOnScreen()
+    {
+        QFETCH(bool, wasLive);
+        if (wasLive) {
+            QVERIFY(m_services->goLive(0));
+            type(song(0), "Amazing grace", "Typed");
+        }
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        if (wasLive) {
+            QVERIFY(m_services->goLive(1));
+            settleEvents();
+        } else {
+            type(song(0), "Amazing grace", "Typed");
+        }
+        QVERIFY(m_services->goLive(0));
+        const QString live = m_live->currentText();
+        QVERIFY(other.releaseLock());
+        QTest::qWait(HeldTyping::kRetryMs + 500);   // past every retry
+        QCOMPARE(m_live->currentText(), live);
+        QVERIFY(!stored(song(0)).contains("Typed"));
+        QVERIFY(m_typing->held());
+        QVERIFY(m_typing->text().contains("Typed"));
+    }
+
     void aBusyLibraryGetsItLater()
     {
         QVERIFY(m_services->goLive(0));
@@ -286,7 +353,8 @@ private slots:
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
-    // The session then has the text, and saves it like any other edit. The file keeps it until that's done.
+    // The operator chose Apply, so it's saved once the library is free, even though the song is live. The file
+    // keeps it until then.
     void applyInABusyLibraryKeepsTheFileUntilItIsSaved()
     {
         const QString path = m_dir.filePath("busy.json");
@@ -296,13 +364,50 @@ private slots:
         {
             OtherProgram other(m_songs->folder());
             QVERIFY(other.holdWriteLock());
-            QVERIFY(!m_held->apply(song(0)));   // not saved yet
-            QVERIFY(!m_typing->held());
-            QVERIFY2(m_editor->error().startsWith("Not saved yet"), qPrintable(m_editor->error()));
+            QVERIFY(!m_held->apply(song(0), m_held->changeFor(song(0))));   // not saved yet
+            QVERIFY(m_typing->held());
+            QVERIFY2(m_typing->message().startsWith("Not saved yet"), qPrintable(m_typing->message()));
             QVERIFY(QFile::exists(path));
             QVERIFY(other.releaseLock());
         }
         QTRY_VERIFY(!QFile::exists(path));
+        QVERIFY(stored(song(0)).contains("Typed"));
+        QVERIFY(!m_typing->held());
+        m_typing->undo();   // still one step
+        QVERIFY(!stored(song(0)).contains("Typed"));
+    }
+
+    // The song changes elsewhere before the library takes the Apply. The operator hasn't seen that.
+    void applyInABusyLibraryStopsAtANewerChange()
+    {
+        QVERIFY(m_services->goLive(0));
+        type(song(0), "Amazing grace", "Typed");
+        {
+            OtherProgram other(m_songs->folder());
+            QVERIFY(other.holdWriteLock());
+            QVERIFY(!m_held->apply(song(0), m_held->changeFor(song(0))));
+            QVERIFY(other.releaseLock());
+        }
+        saveElsewhere(song(0), "My chains are gone", "Newer");
+        QTest::qWait(HeldTyping::kRetryMs + 500);   // past the retry
+        QVERIFY(m_typing->held());
+        QVERIFY(m_typing->message().contains("changed"));
+        QVERIFY(stored(song(0)).contains("Newer"));
+        QVERIFY(!stored(song(0)).contains("Typed"));
+    }
+
+    // The operator was told about one change, and there was another before they chose Apply.
+    void applyReplacesOnlyTheChangeThatWasShown()
+    {
+        QVERIFY(m_services->goLive(0));
+        type(song(0), "Amazing grace", "Typed");
+        saveElsewhere(song(0), "My chains are gone", "Newer");
+        QTRY_VERIFY(m_typing->message().contains("changed"));
+        const int seen = m_held->changeFor(song(0));
+        saveElsewhere(song(0), "Newer", "Newest");
+        QVERIFY(!m_held->apply(song(0), seen));
+        QVERIFY(stored(song(0)).contains("Newest"));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
@@ -320,25 +425,26 @@ private slots:
         settleEvents();
         refuseSaves(false);
         m_editor->setSongId(song(0));
-        QCOMPARE(m_typing->message(), QStringLiteral("Your changes aren't saved yet."));
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY2(m_typing->message().startsWith("Couldn't save"), qPrintable(m_typing->message()));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
-    // When the session opens another song, it drops an edit that the library refused. The typing is held again.
     void aRefusedApplyIsStillThereAfterLeaving()
     {
         QVERIFY(m_services->goLive(0));
         type(song(0), "Amazing grace", "Typed");
         refuseSaves(true);
-        m_held->apply(song(0));
-        QVERIFY2(m_editor->error().startsWith("Couldn't save"), qPrintable(m_editor->error()));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("held typing in \"Song 1\" was not saved"));
+        QVERIFY(!m_held->apply(song(0), m_held->changeFor(song(0))));
+        QVERIFY2(m_typing->message().startsWith("Couldn't save"), qPrintable(m_typing->message()));
+        QVERIFY(m_typing->held());
         m_editor->setSongId(song(1));
         QVERIFY(m_held->holds(song(0)));
         refuseSaves(false);
         m_editor->setSongId(song(0));
         QVERIFY(m_typing->text().contains("Typed"));
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
@@ -400,7 +506,7 @@ private slots:
         m_editor->setSongId(song(0));
         bool menu = m_typing->canUndo();
         connect(m_typing.get(), &ReflowTyping::historyChanged, this, [&] { menu = m_typing->canUndo(); });
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         disconnect(m_typing.get(), &ReflowTyping::historyChanged, this, nullptr);
         QVERIFY(m_typing->canUndo());
         QVERIFY(menu);
@@ -411,11 +517,11 @@ private slots:
         QVERIFY(m_services->goLive(0));
         const QString before = m_typing->text();
         type(song(0), "Amazing grace", "First");
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         type(song(0), "how sweet", "Second");
         m_typing->endTypingStep();
         type(song(0), "the sound", "Third");
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         m_typing->undo();
         QVERIFY(m_typing->text().contains("First") && !m_typing->text().contains("Second"));
         QVERIFY(!stored(song(0)).contains("Third"));
@@ -462,7 +568,7 @@ private slots:
         QVERIFY(!QFile::exists(path));
         m_typing->settle();
         QVERIFY(QFile::exists(path));
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QVERIFY(!QFile::exists(path));
         type(song(0), "how sweet", "Again");
         QVERIFY(QFile::exists(path));
@@ -600,7 +706,7 @@ private slots:
                  QStringLiteral("Typing in Reflow waits in \"Song 1\". Apply or discard it first."));
         QVERIFY(m_typing->held());
         QVERIFY(!stored(song(0)).contains("Typed"));
-        QVERIFY(m_held->apply(song(0)));
+        QVERIFY(m_held->apply(song(0), m_held->changeFor(song(0))));
         QCOMPARE(m_songs->saveHeldEditsReport(), QString());
     }
 
@@ -629,6 +735,37 @@ private slots:
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
+    // The library's folder was renamed after a crash. The song is in the library that opens, so its typing is
+    // too, but it waits for Apply.
+    void typingFollowsARenamedLibrary()
+    {
+        const QString id = song(0);
+        const QString path = crashWhileTyping();
+        moveLibrary();
+        m_held->start(path);
+        settleEvents();
+        QVERIFY(m_held->holds(id));
+        QVERIFY(!stored(id).contains("Typed"));
+        QCOMPARE(m_held->deletedMessage(), QString());
+        QVERIFY(m_held->apply(id, m_held->changeFor(id)));
+        QVERIFY(stored(id).contains("Typed"));
+    }
+
+    // The same, but the library that opens doesn't have the song.
+    void typingWithoutALibraryCanBeCopied()
+    {
+        const QString id = song(0);
+        const QString path = crashWhileTyping();
+        moveLibrary();
+        QVERIFY(m_songs->openLibrary(m_dir.filePath("unrelated")));
+        m_held->start(path);
+        QTRY_VERIFY(m_held->deletedMessage().contains("Song 1"));
+        QVERIFY(!m_held->deletedMessage().contains("deleted"));   // nobody deleted the song
+        m_held->dismissDeleted();
+        QCOMPARE(m_held->deletedMessage(), QString());
+        QVERIFY(!QFile::exists(path));
+    }
+
     void aDamagedFileIsKeptAside()
     {
         const QString path = m_dir.filePath("damaged.json");
@@ -640,6 +777,7 @@ private slots:
         m_held->start(path);
         QVERIFY(!m_typing->held());
         QVERIFY(QFile::exists(path + ".unreadable"));
+        QVERIFY(!QFile::exists(path));   // or each start would copy it again
         QVERIFY(m_services->goLive(0));
         type(song(0), "Amazing grace", "Typed");
         QVERIFY(QFile::exists(path));
@@ -713,6 +851,15 @@ private:
     {
         for (int i = 0; i < 5; ++i)
             QCoreApplication::processEvents();
+    }
+
+    // Renames the open library's folder and opens it there.
+    void moveLibrary()
+    {
+        const QString folder = m_songs->folder(), moved = folder + "-renamed";
+        m_songs->closeLibrary();
+        QVERIFY(QDir().rename(folder, moved));
+        QVERIFY(m_songs->openLibrary(moved));
     }
 
     // Holds typing in Song 1, then starts the app again on the same library as after a crash. Nothing is

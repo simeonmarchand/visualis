@@ -84,7 +84,9 @@ ApplicationWindow {
         const next = viewFor(m)
         if (m === mode || !next || !next.available)
             return
-        if (m === "edit" && !editingReading && heldTypingDialog.ask(songSession.songId))
+        // Edit opens the song picked in the Songs list, if there is one (SongSessionView).
+        const editing = SongLibrary.selectedId !== "" ? SongLibrary.selectedId : songSession.songId
+        if (m === "edit" && !editingReading && heldTypingDialog.ask(editing))
             return   // it opens Edit once it's answered
         viewFor(mode).commitPending()
         mode = m
@@ -409,10 +411,29 @@ ApplicationWindow {
         id: heldTypingDialog
         objectName: "heldTypingDialog"
         property bool forPick: false
-        onApplying: songId => root.openInSession(songId)
-        onRejected: if (forPick) ServiceList.pick(ServiceList.selectedIndex)   // so that Edit asks about it again
-        onClosed: forPick = false
-        onSettled: songId => root.openSongIn(songId, "edit")
+        property var before: null   // what was open, for Cancel after an Apply that couldn't save
+        onOpening: songId => {
+            before = before ?? { song: songSession.songId, picked: SongLibrary.selectedId, reading: root.editingReading }
+            root.openInSession(songId)
+        }
+        onRejected: {
+            if (before) {
+                songSession.songId = before.song
+                SongLibrary.select(before.picked)
+                root.editingReading = before.reading
+            }
+            if (forPick)
+                ServiceList.pick(ServiceList.selectedIndex)   // so that Edit asks about it again
+            forget()
+        }
+        onSettled: songId => {
+            forget()
+            root.openSongIn(songId, "edit")
+        }
+        function forget() {
+            before = null
+            forPick = false
+        }
     }
     ConverterDialog {
         id: converterDialog
