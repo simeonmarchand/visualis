@@ -68,13 +68,15 @@ ColumnLayout {
         // goes live.
         VIconButton {
             objectName: "backgroundLoop"
-            readonly property bool playsOnce: transport.asset.atEnd === "hold"
+            readonly property bool goesOn: transport.asset.atEnd === "next"   // through its playlist (#574)
+            readonly property bool playsOnce: transport.asset.atEnd === "hold" || goesOn
             property string failure: ""
             property string failedFor: ""
             iconName: "repeat"
             active: !playsOnce
             tooltipText: failedFor !== "" && failedFor === transport.player.showingId
-                         ? failure : playsOnce ? "Plays once: click to loop" : "Loops: click to play once"
+                         ? failure : goesOn ? "Goes on to the next file: click to loop"
+                         : playsOnce ? "Plays once: click to loop" : "Loops: click to play once"
             focusPolicy: Qt.NoFocus
             Layout.alignment: Qt.AlignVCenter
             onClicked: {

@@ -534,6 +534,20 @@ private slots:
         QVERIFY(LiveSnapshot{}.isEmpty());
     }
 
+    // #574: after a crash, the background gets back the playlist it was moving through.
+    void roundTripsTheBackgroundsPlaylist()
+    {
+        LiveSnapshot s;
+        s.background = {BackgroundRef::media(QUuid::createUuid()), false, {}};
+        QVERIFY(!snapshotToJson(s).contains("backgroundPlaylist"));
+        QVERIFY(snapshotFromJson(snapshotToJson(s)).snapshot->background.playlist.isNull());
+
+        s.background.playlist = QUuid::createUuid();
+        const SnapshotResult r = snapshotFromJson(snapshotToJson(s));
+        QVERIFY2(r.snapshot, qPrintable(r.error));
+        QCOMPARE(r.snapshot->background, s.background);
+    }
+
     // #361: a journal from before the pause was saved comes back playing.
     void anOlderJournalComesBackPlaying()
     {

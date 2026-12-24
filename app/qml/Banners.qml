@@ -14,7 +14,7 @@ Rectangle {
     property string libraryImportOutcome: ""   // empty for no banner
     // The import failed or left things out, so its report has to be seen: only Details clears it.
     property bool libraryImportNeedsLook: false
-    readonly property string backgroundAlertMessage: LiveState.backgroundAlert !== "" ? LiveState.backgroundAlert : BackgroundPlayer.alert
+    readonly property string backgroundAlertMessage: LiveState.backgroundAlert || BackgroundSequence.alert || BackgroundPlayer.alert
     readonly property bool anyBanner: Recovery.message !== ""
                                       || liveRefusal.reason !== ""
                                       || LiveState.heldBack !== ""

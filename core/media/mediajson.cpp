@@ -1,5 +1,6 @@
 #include "media/mediajson.h"
 #include "media/mediafiles.h"
+#include "media/medialimits.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -30,6 +31,7 @@ QByteArray mediaAssetsToJson(const QList<MediaAsset> &assets)
                                 {"codec", a.codec},
                                 {"endAction", atEndName(a.atEnd)},
                                 {"scaling", scalingName(a.scaling)},
+                                {"stillMs", a.stillMs},
                                 {"created", a.created.isValid() ? a.created.toUTC().toString(Qt::ISODateWithMs) : QString()}});
     }
     return QJsonDocument(QJsonObject{{"format", kFormat}, {"version", kVersion}, {"assets", list}}).toJson();
@@ -71,11 +73,14 @@ MediaJsonResult mediaAssetsFromJson(const QByteArray &json)
         a.durationMs = x.value("durationMs").toInteger();
         a.frameRate = x.value("frameRate").toDouble();
         a.codec = x.value("codec").toString();
-        // This version doesn't know an end action that a later Visualis added (#574), so it plays
-        // the default.
+        // A later Visualis may add an end action that this version doesn't know. This version then
+        // uses the default.
         a.atEnd = atEndFromName(x.value("endAction").toString()).value_or(MediaAsset::AtEnd::Loop);
         // An export made before #420 doesn't have this.
         a.scaling = scalingFromName(x.value("scaling").toString()).value_or(MediaAsset::Scaling::Default);
+        // An export made before #574 doesn't have this key either.
+        const qint64 stillMs = x.value("stillMs").toInteger();
+        a.stillMs = a.kind == MediaAsset::Kind::Image && medialimits::isStillLength(stillMs) ? stillMs : 0;
         a.created = QDateTime::fromString(x.value("created").toString(), Qt::ISODateWithMs);
         r.assets << a;
     }

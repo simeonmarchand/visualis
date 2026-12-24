@@ -19,6 +19,7 @@
 
 #include <utility>
 
+#include "fakebackgroundsource.h"
 #include "quickitems.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
@@ -26,80 +27,6 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 using namespace visualis;
 
 namespace {
-
-// Stands in for a video or still adapter: records what the player asks of it, and becomes
-// ready (or fails) only when the test says.
-class FakeSource : public BackgroundSource
-{
-public:
-    explicit FakeSource(MediaAsset::Kind kind) : kind(kind) {}
-
-    void load(const QString &p) override
-    {
-        path = p;
-        running = true;
-        ++loads;
-    }
-    void stop() override
-    {
-        running = false;
-        path.clear();
-    }
-    QImage image() const override { return running && kind == MediaAsset::Kind::Image ? QImage(4, 4, QImage::Format_RGB32) : QImage(); }
-    bool paused() const override { return isPaused; }
-    bool hasEnded() const override { return isEnded; }
-    void setPaused(bool p) override
-    {
-        isPaused = p;
-        if (!p && std::exchange(isEnded, false))
-            at = 0;   // Play starts it over
-        emit transportChanged();
-    }
-    qint64 position() const override { return at; }
-    qint64 duration() const override { return length; }
-    void seek(qint64 ms) override
-    {
-        at = ms;
-        emit positionChanged();
-        if (std::exchange(isEnded, false))
-            emit transportChanged();
-    }
-    void setPlayOnce(bool once) override { playOnce = once; }
-    void setVolume(double v) override
-    {
-        volume = v;
-        volumes << v;
-    }
-    void addTarget(QVideoSink *sink) override { targets << sink; }
-    void removeTarget(QVideoSink *sink) override { targets.removeAll(sink); }
-    void becomeReady() { emit ready(); }
-    void fail(const QString &why) { emit failed(why); }
-    // The last position a player reports can be just short of the length, so `at` stays as it is.
-    void end()
-    {
-        isEnded = true;
-        emit transportChanged();
-        emit ended();
-    }
-    void setLength(qint64 ms)
-    {
-        length = ms;
-        emit transportChanged();
-    }
-
-    const MediaAsset::Kind kind;
-    QString path;
-    bool running = false;
-    int loads = 0;
-    bool isPaused = false;
-    bool isEnded = false;
-    bool playOnce = false;
-    double volume = 0;
-    QList<double> volumes;   // every volume set, so a test sees a blip between event loop turns
-    qint64 at = 0;
-    qint64 length = 30'000;
-    QList<QVideoSink *> targets;
-};
 
 const Transition kCut{TransitionKind::Cut, 600};
 const Transition kFade{TransitionKind::Fade, 200};
@@ -704,6 +631,44 @@ private slots:
         QCOMPARE(m_live->background().background.mediaAsset(), a);
         QVERIFY(m_live->background().paused);
         QVERIFY(sourceFor("/media/a")->isPaused);
+    }
+
+    // #574: outside a playlist, a pause pressed while a failing pick loads applies only to that pick.
+    void aPauseDuringAFailedPickOutsideAPlaylistIsForgotten()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(true, "/media/b");
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(m_live->toggleBackgroundPaused());
+        QSignalSpy failed(m_player.get(), &BackgroundPlayer::loadFailed);
+        sourceFor("/media/b")->fail("no frames");
+        QCOMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(0).toUuid(), b);
+        QVERIFY(!m_live->background().paused);
+    }
+
+    // #574: a pick that fails to load puts back the old file with its playlist. A paused still comes
+    // back paused.
+    void aFailedPickKeepsTheOldOnesPlaylist()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), playlist = QUuid::createUuid();
+        QVERIFY(m_live->pickBackground(a.toString(), playlist.toString()));
+        sourceFor("/media/a")->becomeReady();
+        QVERIFY(m_live->toggleBackgroundPaused());
+
+        QVERIFY(m_live->pickBackground(b.toString()));
+        QVERIFY(!m_live->background().paused);
+        sourceFor("/media/b")->fail("no picture");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QCOMPARE(m_live->background().playlist, playlist);
+        QVERIFY(m_live->background().paused);
+
+        // The old file was picked again from All Media before the pick that failed.
+        QVERIFY(m_live->pickBackground(a.toString()));
+        QVERIFY(m_live->pickBackground(b.toString(), playlist.toString()));
+        sourceFor("/media/b")->fail("no picture");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(m_live->background().playlist.isNull());
     }
 
     // #495: each video loads with its asset's end action, looping or playing once.

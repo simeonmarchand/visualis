@@ -91,6 +91,16 @@ private slots:
         QCOMPARE(checkMedia(snapshot(), once.id).atEnd, MediaAsset::AtEnd::Hold);
     }
 
+    // #574: the check returns a still's length to the code that moves to the next file.
+    void theCheckSaysHowLongAStillStaysUp()
+    {
+        const MediaAsset plain = add("Sunrise.jpg", "sunrise pixels");
+        const MediaAsset timed = add("Welcome.jpg", "welcome pixels");
+        m_assets.last().stillMs = 10'000;
+        QCOMPARE(checkMedia(snapshot(), plain.id).stillMs, 0);
+        QCOMPARE(checkMedia(snapshot(), timed.id).stillMs, 10'000);
+    }
+
     // #420: the check returns the file's scaling to the background player.
     void theCheckSaysHowAFileScales()
     {
