@@ -819,6 +819,24 @@ private slots:
         QVERIFY(guard.onAir().removingStep(m_editor->songId(), added, intro, m_editor->sequence(), m_editor->arrangements()));
     }
 
+    // Edit's list of arrangements has the groups that each one plays. The question before Default needs them (#591).
+    void theQuestionBeforeAnotherDefaultSeesEachArrangementsGroups()
+    {
+        const QString full = m_editor->arrangementId(), brief = m_editor->addArrangement("Short");
+        m_editor->removeStep(0);   // no Intro
+        const AirGuard guard(m_live);
+        const auto asks = [&] {
+            return guard.onAir().changingDefault(m_editor->songId(), brief, m_editor->arrangements());
+        };
+        QVERIFY(m_songs->goLive(1));   // Verse 1
+        QVERIFY(!asks());
+        QVERIFY(m_songs->goLive(0));   // the Intro
+        QVERIFY(asks());
+        m_editor->makeDefaultArrangement(brief);
+        QVERIFY(!asks());   // it's the default already
+        QVERIFY(!guard.onAir().changingDefault(m_editor->songId(), full, m_editor->arrangements()));
+    }
+
     void aSongWithoutAnArrangementGetsOneOnTheFirstStepChange()
     {
         QVERIFY(m_songs->createFromPaste("Simple", "Verse 1\nOne\n\nChorus\nTwo\n"));   // played in order: no arrangement
@@ -3793,6 +3811,35 @@ private slots:
         QTRY_VERIFY(!question->property("visible").toBool());
         windowEditor->undo();
         QVERIFY(windowEditor->slideEnabled());
+    }
+
+    // Default in the Song tab asks before it takes the live slide off the screen (#591).
+    void makingAnotherArrangementTheDefaultAsksFirst()
+    {
+        QQuickWindow *main = editInMain(m_songs->selectedId());
+        SongEditor *windowEditor = session(main);
+        QQuickItem *panel = nullptr;
+        QTRY_VERIFY((panel = findItem(view(main, "editView"), "songDocumentPanel")));
+        auto *question = panel->findChild<QObject *>("editArrangementDefaultDialog");
+        QVERIFY(windowEditor && question);
+        windowEditor->addArrangement("Short");
+        windowEditor->removeStep(0);   // no Intro
+        QVERIFY(m_songs->goLive(0));   // the Intro
+        const auto shortIsDefault = [&] { return windowEditor->arrangements().last().toMap().value("isDefault").toBool(); };
+        QQuickItem *button = findItem(panel, "defaultArrangementInEdit");
+        QTRY_VERIFY(button && button->isEnabled());
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QCOMPARE(question->property("title").toString(), QStringLiteral("Make \"Short\" the default?"));
+        QTest::keyClick(main, Qt::Key_Return);   // Cancel is the default
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QVERIFY(!shortIsDefault());
+
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(question->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(question, "accept"));
+        QVERIFY(shortIsDefault());
     }
 
     // The Song tab asks before it removes the live slide's group from the song or the order. It also asks

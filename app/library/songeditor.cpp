@@ -3,6 +3,7 @@
 #include "library/cclilicense.h"
 #include "library/grouplibrary.h"
 #include "library/songlibrary.h"
+#include "live/airguard.h"
 #include "live/liveitem.h"
 #include "live/slidechange.h"
 #include "song/labels.h"
@@ -558,7 +559,7 @@ QVariantList SongEditor::arrangements() const
     const QUuid def = m_song.defaultArrangement.isNull() && !m_song.arrangements.isEmpty()
         ? m_song.arrangements.first().id : m_song.defaultArrangement;
     for (const Arrangement &a : m_song.arrangements)
-        list.append(QVariantMap{{"id", idText(a.id)}, {"name", a.name}, {"isDefault", a.id == def}});
+        list.append(QVariantMap{{"id", idText(a.id)}, {"name", a.name}, {"isDefault", a.id == def}, {"groupIds", stepGroupIds(a.sequence)}});
     return list;
 }
 

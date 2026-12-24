@@ -88,9 +88,34 @@ Rectangle {
                      })
     }
 
+    Loader {
+        id: defaultDialog
+        active: false
+        sourceComponent: ArrangementDefaultDialog {
+            objectName: "arrangementDefaultDialog"
+        }
+    }
+
+    // These ask first if the live slide's group isn't in the arrangement (#591).
+    function makeDefault(arrangement: var) {
+        defaultDialog.active = true
+        const question = defaultDialog.item as ArrangementDefaultDialog
+        question.makeDefault(editor, arrangement)
+    }
+
+    function pickArrangement(arrangement: var) {
+        if (!editor.inService) {
+            makeDefault(arrangement)
+            return
+        }
+        defaultDialog.active = true
+        const question = defaultDialog.item as ArrangementDefaultDialog
+        question.switchItem(editor, arrangement)
+    }
+
     // The whole-service grid can reuse this row for another item while a question is open, so it closes.
     function closeQuestions() {
-        for (const loader of [deleteDialog, removeStepDialog])
+        for (const loader of [deleteDialog, removeStepDialog, defaultDialog])
             (loader.item as ConfirmDialog)?.close()
     }
 
@@ -383,8 +408,8 @@ Rectangle {
                     model: bar.comboLabels
                     onActivated: idx => {
                         if (idx >= 0 && idx < editor.arrangements.length)
-                            editor.selectArrangement(editor.arrangements[idx].id)
-                        // Re-sync in case selectArrangement failed (e.g. busy SQLite lock).
+                            bar.pickArrangement(editor.arrangements[idx])
+                        // Re-sync in case nothing changed, because a question is open or the library was busy.
                         arrangementCombo.currentIndex = bar.activeComboIndex
                     }
 
@@ -484,7 +509,7 @@ Rectangle {
                     compact: true
                     height: 26
                     focusPolicy: Qt.NoFocus
-                    onClicked: editor.makeDefaultArrangement(editor.activeArrangementId)
+                    onClicked: bar.makeDefault(editor.arrangements[bar.activeComboIndex])
                 }
 
                 VIconButton {
