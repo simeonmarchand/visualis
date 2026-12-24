@@ -558,7 +558,10 @@ bool LiveState::toggleBackgroundMuted()
     const QUuid asset = m_background.background.mediaAsset();
     if (asset.isNull() || asset != m_showing)   // a color has no sound
         return false;
-    m_background.muted = !m_background.muted.value_or(m_background.runMuted || m_showingLoops);
+    if (m_showingStill && !m_background.playlist.isNull())
+        m_background.runMuted = !m_background.runMuted;
+    else
+        m_background.muted = !m_background.muted.value_or(m_background.runMuted || m_showingLoops);
     emit changed();
     return true;
 }
@@ -596,6 +599,7 @@ bool LiveState::takeBackground(const BackgroundRef &background, const Transition
         m_background.cleared = false;
         m_background.forceFade = false;
         m_background.playlist = from;
+        m_background.runMuted = false;   // a mute of this video itself is in `muted`, and stays
         m_backgroundAlert.clear();
         return true;
     }
@@ -634,10 +638,11 @@ void LiveState::backgroundEnded(const QUuid &asset)
     emit changed();
 }
 
-void LiveState::backgroundShowing(const QUuid &asset, bool loops)
+void LiveState::backgroundShowing(const QUuid &asset, bool loops, bool still)
 {
     m_showing = asset;
     m_showingLoops = loops;
+    m_showingStill = still;
 }
 
 void LiveState::restoreBackground(const BackgroundLayer &layer)

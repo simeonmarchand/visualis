@@ -102,7 +102,8 @@ class BackgroundPlayer : public QObject
     // The background on screen, in LiveState.backgroundId's format. The loop button reads it (#495).
     Q_PROPERTY(QString showingId READ showingId NOTIFY transportChanged)
     // Whether the video on screen is muted (#506). LiveState owns muting through mute_background. A
-    // video that loops is muted until the operator unmutes it, and one that plays once is heard.
+    // video that loops is muted until the operator unmutes it, and one that plays once is heard, unless
+    // the operator muted the run through its playlist (#574).
     Q_PROPERTY(bool muted READ muted NOTIFY mutedChanged)
     // How loud a heard video plays, from 0 to 1 on a perceptual, logarithmic scale, as a volume
     // slider shows it. The settings save it.

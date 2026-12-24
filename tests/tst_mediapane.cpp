@@ -3,6 +3,7 @@
 #include "library/library.h"
 #include "library/medialibrary.h"
 #include "library/mediaplaylists.h"
+#include "live/commands.h"
 #include "output/testpattern.h"
 #include "ui/mediapanesettings.h"
 
@@ -216,6 +217,12 @@ private slots:
         QCOMPARE(item(window, "backgroundNextTitle")->property("text").toString(), QStringLiteral("Next: Dove"));
         QVERIFY(item(window, "backgroundNextTime")->property("text").toString().startsWith("in "));
         snapshot(window, "rail-next");
+        // The mute key while a still is up is for the videos after it, so the rail says it's on.
+        QVERIFY(runCommand(*m_live, "mute_background"));
+        QTRY_COMPARE(item(window, "backgroundNextTitle")->property("text").toString(), QStringLiteral("Next (muted): Dove"));
+        snapshot(window, "rail-next-muted");
+        QVERIFY(runCommand(*m_live, "mute_background"));
+        QTRY_COMPARE(item(window, "backgroundNextTitle")->property("text").toString(), QStringLiteral("Next: Dove"));
         click(window, "backgroundNextPause");
         QVERIFY(m_live->backgroundPaused());
         QTRY_VERIFY(item(window, "backgroundNextTime")->property("text").toString().startsWith("paused, "));

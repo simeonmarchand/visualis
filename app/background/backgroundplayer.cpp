@@ -775,7 +775,7 @@ bool BackgroundPlayer::fitsAsset(const QString &scaling, const QString &kind) co
 void BackgroundPlayer::reportShowing()
 {
     if (m_live)
-        m_live->backgroundShowing(showing().mediaAsset(), !m_slots[m_front]->playsOnce);
+        m_live->backgroundShowing(showing().mediaAsset(), !m_slots[m_front]->playsOnce, !transport());
 }
 
 bool BackgroundPlayer::muted() const

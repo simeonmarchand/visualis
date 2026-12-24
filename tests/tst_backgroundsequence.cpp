@@ -604,6 +604,71 @@ private slots:
         QVERIFY(!m_player->muted());
     }
 
+    // A pick starts a new run, also when it's the file on screen, so the old run's mute is over.
+    void aPickOfTheStillOnScreenEndsTheRunsMute()
+    {
+        const QUuid a = video("a", MediaAsset::AtEnd::Next), b = still("b", 5'000);
+        const QUuid c = video("c", MediaAsset::AtEnd::Next);
+        const QUuid list = playlist({a, b, c});
+        pick(a, list);
+        QVERIFY(m_live->toggleBackgroundMuted());
+        end("a");
+        ready("b");
+        pick(b, list);
+        pass(5'000);
+        ready("c");
+        QVERIFY(!m_player->muted());
+    }
+
+    // The run's mute isn't the operator's mute of this video, so a slide that brings the same video as
+    // its own background is heard.
+    void aSlidesOwnBackgroundEndsTheRunsMute()
+    {
+        const QUuid a = video("a", MediaAsset::AtEnd::Next), b = video("b", MediaAsset::AtEnd::Next);
+        pick(a, playlist({a, b}));
+        QVERIFY(m_live->toggleBackgroundMuted());
+        end("a");
+        ready("b");
+        QVERIFY(m_player->muted());
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));   // as a slide does
+        QVERIFY(!m_player->muted());
+
+        // A mute pressed on the video itself stays.
+        QVERIFY(m_live->toggleBackgroundMuted());
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        QVERIFY(m_player->muted());
+    }
+
+    // While a still is up, the mute key is for the videos after it.
+    void theMuteKeyOnAStillIsForTheLaterVideos_data()
+    {
+        QTest::addColumn<bool>("mutedBefore");
+        QTest::addColumn<int>("presses");
+        QTest::addColumn<bool>("muted");
+        QTest::newRow("heard, pressed once") << false << 1 << true;
+        QTest::newRow("heard, pressed twice") << false << 2 << false;
+        QTest::newRow("muted, pressed once") << true << 1 << false;
+        QTest::newRow("muted, pressed twice") << true << 2 << true;
+    }
+    void theMuteKeyOnAStillIsForTheLaterVideos()
+    {
+        QFETCH(bool, mutedBefore);
+        QFETCH(int, presses);
+        QFETCH(bool, muted);
+        const QUuid a = video("a", MediaAsset::AtEnd::Next), b = still("b", 5'000);
+        const QUuid c = video("c", MediaAsset::AtEnd::Next);
+        pick(a, playlist({a, b, c}));
+        if (mutedBefore)
+            QVERIFY(m_live->toggleBackgroundMuted());
+        end("a");
+        ready("b");
+        for (int i = 0; i < presses; ++i)
+            QVERIFY(m_live->toggleBackgroundMuted());
+        pass(5'000);
+        ready("c");
+        QCOMPARE(m_player->muted(), muted);
+    }
+
     void blackAndTheLogoDontStopIt()
     {
         const QUuid a = still("a", 5'000), b = still("b", 5'000);
