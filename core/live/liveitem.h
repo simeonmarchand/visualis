@@ -107,6 +107,9 @@ struct BackgroundLayer {
     bool forceFade = false;   // the last clear or show was fade_background: it fades even if the transition cuts
     // The operator's mute for its video (#506). When unset, the video is muted if it loops.
     std::optional<bool> muted;
+    // The media playlist the operator started it from (#574), which it goes on through by itself. Null
+    // for a background that isn't from a playlist.
+    QUuid playlist;
 
     bool operator==(const BackgroundLayer &) const = default;
 };

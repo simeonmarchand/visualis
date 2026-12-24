@@ -27,6 +27,10 @@ struct BackgroundPlayer::Slot {
     bool playsOnce = false;
     // The layer's mute while this slot showed it (#506), kept for a fade out or a failed pick.
     std::optional<bool> layerMuted;
+    // The layer's playlist and pause while this slot showed it (#574), for a failed pick. A video's
+    // source has its own pause.
+    QUuid layerPlaylist;
+    bool layerPaused = false;
 
     bool muted() const { return layerMuted.value_or(!playsOnce); }
     void setPlaysOnce(bool once)
@@ -440,8 +444,8 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
         return;
     const BackgroundSource *t = transport();   // still the old background, paused or not
     const Slot &front = *m_slots[m_front];
-    const BackgroundLayer old{showing(), m_frontCleared, front.transition, t && t->paused(), false,
-                              front.layerMuted};
+    const BackgroundLayer old{showing(), m_frontCleared, front.transition,
+                              t ? t->paused() : front.layerPaused, false, front.layerMuted, front.layerPlaylist};
     m_live->backgroundFailed(asset, old, why);
 }
 
@@ -651,9 +655,13 @@ BackgroundSource *BackgroundPlayer::transport() const
 
 void BackgroundPlayer::applyPaused()
 {
-    BackgroundSource *t = transport();
-    if (t && m_live && m_slots[m_front]->background == m_live->background().background)
-        t->setPaused(m_live->background().paused);
+    Slot &front = *m_slots[m_front];
+    if (!m_live || front.background != m_live->storedBackground().background)
+        return;
+    front.layerPlaylist = m_live->storedBackground().playlist;
+    front.layerPaused = m_live->storedBackground().paused;
+    if (BackgroundSource *t = transport())
+        t->setPaused(front.layerPaused);
 }
 
 bool BackgroundPlayer::hasTransport() const

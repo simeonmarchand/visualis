@@ -283,13 +283,15 @@ public:
     // cleared background, which shows again. Another asset is checked first
     // (setMediaCheck): when its file isn't there the layer stays as it was, backgroundAlert()
     // says why, and it returns false. A solid color (#399) has no file and always shows. A null
-    // background empties the layer.
+    // background empties the layer. The background isn't from a playlist, so the layer forgets the
+    // one it had (#574).
     bool setBackground(const BackgroundRef &background, const Transition &transition);
     // The operator picked `id` from the media library or the picker. `id` is an asset id, a color
     // "#RRGGBB", or empty for none. The background changes with the live item's template's
     // background transition. Any other `id` is refused. It returns false and the layer keeps its
-    // background.
-    Q_INVOKABLE bool pickBackground(const QString &id);
+    // background. `playlist` is the id of the media playlist it was picked in, which it then goes on
+    // through (#574). It is empty for a pick from anywhere else.
+    Q_INVOKABLE bool pickBackground(const QString &id, const QString &playlist = {});
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
     // own, since the next change uses it.
     BackgroundLayer background() const;
@@ -476,6 +478,8 @@ private:
     std::optional<SlideBackground> backgroundFor(const LiveSlide &s, const LiveItem &item,
                                                  const BackgroundRef &failedDefault) const;
     const LiveSlide *currentLiveSlide() const;
+    // setBackground(), for a media asset that came from `playlist`, or from none when it's null.
+    bool changeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist);
     // setBackground() without changed().
     bool takeBackground(const BackgroundRef &background, const Transition &transition);
     // The operator's transition for `layer`, kept while it's unset (#414).

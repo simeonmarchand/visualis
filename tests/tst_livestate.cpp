@@ -2300,6 +2300,59 @@ private slots:
         QCOMPARE(live.background().background.mediaAsset(), c);
     }
 
+    // #574: the background layer remembers the media playlist its file was started from. The last pick
+    // decides, also when the same file is live already.
+    void aPickRemembersItsPlaylist()
+    {
+        const QUuid a = QUuid::createUuid(), b = QUuid::createUuid(), gone = QUuid::createUuid();
+        const QUuid playlist = QUuid::createUuid();
+        const QString inPlaylist = playlist.toString(QUuid::WithoutBraces);
+        LiveState live;
+        live.setMediaCheck(FakeMedia{{a, b}}.fn());
+        QSignalSpy changed(&live, &LiveState::changed);
+
+        QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));
+        QCOMPARE(live.background().playlist, playlist);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));   // nothing new
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces)));   // from All Media
+        QVERIFY(live.background().playlist.isNull());
+        QCOMPARE(changed.count(), 2);
+        QVERIFY(live.pickBackground(a.toString(QUuid::WithoutBraces), inPlaylist));
+        QCOMPARE(live.background().playlist, playlist);
+
+        // A pick that is refused leaves the layer as it was.
+        QVERIFY(!live.pickBackground(gone.toString(QUuid::WithoutBraces)));
+        QCOMPARE(live.background().background.mediaAsset(), a);
+        QCOMPARE(live.background().playlist, playlist);
+
+        QVERIFY(live.pickBackground(b.toString(QUuid::WithoutBraces)));
+        QVERIFY(live.background().playlist.isNull());
+        QVERIFY(live.pickBackground("", inPlaylist));   // None has no playlist
+        QVERIFY(live.background().playlist.isNull());
+    }
+
+    // #574: a slide's own background isn't from a playlist, even when it's the file on screen. A slide
+    // that carries none leaves the layer and its playlist alone.
+    void aSlidesOwnBackgroundForgetsThePlaylist()
+    {
+        const QUuid own = QUuid::createUuid(), other = QUuid::createUuid(), playlist = QUuid::createUuid();
+        const QString inPlaylist = playlist.toString(QUuid::WithoutBraces);
+        for (const QUuid &picked : {other, own}) {
+            LiveState live;
+            live.setMediaCheck(FakeMedia{{own, other}}.fn());
+            live.setService(QUuid::createUuid(), {songItemOf(sample()), songWithBackground(own)});
+            QVERIFY(live.pickBackground(picked.toString(QUuid::WithoutBraces), inPlaylist));
+            QVERIFY(live.goToItem(0));
+            QCOMPARE(live.background().background.mediaAsset(), picked);
+            QCOMPARE(live.background().playlist, playlist);
+            QVERIFY(live.goToItem(1));
+            QCOMPARE(live.background().background.mediaAsset(), own);
+            QVERIFY(live.background().playlist.isNull());
+        }
+    }
+
     // #99's acceptance criterion: a motion clicked before a song keeps playing, unrestarted,
     // through every lyric slide of a song with no background of its own.
     void aSlideCarryingNoBackgroundNeverTouchesARunningOne()

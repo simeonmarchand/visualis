@@ -232,6 +232,8 @@ QByteArray snapshotToJson(const LiveSnapshot &s)
     };
     if (s.background.muted)
         o["backgroundMuted"] = *s.background.muted;
+    if (!s.background.playlist.isNull())
+        o["backgroundPlaylist"] = s.background.playlist.toString(QUuid::WithoutBraces);
     if (s.song) {
         o["song"] = QJsonDocument::fromJson(songToJson(*s.song)).object();
         o["arrangement"] = s.arrangement.toString(QUuid::WithoutBraces);
@@ -314,6 +316,7 @@ SnapshotResult snapshotFromJson(const QByteArray &json)
     s.background.paused = o.value("backgroundPaused").toBool();   // older journals: playing
     if (o.contains("backgroundMuted"))   // else as its end action says (#506)
         s.background.muted = o.value("backgroundMuted").toBool();
+    s.background.playlist = QUuid::fromString(o.value("backgroundPlaylist").toString());   // older journals: none
     if (o.contains("backgroundTransition"))
         s.background.transition = applyTransition(s.background.transition, o.value("backgroundTransition").toObject(),
                                                   QStringLiteral("backgroundTransition"), nullptr);

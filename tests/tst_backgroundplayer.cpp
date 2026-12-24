@@ -706,6 +706,30 @@ private slots:
         QVERIFY(sourceFor("/media/a")->isPaused);
     }
 
+    // #574: a pick that fails to load puts back the old file with its playlist, and a paused still
+    // comes back paused.
+    void aFailedPickKeepsTheOldOnesPlaylist()
+    {
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b"), playlist = QUuid::createUuid();
+        QVERIFY(m_live->pickBackground(a.toString(), playlist.toString()));
+        sourceFor("/media/a")->becomeReady();
+        QVERIFY(m_live->toggleBackgroundPaused());
+
+        QVERIFY(m_live->pickBackground(b.toString()));
+        QVERIFY(!m_live->background().paused);
+        sourceFor("/media/b")->fail("no picture");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QCOMPARE(m_live->background().playlist, playlist);
+        QVERIFY(m_live->background().paused);
+
+        // The old one was picked again from All Media before the pick that failed.
+        QVERIFY(m_live->pickBackground(a.toString()));
+        QVERIFY(m_live->pickBackground(b.toString(), playlist.toString()));
+        sourceFor("/media/b")->fail("no picture");
+        QCOMPARE(m_live->background().background.mediaAsset(), a);
+        QVERIFY(m_live->background().playlist.isNull());
+    }
+
     // #495: each video loads with its asset's end action, looping or playing once.
     void aVideoLoopsOrPlaysOnceAsItsAssetSays()
     {

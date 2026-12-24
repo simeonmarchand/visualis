@@ -593,6 +593,7 @@ bool LiveState::takeBackground(const BackgroundRef &background, const Transition
         // Already live: no restart and no new transition, but a cleared one comes back.
         m_background.cleared = false;
         m_background.forceFade = false;
+        m_background.playlist = {};
         m_backgroundAlert.clear();
         return true;
     }
@@ -601,10 +602,17 @@ bool LiveState::takeBackground(const BackgroundRef &background, const Transition
 
 bool LiveState::setBackground(const BackgroundRef &background, const Transition &transition)
 {
+    return changeBackground(background, transition, {});
+}
+
+bool LiveState::changeBackground(const BackgroundRef &background, const Transition &transition, const QUuid &playlist)
+{
     // Emits only on a change someone can see: the layer, or the alert.
     const BackgroundLayer before = m_background;
     const QString alertBefore = m_backgroundAlert;
     const bool shown = takeBackground(background, transition);
+    if (shown && !background.mediaAsset().isNull())
+        m_background.playlist = playlist;
     if (m_background != before || m_backgroundAlert != alertBefore)
         emit changed();
     return shown;
@@ -641,13 +649,13 @@ void LiveState::restoreBackground(const BackgroundLayer &layer)
     emit changed();
 }
 
-bool LiveState::pickBackground(const QString &id)
+bool LiveState::pickBackground(const QString &id, const QString &playlist)
 {
     const std::optional<BackgroundRef> background = parseBackground(id);
     // Uses the background transition of the template the live slide renders with (#531).
     const LiveSlide *s = currentLiveSlide();
     const Template &t = s ? m_live.templateOf(*s) : m_live.tmpl;
-    return background && setBackground(*background, t.transitions.background);
+    return background && changeBackground(*background, t.transitions.background, QUuid::fromString(playlist));
 }
 
 Transition &LiveState::rememberedTransition(Layer layer)

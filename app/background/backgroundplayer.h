@@ -268,8 +268,8 @@ private:
     // Returns the front slot's video source, or null if it has none.
     BackgroundSource *transport() const;
     void updateTimeLeft();
-    // Pauses or plays the front video to match the layer's paused state, if the video belongs to
-    // the layer.
+    // Pauses or plays the front video to match the layer's paused state, if the front background is
+    // the layer's. The slot keeps that state and the layer's playlist for refuse() (#574).
     void applyPaused();
     // Gives the front video the layer's mute, and sets each slot's video volume (#506).
     void applyAudio();
