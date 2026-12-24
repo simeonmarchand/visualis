@@ -172,8 +172,8 @@ QString resetTextScaling(QJsonObject &overrides, const QString &regionId, const 
     if (!region || !style)
         return {};
     removeTextScaling(overrides, regionId);
-    return region->style.minSize > style->maxSize
-        ? setTextScaling(overrides, regionId, tmpl, textScaling(region->style)) : QString();
+    return style->maxSize == region->style.maxSize
+        ? QString() : setTextScaling(overrides, regionId, tmpl, textScaling(region->style));
 }
 
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path)

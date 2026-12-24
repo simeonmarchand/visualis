@@ -379,6 +379,39 @@ private slots:
         }
     }
 
+    // Resetting the Scaling of text with a size of its own gives the template's choice, whatever the size (#402).
+    void resettingTheScalingOfTextWithItsOwnSize_data()
+    {
+        QTest::addColumn<TextScaling>("choice");
+        QTest::addColumn<double>("maxSize");
+        QTest::addColumn<TextScaling>("own");
+        QTest::addColumn<QStringList>("left");   // the overrides after the reset
+        const double larger = 100 / 1080.0, justOverMin = 38 / 1080.0;   // the template's minSize is 37.8 px
+        QTest::newRow("larger, fixed") << TextScaling::Fixed << larger << TextScaling::Fixed << QStringList{"maxSize", "minSize"};
+        QTest::newRow("just over minSize") << TextScaling::ShrinkToFit << justOverMin << TextScaling::ShrinkToFit
+                                           << QStringList{"maxSize", "minSize"};
+        QTest::newRow("larger, shrinks") << TextScaling::ShrinkToFit << larger << TextScaling::Fixed << QStringList{"maxSize"};
+    }
+
+    void resettingTheScalingOfTextWithItsOwnSize()
+    {
+        QFETCH(TextScaling, choice);
+        QFETCH(double, maxSize);
+        QFETCH(TextScaling, own);
+        QFETCH(QStringList, left);
+        Template t = builtInLyricsTemplate();
+        RegionStyle &base = t.region("main")->style;
+        base.minSize = 0.035;
+        base = withTextScaling(base, choice, base);
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "maxSize", maxSize), QString());
+        QCOMPARE(overrides::setTextScaling(o, "main", t, own), QString());
+        QCOMPARE(overrides::resetTextScaling(o, "main", t), QString());
+        QCOMPARE(textScaling(*effectiveStyle(t, "main", o)), choice);
+        QCOMPARE(effectiveStyle(t, "main", o)->maxSize, maxSize);
+        QCOMPARE(overrides::overriddenProperties(o, "main"), left);
+    }
+
     // Several properties are set together or not at all.
     void severalPropertiesAreSetTogether()
     {
