@@ -73,8 +73,8 @@ bool SlideTimer::waits() const
 {
     if (m_live->cover() != LiveState::Cover::None || (m_patternUp && m_patternUp()))
         return true;
-    // A layer cleared before the slide went live holds the step up only if the step would show it again.
-    // Nothing but a slide shows a cleared lower third, so one Clear All would otherwise stop every later run.
+    // A layer cleared before the slide went live delays the step only if the step would show that layer again.
+    // Only a slide shows a cleared lower third again, so one Clear All would otherwise stop every later run.
     const LiveState::Layers now = m_live->clearedLayers();
     return m_step.reveals != LiveState::Layers{} || (now.text && !m_cleared.text)
         || (now.background && !m_cleared.background) || (now.lowerThird && !m_cleared.lowerThird);
@@ -96,7 +96,7 @@ void SlideTimer::update()
         m_countdown.stop();
     m_advance = advance;
     m_slide = slide;
-    // A layer that's shown again and then cleared is a new clear.
+    // If a layer is shown again and then cleared, that counts as a new clear.
     const LiveState::Layers now = m_live->clearedLayers();
     m_cleared.text &= now.text;
     m_cleared.background &= now.background;

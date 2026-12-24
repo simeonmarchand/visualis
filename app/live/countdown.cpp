@@ -35,7 +35,7 @@ void Countdown::wait()
 
 void Countdown::timeout()
 {
-    // The timer can be early, for example after the computer slept.
+    // The timer can fire early, for example after the computer slept.
     if (left() == 0) {
         emit over();
         return;

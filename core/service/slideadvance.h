@@ -7,7 +7,8 @@
 namespace visualis {
 
 // A service item's slide timer (GLOSSARY.md "Slide timer", #377). The item moves through its slides by
-// itself. overrides::slideAdvance reads it from the item, and SlideTimer (app/live/slidetimer.h) runs it.
+// itself. overrides::slideAdvance reads the timer from the item, and SlideTimer (app/live/slidetimer.h)
+// runs it.
 struct SlideAdvance {
     enum class Then { Stay, StartOver, NextItem };   // after the last slide
     int seconds = 0;   // how long each slide stays, from 1 to kMaxAdvanceSeconds
@@ -16,7 +17,7 @@ struct SlideAdvance {
 };
 
 inline constexpr int kMaxAdvanceSeconds = 60 * 60;
-// Returns nothing for a number of seconds a slide timer can't have.
+// Returns nothing if a slide timer can't have that number of seconds.
 std::optional<int> validAdvanceSeconds(int seconds);
 
 // "stay", "startOver" or "nextItem".

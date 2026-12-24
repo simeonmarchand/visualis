@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Shows what the live item's slide timer does next, and when (#377), with its pause button. It is at the
-// bottom of the right rail with the stage strips, so when it shows or hides, the Clear buttons don't move
+// Shows what the live item's slide timer does next and when (#377), with a pause button. The row is at the
+// bottom of the right rail with the stage strips. When it shows or hides, the Clear buttons don't move
 // under the mouse.
 Rectangle {
     id: strip

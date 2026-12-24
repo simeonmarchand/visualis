@@ -73,7 +73,7 @@ class ServiceList : public QObject
     // `duration` is a media item's video length, such as "5:05" (#409). It is "" when the item
     // has no video or the length isn't known.
     // `advanceSeconds` and `advanceThen` are the item's slide timer, as setItemAdvance takes them (#377).
-    // `advanceText` describes it, or is "" when the item has none.
+    // `advanceText` describes the slide timer, or is "" when the item has none.
     // `canReimport` is true for a presentation item whose deck file is known (#347). `deckWarning`
     // tells the operator that this file changed since it was imported, or is "".
     Q_PROPERTY(QVariantList items READ items NOTIFY serviceChanged)
@@ -280,9 +280,9 @@ public:
     // back to Planning Center's length. A header is refused. This never waits for another
     // program's lock.
     Q_INVOKABLE bool setItemPlannedLength(const QString &serviceId, const QString &itemId, int seconds);
-    // Sets the item's slide timer in this service (#377). Each slide stays for `seconds`, up to an hour,
-    // and 0 removes the timer. `then` is what follows the last slide: "stay", "startOver" or "nextItem".
-    // A header is refused. This never waits for another program's lock.
+    // Sets the item's slide timer in this service (#377). Each slide stays for `seconds`, up to an hour.
+    // 0 removes the timer. `then` is what follows the last slide: "stay", "startOver" or "nextItem".
+    // Refuses a header. Never waits for another program's lock.
     Q_INVOKABLE bool setItemAdvance(const QString &serviceId, const QString &itemId, int seconds, const QString &then);
     // The item's background in this service (#99), "" for none of its own (songs and text
     // only), and the default of the service it names, whether or not it is open (#466). Each is

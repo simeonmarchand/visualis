@@ -8,7 +8,7 @@
 #include <functional>
 #include <optional>
 
-// Counts down a length of time on the awake clock, so time the computer slept doesn't count.
+// Counts down a length of time on a clock that stops while the computer sleeps.
 class Countdown : public QObject
 {
     Q_OBJECT
@@ -16,21 +16,21 @@ class Countdown : public QObject
 public:
     explicit Countdown(QObject *parent = nullptr);
 
-    // Counts down from `ms`, also when it is already running.
+    // Counts down from `ms`. If a countdown is already running, this restarts it.
     void start(qint64 ms);
     void stop();
-    // Still true when the time is over, until start() or stop().
+    // Stays true after the time is over, until start() or stop().
     bool running() const { return m_since.has_value(); }
-    // The time left in milliseconds, never below 0. It is 0 when this isn't running.
+    // The time left in milliseconds, never below 0. It is 0 when the countdown isn't running.
     qint64 left() const;
     bool isOver() const { return running() && left() == 0; }
     // Replaces the clock, for tests.
     void setClock(std::function<qint64()> awakeMs) { m_clock = std::move(awakeMs); }
 
 signals:
-    // A new second shows in left(), rounded up.
+    // left(), rounded up to whole seconds, has changed.
     void ticked();
-    // The time is over. Sent once for each start(), however late the timer is.
+    // The time is over. Sent once for each start(), however late the timer fires.
     void over();
 
 private:

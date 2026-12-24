@@ -11,9 +11,9 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// The slide timer's controls in the operator window (#377): the item menu's dialog, the right rail's strip
-// and the mark on the item's header. tst_slidetimer tests what the timer does, and tst_serviceedits how an
-// item stores it.
+// Tests the slide timer's controls in the operator window (#377): the item menu's dialog, the right rail's
+// strip and the mark on the item's header. tst_slidetimer tests what the timer does, and tst_serviceedits
+// tests how an item stores it.
 class SlideTimerUiTest : public OperatorHarness
 {
     Q_OBJECT
@@ -52,7 +52,7 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(timer(), QStringLiteral("10 startOver"));
 
-        // The choice alone is saved too.
+        // The dialog also saves when only the choice changed.
         QVERIFY(open(1));
         QVERIFY(choose());
         QCOMPARE(item(window, "slideTimerThen")->property("currentIndex").toInt(), 1);
@@ -72,7 +72,7 @@ private slots:
         QVERIFY(!entry->property("enabled").toBool());
     }
 
-    // The strip shows up when a slide goes live, and the Clear buttons stay where they are.
+    // The strip appears when a slide goes live, and the Clear buttons stay where they are.
     void theRailShowsTheSlideTimerAndPausesIt()
     {
         QQuickWindow *window = serviceOperatorWindow();

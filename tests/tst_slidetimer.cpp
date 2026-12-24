@@ -19,8 +19,8 @@ constexpr SlideAdvance kOn{10, Then::NextItem};
 
 } // namespace
 
-// The run of a slide timer (#377), on a real LiveState with the test's own clock. tst_slideadvance tests
-// which step comes next, and what it shows.
+// Tests how a slide timer runs (#377), on a real LiveState with the test's own clock. tst_slideadvance
+// tests which step comes next, and what it shows.
 class SlideTimerTest : public QObject
 {
     Q_OBJECT
@@ -46,7 +46,7 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
         pass(10'000);
         QCOMPARE(m_live->slideIndex(), 2);
-        // Then the last slide stays up.
+        // Then the last slide stays on screen.
         QVERIFY(!m_timer->active());
         QCOMPARE(m_timer->text(), QString());
         QVERIFY(!m_timer->toggle());
@@ -90,7 +90,7 @@ private slots:
         QCOMPARE(wentLive.count(), 0);
     }
 
-    // The next item moves on only if it has its own timer. A header has no slides, so Next passes it.
+    // The next item moves on only if it has its own timer. A header has no slides, so Next skips it.
     void twoItemsHandOverToEachOther()
     {
         open({textDeck(2, kOn), textDeck(0, std::nullopt), textDeck(1, SlideAdvance{5, Then::NextItem}),
@@ -117,7 +117,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Any slide the operator takes live gets its full time, also one 10 ms before the step.
+    // Any slide the operator takes live gets its full time, even one taken live 10 ms before the step.
     void theOperatorsSlideGetsItsFullTime()
     {
         open({textDeck(4, kStay)});
@@ -177,7 +177,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Only a slide brings cleared text and a cleared lower third back.
+    // Only a slide shows cleared text and a cleared lower third again.
     void itWaitsWhileTheTextOrTheLowerThirdIsCleared_data()
     {
         QTest::addColumn<bool>("lowerThird");
@@ -210,7 +210,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 2);
     }
 
-    // Clear All also clears a lower third that isn't there, and nothing but a lower-third slide shows it
+    // Clear All also clears a lower third that isn't there, and only a lower-third slide shows that layer
     // again. An announcement deck taken live after that still runs, and the layers stay cleared.
     void aLayerClearedBeforeTheSlideWentLiveDoesntHoldItUp()
     {
@@ -226,13 +226,13 @@ private slots:
         QVERIFY(m_live->backgroundCleared());
         QVERIFY(m_live->lowerThirdCleared());
 
-        // Shown and cleared again, it does.
+        // After the layer is shown and cleared again, it does.
         m_live->showBackground();
         m_live->clearBackground();
         QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
     }
 
-    // It waits for a layer that the step would bring back, whenever the operator cleared it.
+    // The timer waits for a layer that the step would show again, whenever the operator cleared it.
     void aStepNeverBringsAClearedLayerBack_data()
     {
         QTest::addColumn<LiveItem>("item");
@@ -274,7 +274,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // The operator picks None while the loop runs. The service's default doesn't come back by itself.
+    // The operator picks None while the loop runs. The service's default doesn't return by itself.
     void noneStaysNoneWhileItRuns()
     {
         m_live->setService(m_service, {textDeck(2, kLoop)}, *parseBackground("#112233"));
@@ -288,7 +288,7 @@ private slots:
         }
     }
 
-    // A default that the service got after Clear All doesn't show either, on any step.
+    // If the service got a default after Clear All, no step shows that default either.
     void startingOverNeverBringsTheDefaultBackgroundOn_data()
     {
         QTest::addColumn<bool>("lowerThirdLast");   // a lower third doesn't take the default
@@ -334,7 +334,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // Next and Previous inside the item leave it paused. A slide of another item ends the pause.
+    // Next and Previous inside the item leave the timer paused. A slide of another item ends the pause.
     void aPauseLastsForTheItem()
     {
         open({textDeck(4, kStay), textDeck(2, kStay)});
@@ -424,7 +424,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 0);
         QCOMPARE(wentLive.count(), 0);
 
-        // A pause holds through a new time, and ends with the timer it paused.
+        // A pause continues when the timer gets a new time, and ends when the paused timer is removed.
         set(kStay);
         QVERIFY(m_timer->toggle());
         set(kLoop);
@@ -476,7 +476,7 @@ private slots:
         QCOMPARE(m_live->slideCount(), 1);
     }
 
-    // The slides of what's live still show, and Next still moves through them. The timer does the same.
+    // The live item's slides still show, and Next still moves through them. The timer does the same.
     void anItemRemovedOrLeftBehindFinishesAndStays_data()
     {
         QTest::addColumn<bool>("anotherService");
@@ -503,7 +503,7 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
-    // The countdown rounds up, and tells the views only when the text changes.
+    // The countdown rounds up, and notifies the views only when the text changes.
     void theCountdownReadsAsTheOperatorSeesIt()
     {
         open({textDeck(2, SlideAdvance{90, Then::Stay})});
@@ -518,7 +518,7 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:07"));
     }
 
-    // Everything else uses the test's clock. This shows that the timers run by themselves.
+    // Every other test uses the test's clock. This one shows that the timers run by themselves.
     void itMovesOnWithNobodyCallingIt()
     {
         start(awakeMs);
@@ -535,7 +535,7 @@ private:
         m_timer->setClock(clock ? std::move(clock) : [this] { return m_now; });
     }
     void open(const QList<LiveItem> &items) { m_live->setService(m_service, items); }
-    // Time passes, and then the timer fires if it's due.
+    // Time passes, and then the timer fires if it is due.
     void pass(qint64 ms)
     {
         m_now += ms;

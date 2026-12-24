@@ -3013,8 +3013,8 @@ private slots:
         QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 1:40"));
     }
 
-    // The slide timer (#377) changes nothing on screen, so it is taken even when the item can't be shown
-    // as it is now, for example because its song is gone.
+    // The slide timer (#377) changes nothing on screen, so the live item takes it even when the item can't
+    // be shown as it is now, for example because its song is gone.
     void theLiveItemTakesANewSlideTimerEvenWhenHeldBack()
     {
         TimedService t;

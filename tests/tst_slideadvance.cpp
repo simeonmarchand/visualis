@@ -9,7 +9,7 @@ using namespace visualis::testdecks;
 using Then = SlideAdvance::Then;
 using Kind = LiveState::AutoStep::Kind;
 
-// A slide timer's setting as the operator reads it, and the step LiveState takes for it (#377).
+// Tests a slide timer's setting as the operator reads it, and the step LiveState takes for it (#377).
 // tst_slidetimer tests when the step happens.
 class SlideAdvanceTest : public QObject
 {
@@ -70,8 +70,8 @@ private slots:
         QCOMPARE(live.autoStep(Then::StartOver).kind, Kind::StartOver);
     }
 
-    // A slide taken live fills an empty background with the service's default. A step doesn't, because the
-    // operator may have picked None since.
+    // A slide the operator takes live fills an empty background with the service's default. A step doesn't,
+    // because the operator may have picked None since then.
     void aStepLeavesAnEmptyBackgroundEmpty_data()
     {
         QTest::addColumn<Then>("then");
@@ -111,7 +111,7 @@ private slots:
         QCOMPARE(live.backgroundId(), QStringLiteral("#445566"));
     }
 
-    // autoStep() says which cleared layers the step would show again, and takeAutoStep() shows those.
+    // autoStep() says which cleared layers the step would show again, and takeAutoStep() shows them.
     void aStepRevealsWhatItsSlideCarries_data()
     {
         QTest::addColumn<LiveItem>("after");

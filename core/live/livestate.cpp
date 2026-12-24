@@ -183,7 +183,7 @@ void LiveState::updateRunSettings(const ServiceItem &item)
 
 void LiveState::takeRunSettings(const ServiceItem &item)
 {
-    // The live copy takes them, so rendering that copy again doesn't bring old ones back.
+    // The live copy takes them too, so rendering that copy again doesn't restore the old ones.
     overrides::takeRunSettings(m_live.source->overrides, item.overrides);
     m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
     m_itemClock.updatePlanned(*m_live.source);

@@ -19,23 +19,23 @@ class QQmlEngine;
 // Moves the live service item through its slides by itself, if the item has a slide timer (#377).
 //
 // The time starts when a command takes a slide of the item live, and each slide gets the full time. The
-// operator's actions always take priority. While black, the logo or a test pattern is up, or a layer is
-// cleared, the time stands still, and then it starts again from the full time. A step uncovers the screen,
-// as Next does, so a step never happens then. After a crash the item comes back paused.
+// operator's actions always take priority. The time stops while black, the logo or a test pattern is on
+// screen, and after the operator clears a layer. A step would undo that, as Next does. When the time starts
+// again, the slide gets its full time. After a crash the item is paused.
 class SlideTimer : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // Whether the live item has a slide timer and there's a slide to go to. Also true while it is paused
-    // or waits.
+    // Whether the live item has a slide timer and there is a slide to go to. Also true while the timer is
+    // paused or waiting.
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool paused READ paused NOTIFY changed)
     // What happens next, for example "Next slide in 0:07", "Paused" or "Waiting". Empty unless active.
     Q_PROPERTY(QString text READ text NOTIFY changed)
 
 public:
-    // `patternUp` returns whether a test pattern is up. Call update() when that changes.
+    // `patternUp` returns whether a test pattern is on screen. Call update() when that changes.
     SlideTimer(visualis::LiveState *live, std::function<bool()> patternUp, QObject *parent = nullptr);
     static SlideTimer *create(QQmlEngine *qml, QJSEngine *);
 
@@ -44,14 +44,14 @@ public:
     QString text() const { return m_shown.text; }
 
     // Pauses the timer, or starts it again with the slide's full time. LiveState::toggleSlideTimer()
-    // calls this. Returns false when the live item has no slide timer or there's no slide to go to.
+    // calls this. Returns false when the live item has no slide timer or there is no slide to go to.
     bool toggle();
 
-    // Reads the live state, then sets the clock and the timers. It runs inside LiveState's signals, so it
-    // never takes a slide live itself. The timer does that.
+    // Reads the live state, then starts or stops the countdown. This runs inside LiveState's signals, so it
+    // never takes a slide live itself. The countdown does that when it is over.
     void update();
-    // Takes the next slide live if this one's time is over. The timer calls this. Tests also call it, with
-    // their own clock.
+    // Takes the next slide live if the current slide's time is over. The timer calls this. Tests also call
+    // it, with their own clock.
     void stepIfDue();
     void setClock(std::function<qint64()> awakeMs) { m_countdown.setClock(std::move(awakeMs)); }
 
@@ -68,9 +68,9 @@ private:
     };
 
     void slideWentLive();
-    // The live item runs from now on. The layers that are cleared now don't hold it up.
+    // Starts the live item's run. The layers that are already cleared don't delay it.
     void run();
-    // Whether the operator paused the live item, or it came back from a crash and nobody started it.
+    // Whether the operator paused the live item, or nobody has started it since a crash.
     bool isPaused() const;
     // Whether the step has to wait for the operator to show something again.
     bool waits() const;
@@ -82,7 +82,7 @@ private:
 
     QUuid m_item;             // the last item that ran. After a crash the live item isn't it.
     bool m_paused = false;    // the operator paused m_item
-    // The layers that have been cleared since before the slide went live.
+    // The layers that were cleared before the slide went live and are still cleared.
     visualis::LiveState::Layers m_cleared;
     // The live state as last read.
     std::optional<visualis::SlideAdvance> m_advance;

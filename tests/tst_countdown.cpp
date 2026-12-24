@@ -3,7 +3,7 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-// A countdown on a clock that doesn't count sleep (#377).
+// Tests a countdown on a clock that doesn't count sleep (#377).
 class CountdownTest : public QObject
 {
     Q_OBJECT
@@ -39,7 +39,7 @@ private slots:
         QCOMPARE(over.count(), 1);
     }
 
-    // The timer ran out, but the clock says there's time left, as after the computer slept.
+    // The timer fired, but the clock says there is time left. This happens after the computer slept.
     void anEarlyTimerWaitsForTheClock()
     {
         qint64 now = 0;

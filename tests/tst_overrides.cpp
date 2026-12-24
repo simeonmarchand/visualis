@@ -362,7 +362,7 @@ private slots:
         QCOMPARE(o, parse("{'plannedSeconds': 300}"));
     }
 
-    // An item's slide timer (#377): how long each slide stays, and what follows the last one.
+    // An item's slide timer (#377): how long each slide stays, and what follows the last slide.
     void aSlideTimerIsSetReadAndRemoved()
     {
         QJsonObject o = parse("{'template': 'x', 'future': 1}");
@@ -397,7 +397,7 @@ private slots:
         QVERIFY(!overrides::slideAdvance(parse("{'advance': {'then': 'startOver'}}")));
         QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 1}}"))->seconds, 1);
         QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 3600}}"))->seconds, 3600);
-        // From a newer version. Staying on the last slide is the safe choice.
+        // The value is from a newer version. Staying on the last slide is the safe choice.
         QCOMPARE(overrides::slideAdvance(parse("{'advance': {'seconds': 10, 'then': 'explode'}}")),
                  (SlideAdvance{10, SlideAdvance::Then::Stay}));
     }

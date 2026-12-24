@@ -197,9 +197,10 @@ public:
         bool operator==(const Layers &) const = default;
     };
     Layers clearedLayers() const { return {m_textCleared, m_background.cleared, m_lowerThirdCleared}; }
-    // The step a slide timer takes from the current slide (#377). Stay means there is none: the item
-    // stays on its last slide, or it is the last item of the service or not in it. One slide never starts
-    // over, because taking the same slide live again would repeat its transition.
+    // The step a slide timer takes from the current slide (#377). Stay means there is no step. That is so
+    // with no slide showing, and on the last slide in three cases: `then` is Stay, `then` is NextItem but
+    // Next has no other item to go to, or `then` is StartOver but the item has one slide. Taking that same
+    // slide live again would repeat its transition.
     struct AutoStep {
         enum class Kind { Stay, NextSlide, StartOver, NextItem };
         Kind kind = Kind::Stay;
@@ -207,8 +208,8 @@ public:
     };
     AutoStep autoStep(SlideAdvance::Then then) const;
     // Takes that step, and returns false for Stay. It takes the slide live as Next does, but leaves an empty
-    // background empty. The service's default went up with the operator's slide, so an empty background
-    // since then is the operator's None.
+    // background empty. The operator may have picked None, and the service's default must not undo that by
+    // itself.
     bool takeAutoStep(SlideAdvance::Then then);
     // Also brings back cleared text when n is the current slide.
     Q_INVOKABLE bool goToSlide(int n);
@@ -291,7 +292,7 @@ public:
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
     // outside the service doesn't affect it either.
     const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
-    // Takes `item`'s run settings (overrides::takeRunSettings) for the live item: its planned length and
+    // Copies `item`'s run settings (overrides::takeRunSettings) to the live item: its planned length and
     // its slide timer. Leaves the slides as they are. Does nothing unless `item` is live.
     void updateRunSettings(const ServiceItem &item);
     // Restores the crash journal's timing and counts the time the app was closed. If the timing
@@ -327,8 +328,8 @@ public:
     bool stepBackground(SequenceStep step) { return m_stepBackground && m_stepBackground(step); }
     void setStepBackground(std::function<bool(SequenceStep)> step) { m_stepBackground = std::move(step); }
     // Pauses the live item's slide timer, or starts it again (#377 play_pause_slides). Returns false when
-    // the item has none, or has no slide to go to. The app runs the timer, so it sets the function that
-    // does this, SlideTimer::toggle. Without that function, this returns false.
+    // the item has no slide timer or no slide to go to. The app runs the timer, so the app sets the function
+    // that does this, SlideTimer::toggle. Without that function, this returns false.
     bool toggleSlideTimer() { return m_toggleSlideTimer && m_toggleSlideTimer(); }
     void setToggleSlideTimer(std::function<bool()> toggle) { m_toggleSlideTimer = std::move(toggle); }
     // The background layer. When the operator's transition (#414) is set, it replaces the layer's
@@ -481,7 +482,7 @@ private:
     enum class EmptyBackground { TakesDefault, StaysEmpty };
     // Where next() goes; none at the end.
     std::optional<Step> nextStep() const;
-    // Where takeAutoStep() goes; none for Stay.
+    // Where takeAutoStep() goes, or none for Stay.
     std::optional<Step> resolveAutoStep(SlideAdvance::Then then) const;
     const LiveSlide &slideAt(const Step &step) const;
     void take(const Step &step, EmptyBackground empty = EmptyBackground::TakesDefault);

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import Visualis.Ui
 
 // Sets one length in minutes and seconds. PlannedLengthDialog, StillLengthDialog and SlideTimerDialog use
-// it. If a save fails, the dialog stays open, keeps what the operator entered and says why.
+// it. If a save fails, the dialog stays open, keeps what the operator entered and shows the reason.
 VDialog {
     id: dialog
     iconName: "clock"

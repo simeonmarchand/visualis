@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Sets a service item's slide timer (#377): how long each slide stays, and what follows the last one.
+// Sets a service item's slide timer (#377): how long each slide stays, and what follows the last slide.
 LengthDialog {
     id: dialog
     objectName: "slideTimerDialog"
