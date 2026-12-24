@@ -1,5 +1,7 @@
 #include "live/preservicecheck.h"
 
+#include "live/wordlist.h"
+
 #include <QLocale>
 #include <QSet>
 
@@ -142,9 +144,7 @@ QString slidesText(const QList<int> &numbers)
         parts << QString::number(number);
     if (numbers.size() > kNamed)
         parts << QStringLiteral("%1 more").arg(numbers.size() - kNamed);
-    if (parts.size() == 1)
-        return QStringLiteral("slide ") + parts.first();
-    return QStringLiteral("slides %1 and %2").arg(parts.first(parts.size() - 1).join(QStringLiteral(", ")), parts.last());
+    return (numbers.size() == 1 ? QStringLiteral("slide ") : QStringLiteral("slides ")) + inWords(parts);
 }
 
 } // namespace

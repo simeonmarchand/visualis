@@ -57,7 +57,7 @@ signals:
 
 private:
     visualis::MidiCheck midiCheck() const;
-    QList<visualis::TextCheck> textChecks() const;
+    void addTextChecks(visualis::ServiceCheck &check) const;
     void update();
 
     QPointer<ServiceList> m_services;

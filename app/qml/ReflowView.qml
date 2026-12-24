@@ -253,6 +253,9 @@ SongSessionView {
                 id: verseRow
                 required property var modelData
                 required property int index
+                // The slide this verse starts, if it starts one.
+                readonly property var startedSlide: modelData.startsSlide ? view.readingSession.previewSlides[modelData.slide] : undefined
+                property slideContent blank
                 width: ListView.view.width
                 spacing: 2
 
@@ -273,17 +276,12 @@ SongSessionView {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 18
                     }
-                    Loader {
-                        id: startedSlide
-                        readonly property var slide: view.readingSession.previewSlides[verseRow.modelData.slide]
-                        active: verseRow.modelData.startsSlide && slide !== undefined
+                    CutTextBadge {
+                        objectName: "cutTextBadge"
                         anchors.left: verseSlideLive.visible ? verseSlideLive.right : parent.right
                         anchors.leftMargin: Theme.sm
                         anchors.verticalCenter: parent.verticalCenter
-                        sourceComponent: CutTextBadge {
-                            objectName: "cutTextBadge"
-                            content: startedSlide.slide.content
-                        }
+                        content: verseRow.startedSlide?.content ?? verseRow.blank
                     }
                 }
                 RowLayout {

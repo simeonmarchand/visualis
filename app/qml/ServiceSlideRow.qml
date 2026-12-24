@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import Visualis.Ui
 
 // One slide in Show mode's list and text views (#410). The list view puts the slide's tile on the
@@ -108,10 +109,12 @@ Rectangle {
         y: Theme.sm
         width: row.width - row.textLeft - Theme.sm
         height: 18
-        sourceComponent: Item {
+        sourceComponent: RowLayout {
+            spacing: Theme.xs
+
             SlideHeaderRow {
-                anchors.fill: parent
-                anchors.rightMargin: cutText.active ? cutText.width + Theme.xs : 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 groupLabel: row.groupLabel
                 groupColor: row.groupColor
                 slideNumber: row.slideNumber
@@ -124,10 +127,8 @@ Rectangle {
 
             // The list view's tile has its own.
             CutTextBadge {
-                id: cutText
                 objectName: "cutTextBadge"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
+                visible: active
                 content: row.content
             }
         }

@@ -1,6 +1,7 @@
 #include "library/medialibrary.h"
 #include "library/missingmediasearch.h"
 #include "library/songeditor.h"
+#include "live/cuttext.h"
 #include "live/preservicecheckqml.h"
 #include "media/mediaresolve.h"
 #include "service/servicestore.h"
@@ -149,6 +150,16 @@ private slots:
         QVERIFY(editor->flush());
         QTRY_COMPARE(textLines(), QStringList{"ok: All slide text fits."});
         QCOMPARE(check->problems(), problems - 1);
+
+        // A draft being measured for Edit isn't the service's text.
+        auto *cutText = m_engine->singletonInstance<CutText *>("Visualis.Ui", "CutText");
+        QTRY_VERIFY(!cutText->busy());
+        Content draft;
+        draft.regions["main"].text = "a draft";
+        cutText->answerFor(draft);
+        QVERIFY(m_services->addHeader(service, "Offering"));   // the check looks again
+        QVERIFY(cutText->busy());
+        QCOMPARE(textLines(), QStringList{"ok: All slide text fits."});
     }
 
     // #528: when the operator deletes a song while its service is open, the preflight reports it

@@ -1,13 +1,13 @@
 #include "live/cuttext.h"
 
+#include "live/wordlist.h"
 #include "output/outputcontroller.h"
-#include "scripture/layouttextmeasure.h"
+#include "output/regionlayout.h"
 
 #include <QElapsedTimer>
 #include <QQmlEngine>
 
-#include <algorithm>
-#include <cmath>
+#include <utility>
 
 using namespace visualis;
 
@@ -40,7 +40,7 @@ QStringList namesOf(QStringList regions)
 } // namespace
 
 CutText::CutText(Measure isCut, QObject *parent)
-    : QObject(parent), m_isCut(std::move(isCut))
+    : QObject(parent), m_isCut(std::move(isCut)), m_size(measuringSize(16.0 / 9.0))
 {
     m_timer.setInterval(0);
     connect(&m_timer, &QTimer::timeout, this, &CutText::measureSlice);
@@ -50,46 +50,40 @@ CutText *CutText::create(QQmlEngine *qml, QJSEngine *)
 {
     auto *cutText = new CutText(textIsCut);
     auto *outputs = qml->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
-    const auto follow = [cutText, outputs] { cutText->setAudienceAspect(outputs->audienceAspect()); };
+    const auto follow = [cutText, outputs] { cutText->setOutputSize(measuringSize(outputs->audienceAspect())); };
     connect(outputs, &OutputController::placementChanged, cutText, follow);
     follow();
     return cutText;
 }
 
-void CutText::setAudienceAspect(qreal aspect)
+void CutText::setOutputSize(QSize size)
 {
-    if (!std::isfinite(aspect) || aspect <= 0)
-        return;
-    const QSize size(qMax(1, qRound(1080 * aspect)), 1080);
-    if (size == m_size)
+    if (size.isEmpty() || size == m_size)
         return;
     m_size = size;
     m_known.clear();
-    m_count = 0;
+    m_batch.clear();
     m_queue.clear();
+    m_batchHasCut = false;
     m_timer.stop();
-    announce();
+    raiseRevision();
+    emit answersChanged();
 }
 
 std::optional<bool> CutText::known(const ContentRegion &region)
 {
     if (region.text.trimmed().isEmpty())
         return false;
-    if (const auto it = m_known.constFind(region.text); it != m_known.cend()) {
-        for (const Known &k : *it) {
-            if (k.styled == region.styled && k.style == region.style)
-                return k.cut;
-        }
-    }
-    // Only between runs, so whoever waits for an answer gets it.
-    if (m_count >= kKept && m_queue.isEmpty()) {
+    const Key key{region.text, region.styled, region.style};
+    if (const auto it = m_known.constFind(key); it != m_known.cend())
+        return *it;
+    // Only when nothing is queued, so whoever waits for an answer gets it.
+    if (m_known.size() >= kKept && !busy())
         m_known.clear();
-        m_count = 0;
-    }
-    m_known[region.text].append({region.styled, region.style, std::nullopt});
-    ++m_count;
+    m_known.insert(key, std::nullopt);
     m_queue.enqueue(region);
-    m_timer.start();
+    if (!m_timer.isActive())   // starting it again would put the next slice off
+        m_timer.start();
     return std::nullopt;
 }
 
@@ -122,37 +116,33 @@ QString CutText::messageFor(const Content &content)
     const QStringList names = namesOf(cutRegions(content));
     if (names.isEmpty())
         return {};
-    if (names.size() == 1)
-        return QStringLiteral("The end of %1 is cut off on the screen.").arg(names.first());
-    return QStringLiteral("The ends of %1 and %2 are cut off on the screen.")
-        .arg(names.first(names.size() - 1).join(QStringLiteral(", ")), names.last());
+    return (names.size() == 1 ? QStringLiteral("The end of %1 is") : QStringLiteral("The ends of %1 are")).arg(inWords(names))
+           + QStringLiteral(" cut off on the screen.");
 }
 
 void CutText::measureSlice()
 {
     QElapsedTimer spent;
     spent.start();
-    bool foundCut = false;
-    while (!m_queue.isEmpty() && spent.elapsed() < kSliceMs) {
-        const ContentRegion region = m_queue.dequeue();
+    if (m_batch.isEmpty())
+        m_batch.swap(m_queue);
+    while (!m_batch.isEmpty() && spent.elapsed() < kSliceMs) {
+        const ContentRegion region = m_batch.dequeue();
         const bool cut = m_isCut(region, m_size);
-        foundCut = foundCut || cut;
-        for (Known &k : m_known[region.text]) {
-            if (k.styled == region.styled && k.style == region.style)
-                k.cut = cut;
-        }
+        m_batchHasCut = m_batchHasCut || cut;
+        m_known.insert({region.text, region.styled, region.style}, cut);
     }
-    const bool done = m_queue.isEmpty();
-    if (done)
+    if (!m_batch.isEmpty())
+        return;
+    if (m_queue.isEmpty())
         m_timer.stop();
-    if (foundCut)
-        announce();
-    if (done)
-        emit finished();
+    if (std::exchange(m_batchHasCut, false))
+        raiseRevision();
+    emit answersChanged();
 }
 
-void CutText::announce()
+void CutText::raiseRevision()
 {
     ++m_revision;
-    emit changed();
+    emit revisionChanged();
 }

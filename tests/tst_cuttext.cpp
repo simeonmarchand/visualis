@@ -24,10 +24,19 @@ Content slide(const QString &text)
     return content;
 }
 
+// Takes 0.1 ms, and calls everything cut.
+bool slowMeasure(const ContentRegion &, QSize)
+{
+    QElapsedTimer t;
+    t.start();
+    while (t.nsecsElapsed() < 100'000) { }
+    return true;
+}
+
 } // namespace
 
 // CutText's bookkeeping, with a stand-in for the measuring: text that contains "long" is cut.
-// tst_layouttextmeasure checks the real measuring against the audience output.
+// tst_regionlayout checks the real measuring against the audience output.
 class CutTextTest : public QObject
 {
     Q_OBJECT
@@ -45,15 +54,15 @@ private slots:
 
     void aCutSlideIsUnknownThenCut()
     {
-        QSignalSpy changed(m_cut.get(), &CutText::changed);
-        QSignalSpy finished(m_cut.get(), &CutText::finished);
+        QSignalSpy changed(m_cut.get(), &CutText::revisionChanged);
+        QSignalSpy answers(m_cut.get(), &CutText::answersChanged);
         QCOMPARE(m_cut->answerFor(slide("long")), CutText::Answer::Unknown);
         QVERIFY(m_cut->cutRegions(slide("long")).isEmpty());
         QVERIFY(m_cut->busy());
         QCOMPARE(changed.count(), 0);   // a binding that asks never triggers itself
         QCOMPARE(m_measured.size(), 0);
 
-        QTRY_COMPARE(finished.count(), 1);
+        QTRY_COMPARE(answers.count(), 1);
         QVERIFY(!m_cut->busy());
         QCOMPARE(changed.count(), 1);
         QCOMPARE(m_cut->revision(), 1);
@@ -64,10 +73,10 @@ private slots:
     // Otherwise every tile would look its slide up again for each slide that fits.
     void textThatFitsChangesNothing()
     {
-        QSignalSpy changed(m_cut.get(), &CutText::changed);
-        QSignalSpy finished(m_cut.get(), &CutText::finished);
+        QSignalSpy changed(m_cut.get(), &CutText::revisionChanged);
+        QSignalSpy answers(m_cut.get(), &CutText::answersChanged);
         m_cut->answerFor(slide("short"));
-        QTRY_COMPARE(finished.count(), 1);
+        QTRY_COMPARE(answers.count(), 1);
         QCOMPARE(changed.count(), 0);
         QCOMPARE(m_cut->answerFor(slide("short")), CutText::Answer::Fits);
         QCOMPARE(m_cut->messageFor(slide("short")), QString());
@@ -116,45 +125,65 @@ private slots:
         QVERIFY(!m_cut->busy());
     }
 
-    void aChangedAspectForgetsTheAnswers()
+    void anotherSizeForgetsTheAnswers()
     {
         m_cut->answerFor(slide("long"));
         QTRY_VERIFY(!m_cut->busy());
         QCOMPARE(m_size, QSize(1920, 1080));
 
-        QSignalSpy changed(m_cut.get(), &CutText::changed);
-        m_cut->setAudienceAspect(16.0 / 9.0);   // the same shape
-        m_cut->setAudienceAspect(0);            // not a shape
+        QSignalSpy changed(m_cut.get(), &CutText::revisionChanged);
+        QSignalSpy answers(m_cut.get(), &CutText::answersChanged);
+        m_cut->setOutputSize(QSize(1920, 1080));   // the same
+        m_cut->setOutputSize(QSize());
         QCOMPARE(changed.count(), 0);
         QCOMPARE(m_cut->answerFor(slide("long")), CutText::Answer::Cut);
 
-        m_cut->setAudienceAspect(4.0 / 3.0);
+        m_cut->setOutputSize(QSize(1440, 1080));
         QCOMPARE(changed.count(), 1);   // the views ask again
+        QCOMPARE(answers.count(), 1);   // and so does the pre-service check
         QCOMPARE(m_cut->answerFor(slide("long")), CutText::Answer::Unknown);
         QTRY_VERIFY(!m_cut->busy());
         QCOMPARE(m_size, QSize(1440, 1080));
     }
 
-    // The window keeps handling events while a long service is measured.
+    // The window keeps handling events while a long service is measured, and the views and the check are
+    // told once, at the end.
     void manySlidesAreMeasuredInSlices()
     {
-        CutText slow([](const ContentRegion &, QSize) {
-            QElapsedTimer t;
-            t.start();
-            while (t.nsecsElapsed() < 100'000) { }
-            return true;
-        });
+        CutText slow(slowMeasure);
         for (int i = 0; i < 2000; ++i)
             slow.answerFor(slide(QString::number(i)));
         int turns = 0;
         QTimer other;
         connect(&other, &QTimer::timeout, this, [&] { ++turns; });
         other.start(0);
-        QSignalSpy changed(&slow, &CutText::changed);
+        QSignalSpy changed(&slow, &CutText::revisionChanged);
+        QSignalSpy answers(&slow, &CutText::answersChanged);
         QTRY_VERIFY_WITH_TIMEOUT(!slow.busy(), 30000);
         QVERIFY2(turns >= 10, qPrintable(QString::number(turns)));
-        QVERIFY2(changed.count() >= 10 && changed.count() < 1000, qPrintable(QString::number(changed.count())));   // once a slice
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(answers.count(), 1);
         QCOMPARE(slow.answerFor(slide("1999")), CutText::Answer::Cut);
+    }
+
+    // Someone who types in Edit or Reflow asks for another draft all the time. The answers asked for
+    // before still come in.
+    void typingDoesntHoldUpTheAnswers()
+    {
+        CutText slow(slowMeasure);
+        for (int i = 0; i < 200; ++i)   // several slices
+            slow.answerFor(slide(QString::number(i)));
+        int drafts = 0;
+        QTimer typing;
+        connect(&typing, &QTimer::timeout, this, [&] {
+            for (int i = 0; i < 100; ++i)   // more than a slice measures
+                slow.answerFor(slide(QStringLiteral("draft %1").arg(++drafts)));
+        });
+        typing.start(0);
+        QSignalSpy answers(&slow, &CutText::answersChanged);
+        QVERIFY(answers.wait());
+        QVERIFY(slow.busy());   // with the drafts typed meanwhile
+        QCOMPARE(slow.answerFor(slide("199")), CutText::Answer::Cut);
     }
 
     // Once it has more answers than it keeps, it starts over, and still answers everything asked.

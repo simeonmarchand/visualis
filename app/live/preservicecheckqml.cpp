@@ -69,8 +69,7 @@ PreserviceCheck::PreserviceCheck(ServiceList *services, OutputController *output
     connect(mappings, &InputMappings::mappingsChanged, this, &PreserviceCheck::update);
     connect(mappings, &InputMappings::midiEnabledChanged, this, &PreserviceCheck::update);
     connect(m_plan, &PlanComparison::changed, this, &PreserviceCheck::update);
-    connect(cutText, &CutText::changed, this, &PreserviceCheck::update);
-    connect(cutText, &CutText::finished, this, &PreserviceCheck::update);
+    connect(cutText, &CutText::answersChanged, this, &PreserviceCheck::update);
     update();
 }
 
@@ -110,21 +109,21 @@ visualis::MidiCheck PreserviceCheck::midiCheck() const
     return check;
 }
 
-QList<visualis::TextCheck> PreserviceCheck::textChecks() const
+void PreserviceCheck::addTextChecks(visualis::ServiceCheck &check) const
 {
-    QList<visualis::TextCheck> checks;
     for (const visualis::LiveItem &item : m_services->liveItems()) {
-        visualis::TextCheck check{.title = item.source ? item.source->title : item.song.title};
+        visualis::TextCheck text{.title = item.source->title};
         // `slides` leaves out the disabled ones, and Show's tiles number only these.
         for (qsizetype i = 0; i < item.slides.size(); ++i) {
             const visualis::Content content = item.slides[i].previewContent();
-            check.hasText = check.hasText || hasText(content);
-            if (m_cutText->answerFor(content) == CutText::Answer::Cut)
-                check.cutSlides << int(i) + 1;
+            text.hasText = text.hasText || hasText(content);
+            const CutText::Answer answer = m_cutText->answerFor(content);
+            if (answer == CutText::Answer::Cut)
+                text.cutSlides << int(i) + 1;
+            check.textChecking = check.textChecking || answer == CutText::Answer::Unknown;
         }
-        checks << check;
+        check.texts << text;
     }
-    return checks;
 }
 
 void PreserviceCheck::update()
@@ -135,8 +134,7 @@ void PreserviceCheck::update()
     std::optional<visualis::ServiceCheck> service = m_services->serviceCheck();
     if (service) {
         service->plan.comparison = m_plan->comparison();
-        service->texts = textChecks();
-        service->textChecking = m_cutText->busy();
+        addTextChecks(*service);
     }
     const QList<CheckLine> lines = visualis::preserviceChecks(m_outputs->outputChecks(), m_outputs->settling(),
                                                               midiCheck(), service);

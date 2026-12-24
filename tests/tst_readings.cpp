@@ -612,7 +612,7 @@ private slots:
         auto *cutText = m_engine->singletonInstance<CutText *>("Visualis.Ui", "CutText");
         QTRY_VERIFY(!cutText->busy());
         QVERIFY(!marked(placedItem(strip, 0)));
-        cutText->setAudienceAspect(0.1);
+        cutText->setOutputSize(QSize(108, 1080));
         QTRY_VERIFY(marked(placedItem(strip, 0)));
 
         QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "reflow")));
@@ -624,7 +624,7 @@ private slots:
             if (QQuickItem *placed = placedItem(verses, i))   // else below the fold
                 QCOMPARE(marked(placed), rows[i].toMap().value("startsSlide").toBool());
         }
-        cutText->setAudienceAspect(16.0 / 9.0);
+        cutText->setOutputSize(QSize(1920, 1080));
         QTRY_VERIFY(!marked(placedItem(verses, 0)));
     }
 
