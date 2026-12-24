@@ -316,6 +316,28 @@ private slots:
         QCOMPARE(*effectiveStyle(builtInLyricsTemplate(), "main", o), expected);
     }
 
+    // A slide can put its fill behind the lines and let its text grow, and everything else follows the
+    // template (#402).
+    void lineFillAndGrowthOverrides()
+    {
+        Template t = builtInLyricsTemplate();
+        t.region("main")->style.fill = {true, QStringLiteral("#223344"), 0.7, 0.01, 0.02};
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "fill.lines", true), QString());
+        RegionStyle expected = t.region("main")->style;
+        expected.fill.lines = true;
+        QCOMPARE(*effectiveStyle(t, "main", o), expected);
+
+        QCOMPARE(overrides::setProperty(o, "main", "growToFit", true), QString());
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "fill.lines", "yes").isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "growToFit", 1).isEmpty());
+        QCOMPARE(o, valid);
+        QCOMPARE(overrides::overriddenProperties(o, "main"), (QStringList{"fill.lines", "growToFit"}));
+        expected.growToFit = true;
+        QCOMPARE(*effectiveStyle(t, "main", o), expected);
+    }
+
     // Several properties are set together or not at all.
     void severalPropertiesAreSetTogether()
     {

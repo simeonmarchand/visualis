@@ -38,12 +38,14 @@ namespace visualis {
 //                                  // fixed_text. If absent, it is current_slide.
 //     "frame": {"x": 0.06, "y": 0.08, "w": 0.88, "h": 0.84},
 //     "fontFamily": "Helvetica Neue", "maxSize": 0.085, "minSize": 0.035, "weight": 600,
+//     "growToFit": false,          // whether text that fits at maxSize grows to fill the box (#402)
 //     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",
 //     "letterSpacing": 0.0, "opacity": 1.0,
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},
 //     "outline": {"color": "#000000", "width": 0},
-//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0},
+//     "fill": {"enabled": false, "color": "#000000", "opacity": 0.6, "radius": 0, "padding": 0,
+//              "lines": false},    // whether the fill is behind each line, not the box (#402)
 //     "boxStroke": {"enabled": false, "color": "#ffffff", "width": 0.002},   // the box's stroke
 //     "boxShadow": {"enabled": false, "color": "#000000", "opacity": 0.6, "blur": 0.4, "offset": 0.005},
 //                                  // and shadow (#400), separate from the text's. A missing key means none.

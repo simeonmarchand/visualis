@@ -136,6 +136,34 @@ double shrinkToFitMinSize(double maxSize)
     return std::min(RegionStyle{}.minSize, std::max(0.01, maxSize - 0.005));
 }
 
+std::optional<TextScaling> textScalingFromName(const QString &name)
+{
+    if (name == QLatin1String("shrink"))
+        return TextScaling::ShrinkToFit;
+    if (name == QLatin1String("fixed"))
+        return TextScaling::Fixed;
+    if (name == QLatin1String("fill"))
+        return TextScaling::FillBox;
+    return std::nullopt;
+}
+
+TextScaling textScaling(const RegionStyle &style)
+{
+    if (style.growToFit)
+        return TextScaling::FillBox;
+    return hasFixedSize(style) ? TextScaling::Fixed : TextScaling::ShrinkToFit;
+}
+
+RegionStyle withTextScaling(RegionStyle style, TextScaling scaling, const RegionStyle &base)
+{
+    style.growToFit = scaling == TextScaling::FillBox;
+    if (scaling == TextScaling::Fixed)
+        style.minSize = style.maxSize;
+    else if (hasFixedSize(style))
+        style.minSize = base.minSize < style.maxSize - kFixedSizeTolerance ? base.minSize : shrinkToFitMinSize(style.maxSize);
+    return style;
+}
+
 TextRegion *Template::region(const QString &id)
 {
     // Goes through the non-const list, which detaches this copy from any copy sharing the list
@@ -214,6 +242,7 @@ TextRegion newRegion(const Template &tmpl, RegionSource source)
     r.style.setUpright();
     r.style.maxSize = 0.05;
     r.style.minSize = std::min(r.style.minSize, r.style.maxSize);
+    r.style.growToFit = false;
     return r;
 }
 
@@ -593,6 +622,7 @@ TextRegion creditRegion(const Template &tmpl)
     s.frame = QRectF(tmpl.safeAreaX, 1 - tmpl.safeAreaY - height, 1 - 2 * tmpl.safeAreaX, height);
     s.maxSize = 0.03;
     s.minSize = 0.016;
+    s.growToFit = false;
     s.weight = 400;
     s.vAlign = VAlign::Bottom;
     s.lineHeight = 1.0;

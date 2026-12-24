@@ -41,6 +41,7 @@ Template sample()
     a.fontFamily = QStringLiteral("Avenir Next");
     a.maxSize = 0.06;
     a.minSize = 0.02;
+    a.growToFit = true;
     a.weight = 700;
     a.italic = true;
     a.underline = true;
@@ -54,7 +55,7 @@ Template sample()
     a.lineHeight = 1.25;
     a.shadow = {true, QStringLiteral("#102030"), 0.4, 0.2, -0.01};
     a.outline = {QStringLiteral("#ffffff"), 0.002};
-    a.fill = {true, QStringLiteral("#112233"), 0.75, 0.04, 0.02};
+    a.fill = {true, QStringLiteral("#112233"), 0.75, 0.04, 0.02, true};
     a.boxStroke = {true, QStringLiteral("#80ff0000"), 0.004};
     a.boxShadow = {true, QStringLiteral("#203040"), 0.5, 0.3, 0.01};
     a.rotation = -12.5;
@@ -528,6 +529,11 @@ private slots:
         QCOMPARE(box.style.maxSize, 0.05);
         QVERIFY(box.style.minSize <= box.style.maxSize);
 
+        // It keeps that size when the main region's text grows (#402).
+        t.regions[0].style.growToFit = true;
+        QVERIFY(!newRegion(t, RegionSource::FixedText).style.growToFit);
+        t.regions[0].style.growToFit = false;
+
         // A template with no main region gives the plain style.
         Template bare = t;
         bare.regions.clear();
@@ -861,6 +867,81 @@ private slots:
         }
     }
 
+    // Templates saved before #402 have neither key. Their fill is behind the whole box, and their text
+    // doesn't grow. The built-in templates look as they did.
+    void aTemplateWithoutTheLineFillOrGrowthHasNeither()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{
+            {"id", "main"}, {"fill", QJsonObject{{"enabled", true}}}}}}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QVERIFY(!r.tmpl->regions[0].style.fill.lines);
+        QVERIFY(!r.tmpl->regions[0].style.growToFit);
+        for (const Template &t : builtInTemplates()) {
+            for (const TextRegion &region : t.regions)
+                QVERIFY(!region.style.fill.lines && !region.style.growToFit);
+        }
+    }
+
+    // The Scaling control's three choices (#402).
+    void textScalingIsReadFromTheStyle()
+    {
+        RegionStyle s;
+        QCOMPARE(textScaling(s), TextScaling::ShrinkToFit);
+        s.minSize = s.maxSize;
+        QCOMPARE(textScaling(s), TextScaling::Fixed);
+        s.growToFit = true;
+        QCOMPARE(textScaling(s), TextScaling::FillBox);
+        s.minSize = 0.02;
+        QCOMPARE(textScaling(s), TextScaling::FillBox);
+
+        QCOMPARE(textScalingFromName("shrink"), std::optional(TextScaling::ShrinkToFit));
+        QCOMPARE(textScalingFromName("fixed"), std::optional(TextScaling::Fixed));
+        QCOMPARE(textScalingFromName("fill"), std::optional(TextScaling::FillBox));
+        QCOMPARE(textScalingFromName("Fill"), std::nullopt);
+    }
+
+    void choosingAScalingSetsTheSmallestSizeAndGrowth_data()
+    {
+        QTest::addColumn<double>("minSize");
+        QTest::addColumn<bool>("grows");
+        QTest::addColumn<double>("baseMinSize");
+        QTest::addColumn<TextScaling>("chosen");
+        QTest::addColumn<double>("newMinSize");
+        QTest::addColumn<bool>("newGrows");
+        // The text size is 0.06 throughout.
+        QTest::newRow("shrink to fixed") << 0.02 << false << 0.02 << TextScaling::Fixed << 0.06 << false;
+        QTest::newRow("shrink to fill keeps the smallest size") << 0.05 << false << 0.02 << TextScaling::FillBox << 0.05 << true;
+        QTest::newRow("shrink again changes nothing") << 0.05 << false << 0.02 << TextScaling::ShrinkToFit << 0.05 << false;
+        QTest::newRow("fill to shrink keeps the smallest size") << 0.05 << true << 0.02 << TextScaling::ShrinkToFit << 0.05 << false;
+        QTest::newRow("fill to fixed") << 0.05 << true << 0.02 << TextScaling::Fixed << 0.06 << false;
+        QTest::newRow("fixed to shrink takes the base's") << 0.06 << false << 0.02 << TextScaling::ShrinkToFit << 0.02 << false;
+        QTest::newRow("fixed to fill takes the base's") << 0.06 << false << 0.02 << TextScaling::FillBox << 0.02 << true;
+        QTest::newRow("fixed over a fixed base") << 0.06 << false << 0.06 << TextScaling::FillBox << 0.035 << true;
+        QTest::newRow("fixed over a larger base") << 0.06 << false << 0.08 << TextScaling::ShrinkToFit << 0.035 << false;
+        QTest::newRow("fill that couldn't shrink") << 0.06 << true << 0.06 << TextScaling::ShrinkToFit << 0.035 << false;
+    }
+
+    void choosingAScalingSetsTheSmallestSizeAndGrowth()
+    {
+        QFETCH(double, minSize);
+        QFETCH(bool, grows);
+        QFETCH(double, baseMinSize);
+        QFETCH(TextScaling, chosen);
+        QFETCH(double, newMinSize);
+        QFETCH(bool, newGrows);
+        RegionStyle style;
+        style.color = QStringLiteral("#123456");
+        style.maxSize = 0.06;
+        style.minSize = minSize;
+        style.growToFit = grows;
+        RegionStyle base;
+        base.minSize = baseMinSize;
+        RegionStyle expected = style;
+        expected.minSize = newMinSize;
+        expected.growToFit = newGrows;
+        QVERIFY(withTextScaling(style, chosen, base) == expected);
+    }
+
     // The box pads its text when it draws a fill or a stroke, so text doesn't overlap a stroke that
     // has no fill behind it.
     void theBoxPadsTextWhenItDrawsAnything()
@@ -900,6 +981,8 @@ private slots:
         QTest::newRow("shadow offset") << "boxShadow" << QJsonValue(QJsonObject{{"offset", 0.5}}) << "boxShadow.offset";
         QTest::newRow("rotation too far") << "rotation" << QJsonValue(181) << "rotation";
         QTest::newRow("rotation not a number") << "rotation" << QJsonValue("left") << "rotation";
+        QTest::newRow("fill behind the lines") << "fill" << QJsonValue(QJsonObject{{"lines", "yes"}}) << "fill.lines";
+        QTest::newRow("text that grows") << "growToFit" << QJsonValue(1) << "growToFit";
         QTest::newRow("flip across") << "flipH" << QJsonValue(1) << "flipH";
         QTest::newRow("flip down") << "flipV" << QJsonValue("yes") << "flipV";
     }
@@ -1067,7 +1150,9 @@ private slots:
         t.regions[0].style.rotation = 90;
         t.regions[0].style.flipH = true;
         t.regions[0].style.flipV = true;
+        t.regions[0].style.growToFit = true;
         const TextRegion credit = creditRegion(t);
+        QVERIFY(!credit.style.growToFit);
         QCOMPARE(credit.style.rotation, 0.0);
         QVERIFY(!credit.style.flipH && !credit.style.flipV);
         QCOMPARE(credit.style.fill, BoxFill{});

@@ -65,6 +65,7 @@ struct BoxFill {
     Q_PROPERTY(double opacity MEMBER opacity)
     Q_PROPERTY(double radius MEMBER radius)
     Q_PROPERTY(double padding MEMBER padding)
+    Q_PROPERTY(bool lines MEMBER lines)
 
 public:
     bool enabled = false;
@@ -72,6 +73,9 @@ public:
     double opacity = 0.6;    // 0–1
     double radius = 0.0;     // 0–0.25 of the output's height
     double padding = 0.0;    // 0–0.2 of the output's height
+    // True puts the fill behind each line of the text instead of behind the whole box (#402). A stage
+    // region ignores it and fills the box.
+    bool lines = false;
 
     bool operator==(const BoxFill &) const = default;
 };
@@ -98,6 +102,7 @@ struct RegionStyle {
     Q_PROPERTY(QString fontFamily MEMBER fontFamily)
     Q_PROPERTY(double maxSize MEMBER maxSize)
     Q_PROPERTY(double minSize MEMBER minSize)
+    Q_PROPERTY(bool growToFit MEMBER growToFit)
     Q_PROPERTY(int weight MEMBER weight)
     Q_PROPERTY(bool italic MEMBER italic)
     Q_PROPERTY(bool underline MEMBER underline)
@@ -128,6 +133,9 @@ public:
     QString fontFamily = QStringLiteral("Helvetica Neue");   // "" is the platform's font
     double maxSize = 0.085;         // of the output's height: the size short text gets
     double minSize = 0.035;         // shrink-to-fit stops here, then the last line elides
+    // Text that fits at maxSize gets the largest size that fits without adding a line break (#402). A stage
+    // region ignores it.
+    bool growToFit = false;
     int weight = 400;               // 1–1000, as QFont::Weight (600 is DemiBold)
     bool italic = false;
     bool underline = false;
@@ -447,7 +455,7 @@ void keepStoreFields(Template &to, const Template &from);
 Template builtInTemplateFor(TemplateKind kind);
 
 // The largest gap between minSize and maxSize at which a text size counts as fixed, with no
-// shrink to fit. TextStylePanel.qml's isFixedScaling uses the same tolerance.
+// shrink to fit. TextStylePanel.qml's scaling uses the same tolerance.
 constexpr double kFixedSizeTolerance = 0.0005;
 bool hasFixedSize(const RegionStyle &style);
 // The new minSize when `style`'s text size changes to `maxSize`. Returns `maxSize` when `fixed` is
@@ -457,6 +465,16 @@ std::optional<double> minSizeForTextSize(const RegionStyle &style, double maxSiz
 // The minSize for a fixed text size of `maxSize` when it switches back to shrink to fit. It is the
 // usual minimum, or a little under `maxSize` when that value is smaller.
 double shrinkToFitMinSize(double maxSize);
+
+// How a region's text gets its size, as the Scaling control offers it (#402). ShrinkToFit is maxSize, or
+// smaller when the text doesn't fit. Fixed is always maxSize. FillBox also grows past maxSize.
+enum class TextScaling { ShrinkToFit, Fixed, FillBox };
+std::optional<TextScaling> textScalingFromName(const QString &name);   // "shrink", "fixed" or "fill"
+TextScaling textScaling(const RegionStyle &style);
+// Returns `style` with its minSize and growToFit set for `scaling`. A fixed size that may shrink again gets
+// the minSize of `base`, the style under a slide's overrides, or shrinkToFitMinSize if that one is too
+// large. A template has no style under it, so it passes its own.
+RegionStyle withTextScaling(RegionStyle style, TextScaling scaling, const RegionStyle &base);
 
 // The templates an item can use, by id: a value snapshot, so rendering does no I/O (#93).
 using TemplateSet = QHash<QUuid, Template>;
