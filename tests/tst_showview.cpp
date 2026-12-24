@@ -2359,7 +2359,7 @@ private slots:
         QVERIFY(popupItem(menu, "showSlideMenuTransitions")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuCopyStyle")->isEnabled());
         QVERIFY(popupItem(menu, "showSlideMenuMedia")->isEnabled());
-        QCOMPARE(tipOf("showSlideMenuDisable"), QStringLiteral("This slide is on screen now."));
+        QCOMPARE(tipOf("showSlideMenuDisable"), QStringLiteral("This slide is live now."));
         QVERIFY(close());
 
         // The slide before it in the group: disabling leaves the live one alone, deleting renumbers it.
