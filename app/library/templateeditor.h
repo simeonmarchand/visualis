@@ -56,8 +56,8 @@ class TemplateEditor : public QObject, public QQmlParserStatus
     Q_PROPERTY(bool regionRemovable READ regionRemovable NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveUp READ canMoveUp NOTIFY templateChanged)
     Q_PROPERTY(bool canMoveDown READ canMoveDown NOTIFY templateChanged)
-    // The shape the template is drawn at, width / height, which placing a turned box needs (#401). The view
-    // that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    // The width / height that the template is drawn at, which is needed to place a turned box (#401). The
+    // view that owns the canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     // What the selected box shows, as in `regions` (#161).
     Q_PROPERTY(QString regionSource READ regionSource WRITE setRegionSource NOTIFY templateChanged)
@@ -277,7 +277,7 @@ signals:
     void historyChanged();
 
 private:
-    // How the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
+    // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
     visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;
     void follow();                 // the library's templates changed
     void load(const visualis::Template &tmpl);

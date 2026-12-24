@@ -19,8 +19,8 @@ Item {
     property string shadowName
 
     readonly property real radiusPx: Math.round(outputHeight * boxStyle.fill.radius)
-    // A turned box's edges would be jagged (#401). An upright box keeps a Rectangle's default, which
-    // smooths only round corners.
+    // Without antialiasing, a turned box's edges are jagged (#401). An upright box keeps the Rectangle
+    // default, which smooths only round corners.
     readonly property bool smoothEdges: radiusPx > 0 || boxStyle.rotation !== 0
 
     Item {

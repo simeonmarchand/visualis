@@ -41,7 +41,7 @@ ColumnLayout {
 
     readonly property var frameObj: style && style.frame ? style.frame : ({ x: 0.06, y: 0.08, w: 0.88, h: 0.84 })
     readonly property bool anyFrameOverridden: BoxPlacement.properties.some(p => panel.overridden.includes(p))
-    // The box's rotation, which decides how far past the edge it may be (#401).
+    // The box's rotation, which decides how far past the edge the box may be (#401).
     readonly property real turn: style?.rotation ?? 0
     readonly property bool fillOverridden: panel.overridden.some(p => p.startsWith("fill."))
     readonly property bool strokeOverridden: panel.overridden.some(p => p.startsWith("boxStroke."))
@@ -67,12 +67,13 @@ ColumnLayout {
         return panel.mixed.includes(path)
     }
 
-    // `fraction` of `ref` in whole pixels, rounded down.
+    // Returns `fraction` of `ref` in whole pixels, rounded down.
     function floorPx(fraction: real, ref: int): int {
         return Math.max(0, Math.floor(fraction * ref + 1e-9))
     }
 
-    // The range of the X and Y fields, for a box `size` wide or high as a fraction of the output.
+    // These return the range of the X or Y field for a box whose width or height is `size`, a fraction of
+    // the output.
     function minPosition(size: real, ref: int): int {
         return -panel.floorPx(-BoxPlacement.minPosition(size, panel.turn), ref)
     }
@@ -81,7 +82,7 @@ ColumnLayout {
         return panel.floorPx(BoxPlacement.maxPosition(size, panel.turn), ref)
     }
 
-    // An X or Y field's value as a fraction with 4 decimal places, kept in that range.
+    // Returns an X or Y field's value as a fraction with 4 decimal places, kept in that range.
     function clampedFrac(px: real, ref: int, size: real): real {
         const low = -panel.floorPx(-BoxPlacement.minPosition(size, panel.turn), 10000) / 10000
         const high = panel.floorPx(BoxPlacement.maxPosition(size, panel.turn), 10000) / 10000
@@ -285,7 +286,7 @@ ColumnLayout {
         }
     }
 
-    // The box's rotation and flips (#401), ProPresenter's Transform row.
+    // The box's rotation and flips (#401), like ProPresenter's Transform row.
     Label {
         text: "Transform"
         font: Theme.fontSection
@@ -317,7 +318,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Theme.xs
 
-        // Each button has its own reset. The label speaks for both.
+        // Each button has its own reset. The label covers both buttons.
         VInspectorRow {
             Layout.fillWidth: false
             label: "Flip"

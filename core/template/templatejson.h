@@ -86,9 +86,9 @@ QJsonObject regionStyleToJson(const RegionStyle &style);
 // properties, so several layers can be applied before enforceRegionConstraints runs once.
 RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &json, const QString &where,
                                   QStringList *warnings);
-// The rules between properties: frameAllowed (else `fallback`'s frame, moved onto the output if that
-// one isn't allowed either) and minSize is at most maxSize (else both are maxSize). Breaking one is
-// reported.
+// Enforces the rules between properties. If frameAllowed is false, the frame becomes `fallback`'s, moved
+// onto the output if that one isn't allowed either. If minSize is more than maxSize, both become maxSize.
+// Each broken rule is reported.
 RegionStyle enforceRegionConstraints(RegionStyle style, const RegionStyle &fallback, const QString &where,
                                      QStringList *warnings);
 // Both, for one layer over `base`, as reading a template does.

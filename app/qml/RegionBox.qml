@@ -42,8 +42,8 @@ Item {
         angle: box.textStyle.rotation
     }
     // The first entry applies first, so a mirrored box still turns clockwise. The item's own `rotation`
-    // would apply before a flip in this list. The list is empty while the box is upright, so its position
-    // isn't rounded on the way through a matrix.
+    // would apply before a flip in this list. The list is empty while the box is upright, so no matrix
+    // rounds the box's position.
     transform: box.textStyle.rotation !== 0 || box.textStyle.flipH || box.textStyle.flipV ? [box._mirror, box._turn] : []
 
     BoxShape {

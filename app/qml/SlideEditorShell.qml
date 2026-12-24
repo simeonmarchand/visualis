@@ -30,7 +30,7 @@ FocusScope {
     property string _trackedDocumentId
     Component.onCompleted: _trackedDocumentId = session.documentId
 
-    // The session places a turned box by the shape the canvas draws it at (#401).
+    // The session needs the canvas's width / height to place a turned box (#401).
     Binding {
         target: shell.session
         property: "outputAspect"

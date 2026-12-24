@@ -46,8 +46,8 @@ FocusScope {
     }
 
     readonly property rect activeFrame: regionBox.dragFrame
-    // The style of the box the canvas shows: the first selected slide's, else the active slide's. Null
-    // when there's neither.
+    // The style of the box that the canvas shows. It comes from the first selected slide, or from the
+    // active slide if none is selected. It is null when there is neither.
     readonly property var shownStyle: {
         if (canvas.session.selectedKeys.length > 0) {
             const selected = canvas.session.slideStyle
@@ -227,8 +227,8 @@ FocusScope {
 
             // The box as the outputs draw it, behind the text being edited, which
             // AudienceLyrics stops drawing meanwhile. Here and not in regionBox, so the
-            // box's shadow falls past its frame but stops at the slide's edge. It turns with the box,
-            // but it isn't mirrored, because neither is the text while it's edited (#401).
+            // box's shadow extends past its frame but stops at the slide's edge. It turns with the box.
+            // It isn't mirrored, because the text isn't mirrored while it's edited (#401).
             Loader {
                 x: regionBox.x
                 y: regionBox.y

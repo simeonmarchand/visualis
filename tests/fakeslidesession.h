@@ -7,8 +7,8 @@
 
 namespace visualis {
 
-// A passage-like document: one group of two slides over a three-region template. Records the
-// edits the shell sends so tests can see what reached the session.
+// A document like a passage, with one group of two slides over a three-region template. It records the
+// edits the shell sends so tests can check what reached the session.
 class FakeSlideSession : public SlideSession
 {
     Q_OBJECT
@@ -16,7 +16,7 @@ class FakeSlideSession : public SlideSession
 public:
     FakeSlideSession()
     {
-        // Each region in its own place, so the canvas shows which one it's editing.
+        // Each region has its own place, so the canvas shows which one it's editing.
         const struct { const char *id, *name; QRectF frame; } regions[] = {
             {"main", "Main", {0.1, 0.1, 0.8, 0.5}},
             {"reference", "Reference", {0.1, 0.65, 0.8, 0.1}},
@@ -52,8 +52,8 @@ public:
     bool resettable = false;        // what slidesResettable says
     int slideResets = 0;            // resetSlides calls
 
-    // Opens another document the way SongEditor::setSongId does: leavingDocument while the
-    // old one is still open, then changed.
+    // Opens another document the way SongEditor::setSongId does. It emits leavingDocument while the
+    // old one is still open, and then changed.
     void openDocument(const QString &id)
     {
         emit leavingDocument();

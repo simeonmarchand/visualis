@@ -503,7 +503,7 @@ private slots:
     void aTurnedBoxIsDrawnTurned()
     {
         QFETCH(QString, window);
-        // 960 by 108 around the middle, so 90 degrees covers (960, 200) and leaves (600, 540).
+        // The box is 960 by 108 around the middle, so at 90 degrees it covers (960, 200) but not (600, 540).
         RegionStyle style = plainBox();
         style.frame = QRectF(0.25, 0.45, 0.5, 0.1);
         style.fill = {true, QStringLiteral("#ff8800"), 1.0, 0.0, 0.0};
@@ -525,7 +525,7 @@ private slots:
         QVERIFY(!orangeAt(w, {600, 540}));
         snapshot(w, window + "-turned-90");
 
-        // Clockwise: at 15 degrees the right end is lower than the left one.
+        // The turn is clockwise, so at 15 degrees the right end is lower than the left end.
         style.rotation = 15;
         showBox(window, style, QStringLiteral("i"));
         QTRY_VERIFY(orangeAt(w, {1346, 644}));
@@ -534,8 +534,8 @@ private slots:
         snapshot(w, window + "-turned-15");
     }
 
-    // A flip mirrors the text with its box. It comes before the rotation, so text on the left, mirrored
-    // to the right and turned by 90 degrees clockwise, ends up at the bottom (#401).
+    // A flip mirrors the text with its box. The flip applies before the rotation. Text on the left is
+    // mirrored to the right, and turning it 90 degrees clockwise puts it at the bottom (#401).
     void aFlipComesBeforeTheRotation_data() { bothOutputs(); }
     void aFlipComesBeforeTheRotation()
     {
@@ -544,7 +544,8 @@ private slots:
         style.frame = QRectF(0.25, 0.4, 0.5, 0.2);
         style.maxSize = style.minSize = 0.1;
         style.hAlign = HAlign::Left;
-        // The middle of the text's light pixels, from the middle of the output. Null if there are none.
+        // Returns the middle of the text's light pixels, relative to the middle of the output. Returns null
+        // if there are none.
         const auto textAt = [](QQuickWindow *w) {
             const QImage shot = w->grabWindow();
             QPointF sum;
@@ -574,7 +575,7 @@ private slots:
         QTRY_VERIFY(textAt(w).y() > 200);
         QVERIFY(qAbs(textAt(w).x()) < 60);
 
-        // Upside down across the middle, text at the top goes to the bottom.
+        // Flipping the box vertically moves text at the top to the bottom.
         style = plainBox();
         style.frame = QRectF(0.25, 0.1, 0.5, 0.8);
         style.maxSize = style.minSize = 0.1;
@@ -2466,7 +2467,7 @@ private:
         QTest::newRow("audience") << QStringLiteral("audience");
         QTest::newRow("stage") << QStringLiteral("stage");
     }
-    // White text with no shadow, which the offscreen tests' renderer can't draw.
+    // Returns a style with white text and no shadow, because the offscreen tests' renderer can't draw shadows.
     static RegionStyle plainBox()
     {
         RegionStyle s = builtInLyricsTemplate().regions[0].style;

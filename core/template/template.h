@@ -147,8 +147,8 @@ public:
     BoxStroke boxStroke;
     // Off, but soft and offset so that turning it on shows a shadow, not one right behind the box.
     Shadow boxShadow{false, QStringLiteral("#000000"), 0.6, 0.4, 0.005};
-    // The whole box, text included, is mirrored and then turned about its center (#401). `frame` stays
-    // the upright box, which the text wraps and shrinks in.
+    // The whole box, including its text, is mirrored and then turned about its center (#401). `frame`
+    // is still the upright box, and the text wraps and shrinks to fit it.
     double rotation = 0.0;          // degrees clockwise, -180 to 180
     bool flipH = false;
     bool flipV = false;

@@ -62,9 +62,9 @@ constexpr int kMaxRegionTextLength = 1000;
 
 // Every region property's path, sorted: "align", "capitalization", "color", ... "weight".
 const QStringList &regionProperties();
-// The properties that say where a box is and how it's turned, not how it looks: its frame's four
-// sides, "rotation", "flipH" and "flipV". "Reset box" resets them, and Theme mode's Paste Style leaves
-// them out (#401).
+// The properties for where a box is and how it's turned: its frame's x, y, w and h, "rotation",
+// "flipH" and "flipV". They don't include how the box looks. "Reset box" resets them, and Theme mode's
+// Paste Style doesn't paste them (#401).
 const QStringList &placementProperties();
 // The value at `path` in a region's JSON (an override's, or regionStyleToJson's), or undefined.
 QJsonValue propertyValue(const QJsonObject &region, const QString &path);
@@ -81,8 +81,8 @@ int propertyCount(const QJsonObject &overrides);
 // Rules between properties (minSize at most maxSize, the frame on the output) depend on the
 // template, so the caller checks them on the effective style.
 QString setProperty(QJsonObject &overrides, const QString &regionId, const QString &path, const QJsonValue &value);
-// Sets several region properties, each a path and its value. Empty when all are set; otherwise why the
-// first refused one isn't valid, and `overrides` is unchanged.
+// Sets several region properties, each given as a path and its value. Returns an empty string when all
+// are set. Otherwise it returns why the first refused value isn't valid, and `overrides` is unchanged.
 QString setProperties(QJsonObject &overrides, const QString &regionId, const QList<std::pair<QString, QJsonValue>> &values);
 // Removes one region property, and any object it leaves empty, so the template's value shows.
 void resetProperty(QJsonObject &overrides, const QString &regionId, const QString &path);

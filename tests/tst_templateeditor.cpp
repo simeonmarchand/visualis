@@ -1233,7 +1233,7 @@ private slots:
         QCOMPARE(storedStyle().frame, QRectF(0.2, 0.2, 0.4, 0.3));
     }
 
-    // Turning a box upright brings a frame that sticks out back onto the output, as one undo step (#401).
+    // Turning a box upright moves a frame that sticks out back onto the output, as one undo step (#401).
     void turningABoxUprightBringsItBackOntoTheOutput()
     {
         m_editor->create("Ours");
@@ -1252,14 +1252,14 @@ private slots:
         QCOMPARE(storedStyle().rotation, 90.0);
         QCOMPARE(storedStyle().frame, QRectF(-0.2, 0.4, 0.5, 0.1));
 
-        // A frame an upright box can't have is still refused.
+        // A frame that isn't allowed for an upright box is still refused.
         m_editor->setStyle({{"rotation", 0}});
         m_editor->setStyle({{"frame", QVariantMap{{"x", -0.1}}}});
         QVERIFY(!m_editor->warnings().isEmpty());
         QCOMPARE(m_editor->style()["frame"].toMap()["x"].toDouble(), 0.0);
     }
 
-    // Every way to place a box uses the template's own rotation, and the shape the view set (#401).
+    // Every way to place a box uses the template's own rotation and the aspect ratio the view set (#401).
     void aTurnedBoxIsPlacedByItsCenter()
     {
         m_editor->create("Ours");
@@ -1283,7 +1283,7 @@ private slots:
         QVERIFY(qAbs(stored().center().x() - 0.24 / 2 - m_editor->safeAreaX()) < 1e-4);
     }
 
-    // Until a view sets the shape, a turned box isn't placed by a guess, and the log says why (#401).
+    // Until a view sets the aspect ratio, a turned box isn't moved, and the log says why (#401).
     void aTurnedBoxWaitsForTheOutputsShape()
     {
         m_editor->create("Ours");
@@ -1297,7 +1297,7 @@ private slots:
         QCOMPARE(m_editor->style()["frame"], before);
     }
 
-    // Paste Style copies how a box looks and leaves where it is, which includes its turn (#401).
+    // Paste Style copies how a box looks, but not its position, rotation or flips (#401).
     void pasteStyleLeavesTheRotationAndFlips()
     {
         m_editor->create("Source");

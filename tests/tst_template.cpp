@@ -916,7 +916,8 @@ private slots:
         QCOMPARE(r.tmpl->regions[0].style, RegionStyle{});
     }
 
-    // A text box added to a template gets its own frame, so it doesn't take the main box's turn (#401).
+    // A text box added to a template gets its own frame, so it doesn't get the main box's rotation or
+    // flips (#401).
     void anAddedTextBoxStartsUpright()
     {
         Template t = builtInLyricsTemplate();
@@ -928,7 +929,7 @@ private slots:
         QVERIFY(!added.style.flipH && !added.style.flipV);
     }
 
-    // An upright box stays all on the output. A turned one keeps only its center there (#401), so a
+    // All of an upright box stays on the output. Only the center of a turned box has to (#401), so a
     // strip turned by 90 degrees can reach the left edge.
     void aTurnedBoxMayStickOutPastTheEdge_data()
     {
@@ -960,8 +961,8 @@ private slots:
             QVERIFY2(r.warnings[0].contains("\"main\".frame"), qPrintable(r.warnings[0]));
     }
 
-    // The template's frame fits its own rotation. When a slide turns the box back upright, that frame
-    // may not fit, so it moves the least distance onto the output (#401).
+    // The template's frame is allowed with the template's rotation. When a slide turns the box upright,
+    // that frame may not be allowed, so it moves the least distance onto the output (#401).
     void aSlideThatTurnsABoxUprightKeepsItOnTheOutput()
     {
         Template t = builtInLyricsTemplate();
@@ -974,7 +975,7 @@ private slots:
         QCOMPARE(s.frame, QRectF(0, 0.4, 0.5, 0.1));
         QCOMPARE(warnings.size(), 1);
 
-        // The rule holds for the final style, so an item can move the box and its slide can turn it.
+        // The rule applies to the final style, so an item can move the box and its slide can turn it.
         t = builtInLyricsTemplate();
         warnings.clear();
         s = *effectiveStyle(t, "main", {layer({{"frame", QJsonObject{{"x", -0.2}, {"y", 0.4}, {"w", 0.5}, {"h", 0.1}}}}),
@@ -985,7 +986,7 @@ private slots:
 
     void aFrameMovesTheLeastDistanceOntoTheOutput()
     {
-        // An allowed frame comes back as it was.
+        // An allowed frame is unchanged.
         QCOMPARE(frameKeptOnOutput(QRectF(0.3, 0.2, 0.7, 0.8), 0), QRectF(0.3, 0.2, 0.7, 0.8));
         QCOMPARE(frameKeptOnOutput(QRectF(-0.2, 0.4, 0.5, 0.1), 90), QRectF(-0.2, 0.4, 0.5, 0.1));
         QCOMPARE(frameKeptOnOutput(QRectF(0.75, -0.02, 0.5, 0.1), 0), QRectF(0.5, 0, 0.5, 0.1));
@@ -2249,7 +2250,8 @@ private slots:
         QFETCH(double, aspect);
         QFETCH(int, edges);
         QFETCH(bool, keepAspect);
-        // Where a point of the box, as a fraction of its frame, is drawn. In units of the output's height.
+        // Returns where a point of the box is drawn, in units of the output's height. The point is given as a
+        // fraction of the box's frame.
         const auto drawnAt = [&](const QRectF &f, double fx, double fy) {
             const double r = std::hypot((fx - 0.5) * f.width() * aspect, (fy - 0.5) * f.height());
             const double angle = std::atan2((fy - 0.5) * f.height(), (fx - 0.5) * f.width() * aspect) + qDegreesToRadians(rotation);
@@ -2274,8 +2276,8 @@ private slots:
         }
     }
 
-    // A turned box whose center is on the output's edge can still grow along that edge. The turn's rounding
-    // error must not count as the center leaving the output (#401).
+    // A turned box whose center is on the output's edge can still grow along that edge. The rotation's
+    // rounding error must not count as the center leaving the output (#401).
     void aTurnedBoxOnTheEdgeResizesAlongIt_data()
     {
         QTest::addColumn<QPointF>("center");
@@ -2294,7 +2296,8 @@ private slots:
         const QRectF start(center.x() - 0.2, center.y() - 0.1, 0.4, 0.2);
         const bool sideEdge = center.y() == 0.5;
         const bool quarterTurn = qAbs(rotation) == 90;
-        // Along a side edge the pointer moves up and down. On a quarter turn, that pulls the frame's sides.
+        // Along a side edge the pointer moves up and down. At 90 degrees, that drags the frame's left or
+        // right side.
         const bool pullsWidth = sideEdge == quarterTurn;
         for (const Qt::Edge edge : pullsWidth ? QList{Qt::LeftEdge, Qt::RightEdge} : QList{Qt::TopEdge, Qt::BottomEdge}) {
             int grew = 0;
@@ -2312,8 +2315,8 @@ private slots:
         }
     }
 
-    // The handle drawn on the right makes the box wider as drawn. At 90 degrees clockwise, that is the
-    // frame's top edge, so the frame gets taller.
+    // Dragging the handle drawn on the right makes the box wider as drawn. At 90 degrees clockwise, that
+    // handle is on the frame's top edge, so the frame gets taller.
     void aTurnedHandleFollowsThePointer()
     {
         const QRectF start(0.3, 0.4, 0.4, 0.2);
@@ -2323,17 +2326,17 @@ private slots:
         QCOMPARE(res->frame.width(), 0.4);
         QCOMPARE(res->frame.height(), 0.36);
         QCOMPARE(res->frame.center(), QPointF(0.545, 0.5));
-        // Moving it along the box's other side does nothing.
+        // Moving the handle along the box's other side does nothing.
         res = canvasDraggedFrame(start, Qt::TopEdge, {0, 0.1}, false, -1, -1, false, {90, 16.0 / 9.0});
         QVERIFY(res);
         QCOMPARE(res->frame, start);
-        // Upside down, the frame's right edge is drawn on the left.
+        // When the box is upside down, the frame's right edge is drawn on the left.
         res = canvasDraggedFrame(start, Qt::RightEdge, {-0.1, 0}, false, -1, -1, false, {180, 16.0 / 9.0});
         QVERIFY(res);
         QCOMPARE(res->frame, QRectF(0.2, 0.4, 0.5, 0.2));
     }
 
-    // A moved turned box snaps by its center, and stops when its center reaches the edge.
+    // When a turned box is moved, its center snaps, and the box stops when its center reaches the edge.
     void aTurnedBoxMovesByItsCenter()
     {
         constexpr Qt::Edges kAll = Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge;
@@ -2350,7 +2353,7 @@ private slots:
         QCOMPARE(free->frame, QRectF(0.297, 0.347, 0.4, 0.3));
     }
 
-    // The size fields keep a turned box's center. Stepping back and forth doesn't walk the box.
+    // The size fields keep a turned box's center. Stepping the size up and down doesn't move the box.
     void theSizeFieldsKeepATurnedBoxsCenter()
     {
         const QRectF start(0.2, 0.2, 0.4, 0.2);
@@ -2364,8 +2367,8 @@ private slots:
         QCOMPARE(f, start);
     }
 
-    // The align buttons put a turned box as it's drawn against the safe area. At 90 degrees, a box
-    // 0.4 by 0.18 on a 16:9 output is drawn 0.10125 of the width by 0.7111 of the height.
+    // The align buttons put a turned box as drawn against the safe area. At 90 degrees, a box 0.4 by 0.18
+    // on a 16:9 output is drawn 0.10125 of the width by 0.7111 of the height.
     void alignPutsATurnedBoxAsDrawnAgainstTheSafeArea()
     {
         const QRectF start(0.3, 0.4, 0.4, 0.18);   // center (0.5, 0.49)
@@ -2384,8 +2387,8 @@ private slots:
         QVERIFY(isNear(f.center().y() + 0.7111 / 2, 0.92));
         f = alignedFrame(start, FrameAlign::CenterV, 0.06, 0.08, turn);
         QVERIFY(isNear(f.center().y(), 0.5));
-        // Drawn too tall for the safe area, so it goes against the output's edge: 0.5 of the width is
-        // 0.8889 of the height.
+        // The box as drawn is too tall for the safe area, so it goes against the output's edge. 0.5 of the
+        // width is 0.8889 of the height.
         f = alignedFrame(QRectF(0.2, 0.4, 0.5, 0.1), FrameAlign::Top, 0.06, 0.08, turn);
         QVERIFY(isNear(f.center().y(), 0.8889 / 2));
         // On a 4:3 output, the same box is drawn less tall.
@@ -2400,7 +2403,7 @@ private slots:
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {0.1, 0}, true, -1, -1, false, {30, 0}));
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {qInf(), 0}, true, -1, -1, false, {30, 1.5}));
         QVERIFY(!resizedFrame(box, Qt::Horizontal, 0.5, false, qQNaN()));
-        // Without the output's shape, a turned box stays where it is. An upright one doesn't need it.
+        // Without the output's aspect ratio, a turned box stays where it is. An upright box doesn't need it.
         QVERIFY(!canvasDraggedFrame(box, Qt::RightEdge, {0.1, 0}, true, -1, -1, false, {30}));
         QCOMPARE(alignedFrame(box, FrameAlign::Left, 0.06, 0.08, {30}), box);
         QCOMPARE(alignedFrame(box, FrameAlign::Left, 0.06, 0.08).x(), 0.06);

@@ -2499,7 +2499,7 @@ private slots:
         QCOMPARE(m_editor->overriddenProperties(), (QStringList{"frame.h", "frame.w"}));
     }
 
-    // Turning a box and mirroring it are ordinary edits, each one undo step (#401).
+    // Turning a box and mirroring it are ordinary edits, and each is one undo step (#401).
     void aBoxIsTurnedAndUndone()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -2518,8 +2518,8 @@ private slots:
         QCOMPARE(previewStyle(1).rotation, 30.0);
     }
 
-    // Only a turned box can stick out past the edge. Turning it upright, by the field or by the reset,
-    // brings it back onto the output in the same undo step (#401).
+    // Only a turned box can stick out past the edge. Turning it upright with the field or the reset
+    // moves it back onto the output in the same undo step (#401).
     void turningABoxUprightBringsItBackOntoTheOutput_data()
     {
         QTest::addColumn<bool>("byReset");
@@ -2557,8 +2557,8 @@ private slots:
         QCOMPARE(previewStyle(2), upright);
     }
 
-    // With several slides selected, each uses its own rotation (#401). A turned box keeps its center
-    // when a size field changes it, and an upright one keeps its x and y.
+    // With several slides selected, each uses its own rotation (#401). When a size field changes a turned
+    // box, the box keeps its center. An upright box keeps its x and y.
     void eachSelectedSlideUsesItsOwnRotation()
     {
         constexpr int kAll = int(Qt::LeftEdge | Qt::TopEdge | Qt::RightEdge | Qt::BottomEdge);
@@ -2580,14 +2580,14 @@ private slots:
         QVERIFY(qAbs(previewStyle(1).frame.center().x() - 0.1125 / 2 - m_editor->safeAreaX()) < 1e-4);
         QVERIFY(qAbs(previewStyle(2).frame.x() - m_editor->safeAreaX()) < 1e-4);
 
-        // A drag puts both boxes in one place. The upright one stays on the output.
+        // A drag puts both boxes in the same place, but the upright one stays on the output.
         m_editor->dragSlideFrame(QRectF(0.15, 0.4, 0.5, 0.2), kAll, -0.35, 0, false);
         QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
         QCOMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.2));
         QCOMPARE(previewStyle(2).frame, QRectF(0, 0.4, 0.5, 0.2));
     }
 
-    // The view sets the output's shape, and the rotation comes from the slide (#401).
+    // The view sets the output's aspect ratio, and the rotation comes from the slide (#401).
     void aTurnedBoxResizesAlongItsOwnSides()
     {
         m_editor->selectSlide(slideKey(1), false);
@@ -2602,7 +2602,7 @@ private slots:
     }
 
     // A pasted style can turn a box upright on a slide whose template has it turned and past the edge.
-    // The paste works and moves the box onto the output (#401).
+    // The paste succeeds and moves the box onto the output (#401).
     void pastingARotationOfZeroKeepsTheBoxOnTheOutput()
     {
         Template own;
@@ -2629,7 +2629,7 @@ private slots:
         QCOMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.1));
     }
 
-    // Reset box also turns the box back, and keeps the text's style (#401).
+    // Reset box also resets the box's rotation and flips, and keeps the text's style (#401).
     void resetBoxClearsTheRotationAndFlips()
     {
         m_editor->selectSlide(slideKey(1), false);

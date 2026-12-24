@@ -319,8 +319,8 @@ private slots:
                  qPrintable(QStringLiteral("%1 %2 %3 %4").arg(got.x()).arg(got.y()).arg(got.width()).arg(got.height())));
     }
 
-    // The handles sit on the turned box, and a drag resizes it along its own sides with the opposite
-    // handle staying where it is (#401).
+    // The handles are on the turned box. A drag resizes the box along its own sides, and the opposite
+    // handle stays where it is (#401).
     void aTurnedBoxsHandlesTurnWithIt()
     {
         QVERIFY(openThemeView());
@@ -332,7 +332,7 @@ private slots:
         const auto handleAt = [&](const char *name) { return findItem(frame, name)->mapToScene(QPointF(4.5, 4.5)); };
         const QPointF middle = stage->mapToScene(QPointF(stage->width() / 2, stage->height() / 2));
         const QSizeF half(stage->height() * 0.2 / 2, stage->width() * 0.4 / 2);   // as drawn
-        // Clockwise, the frame's top left corner is drawn at the top right.
+        // The turn is clockwise, so the frame's top left corner is drawn at the top right.
         const auto atCorner = [&](const char *name, double x, double y) {
             const QPointF off = handleAt(name) - middle - QPointF(x * half.width(), y * half.height());
             return qAbs(off.x()) < 1.5 && qAbs(off.y()) < 1.5;
@@ -353,13 +353,13 @@ private slots:
         QTRY_VERIFY(!frame->property("dragging").toBool());
         QVERIFY((handleAt("handle_sw") - opposite).manhattanLength() < 2);
         QVERIFY((handleAt("handle_ne") - (QPointF(from) + by)).manhattanLength() < 3);
-        // Down the canvas is along the box, and right is across it.
+        // A drag down the canvas is along the box, and a drag to the right is across it.
         const QVariantMap f = m_editor->style()["frame"].toMap();
         QVERIFY(qAbs(f["w"].toDouble() - (0.4 + 20 / stage->width())) < 2 / stage->width());
         QVERIFY(qAbs(f["h"].toDouble() - (0.2 + 30 / stage->height())) < 2 / stage->height());
     }
 
-    // Theme mode's rotation field and flip buttons edit the template, and its canvas follows (#401).
+    // Theme mode's rotation field and flip buttons edit the template, and its canvas updates (#401).
     void theThemeRotationAndFlipsEditTheTemplate()
     {
         QVERIFY(openThemeView());

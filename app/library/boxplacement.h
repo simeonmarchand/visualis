@@ -13,14 +13,14 @@ class BoxPlacement : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // overrides::placementProperties
+    // Returns overrides::placementProperties.
     Q_PROPERTY(QStringList properties READ properties CONSTANT)
 
 public:
     using QObject::QObject;
 
     QStringList properties() const { return visualis::overrides::placementProperties(); }
-    // framePositions and largestFrameSize, as fractions of the output.
+    // These return framePositions and largestFrameSize, as fractions of the output.
     Q_INVOKABLE static double minPosition(double size, double rotation) { return visualis::framePositions(size, rotation).min; }
     Q_INVOKABLE static double maxPosition(double size, double rotation) { return visualis::framePositions(size, rotation).max; }
     Q_INVOKABLE static double largestSize(double position, double rotation) { return visualis::largestFrameSize(position, rotation); }

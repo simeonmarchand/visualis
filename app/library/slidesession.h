@@ -40,8 +40,8 @@ class SlideSession : public QObject
     Q_PROPERTY(QVariantList regions READ regions NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaX READ safeAreaX NOTIFY inspectedTemplateChanged)
     Q_PROPERTY(double safeAreaY READ safeAreaY NOTIFY inspectedTemplateChanged)
-    // The output's width / height, which placing a turned box needs (#401). The view that owns the canvas
-    // sets it. Until then it is 0, and a turned box can't be dragged or aligned.
+    // The output's width / height, which is needed to place a turned box (#401). The view that owns the
+    // canvas sets it. Until then it is 0, and a turned box can't be dragged or aligned.
     Q_PROPERTY(double outputAspect READ outputAspect WRITE setOutputAspect NOTIFY outputAspectChanged)
     Q_PROPERTY(bool hasCopiedStyle READ hasCopiedStyle NOTIFY styleClipboardChanged)
     Q_PROPERTY(QString regionId READ regionId WRITE selectRegion NOTIFY selectionChanged)
@@ -154,7 +154,7 @@ public:
     Q_INVOKABLE virtual void resizeSelectedFrame(Qt::Orientation orientation, double size, bool keepAspect) = 0;
     Q_INVOKABLE virtual QVariantMap nudgeSlideFrame(double dx, double dy, bool snap = false) = 0;
     Q_INVOKABLE virtual void alignSelectedFrame(const QString &edge) = 0;
-    // The box's frame, rotation and flips go back to the template's.
+    // Resets the box's frame, rotation and flips to the template's.
     Q_INVOKABLE virtual void resetSlideFrame() = 0;
 
     // Style of the selected region on every selected slide.

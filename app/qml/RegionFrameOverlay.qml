@@ -107,7 +107,8 @@ Item {
             commit(...args)
     }
 
-    // The resize cursor nearest to `angle`, the way a handle pulls, in degrees clockwise from right.
+    // Returns the resize cursor nearest to `angle`, the direction a handle drags in, in degrees clockwise
+    // from right.
     function resizeCursor(angle: real): int {
         const cursors = [Qt.SizeHorCursor, Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor]
         return cursors[((Math.round(angle / 45) % 4) + 4) % 4]
@@ -149,7 +150,7 @@ Item {
         color: root.accentColor
     }
 
-    // Everything that turns with the box. The guides above stay upright.
+    // This item holds everything that turns with the box. The guides above stay upright.
     Item {
         id: turned
         objectName: "turnedFrame"
@@ -183,7 +184,7 @@ Item {
             }
         }
 
-        // 4 corners and 4 edge midpoints.
+        // There are 4 corner handles and 4 edge midpoint handles.
         Repeater {
             model: [
                 { name: "handle_nw", edges: Qt.LeftEdge | Qt.TopEdge, fx: 0, fy: 0, angle: 225 },

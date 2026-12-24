@@ -363,7 +363,7 @@ RegionStyle enforceRegionConstraints(RegionStyle s, const RegionStyle &fallback,
     };
     if (!frameAllowed(s.frame, s.rotation)) {
         report(QStringLiteral("%1.frame runs off the output; using the frame it had").arg(where));
-        // The fallback's frame may fit only the rotation it had.
+        // The fallback's frame may be allowed only with the fallback's own rotation.
         s.frame = frameKeptOnOutput(fallback.frame, s.rotation);
     }
     if (s.minSize > s.maxSize) {

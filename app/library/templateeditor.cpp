@@ -385,8 +385,8 @@ void TemplateEditor::setStyle(const QVariantMap &properties)
     const QJsonObject change = QJsonObject::fromVariantMap(properties);
     QStringList warnings;
     RegionStyle style = applyRegionProperties(r->style, change, r->id, &warnings);
-    // Turning the box back upright moves a frame that sticks out onto the output in the same edit (#401).
-    // A frame in `properties` is checked as it is.
+    // Turning the box upright also moves a frame that sticks out onto the output, in the same edit (#401).
+    // A frame in `properties` is checked without being moved.
     if (change.contains("rotation") && !change.contains("frame"))
         style.frame = frameKeptOnOutput(style.frame, style.rotation);
     style = enforceRegionConstraints(style, r->style, r->id, &warnings);

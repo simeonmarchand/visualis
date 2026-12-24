@@ -1186,7 +1186,7 @@ bool SongEditor::pasteSlideStyle()
             if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty())
                 return err;
         }
-        // A pasted rotation of 0 can meet a template whose turned box sticks out.
+        // The pasted rotation may be 0 while the template's box is turned and sticks out past the edge.
         return toSet.contains(QStringLiteral("rotation")) ? keepFrameOnOutput(o, t) : QString();
     });
 }
@@ -1532,7 +1532,7 @@ void SongEditor::resetSlideProperty(const QString &path)
 
 QString SongEditor::keepFrameOnOutput(QJsonObject &o, const Template &t) const
 {
-    // Not effectiveStyle, which has already replaced a frame that isn't allowed.
+    // This doesn't use effectiveStyle, which has already replaced a frame that isn't allowed.
     const QJsonObject own = o.value("regions").toObject().value(m_regionId).toObject();
     const RegionStyle style = applyRegionProperties(t.region(m_regionId)->style, own, {}, nullptr);
     const QRectF kept = frameKeptOnOutput(style.frame, style.rotation);

@@ -390,7 +390,7 @@ private slots:
         click(m_window.get(), findItem(m_shell, "boxFlipV"));
         QCOMPARE(m_session->editedPaths, (QStringList{"rotation", "flipH", "flipV"}));
 
-        // While the box is turned, X and Y reach past the edge, to where its center is on it.
+        // While the box is turned, X and Y can go past the edge until the box's center is on it.
         QQuickItem *x = findItem(m_shell, "boxStepper_x");
         QVERIFY(x);
         QCOMPARE(x->property("from").toDouble(), 0.0);
@@ -401,7 +401,7 @@ private slots:
         QCOMPARE(findItem(m_shell, "boxStepper_w")->property("to").toDouble(), 1920.0);
     }
 
-    // The session gets the shape the canvas has, now and when the audience display changes (#401).
+    // The session gets the canvas's aspect ratio at the start and when the audience display changes (#401).
     void theShellGivesTheSessionTheOutputsShape()
     {
         QCOMPARE(m_session->outputAspect(), 16.0 / 9.0);
@@ -412,8 +412,8 @@ private slots:
         QTRY_VERIFY(qAbs(artboard->width() / artboard->height() - 4.0 / 3.0) < 0.01);
     }
 
-    // The canvas presses a turned box where it is drawn, not where its upright frame is (#401). Around
-    // the middle, a 0.4 by 0.1 box at 90 degrees reaches from 0.14 to 0.86 of the height.
+    // A press on the canvas hits a turned box where it is drawn, not where its upright frame is (#401).
+    // Around the middle, a 0.4 by 0.1 box at 90 degrees covers 0.14 to 0.86 of the height.
     void aTurnedBoxIsPressedWhereItIsDrawn()
     {
         m_session->placeRegion(QStringLiteral("main"), QRectF(0.3, 0.45, 0.4, 0.1));
@@ -437,16 +437,16 @@ private slots:
         QVERIFY(drag({0.5, 0.25}));    // in the drawn box, above the frame
         QCOMPARE(m_session->framedRegions, QStringList{"main"});
 
-        // The guides are the canvas's, so they stay upright.
+        // The guides belong to the canvas, so they stay upright.
         QQuickItem *guide = findItem(box, "snapGuideX");
         QVERIFY(guide);
         QCOMPARE(guide->mapRectToItem(artboard, QRectF(0, 0, 1, 10)).size(), QSizeF(1, 10));
-        // The status bar says how far it's turned.
+        // The status bar shows the box's rotation.
         QVERIFY(findItem(m_shell, "canvasGeometryReadout")->property("text").toString().endsWith(QStringLiteral("90°")));
     }
 
-    // Typing in a turned box: a click puts the cursor, and a drag selects text, where the turned text is
-    // drawn. The box behind the text turns too (#401).
+    // While typing in a turned box, a click places the cursor and a drag selects text where the turned
+    // text is drawn. The box behind the text turns too (#401).
     void aTurnedBoxsTextIsEditedWhereItIsDrawn()
     {
         m_session->placeRegion(QStringLiteral("main"), QRectF(0.2, 0.4, 0.6, 0.2));
@@ -466,7 +466,7 @@ private slots:
             QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, index));
             return editor->mapToScene(r.center()).toPoint();
         };
-        // The text runs down the canvas.
+        // The text reads down the canvas.
         QVERIFY(positionAt(6).y() > positionAt(2).y() + 10);
         QVERIFY(qAbs(positionAt(6).x() - positionAt(2).x()) <= 1);
         QTest::mouseClick(m_window.get(), Qt::LeftButton, {}, positionAt(6));
