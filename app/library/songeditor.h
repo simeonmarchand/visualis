@@ -409,7 +409,7 @@ private:
     bool editSelectedRegion(const std::function<QString(QJsonObject &, const visualis::Template &)> &edit,
                             const QString &mergeKey = {});
     // Moves the selected region's frame in `o` onto the output if its rotation there doesn't allow it.
-    // An edit that changes the rotation calls this last, so both changes are one undo step (#401).
+    // An edit that changes the rotation, or pastes a style, calls this last, so it's all one undo step (#401).
     QString keepFrameOnOutput(QJsonObject &o, const visualis::Template &t) const;
     // Returns how the frame functions should turn a box of `style`. Logs a turned box with no outputAspect.
     visualis::BoxTurn boxTurn(const visualis::RegionStyle &style) const;

@@ -1186,8 +1186,9 @@ bool SongEditor::pasteSlideStyle()
             if (const QString err = overrides::setProperty(o, m_regionId, path, v); !err.isEmpty())
                 return err;
         }
-        // The pasted rotation may be 0 while the template's box is turned and sticks out past the edge.
-        return toSet.contains(QStringLiteral("rotation")) ? keepFrameOnOutput(o, t) : QString();
+        // The pasted frame may stick out past the edge because the source box is turned, or this slide's
+        // template may have the frame that does. Either can meet an upright box here.
+        return keepFrameOnOutput(o, t);
     });
 }
 

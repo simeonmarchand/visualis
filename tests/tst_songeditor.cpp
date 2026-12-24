@@ -2629,6 +2629,43 @@ private slots:
         QCOMPARE(previewStyle(1).frame, QRectF(-0.2, 0.4, 0.5, 0.1));
     }
 
+    // A slide can get its rotation from its template and set only the box's position, past the edge. Pasted
+    // onto an upright box, that position moves onto the output and the rest of the style is pasted (#401).
+    void pastingAPositionPastTheEdgeKeepsTheBoxOnTheOutput()
+    {
+        Template own;
+        useOwnTemplateOnSlide1(own);
+        if (QTest::currentTestFailed())
+            return;
+        own.region("main")->style.rotation = 90;
+        own.region("main")->style.frame = QRectF(0.2, 0.4, 0.5, 0.1);
+        QVERIFY(m_templates->save(own).ok);
+        QTRY_COMPARE(previewStyle(1).rotation, 90.0);
+
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->selectRegion("main");
+        m_editor->setSlideProperty("frame.x", -0.2);
+        m_editor->setSlideProperty("color", "#ffcc00");
+        QCOMPARE(previewStyle(1).frame.x(), -0.2);
+        QVERIFY(m_editor->copySlideStyle());
+        m_editor->selectSlide(slideKey(2), false);
+        QVERIFY(m_editor->pasteSlideStyle());
+        QVERIFY2(m_editor->warnings().isEmpty(), qPrintable(m_editor->warnings().join('\n')));
+        QCOMPARE(previewStyle(2).color, QStringLiteral("#ffcc00"));
+        QCOMPARE(previewStyle(2).rotation, 0.0);
+        QCOMPARE(previewStyle(2).frame.x(), 0.0);
+
+        // A position the upright box can have is stored as it was copied, and nothing else is set.
+        m_editor->selectSlide(slideKey(1), false);
+        m_editor->setSlideProperty("frame.x", 0.05);
+        QVERIFY(m_editor->copySlideStyle());
+        m_editor->selectSlide(slideKey(2), false);
+        QVERIFY(m_editor->pasteSlideStyle());
+        QVERIFY(m_editor->flush());
+        QCOMPARE(storedOverride(2).value("regions").toObject().value("main").toObject(),
+                 (QJsonObject{{"color", "#ffcc00"}, {"frame", QJsonObject{{"x", 0.05}}}}));
+    }
+
     // Reset box also resets the box's rotation and flips, and keeps the text's style (#401).
     void resetBoxClearsTheRotationAndFlips()
     {
