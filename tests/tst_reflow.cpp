@@ -447,8 +447,10 @@ private slots:
         typeWord(window);
         QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
         const QString songId = m_live->songId();
-        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, songId));
+        m_services->pick(0);
+        QTest::keyClick(window, Qt::Key_2, Qt::ControlModifier);
         QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QCOMPARE(heldDialog(window)->property("songId").toString(), songId);
         while (m_live->songId() == songId && m_live->slideIndex() < 10)
             QTest::keyClick(window, Qt::Key_Right);
         QVERIFY(m_live->songId() != songId);
@@ -460,6 +462,33 @@ private slots:
         QCOMPARE(m_live->slideIndex(), slide + 1);
         QTest::keyClick(window, Qt::Key_C);
         QVERIFY(m_live->textCleared());
+        // The selection followed the live item, which the operator didn't pick.
+        QCOMPARE(m_services->takeEditTarget("edit", "show", true, true).value("kind").toString(), QString());
+    }
+
+    // A busy library takes the Apply while the question is open in Show. The song stays open, so Undo can
+    // take the Apply back.
+    void aBusyApplyInShowCanBeUndone()
+    {
+        QQuickWindow *window = liveReflowWindow();
+        typeWord(window);
+        QTest::keyClick(window, Qt::Key_1, Qt::ControlModifier);
+        const QString songId = m_live->songId(), live = m_live->currentText();
+        OtherProgram other(m_songs->folder());
+        QVERIFY(other.holdWriteLock());
+        QMetaObject::invokeMethod(window, "editSong", Q_ARG(QString, songId));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        clickPlaced(window, "dialogAccept");
+        QTRY_VERIFY(heldDialog(window)->property("message").toString().contains("Trying again"));
+        QTRY_VERIFY(heldDialog(window)->property("opened").toBool());
+        QVERIFY(other.releaseLock());
+        QTRY_VERIFY(m_live->currentText().contains("xAmazing"));
+        QTRY_VERIFY(!dialogOpen(window));
+        QCOMPARE(window->property("mode").toString(), QStringLiteral("show"));
+        QCOMPARE(session(window)->songId(), songId);
+        QVERIFY(session(window)->canUndo());
+        session(window)->undo();
+        QTRY_COMPARE(m_live->currentText(), live);
     }
 
     // Cancel after an Apply that a busy library didn't take withdraws the Apply, or it would still go on screen.

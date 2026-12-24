@@ -288,7 +288,7 @@ public:
     Q_INVOKABLE QString slideRefusal() const { return m_slideRefusal; }
     void setSlideNotes(const QString &notes) override;
     // Shows the library's copy if something outside the editor changed or deleted the song, and then resets
-    // the history. Reflow's held typing calls this before it applies (#581), so it never overwrites a
+    // the history. Reflow calls this before it saves typing (#581), so it never overwrites a
     // newer copy. Does nothing while an edit here isn't saved yet.
     void refreshFromLibrary();
     // Saves a style edit that's waiting to. False if it couldn't be saved: a busy library keeps

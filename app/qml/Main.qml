@@ -454,26 +454,30 @@ ApplicationWindow {
             root.openInSession(songId)
         }
         onRejected: {
-            if (before)
-                HeldTyping.withdrawApply(songId)   // a busy library may not have taken it yet
-            putBack()
-        }
-        // A slide key in Show can end the song while this asks. Edit would stop the live keys.
-        onNothingLeft: songId => {
-            if (root.mode === "show")
-                putBack()
-            else
-                settled(songId)
-        }
-        function putBack() {
             if (before) {
-                songSession.songId = before.song
+                HeldTyping.withdrawApply(songId)   // a busy library may not have taken it yet
+                if (songSession.songId !== before.song)   // reopening a song clears its undo steps
+                    songSession.songId = before.song
                 SongLibrary.select(before.picked)
                 root.editingReading = before.reading
             }
-            if (forPick)
-                ServiceList.pick(ServiceList.selectedIndex)   // so that Edit asks about it again
+            pickAgain()
             forget()
+        }
+        // A slide key in Show can end the song while this asks. Edit would stop the live keys. After an Apply,
+        // its song stays open, so Undo can take it back.
+        onNothingLeft: songId => {
+            if (root.mode !== "show") {
+                settled(songId)
+                return
+            }
+            pickAgain()
+            forget()
+        }
+        // So that Edit asks about the picked song again. The selection may have followed another item live.
+        function pickAgain() {
+            if (forPick && ServiceList.items[ServiceList.selectedIndex]?.songId === songId)
+                ServiceList.pick(ServiceList.selectedIndex)
         }
         onSettled: songId => {
             forget()
