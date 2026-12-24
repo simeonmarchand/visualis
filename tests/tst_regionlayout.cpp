@@ -431,6 +431,105 @@ private slots:
                  qPrintable(QStringLiteral("%1 px, %2 in the preview").arg(full.pixelSize).arg(preview.pixelSize)));
     }
 
+    // On a small tile, the text size rounds by several percent, so a line can wrap on the tile and not on the
+    // output, or the reverse. The tile must still grow the text as the output does (#402). `share` is how much
+    // of the box's width the text takes on the output before it grows.
+    void aTileGrowsTextThatOnlyJustFitsAsTheOutputDoes_data()
+    {
+        QTest::addColumn<QSizeF>("tile");
+        QTest::addColumn<double>("maxSize");
+        QTest::addColumn<double>("share");
+        for (const QSizeF &tile : {QSizeF(220, 124), QSizeF(220, 123.75), QSizeF(160, 90)}) {
+            QTest::addRow("%g x %g, rounds up, just fits", tile.width(), tile.height()) << tile << 0.085 << 0.97;
+            QTest::addRow("%g x %g, rounds down, just wraps", tile.width(), tile.height()) << tile << 0.06 << 1.03;
+        }
+    }
+
+    void aTileGrowsTextThatOnlyJustFitsAsTheOutputDoes()
+    {
+        QFETCH(QSizeF, tile);
+        QFETCH(double, maxSize);
+        QFETCH(double, share);
+        const QString text = QStringLiteral("Let every heart prepare him room");
+        RegionStyle style = lyricBox();
+        style.maxSize = maxSize;
+        style.frame = QRectF(0, 0.1, 1, 0.8);
+        const TextDrawn plain = drawn(region(text, style));
+        QCOMPARE(plain.lines, 1);
+        style.frame.setWidth(plain.width / share / kWide.width());
+        style.growToFit = true;
+        const TextDrawn output = drawn(region(text, style));
+        QCOMPARE(output.lines, share < 1 ? 1 : 2);
+        const TextDrawn onTile = drawn(region(text, style), {}, tile);
+        const double scale = 1080 / tile.height();
+        QCOMPARE(onTile.lines, output.lines);
+        QVERIFY2(std::abs(onTile.pixelSize * scale - output.pixelSize) <= 1.5 * scale,
+                 qPrintable(QStringLiteral("%1 px, like %2 on the output, which has %3")
+                                .arg(onTile.pixelSize).arg(onTile.pixelSize * scale).arg(output.pixelSize)));
+    }
+
+    // Text of every length, in views of every kind. A view's text can still break its lines in other places,
+    // because its padding and letter spacing round too. It must stay in its box at about the output's size,
+    // and have a bar for each line it draws (#402).
+    void everyViewGrowsTextAlike_data()
+    {
+        QTest::addColumn<QSizeF>("output");
+        QTest::addColumn<QSizeF>("view");
+        QTest::addColumn<QRectF>("frame");
+        QTest::addColumn<bool>("styled");
+        const QRectF whole(0.06, 0.08, 0.88, 0.84), lowerThird(0.06, 0.72, 0.6, 0.2);
+        const QSizeF square(1440, 1080);
+        for (const bool styled : {false, true}) {
+            const char *kind = styled ? "reading" : "lyrics";
+            QTest::addRow("tile, %s", kind) << QSizeF(kWide) << QSizeF(220, 123.75) << whole << styled;
+            QTest::addRow("tile in whole pixels, %s", kind) << QSizeF(kWide) << QSizeF(220, 124) << whole << styled;
+            QTest::addRow("small tile, %s", kind) << QSizeF(kWide) << QSizeF(160, 90) << whole << styled;
+            QTest::addRow("canvas, %s", kind) << QSizeF(kWide) << QSizeF(812, 456.75) << whole << styled;
+            QTest::addRow("4K, %s", kind) << QSizeF(kWide) << QSizeF(3840, 2160) << whole << styled;
+            QTest::addRow("lower third, %s", kind) << QSizeF(kWide) << QSizeF(220, 123.75) << lowerThird << styled;
+            QTest::addRow("4:3, %s", kind) << square << QSizeF(160, 120) << whole << styled;
+        }
+    }
+
+    void everyViewGrowsTextAlike()
+    {
+        QFETCH(QSizeF, output);
+        QFETCH(QSizeF, view);
+        QFETCH(QRectF, frame);
+        QFETCH(bool, styled);
+        RegionStyle style = lyricBox();
+        style.frame = frame;
+        style.maxSize = 0.05;
+        style.growToFit = true;
+        style.letterSpacing = 0.02;
+        style.fill = {true, QStringLiteral("#101010"), 0.6, 0.0, 0.012, true};
+        const QStringList words = styled
+            ? QStringList{" <font size=\"1\">17</font> For", " God", " so", " loved", " the", " world"}
+            : QStringList{" Let", " every", " heart", " prepare", " him", " room"};
+        const double scale = output.height() / view.height();
+        QString text = styled ? QStringLiteral("In") : QStringLiteral("Joy");
+        QStringList wrong;
+        int grown = 0, otherBreaks = 0;
+        for (int i = 0; i < 45; ++i, text += words[i % words.size()]) {
+            const ContentRegion r = region(text, style, styled);
+            const TextDrawn there = drawn(r, {}, output);
+            if (there.pixelSize <= 54)   // it doesn't grow
+                continue;
+            ++grown;
+            const TextDrawn here = drawn(r, {}, view);
+            otherBreaks += here.lines != there.lines;
+            const qsizetype bars = lineBars(r, view, fittedPixelSize(r, view), here.pixelSize).size();
+            const double low = there.pixelSize / scale - 2, high = there.pixelSize / scale + 1;
+            if (here.cut || here.spare < 0 || here.pixelSize < low || here.pixelSize > high || bars != here.lines)
+                wrong << QStringLiteral("%1 words: %2 px in %3 lines, cut %4, spare %5, %6 bars; the output %7 px (%8 here) in %9 lines")
+                             .arg(i).arg(here.pixelSize).arg(here.lines).arg(here.cut).arg(here.spare).arg(bars)
+                             .arg(there.pixelSize).arg(there.pixelSize / scale).arg(there.lines);
+        }
+        QVERIFY2(wrong.isEmpty(), qPrintable(QStringLiteral("%1 of %2 wrong: %3").arg(wrong.size()).arg(grown).arg(wrong.first(qMin(4, wrong.size())).join("; "))));
+        QVERIFY2(grown > 8, qPrintable(QString::number(grown)));
+        QVERIFY2(otherBreaks <= grown / 4, qPrintable(QStringLiteral("%1 of %2 break elsewhere").arg(otherBreaks).arg(grown)));
+    }
+
     // While Edit drags the box, the text and the bars behind its lines move with the frame on the canvas (#402).
     void aDraggedBoxGrowsItsTextAndMovesItsBars()
     {
@@ -570,7 +669,7 @@ private:
         }
     };
 
-    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {}, QSize size = kWide)
+    TextDrawn drawn(const ContentRegion &r, const QRectF &dragged = {}, QSizeF size = kWide)
     {
         QQuickItem *item = drawnItem(r, size, dragged);
         if (!item)
@@ -605,7 +704,7 @@ private:
     }
 
     // Returns the audience output's text item, showing `r`. `dragged` is a frame that Edit previews.
-    QQuickItem *drawnItem(const ContentRegion &r, QSize size, const QRectF &dragged = {})
+    QQuickItem *drawnItem(const ContentRegion &r, QSizeF size, const QRectF &dragged = {})
     {
         if (!m_engine) {
             m_engine = std::make_unique<QQmlApplicationEngine>();
