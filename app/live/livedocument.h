@@ -43,8 +43,8 @@ public:
     int row() const { return m_row; }
 
     // Whether saving a lyrics edit to song `songId` changes what's live (#581). True only while a service item
-    // of the running service plays it. LiveTemplates::editsReachLive says no for an item held back
-    // (LiveState::heldBack), but a lyrics edit can make that item show again, so here it counts.
+    // of the running service plays it. LiveTemplates::editsReachLive excludes an item that is held back
+    // (LiveState::heldBack). This includes it, because a lyrics edit can make that item show again.
     static bool editsReachLive(const visualis::LiveState &live, const QString &songId);
 
 signals:

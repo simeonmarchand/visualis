@@ -70,7 +70,7 @@ public:
     Q_INVOKABLE bool openLibrary(const QString &folder);
     // Asks the open song and template editors to save the edits they hold, before a restore
     // (#351) closes the library. Returns the titles of the songs and templates whose edits stay
-    // held because another program has the library busy; empty when everything is saved. `unapplied` gets the
+    // held because another program has the library busy. Empty when everything is saved. `unapplied` gets the
     // titles of the songs whose typing in Reflow waits for Apply (#581). Without it, they're returned too.
     QStringList saveHeldEdits(QStringList *unapplied = nullptr);
     // As saveHeldEdits(), but returns a sentence for the operator that says which edits are still

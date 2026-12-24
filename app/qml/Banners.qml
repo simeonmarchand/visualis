@@ -108,7 +108,7 @@ Rectangle {
             text: "The song library couldn't be opened: " + SongLibrary.error
         }
 
-        // A deleted song's typing that Reflow held (#581). It stays until it's dismissed.
+        // For a deleted song's typing that Reflow held (#581). It stays until the operator dismisses it.
         VCallout {
             objectName: "deletedTyping"
             Layout.fillWidth: true

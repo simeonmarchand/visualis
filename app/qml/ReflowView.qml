@@ -35,9 +35,9 @@ SongSessionView {
         view.session.flush()
     }
 
-    // The next typing, on another slide or after the text loses focus, undoes on its own (#404). A key
-    // of "" is text not yet applied, such as a new slide being typed: the pause applies it, and the step
-    // ends when the key settles on that slide.
+    // Typing on another slide, or after the text loses focus, is a separate undo step (#404). A key of ""
+    // means text that isn't applied yet, such as a new slide that the operator is typing. The pause applies
+    // it, and the step ends when the key changes to that slide's key.
     onCursorKeyChanged: if (cursorKey !== "") view.typing.endTypingStep()
 
     Shortcut {
@@ -70,7 +70,7 @@ SongSessionView {
         spacing: Theme.sm
         visible: view.session.loaded && !view.showsReading
 
-        // At least as tall as the bar and its buttons, so the text below doesn't move when they show or hide.
+        // This is at least as tall as the bar and its buttons, so the text below doesn't move when they show or hide.
         RowLayout {
             Layout.fillWidth: true
             Layout.minimumHeight: Math.max(songBar.implicitHeight, applyButton.implicitHeight)
@@ -86,7 +86,7 @@ SongSessionView {
                 id: songBar
                 objectName: "reflowOnScreenBar"
                 live: songLive.live
-                // While typing is held (#581), it says so instead. The LIVE marks still show.
+                // While typing is held (#581), this says so instead. The LIVE marks still show.
                 text: view.typing.held ? view.typing.summary : live ? LiveMark.sentence : ""
                 warns: view.typing.held
                 detail: view.typing.message

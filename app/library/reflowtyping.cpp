@@ -10,7 +10,7 @@
 using namespace visualis;
 
 namespace {
-// Pauses this close together make one undo step, as in SongEditor.
+// Pauses within this time of each other make one undo step, as in SongEditor.
 constexpr int kTypingMergeMs = 5000;
 }
 
@@ -62,12 +62,12 @@ bool ReflowTyping::sessionHasSong() const
     return m_held && m_session->loaded() && m_session->songId() == m_from.songId;
 }
 
-// Another song, or other lyrics in this one than what the field was typed into.
+// The session has another song, or this song's lyrics aren't the ones that the operator typed into.
 void ReflowTyping::followSession()
 {
     m_pause.stop();
-    // Typing that hasn't paused yet belongs to the song as it was. leavingDocument usually settles it
-    // first, but an edit from elsewhere and a delete don't send that.
+    // Typing that is still waiting for the pause belongs to the song as it was. leavingDocument usually
+    // settles it first, but an edit from elsewhere or a delete doesn't send leavingDocument.
     if (const std::optional<QString> typed = std::exchange(m_pending, std::nullopt);
         typed && *typed != m_clean && *typed != m_from.base) {
         m_from.text = *typed;

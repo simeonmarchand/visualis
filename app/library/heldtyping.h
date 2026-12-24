@@ -21,23 +21,23 @@ namespace visualis {
 class LiveState;
 }
 
-// Typing in Reflow that isn't saved, because the save would change what's live (#581,
-// LiveDocument::editsReachLive). Each song's typing waits here until the operator applies or discards it.
-// ReflowTyping has the text field's side. The rules:
-//  - A held song that stops being live is saved, even if another song is open in Reflow by then.
-//  - If the song's lyrics changed underneath, the typing stays held until Apply or Discard. Nothing else
-//    replaces the newer lyrics. Changes to the rest of the song, such as its credits, are kept.
+// Holds typing in Reflow that isn't saved, because the save would change what's live (#581,
+// LiveDocument::editsReachLive). Each song's typing stays here until the operator applies or discards it.
+// ReflowTyping handles the text field. The rules:
+//  - When a held song stops being live, the app saves it, even if another song is open in Reflow by then.
+//  - If the song's lyrics changed after the typing began, the typing stays held until Apply or Discard. Only
+//    Apply replaces the newer lyrics. Changes to the rest of the song, such as its credits, are kept.
 //  - If the song was deleted, the typing stays until the operator copies or dismisses it.
-//  - Typing belongs to its song's library. While another library is open, it waits unseen.
+//  - Typing belongs to its song's library. While another library is open, the typing is kept but not shown.
 //  - The app saves held typing when it quits, without changing the outputs.
-//  - A small file keeps the held typing through a crash. Typing read from it isn't saved by itself until
-//    its song has been live and no longer is.
+//  - A small file keeps the held typing through a crash. The app doesn't save typing read from that file by
+//    itself until the song has been live and no longer is.
 class HeldTyping : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // About the first deleted song that has typing left, for a banner. "" for none.
+    // The banner's message about the first deleted song that still has typing. It is "" if there is none.
     Q_PROPERTY(QString deletedMessage READ deletedMessage NOTIFY changed)
 
 public:
@@ -48,20 +48,20 @@ public:
     HeldTyping(visualis::LiveState *live, SongLibrary *songs, QObject *parent = nullptr);
     static HeldTyping *create(QQmlEngine *qml, QJSEngine *);
 
-    // Next to the crash-recovery journal.
+    // The file is next to the crash-recovery journal.
     static QString pathBeside(const QString &journalPath);
-    // Reads the typing that the last run left in `path`, and keeps held typing there from now on. Without
-    // this call, nothing is written.
+    // Reads the typing that the last run left in `path`, and writes held typing there from now on. Without
+    // this call, HeldTyping writes nothing.
     void start(const QString &path);
-    // Quitting: saves what it can. The library's signals are off meanwhile, so LiveState never takes the
-    // text and no output shows it on the way out. Typing that couldn't be saved stays in the file.
+    // Saves what it can when the app quits. The library's signals are off meanwhile, so LiveState never takes
+    // the text and no output shows it before the app closes. Typing that couldn't be saved stays in the file.
     void finish();
 
     // For ReflowTyping. The session's song is saved through the session, as an undo step.
     void setSession(SongEditor *session);
-    // The session opened another song, or this one has other lyrics now.
+    // The session opened another song, or the lyrics of this one changed.
     void sessionReset();
-    // Holds `typing`, or replaces the text held for its song. If the song isn't live, it's saved soon.
+    // Holds `typing`, or replaces the text held for its song. If the song isn't live, the app saves it soon.
     void hold(const HeldText &typing);
     // Whether typing in this song has to be held.
     bool mustHold(const QString &songId) const;
@@ -72,31 +72,31 @@ public:
 
     // These are about songs of the open library.
     Q_INVOKABLE bool holds(const QString &songId) const;
-    // Why the typing is held: a few words for the bar, and a full sentence.
+    // Why the typing is held. One is a few words for the bar, and the other is a full sentence.
     QString summaryFor(const QString &songId) const;
     Q_INVOKABLE QString messageFor(const QString &songId) const;
     // Saves song `songId`'s held typing. Returns false if nothing was held or it isn't saved. A session that
-    // can't save it yet keeps it as it does any edit, and shows why. If the lyrics turn out to have changed
-    // underneath, `messageFor` says so and nothing is replaced. Applying again then replaces them.
+    // can't save it yet keeps it like any other edit, and shows why. If the lyrics changed after the typing
+    // began, `messageFor` says so and nothing is replaced. A second call then replaces them.
     Q_INVOKABLE bool apply(const QString &songId);
     Q_INVOKABLE void discard(const QString &songId);
 
     QString deletedMessage() const;
-    // For the deleted song that `deletedMessage` names.
+    // These are for the deleted song that `deletedMessage` names.
     Q_INVOKABLE void copyDeleted() const;
     Q_INVOKABLE void dismissDeleted();
 
 signals:
     void changed();
-    // Typing that hasn't paused yet is wanted here now.
+    // Asks for the typing that is still waiting for the pause.
     void settleWanted();
-    // The session's song has `text` as its lyrics now. Its typing isn't held any more.
+    // The session's song now has `text` as its lyrics. Its typing is no longer held.
     void sessionTook(const QString &text);
-    // Song `songId`'s typing was dropped, and its lyrics stay as they are.
+    // Song `songId`'s typing was discarded, and its lyrics stay as they are.
     void discarded(const QString &songId);
 
 private:
-    // The library's copy of the song, compared with the lyrics that the typing began from.
+    // How the library's copy of the song compares with the lyrics that the typing began from.
     enum class Stored { Same, Changed, Deleted };
     struct Entry {
         HeldText typing;

@@ -153,7 +153,7 @@ int main(int argc, char *argv[])
                 songs->select(live->songId());
         }
     }
-    // Typing that Reflow held when the last run crashed (#581).
+    // Restores the typing that Reflow held when the last run crashed (#581).
     if (auto *typing = engine.singletonInstance<HeldTyping *>("Visualis.Ui", "HeldTyping"))
         typing->start(HeldTyping::pathBeside(journal));
 

@@ -3,7 +3,7 @@
 #include <QList>
 #include <QString>
 
-// Typing that Reflow holds for a song (#581), as the crash file stores it. HeldTyping has the rules.
+// The typing that Reflow holds for a song (#581), as the crash file stores it. HeldTyping lists the rules.
 struct HeldText {
     QString songId;
     QString title;
@@ -18,7 +18,7 @@ struct HeldTypingFile {
     QString error;   // why some or all of the file wasn't read
 };
 
-// A missing file holds nothing and isn't an error.
+// If the file is missing, there is no held typing, and that isn't an error.
 HeldTypingFile readHeldTyping(const QString &path);
-// Replaces the file, or removes it when `songs` is empty. Returns why it couldn't, or "".
+// Replaces the file, or removes it when `songs` is empty. Returns the reason if that fails, or "".
 QString writeHeldTyping(const QString &path, const QList<HeldText> &songs);

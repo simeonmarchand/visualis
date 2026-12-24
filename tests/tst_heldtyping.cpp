@@ -15,8 +15,8 @@ Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
 using namespace visualis;
 
-// Typing in Reflow while its song is live (#581), with no window. Songs come from makeSundayService: items
-// 0, 1, 3 and 4 are Songs 1 to 4. settle() is what the typing pause does, so no test waits for the pause.
+// Tests typing in Reflow while its song is live (#581), with no window. The songs come from makeSundayService.
+// Its items 0, 1, 3 and 4 are Songs 1 to 4. settle() does what the typing pause does, so no test waits for it.
 class HeldTypingTest : public LibraryHarness
 {
     Q_OBJECT
@@ -59,7 +59,7 @@ private slots:
         QVERIFY(!m_editor->lyrics().contains("Typed"));   // the preview shows what the audience sees
     }
 
-    // Its live copy doesn't take edits (#44).
+    // The song's live copy doesn't take edits (#44).
     void aSongLiveFromTheLibrarySavesAsYouType()
     {
         m_songs->select(song(0));
@@ -95,7 +95,7 @@ private slots:
         QVERIFY(m_typing->text().contains("Typed"));
     }
 
-    // Cmd+Return right after a key, before the pause.
+    // The operator presses Cmd+Return right after a key, before the pause.
     void applyTakesTypingThatHasNotPausedYet()
     {
         QVERIFY(m_services->goLive(0));
@@ -156,7 +156,7 @@ private slots:
         QCOMPARE(m_editor->songId(), song(1));
     }
 
-    // Another slide, a clear or black doesn't stop the song from being live.
+    // The song stays live after a change to another slide, a clear or black.
     void movingThroughTheSongKeepsItHeld()
     {
         QVERIFY(m_services->goLive(0));
@@ -180,7 +180,7 @@ private slots:
         QVERIFY(!stored(song(0)).contains("Typed"));
     }
 
-    // --- The song changed underneath
+    // --- The song changed after the typing began
 
     void newerLyricsAreNeverReplacedUnasked()
     {
@@ -202,7 +202,7 @@ private slots:
         QVERIFY(!stored(song(0)).contains("Newer"));
     }
 
-    // Apply finds the change before the app has shown it: it says so first.
+    // Apply finds the change before the app has shown it, so Apply reports the change first.
     void applyStopsAtAChangeItHasNotShown()
     {
         QVERIFY(m_services->goLive(0));
@@ -228,7 +228,7 @@ private slots:
         QCOMPARE(now.credits.authors, QStringLiteral("Newton"));
     }
 
-    // An edit in Edit mode or Quick Edit, through the same session, during the typing pause.
+    // Edit mode or Quick Edit makes an edit through the same session during the typing pause.
     void aSessionEditDuringThePauseKeepsBoth()
     {
         typeOnly(song(0), "Amazing grace", "Typed");
@@ -286,7 +286,7 @@ private slots:
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
-    // The session has the text then, and saves it as it does any edit. The file keeps it until that's done.
+    // The session then has the text, and saves it like any other edit. The file keeps it until that's done.
     void applyInABusyLibraryKeepsTheFileUntilItIsSaved()
     {
         const QString path = m_dir.filePath("busy.json");
@@ -325,7 +325,7 @@ private slots:
         QVERIFY(stored(song(0)).contains("Typed"));
     }
 
-    // The session drops an edit that the library refused when it opens another song. The typing is held again.
+    // When the session opens another song, it drops an edit that the library refused. The typing is held again.
     void aRefusedApplyIsStillThereAfterLeaving()
     {
         QVERIFY(m_services->goLive(0));
@@ -391,7 +391,7 @@ private slots:
         QVERIFY(m_typing->text().contains("Typed"));
     }
 
-    // The Edit menu reads canUndo when historyChanged says so.
+    // The Edit menu reads canUndo when it gets historyChanged.
     void applyAfterComingBackTurnsUndoOn()
     {
         QVERIFY(m_services->goLive(0));
@@ -451,7 +451,7 @@ private slots:
         QVERIFY(!m_live->currentText().contains("Typed"));
     }
 
-    // --- The file that survives a crash
+    // --- The file that keeps typing through a crash
 
     void theFileFollowsTheHeldTyping()
     {
@@ -498,7 +498,7 @@ private slots:
         QVERIFY(!QFile::exists(path));
     }
 
-    // The operator never saw it, so quitting doesn't save it.
+    // The operator never saw the typing, so quitting doesn't save it.
     void typingFromACrashNobodyLookedAtStaysInTheFile()
     {
         const QString id = song(0);
@@ -510,7 +510,7 @@ private slots:
         QVERIFY(QFile::exists(path));
     }
 
-    // The crash came between saving the song and removing the file.
+    // The app crashed after it saved the song and before it removed the file.
     void typingTheSongAlreadyHasIsDropped()
     {
         const QString id = song(0);
@@ -537,8 +537,8 @@ private slots:
 
     // --- Another library
 
-    // Typing held for the first library's live song. Then another library is opened, and something else
-    // goes live there.
+    // Typing is held for the first library's live song. Then the operator opens another library, and something
+    // else goes live there.
     void switchingLibraryLeavesTheTypingToItsOwn()
     {
         QVERIFY(m_services->goLive(0));
@@ -590,8 +590,8 @@ private slots:
         QTRY_VERIFY(stored(id).contains("Typed"));
     }
 
-    // A library switch and a restore ask first (saveHeldEditsReport). The typing isn't saved for them while
-    // it would change what's live, so the report names the song.
+    // A library switch and a restore ask first (saveHeldEditsReport). They don't save the typing while the
+    // save would change what's live, so the report names the song.
     void aRestoreIsToldAboutHeldTyping()
     {
         QVERIFY(m_services->goLive(0));
@@ -604,7 +604,7 @@ private slots:
         QCOMPARE(m_songs->saveHeldEditsReport(), QString());
     }
 
-    // Another program keeps it from being saved. The session names the song too, but the report does it once.
+    // Another program blocks the save. The session names the song too, but the report names it only once.
     void aRestoreIsToldAboutTypingInABusyLibrary()
     {
         QVERIFY(m_services->goLive(0));
@@ -618,7 +618,7 @@ private slots:
         QTRY_VERIFY(stored(song(0)).contains("Typed"));
     }
 
-    // Its song stopped being live, but the save hasn't run yet.
+    // The song stopped being live, but the save hasn't run yet.
     void aRestoreGetsTypingThatCanBeSaved()
     {
         QVERIFY(m_services->goLive(0));
@@ -675,7 +675,7 @@ private:
         return s ? lyricsText(*s) : QString();
     }
 
-    // Types in the field, which has the song open. Then the pause.
+    // Types in the field, which has the song open, and then settles as the pause does.
     void type(const QString &id, const QString &before, const QString &after)
     {
         typeOnly(id, before, after);
@@ -691,7 +691,7 @@ private:
         m_typing->typed(text.replace(before, after));
     }
 
-    // As an import does: the library is told, but not the session.
+    // Changes the song as an import does. The library is told, but the session isn't.
     void saveElsewhere(const QString &id, const QString &before, const QString &after)
     {
         const Song s = *m_songs->loadSong(QUuid::fromString(id));
@@ -708,7 +708,7 @@ private:
             qFatal("%s", qPrintable(q.lastError().text()));
     }
 
-    // Runs what's queued.
+    // Runs the queued events.
     static void settleEvents()
     {
         for (int i = 0; i < 5; ++i)

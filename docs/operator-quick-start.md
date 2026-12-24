@@ -78,17 +78,17 @@ In the sidebar, the live service shows the same word. The live item's bar and ic
 
 Edit mode and Reflow mode mark the live slide with the same words. When the song or reading you have open is live, a bar at the top says **On screen now**. If the audience can't see it, the bar gives the reason, such as **Live, but cleared**.
 
-While a song from the service is live, what you type in Reflow waits. The bar says **Changes not on screen**, and the audience still sees the saved words. So do the slides beside the text.
+While a song from the service is live, Visualis doesn't save what you type in Reflow or show it to the audience. The bar says **Changes not on screen**. The audience and the slides beside the text still show the saved words.
 
-- **Apply** (⌘Return) saves your typing and shows it to the audience. Undo takes the whole change back.
-- **Discard** puts the saved words back. Undo brings your typing back.
-- You can go to Show or Theme, or open another song. Your typing waits in Reflow. Edit asks you to apply or discard it first.
-- When the song is no longer live, and when you quit, Visualis saves your typing.
-- **Song changed elsewhere** means someone changed the song's words after you started typing, for example with a Planning Center update. Visualis doesn't choose for you: **Apply** replaces the new words with yours, and **Discard** keeps them.
+- **Apply** (⌘Return) saves your typing and shows it to the audience. Undo reverses the whole change.
+- **Discard** brings back the saved words. Undo brings back your typing.
+- You can go to Show or Theme, or open another song, and Reflow keeps your typing. Before Edit opens that song, it asks you to apply or discard your typing.
+- Visualis saves your typing when the song is no longer live, and when you quit.
+- **Song changed elsewhere** means the song's words changed after you started typing, for example in a Planning Center update. You choose which words to keep. **Apply** replaces the new words with yours, and **Discard** keeps the new words.
 - If the song is deleted, a message at the top of the window lets you copy your typing.
-- Before you restore a backup or change the library, apply or discard your typing. Until then, Visualis stops and names the song.
+- Apply or discard your typing before you restore a backup or change the library. Until you do, Visualis blocks the action and tells you which song has the typing.
 
-A song that isn't live, or that you took live from the Songs list, saves as you type.
+If a song isn't live, or you took it live from the Songs list, Visualis saves as you type.
 
 When Theme mode shows a template that the live slide uses, a bar at the top says **Used on screen now**. The audience sees changes to that template's text and boxes at once. A new background on a lyrics, scripture or title template appears when you go to the next slide. It doesn't appear if the slide's background is set somewhere else, such as on the song.
 
@@ -236,7 +236,7 @@ If the banner says the live slide "wasn't restored", the slide stays off. Only t
 
 If you had turned an output off, it comes back on after a restart. Turn it off again if you need to.
 
-Typing that waited in Reflow comes back there, on its song. It isn't on screen or saved until you click **Apply**, or until the song is live and then isn't any more.
+If Reflow was holding your typing, it reappears in Reflow on the same song. Visualis doesn't save it or show it on screen until you click **Apply**, or until the song goes live and then stops being live.
 
 ## All keys
 
@@ -263,7 +263,7 @@ These are the default keys. Settings, under Mappings, can change the Show mode k
 | ⌘⇧1 / ⌘⇧2 | Turn the audience / stage output off or on |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | Show / Edit / Reflow / Theme mode |
 | ⌘F | Search |
-| ⌘Return | In Reflow mode, apply typing that waits because the song is live. |
+| ⌘Return | In Reflow mode, apply the typing that Visualis is holding because the song is live. |
 | ⌘, | Settings |
 | ⌘N / ⇧⌘N | New service / new song |
 | ⌘I | Import a PowerPoint file. |

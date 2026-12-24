@@ -63,7 +63,7 @@ void HeldTyping::setSession(SongEditor *session)
 void HeldTyping::sessionReset()
 {
     const QString songId = m_session->songId(), lyrics = m_session->lyrics();
-    // The session went back to the lyrics before an edit that it couldn't save.
+    // An undo took the session back to the lyrics before an edit that it couldn't save.
     if (const Entry *e = find(songId); e && e->inSession && e->typing.base == lyrics)
         remove(songId, m_songs->folder());
     for (Entry &e : m_entries) {
@@ -107,7 +107,7 @@ void HeldTyping::remove(const QString &songId, const QString &folder)
         entriesChanged();
 }
 
-// Whether the typing is saved without the operator once its song isn't live.
+// Whether the app saves the typing without asking the operator once its song isn't live.
 bool HeldTyping::savesItself(const Entry &e) const
 {
     return e.typing.folder == m_songs->folder() && e.stored == Stored::Same && !e.waits && !e.inSession;
@@ -147,7 +147,7 @@ bool HeldTyping::holds(const QString &songId) const
     return e && !e->inSession && e->stored != Stored::Deleted;
 }
 
-// Short enough for the smallest window.
+// This is short enough for the smallest window.
 QString HeldTyping::summaryFor(const QString &songId) const
 {
     if (!holds(songId))
@@ -210,7 +210,7 @@ void HeldTyping::discard(const QString &songId)
     emit discarded(songId);
 }
 
-// `replaceNewer`: the operator chose Apply, so if they were told that the lyrics changed, replace them.
+// `replaceNewer` means that the operator chose Apply. If they were told that the lyrics changed, replace them.
 bool HeldTyping::save(const QString &songId, bool replaceNewer, Library::Transaction::Lock lock)
 {
     const QString folder = m_songs->folder();
@@ -229,7 +229,7 @@ bool HeldTyping::save(const QString &songId, bool replaceNewer, Library::Transac
         entriesChanged();
         return false;
     }
-    // The session can hold an edit that a busy library doesn't have yet.
+    // The session can hold an edit that it hasn't saved yet because the library is busy.
     const QString now = open ? m_session->lyrics() : lyricsText(*stored);
     if (now != e->typing.base && !(replaceNewer && told)) {
         e->stored = Stored::Changed;
@@ -328,8 +328,8 @@ void HeldTyping::saveDue(Library::Transaction::Lock lock)
     emit changed();   // the messages say whether the song is live
 }
 
-// Before the library closes for a restore or another library (SongLibrary::heldEditsWanted). It saves what
-// the rules allow and names the rest, so the operator can apply it first.
+// Runs before the library closes for a restore or another library (SongLibrary::heldEditsWanted). It saves
+// the typing that the rules allow and names the other songs, so the operator can apply their typing first.
 void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
 {
     emit settleWanted();
@@ -338,7 +338,7 @@ void HeldTyping::nameUnsaved(QStringList *busy, QStringList *unapplied)
         saveDue(Library::Transaction::Lock::NowOrBusy);
     }
     for (const Entry &e : std::as_const(m_entries)) {
-        // A deleted song's typing can't go in any backup. Its banner stays until it's dismissed.
+        // No backup can include a deleted song's typing. Its banner stays until the operator dismisses it.
         if (e.typing.folder != m_songs->folder() || e.stored == Stored::Deleted)
             continue;
         const bool triedToSave = e.inSession
@@ -356,7 +356,7 @@ void HeldTyping::start(const QString &path)
 {
     const HeldTypingFile found = readHeldTyping(path);
     if (!found.error.isEmpty()) {
-        // Kept aside, because the next write replaces the file.
+        // Keeps a copy aside, because the next write replaces the file.
         const QString aside = path + QStringLiteral(".unreadable");
         QFile::remove(aside);
         const bool kept = QFile::copy(path, aside);
@@ -409,7 +409,7 @@ void HeldTyping::entriesChanged()
     if (songs == m_written)
         return;
     if (const QString error = writeHeldTyping(m_path, songs); !error.isEmpty() && !m_warnedWriteFailure) {
-        // It only matters after a crash. The typing is still held.
+        // This only matters after a crash. The typing is still held.
         m_warnedWriteFailure = true;
         qCWarning(lcHeldTyping).noquote() << "can't write" << m_path << ":" << error;
     } else if (error.isEmpty()) {

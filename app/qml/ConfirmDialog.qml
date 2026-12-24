@@ -14,7 +14,7 @@ VDialog {
     property string acceptText: "OK"
     property string acceptVariant: "primary"
     property string acceptIcon: ""
-    // A second action, such as Discard. It gets a button when it has a text, and callers act in onAlternate.
+    // A second action, such as Discard. Its button shows when it has a text. Callers act in onAlternate.
     property string alternateText: ""
     signal alternate()
 

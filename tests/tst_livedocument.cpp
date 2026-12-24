@@ -95,8 +95,8 @@ private slots:
         QCOMPARE(document.row(), -1);
     }
 
-    // Whether saving an edit to the song changes the screen (#581): only while a service item that is still
-    // in the running service plays it. A song live from the library stays as it went live (#44).
+    // Whether saving an edit to the song changes the screen (#581). It does only while an item that is still in
+    // the running service plays the song. A song that went live from the library doesn't change (#44).
     void anEditReachesTheScreenOnlyThroughTheService()
     {
         const Song song = repeatingSong(), other = repeatingSong();
@@ -116,14 +116,14 @@ private slots:
         live.clearText();
         QVERIFY(LiveDocument::editsReachLive(live, id));   // un-clearing shows the edit
 
-        // Held back: the stored song has no slides. An edit that adds one goes on screen.
+        // The item is held back because the stored song has no slides. An edit that adds one goes on screen.
         Song empty = song;
         empty.groups.clear();
         live.setService(service, {serviceItem(empty, item.id()), serviceItem(other)});
         QVERIFY(!live.heldBack().isEmpty());
         QVERIFY(LiveDocument::editsReachLive(live, id));
 
-        // Removed from the service: nothing renders it again.
+        // The item was removed from the service, so nothing renders it again.
         live.setService(service, {serviceItem(other)});
         QVERIFY(!LiveDocument::editsReachLive(live, id));
     }

@@ -218,8 +218,8 @@ private slots:
         QVERIFY(item(window, "reflowOnScreenBar")->isVisible());   // the song is still on screen
     }
 
-    // #581: typing in a song that is live from the service waits for Apply. HeldTyping's own tests cover the
-    // rules. Nothing below the bar moves when it shows.
+    // Typing in a song that is live from the service waits for Apply (#581). HeldTyping's own tests cover the
+    // rules. Nothing below the bar moves when the bar shows.
     void typingOnALiveSongWaitsForApply()
     {
         QQuickWindow *window = liveReflowWindow();
@@ -266,7 +266,7 @@ private slots:
         QVERIFY(item(window, "discardTyping")->isVisible());
     }
 
-    // Leaving before the typing pause, too.
+    // This also covers leaving before the typing pause.
     void leavingAndComingBackKeepsTheTyping()
     {
         QQuickWindow *window = liveReflowWindow();
@@ -319,8 +319,8 @@ private slots:
         QCOMPARE(session(window)->lyrics().contains("xAmazing"), saved);
     }
 
-    // Edit's question comes before anything switches, so Cancel leaves the other song open. A second try asks
-    // again about the picked song. Apply opens the song first, so that Undo in Edit can take it back.
+    // Edit asks before anything switches, so Cancel leaves the other song open. A second try asks again
+    // about the picked song. Apply opens the song first, so that Undo in Edit can take it back.
     void editAsksBeforeItSwitchesSongs()
     {
         QQuickWindow *window = liveReflowWindow();
@@ -360,7 +360,7 @@ private slots:
     }
 
 private:
-    // Song 1 of the Sunday service, live at its first slide and open in Reflow.
+    // Song 1 of the Sunday service is live at its first slide and open in Reflow.
     QQuickWindow *liveReflowWindow()
     {
         QQuickWindow *window = serviceOperatorWindow();
@@ -374,7 +374,7 @@ private:
         return window;
     }
 
-    // Edit > Undo, which takes Cmd+Z in the app.
+    // Triggers Edit > Undo, which takes Cmd+Z in the app.
     static void undo(QQuickWindow *window)
     {
         auto *action = window->findChild<QObject *>("undoAction");
@@ -382,14 +382,14 @@ private:
             qFatal("Undo isn't enabled");
     }
 
-    // Clicks an item that has just appeared. Drawing a frame first puts it in its place.
+    // Clicks an item that has just appeared. It draws a frame first, which puts the item in its place.
     static void clickPlaced(QQuickWindow *window, const QString &name)
     {
         window->grabWindow();
         click(window, name);
     }
 
-    // Types an x before "Amazing", and waits until it is held.
+    // Types an x before "Amazing", and waits until the typing is held.
     void typeWord(QQuickWindow *window)
     {
         putCursorAt(window, "Amazing");
