@@ -73,7 +73,7 @@ ItemOrder ItemOrder::moved(int from, int to) const
 {
     if (!hasStep(from) || !hasStep(to))
         return *this;
-    // The step goes before the one that follows its new place, or to the end.
+    // The step goes before the step that follows its new place, or to the end.
     const int next = to > from ? to + 1 : to;
     const int target = hasStep(next) ? m_steps[next].label : int(m_labels.size());
     QStringList edited = m_labels;

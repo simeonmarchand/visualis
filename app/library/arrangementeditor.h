@@ -42,8 +42,8 @@ class ArrangementEditor : public QObject
     Q_PROPERTY(bool activeIsDefault READ activeIsDefault NOTIFY changed)
     Q_PROPERTY(bool activeIsCustom READ activeIsCustom NOTIFY changed)
     Q_PROPERTY(bool activeIsNamed READ activeIsNamed NOTIFY changed)
-    // Active arrangement play order: [{ stepIndex, groupId, label, color, slideCount, isBlank }]. A blank step of a
-    // Planning Center order has the `groupId` of its group in the live copy (#596).
+    // The play order of the active arrangement: [{ stepIndex, groupId, label, color, slideCount, isBlank }].
+    // A blank step of a Planning Center order has the `groupId` of its group in the live copy (#596).
     Q_PROPERTY(QVariantList sequence READ sequence NOTIFY changed)
 
 public:
@@ -89,17 +89,17 @@ public:
     // Resets the active arrangement's play order back to all groups in Master order.
     Q_INVOKABLE bool resetToMasterOrder();
 
-    // Sequence mutations on the active arrangement. If currently on Master, automatically
-    // materializes a real named arrangement first. A Planning Center order changes on the service
-    // item, so it keeps its blank steps and the song stays as it is (#596). It refuses a group whose
-    // label doesn't lead back to it (ItemOrder::canHold), and `error` says what to do.
+    // These edit the sequence of the active arrangement. If Master is active, they create a named
+    // arrangement first. They edit a Planning Center order on the service item, so the order keeps
+    // its blank steps and the song doesn't change (#596). Such an order refuses a group if looking up
+    // its label doesn't find that group (ItemOrder::canHold). `error` then says what to do.
     Q_INVOKABLE bool insertStep(const QString &groupId, int atIndex = -1);
     Q_INVOKABLE bool moveStep(int fromIndex, int toIndex);
     Q_INVOKABLE bool removeStep(int index);
-    // For AirGuard, the groups in the order after removeStep. If removeStep would refuse, the order
-    // stays as it is.
+    // Returns the groups that the order has after removeStep, for AirGuard. If removeStep would refuse,
+    // returns the groups of the unchanged order.
     Q_INVOKABLE QStringList groupIdsAfterRemove(int index) const;
-    // For AirGuard, the groups that createArrangement gives the new arrangement.
+    // Returns the groups that createArrangement gives the new arrangement, for AirGuard.
     Q_INVOKABLE QStringList newArrangementGroupIds() const;
 
     Q_INVOKABLE void reload();
@@ -113,15 +113,15 @@ private:
     ServiceList *services();
     void connectStores();
     QList<QUuid> masterOrder() const;
-    // The play order without blank steps, which an arrangement can hold.
+    // Returns the play order without its blank steps, because an arrangement can't hold them.
     QList<QUuid> effectiveSequence() const;
     bool hasOwnOrder() const { return !m_order.steps().isEmpty(); }
     bool commitOrder(const visualis::ItemOrder &order);
     bool refuse(const QString &why);   // sets `error`; always false
     QUuid effectiveNamedId() const;
     QUuid defaultNamedId() const;
-    // Ensures `candidate` has a mutable named arrangement matching the active view. Not for an item
-    // with its own order, which changes through commitOrder.
+    // Makes sure `candidate` has a mutable named arrangement that matches the active view. Don't call
+    // it for an item with its own order. commitOrder changes that order.
     visualis::Arrangement *ensureMutableArrangement(visualis::Song &candidate, QUuid &outId, bool &bindServiceItem);
     bool mutateActiveSequence(const std::function<bool(visualis::Arrangement &)> &edit);
     bool commitSong(visualis::Song &&candidate, const QUuid &bindServiceTo = {}, bool clearServiceToDefault = false);

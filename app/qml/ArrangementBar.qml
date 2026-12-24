@@ -73,7 +73,7 @@ Rectangle {
         }
     }
 
-    // The labels of the order's blank steps, each once. A new arrangement can't hold them (#596).
+    // The labels of the order's blank steps, each listed once. A new arrangement can't hold these steps (#596).
     readonly property var blankStepLabels: editor.sequence.filter(step => step.isBlank).map(step => step.label)
                                                  .filter((label, i, all) => all.indexOf(label) === i)
 
@@ -82,7 +82,7 @@ Rectangle {
     }
 
     // Edits the order. Asks first if the edit takes the live slide off the screen (#580, #595).
-    // `groupIds` are the groups the edit leaves in the order. `removed` is the group it takes a step from, or "".
+    // `groupIds` are the groups that the edit leaves in the order. `removed` is the group that loses a step, or "".
     function changeOrder(asked: string, acceptText: string, groupIds: var, removed: string, edit: var) {
         orderDialog.active = true
         const question = orderDialog.item as AirEditDialog
@@ -120,7 +120,7 @@ Rectangle {
                     () => editor.resetToMasterOrder())
     }
 
-    // The new arrangement copies the order, without its blank steps.
+    // The new arrangement copies the order without its blank steps.
     function createArrangement(name: string) {
         changeOrder(name === "" ? "Create a new arrangement?" : "Create the arrangement \"" + name + "\"?", "Create",
                     editor.newArrangementGroupIds(), "",
@@ -740,8 +740,8 @@ Rectangle {
                             required property int index
                             objectName: "sequenceStepChip_" + index
 
-                            // A step the song has no group for, such as a Planning Center "Intro". It gets a
-                            // quieter look: an outline with no fill or color bar.
+                            // True if the song has no group for this step, such as a Planning Center "Intro".
+                            // The chip then has an outline, with no fill or color bar.
                             readonly property bool isBlank: modelData.isBlank
                             readonly property color accentCol: Theme.groupFill(modelData.color ?? "")
                             readonly property bool isBeingDragged: dragState.source === "sequence" && dragState.fromIndex === index

@@ -13,8 +13,8 @@ using namespace visualis;
 
 using Edit = std::function<bool(ArrangementEditor &)>;
 
-// Editing a service item's Planning Center order in Show's Arrangements bar (#596). The order stays on the item, with
-// the blank steps that the song has no group for.
+// Tests edits to a service item's Planning Center order in the Arrangements bar in Show (#596). The order stays on
+// the item, with the blank steps that the song has no group for.
 class PlanningCenterOrderTest : public ArrangementHarness
 {
     Q_OBJECT
@@ -32,7 +32,7 @@ private:
         return labels;
     }
 
-    // Opens the main window and the bar of the service's first item, with the item's first slide live.
+    // Opens the main window and the bar for the service's first item. The item's first slide is live.
     [[nodiscard]] bool openBar(QQuickWindow *&window, QQuickItem *&bar)
     {
         window = loadOperatorWindow();
@@ -78,7 +78,7 @@ private slots:
             blank << step.toMap().value("isBlank").toBool();
         QCOMPARE(blank, (QList<bool>{true, false, false, true}));
 
-        // The ids are the ones the live copy has, so AirGuard can compare them.
+        // These ids match the ids in the live copy, so AirGuard can compare them.
         QVERIFY(m_services->goLive(0, 0));
         QCOMPARE(editor.sequence()[0].toMap().value("groupId").toString(), idOf(m_live->currentSlide()->groupId));
         QCOMPARE(editor.arrangements()[0].toMap().value("groupIds").toStringList().size(), 4);
@@ -89,7 +89,7 @@ private slots:
         QTest::addColumn<Edit>("edit");
         QTest::addColumn<QStringList>("stored");
         QTest::addColumn<QStringList>("played");
-        // Rap isn't a step, because the song has no such group and it has lyrics. It stays in the list.
+        // Rap has lyrics and the song has no group for it, so it isn't a step. It stays in the list.
         QTest::newRow("add") << Edit([](ArrangementEditor &e) { return e.insertStep(groupId(e, 2), -1); })
                              << QStringList{"Intro", "Verse 1", "Rap", "Chorus", "Bridge"} << QStringList{"Intro", "Verse 1", "Chorus", "Bridge"};
         QTest::newRow("add in a slot") << Edit([](ArrangementEditor &e) { return e.insertStep(groupId(e, 2), 0); })
@@ -123,7 +123,7 @@ private slots:
         QCOMPARE(labelsOf(itemId), stored);
         QCOMPARE(m_songs->loadSong(QUuid::fromString(songId)), before);   // the library song isn't touched
 
-        // It's in the library file, not only in the open service.
+        // The order is in the library file, not only in the open service.
         QVERIFY(m_services->openService(m_services->openId()));
         QCOMPARE(labelsOf(itemId), stored);
         ArrangementEditor reopened;
@@ -143,8 +143,8 @@ private slots:
         QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Chorus"}));
     }
 
-    // A label can't say which of two twins the operator added, and a label with a language finds no group. The order
-    // stays as it is, with or without blank steps, and the bar says what to do.
+    // If two groups have the same label, the label can't identify the one that the operator added. A label with a
+    // language finds no group. The order doesn't change, with or without blank steps, and the bar says what to do.
     void aGroupThatALabelCantFindIsRefused_data()
     {
         QTest::addColumn<QString>("label");
@@ -191,7 +191,7 @@ private slots:
         QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Chorus"}));
     }
 
-    // An order that names none of the song's groups is ignored, so the song's default would play.
+    // Visualis ignores an order that names none of the song's groups, so the song's default would play.
     void theLastStepWithWordsStays()
     {
         const QString songId = createMultiGroupSong();
@@ -340,7 +340,7 @@ private slots:
         QCOMPARE(m_live->currentText() != onScreen, goes);
     }
 
-    // The bar refuses to remove it, so there's nothing to ask about.
+    // The bar refuses to remove the step, so it doesn't ask.
     void theLastStepWithWordsDoesntAsk()
     {
         const QString songId = createMultiGroupSong();
@@ -353,7 +353,7 @@ private slots:
         QCOMPARE(editor.groupIdsAfterRemove(5).size(), 2);
     }
 
-    // One pass over the bar's controls. The cases are in the tests above.
+    // Uses each of the bar's controls once. The tests above have the cases.
     void theBarKeepsTheBlankStepsAndAsksOnlyForTheLiveOne()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Blank Intro Song"));
@@ -364,7 +364,7 @@ private slots:
         QCOMPARE(findItem(bar, "sequenceStepChip_0")->property("isBlank").toBool(), true);
         snapshot(window, "arrangement-blank-step");
 
-        // The blank step is live. Adding and moving steps keep it, so nothing asks.
+        // The blank step is live. It stays in the order when steps are added or moved, so Visualis doesn't ask.
         const auto orderIs = [&](const QStringList &order) {
             return QTest::qWaitFor([&] { return labelsOf(itemId) == order && findItem(bar, "sequenceStepChip_" + QString::number(order.size() - 1)); })
                    && m_live->currentText().isEmpty();
@@ -376,7 +376,7 @@ private slots:
         QVERIFY(orderIs({"Intro", "Chorus", "Verse 1", "Bridge"}));
         QVERIFY(!bar->findChild<QObject *>("arrangementOrderDialog")->property("visible").toBool());
 
-        // A new arrangement leaves the blank steps out, and the bar says so.
+        // A new arrangement leaves out the blank steps, and the bar says so.
         QVERIFY(!findItem(bar, "blankStepsNote")->isVisible());
         QMetaObject::invokeMethod(bar, "beginCreate");
         QTRY_VERIFY(findItem(bar, "blankStepsNote")->isVisible());
@@ -401,7 +401,7 @@ private slots:
         QCOMPARE(m_live->currentText(), QStringLiteral("Line C1"));
     }
 
-    // The bar says why it refused a group, and the whole text fits in the narrowest window.
+    // The bar says why it refused a group. The whole text fits in the narrowest window.
     void theBarSaysWhyAGroupIsRefused()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Two Languages"));
@@ -426,7 +426,7 @@ private slots:
         QCOMPARE(labelsOf(itemId), (QStringList{"Intro", "Verse 1"}));
     }
 
-    // An arrangement with no steps leaves the old slide up, so it's the next edit that takes the slide off (#595).
+    // An arrangement with no steps leaves the old slide up. The next edit takes the slide off (#595).
     void theBarAsksBeforeTheEditThatFollowsAnEmptyOrder()
     {
         const QString songId = createMultiGroupSong(QStringLiteral("Blank Intro Song"));

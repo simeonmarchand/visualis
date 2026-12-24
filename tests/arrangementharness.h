@@ -7,7 +7,7 @@
 
 #include <QSignalSpy>
 
-// Songs, orders and chips for the tests of Show's Arrangements bar.
+// Songs, orders and chips for the tests of the Arrangements bar in Show.
 class ArrangementHarness : public OperatorHarness
 {
 protected:
@@ -40,15 +40,16 @@ protected:
         return labels;
     }
 
-    // Drags `chip` from `grab` onto the left edge of `target` in steps, like a hand, and releases.
-    // False if it picked up another chip or wouldn't drop in `slot`. On a slow CI runner a drag
-    // once pressed a Chorus chip instead of Bridge (#216), so positions are read only once the
-    // window has finished laying out.
+    // Drags `chip` from `grab` to the left edge of `target` in several moves, as a person would, and
+    // releases it. Returns false if the drag picked up another chip or couldn't drop in `slot`. On a
+    // slow CI runner, a drag once pressed a Chorus chip instead of Bridge (#216). This reads positions
+    // only after the window has finished its layout.
     [[nodiscard]] static bool dragChip(QQuickWindow *window, QQuickItem *bar, QQuickItem *chip, QPointF grab,
                                        QQuickItem *target, const QString &label, int slot)
     {
-        // A frame renders only after every pending polish (the chips' Flow layout) has run. The
-        // first frame may have been polished before the last change, so wait for a second.
+        // A frame renders only after every pending polish has run, including the Flow layout of the
+        // chips. The polish for the first frame may have run before the last change, so wait for a
+        // second frame.
         QSignalSpy frames(window, &QQuickWindow::frameSwapped);
         for (int n = 1; n <= 2; ++n) {
             window->update();
@@ -63,7 +64,7 @@ protected:
         constexpr int steps = 5;
         for (int i = 1; i <= steps; ++i)
             QTest::mouseMove(window, from + (to - from) * i / steps);
-        // Mouse events are delivered synchronously, so the bar's drag state is final here.
+        // Qt delivers mouse events synchronously, so the bar's drag state is final here.
         QQuickItem *ghost = findItem(bar, "arrangementDragGhostLabel");
         const QString dragged = ghost && bar->property("dragging").toBool() ? ghost->property("text").toString() : QString();
         const int dropSlot = bar->property("dropSlot").toInt();
@@ -87,7 +88,7 @@ protected:
         editor.setActive(true);
     }
 
-    // Adds the song to a new service, with a Planning Center order. Returns the item's id, or "" on failure.
+    // Adds the song to a new service with a Planning Center order. Returns the item's id, or "" on failure.
     QString addWithOrder(const QString &songId, const QStringList &order)
     {
         if (!m_services->createService(QStringLiteral("Imported Sunday")) || !m_services->addSong(songId))

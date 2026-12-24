@@ -7,7 +7,7 @@
 
 using namespace visualis;
 
-// The steps of a service item's own order, and the edits to it (#596).
+// Tests the steps of a service item's own order and the edits to it (#596).
 class ItemOrderTest : public QObject
 {
     Q_OBJECT
@@ -18,7 +18,7 @@ private:
 
     ItemOrder order(const QStringList &labels) const { return {m_groups, m_item, labels}; }
 
-    // The steps as text: a song group's own label, or a blank step's label in brackets.
+    // Returns the steps as text. A song group shows its own label, and a blank step shows its label in brackets.
     QStringList shown(const QStringList &labels) const
     {
         QStringList out;
@@ -51,7 +51,7 @@ private slots:
     {
         QTest::addColumn<int>("at");
         QTest::addColumn<QStringList>("after");
-        // Rap isn't a step, so the slots are before Intro, Verse 1 and Chorus, and at the end.
+        // Rap isn't a step, so the slots are before Intro, before Verse 1, before Chorus, and at the end.
         QTest::newRow("first") << 0 << QStringList{"X", "Intro", "Verse 1", "Rap", "Chorus"};
         QTest::newRow("second") << 1 << QStringList{"Intro", "X", "Verse 1", "Rap", "Chorus"};
         QTest::newRow("after the unseen label") << 2 << QStringList{"Intro", "Verse 1", "Rap", "X", "Chorus"};
@@ -122,7 +122,7 @@ private slots:
         QCOMPARE(held, (QList<bool>{true, true, false, false, false, false}));
     }
 
-    // The song's default would play in place of such an order, so an edit can't store it.
+    // The song's default would play instead of such an order, so an edit can't store it.
     void anOrderNeedsOneOfTheSongsGroups()
     {
         QCOMPARE(order({"Intro", "Chorus"}).problem(), QString());

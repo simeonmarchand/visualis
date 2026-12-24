@@ -568,8 +568,8 @@ private slots:
         QVERIFY(!guard.onAir().removingStep(id, "", chorus, sequenceOf(song), arrangementsOf(song)));
     }
 
-    // An edit takes a live blank step off the screen only if the step isn't in the new order (#596). The question then
-    // has no words to quote (#595).
+    // An edit takes a live blank step off the screen only if the new order doesn't have the step (#596). The
+    // question then has no words to quote (#595).
     void aBlankStepOfAnItemsOrderLeavesOnlyIfTheEditDropsIt()
     {
         LiveState live;
@@ -645,8 +645,8 @@ private slots:
         QCOMPARE(guard.onAir().changingItemOrder(idText(item.id()), {idText(song.groups[0].id)}), onAir);
     }
 
-    // A blank slide of the song's own, such as an "Instrumental", puts up an empty text layer too. It's on air while that
-    // layer or its background is up (#597).
+    // A blank slide that belongs to the song, such as an "Instrumental", also shows an empty text layer. The slide
+    // is on air while that layer or its background is up (#597).
     void aBlankSlideOfTheSongIsOnAirWhileItsTextOrBackgroundIsUp_data()
     {
         using Change = std::function<void(LiveState &)>;

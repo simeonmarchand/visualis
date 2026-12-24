@@ -15,8 +15,8 @@ namespace visualis {
 
 namespace {
 
-// This service's order for a song, from its Planning Center labels (ItemOrder). Each blank step gets a
-// group of its own, added to `song`, so the operator still lands on it. Repeats share one.
+// Builds this service's order for a song from its Planning Center labels (ItemOrder). Adds a group to
+// `song` for each blank step, so the operator can still go to it. Repeats of a blank step share one group.
 QList<QUuid> customSteps(Song &song, const QUuid &itemId, const QStringList &labels)
 {
     const ItemOrder order(song.groups, itemId, labels);

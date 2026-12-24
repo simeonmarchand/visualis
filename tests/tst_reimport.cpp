@@ -68,7 +68,7 @@ private slots:
         QCOMPARE(r.summary(), QStringLiteral("Kept 1 of your edits."));
     }
 
-    // Show's Arrangements bar edits the order on the item, blank steps included (#596).
+    // The Arrangements bar in Show edits the order on the item, including its blank steps (#596).
     void anEditedOrderIsKept()
     {
         const PcoItem planned = song("1", "Amazing Grace", {"Intro", "Verse 1", "Chorus"});

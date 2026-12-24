@@ -9,7 +9,7 @@
 
 namespace visualis {
 
-// One step of an ItemOrder that the operator can land on.
+// One step of an ItemOrder. The operator can go to it.
 struct OrderStep
 {
     int label = 0;        // its index in the order's labels
@@ -21,38 +21,39 @@ struct OrderStep
     bool operator==(const OrderStep &) const = default;
 };
 
-// The id of the blank group for lyricless label `label` of item `itemId`. Named from the item and
-// label, so it's the same id each time the service loads.
+// Returns the id of the blank group for lyricless label `label` of item `itemId`. The id is built from
+// the item and the label, so it's the same each time the service loads.
 QUuid blankStepId(const QUuid &itemId, const QString &label);
 
-// A service item's own order for its song: a list of labels from Planning Center
-// (ServiceItem::customSequence, #55), and the steps they give. The live item plays it, and Show's
-// Arrangements bar edits it (#596).
+// A service item's own order for its song. It has a list of labels from Planning Center
+// (ServiceItem::customSequence, #55) and the steps that the labels give. The live item plays this
+// order, and the Arrangements bar in Show edits it (#596).
 //
-// Labels match groups forgivingly (matchSequence: "Pre Chorus 1" finds "PreChorus"). A lyricless
-// label the song has no group for (Intro, Turnaround, Ending) is a blank step. Other unmatched
-// labels aren't steps, but they stay in the list through every edit.
+// A label doesn't have to match a group's name exactly (matchSequence: "Pre Chorus 1" finds
+// "PreChorus"). A lyricless label that the song has no group for (Intro, Turnaround, Ending) is a
+// blank step. Other unmatched labels aren't steps, but every edit keeps them in the list.
 class ItemOrder
 {
 public:
     ItemOrder() = default;
     ItemOrder(const QList<Group> &groups, const QUuid &itemId, const QStringList &labels);
 
-    // By value, so a loop over a temporary order's steps is safe.
+    // Returns by value, so a loop over the steps of a temporary order is safe.
     QStringList labels() const { return m_labels; }
-    // Empty when no label names one of the song's groups. The item then plays its arrangement.
+    // This is empty when no label names one of the song's groups. The item then plays its arrangement.
     QList<OrderStep> steps() const { return m_steps; }
     QList<QUuid> groupIds() const;       // one per step
     QList<QUuid> songGroupIds() const;   // the same without the blank steps
-    // Why the item can't play this order, for the operator, or empty when it can.
+    // Tells the operator why the item can't play this order. It's empty when the item can play it.
     QString problem() const;
-    // Whether the order can have a step for `group`: its label must lead back to it. One of two
-    // groups with the same label can't, and neither can a group in another language.
+    // Whether the order can have a step for `group`. Looking up the group's label must find that group.
+    // One of two groups with the same label can't have a step, and neither can a group in another
+    // language.
     bool canHold(const Group &group) const;
 
-    // The order after an edit. Positions count steps. A label that isn't a step keeps its place
-    // after the step before it. A move or removal out of range changes nothing.
-    // `label` goes before step `before`, or at the end if that's out of range.
+    // These return the order after an edit. Positions count steps only. A label that isn't a step stays
+    // after the step before it. A move or removal that is out of range changes nothing.
+    // `label` goes before step `before`, or at the end if `before` is out of range.
     ItemOrder inserted(const QString &label, int before) const;
     ItemOrder moved(int from, int to) const;
     ItemOrder removed(int index) const;
