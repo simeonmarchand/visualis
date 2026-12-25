@@ -614,6 +614,7 @@ ScriptureExpansion expandScripture(const ServiceItem &item, VerseSource &source,
     for (const Column &c : columns)
         out.translations[c.picked] = c.translation.abbrev;
     out.verses = b.verses;
+    out.attribution = columns[0].translation.attribution;
     return out;
 }
 

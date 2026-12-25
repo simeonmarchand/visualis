@@ -95,6 +95,7 @@ struct ScriptureExpansion {
     // fallback); empty for one that doesn't show. Empty with no song.
     QStringList translations;
     QList<ReadingVerse> verses; // the first translation's, in reading order, slide by slide
+    QString attribution;        // the first translation's, as plain text; the song's regionText has it escaped
 };
 
 // The Song a scripture item shows: its reference (`body`, else its title) looked up in the
