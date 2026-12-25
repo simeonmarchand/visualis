@@ -319,7 +319,7 @@ private:
     QVariantAnimation m_change;         // the front slot coming in, 0 to 1
     visualis::TransitionKind m_changeKind = visualis::TransitionKind::Cut;   // what m_change draws
     // The old slot's opacity when the change began, or 0 if the layer was cleared. In a pick's
-    // sound ramp, it scales the old slot's sound share (endChangeForPick).
+    // sound ramp, it scales the old slot's sound share (rampChange).
     double m_outFrom = 1;
     QVariantAnimation m_clearFade;      // the layer's opacity
     double m_opacity = 1;

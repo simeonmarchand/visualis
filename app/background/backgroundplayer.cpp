@@ -281,7 +281,7 @@ void BackgroundPlayer::layerChanged()
     const int clears = m_live->history().background;
     if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
         m_frontCleared = !layer.shownAgain;
-    // The layer's background became ready while the layer was cleared, and is still changing in unseen.
+    // The layer's background was still changing in while the layer was cleared, and is picked again (#605).
     // The old one mustn't show through now, so the picture jumps to the end. A heard video's sound ramps.
     if (pickUnclears && !m_pending && changing()) {
         if (audible(m_front) || heard(1 - m_front))
