@@ -12,13 +12,6 @@ namespace visualis {
 
 namespace {
 
-RegionLayout layoutOf(const ContentRegion &region, QSizeF size)
-{
-    RegionLayout layout(region.style, size);
-    layout.setFontFamily(region.style.fontFamily);   // "" is a family of its own for QML's Text
-    return layout;
-}
-
 // Returns the size of `text` on one line, as QML's Text draws it without wrapping.
 QSizeF lineSize(const RegionLayout &layout, const QString &text, int pixelSize)
 {
@@ -44,11 +37,6 @@ QString gapIn(const RegionLayout &layout)
 
 } // namespace
 
-bool textScrolls(const ContentRegion &region)
-{
-    return region.style.scroll.enabled() && !region.styled && !region.text.trimmed().isEmpty();
-}
-
 ScrollLine scrollLine(const ContentRegion &region, QSizeF viewSize)
 {
     QStringList lines;
@@ -56,26 +44,18 @@ ScrollLine scrollLine(const ContentRegion &region, QSizeF viewSize)
         if (const QString words = line.trimmed(); !words.isEmpty())
             lines << words;
     }
-    const RegionLayout layout = layoutOf(region, viewSize);
-    ScrollLine out{lines.join(gapIn(layout)), layout.pixelSize(region.style.maxSize),
-                   region.style.scroll.direction == ScrollDirection::Right};
-    const auto fits = [&](int size) { return lineSize(layout, out.text, size).height() <= layout.area().height(); };
-    if (fits(out.pixelSize))
-        return out;
-    int size = 1;
-    while (out.pixelSize - size > 1) {
-        const int middle = (size + out.pixelSize) / 2;
-        (fits(middle) ? size : out.pixelSize) = middle;
-    }
-    out.pixelSize = size;
-    return out;
+    const RegionLayout layout = RegionLayout::asText(region.style, viewSize);
+    const QString text = lines.join(gapIn(layout));
+    const int full = layout.pixelSize(region.style.maxSize);
+    const auto fits = [&](int size) { return lineSize(layout, text, size).height() <= layout.area().height(); };
+    return {text, fits(full) ? full : largestThat(fits, 1, full)};
 }
 
 double scrollPassMs(const ContentRegion &region, QSizeF outputSize)
 {
-    if (!textScrolls(region) || outputSize.isEmpty())
+    if (!region.scrolls() || outputSize.isEmpty())
         return 0;
-    const RegionLayout layout = layoutOf(region, outputSize);
+    const RegionLayout layout = RegionLayout::asText(region.style, outputSize);
     const ScrollLine line = scrollLine(region, outputSize);
     const double path = lineSize(layout, line.text, line.pixelSize).width() + layout.area().width();
     return path / (region.style.scroll.speed * outputSize.width()) * 1000;

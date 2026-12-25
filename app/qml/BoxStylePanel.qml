@@ -29,6 +29,8 @@ ColumnLayout {
     property bool resettable: true
     // False for a stage template, whose fill is always behind the whole box (#402).
     property bool lineFillOffered: true
+    // Whether the box's text scrolls (#599). Its fill is then always behind the whole box.
+    property bool scrolls: false
 
     signal alignRequested(string edge)
     signal edited(string path, var value)
@@ -428,6 +430,7 @@ ColumnLayout {
         VInspectorRow {
             Layout.fillWidth: true
             visible: panel.lineFillOffered
+            enabled: !panel.scrolls
             label: "Behind"
             labelWidth: 64
             overridden: panel.isOverridden("fill.lines")
@@ -437,6 +440,7 @@ ColumnLayout {
 
             VSegmentedControl {
                 objectName: "fillLinesControl"
+                opacity: panel.scrolls ? Theme.disabledOpacity : 1   // the bar doesn't dim itself
                 Layout.fillWidth: true
                 compact: true
                 segmentFocusPolicy: Qt.NoFocus

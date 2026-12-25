@@ -535,9 +535,9 @@ private slots:
         QQuickItem *scroll = themeItem("scrollChoice");
         QVERIFY(scroll);
         QVERIFY(!themeItem("scrollSpeedRow")->isVisible());
+        scroll->setProperty("currentIndex", 1);
         QMetaObject::invokeMethod(scroll, "activated", Q_ARG(int, 1));
         QCOMPARE(m_editor->style().value("scroll").toMap().value("direction").toString(), QStringLiteral("left"));
-        QTRY_COMPARE(scroll->property("currentIndex").toInt(), 1);
         QQuickItem *speed = themeItem("scrollSpeedSlider");
         QVERIFY(speed);
         speed->setProperty("value", 0.25);
@@ -547,9 +547,13 @@ private slots:
         for (const char *without : {"listChoice", "textScalingChoice", "textMinSizeStepper", "textHAlignControl"})
             QVERIFY2(!themeItem(without)->isEnabled(), without);
         QVERIFY(themeItem("textVAlignControl")->isEnabled());
+        QVERIFY(!themeItem("fillLinesControl")->isEnabled());
+        QVERIFY(themeItem("fillEnabledCheck")->isEnabled());
+        scroll->setProperty("currentIndex", 0);
         QMetaObject::invokeMethod(scroll, "activated", Q_ARG(int, 0));
         QCOMPARE(m_editor->style().value("scroll").toMap().value("direction").toString(), QStringLiteral("none"));
         QTRY_VERIFY(list->isEnabled());
+        QVERIFY(themeItem("fillLinesControl")->isEnabled());
 
         QQuickItem *align = themeItem("textHAlignControl");
         QVERIFY(align);

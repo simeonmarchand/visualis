@@ -4689,6 +4689,7 @@ private slots:
         const auto scroll = [&](const char *key) { return windowEditor->slideStyle()["scroll"].toMap().value(key); };
         QQuickItem *scrollChoice = findItem(textTab, "scrollChoice");
         QVERIFY(scrollChoice && scrollChoice->isVisible());
+        scrollChoice->setProperty("currentIndex", 2);
         QMetaObject::invokeMethod(scrollChoice, "activated", Q_ARG(int, 2));
         QTRY_COMPARE(scroll("direction").toString(), QStringLiteral("right"));
         QQuickItem *speed = findItem(textTab, "scrollSpeedSlider");

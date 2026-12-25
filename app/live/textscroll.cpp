@@ -49,7 +49,7 @@ QVariantMap TextScroll::passes(const QString &layer)
     follow();
     QVariantMap passes;
     const Layer &asked = layer == QLatin1String("lowerThird") ? m_lowerThird : m_content;
-    for (auto it = asked.moving.cbegin(); it != asked.moving.cend(); ++it)
+    for (auto it = asked.cbegin(); it != asked.cend(); ++it)
         passes.insert(it.key(), QVariant::fromValue(it->pass));
     return passes;
 }
@@ -72,28 +72,19 @@ void TextScroll::follow()
 
 void TextScroll::followLayer(Layer &layer, const Content &content, bool cleared)
 {
-    QMap<QString, QString> texts;
-    if (!cleared) {
-        for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
-            if (!it->text.isEmpty())
-                texts.insert(it.key(), it->text);
-        }
-    }
-    if (texts != layer.texts)
-        layer = {texts, {}};   // every region starts again
-    if (texts.isEmpty())
-        return;
-
-    for (auto it = content.regions.cbegin(); it != content.regions.cend(); ++it) {
-        if (!textScrolls(*it)) {
-            layer.moving.remove(it.key());
+    Layer moving;
+    for (auto it = content.regions.cbegin(); !cleared && it != content.regions.cend(); ++it) {
+        if (!it->scrolls())
+            continue;
+        const auto known = layer.constFind(it.key());
+        const bool sameText = known != layer.cend() && known->region.text == it->text;
+        if (sameText && known->region == *it && known->output == m_output) {
+            moving.insert(it.key(), *known);
             continue;
         }
-        const auto known = layer.moving.constFind(it.key());
-        if (known != layer.moving.cend() && known->region == *it && known->output == m_output)
-            continue;
         const double ms = scrollPassMs(*it, m_output);
-        const double phase = known != layer.moving.cend() ? known->pass.phaseAt(now()) : 0;
-        layer.moving.insert(it.key(), {*it, m_output, {now() - phase * ms, ms}});
+        const double phase = sameText ? known->pass.phaseAt(now()) : 0;
+        moving.insert(it.key(), {*it, m_output, {now() - phase * ms, ms}});
     }
+    layer = moving;
 }

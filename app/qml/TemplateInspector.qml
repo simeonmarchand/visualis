@@ -463,6 +463,7 @@ InspectorFrame {
                 refHeight: inspector.refHeight
                 resettable: false
                 lineFillOffered: !inspector.stageKind
+                scrolls: textPanel.scrolls
                 onAlignRequested: edge => inspector.editor.alignFrame(edge)
                 onEdited: (path, value) => inspector.editor.setStyle(inspector.nested(path, value))
                 onFillToggled: boxPanel.fillExpanded = !boxPanel.fillExpanded
@@ -503,7 +504,7 @@ InspectorFrame {
                 // A built-in's look can still be copied.
                 editable: !inspector.editor.builtIn
                 growthOffered: !inspector.stageKind
-                listOffered: inspector.editor.listOffered
+                plainTextBox: inspector.editor.plainTextBox
                 refHeight: inspector.refHeight
                 // A name being typed goes to the box it was typed for.
                 onRegionChosen: id => inspector.boxPicked(id)

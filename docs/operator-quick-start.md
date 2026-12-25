@@ -77,8 +77,8 @@ A long notice can move through its text box as one line, like the ticker on a ne
 - You can also set **Scroll** for the selected slides in Edit mode, in the **Slide** or **Text** tab.
 - If you type more than one line, the lines follow each other with a gap between them.
 - The text moves only on the live outputs and in the live preview. The slide tiles and the editors show it still.
-- The text starts from the beginning each time its slide goes live, and when you show it again after clearing it. This also applies to a box that a template puts on every slide, so its text starts again at each slide.
-- **List**, **Scaling** and **Align** have no effect on scrolling text.
+- The text starts from the beginning when its slide goes live, and when you show it again after clearing it. If the next slide has the same text in the same box, the text runs on. So a notice that a template puts on every slide keeps moving while the lyrics change.
+- **List**, **Scaling**, **Align** and **Line Height** have no effect on scrolling text. A fill is always behind the whole box, not behind the lines.
 - Bible passages and the stage's own text boxes don't scroll.
 
 ## Clearing the screen

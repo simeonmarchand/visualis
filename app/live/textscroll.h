@@ -4,7 +4,6 @@
 #include "live/liveitem.h"
 
 #include <QHash>
-#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QSize>
@@ -42,8 +41,9 @@ public:
 // so they all show the same place in the path, whatever their size and whenever they opened. It uses one shape, the
 // audience output's, for the length of a pass, because a length per view would let the views drift apart.
 //
-// The text starts when it goes live and when it shows again after a clear. A new style, another shape or the same text
-// again keeps its place.
+// Each region has its own time. Its text starts when it goes live and when it shows again after a clear. It keeps its
+// place while the next slide has the same text in the same region, so a notice that a template puts on every slide runs on
+// while the lyrics change. A new style or another shape keeps its place too.
 class TextScroll : public QObject
 {
     Q_OBJECT
@@ -80,10 +80,7 @@ private:
         QSize output;
         visualis::ScrollPass pass;
     };
-    struct Layer {
-        QMap<QString, QString> texts;   // of every region with text, scrolling or not
-        QHash<QString, Moving> moving;
-    };
+    using Layer = QHash<QString, Moving>;   // by region id, only the regions that scroll
     void follow();
     void followLayer(Layer &layer, const visualis::Content &content, bool cleared);
 

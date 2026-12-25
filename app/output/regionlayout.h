@@ -12,6 +12,8 @@
 #include <QString>
 #include <QTextLayout>
 
+#include <functional>
+
 namespace visualis {
 
 // Returns the size at which to measure the audience output's text, for the output's shape. The size is
@@ -35,6 +37,8 @@ public:
     };
 
     RegionLayout(const RegionStyle &style, QSizeF outputSize);
+    // Returns the layout with the font that QML's Text takes. Text uses "" as a family of its own, not as the app's font.
+    static RegionLayout asText(const RegionStyle &style, QSizeF outputSize);
 
     QSizeF area() const { return m_area; }
     // Sets the markers of a list's text (#600). The splitter never sets them, so a reading keeps its breaks.
@@ -48,7 +52,6 @@ public:
     QFont font(int pixelSize) const;
     // Converts a fraction of the output's height to a font size. Fonts take only whole pixels.
     int pixelSize(double size) const;
-    void setFontFamily(const QString &family) { m_font.setFamily(family); }
     // `asOutput` spaces the letters by the font's design metrics and measures the last line as Text does.
     // The splitter doesn't use it, so readings keep their current breaks.
     Drawn draw(const QString &text, int pixelSize, const QList<QTextLayout::FormatRange> &formats = {},
@@ -87,6 +90,10 @@ private:
     double m_outputHeight;
     QList<ListMarker> m_markers;
 };
+
+// Returns the largest size at which `suits` is true, starting at `size` and stopping before `tooLarge`. Returns `size` if
+// there is none.
+int largestThat(const std::function<bool(int pixelSize)> &suits, int size, int tooLarge);
 
 // Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at
 // the style's largest size, and Text.Fit shrinks it. Text with those tags starts at the largest whole size

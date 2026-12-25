@@ -34,12 +34,12 @@ ColumnLayout {
     property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
-    // False for a box that never draws a list's markers (#600): a stage box, or a box that shows a passage.
-    // Such a box never scrolls its text either (#599).
-    property bool listOffered: true
-    // Scrolling text is one line at its largest size, so the list, the scaling and the horizontal alignment have no
-    // effect on it. They keep their values.
-    readonly property bool scrolls: listOffered && (style?.scroll?.direction ?? "none") !== "none"
+    // False for a box that never draws a list's markers (#600) and never scrolls (#599): a stage box, or a box that
+    // shows a passage.
+    property bool plainTextBox: true
+    // Scrolling text is one line at its largest size, so the list, the scaling, the line height and the horizontal
+    // alignment have no effect on it. They keep their values.
+    readonly property bool scrolls: plainTextBox && (style?.scroll?.direction ?? "none") !== "none"
     readonly property bool scrollOverridden: ["scroll.direction", "scroll.speed"].some(p => panel.overridden.includes(p))
     readonly property bool scrollMixed: ["scroll.direction", "scroll.speed"].some(p => panel.mixed.includes(p))
 
@@ -298,6 +298,7 @@ ColumnLayout {
                         }
 
                         VInspectorRow {
+                            enabled: !panel.scrolls
                             Layout.fillWidth: true
                             label: "Line Height"
                             labelWidth: 82
@@ -375,7 +376,7 @@ ColumnLayout {
     // A marker before each line (#600).
     VInspectorRow {
         objectName: "listRow"
-        visible: panel.listOffered
+        visible: panel.plainTextBox
         enabled: panel.editable && !panel.scrolls
         Layout.fillWidth: true
         label: "List"
@@ -403,7 +404,7 @@ ColumnLayout {
     // Text that moves through its box as one line (#599).
     VInspectorRow {
         objectName: "scrollRow"
-        visible: panel.listOffered
+        visible: panel.plainTextBox
         enabled: panel.editable
         Layout.fillWidth: true
         label: "Scroll"
@@ -414,13 +415,17 @@ ColumnLayout {
         onResetRequested: panel.resetRequested("scroll")
 
         VComboBox {
-            id: scrollChoice
             objectName: "scrollChoice"
             Layout.fillWidth: true
-            readonly property list<string> directions: ["none", "left", "right"]
-            model: ["Off", "Left", "Right"]
-            currentIndex: Math.max(0, directions.indexOf(panel.style.scroll?.direction ?? "none"))
-            onActivated: index => panel.edited("scroll.direction", directions[index])
+            textRole: "text"
+            valueRole: "value"
+            model: [
+                { text: "Off", value: "none" },
+                { text: "Left", value: "left" },
+                { text: "Right", value: "right" }
+            ]
+            currentIndex: Math.max(0, indexOfValue(panel.style.scroll?.direction ?? "none"))
+            onActivated: panel.edited("scroll.direction", currentValue)
         }
     }
 

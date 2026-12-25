@@ -58,7 +58,7 @@ Item {
     property layerTransition changeTransition
     property real progress: 1
     // While a fade, dip or push draws, or text scrolls.
-    readonly property bool changing: change.running || layerA.moving || layerB.moving
+    readonly property bool changing: change.running || scrollClock.active
     property real outFrom: 0
 
     // Functions, not bindings, so sync() always reads what `content` and LiveState hold now.
@@ -100,11 +100,11 @@ Item {
             order: regions[id].order
         })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
-    // The places of the live scrolling text, by region id (#599), from TextScroll. A layer keeps its own, so a slide that
-    // goes out moves on from where it was.
-    function scrollPasses(main: string, region: contentRegion, others: var): var {
-        const scrolls = (main !== "" && region.style.scroll.enabled) || others.some(r => r.style.scroll.enabled)
-        return root.showsLive && scrolls ? TextScroll.passes(root.liveLayer) : root.noPasses
+    // The live scrolling text's places by region id, from TextScroll (#599). Each layer keeps its own, so a slide that
+    // goes out moves on from where it was. This doesn't ask TextScroll for a slide with no text that scrolls.
+    function scrollPasses(): var {
+        return root.showsLive && !root.isCleared() && root.activeContent().scrolls
+            ? TextScroll.passes(root.liveLayer) : root.noPasses
     }
     // Whether two regions lists draw the same, styles included, so a restyle that changes
     // nothing doesn't rebuild the regions' items.
@@ -135,7 +135,7 @@ Item {
             root.revealPending = false   // back to the slide on screen before the next one loaded
             shown.textStyle = region.style   // a template edit: restyle in place
             shown.textOrder = region.order
-            shown.passes = root.scrollPasses(text, region, others)
+            shown.passes = root.scrollPasses()
             if (!root.sameRegions(shown.others, others))
                 shown.others = others
             return
@@ -145,7 +145,7 @@ Item {
         // A Next during a change finds the old slide still going out. It leaves at once, so its text
         // never changes while it shows.
         incoming.lyricOpacity = 0
-        incoming.show(text, region, others, key, image, root.scrollPasses(text, region, others))
+        incoming.show(text, region, others, key, image, root.scrollPasses())
         root.revealPending = true
         root.reveal()
     }
@@ -192,6 +192,13 @@ Item {
             root.sync()
         }
     }
+    // The audience output has another shape, so the passes have another length.
+    Connections {
+        target: scrollClock.active ? TextScroll : null
+        function onOutputChanged() {
+            root.sync()
+        }
+    }
     onContentChanged: if (!root.showsLive) sync()
     onClearedChanged: if (!root.showsLive) sync()
     onShowsLiveChanged: sync()
@@ -201,7 +208,7 @@ Item {
     Component.onCompleted: {
         const others = otherRegions()
         layerA.show(incomingText(), mainRegion(), others, textKey(incomingText(), others, incomingImage()),
-                    incomingImage(), scrollPasses(incomingText(), mainRegion(), others))
+                    incomingImage(), scrollPasses())
         root.completed = true
     }
 
@@ -214,6 +221,13 @@ Item {
         to: 1
     }
     onProgressChanged: drawChange(progress)
+
+    // Both layers use one clock, so text that stays from one slide to the next doesn't jump.
+    Loader {
+        id: scrollClock
+        active: layerA.moving || layerB.moving
+        sourceComponent: ScrollClock {}
+    }
 
     // Draws one region's text in the region's frame and style, over its box, with the text's shadow.
     component RegionText: Item {
@@ -232,12 +246,13 @@ Item {
         // Text.Fit shrinks the words but not the text in <font size> tags. Text with those tags starts at
         // the size that fits, so Qt sizes the tags from it (#592). Text that grows starts at the size that
         // fills the box (#402). A list starts at the size that fits beside that size's indent (#600).
-        readonly property int startPixelSize: !scrolls && (styled || textStyle.growToFit || isList)
-            ? RegionFit.pixelSize(text, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
+        readonly property int startPixelSize: styled || textStyle.growToFit || isList
+            ? RegionFit.pixelSize(wrappedText, textStyle, styled, activeFrame, Qt.size(width, height), root.outputAspect)
             : targetPixelSize
         readonly property bool isList: textStyle.isList && text !== ""
-        // Text that scrolls is drawn by ScrollingText and not by `words` (#599).
+        // ScrollingText draws text that scrolls (#599), and `words` draws the rest.
         readonly property bool scrolls: textStyle.scroll.enabled && RegionFit.scrolls(text, textStyle, styled)
+        readonly property string wrappedText: scrolls ? "" : text
         // The indent comes from the starting size. If it came from the size that Text.Fit chose, the indent
         // and that size would depend on each other.
         readonly property int listIndent: isList
@@ -268,7 +283,7 @@ Item {
                 objectName: slot.scrolls ? "" : slot.textName
                 anchors.fill: parent
                 anchors.leftMargin: slot.listIndent
-                text: slot.scrolls ? "" : slot.text
+                text: slot.wrappedText
                 opacity: box.contentOpacity
                 horizontalAlignment: slot.textStyle.horizontalAlignment
                 verticalAlignment: slot.textStyle.verticalAlignment
@@ -318,8 +333,7 @@ Item {
                     letterSpacing: slot.targetPixelSize * slot.textStyle.letterSpacing
                     pass: slot.pass
                     moves: root.showsLive
-                    shown: slot.visible
-                    onOutputChanged: root.sync()
+                    time: (scrollClock.item as ScrollClock)?.time ?? 0
                 }
             }
         }

@@ -7,6 +7,7 @@
 #include "audiencetext.h"
 #include "outputharness.h"
 
+#include <QElapsedTimer>
 #include <QFontMetricsF>
 #include <QRegularExpression>
 #include <QtQml/qqmlextensionplugin.h>
@@ -18,6 +19,8 @@ using namespace visualis;
 using namespace audiencetext;
 
 namespace {
+
+const QString kNotice = QStringLiteral("notice");
 
 RegionStyle tickerBox(ScrollDirection direction = ScrollDirection::Left, double speed = 0.1)
 {
@@ -47,6 +50,24 @@ LiveItem notices(const QStringList &slides, const RegionStyle &style = tickerBox
     return liveSong(s, {}, templateSet({t}), {});
 }
 
+// notices() through a template that puts a box with `notice` along the bottom of every slide. Its text scrolls.
+LiveItem overNotice(const QStringList &slides, const QString &notice, const RegionStyle &style = lyricBox(),
+                    const RegionStyle &noticeStyle = tickerBox())
+{
+    Song s;
+    s.title = QStringLiteral("Song");
+    s.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, slides}};
+    Template t = tickerTemplate(style);
+    if (!notice.isEmpty()) {
+        TextRegion box{kNotice, QStringLiteral("Notice"), noticeStyle, {}, RegionSource::FixedText};
+        box.style.frame = QRectF(0.1, 0.8, 0.8, 0.15);
+        box.text = notice;
+        t.regions << box;
+    }
+    s.defaultTemplate = t.id;
+    return liveSong(s, {}, templateSet({t}), {});
+}
+
 // A lower third whose text scrolls.
 LiveItem lowerThird(const QString &text)
 {
@@ -71,10 +92,15 @@ struct Ticker
         scroll.setClock([this] { return clock; });
     }
 
-    std::optional<ScrollPass> pass(const char *layer = "content")
+    std::optional<ScrollPass> pass(const char *layer = "content", const QString &region = QStringLiteral("main"))
     {
         const QVariantMap passes = scroll.passes(QLatin1String(layer));
-        return passes.contains("main") ? std::optional(passes.value("main").value<ScrollPass>()) : std::nullopt;
+        return passes.contains(region) ? std::optional(passes.value(region).value<ScrollPass>()) : std::nullopt;
+    }
+    std::optional<double> noticeStart()
+    {
+        const auto notice = pass("content", kNotice);
+        return notice ? std::optional(notice->startedAt) : std::nullopt;
     }
     double phase(const char *layer = "content") { return pass(layer).value_or(ScrollPass{0, -1}).phaseAt(double(clock)); }
 
@@ -135,12 +161,12 @@ private slots:
 
     void onlyPlainTextWithSomethingToSeeScrolls()
     {
-        QVERIFY(textScrolls(region("Lunch", tickerBox())));
-        QVERIFY(textScrolls(region("Lunch", tickerBox(ScrollDirection::Right))));
-        QVERIFY(!textScrolls(region("Lunch")));
-        QVERIFY(!textScrolls(region("", tickerBox())));
-        QVERIFY(!textScrolls(region(" \n\t\n", tickerBox())));
-        QVERIFY(!textScrolls(region("Lunch", tickerBox(), /*styled=*/true)));
+        QVERIFY(region("Lunch", tickerBox()).scrolls());
+        QVERIFY(region("Lunch", tickerBox(ScrollDirection::Right)).scrolls());
+        QVERIFY(!region("Lunch").scrolls());
+        QVERIFY(!region("", tickerBox()).scrolls());
+        QVERIFY(!region(" \n\t\n", tickerBox()).scrolls());
+        QVERIFY(!region("Lunch", tickerBox(), /*styled=*/true).scrolls());
         QCOMPARE(scrollPassMs(region("Lunch"), kWide), 0.0);
         QCOMPARE(scrollPassMs(region("Lunch", tickerBox()), {}), 0.0);
     }
@@ -302,6 +328,65 @@ private slots:
         t.clock += 500;
         t.live.goToSlide(0);
         QCOMPARE(t.pass()->startedAt, 1'003'500.0);
+    }
+
+    // A notice that a template puts on every slide runs on while the lyrics change (#599).
+    void aBoxWithTheSameTextOnTheNextSlideKeepsItsPlace()
+    {
+        Ticker t;
+        t.live.show(overNotice({"One", "Two", "Three"}, "Lunch"), 0);
+        for (int slide = 0; slide < 3; ++slide) {
+            QCOMPARE(t.noticeStart(), 1'000'000.0);
+            t.clock += 700;
+            t.live.next();
+        }
+        // Another item with the same notice keeps it too. Another notice starts again.
+        t.live.show(overNotice({"Four"}, "Lunch"), 0);
+        QCOMPARE(t.noticeStart(), 1'000'000.0);
+        t.live.show(overNotice({"Four"}, "Choir"), 0);
+        QCOMPARE(t.noticeStart(), double(t.clock));
+    }
+
+    void onlyTheBoxWithOtherTextStartsAgain()
+    {
+        Ticker t;
+        t.live.show(overNotice({"One", "Two"}, "Lunch", tickerBox()), 0);
+        t.clock += 700;
+        t.live.next();
+        QCOMPARE(t.pass()->startedAt, 1'000'700.0);
+        QCOMPARE(t.noticeStart(), 1'000'000.0);
+    }
+
+    void aSlideWithoutTheNoticeOrAClearStartsItAgain()
+    {
+        Ticker t;
+        t.live.show(overNotice({"One", "Two"}, "Lunch"), 0);
+        t.clock += 700;
+        t.live.show(overNotice({"Three"}, {}), 0);
+        QVERIFY(!t.noticeStart());
+        t.live.show(overNotice({"One", "Two"}, "Lunch"), 0);
+        QCOMPARE(t.noticeStart(), 1'000'700.0);
+        t.clock += 700;
+        t.live.clearText();
+        QVERIFY(!t.noticeStart());
+        t.live.next();
+        QCOMPARE(t.noticeStart(), 1'001'400.0);
+        // A box that stands still on the slide in between starts again too.
+        t.live.show(overNotice({"Three"}, "Lunch", lyricBox(), lyricBox()), 0);
+        t.clock += 700;
+        t.live.show(overNotice({"One"}, "Lunch"), 0);
+        QCOMPARE(t.noticeStart(), 1'002'100.0);
+    }
+
+    void aLowerThirdWithTheSameTextKeepsItsPlace()
+    {
+        Ticker t;
+        t.live.show(lowerThird("Lunch"), 0);
+        t.clock += 700;
+        t.live.show(lowerThird("Lunch"), 0);
+        QCOMPARE(t.pass("lowerThird")->startedAt, 1'000'000.0);
+        t.live.show(lowerThird("Choir"), 0);
+        QCOMPARE(t.pass("lowerThird")->startedAt, 1'000'700.0);
     }
 
     // The crash journal has no time for the text.
@@ -501,6 +586,41 @@ private slots:
         // A dip hides the next line until the first one is out.
         QTRY_VERIFY(phaseIn(w) > 0);
         QVERIFY(phaseIn(w) < 0.3);
+    }
+
+    // By pixels: the notice under changing lyrics doesn't jump, and in a fade both layers draw it in the same place.
+    void aNoticeRunsOnThroughAChange_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("cut") << TransitionKind::Cut;
+        QTest::newRow("fade") << TransitionKind::Fade;
+    }
+
+    void aNoticeRunsOnThroughAChange()
+    {
+        QFETCH(TransitionKind, kind);
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(overNotice({"One", "Two"}, "Lunch", plainBox(), plainTicker()), 0);
+        const ScrollPass pass = m_scroll->passes("content").value(kNotice).value<ScrollPass>();
+        m_shift += qint64(pass.ms / 2);
+        const auto notice = [&] { return litPixels(w->grabWindow().copy(0, 864, 1920, 216)); };
+        QTRY_VERIFY(!notice().isEmpty());
+        QTest::qWait(200);
+        m_live->setOperatorTransition(LiveState::Layer::Content, Transition{kind, kLongFadeMs});
+        const QRect before = notice();
+        QElapsedTimer sinceBefore;
+        sinceBefore.start();
+        m_live->next();
+        for (int shot = 0; shot < 5; ++shot) {
+            const QRect after = notice();
+            // It moves 38 px each second to the left. The margin is a tenth of a second.
+            const double moved = before.left() - after.left();
+            const double expected = sinceBefore.elapsed() / 1000.0 * 0.02 * 1920;
+            QVERIFY2(qAbs(moved - expected) < 5, qPrintable(QStringLiteral("%1 for %2").arg(moved).arg(expected)));
+            QVERIFY2(qAbs(after.width() - before.width()) <= 3, qPrintable(QStringLiteral("%1 for %2").arg(after.width()).arg(before.width())));
+            QTest::qWait(60);
+        }
     }
 
     void aCutShowsOnlyTheNextLine()

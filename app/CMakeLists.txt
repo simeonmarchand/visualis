@@ -61,6 +61,7 @@ qt_add_qml_module(visualis_ui
         qml/BoxShape.qml
         qml/ListMarkers.qml
         qml/ScrollingText.qml
+        qml/ScrollClock.qml
         qml/TypedListMarkers.qml
         qml/RegionBox.qml
         qml/ShadowEffect.qml

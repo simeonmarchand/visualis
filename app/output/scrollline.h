@@ -16,18 +16,13 @@ struct ScrollLine
     QML_VALUE_TYPE(scrollLine)
     Q_PROPERTY(QString text MEMBER text)
     Q_PROPERTY(int pixelSize MEMBER pixelSize)
-    Q_PROPERTY(bool toRight MEMBER toRight)
 
 public:
     QString text;
     int pixelSize = 1;
-    bool toRight = false;   // it moves from left to right
 
     bool operator==(const ScrollLine &) const = default;
 };
-
-// Whether the outputs scroll `region`'s text. Styled text, such as a passage, never scrolls, whatever its style says.
-bool textScrolls(const ContentRegion &region);
 
 // Returns the line for a region that scrolls, in a view of `viewSize`. It holds every typed line that has visible
 // text, with a gap between them. It has the style's largest size, or the largest whole size at which one line fits

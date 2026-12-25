@@ -1062,7 +1062,7 @@ private slots:
     void aPassageBoxShowsNoListInThePreview()
     {
         m_editor->create("Ours");
-        QVERIFY(m_editor->listOffered());
+        QVERIFY(m_editor->plainTextBox());
         m_editor->setStyle(map("{'list': 'number'}"));
         QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::Number);
         m_editor->copyStyle();
@@ -1072,13 +1072,13 @@ private slots:
         m_editor->copyStyle();
 
         m_editor->create("Readings", "scripture");
-        QVERIFY(!m_editor->listOffered());
+        QVERIFY(!m_editor->plainTextBox());
         m_editor->pasteStyle();
         QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
         QCOMPARE(m_editor->preview().regions.value("main").style.list, TextList::None);
         QVERIFY(!m_editor->preview().regions.value("main").style.scroll.enabled());
         const QString added = m_editor->addRegion("fixed_text");
-        QVERIFY(m_editor->listOffered());
+        QVERIFY(m_editor->plainTextBox());
         m_editor->setStyle(map("{'list': 'bullet'}"));
         QCOMPARE(m_editor->preview().regions.value(added).style.list, TextList::Bullet);
     }

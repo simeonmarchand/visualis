@@ -259,7 +259,7 @@ bool canShowSource(TemplateKind kind, RegionSource source)
     return source == RegionSource::FixedText;
 }
 
-bool canShowList(const Template &tmpl, const TextRegion &region)
+bool showsPlainText(const Template &tmpl, const TextRegion &region)
 {
     if (tmpl.kind == TemplateKind::Stage)
         return false;
