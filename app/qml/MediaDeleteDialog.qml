@@ -15,15 +15,20 @@ DeleteConfirm {
 
     property string assetId: ""
     property string assetName: ""
-    property var users: []   // undefined when the library couldn't be read
+    property var users: []   // undefined when it couldn't check and found nothing that uses the asset
+    property bool mappingsUnread: false   // `users` then leaves out any key or MIDI cue (#610)
     property list<string> playlists: []
 
     function ask(id: string, name: string) {
         assetId = id
         assetName = name
         const used = MediaLibrary.usedBy(assetId)
-        users = used !== undefined && InputMappings.runs("set_background", assetId)
-                ? used.concat("a key or a MIDI cue") : used
+        const mapped = InputMappings.runs("set_background", assetId)
+        mappingsUnread = mapped === undefined
+        if (used === undefined || (mappingsUnread && used.length === 0))
+            users = undefined
+        else
+            users = mapped ? used.concat("a key or a MIDI cue") : used
         playlists = MediaPlaylists.namesWith(assetId)
         open()
     }
@@ -45,6 +50,7 @@ DeleteConfirm {
                   : deleteDialog.users.length === 0
                   ? "It's removed from the library."
                   : "It's used by " + deleteDialog.users.join(", ") + ". Nothing will show in its place."
+                    + (deleteDialog.mappingsUnread ? " Visualis couldn't check the keys and MIDI cues." : "")
         }
         Label {
             objectName: "mediaDeletePlaylists"

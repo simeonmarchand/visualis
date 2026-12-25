@@ -441,6 +441,30 @@ private slots:
         QCOMPARE(text->property("tone").toString(), QStringLiteral("neutral"));
     }
 
+    // #610. While the mappings can't be read, the dialog says so and still names what else uses the file.
+    void theDeleteDialogSaysWhenItCouldntCheckTheMappings()
+    {
+        const QString cross = importImage("Cross"), dove = importImage("Dove");
+        QVERIFY(m_songs->library()->setSetting(visualis::kChurchLogoSetting, dove).ok());
+        QVERIFY(m_songs->library()->setSetting("input_mappings", "{oops").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("mapping profiles couldn't be read"));
+        m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings")->reload();
+        QQuickWindow *window = liveOperatorWindow();
+        click(window, item(window, "mediaTab"));
+        QObject *dialog = window->findChild<QObject *>("mediaDeleteDialog");
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, cross), Q_ARG(QString, "Cross.png")));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QObject *text = popupItem(dialog, "mediaDeleteText");
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("Visualis couldn't check what uses it. If something does, nothing will show in its place."));
+        QCOMPARE(text->property("tone").toString(), QStringLiteral("danger"));
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, dove), Q_ARG(QString, "Dove.png")));
+        QCOMPARE(text->property("text").toString(),
+                 QStringLiteral("It's used by the church logo. Nothing will show in its place. "
+                                "Visualis couldn't check the keys and MIDI cues."));
+    }
+
     // An import in the media pane adds the files to the open playlist.
     void importingWithAPlaylistOpenAddsTheFilesToIt()
     {
