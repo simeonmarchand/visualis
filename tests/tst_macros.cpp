@@ -8,6 +8,9 @@
 #include "operatorharness.h"
 #include "output/stagelayout.h"
 
+#include <QQmlContext>
+#include <QQmlProperty>
+
 using namespace visualis;
 
 // Tests for the saved macros in the app (#428): the list the library stores, what's gone from it, the names of the
@@ -175,6 +178,9 @@ private slots:
         QVERIFY(m_props->add({{"name", "Giving"}, {"text", "Text GIVE"}}));
         QQuickWindow *window = railWindow();
         saveSnapshot(window, "rail-300-none");
+        setRailWidth(window, 250);
+        saveSnapshot(window, "rail-250-none");
+        setRailWidth(window, 300);
         click(window, "addMacro");
         QTRY_VERIFY(item(window, "macroName")->hasActiveFocus());
         QVERIFY(!item(window, "macroSave")->isEnabled());
@@ -227,6 +233,10 @@ private slots:
         QQuickWindow *window = railWindow();
         QVERIFY(item(window, "macroNote2")->property("text").toString().contains("no longer in the library"));
         saveSnapshot(window, "rail-300-three");
+        setRailWidth(window, 250);
+        const QQuickItem *more = item(window, "macroMore2"), *macroRow = item(window, "macro2");
+        QVERIFY(more->mapToItem(macroRow, QPointF(more->width(), 0)).x() <= macroRow->width());
+        saveSnapshot(window, "rail-250-three");
         QVERIFY(pickFromRowMenu(window, "macro", 3, 1, "macroDelete"));
         QTRY_COMPARE(m_macros->rowCount(), 2);
         QVERIFY(pickFromRowMenu(window, "macro", 2, 0, "macroDelete"));
@@ -260,6 +270,10 @@ private slots:
         QTRY_COMPARE(which->property("displayText").toString(), "Sermon");
         QVERIFY(choose(which, "name", "Giving"));
         QCOMPARE(mappings->activeProfile().mappings[row].argument, id(1));
+        for (QQuickItem *list = which; list; list = list->parentItem()) {
+            if (list->inherits("QQuickListView"))
+                QMetaObject::invokeMethod(list, "positionViewAtEnd");
+        }
         saveSnapshot(settings, "mappings-run-macro");
         QVERIFY(m_macros->remove(id(1)));
         QTRY_COMPARE(which->property("displayText").toString(), "A macro that's no longer in the library");
@@ -286,6 +300,15 @@ private:
         window->resize(1500, 1800);
         QTest::qWait(0);
         return window;
+    }
+    static void setRailWidth(QQuickWindow *window, double width)
+    {
+        QQuickItem *rail = item(window, "addMacro");
+        while (rail && !QByteArray(rail->metaObject()->className()).startsWith("RightRail"))
+            rail = rail->parentItem();
+        QVERIFY(rail);
+        QVERIFY(QQmlProperty(rail, "SplitView.preferredWidth", qmlContext(rail)).write(width));
+        QTRY_COMPARE(rail->width(), width);
     }
     static void saveSnapshot(QQuickWindow *window, const QString &name)
     {

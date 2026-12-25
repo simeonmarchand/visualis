@@ -76,6 +76,7 @@ RowLayout {
         objectName: root.namePrefix + "Background" + root.index
         visible: root.kind === "background"
         Layout.fillWidth: true
+        Layout.preferredHeight: itemChoice.implicitHeight
         variant: "secondary"
         text: root.problem !== "" ? root.capitalized(root.problem) : root.backgroundName
         Accessible.name: "Background: " + text
@@ -83,6 +84,12 @@ RowLayout {
             if (id !== "")   // None is Clear Background
                 root.edited(id)
         })
+    }
+
+    // A narrow field stays at the left.
+    Item {
+        visible: root.isNumber || root.kind === "group"
+        Layout.fillWidth: true
     }
 
     // Why the item can't be used, such as "a prop that's no longer in the library".
