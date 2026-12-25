@@ -5504,9 +5504,9 @@ private slots:
         QVERIFY(key == "group_list" ? groups->remove(0) : mappings->removeRow(0));
     }
 
-    // #614. A dialog left open in Settings doesn't stop the live keys once the operator is back in the
-    // operator window. The app's own dialogs close, and nothing they ask about happens. The system's folder
-    // picker stays open, and the keys work anyway.
+    // #614. A dialog left open in Settings doesn't block the output keys once the operator is back in the
+    // operator window. The app cancels its own dialogs, and nothing they ask about happens. The system's
+    // folder picker stays open, and the output keys still work.
     void aDialogLeftOpenInSettingsDoesntStopTheKeys_data()
     {
         QTest::addColumn<QString>("tab");
@@ -5574,8 +5574,8 @@ private slots:
         QVERIFY(!restore->running());
     }
 
-    // #614. If the operator has left the Backup tab by the time the backup is read, the pane doesn't ask. It
-    // says that nothing was restored.
+    // #614. If the operator leaves the Backup tab before the pane has read the backup, the pane doesn't ask.
+    // It says that nothing was restored.
     void aBackupReadAfterTheOperatorLeftIsntAskedAbout_data()
     {
         QTest::addColumn<QString>("tab");
@@ -6171,21 +6171,6 @@ private:
             || !backup->backUpNow() || !QTest::qWaitFor([backup] { return !backup->running() && !backup->backups().isEmpty(); }))
             qFatal("the test library wasn't backed up");
         return backup->backups().first().toMap().value("path").toString();
-    }
-
-    // Presses Return, the right arrow and Esc in the window from serviceOperatorWindow(). Returns whether they
-    // took an item live, went to its next slide and cleared it.
-    bool liveKeysWork(QQuickWindow *window)
-    {
-        QTest::keyClick(window, Qt::Key_Return);
-        const bool tookLive = m_live->hasSlide() && m_live->slideIndex() == 0;
-        QTest::keyClick(window, Qt::Key_Right);
-        const bool stepped = m_live->slideIndex() == 1;
-        QTest::keyClick(window, Qt::Key_Escape);
-        const bool cleared = m_live->textCleared();
-        if (!tookLive || !stepped || !cleared)
-            qWarning() << "Return worked:" << tookLive << "Right worked:" << stepped << "Esc worked:" << cleared;
-        return tookLive && stepped && cleared;
     }
 
     using OperatorHarness::item;   // beside item(int) above

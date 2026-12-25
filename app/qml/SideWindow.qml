@@ -16,8 +16,8 @@ Window {
     // An independent window, not one tied to the operator window.
     transientParent: null
 
-    // A dialog left open in a closed window would stop the live keys (#614).
-    onVisibleChanged: if (!visible) OpenDialogs.cancelUnattended()
+    // A dialog left open in a closed window would block the output keys (#614).
+    onVisibleChanged: if (!visible) OpenDialogs.cancelUnattended(root)
 
     // Opens the window, or brings it to the front as it is.
     function bringForward() {

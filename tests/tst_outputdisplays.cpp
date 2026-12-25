@@ -805,6 +805,35 @@ private slots:
         QCOMPARE(m_live->slideIndex(), 1);
     }
 
+    // #614. A dropdown that never takes the focus stays open when its window loses the focus. Left open in
+    // Settings, it would block the output keys, so it closes when the operator goes back or closes Settings.
+    void aDropdownLeftOpenInSettingsDoesntStopTheKeys_data()
+    {
+        QTest::addColumn<bool>("closeSettings");
+        QTest::newRow("going back") << false;
+        QTest::newRow("closing Settings") << true;
+    }
+    void aDropdownLeftOpenInSettingsDoesntStopTheKeys()
+    {
+        QFETCH(bool, closeSettings);
+        QQuickWindow *window = serviceOperatorWindow();
+        QQuickWindow *settings = openDisplaysPage(window);
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *kind = findItem(settings->contentItem(), "testPatternChoice");
+        auto *popup = kind->property("popup").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QVERIFY(dialogOpen(window));
+
+        if (closeSettings)
+            settings->close();
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QVERIFY(liveKeysWork(window));
+        QVERIFY(!popup->property("visible").toBool());
+        QCOMPARE(testPattern()->kind(), TestPattern::None);
+    }
+
     // Closing Settings ends the pattern and closes an unanswered question.
     void closingSettingsEndsTheTestPattern()
     {

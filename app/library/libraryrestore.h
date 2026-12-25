@@ -63,7 +63,7 @@ public:
     Q_INVOKABLE bool restore();
     // Forgets the inspected backup.
     Q_INVOKABLE void cancel();
-    // Forgets the inspected backup because the operator wasn't there to be asked, and sets `report` to
+    // Forgets the inspected backup because the operator wasn't there to answer, and sets `report` to
     // say so (#614).
     Q_INVOKABLE void cancelUnasked();
 

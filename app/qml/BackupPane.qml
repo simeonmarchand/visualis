@@ -227,8 +227,9 @@ ScrollView {
         onRejected: LibraryRestore.cancel()
     }
 
-    // The backup is read in the background, so the operator may have left by the time there's something to
-    // ask. Settings would then ask behind the operator window and stop the live keys, or over another tab (#614).
+    // The pane reads the backup in the background, so the operator may have left before it has a question to
+    // ask. The question would then open over another tab, or behind the operator window, where it would block
+    // the output keys (#614).
     Connections {
         target: LibraryRestore
         function onConfirmationChanged() {
