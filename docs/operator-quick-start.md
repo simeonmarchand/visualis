@@ -131,7 +131,7 @@ The mark doesn't change when an output is off or shows a test pattern. **NEXT** 
 
 Taking any slide live also turns off black or the logo. Black and the logo never cover the slides on the stage output. If the stage template has a box that mirrors the audience output, that box shows black or the logo, as the audience sees it.
 
-The **Logo** button reads **No Logo** until someone sets a logo in Settings, under General. If it reads **Logo Missing**, the logo's file is gone, and the audience output shows black instead of the logo.
+The **Logo** button reads **No Logo** until someone sets a logo in Settings, under General. If it reads **Logo Missing**, the logo's file is gone, and the audience output shows black instead of the logo. **Logo Missing** also shows when the saved logo couldn't be read. Then the button does nothing. Point at it to see why.
 
 On many Mac keyboards, F12 works only while you hold Fn. Use L if F12 doesn't work. On many clickers the blank button sends a period, so it goes to black. If yours removes the background instead, it sends B: use the **Black** button or the period key.
 
