@@ -112,7 +112,19 @@ public:
             if (format.tabPositions().isEmpty() || b.layout()->lineCount() == 1)
                 continue;
             format.setTabPositions(rowTabs(m_contentWidth - kIndent));
-            QTextCursor(b).setBlockFormat(format);
+            QTextCursor cursor(b);
+            cursor.setBlockFormat(format);
+            if (b.text().count(u'\t') < 2)
+                continue;   // no length
+            // The first tab on a line stops at the title's column if less than that of the title is on it.
+            doc->documentLayout()->documentSize();
+            const int tab = int(b.text().lastIndexOf(u'\t'));
+            const QTextLine last = b.layout()->lineAt(b.layout()->lineCount() - 1);
+            cursor.setPosition(b.position() + tab);
+            if (last.textStart() > tab)   // only the length wrapped
+                cursor.insertText(QString(QChar(QChar::LineSeparator)) + u'\t');
+            else if (last.cursorToX(tab) - last.x() < kIndent * m_dotsPerPoint)
+                cursor.insertText(QStringLiteral("\t"));
         }
     }
 
@@ -140,7 +152,7 @@ void addRows(SheetBuilder &out, const PrintSheet &sheet)
         const bool detail = !row.detail.isEmpty();
         out.start({.below = detail ? 0.0 : 6.0, .keep = detail ? Keep::WithFirstLine : Keep::Free}, SheetBuilder::Columns::Row);
         out.add(QStringLiteral("%1\t").arg(row.number));
-        out.add(row.title, true);
+        out.add(row.title.simplified(), true);   // a tab in it would move the length
         if (!row.length.isEmpty())
             out.add(u'\t' + row.length);
         if (detail) {   // its own block, because a right tab takes in all the text up to the block's end

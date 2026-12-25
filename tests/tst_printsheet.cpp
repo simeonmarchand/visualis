@@ -349,14 +349,21 @@ private slots:
         own(verse1[0], right, "second");
         own(verse1[0], left, "Al mundo gozo\nllegó");
         own(verse1[0], otherBox + "x", "not in its template");
-        own(verse1[1], left, "  ");
+        own(verse1[1], left, "abajo");
+        own(verse1[1], right, "arriba");
+        // This slide moves its left box below the right one.
+        QJsonObject regions = verse1[1].value("regions").toObject(), moved = regions.value(left).toObject();
+        moved["frame"] = QJsonObject{{"y", 0.8}};
+        regions[left] = moved;
+        verse1[1]["regions"] = regions;
+        own(verse1[1], last, "  ");
         own(song.groups[1].slideOverrides[0], left, "hidden");
         overrides::setSlideEnabled(song.groups[1].slideOverrides[0], false);
         song.groups[2].slideOverrides[0] = {{"template", other.id.toString(QUuid::WithoutBraces)}};
         own(song.groups[2].slideOverrides[0], otherBox, "La tierra");
 
         const PrintWords words = songPrintSheet(liveSong(song, {}, templates, {}), templates).words.value(0);
-        const QString verse = "Joy to the world\nAl mundo gozo\nllegó\nsecond\nthird\nLet earth receive";
+        const QString verse = "Joy to the world\nAl mundo gozo\nllegó\nsecond\nthird\nLet earth receive\narriba\nabajo";
         QCOMPARE(words.blocks, (QList<PrintBlock>{{"Verse 1", verse}}));
         QCOMPARE(words.notPlayed, (QList<PrintBlock>{{"Verse 2", "Joy to the earth\nLa tierra"}}));
 

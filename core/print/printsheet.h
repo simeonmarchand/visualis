@@ -66,7 +66,8 @@ struct PrintSheet {
 PrintSheet servicePrintSheet(const Service &service, const QList<RenderedItem> &items, const MediaSnapshot &media,
                              bool withWords);
 
-// `song` is from liveSong(), without disabled slides.
+// `song` is from liveSong(), without disabled slides. `templates` is the set that it was rendered with. The
+// groups that `song` doesn't play are rendered with it too.
 PrintSheet songPrintSheet(const LiveItem &song, const TemplateSet &templates);
 
 } // namespace visualis

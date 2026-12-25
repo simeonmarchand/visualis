@@ -158,6 +158,32 @@ private slots:
         }
     }
 
+    // Titles from under a line long to over one, a character at a time. Some leave a word or less on the
+    // length's line, and some leave nothing.
+    void theLengthLinesUpWhereverTheTitleWraps()
+    {
+        const QString words = QStringLiteral("to be of us ").repeated(20);
+        int shortLines = 0, aloneOnItsLine = 0;
+        for (int size = 60; size <= 140; ++size) {
+            const QString title = words.left(size).trimmed();
+            const LaidOut out({"Sunday", {}, {{false, 1, title, {}, "5:00"}}, {}, {}});
+            const QTextBlock row = out.doc->begin().next();
+            const QTextLine last = row.layout()->lineAt(row.layout()->lineCount() - 1);
+            const qreal right = row.layout()->position().x() + last.cursorToX(int(row.text().size()));
+            QVERIFY2(qAbs(right - (612 - 54)) < 2, qPrintable(QStringLiteral("%1: %2").arg(title).arg(right)));
+            const QString onLine = row.text().mid(last.textStart()).section(u'\t', 0, 0).trimmed();
+            if (row.layout()->lineCount() > 1) {
+                aloneOnItsLine += onLine.isEmpty();
+                shortLines += onLine.size() == 2;
+            }
+        }
+        QVERIFY(shortLines > 0);
+        QVERIFY(aloneOnItsLine > 0);
+        // A title that wraps with no length stays as it is.
+        const LaidOut out({"Sunday", {}, {{false, 1, words.trimmed(), {}, {}}}, {}, {}});
+        QCOMPARE(out.doc->begin().next().text(), QStringLiteral("1\t") + words.trimmed());
+    }
+
     void aSongStartsOnTheFirstPage()
     {
         const LaidOut out({"Joy", {}, {}, {}, {{{}, {}, {{"Verse 1", "Joy to the world"}}, {}, {}}}});
