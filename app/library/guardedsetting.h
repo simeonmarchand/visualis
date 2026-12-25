@@ -31,21 +31,22 @@ public:
     {
         m_retry.stop();
         Saved saved;
-        bool damaged = false;
+        QString damagedText;
         if (library) {
             const visualis::Library::SettingRead stored = library->readSettingNow(m_key);
             if (stored.busy)
                 m_retry.start();
             if (!stored.error.isEmpty())
-                saved.error = stored.busy ? QStringLiteral("the library is in use by another program") : stored.error;
+                saved.error = reason(stored.busy, stored.error);
             else if (!stored.value.isEmpty())
                 saved = parse(stored.value);
-            damaged = stored.error.isEmpty() && !saved.error.isEmpty();
+            if (stored.error.isEmpty() && !saved.error.isEmpty())
+                damagedText = stored.value;
         }
+        m_damagedText = damagedText;
         if (!saved.error.isEmpty() && saved.error == m_problem)
             return std::nullopt;
         m_problem = saved.error;
-        m_damaged = damaged;
         return saved;
     }
 
@@ -54,19 +55,33 @@ public:
     // Whether another program had locked the library, so a retry will read the setting soon.
     bool retrying() const { return m_retry.isActive(); }
     // Whether the text was read but can't be used, so reading it again won't help.
-    bool damaged() const { return m_damaged; }
+    bool damaged() const { return !m_damagedText.isEmpty(); }
+
+    // Replaces the damaged text with `builtIn` (#612). It first copies the damaged text to a new key that ends in
+    // the date and time, such as "group_list.damaged.2026-12-25 10:42:07.315". Nothing deletes that copy. It
+    // makes both changes or neither. It doesn't wait for another program's lock. It replaces nothing if the
+    // stored text has changed since the damaged text was last read. Returns why it replaced nothing, or "" if it
+    // replaced the text. In both cases, the caller should then read the setting again.
+    QString startOver(visualis::Library *library, const QString &builtIn);
+
     // Forgets the problem and cancels the retry. Call it when another library opens, so that the new library's
     // setting is always shown. Also call it when a SavedText is replaced.
     void forgetProblem()
     {
         m_retry.stop();
         m_problem.clear();
-        m_damaged = false;
+        m_damagedText.clear();
     }
 
 private:
+    // Why a read or a write failed, in words for the operator.
+    static QString reason(bool busy, const QString &error)
+    {
+        return busy ? QStringLiteral("the library is in use by another program") : error;
+    }
+
     QString m_key;
     QTimer m_retry;
     QString m_problem;
-    bool m_damaged = false;
+    QString m_damagedText;   // what was read, if it can't be used
 };

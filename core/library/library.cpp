@@ -524,6 +524,21 @@ Library::WriteNow Library::setSetting(const QString &key, const QString &value)
     return w;
 }
 
+Library::WriteNow Library::copySetting(const QString &from, const QString &to)
+{
+    QSqlDatabase db = database();
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO setting (key, value) SELECT ?, value FROM setting WHERE key = ?");
+    q.addBindValue(to);
+    q.addBindValue(from);
+    WriteNow w = writeNow(db, q);
+    if (w.ok() && w.rowsAffected == 0)
+        w = {WriteNow::Outcome::Failed, QStringLiteral("there's no such setting")};
+    if (!w.ok())
+        qCWarning(lcLibrary).noquote() << "couldn't copy setting" << from << "to" << to << ":" << w.error;
+    return w;
+}
+
 Library::WriteNow Library::writeNow(QSqlDatabase db, QSqlQuery &query)
 {
     QSqlQuery pragma(db);

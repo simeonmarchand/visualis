@@ -621,6 +621,11 @@ private slots:
                           "            text: '2 items have missing or damaged media: Cross.png, Default.png'\n"
                           "        }\n"
                           "        VCallout {\n"
+                          "            objectName: 'hiddenButton'; width: 160; compact: true; icon: 'alert-circle'\n"
+                          "            text: '2 items have missing or damaged media: Cross.png, Default.png'\n"
+                          "            VButton { text: 'OK'; compact: true; visible: false }\n"
+                          "        }\n"
+                          "        VCallout {\n"
                           "            objectName: 'withButton'; width: 400; compact: true; icon: 'alert-circle'\n"
                           "            text: 'Held back'\n"
                           "            VButton { text: 'OK'; compact: true }\n"
@@ -641,6 +646,7 @@ private slots:
         };
         QTRY_VERIFY(findItem(root->findChild<QQuickItem *>("plain"), "calloutText")->property("lineCount").toInt() > 2);
         QTRY_VERIFY2(iconBelowMessage("plain") < -10, qPrintable(QString::number(iconBelowMessage("plain"))));
+        QTRY_VERIFY2(iconBelowMessage("hiddenButton") < -10, qPrintable(QString::number(iconBelowMessage("hiddenButton"))));
         QVERIFY2(std::abs(iconBelowMessage("withButton")) <= 1, qPrintable(QString::number(iconBelowMessage("withButton"))));
     }
 

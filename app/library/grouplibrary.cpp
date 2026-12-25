@@ -140,6 +140,13 @@ bool GroupLibrary::write(const GroupList &next)
     return true;
 }
 
+bool GroupLibrary::startOver()
+{
+    const QString error = m_setting.startOver(library(), groupListToJson(builtInGroups()));
+    reload();
+    return error.isEmpty() || refuse(QStringLiteral("Nothing was replaced: %1.").arg(error));
+}
+
 bool GroupLibrary::editEntry(int index, const std::function<void(GroupPreset &)> &change)
 {
     if (index < 0 || index >= groups().size())

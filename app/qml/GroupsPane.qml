@@ -27,11 +27,20 @@ ColumnLayout {
         }
     }
 
-    // The operator was choosing the color for a group in the list shown before: another library's, or the
-    // built-in one that stood in until the library could be read.
+    StartOverDialog {
+        id: startOverDialog
+        replacement: "the whole group list with the built-in groups"
+        onAccepted: GroupLibrary.startOver()
+    }
+
+    // The operator opened these for the list that was shown before. That was another library's list, or the
+    // built-in list that was used until the library could be read.
     Connections {
         target: GroupLibrary
-        function onModelReset() { colorDialog.cancelIfOpen() }
+        function onModelReset() {
+            colorDialog.cancelIfOpen()
+            startOverDialog.close()
+        }
     }
 
     Label {
@@ -147,15 +156,13 @@ ColumnLayout {
     }
 
     // The groups above are then the built-in ones, and edits are refused (#610).
-    VCallout {
+    ReadProblemCallout {
         objectName: "groupListReadProblem"
-        Layout.fillWidth: true
         visible: GroupLibrary.readProblem !== ""
-        tone: "danger"
-        icon: "alert-triangle"
-        text: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
+        damaged: GroupLibrary.damaged
+        message: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
               + ". These are the built-in groups, not yours. They can't be changed until yours can be read. Nothing was saved over yours."
-              + (GroupLibrary.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup)." : "")
+        onStartOver: startOverDialog.open()
     }
 
     RowLayout {

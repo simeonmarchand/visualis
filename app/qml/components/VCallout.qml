@@ -71,10 +71,10 @@ Rectangle {
                     name: root.icon
                     size: root.compact ? 14 : 16
                     color: root.colors.accent
-                    // Buttons make the row taller than a line of text. Without buttons, the icon
+                    // Buttons make the row taller than a line of text. Without visible buttons, the icon
                     // stays beside the first line of a message that wraps.
-                    Layout.alignment: actionRow.children.length > 0 ? Qt.AlignVCenter : Qt.AlignTop
-                    Layout.topMargin: actionRow.children.length > 0 ? 0 : 1
+                    Layout.alignment: actionRow.implicitWidth > 0 ? Qt.AlignVCenter : Qt.AlignTop
+                    Layout.topMargin: actionRow.implicitWidth > 0 ? 0 : 1
                 }
 
                 Label {
