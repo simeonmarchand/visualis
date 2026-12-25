@@ -53,6 +53,7 @@ qt_add_library(visualis_core STATIC
     live/itemtiming.h live/itemtiming.cpp
     live/songusage.h live/songusage.cpp
     live/rendereditem.h
+    live/slidepictures.h live/slidepictures.cpp
     live/songusagereport.h live/songusagereport.cpp
     live/songusagestore.h live/songusagestore.cpp
     live/commands.h live/commands.cpp
