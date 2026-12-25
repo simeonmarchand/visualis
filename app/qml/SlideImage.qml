@@ -32,6 +32,9 @@ Item {
     property rect frameOverride: Qt.rect(0, 0, 0, 0)
     // AudienceLyrics.outputAspect, for a preview whose shape isn't exactly the output's.
     property real outputAspect: width / height
+    // True while the output that draws this covers it, as a test pattern does. AudienceLyrics.covered explains why.
+    property bool outputCovered: false
+    readonly property bool covered: outputCovered || liveCover.visible || audienceOff.visible
     // The text layer's words, or "" when the layer shows no text.
     readonly property string text: lyrics.text
 
@@ -83,6 +86,7 @@ Item {
         showsLive: root.mirrorsAudience
         frameOverride: root.frameOverride
         outputAspect: root.outputAspect
+        covered: root.covered
     }
 
     // Lower-third layer (#385), above the content layer and below the cover.
@@ -96,6 +100,7 @@ Item {
             liveLayer: "lowerThird"
             outputRole: "main"
             outputAspect: root.outputAspect
+            covered: root.covered
             showsLive: true
             showsImage: false
         }
@@ -103,12 +108,14 @@ Item {
 
     // The cover is live state, so the next slide uncovers it.
     LiveCover {
+        id: liveCover
         objectName: "liveCover"
         anchors.fill: parent
         shown: root.mirrorsAudience
     }
 
     Rectangle {
+        id: audienceOff
         objectName: "audienceOff"
         anchors.fill: parent
         color: "black"

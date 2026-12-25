@@ -26,12 +26,12 @@ QSizeF lineSize(const RegionLayout &layout, const QString &text, int pixelSize)
 
 // Returns enough spaces for a gap of about three ems. It doesn't use em spaces, because some fonts draw them narrow. The
 // number doesn't depend on the text's size, so every view has the same line.
-QString gapIn(const RegionLayout &layout)
+QString gapIn(const RegionLayout &layout, double letterSpacing)
 {
     constexpr int kEm = 1000;
     QFont font = layout.font(kEm);
     font.setLetterSpacing(QFont::AbsoluteSpacing, 0);
-    const double space = std::max(QFontMetricsF(font).horizontalAdvance(QLatin1Char(' ')), 0.1 * kEm);
+    const double space = std::max(QFontMetricsF(font).horizontalAdvance(QLatin1Char(' ')) + letterSpacing * kEm, 0.1 * kEm);
     return QString(int(std::ceil(3 * kEm / space)), QLatin1Char(' '));
 }
 
@@ -45,7 +45,7 @@ ScrollLine scrollLine(const ContentRegion &region, QSizeF viewSize)
             lines << words;
     }
     const RegionLayout layout = RegionLayout::asText(region.style, viewSize);
-    const QString text = lines.join(gapIn(layout));
+    const QString text = lines.join(gapIn(layout, region.style.letterSpacing));
     const int full = layout.pixelSize(region.style.maxSize);
     const auto fits = [&](int size) { return lineSize(layout, text, size).height() <= layout.area().height(); };
     return {text, fits(full) ? full : largestThat(fits, 1, full)};

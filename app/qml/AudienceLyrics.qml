@@ -34,6 +34,9 @@ Item {
     // Read atomically with its cleared flag on LiveState.changed so binding order never flashes
     // a previously cleared slide when a routed-away slide goes live (#387).
     property string liveLayer: "content"
+    // True while something opaque, such as black or a test pattern, covers this view. Text that scrolls then stops asking
+    // for frames (#599). Its place comes from the clock, so it's right again in the first frame after that.
+    property bool covered: false
     // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
     property string outputRole: ""
 
@@ -239,6 +242,7 @@ Item {
         property bool styled
         property real textOpacity
         property scrollPass pass
+        property real scrollTime
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
         readonly property rect activeFrame: frameOverride.width > 0 && frameOverride.height > 0
             ? frameOverride : textStyle.frame
@@ -333,7 +337,7 @@ Item {
                     letterSpacing: slot.targetPixelSize * slot.textStyle.letterSpacing
                     pass: slot.pass
                     moves: root.showsLive
-                    time: (scrollClock.item as ScrollClock)?.time ?? 0
+                    time: slot.scrollTime
                 }
             }
         }
@@ -353,7 +357,11 @@ Item {
         property string textKey
         property url image
         property var passes: root.noPasses
-        readonly property bool moving: visible && Object.keys(passes).length > 0
+        // Whether the layer's text scrolls where someone can see it. The window's items stay visible while the window
+        // is hidden.
+        readonly property bool moving: Object.keys(passes).length > 0 && visible && !root.covered
+                                       && (root.Window.window?.visible ?? false)
+        readonly property real scrollTime: moving ? (scrollClock.item as ScrollClock)?.time ?? 0 : 0
         property real lyricOpacity
         property real shift   // across the output, in output widths, while a push moves it
         property rect frameOverride: Qt.rect(0, 0, 0, 0)
@@ -398,6 +406,7 @@ Item {
             styled: textLayer.styled
             textOpacity: textLayer.lyricOpacity
             pass: textLayer.passes.main ?? root.noPass
+            scrollTime: textLayer.scrollTime
             frameOverride: textLayer.frameOverride
         }
 
@@ -412,6 +421,7 @@ Item {
                 styled: modelData.styled
                 textOpacity: textLayer.lyricOpacity
                 pass: textLayer.passes[modelData.id] ?? root.noPass
+                scrollTime: textLayer.scrollTime
             }
         }
     }

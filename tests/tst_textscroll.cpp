@@ -1,8 +1,12 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/textscroll.h"
+#include "library/templatelibrary.h"
+#include "output/outputcontroller.h"
 #include "output/regionlayout.h"
 #include "output/scrollline.h"
+#include "output/stagelayout.h"
+#include "output/testpattern.h"
 
 #include "audiencetext.h"
 #include "outputharness.h"
@@ -141,16 +145,21 @@ private slots:
     void theGapBetweenLinesIsThreeEmsWide_data()
     {
         QTest::addColumn<QString>("family");
-        QTest::newRow("Helvetica Neue") << "Helvetica Neue";
-        QTest::newRow("Georgia") << "Georgia";
-        QTest::newRow("monospaced") << "Menlo";
+        QTest::addColumn<double>("spacing");
+        QTest::newRow("Helvetica Neue") << "Helvetica Neue" << 0.0;
+        QTest::newRow("Georgia") << "Georgia" << 0.0;
+        QTest::newRow("monospaced") << "Menlo" << 0.0;
+        QTest::newRow("letters close together") << "Helvetica Neue" << -0.15;
+        QTest::newRow("letters far apart") << "Helvetica Neue" << 0.5;
     }
 
     void theGapBetweenLinesIsThreeEmsWide()
     {
         QFETCH(QString, family);
         RegionStyle style = tickerBox();
+        QFETCH(double, spacing);
         style.fontFamily = family;
+        style.letterSpacing = spacing;
         const ScrollLine line = scrollLine(region("Lunch\nChoir", style), kWide);
         const QFontMetricsF metrics(RegionLayout(style, kWide).font(line.pixelSize));
         const double gap = (metrics.horizontalAdvance(line.text) - metrics.horizontalAdvance("Lunch")
@@ -580,8 +589,8 @@ private slots:
         m_live->next();
         QQuickItem *out = findItem(w, wasA ? "lyricsA" : "lyricsB");
         QCOMPARE(out->property("text").toString(), QStringLiteral("Lunch at noon"));
+        QTRY_VERIFY2(isInStep(out, before), qPrintable(QString::number(phaseOf(out))));
         const double phase = phaseOf(out);
-        QVERIFY2(qAbs(phase - before.phaseAt(clockNow())) < 100 / before.ms, qPrintable(QString::number(phase)));
         QTRY_VERIFY(phaseOf(out) > phase);
         // A dip hides the next line until the first one is out.
         QTRY_VERIFY(phaseIn(w) > 0);
@@ -606,21 +615,134 @@ private slots:
         m_shift += qint64(pass.ms / 2);
         const auto notice = [&] { return litPixels(w->grabWindow().copy(0, 864, 1920, 216)); };
         QTRY_VERIFY(!notice().isEmpty());
-        QTest::qWait(200);
         m_live->setOperatorTransition(LiveState::Layer::Content, Transition{kind, kLongFadeMs});
-        const QRect before = notice();
-        QElapsedTimer sinceBefore;
-        sinceBefore.start();
+        // A picture shows the text's place at some moment between the start of the wait before it and its end. A slow
+        // runner makes that span longer.
+        struct Shot {
+            double from, to;
+            QRect lit;
+        };
+        QElapsedTimer clock;
+        clock.start();
+        const auto shoot = [&](double from) {
+            const QRect lit = notice();
+            return Shot{from, double(clock.elapsed()), lit};
+        };
+        QTest::qWait(200);
+        const Shot before = shoot(0);
+        double from = before.from;
         m_live->next();
         for (int shot = 0; shot < 5; ++shot) {
-            const QRect after = notice();
-            // It moves 38 px each second to the left. The margin is a tenth of a second.
-            const double moved = before.left() - after.left();
-            const double expected = sinceBefore.elapsed() / 1000.0 * 0.02 * 1920;
-            QVERIFY2(qAbs(moved - expected) < 5, qPrintable(QStringLiteral("%1 for %2").arg(moved).arg(expected)));
-            QVERIFY2(qAbs(after.width() - before.width()) <= 3, qPrintable(QStringLiteral("%1 for %2").arg(after.width()).arg(before.width())));
+            const Shot after = shoot(from);
+            // The notice moves 38 px to the left each second. The margin is a tenth of a second.
+            const double moved = before.lit.left() - after.lit.left();
+            const double least = (after.from - before.to) / 1000 * 0.02 * 1920 - 4;
+            const double most = (after.to - before.from) / 1000 * 0.02 * 1920 + 4;
+            QVERIFY2(moved > least && moved < most, qPrintable(QStringLiteral("%1, not %2 to %3").arg(moved).arg(least).arg(most)));
+            QVERIFY2(qAbs(after.lit.width() - before.lit.width()) <= 3,
+                     qPrintable(QStringLiteral("%1 for %2").arg(after.lit.width()).arg(before.lit.width())));
+            from = double(clock.elapsed());
             QTest::qWait(60);
         }
+    }
+
+    // A push moves both slides across the output, and the notice keeps its place in the path on both.
+    void aNoticeInAPushKeepsItsPlace()
+    {
+        startLive();
+        QQuickWindow *w = output("audience");
+        m_live->show(overNotice({"One", "Two"}, "Lunch", plainBox(), plainTicker()), 0);
+        const auto pass = [&] { return m_scroll->passes("content").value(kNotice).value<ScrollPass>(); };
+        const ScrollPass before = pass();
+        m_shift += qint64(before.ms / 2);
+        QTRY_VERIFY(isInStep(findItem(w, "lyricsB_notice"), before));
+        m_live->setOperatorTransition(LiveState::Layer::Content, Transition{TransitionKind::Push, kLongFadeMs});
+        m_live->next();
+        QCOMPARE(pass(), before);
+        QQuickItem *out = findItem(w, "lyricsB_notice");
+        QQuickItem *in = findItem(w, "lyricsA_notice");
+        QVERIFY(out && in);
+        const QQuickItem *layer = findItem(w, "lyricsALayer");
+        QTRY_VERIFY(layer->x() < 1900);
+        QVERIFY(layer->x() > 0);   // the push is under way
+        QCOMPARE(phaseOf(in), phaseOf(out));
+        QTRY_VERIFY(isInStep(in, before));
+        QTRY_COMPARE_WITH_TIMEOUT(layer->x(), 0.0, 3 * kLongFadeMs);
+        QTRY_VERIFY(isInStep(in, before));
+    }
+
+    // Text that nobody sees asks for no frames. When it's uncovered, its first frame shows it at the right place.
+    void hiddenTextStopsAndComesBackInStep_data()
+    {
+        QTest::addColumn<QString>("role");
+        QTest::addColumn<QString>("hiding");
+        for (const char *role : {"audience", "livestream", "stage"}) {
+            for (const char *hiding : {"black", "logo", "off", "test pattern", "hidden window"})
+                QTest::addRow("%s, %s", role, hiding) << role << hiding;
+        }
+        QTest::newRow("stage, the audience is off") << "stage" << "audience off";
+    }
+
+    void hiddenTextStopsAndComesBackInStep()
+    {
+        QFETCH(QString, role);
+        QFETCH(QString, hiding);
+        startLive();
+        openLibrary();
+        if (role == "stage")
+            chooseMirrorStage();
+        if (role == "livestream")
+            livestreamLook()->setShowsLyrics(true);
+        QQuickWindow *w = output(role);
+        m_live->show(notices({"Lunch at noon"}, plainTicker()), 0);
+        m_shift += 3000;
+        // The stage's mirror is an audience view, so its lines have the same names. It's built again when its window shows.
+        const auto line = [&] {
+            for (const char *name : {"lyricsA", "lyricsB"}) {
+                QQuickItem *found = findItem(w, name);
+                if (found && found->property("text").toString() == "Lunch at noon")
+                    return found;
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QTRY_VERIFY(isInStep(line(), livePass()));
+        QVERIFY(textChanging(w));
+
+        const auto hide = [&](bool on) {
+            auto *outputs = m_engine->singletonInstance<OutputController *>("Visualis.Ui", "OutputController");
+            if (hiding == "black") {
+                m_live->goToBlack();
+            } else if (hiding == "logo") {
+                m_live->goToLogo();
+            } else if (hiding == "off") {
+                outputs->setTurnedOff(role, on);
+            } else if (hiding == "audience off") {
+                outputs->setTurnedOff("audience", on);
+            } else if (hiding == "test pattern") {
+                m_engine->singletonInstance<TestPattern *>("Visualis.Ui", "TestPattern")->choose(on ? TestPattern::White : TestPattern::None, role);
+            } else {
+                w->setVisible(!on);
+            }
+        };
+        m_live->setMediaCheck([](const QUuid &) { return MediaCheck{MediaStatus::Ok, "/logo.png"}; });
+        m_live->setLogo(QUuid::createUuid());
+        hide(true);
+        QVERIFY(!textChanging(w));
+        if (hiding != "hidden window") {
+            QTest::qWait(100);
+            QSignalSpy frames(w, &QQuickWindow::frameSwapped);
+            QTest::qWait(250);
+            QVERIFY2(frames.size() <= 1, qPrintable(QString::number(frames.size())));
+        }
+        m_shift += 4000;
+
+        const qint64 from = clockNow();
+        hide(false);
+        QVERIFY(textChanging(w));
+        QVERIFY(line());
+        const double phase = phaseOf(line());   // before any frame is drawn
+        const ScrollPass pass = livePass();
+        QVERIFY2(phase > pass.phaseAt(from) - 1e-6 && phase < pass.phaseAt(clockNow()) + 1e-6, qPrintable(QString::number(phase)));
     }
 
     void aCutShowsOnlyTheNextLine()
@@ -775,6 +897,29 @@ private:
         return (box - line->x()) / (box + line->width());
     }
     double phaseIn(QQuickWindow *w) { return phaseOf(lineIn(w)); }
+    // Whether `line` is drawn where `pass` has it now. The drawn place is from some moment during the wait, however long
+    // a slow runner makes it.
+    bool isInStep(const QQuickItem *line, const ScrollPass &pass) const
+    {
+        constexpr double kMarginMs = 100;
+        const double from = pass.phaseAt(clockNow() - kMarginMs);
+        QTest::qWait(30);
+        return line && phaseOf(line) >= from && phaseOf(line) <= pass.phaseAt(clockNow() + kMarginMs);
+    }
+
+    // Shows a stage template that mirrors the audience on the whole stage output.
+    void chooseMirrorStage()
+    {
+        Template stage;
+        stage.id = QUuid::createUuid();
+        stage.name = QStringLiteral("Mirror");
+        stage.kind = TemplateKind::Stage;
+        TextRegion mirror{QStringLiteral("mirror"), QStringLiteral("Mirror"), RegionStyle{}, {}};
+        mirror.source = RegionSource::AudienceOutput;
+        stage.regions = {mirror};
+        QVERIFY(m_engine->singletonInstance<TemplateLibrary *>("Visualis.Ui", "TemplateLibrary")->save(stage).ok);
+        stageLayout()->choose(stage.id.toString(QUuid::WithoutBraces));
+    }
 
     // Whether the statistics count the output's text as moving.
     static bool textChanging(QQuickWindow *w)

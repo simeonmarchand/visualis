@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
@@ -8,6 +9,9 @@ import Visualis.Ui
 Rectangle {
     id: root
     color: LivestreamLook.backgroundColor
+
+    // Works like SlideImage.outputCovered.
+    property bool outputCovered: false
 
     // Works like SlideImage.textChanging(). Black and the logo hide both layers.
     function textChanging(): bool {
@@ -24,6 +28,7 @@ Rectangle {
         visible: LiveState.cover === LiveState.None
         sourceComponent: AudienceLyrics {
             objectName: "livestreamLyrics"
+            covered: root.outputCovered
             showsImage: false
         }
     }
@@ -37,6 +42,7 @@ Rectangle {
         outputRole: "livestream"
         anchors.fill: parent
         visible: LiveState.cover === LiveState.None
+        covered: root.outputCovered
         showsLive: true
         showsImage: false
     }

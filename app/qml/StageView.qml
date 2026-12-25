@@ -51,6 +51,9 @@ StageRegions {
         audience_output: audienceImage
     })
 
+    // Works like SlideImage.outputCovered, for an audience mirror.
+    property bool outputCovered: false
+
     // Works like SlideImage.textChanging(). The stage's own text always cuts, so only an audience mirror
     // moves.
     function textChanging(): bool {
@@ -88,6 +91,7 @@ StageRegions {
         SlideImage {
             mirrorsAudience: true
             liveBackground: true
+            outputCovered: root.outputCovered
         }
     }
 }

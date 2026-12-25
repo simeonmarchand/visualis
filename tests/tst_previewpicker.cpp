@@ -106,7 +106,19 @@ private slots:
         QTRY_VERIFY(gap(audience) < 0.01);
         const double x = line(audience)->x();
         QTRY_VERIFY(line(audience)->x() < x - 5);
-        QVERIFY(gap(audience) < 0.01);
+        QTRY_VERIFY(gap(audience) < 0.01);
+
+        // Under black it doesn't move, and it's at the right place as soon as it's uncovered.
+        QQuickItem *lyrics = line(audience);
+        while (!lyrics->property("changing").isValid())
+            lyrics = lyrics->parentItem();
+        QVERIFY(lyrics->property("changing").toBool());
+        m_live->goToBlack();
+        QVERIFY(!lyrics->property("changing").toBool());
+        QTest::qWait(300);
+        m_live->goToBlack();
+        QVERIFY(lyrics->property("changing").toBool());
+        QTRY_VERIFY(gap(audience) < 0.01);
 
         Template stage;
         stage.id = QUuid::createUuid();
