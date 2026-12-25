@@ -357,6 +357,27 @@ private slots:
         QCOMPARE(effectiveStyle(t, "main", o)->list, TextList::None);
     }
 
+    // A slide can scroll its text, change only the template's speed, or stop the template's scroll (#599).
+    void scrollOverrides()
+    {
+        Template t = builtInLyricsTemplate();
+        QJsonObject o;
+        QCOMPARE(overrides::setProperty(o, "main", "scroll.direction", "left"), QString());
+        const QJsonObject valid = o;
+        QVERIFY(!overrides::setProperty(o, "main", "scroll.direction", "up").isEmpty());
+        QVERIFY(!overrides::setProperty(o, "main", "scroll.speed", 0.6).isEmpty());
+        QCOMPARE(o, valid);
+        QCOMPARE(overrides::overriddenProperties(o, "main"), QStringList{"scroll.direction"});
+        RegionStyle expected = t.region("main")->style;
+        expected.scroll = {ScrollDirection::Left, 0.1};
+        QCOMPARE(*effectiveStyle(t, "main", o), expected);
+
+        t.region("main")->style.scroll = {ScrollDirection::Right, 0.3};
+        QCOMPARE(effectiveStyle(t, "main", o)->scroll, (Scroll{ScrollDirection::Left, 0.3}));
+        QCOMPARE(overrides::setProperty(o, "main", "scroll.direction", "none"), QString());
+        QVERIFY(!effectiveStyle(t, "main", o)->scroll.enabled());
+    }
+
     // A slide's Scaling choice is stored only where it differs from the template. A slide can turn off the
     // growth that its template sets, and turning it on again removes the override (#402).
     void aScalingChoiceOverridesOnlyWhatDiffers()

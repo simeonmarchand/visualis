@@ -9,9 +9,11 @@ Rectangle {
     id: cover
     // False where the cover doesn't apply, as on the stage display.
     property bool shown: true
+    // Whether the cover is up. `visible` is also false while an effect draws the cover's parent (AudienceLyrics.onScreen).
+    readonly property bool up: shown && LiveState.cover !== LiveState.None
 
     color: "black"
-    visible: shown && LiveState.cover !== LiveState.None
+    visible: up
 
     Image {
         objectName: "coverLogo"

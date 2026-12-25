@@ -531,6 +531,30 @@ private slots:
         QMetaObject::invokeMethod(list, "activated", Q_ARG(int, 2));
         QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
 
+        // Scrolling (#599) overrides the list, so the list keeps its value but can't be changed.
+        QQuickItem *scroll = themeItem("scrollChoice");
+        QVERIFY(scroll);
+        QVERIFY(!themeItem("scrollSpeedRow")->isVisible());
+        scroll->setProperty("currentIndex", 1);
+        QMetaObject::invokeMethod(scroll, "activated", Q_ARG(int, 1));
+        QCOMPARE(m_editor->style().value("scroll").toMap().value("direction").toString(), QStringLiteral("left"));
+        QQuickItem *speed = themeItem("scrollSpeedSlider");
+        QVERIFY(speed);
+        speed->setProperty("value", 0.25);
+        QMetaObject::invokeMethod(speed, "moved");
+        QCOMPARE(m_editor->style().value("scroll").toMap().value("speed").toDouble(), 0.25);
+        QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
+        for (const char *without : {"listChoice", "textScalingChoice", "textMinSizeStepper", "textHAlignControl"})
+            QVERIFY2(!themeItem(without)->isEnabled(), without);
+        QVERIFY(themeItem("textVAlignControl")->isEnabled());
+        QVERIFY(!themeItem("fillLinesControl")->isEnabled());
+        QVERIFY(themeItem("fillEnabledCheck")->isEnabled());
+        scroll->setProperty("currentIndex", 0);
+        QMetaObject::invokeMethod(scroll, "activated", Q_ARG(int, 0));
+        QCOMPARE(m_editor->style().value("scroll").toMap().value("direction").toString(), QStringLiteral("none"));
+        QTRY_VERIFY(list->isEnabled());
+        QVERIFY(themeItem("fillLinesControl")->isEnabled());
+
         QQuickItem *align = themeItem("textHAlignControl");
         QVERIFY(align);
         QMetaObject::invokeMethod(align, "activated", Q_ARG(int, 3));
@@ -580,19 +604,23 @@ private slots:
         QCOMPARE(themeItem("textScalingChoice")->property("currentIndex").toInt(), 0);
     }
 
-    // The List row shows only for a box that can draw markers (#600).
+    // The List row shows only for a box that can draw markers (#600), and the Scroll row shows for the same boxes (#599).
     void theListRowFollowsTheSelectedBox()
     {
         QVERIFY(openThemeView());
         m_editor->create("Ours");
         openTab(2);
         QVERIFY(themeItem("listRow")->isVisible());
+        QCOMPARE(themeItem("scrollRow")->isVisible(), true);
         m_editor->create("Readings", "scripture");
         QTRY_VERIFY(!themeItem("listRow")->isVisible());
+        QCOMPARE(themeItem("scrollRow")->isVisible(), false);
         m_editor->addRegion("fixed_text");
         QTRY_VERIFY(themeItem("listRow")->isVisible());
+        QCOMPARE(themeItem("scrollRow")->isVisible(), true);
         m_editor->create("Band", "stage");
         QTRY_VERIFY(!themeItem("listRow")->isVisible());
+        QCOMPARE(themeItem("scrollRow")->isVisible(), false);
         openTab(0);
         QTRY_VERIFY(themeItem("stageSize")->isVisible());   // a stage template's own rows (#437)
         QVERIFY(themeItem("stageBackgroundSwatch")->isVisible());

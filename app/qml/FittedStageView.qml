@@ -13,6 +13,8 @@ Item {
     property real layoutAspect: 0
     readonly property bool shaped: layoutAspect > 0
 
+    property alias outputCovered: view.outputCovered
+
     // Works like SlideImage.textChanging().
     function textChanging(): bool { return view.textChanging() }
 

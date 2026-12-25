@@ -48,6 +48,7 @@ Template sample()
     a.strikeout = true;
     a.capitalization = Capitalization::AllCaps;
     a.list = TextList::Number;
+    a.scroll = {ScrollDirection::Left, 0.25};
     a.letterSpacing = 0.12;
     a.opacity = 0.85;
     a.color = QStringLiteral("#80ffcc00");
@@ -66,6 +67,7 @@ Template sample()
     b.frame = QRectF(0.1, 0.9, 0.5, 0.05);
     b.capitalization = Capitalization::TitleCase;
     b.list = TextList::Bullet;
+    b.scroll = {ScrollDirection::Right, 0.02};
     b.hAlign = HAlign::Right;
     b.vAlign = VAlign::Top;
     t.regions << TextRegion{"title", "Title", a, {}} << TextRegion{"subtitle", "Subtitle", b, {}};
@@ -541,6 +543,11 @@ private slots:
         QCOMPARE(newRegion(t, RegionSource::FixedText).style.list, TextList::None);
         t.regions[0].style.list = TextList::None;
 
+        // Its text doesn't scroll (#599).
+        t.regions[0].style.scroll = {ScrollDirection::Left, 0.3};
+        QCOMPARE(newRegion(t, RegionSource::FixedText).style.scroll, Scroll{});
+        t.regions[0].style.scroll = {};
+
         // A template with no main region gives the plain style.
         Template bare = t;
         bare.regions.clear();
@@ -917,6 +924,27 @@ private slots:
         }
     }
 
+    // A template saved before #599 has no "scroll" key, and none of its text scrolls. Files store the direction by
+    // name.
+    void theScrollIsStoredByNameAndAMissingKeyMeansNone()
+    {
+        const TemplateJsonResult r = templateFromJson(minimal({{"regions", QJsonArray{QJsonObject{{"id", "main"}}}}}));
+        QVERIFY2(r.tmpl && r.warnings.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
+        QCOMPARE(r.tmpl->regions[0].style.scroll.direction, ScrollDirection::None);
+        QCOMPARE(r.tmpl->regions[0].style.scroll.speed, 0.1);
+        const std::pair<ScrollDirection, const char *> names[]{
+            {ScrollDirection::None, "none"}, {ScrollDirection::Left, "left"}, {ScrollDirection::Right, "right"}};
+        for (const auto &[direction, name] : names) {
+            RegionStyle style;
+            style.scroll = {direction, 0.2};
+            const QJsonObject stored{{"direction", name}, {"speed", 0.2}};
+            QCOMPARE(regionStyleToJson(style).value("scroll"), QJsonValue(stored));
+            QStringList warnings;
+            QCOMPARE(applyRegionProperties({}, {{"scroll", stored}}, "main", &warnings).scroll, style.scroll);
+            QCOMPARE(warnings, QStringList());
+        }
+    }
+
     // A stage template keeps its shape (#437) and a list pasted onto one of its boxes (#600), although the stage
     // doesn't draw the list.
     void aStageTemplateKeepsItsShapeAndAList()
@@ -1034,6 +1062,10 @@ private slots:
         QTest::newRow("fill behind the lines") << "fill" << QJsonValue(QJsonObject{{"lines", "yes"}}) << "fill.lines";
         QTest::newRow("text that grows") << "growToFit" << QJsonValue(1) << "growToFit";
         QTest::newRow("an unknown list") << "list" << QJsonValue("letters") << "list";
+        QTest::newRow("an unknown scroll direction") << "scroll" << QJsonValue(QJsonObject{{"direction", "up"}}) << "scroll.direction";
+        QTest::newRow("a scroll that is too slow") << "scroll" << QJsonValue(QJsonObject{{"speed", 0.01}}) << "scroll.speed";
+        QTest::newRow("a scroll that is too fast") << "scroll" << QJsonValue(QJsonObject{{"speed", 0.6}}) << "scroll.speed";
+        QTest::newRow("a scroll that isn't an object") << "scroll" << QJsonValue("left") << "scroll";
         QTest::newRow("flip across") << "flipH" << QJsonValue(1) << "flipH";
         QTest::newRow("flip down") << "flipV" << QJsonValue("yes") << "flipV";
     }
@@ -1203,9 +1235,11 @@ private slots:
         t.regions[0].style.flipV = true;
         t.regions[0].style.growToFit = true;
         t.regions[0].style.list = TextList::Bullet;
+        t.regions[0].style.scroll = {ScrollDirection::Left, 0.3};
         const TextRegion credit = creditRegion(t);
         QVERIFY(!credit.style.growToFit);
         QCOMPARE(credit.style.list, TextList::None);
+        QCOMPARE(credit.style.scroll, Scroll{});
         QCOMPARE(credit.style.rotation, 0.0);
         QVERIFY(!credit.style.flipH && !credit.style.flipV);
         QCOMPARE(credit.style.fill, BoxFill{});

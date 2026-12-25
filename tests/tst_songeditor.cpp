@@ -4685,6 +4685,30 @@ private slots:
         QTRY_COMPARE(windowEditor->slideStyle()["list"].toString(), QStringLiteral("none"));
         QCOMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
 
+        // The same is true of scrolling (#599) and of dragging its speed. One reset restores the template's direction and
+        // speed.
+        const auto scroll = [&](const char *key) { return windowEditor->slideStyle()["scroll"].toMap().value(key); };
+        QQuickItem *scrollChoice = findItem(textTab, "scrollChoice");
+        QVERIFY(scrollChoice && scrollChoice->isVisible());
+        scrollChoice->setProperty("currentIndex", 2);
+        QMetaObject::invokeMethod(scrollChoice, "activated", Q_ARG(int, 2));
+        QTRY_COMPARE(scroll("direction").toString(), QStringLiteral("right"));
+        QQuickItem *speed = findItem(textTab, "scrollSpeedSlider");
+        QTRY_VERIFY(speed && speed->isVisible());
+        for (const double value : {0.2, 0.3, 0.4}) {
+            speed->setProperty("value", value);
+            QMetaObject::invokeMethod(speed, "moved");
+        }
+        QTRY_COMPARE(scroll("speed").toDouble(), 0.4);
+        windowEditor->undo();
+        QTRY_COMPARE(scroll("speed").toDouble(), 0.1);
+        QCOMPARE(scroll("direction").toString(), QStringLiteral("right"));
+        windowEditor->redo();
+        QTRY_COMPARE(scroll("speed").toDouble(), 0.4);
+        clickItem(findItem(textTab, "reset_scroll"));
+        QTRY_COMPARE(scroll("direction").toString(), QStringLiteral("none"));
+        QCOMPARE(scroll("speed").toDouble(), 0.1);
+
         QMetaObject::invokeMethod(hAlign, "activated", Q_ARG(int, 3));
         QTRY_COMPARE(windowEditor->slideStyle()["align"].toString(), QStringLiteral("justify"));
 

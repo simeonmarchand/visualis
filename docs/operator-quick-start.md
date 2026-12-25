@@ -66,6 +66,26 @@ Visualis can put a bullet or a number before each line of a text box. Use this f
 - Each slide's numbers start at 1. If you split a slide, the second slide also starts at 1.
 - Bible passages and the stage's own text boxes don't show lists.
 
+### Scrolling text
+
+A long notice can scroll through its text box as one line, like the ticker on a news channel. For example, to run a notice along the bottom of a slide:
+
+1. In Theme mode, make a template for the notice. Move and resize its text box into a wide strip along the bottom.
+2. In the **Text** tab, set **Scroll** to **Left**. Use **Right** for Hebrew and Arabic.
+3. Set **Speed**, which is the percentage of the screen's width that the text moves each second. At 10%, a word crosses the whole screen in ten seconds.
+4. Give the slide this template and take it live.
+
+More about scrolling text:
+
+- You can also set **Scroll** for the selected slides in Edit mode, in the **Slide** or **Text** tab.
+- If you type more than one line, the lines follow each other with a gap between them.
+- The text moves only on the live outputs and in the live preview. The slide tiles and the editors show it still.
+- The text starts from the beginning when its slide goes live, and when you show it again after clearing it.
+- If the next slide has the same text in the same box, the text keeps scrolling without a restart. A notice that a template puts on every slide therefore keeps scrolling while the lyrics change.
+- **List**, **Scaling**, **Align** and **Line Height** have no effect on scrolling text.
+- A fill always covers the area behind the whole box, not only the area behind the lines.
+- Bible passages and the stage's own text boxes don't scroll.
+
 ## Clearing the screen
 
 Each button is in the right rail under the preview. The keys work in Show mode.

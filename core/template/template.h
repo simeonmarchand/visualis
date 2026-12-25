@@ -97,6 +97,24 @@ public:
     bool operator==(const BoxStroke &) const = default;
 };
 
+enum class ScrollDirection { None, Left, Right };
+
+// Whether a box's text scrolls through it as one line, as in a ticker (#599). The text moves toward `direction`.
+struct Scroll {
+    Q_GADGET
+    Q_PROPERTY(bool enabled READ enabled)
+    Q_PROPERTY(bool toRight READ toRight)
+
+public:
+    ScrollDirection direction = ScrollDirection::None;
+    double speed = 0.1;      // 0.02–0.5, in output widths per second
+
+    bool operator==(const Scroll &) const = default;
+
+    bool enabled() const { return direction != ScrollDirection::None; }
+    bool toRight() const { return direction == ScrollDirection::Right; }
+};
+
 // How one text region looks. Colors are "#rrggbb" or "#aarrggbb".
 struct RegionStyle {
     Q_GADGET
@@ -112,6 +130,7 @@ struct RegionStyle {
     // As QFont::Capitalization (0 MixedCase, 1 AllUppercase, 4 Capitalize), which QML's Text takes.
     Q_PROPERTY(int capitalization READ fontCapitalization)
     Q_PROPERTY(bool isList READ isList)
+    Q_PROPERTY(visualis::Scroll scroll MEMBER scroll)
     Q_PROPERTY(double letterSpacing MEMBER letterSpacing)
     Q_PROPERTY(double opacity MEMBER opacity)
     Q_PROPERTY(QString color MEMBER color)
@@ -146,6 +165,9 @@ public:
     Capitalization capitalization = Capitalization::None;
     // The markers are never part of the text. Styled text and stage regions ignore this setting.
     TextList list = TextList::None;
+    // Scrolling text has no list. It doesn't wrap, and it doesn't shrink to fit the width of the box. Styled text and
+    // stage regions ignore this setting.
+    Scroll scroll;
     double letterSpacing = 0.0;     // em / fraction of font size (-0.2 to 0.5)
     double opacity = 1.0;           // 0–1
     QString color = QStringLiteral("#ffffff");
@@ -171,7 +193,7 @@ public:
     int horizontalAlignment() const;
     int verticalAlignment() const;
     int fontCapitalization() const;
-    bool isList() const { return list != TextList::None; }
+    bool isList() const { return list != TextList::None && !scroll.enabled(); }
     double boxPadding() const;
     // Clears the rotation and the flips.
     void setUpright();
@@ -462,9 +484,10 @@ TextRegion newRegion(const Template &tmpl, RegionSource source);
 // Whether a box in a template of `kind` can show `source`. A stage box can show any source this
 // version knows. Other kinds show the slide in "main", so an added box shows only FixedText.
 bool canShowSource(TemplateKind kind, RegionSource source);
-// Whether `region` of `tmpl` can show a list's markers (#600). A stage box never can. In a scripture template,
-// only a fixed-text box can, because the other boxes show the passage, which is styled text.
-bool canShowList(const Template &tmpl, const TextRegion &region);
+// Whether `region` of `tmpl` draws plain text on the outputs, so that it can show a list's markers (#600) and scroll
+// (#599). A stage box never draws plain text. In a scripture template, only a fixed-text box does, because the other
+// boxes show the passage, which is styled text.
+bool showsPlainText(const Template &tmpl, const TextRegion &region);
 // Whether `tmpl` can't lose region `id`. Every kind except stage needs "main", the region where
 // songs, readings and text items draw their text. Without "main", chooseTemplate falls back to
 // the built-in template.

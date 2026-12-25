@@ -11,6 +11,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <optional>
 
 namespace visualis {
@@ -41,6 +42,9 @@ struct ContentRegion {
     Q_PROPERTY(int order MEMBER order)
 
 public:
+    // Whether the outputs scroll the text (#599). Styled text, such as a passage, never scrolls, whatever its style sets.
+    bool scrolls() const { return style.scroll.enabled() && !styled && !text.trimmed().isEmpty(); }
+
     QString text;
     RegionStyle style;
     bool styled = false;   // `text` is Qt StyledText (Group::regionText); otherwise plain
@@ -74,6 +78,7 @@ struct Content {
     Q_PROPERTY(QString route READ routeName)
     Q_PROPERTY(bool showsOnMain READ showsOnMain)
     Q_PROPERTY(bool showsOnLivestream READ showsOnLivestream)
+    Q_PROPERTY(bool scrolls READ scrolls)
 
 public:
     QHash<QString, ContentRegion> regions;
@@ -94,6 +99,8 @@ public:
     QString routeName() const { return lowerThirdRouteName(route); }
     bool showsOnMain() const { return routesToMain(route); }
     bool showsOnLivestream() const { return routesToLivestream(route); }
+    // Whether any region's text scrolls.
+    bool scrolls() const { return std::ranges::any_of(regions, &ContentRegion::scrolls); }
 };
 
 // The live background (GLOSSARY.md "Background layer"). It holds a media asset or a solid color
