@@ -1057,8 +1057,7 @@ private slots:
     }
 
     // A passage is styled text and never shows markers (#600) or scrolls (#599). A style pasted onto its box can still
-    // have both.
-    // The preview then draws the box as the outputs do.
+    // contain both settings. The preview then draws the box as the outputs do.
     void aPassageBoxShowsNoListInThePreview()
     {
         m_editor->create("Ours");

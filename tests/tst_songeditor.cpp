@@ -4685,7 +4685,8 @@ private slots:
         QTRY_COMPARE(windowEditor->slideStyle()["list"].toString(), QStringLiteral("none"));
         QCOMPARE(windowEditor->slideStyle()["capitalization"].toString(), QStringLiteral("all_caps"));
 
-        // So is scrolling (#599), and dragging its speed. One reset brings back the template's direction and speed.
+        // The same is true of scrolling (#599) and of dragging its speed. One reset restores the template's direction and
+        // speed.
         const auto scroll = [&](const char *key) { return windowEditor->slideStyle()["scroll"].toMap().value(key); };
         QQuickItem *scrollChoice = findItem(textTab, "scrollChoice");
         QVERIFY(scrollChoice && scrollChoice->isVisible());

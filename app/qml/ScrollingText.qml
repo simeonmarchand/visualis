@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Visualis.Ui
 
-// Draws a scrolling box's text as one line that moves through the box (#599). It clips the line at its own edges, so
-// make it the size of the box inside its padding. A still view shows the line from its beginning.
+// Draws a scrolling box's text as one line that moves through the box (#599). This item clips the line at its own edges,
+// so give it the size of the box inside its padding. A still view shows the line from its beginning.
 Item {
     id: root
     clip: true
@@ -12,7 +12,8 @@ Item {
     property scrollLine line
     property regionStyle textStyle
     property real letterSpacing
-    // True on a live view. It draws the line where `pass`, from TextScroll.passes(), has it at `time`.
+    // True on a live view, which draws the line at the position that `pass` gives for `time`. `pass` comes from
+    // TextScroll.passes().
     property bool moves: false
     property scrollPass pass
     property real time: 0

@@ -34,11 +34,11 @@ ColumnLayout {
     property string scaling: "shrink"
     // False for a stage template, whose text never grows (#402).
     property bool growthOffered: true
-    // False for a box that never draws a list's markers (#600) and never scrolls (#599): a stage box, or a box that
-    // shows a passage.
+    // False for a box that never draws a list's markers (#600) and never scrolls (#599). Such a box is a stage box or a
+    // box that shows a passage.
     property bool plainTextBox: true
     // Scrolling text is one line at its largest size, so the list, the scaling, the line height and the horizontal
-    // alignment have no effect on it. They keep their values.
+    // alignment have no effect on it. These settings keep their values.
     readonly property bool scrolls: plainTextBox && (style?.scroll?.direction ?? "none") !== "none"
     readonly property bool scrollOverridden: ["scroll.direction", "scroll.speed"].some(p => panel.overridden.includes(p))
     readonly property bool scrollMixed: ["scroll.direction", "scroll.speed"].some(p => panel.mixed.includes(p))

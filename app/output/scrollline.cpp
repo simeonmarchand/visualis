@@ -25,7 +25,7 @@ QSizeF lineSize(const RegionLayout &layout, const QString &text, int pixelSize)
 }
 
 // Returns enough spaces for a gap of about three ems. It doesn't use em spaces, because some fonts draw them narrow. The
-// number doesn't depend on the text's size, so every view has the same line.
+// number of spaces doesn't depend on the text's size, so every view has the same line.
 QString gapIn(const RegionLayout &layout, double letterSpacing)
 {
     constexpr int kEm = 1000;

@@ -37,7 +37,7 @@ public:
     };
 
     RegionLayout(const RegionStyle &style, QSizeF outputSize);
-    // Returns the layout with the font that QML's Text takes. Text uses "" as a family of its own, not as the app's font.
+    // Returns the layout with the font that QML's Text uses. Text treats "" as a family name, not as the app's font.
     static RegionLayout asText(const RegionStyle &style, QSizeF outputSize);
 
     QSizeF area() const { return m_area; }
@@ -92,7 +92,7 @@ private:
 };
 
 // Returns the largest size at which `suits` is true, starting at `size` and stopping before `tooLarge`. Returns `size` if
-// there is none.
+// `suits` is true at none of them.
 int largestThat(const std::function<bool(int pixelSize)> &suits, int size, int tooLarge);
 
 // Returns the size at which AudienceLyrics starts `region`'s text. Text without <font size> tags starts at

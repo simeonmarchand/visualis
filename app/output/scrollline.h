@@ -8,7 +8,7 @@
 
 namespace visualis {
 
-// Works out the one line of text that moves through a scrolling box (#599).
+// Builds the one line of text that moves through a scrolling box (#599).
 
 struct ScrollLine
 {
@@ -24,12 +24,12 @@ public:
     bool operator==(const ScrollLine &) const = default;
 };
 
-// Returns the line for a region that scrolls, in a view of `viewSize`. It holds every typed line that has visible
-// text, with a gap between them. It has the style's largest size, or the largest whole size at which one line fits
+// Returns the line for a region that scrolls, in a view of `viewSize`. The line joins every typed line that has visible
+// text, with a gap between them. Its size is the style's largest size, or the largest whole size at which one line fits
 // the height of the box inside its padding. The style's smallest size doesn't limit it.
 ScrollLine scrollLine(const ContentRegion &region, QSizeF viewSize);
 
-// Returns how long the line takes to come in at one side of the box, cross it and leave completely, in milliseconds.
+// Returns the time in milliseconds that the line takes to enter at one side of the box, cross it and leave completely.
 // Returns 0 for a region that doesn't scroll. `outputSize` is measuringSize().
 double scrollPassMs(const ContentRegion &region, QSizeF outputSize);
 

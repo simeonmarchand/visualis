@@ -70,8 +70,9 @@ private slots:
             QCOMPARE(aspect, 4.0 / 3.0);
     }
 
-    // Scrolling text moves in the rail as on the outputs (#599), in the audience's picture and in a stage template's
-    // mirror of it. The rail draws its own copy of the audience's layers. The stage's picture of the slide is still.
+    // Scrolling text moves in the rail as it does on the outputs (#599). It moves in the audience's picture and in a
+    // stage template's mirror of that picture. The rail draws its own copy of the audience's layers. The stage's picture
+    // of the slide is still.
     void scrollingTextMovesInTheLivePreview()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -93,7 +94,7 @@ private slots:
             }
             return static_cast<QQuickItem *>(nullptr);
         };
-        // How far the line in `view` is from its place on the clock, as a share of its path.
+        // The distance between the line in `view` and its position by the clock, as a share of its path.
         const auto gap = [&](QQuickItem *view) {
             const QQuickItem *text = line(view);
             if (!text)
@@ -148,7 +149,7 @@ private slots:
         QTRY_VERIFY(picture(false) && line(picture(false)));
         QCOMPARE(line(picture(false))->x(), 0.0);
 
-        // The hidden picture doesn't move. It's in step again as soon as it shows.
+        // The hidden picture doesn't move. When it shows again, its position matches the clock at once.
         const double hidden = line(audience)->x();
         QTest::qWait(200);
         QCOMPARE(line(audience)->x(), hidden);

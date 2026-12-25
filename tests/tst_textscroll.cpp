@@ -54,7 +54,8 @@ LiveItem notices(const QStringList &slides, const RegionStyle &style = tickerBox
     return liveSong(s, {}, templateSet({t}), {});
 }
 
-// notices() through a template that puts a box with `notice` along the bottom of every slide. Its text scrolls.
+// The slides of notices() through a template that puts a box with `notice` along the bottom of every slide. The box's
+// text scrolls.
 LiveItem overNotice(const QStringList &slides, const QString &notice, const RegionStyle &style = lyricBox(),
                     const RegionStyle &noticeStyle = tickerBox())
 {
@@ -88,7 +89,7 @@ LiveItem lowerThird(const QString &text)
     return liveItem(item, std::nullopt, templateSet({t}), {});
 }
 
-// A TextScroll on a clock that the test moves.
+// A TextScroll with a clock that the test sets.
 struct Ticker
 {
     Ticker()
@@ -180,7 +181,7 @@ private slots:
         QCOMPARE(scrollPassMs(region("Lunch", tickerBox()), {}), 0.0);
     }
 
-    // Neither the width of the box nor the style's smallest size changes the size.
+    // Neither the width of the box nor the style's smallest size changes the size of the line.
     void theLineHasTheLargestSizeThatFitsTheBoxsHeight()
     {
         const QString longText = QStringLiteral("Lunch follows the second service. ").repeated(20);
@@ -218,7 +219,7 @@ private slots:
         padded.fill.enabled = true;
         padded.fill.padding = 0.02;   // 22 px on each side
         QVERIFY2(qAbs(ms(style) - ms(padded) - 44 / 192.0 * 1000) < 1, qPrintable(QString::number(ms(padded))));
-        // The speed is a share of the output's width, so the box takes 4 s of any output.
+        // The speed is a share of the output's width, so the text crosses the box in 4 s on any output.
         const double crossing = textWidth / 192 * 1000;
         QVERIFY(qAbs(ms(style, "Lunch", measuringSize(4.0 / 3)) - 4000 - crossing * 1920 / 1440) < 20);
         QVERIFY(qAbs(ms(style, "Lunch", measuringSize(9.0 / 16)) - 4000 - crossing * 1920 / 608) < 40);
@@ -302,7 +303,7 @@ private slots:
         QVERIFY(t.live.update(notices({"Lunch"}, colored, song)));
         QVERIFY(qAbs(t.phase() - before) < 1e-6);
 
-        // Turned off and on again, it starts from the beginning.
+        // When scrolling is turned off and on again, the text starts from the beginning.
         QVERIFY(t.live.update(notices({"Lunch"}, lyricBox(), song)));
         QVERIFY(!t.pass());
         QVERIFY(t.live.update(notices({"Lunch"}, tickerBox(), song)));
@@ -339,7 +340,7 @@ private slots:
         QCOMPARE(t.pass()->startedAt, 1'003'500.0);
     }
 
-    // A notice that a template puts on every slide runs on while the lyrics change (#599).
+    // A notice that a template puts on every slide keeps scrolling while the lyrics change (#599).
     void aBoxWithTheSameTextOnTheNextSlideKeepsItsPlace()
     {
         Ticker t;
@@ -349,7 +350,7 @@ private slots:
             t.clock += 700;
             t.live.next();
         }
-        // Another item with the same notice keeps it too. Another notice starts again.
+        // Another item with the same notice also keeps the phase. A different notice starts from the beginning.
         t.live.show(overNotice({"Four"}, "Lunch"), 0);
         QCOMPARE(t.noticeStart(), 1'000'000.0);
         t.live.show(overNotice({"Four"}, "Choir"), 0);
@@ -380,7 +381,7 @@ private slots:
         QVERIFY(!t.noticeStart());
         t.live.next();
         QCOMPARE(t.noticeStart(), 1'001'400.0);
-        // A box that stands still on the slide in between starts again too.
+        // The text also starts from the beginning if the box doesn't scroll on the slide in between.
         t.live.show(overNotice({"Three"}, "Lunch", lyricBox(), lyricBox()), 0);
         t.clock += 700;
         t.live.show(overNotice({"One"}, "Lunch"), 0);
@@ -398,7 +399,7 @@ private slots:
         QCOMPARE(t.pass("lowerThird")->startedAt, 1'000'700.0);
     }
 
-    // The crash journal has no time for the text.
+    // The crash journal doesn't store a start time for the text.
     void aRecoveredSlideStartsAgain()
     {
         Ticker t;
@@ -407,7 +408,7 @@ private slots:
         QCOMPARE(t.pass()->startedAt, 1'004'000.0);
     }
 
-    // A media item leaves the text layer as it is, and a lower third has a layer of its own.
+    // A media item doesn't change the text layer, and a lower third has its own layer.
     void theLayersStartOnTheirOwn()
     {
         Ticker t;
@@ -433,7 +434,7 @@ private slots:
         QCOMPARE(t.pass()->startedAt, 1'003'000.0);
     }
 
-    // A view can hear LiveState.changed() before TextScroll does.
+    // A view can receive LiveState.changed() before TextScroll does.
     void aViewThatAsksFirstGetsTheNewTime()
     {
         qint64 clock = 5000;
@@ -475,7 +476,7 @@ private slots:
         QCOMPARE(elapsed + offset, double(t.clock));
     }
 
-    // The live line moves on the shared clock, in either direction.
+    // The live line moves by the shared clock, in either direction.
     void theLineMovesThroughItsBox_data()
     {
         QTest::addColumn<ScrollDirection>("direction");
@@ -503,7 +504,7 @@ private slots:
         }
     }
 
-    // The box clips the line at its padding, also when it's turned or mirrored, and nothing is drawn outside it.
+    // The box clips the line at its padding, also when the box is turned or mirrored. Nothing is drawn outside the box.
     void theBoxClipsTheLine_data()
     {
         QTest::addColumn<double>("rotation");
@@ -546,11 +547,11 @@ private slots:
                 right = std::max(right, p.x());
             }
         }
-        // It reaches both sides, give or take a space.
+        // The line reaches both sides, to within the width of a space.
         QVERIFY2(left - inside.left() < 60 && inside.right() - right < 60, qPrintable(QStringLiteral("%1 %2").arg(left).arg(right)));
     }
 
-    // Views of different sizes stay in step, and so does one that opens later.
+    // Views of different sizes show the same phase, and so does a view that opens later.
     void everyLiveViewShowsTheSamePlace()
     {
         startLive();
@@ -566,7 +567,7 @@ private slots:
         QTRY_VERIFY(qAbs(phaseIn(wide) - livePass().phaseAt(clockNow())) < 100 / ms);
     }
 
-    // The slide going out keeps moving on its own time, and the next one starts at the beginning.
+    // The outgoing slide's text keeps moving on its own time, and the next slide's text starts at the beginning.
     void aSlideGoingOutKeepsItsPlace_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -597,7 +598,8 @@ private slots:
         QVERIFY(phaseIn(w) < 0.3);
     }
 
-    // By pixels: the notice under changing lyrics doesn't jump, and in a fade both layers draw it in the same place.
+    // This test compares pixels. The notice under changing lyrics doesn't jump, and in a fade both layers draw it in the
+    // same place.
     void aNoticeRunsOnThroughAChange_data()
     {
         QTest::addColumn<TransitionKind>("kind");
@@ -764,7 +766,7 @@ private slots:
         QVERIFY(phaseIn(w) < 0.1);
     }
 
-    // A new style takes effect on the line in place.
+    // A new style changes the line without moving it back to the start.
     void aRestyleDoesntMoveTheLine()
     {
         startLive();
@@ -783,8 +785,8 @@ private slots:
         QVERIFY(!textChanging(w));
     }
 
-    // The statistics expect every frame while text scrolls (#425). Text with a shadow is drawn by the shadow effect, and
-    // its own item is hidden, but it moves too. The offscreen renderer can't draw that effect.
+    // The statistics expect every frame while text scrolls (#425). The shadow effect draws text that has a shadow. The
+    // text's own item is then hidden, but the text still counts as moving. The offscreen renderer can't draw that effect.
     void theTextMovesWithAShadow()
     {
         startLive();
@@ -815,7 +817,7 @@ private slots:
         QVERIFY(!textChanging(livestream));
     }
 
-    // A tile or a preview shows the line from its beginning, at the leading edge, and asks for no frames.
+    // A tile or a preview shows the line from its beginning, at the leading edge, and requests no frames.
     void aViewThatIsntLiveIsStill()
     {
         QQuickItem *line = drawnLine(region("Lunch at noon", plainTicker()));
@@ -831,7 +833,7 @@ private slots:
         QVERIFY2(frames.size() <= 1, qPrintable(QString::number(frames.size())));
     }
 
-    // The size and the width of the line in C++ are the ones that the output draws.
+    // The size and the width of the line that C++ calculates match the ones that the output draws.
     void theLineIsAsWideAsTheOutputsText()
     {
         RegionStyle style = plainTicker();
@@ -847,7 +849,7 @@ private slots:
         QVERIFY2(qAbs(line->width() + line->parentItem()->width() - path) < 2, qPrintable(QStringLiteral("%1 %2").arg(line->width()).arg(path)));
     }
 
-    // A fill behind each line goes behind the whole box.
+    // A fill that is set behind each line is drawn behind the whole box.
     void aLineFillFillsTheBox()
     {
         startLive();
@@ -868,7 +870,7 @@ private:
         return style;
     }
 
-    // Starts the engine with a clock that runs, and that a test can move on by raising m_shift.
+    // Starts the engine with a running clock. A test can advance the clock by raising m_shift.
     void startLive()
     {
         QVERIFY(startEngine());
@@ -890,7 +892,7 @@ private:
         QObject *layer = lyricsLayer(w);
         return layer ? findItem(w, layer->property("showingA").toBool() ? "lyricsA" : "lyricsB") : nullptr;
     }
-    // Returns the phase that a line moving to the left is drawn at.
+    // Returns the phase at which a line that moves to the left is drawn.
     static double phaseOf(const QQuickItem *line)
     {
         const double box = line->parentItem()->width();

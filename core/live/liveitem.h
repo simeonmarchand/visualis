@@ -42,7 +42,7 @@ struct ContentRegion {
     Q_PROPERTY(int order MEMBER order)
 
 public:
-    // Whether the outputs scroll the text (#599). Styled text, such as a passage, never scrolls, whatever its style says.
+    // Whether the outputs scroll the text (#599). Styled text, such as a passage, never scrolls, whatever its style sets.
     bool scrolls() const { return style.scroll.enabled() && !styled && !text.trimmed().isEmpty(); }
 
     QString text;

@@ -531,7 +531,7 @@ private slots:
         QMetaObject::invokeMethod(list, "activated", Q_ARG(int, 2));
         QCOMPARE(m_editor->style().value("list").toString(), QStringLiteral("number"));
 
-        // Scrolling (#599). It wins over the list, so the list keeps its value but can't be changed.
+        // Scrolling (#599) overrides the list, so the list keeps its value but can't be changed.
         QQuickItem *scroll = themeItem("scrollChoice");
         QVERIFY(scroll);
         QVERIFY(!themeItem("scrollSpeedRow")->isVisible());
@@ -604,7 +604,7 @@ private slots:
         QCOMPARE(themeItem("textScalingChoice")->property("currentIndex").toInt(), 0);
     }
 
-    // The List row shows only for a box that can draw markers (#600), and the Scroll row shows with it (#599).
+    // The List row shows only for a box that can draw markers (#600), and the Scroll row shows for the same boxes (#599).
     void theListRowFollowsTheSelectedBox()
     {
         QVERIFY(openThemeView());

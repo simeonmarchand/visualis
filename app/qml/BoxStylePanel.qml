@@ -29,7 +29,7 @@ ColumnLayout {
     property bool resettable: true
     // False for a stage template, whose fill is always behind the whole box (#402).
     property bool lineFillOffered: true
-    // Whether the box's text scrolls (#599). Its fill is then always behind the whole box.
+    // Whether the box's text scrolls (#599). If it does, the fill is always behind the whole box.
     property bool scrolls: false
 
     signal alignRequested(string edge)

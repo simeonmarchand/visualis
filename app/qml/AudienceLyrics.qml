@@ -34,8 +34,8 @@ Item {
     // Read atomically with its cleared flag on LiveState.changed so binding order never flashes
     // a previously cleared slide when a routed-away slide goes live (#387).
     property string liveLayer: "content"
-    // True while something opaque, such as black or a test pattern, covers this view. Text that scrolls then stops asking
-    // for frames (#599). Its place comes from the clock, so it's right again in the first frame after that.
+    // True while something opaque, such as black or a test pattern, covers this view. Scrolling text then requests no
+    // frames (#599). The text's position comes from the clock, so it is correct in the first frame after the cover goes.
     property bool covered: false
     // Optional route filter for the lower-third layer (#387): "main", "livestream", or "" for all.
     property string outputRole: ""
@@ -60,7 +60,7 @@ Item {
     // opacity the slide going out had when it began.
     property layerTransition changeTransition
     property real progress: 1
-    // While a fade, dip or push draws, or text scrolls.
+    // True while a fade, dip or push draws, or while text scrolls.
     readonly property bool changing: change.running || scrollClock.active
     property real outFrom: 0
 
@@ -103,8 +103,9 @@ Item {
             order: regions[id].order
         })).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
     }
-    // The live scrolling text's places by region id, from TextScroll (#599). Each layer keeps its own, so a slide that
-    // goes out moves on from where it was. This doesn't ask TextScroll for a slide with no text that scrolls.
+    // The passes of the live scrolling text by region id, from TextScroll (#599). Each layer keeps its own passes, so the
+    // text of an outgoing slide keeps moving from its current position. If a slide has no scrolling text, this doesn't
+    // call TextScroll.
     function scrollPasses(): var {
         return root.showsLive && !root.isCleared() && root.activeContent().scrolls
             ? TextScroll.passes(root.liveLayer) : root.noPasses
@@ -195,7 +196,7 @@ Item {
             root.sync()
         }
     }
-    // The audience output has another shape, so the passes have another length.
+    // The audience output's shape changed, so the length of each pass changed.
     Connections {
         target: scrollClock.active ? TextScroll : null
         function onOutputChanged() {

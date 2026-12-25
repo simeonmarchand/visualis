@@ -1,9 +1,9 @@
 import QtQuick
 import Visualis.Ui
 
-// The time at which a live view draws its scrolling text (#599). An animation's own time moves evenly from frame to
-// frame, and TextScroll steers it to the awake clock. FrameAnimation can't do this, because its elapsed time is the
-// clock's reading in each frame. This exists and runs only while a view shows scrolling text.
+// The time at which a live view draws its scrolling text (#599). An animation's own time advances evenly from frame to
+// frame, and TextScroll corrects it toward the awake clock. FrameAnimation can't do this, because its elapsed time is
+// the clock's reading in each frame. This object exists and runs only while a view shows scrolling text.
 NumberAnimation {
     id: clock
 
