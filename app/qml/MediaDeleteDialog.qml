@@ -21,7 +21,9 @@ DeleteConfirm {
     function ask(id: string, name: string) {
         assetId = id
         assetName = name
-        users = MediaLibrary.usedBy(assetId)
+        const used = MediaLibrary.usedBy(assetId)
+        users = used !== undefined && InputMappings.runs("set_background", assetId)
+                ? used.concat("a key or a MIDI cue") : used
         playlists = MediaPlaylists.namesWith(assetId)
         open()
     }

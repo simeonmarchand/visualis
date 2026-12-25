@@ -70,6 +70,7 @@ public:
     Q_INVOKABLE void stopImport();
     // What uses the asset (MediaStore::usedBy), as the delete dialog names it: services by title,
     // then `the song “X”`, `the template “X”`, `the prop “X”` and `the church logo`.
+    // The dialog adds the keys and MIDI cues, which InputMappings::runs knows.
     // A list of strings, or undefined when the library couldn't be read, so the dialog can tell that from
     // a file nothing uses.
     Q_INVOKABLE QVariant usedBy(const QString &id) const;
