@@ -50,6 +50,19 @@ QJsonObject without(QJsonObject o, QStringList keys)
     return o;
 }
 
+// Returns a reference as stored, without checking it. The id is null if the entry has no id, and the name is
+// empty if the entry has no name.
+NamedRef namedRef(const QJsonValue &stored)
+{
+    const QJsonObject o = stored.toObject();
+    return {QUuid::fromString(o.value("id").toString()), o.value("name").toString()};
+}
+
+QJsonObject toJson(const NamedRef &ref)
+{
+    return {{"id", ref.id.toString(QUuid::WithoutBraces)}, {"name", ref.name}};
+}
+
 // Returns `text` cut to `limit`, never between the two halves of a surrogate pair.
 QString withinLimit(const QString &text, int limit)
 {
@@ -298,9 +311,33 @@ void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::op
     overrides["advance"] = advance;
 }
 
+QVariantMap toVariantMap(const std::optional<NamedRef> &ref)
+{
+    return ref ? toJson(*ref).toVariantMap() : QVariantMap();
+}
+
+std::optional<NamedRef> slideMacro(const QJsonObject &overrides, const QString &slideKey)
+{
+    const NamedRef macro = namedRef(overrides.value("macros").toObject().value(slideKey));
+    return macro.id.isNull() ? std::nullopt : std::optional(macro);
+}
+
+void setSlideMacro(QJsonObject &overrides, const QString &slideKey, const std::optional<NamedRef> &macro)
+{
+    QJsonObject macros = overrides.value("macros").toObject();
+    if (macro)
+        macros[slideKey] = toJson(*macro);
+    else
+        macros.remove(slideKey);
+    if (macros.isEmpty())
+        overrides.remove("macros");
+    else
+        overrides["macros"] = macros;
+}
+
 void takeRunSettings(QJsonObject &to, const QJsonObject &from)
 {
-    for (const QString key : {"plannedSeconds", "advance"}) {
+    for (const QString key : {"plannedSeconds", "advance", "macros"}) {
         if (from.contains(key))
             to[key] = from.value(key);
         else
@@ -352,15 +389,14 @@ std::optional<QString> slideLabelName(const QString &name)
     return trimmed;
 }
 
-std::optional<SlideLabelRef> slideLabel(const QJsonObject &overrides)
+std::optional<NamedRef> slideLabel(const QJsonObject &overrides)
 {
-    const QJsonObject stored = overrides.value("label").toObject();
-    const SlideLabelRef label{QUuid::fromString(stored.value("id").toString()),
-                              withinLimit(stored.value("name").toString().trimmed(), kMaxSlideLabelNameLength)};
+    NamedRef label = namedRef(overrides.value("label"));
+    label.name = withinLimit(label.name.trimmed(), kMaxSlideLabelNameLength);
     return label.id.isNull() || label.name.isEmpty() ? std::nullopt : std::optional(label);
 }
 
-QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef> &label)
+QString setSlideLabel(QJsonObject &overrides, const std::optional<NamedRef> &label)
 {
     if (!label) {
         overrides.remove("label");
@@ -369,7 +405,7 @@ QString setSlideLabel(QJsonObject &overrides, const std::optional<SlideLabelRef>
     const std::optional<QString> name = slideLabelName(label->name);
     if (label->id.isNull() || !name)
         return QStringLiteral("A slide label needs an id and a name of at most %1 characters.").arg(kMaxSlideLabelNameLength);
-    overrides["label"] = QJsonObject{{"id", label->id.toString(QUuid::WithoutBraces)}, {"name", *name}};
+    overrides["label"] = toJson({label->id, *name});
     return {};
 }
 

@@ -32,6 +32,12 @@ QString liveItemKindName(const LiveItem &item)
     return QStringLiteral("item");
 }
 
+// Whether both are the same slide of a song or item. A repeated group's slides count as the same slide.
+bool sameSlide(const SongSlide &a, const SongSlide &b)
+{
+    return a.groupId == b.groupId && a.indexInGroup == b.indexInGroup;
+}
+
 // The live slide was deleted or disabled: the slide that took its place in the same repeat of its
 // group, counted by step, or that repeat's last slide. `fallback` if the group is gone; the caller
 // clamps it.
@@ -127,8 +133,18 @@ bool LiveState::show(const LiveItem &item, int index)
     return valid;
 }
 
-void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty)
+bool LiveState::isLiveSlide(const LiveItem &item, int index) const
 {
+    if (!item.source || item.id() != m_live.id() || !hasSlide() || index < 0)
+        return false;
+    // An edit or a reload can have moved the slide in its item, and a repeated group's slides share a key.
+    return sameSlide(m_live.slides[m_index].slide, item.slides[index].slide)
+        && followLiveSlide(m_live.slides, m_index, item.slides, item.song.id == m_live.song.id) == index;
+}
+
+void LiveState::enterItem(const LiveItem &item, int index)
+{
+    const bool another = !isLiveSlide(item, index);
     m_live = item;
     // A library song or a looked-up passage (#416) came from no service.
     m_liveService = itemIndex() >= 0 ? m_serviceId : QUuid();
@@ -137,7 +153,7 @@ void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
-    enterSlide(empty);
+    enterSlide();
     // Log only kind, title, and slide index — never lyrics, scripture verses, or body text (#355).
     const QString title = m_live.song.title.isEmpty() ? QStringLiteral("(untitled)") : m_live.song.title;
     const QString where = m_index >= 0
@@ -145,9 +161,10 @@ void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty
         : QStringLiteral("no slide");
     qCInfo(lcLive).noquote()
         << QStringLiteral("live [%1]: \"%2\" (%3)").arg(liveItemKindName(m_live), title, where);
-    sendChanged();
     if (hasSlide())
-        sendSlideWentLive();
+        sendSlide(another);
+    else
+        sendChanged();
 }
 
 bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const BackgroundLayer &background,
@@ -324,9 +341,9 @@ bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
     return true;
 }
 
-void LiveState::showItem(int n, int slide, EmptyBackground empty)
+void LiveState::showItem(int n, int slide)
 {
-    enterItem(m_items[n], slide, empty);
+    enterItem(m_items[n], slide);
 }
 
 bool LiveState::next()
@@ -342,17 +359,17 @@ bool LiveState::takeAutoStep(SlideAdvance::Then then)
     const std::optional<Step> step = resolveAutoStep(then);
     if (!step)
         return false;
-    const QScopedValueRollback announcing(m_inAutoStep, true);
-    take(*step, EmptyBackground::StaysEmpty);
+    const QScopedValueRollback stepping(m_inAutoStep, true);
+    take(*step);
     return true;
 }
 
-void LiveState::take(const Step &step, EmptyBackground empty)
+void LiveState::take(const Step &step)
 {
     if (step.inLiveItem)
-        moveTo(step.slide, empty);
+        moveTo(step.slide);
     else
-        showItem(step.item, step.slide, empty);
+        showItem(step.item, step.slide);
 }
 
 bool LiveState::previous()
@@ -373,12 +390,12 @@ bool LiveState::goToSlide(int n)
     return n >= 0 && n < m_live.slides.size() && moveTo(n);
 }
 
-bool LiveState::moveTo(int n, EmptyBackground empty)
+bool LiveState::moveTo(int n)
 {
+    const bool another = n != m_index;
     m_index = n;
-    enterSlide(empty);
-    sendChanged();
-    sendSlideWentLive();
+    enterSlide();
+    sendSlide(another);
     return true;
 }
 
@@ -446,7 +463,7 @@ std::optional<Content> LiveState::heldLowerThird() const
     return m_lowerThird;
 }
 
-void LiveState::enterSlide(EmptyBackground empty)
+void LiveState::enterSlide()
 {
     m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
@@ -458,7 +475,7 @@ void LiveState::enterSlide(EmptyBackground empty)
     if (!s)
         return;
     const std::optional<SlideBackground> b =
-        empty == EmptyBackground::StaysEmpty ? s->background : backgroundFor(*s, m_live, m_failedDefault);
+        m_inAutoStep ? s->background : backgroundFor(*s, m_live, m_failedDefault);
     if (b)
         takeBackground(b->background, b->transition);
 }

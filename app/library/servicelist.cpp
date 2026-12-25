@@ -73,7 +73,7 @@ bool canHaveBackground(const ServiceItem &item)
     return item.kind == ServiceItem::Kind::Song || item.kind == ServiceItem::Kind::Text;
 }
 
-// Names any slide in its item, for ServiceList::setSlideTime.
+// Names any slide in its item, for ServiceList::setSlideTime and setSlideMacro.
 QString itemSlideKey(const LiveSlide &s)
 {
     return slideKey(s.slide.groupId, s.slide.indexInGroup);
@@ -1107,6 +1107,30 @@ bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId
         busy);
 }
 
+bool ServiceList::editSlides(const QUuid &itemId, const QStringList &slideKeys,
+                             const std::function<void(QJsonObject &, const QString &)> &edit, const QString &busy,
+                             const std::function<QString(const QJsonObject &)> &refusal)
+{
+    QSet<QString> inItem;
+    for (const LiveSlide &s : shownSlides(m_liveItems.value(findItem(m_open->items, itemId))))
+        inItem << itemSlideKey(s);
+    const bool known = !slideKeys.isEmpty()
+        && std::ranges::all_of(slideKeys, [&](const QString &key) { return inItem.contains(key); });
+    return applyToOpenItem(
+        itemId,
+        [&](Service &s, qsizetype i) {
+            QJsonObject &overrides = s.items[i].overrides;
+            if (const QString why = refusal ? refusal(overrides) : QString(); !why.isEmpty())
+                return why;
+            if (!known)
+                return tr("Nothing was changed: the slide is no longer in the item.");
+            for (const QString &key : slideKeys)
+                edit(overrides, key);
+            return QString();
+        },
+        busy);
+}
+
 bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, const QStringList &slideKeys, int seconds)
 {
     const QUuid itemUuid = requireItem(serviceId, itemId);
@@ -1117,25 +1141,34 @@ bool ServiceList::setSlideTime(const QString &serviceId, const QString &itemId, 
         setReport(tr("Nothing was changed: a slide can stay for 1 second to 1 hour."));
         return false;
     }
-    QSet<QString> inItem;
-    for (const LiveSlide &s : shownSlides(m_liveItems.value(findItem(m_open->items, itemUuid))))
-        inItem << itemSlideKey(s);
-    const bool known = !slideKeys.isEmpty()
-        && std::ranges::all_of(slideKeys, [&](const QString &key) { return inItem.contains(key); });
-    const QString busy = tr("The time on screen wasn't changed: the library is in use by another program. Try again.");
-    return applyToOpenItem(
-        itemUuid,
-        [&](Service &s, qsizetype i) {
-            QJsonObject &overrides = s.items[i].overrides;
-            if (!overrides::slideAdvance(overrides))
-                return tr("Nothing was changed: the item has no slide timer.");
-            if (!known)
-                return tr("Nothing was changed: the slide is no longer in the item.");
-            for (const QString &key : slideKeys)
-                overrides::setOwnSlideSeconds(overrides, key, chosen);
-            return QString();
-        },
-        busy);
+    return editSlides(
+        itemUuid, slideKeys,
+        [&](QJsonObject &overrides, const QString &key) { overrides::setOwnSlideSeconds(overrides, key, chosen); },
+        tr("The time on screen wasn't changed: the library is in use by another program. Try again."),
+        [](const QJsonObject &overrides) {
+            return overrides::slideAdvance(overrides) ? QString()
+                                                      : tr("Nothing was changed: the item has no slide timer.");
+        });
+}
+
+bool ServiceList::setSlideMacro(const QString &serviceId, const QString &itemId, const QStringList &slideKeys,
+                                const QString &macroId, const QString &macroName)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    std::optional<overrides::NamedRef> chosen;
+    if (!macroId.isEmpty()) {
+        chosen = overrides::NamedRef{QUuid::fromString(macroId), macroName};
+        if (chosen->id.isNull()) {
+            setReport(tr("Nothing was changed: that isn't a macro."));
+            return false;
+        }
+    }
+    return editSlides(
+        itemUuid, slideKeys,
+        [&](QJsonObject &overrides, const QString &key) { overrides::setSlideMacro(overrides, key, chosen); },
+        tr("The slide's macro wasn't changed: the library is in use by another program. Try again."));
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -1395,7 +1428,8 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         return r;
     // An edit that changes or removes the kept live item takes in the item as stored, as an
     // edit of any live item does; what another program changed before doesn't count. A planned
-    // length (#562) or a slide timer (#377) changes nothing on screen, so the item stays kept.
+    // length (#562), a slide timer (#377) or a slide's macro (#604) changes nothing on screen, so the
+    // item stays kept.
     if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore)) {
         if (m_live && i >= 0 && onlyRunSettingsDiffer(*keptBefore, saved.items[i]))
             m_live->updateRunSettings(saved.items[i]);
@@ -2174,6 +2208,7 @@ QVariantList ServiceList::slidesFor(int index) const
         map.insert("itemSlideKey", key);
         map.insert("ownSeconds", own);
         map.insert("ownTime", own > 0 ? durationText(own * 1000LL) : QString());
+        map.insert("macro", item.source ? toVariantMap(overrides::slideMacro(item.source->overrides, key)) : QVariantMap());
         map.insert("background", QVariantMap{
                                      {"id", braceless(asset)},
                                      {"color", background.color()},   // #399

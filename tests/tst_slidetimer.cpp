@@ -309,6 +309,26 @@ private slots:
         QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:05"));
     }
 
+    // The timer's own step runs the next slide's macro (#604). If that macro clears something, it counts as cleared
+    // after the slide went live, so the timer waits until the slide shows again.
+    void aSlidesMacroRunsAtTheTimersStep()
+    {
+        const Macro quiet{.id = QUuid::createUuid(), .name = "Quiet", .steps = {{"clear_text"}}};
+        LiveItem item = textDeck(3, kStay);
+        overrides::setSlideMacro(item.source->overrides, keyOf(item, 1), overrides::NamedRef{quiet.id, quiet.name});
+        m_live->setMacros({quiet});
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_live->textCleared());
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QVERIFY(m_live->goToSlide(1));   // shows the text again and doesn't run the macro
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+    }
+
     // Leaving the item ends its pause, even when the macro comes back to it.
     void aMacroThatLeavesAPausedItemStartsItAgain()
     {

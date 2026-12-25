@@ -182,6 +182,8 @@ qt_add_qml_module(visualis_ui
         qml/OnScreenBar.qml
         qml/SlideLabelChip.qml
         qml/SlideLabelMenu.qml
+        qml/SlideMacroBadge.qml
+        qml/SlideMacroMenu.qml
         qml/SlideStrip.qml
         qml/SlideTile.qml
         qml/ShowSlideMenu.qml

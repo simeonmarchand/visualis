@@ -602,6 +602,57 @@ private slots:
         QCOMPARE(overrides::ownSlideSeconds(to, "a/0"), 20);
     }
 
+    // A slide of an item can run a saved macro when it goes live (#604). It doesn't need a slide timer.
+    void aSlidesMacroIsSetReadAndRemoved()
+    {
+        const QUuid id("{11111111-2222-3333-4444-555555555555}");
+        QJsonObject o = parse("{'template': 'x', 'future': 1}");
+        const QJsonObject original = o;
+        QCOMPARE(overrides::slideMacro(o, "a/0"), std::nullopt);
+        overrides::setSlideMacro(o, "a/0", overrides::NamedRef{id, "Sermon Start"});
+        overrides::setSlideMacro(o, "a/1", overrides::NamedRef{id, "Sermon Start"});
+        QCOMPARE(o.value("macros").toObject(),
+                 parse("{'a/0': {'id': '11111111-2222-3333-4444-555555555555', 'name': 'Sermon Start'},"
+                       " 'a/1': {'id': '11111111-2222-3333-4444-555555555555', 'name': 'Sermon Start'}}"));
+        QCOMPARE(overrides::slideMacro(o, "a/0"), (overrides::NamedRef{id, "Sermon Start"}));
+        QCOMPARE(overrides::slideMacro(o, "a/2"), std::nullopt);
+        overrides::setSlideMacro(o, "a/0", std::nullopt);
+        QCOMPARE(overrides::slideMacro(o, "a/0"), std::nullopt);
+        QVERIFY(overrides::slideMacro(o, "a/1"));
+        overrides::setSlideMacro(o, "a/1", std::nullopt);
+        QCOMPARE(o, original);   // stored as if no slide ever had one
+    }
+
+    void aDamagedSlideMacroReadsAsNoneAndIsKept()
+    {
+        const QUuid id = QUuid::createUuid();
+        for (const char *bad : {"20", "'x'", "null", "[]", "{}", "{'name': 'Sermon'}", "{'id': 'nope', 'name': 'Sermon'}"}) {
+            QJsonObject o = parse(qPrintable(QStringLiteral("{'macros': {'a/0': %1}}").arg(QLatin1String(bad))));
+            const QJsonValue damaged = o.value("macros").toObject().value("a/0");
+            QVERIFY2(!overrides::slideMacro(o, "a/0"), bad);
+            overrides::setSlideMacro(o, "a/1", overrides::NamedRef{id, "Sermon"});
+            QCOMPARE(overrides::slideMacro(o, "a/1")->id, id);
+            QCOMPARE(o.value("macros").toObject().value("a/0"), damaged);
+        }
+        QVERIFY(!overrides::slideMacro(parse("{'macros': 5}"), "a/0"));
+    }
+
+    void theSlidesMacrosAreARunSettingAndNotStyle()
+    {
+        const QJsonObject macros = parse("{'macros': {'a/0': {'id': '11111111-2222-3333-4444-555555555555', 'name': 'Sermon'}}}");
+        QJsonObject o = macros;
+        overrides::resetAll(o);
+        QCOMPARE(o, macros);
+        overrides::setSlideAdvance(o, std::nullopt);
+        QCOMPARE(o, macros);
+
+        QJsonObject to = parse("{'template': 'x'}");
+        overrides::takeRunSettings(to, macros);
+        QCOMPARE(to.value("macros"), macros.value("macros"));
+        overrides::takeRunSettings(to, {});
+        QCOMPARE(to, parse("{'template': 'x'}"));
+    }
+
     // #180: Per-slide enabled & notes metadata live in slideOverrides without dirtying clean slides.
     void slideEnabledAndNotesMetadata()
     {
@@ -646,7 +697,7 @@ private slots:
     // A slide's label (#405) is content, so a style reset keeps it.
     void slideLabelMetadata()
     {
-        const overrides::SlideLabelRef label{QUuid::createUuid(), QStringLiteral("Instrumental")};
+        const overrides::NamedRef label{QUuid::createUuid(), QStringLiteral("Instrumental")};
         QJsonObject o = parse("{'future': 1}");
         QCOMPARE(overrides::slideLabel(o), std::nullopt);
         QCOMPARE(overrides::setSlideLabel(o, label), QString());
@@ -659,15 +710,15 @@ private slots:
         QCOMPARE(overrides::slideLabel(o), std::optional(label));
 
         // The name is stored trimmed.
-        QCOMPARE(overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, " Instrumental "}), QString());
+        QCOMPARE(overrides::setSlideLabel(o, overrides::NamedRef{label.id, " Instrumental "}), QString());
         QCOMPARE(o["label"].toObject()["name"].toString(), label.name);
 
         // A refused label changes nothing.
         const QJsonObject before = o;
-        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{QUuid(), "Repeat"}).isEmpty());
-        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, "  "}).isEmpty());
+        QVERIFY(!overrides::setSlideLabel(o, overrides::NamedRef{QUuid(), "Repeat"}).isEmpty());
+        QVERIFY(!overrides::setSlideLabel(o, overrides::NamedRef{label.id, "  "}).isEmpty());
         const QString tooLong(overrides::kMaxSlideLabelNameLength + 1, 'a');
-        QVERIFY(!overrides::setSlideLabel(o, overrides::SlideLabelRef{label.id, tooLong}).isEmpty());
+        QVERIFY(!overrides::setSlideLabel(o, overrides::NamedRef{label.id, tooLong}).isEmpty());
         QCOMPARE(o, before);
 
         QCOMPARE(overrides::setSlideLabel(o, std::nullopt), QString());

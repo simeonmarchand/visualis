@@ -12,8 +12,8 @@ import Visualis.Ui
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
 // is disabled unless the session holds exactly those slides. It doesn't hold them if the slide isn't a
-// song slide or if the session refused the selection. Time on Screen (#602) changes the service item, not
-// the song, so it also works for a slide that isn't a song slide.
+// song slide or if the session refused the selection. Time on Screen (#602) and Run Macro (#604) change
+// the service item, not the song, so they also work for a slide that isn't a song slide.
 Item {
     id: root
 
@@ -40,9 +40,13 @@ Item {
     property var shownGroups: []
     // The tile or row that was right-clicked. Quick Edit opens over it.
     property Item source: null
-    // The slides that Time on Screen changes (#602), from ShowView.timedSlides(), or null for slides that
-    // aren't in a service. It doesn't use the session, so it also works for a slide that isn't a song slide.
-    property var timed: null
+    // The slides that Time on Screen (#602) and Run Macro (#604) change, from ShowView.itemSlides(). It's null
+    // for slides that aren't in a service. The two commands don't use the session, so they also work for a slide
+    // that isn't a song slide.
+    property var itemSlides: null
+    // Whether Time on Screen and Run Macro can change the slides. The slides must all be in one item. After a
+    // refusal, the slide's key can name another slide, either now or once a held edit is saved.
+    readonly property bool itemReady: refusal === "" && (itemSlides?.keys.length ?? 0) > 0
     // Why the session refused to select the slides, or "". After a refusal, the same key can still be
     // selected in an open song that differs from the stored song the tile shows.
     property string refusal: ""
@@ -161,7 +165,7 @@ Item {
         root.refusal = target.refusal
         root.shownGroups = target.shownGroups ?? []
         root.itemBackground = target.itemBackground
-        root.timed = target.timed ?? null
+        root.itemSlides = target.itemSlides ?? null
         root.source = target.source ?? null
         root.storedSettings = root.severalSongs ? SongLibrary.slideSettings(target.slides) : ({})
         root.slidesAsSeen = root.severalSongs ? SongLibrary.slidesAsSeen(target.slides) : ({})
@@ -239,16 +243,19 @@ Item {
         }
         VMenuItem {
             objectName: "showSlideMenuTime"
-            readonly property bool oneItem: (root.timed?.keys.length ?? 0) > 0
             text: "Time on Screen…"
-            visible: root.timed !== null
+            visible: root.itemSlides !== null
             height: visible ? implicitHeight : 0
-            // After a refusal the slide's key can name another slide, now or once a held edit is saved.
-            enabled: root.refusal === "" && oneItem && root.timed.item.advanceSeconds > 0
-            toolTip: root.timed === null || root.refusal !== "" || enabled ? ""
-                : oneItem ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."
+            enabled: root.itemReady && root.itemSlides.item.advanceSeconds > 0
+            toolTip: root.itemSlides === null || root.refusal !== "" || enabled ? ""
+                : root.itemReady ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."
                 : "The selected slides aren't all in this item."
-            onTriggered: timeDialog.openFor(root.timed)
+            onTriggered: timeDialog.openFor(root.itemSlides)
+        }
+        SlideMacroMenu {
+            objectName: "showSlideMenuMacro"
+            enabled: root.itemReady
+            target: root.itemSlides
         }
         VMenuItem {
             objectName: "showSlideMenuHotKey"

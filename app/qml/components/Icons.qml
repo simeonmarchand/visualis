@@ -68,6 +68,7 @@ QtObject {
         "zoom-out": "M 11 3 A 8 8 0 1 0 11 19 A 8 8 0 1 0 11 3 Z M 21 21 L 16.65 16.65 M 8 11 H 14",
 
         // Operator controls & status
+        "zap": "M 13 2 L 3 14 H 12 L 11 22 L 21 10 H 12 Z",
         "x": "M 18 6 L 6 18 M 6 6 L 18 18",
         "alert-triangle": "M 10.29 3.86 L 1.82 18 A 2 2 0 0 0 3.53 21 H 20.47 A 2 2 0 0 0 22.18 18 L 13.71 3.86 A 2 2 0 0 0 10.29 3.86 Z M 12 9 V 13 M 12 17 H 12.01",
         "alert-circle": "M 12 2 A 10 10 0 1 0 12 22 A 10 10 0 1 0 12 2 Z M 12 8 V 12 M 12 16 H 12.01",

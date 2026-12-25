@@ -458,7 +458,7 @@ private slots:
         snapshot(window, "header-mark-narrow");
     }
 
-    // The operator gives one slide its own time from the slide's menu in Show (#602). tst_serviceedits tests
+    // The operator gives one slide its own time from the slide's menu in Show (#602). tst_serviceslides tests
     // how the time is stored.
     void theSlideMenuSetsOneSlidesTime_data()
     {
