@@ -138,7 +138,7 @@ private slots:
         QVERIFY(runCommand(live, "set_stage_layout", text(layout)));
         QCOMPARE(chosen, layout);
         QVERIFY(!runCommand(live, "set_stage_layout", text(QUuid::createUuid())));
-        chosen = {};
+        chosen = QUuid();   // {} is ambiguous on Windows, where a GUID converts too
         QVERIFY(!runCommand(live, "set_stage_layout", "x"));
         QVERIFY(chosen.isNull());
     }
