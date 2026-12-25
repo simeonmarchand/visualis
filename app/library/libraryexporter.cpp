@@ -17,7 +17,7 @@ QString exportReport(const visualis::LibraryExportResult &r)
         return LibraryExporter::tr("The export was cancelled.");
     if (!r.ok())
         return LibraryExporter::tr("The export failed: %1").arg(r.error);
-    QString report = LibraryExporter::tr("Exported %1, %2, %3, %4, %5, %6, %7, %8, %9, %10 and %11.")
+    QString report = LibraryExporter::tr("Exported %1, %2, %3, %4, %5, %6, %7, %8, %9, %10, %11 and %12.")
                          .arg(countText(r.songs, LibraryExporter::tr("%1 song"), LibraryExporter::tr("%1 songs")),
                               countText(r.services, LibraryExporter::tr("%1 service"), LibraryExporter::tr("%1 services")),
                               countText(r.templates, LibraryExporter::tr("%1 template"), LibraryExporter::tr("%1 templates")),

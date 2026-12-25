@@ -68,9 +68,11 @@ public:
         Macros *macros = qml->singletonInstance<Macros *>("Visualis.Ui", "Macros");
         live->setMacros(macros->macros());
         QObject::connect(macros, &Macros::listChanged, live, [live, macros] { live->setMacros(macros->macros()); });
-        // set_stage_layout (#428). The app keeps the stage's layouts.
-        live->setChooseStageLayout([layout = QPointer(qml->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout"))](
-                                       const QUuid &id) { return layout && layout->switchTo(id); });
+        // set_stage_layout (#428). It finds the layout when it runs, so the live state doesn't create it early.
+        live->setChooseStageLayout([qml = QPointer(qml)](const QUuid &id) {
+            auto *layout = qml ? qml->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout") : nullptr;
+            return layout && layout->switchTo(id);
+        });
         // The saved props (#376). toggle_prop picks from them.
         Props *props = qml->singletonInstance<Props *>("Visualis.Ui", "Props");
         live->props()->setSaved(props->props());

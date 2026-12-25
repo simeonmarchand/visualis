@@ -270,10 +270,8 @@ private slots:
         QTRY_COMPARE(which->property("displayText").toString(), "Sermon");
         QVERIFY(choose(which, "name", "Giving"));
         QCOMPARE(mappings->activeProfile().mappings[row].argument, id(1));
-        for (QQuickItem *list = which; list; list = list->parentItem()) {
-            if (list->inherits("QQuickListView"))
-                QMetaObject::invokeMethod(list, "positionViewAtEnd");
-        }
+        settings->resize(settings->width(), 1000);   // tall enough to show the new row
+        QTRY_VERIFY(which->mapToScene(QPointF(0, which->height())).y() < 900);
         saveSnapshot(settings, "mappings-run-macro");
         QVERIFY(m_macros->remove(id(1)));
         QTRY_COMPARE(which->property("displayText").toString(), "A macro that's no longer in the library");

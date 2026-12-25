@@ -15,7 +15,7 @@ namespace {
 
 QString countsText(const visualis::LibraryImportCounts &c)
 {
-    return LibraryImporter::tr("%1, %2, %3, %4, %5, %6, %7, %8, %9, %10 and %11")
+    return LibraryImporter::tr("%1, %2, %3, %4, %5, %6, %7, %8, %9, %10, %11 and %12")
         .arg(countText(c.songs, LibraryImporter::tr("%1 song"), LibraryImporter::tr("%1 songs")),
              countText(c.services, LibraryImporter::tr("%1 service"), LibraryImporter::tr("%1 services")),
              countText(c.templates, LibraryImporter::tr("%1 template"), LibraryImporter::tr("%1 templates")),
