@@ -273,6 +273,31 @@ void setSlideAdvance(QJsonObject &overrides, const std::optional<SlideAdvance> &
     overrides["advance"] = stored;
 }
 
+std::optional<int> ownSlideSeconds(const QJsonObject &overrides, const QString &slideKey)
+{
+    if (!slideAdvance(overrides))
+        return std::nullopt;
+    const QJsonObject times = overrides.value("advance").toObject().value("slides").toObject();
+    return validAdvanceSeconds(times.value(slideKey).toInt());   // 0 for text and fractions
+}
+
+void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::optional<int> seconds)
+{
+    if (!slideAdvance(overrides))
+        return;
+    QJsonObject advance = overrides.value("advance").toObject();
+    QJsonObject times = advance.value("slides").toObject();
+    if (seconds)
+        times[slideKey] = *seconds;
+    else
+        times.remove(slideKey);
+    if (times.isEmpty())
+        advance.remove("slides");
+    else
+        advance["slides"] = times;
+    overrides["advance"] = advance;
+}
+
 void takeRunSettings(QJsonObject &to, const QJsonObject &from)
 {
     for (const QString key : {"plannedSeconds", "advance"}) {

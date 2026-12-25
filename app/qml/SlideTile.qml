@@ -24,6 +24,8 @@ Item {
     property string groupLabel
     property string groupColor
     property var slideLabel: ({})   // see SlideHeaderRow
+    // The slide's own time, if it has one in its item's slide timer (#602), such as "0:20".
+    property string ownTime: ""
     property bool isCurrent: false
     property bool isNext: false
     // In the song editor (#95): picked for styling, and how many template properties it overrides.
@@ -218,6 +220,7 @@ Item {
             }
 
             VBadge {
+                id: mediaBadge
                 objectName: "mediaBadge"
                 visible: tile.media && (tile.duration !== "" || tile.videoShowing)
                 anchors.right: parent.right
@@ -229,6 +232,21 @@ Item {
                 monospace: true
                 text: [!tile.videoShowing ? "" : LiveState.backgroundPaused ? "Paused" : "Playing",
                        tile.duration].filter(part => part !== "").join(" · ")
+            }
+
+            // Only Show's tiles have this mark. overrideMarker uses the same corner, but only in the song editor.
+            VBadge {
+                objectName: "ownTimeBadge"
+                visible: tile.ownTime !== ""
+                anchors.left: parent.left
+                // A narrow tile has no room beside the media badge.
+                anchors.bottom: mediaBadge.visible ? mediaBadge.top : parent.bottom
+                anchors.margins: Theme.xs + 2
+                height: 18
+                filled: true
+                monospace: true
+                iconName: "clock"
+                text: tile.ownTime
             }
 
             VBadge {

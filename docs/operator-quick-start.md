@@ -233,7 +233,9 @@ A clock on the item's header shows that the item has a slide timer. Point at the
 - If you set the background to **None**, it stays off while the slides move, unless a slide has its own background. The service's default background comes back when you go to a slide yourself.
 - **Next item** starts the next item in the service. That item moves on its own only if it has its own slide timer. At the end of the service, the last slide stays up. If you then add an item after it, the right rail shows "Paused" until you click play or go to a slide.
 - Once you scroll Show or pick another item, slides that move on their own leave Show where it is until you go to a slide yourself. The same happens when you add or link an item and Show scrolls to it.
-- To remove the slide timer, open **Slide timer…** again and click **No Slide Timer**.
+- To show one slide for a longer or shorter time than the others, right-click it in Show mode and choose **Time on Screen…**. Its tile then shows a small clock and the time, such as "0:20". If a section repeats in a song, every repeat uses the same time. To undo this, open **Time on Screen…** again and click **Same as the Others**.
+- If you add, move or delete slides, or import the deck again, check those times. A time stays with the slide's place in its section or deck and doesn't move with the slide.
+- To remove the slide timer, open **Slide timer…** again and click **No Slide Timer**. This also removes any times you set for single slides.
 
 ## Props
 
@@ -414,7 +416,7 @@ In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘
 To change many slides at once in Show mode:
 
 1. Press ⌘A to select the slides of the item you last clicked in the sidebar. If you haven't clicked one, ⌘A selects the slides of the live item. Press ⌘A again to select the slides of every song in the service. To select only some slides, ⌘-click the first one and ⇧-click the last one. To move the end of the range, ⇧-click another slide.
-2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**.
+2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**. If all the selected slides are in one item that has a slide timer, you can also choose **Time on Screen…**.
 3. To end the selection, click the × next to the slide count. Clicking a slide also ends the selection, and takes that slide live. Esc clears the screen as usual and keeps the selection.
 
 Selecting slides never changes what's on screen. A slide's theme belongs to its song, so a theme change appears in every service that uses the song. If the selected slides are in one song, you can reverse the change with Undo in Edit mode. If they're in several songs, you can't undo the change, so Visualis asks you to confirm first. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A and ⇧-click leave them out.

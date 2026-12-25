@@ -160,7 +160,7 @@ Rectangle {
         onSlideBackgroundDropped: (songId, slideKey, assetId) => view.slideBackgroundDropped(songId, slideKey, assetId)
         // The menu edits the slide the session selects, so the slide is selected first.
         onSlideMenuRequested: (itemIndex, slide, source) => {
-            if (!view.openSelectionMenu(slide))
+            if (!view.openSelectionMenu(slide, itemIndex))
                 slideMenu.openFor(menuSlide(itemIndex, slide, source))
         }
         onSlideDeleteRequested: (itemIndex, slide, source) => slideMenu.askDelete(menuSlide(itemIndex, slide, source))
@@ -174,6 +174,7 @@ Rectangle {
                 refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
+                timed: view.timedSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1),
                 source: source
             }
         }
@@ -210,9 +211,29 @@ Rectangle {
         return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
+    // The slides of service item `itemIndex` that Time on Screen changes (#602), or null if there's no such
+    // item. `keys` is empty if any of the slides isn't in the item. `ownSeconds` is the slides' own time, 0 if
+    // they have none, or -1 if their times differ. `slideNumber` is the number of the clicked slide, because a
+    // repeated section's slides have the same key. It's 0 for a disabled slide.
+    function timedSlides(itemIndex: int, keys: var, slideNumber: int): var {
+        const item = ServiceList.items[itemIndex]
+        if (item === undefined)
+            return null
+        const slides = ServiceList.slidesFor(itemIndex).filter(s => keys.includes(s.itemSlideKey))
+        const own = slides.map(s => s.ownSeconds)
+        return {
+            serviceId: ServiceList.openId,
+            item: item,
+            keys: keys.every(key => slides.some(s => s.itemSlideKey === key)) ? keys : [],
+            ownSeconds: own.every(seconds => seconds === own[0]) ? own[0] ?? 0 : -1,
+            slideNumber: slideNumber
+        }
+    }
+
     // Opens the slide menu for the selection (#567) if the right-clicked `slide` is one of several
     // selected. Otherwise it ends the selection and returns false, and the menu opens for `slide` alone.
-    function openSelectionMenu(slide: var): bool {
+    // `itemIndex` is the service item the slide was clicked in, or -1 for a library song.
+    function openSelectionMenu(slide: var, itemIndex: int): bool {
         if (slideSelection.count < 2 || !slideSelection.contains(slide.songId ?? "", slide.slideKey ?? "")) {
             slideSelection.clear()
             return false
@@ -221,8 +242,10 @@ Rectangle {
         // An item's own background shows instead of the slides' backgrounds.
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
-        // This comes last, because it can save an edit the session holds, and that ends the selection.
-        slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides) })
+        // Read `refusal` after everything that reads the selection. It can save an edit the session holds, and
+        // the save ends the selection. Read `timed` after `refusal`, to get the slides as that edit left them.
+        slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
+                            timed: view.timedSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
         return true
     }
 
@@ -453,7 +476,7 @@ Rectangle {
                 SongLibrary.goLive(index)   // a library song isn't a service item: no command names it
         }
         onSlideMenuRequested: (slide, source) => {
-            if (!slideGrid.passage && !view.openSelectionMenu(slide))
+            if (!slideGrid.passage && !view.openSelectionMenu(slide, -1))
                 slideMenu.openFor(menuSlide(slide, source))
         }
         onSlideDeleteRequested: (slide, source) => slideMenu.askDelete(menuSlide(slide, source))

@@ -120,6 +120,7 @@ qt_add_qml_module(visualis_ui
         qml/ServicePane.qml
         qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
+        qml/SlideTimeDialog.qml
         qml/SlideTimerDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml

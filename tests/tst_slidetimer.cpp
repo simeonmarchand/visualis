@@ -281,6 +281,34 @@ private slots:
         }
     }
 
+    // A new own time (#602) and a clear can arrive in one update. The slide waits, then gets its full new time.
+    void aNewOwnTimeAndAClearInOneUpdate()
+    {
+        LiveItem item = textDeck(3, kStay);
+        open({item});
+        QVERIFY(m_live->setBackground(*parseBackground("#112233"), {}));
+        QVERIFY(m_live->goToItem(0));
+        pass(6000);
+        {
+            const LiveState::Batch batch(*m_live);
+            setOwn(item, 0, 20);
+            m_live->updateRunSettings(*item.source);
+            m_live->clearBackground();
+        }
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        m_live->showBackground();
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+
+        // A macro that clears and then goes to a slide starts that slide's own time.
+        setOwn(item, 1, 5);
+        m_live->updateRunSettings(*item.source);
+        runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "On", .steps = {{"clear_background"}, {"next_slide"}}});
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:05"));
+    }
+
     // Leaving the item ends its pause, even when the macro comes back to it.
     void aMacroThatLeavesAPausedItemStartsItAgain()
     {
@@ -496,6 +524,126 @@ private slots:
         QVERIFY(!m_timer->paused());
     }
 
+    // One slide can stay longer or shorter than the item's others (#602).
+    void aSlideStaysForItsOwnTime()
+    {
+        LiveItem loop = textDeck(3, kLoop);
+        setOwn(loop, 0, 20);
+        setOwn(loop, 2, 4);
+        open({loop});
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        pass(19'999);
+        QCOMPARE(m_live->slideIndex(), 0);
+        pass(1);
+        QCOMPARE(m_live->slideIndex(), 1);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+        pass(10'000);
+        QCOMPARE(m_live->slideIndex(), 2);
+        QCOMPARE(m_timer->text(), QStringLiteral("Starts over in 0:04"));
+        pass(4000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+    }
+
+    void theLastSlidesOwnTimeLeadsToTheNextItem()
+    {
+        LiveItem first = textDeck(1, kOn);
+        setOwn(first, 0, 20);
+        LiveItem second = textDeck(2, kStay);
+        setOwn(second, 0, 3);
+        open({first, second});
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next item in 0:20"));
+        pass(20'000);
+        QCOMPARE(m_live->itemIndex(), 1);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:03"));
+    }
+
+    // An item without a timer never advances, even if a slide has its own time.
+    void anOwnTimeWithNoSlideTimerDoesNothing()
+    {
+        LiveItem item = textDeck(2, std::nullopt);
+        item.source->overrides["advance"] = QJsonObject{{"slides", QJsonObject{{keyOf(item, 0), 5}}}};
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        QVERIFY(!m_timer->active());
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+    }
+
+    // A song's group that comes twice in the arrangement has one time.
+    void aRepeatedGroupsSlideHasTheSameOwnTimeEachTime()
+    {
+        LiveItem song = textDeck(3, kStay);
+        song.slides << song.slides[0] << textDeck(1).slides[0];
+        setOwn(song, 0, 20);
+        open({song});
+        QVERIFY(m_live->goToItem(0));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        QVERIFY(m_live->goToSlide(3));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        QVERIFY(m_live->goToSlide(2));
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+    }
+
+    void anOwnTimeStartsAgainInFullAfterAPauseOrAClear()
+    {
+        LiveItem item = textDeck(2, kStay);
+        setOwn(item, 0, 20);
+        open({item});
+        QVERIFY(m_live->setBackground(*parseBackground("#112233"), {}));
+        QVERIFY(m_live->goToItem(0));
+        pass(15'000);
+        QVERIFY(m_timer->toggle());
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        pass(60'000);
+        QVERIFY(m_timer->toggle());
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        pass(15'000);
+        m_live->goToBlack();
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        m_live->goToBlack();
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        m_live->clearBackground();
+        QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+        pass(60'000);
+        QCOMPARE(m_live->slideIndex(), 0);
+        m_live->showBackground();
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        pass(20'000);
+        QCOMPARE(m_live->slideIndex(), 1);
+    }
+
+    // Changing the live slide's own time restarts its countdown. Changing another slide's time doesn't.
+    void aNewOwnTimeRestartsOnlyTheLiveSlide()
+    {
+        LiveItem item = textDeck(3, kStay);
+        open({item});
+        QVERIFY(m_live->goToItem(0));
+        const auto set = [&](int slide, std::optional<int> seconds) {
+            setOwn(item, slide, seconds);
+            m_live->updateRunSettings(*item.source);
+        };
+        pass(6000);
+        set(1, 30);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:04"));
+        set(1, std::nullopt);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:04"));
+        set(0, 20);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:20"));
+        pass(6000);
+        set(0, 20);   // the same time again
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:14"));
+        set(0, std::nullopt);
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
+
+        QVERIFY(m_timer->toggle());
+        set(0, 20);
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+    }
+
     void anEditThatKeepsTheSlideKeepsItsTime()
     {
         LiveItem item = textDeck(3, kStay);
@@ -605,6 +753,26 @@ private slots:
         QVERIFY(m_live->itemId() != id || m_live->slideIndex() != last);
     }
 
+    // An edit can also remove the ended slide and leave a slide with its own time (#602) live. That isn't a new
+    // setting, but a change to the item's timer in the same edit is.
+    void anEditThatReplacesTheEndedSlideStartsOnlyWithANewSetting()
+    {
+        LiveItem before = textDeck(3, kStay);
+        setOwn(before, 1, 20);
+        LiveItem after = before;
+        after.slides[2] = textDeck(1).slides[0];   // of another group, so the slide before it goes live
+        for (const bool newSetting : {false, true}) {
+            open({before});
+            QVERIFY(m_live->goToItem(0, 2));
+            QVERIFY(!m_timer->active());
+            if (newSetting)
+                overrides::setSlideAdvance(after.source->overrides, SlideAdvance{8, Then::Stay});
+            open({after});
+            QCOMPARE(m_live->slideIndex(), 1);
+            QCOMPARE(m_timer->text(), newSetting ? QStringLiteral("Next slide in 0:20") : QStringLiteral("Paused"));
+        }
+    }
+
     void otherEditsAfterTheEndMoveNothing()
     {
         LiveItem item = textDeck(2, kOn);
@@ -673,6 +841,15 @@ private:
     {
         m_now += ms;
         m_timer->stepIfDue();
+    }
+    static QString keyOf(const LiveItem &item, int slide)
+    {
+        const SongSlide &s = item.slides[slide].slide;
+        return slideKey(s.groupId, s.indexInGroup);
+    }
+    static void setOwn(LiveItem &item, int slide, std::optional<int> seconds)
+    {
+        overrides::setOwnSlideSeconds(item.source->overrides, keyOf(item, slide), seconds);
     }
     void setPatternUp(bool up)
     {

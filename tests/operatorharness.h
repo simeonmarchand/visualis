@@ -6,9 +6,12 @@
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
 #include "live/livestate.h"
+#include "media/mediafiles.h"
 #include "otherprogram.h"
+#include "presentation/presentationstore.h"
 #include "quickitems.h"
 
+#include <QBuffer>
 #include <QImage>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -82,6 +85,36 @@ protected:
         return ids;
     }
 
+    // Stores a presentation titled `title` that no service shows, and returns its id. Removing a deck's
+    // item from a service leaves the same state. Each slide is a picture in one color.
+    QString storeDeck(const QString &title, int slides = 1)
+    {
+        using namespace visualis;
+        Library &library = *m_songs->library();
+        Presentation p;
+        p.id = QUuid::createUuid();
+        p.title = title;
+        QStringList partials;
+        for (int i = 0; i < slides; ++i) {
+            QImage image(16, 9, QImage::Format_RGB32);
+            // Each title and slide gets a different file.
+            image.fill(QColor::fromHsv(int((qHash(title) + size_t(i) * 50) % 360), 255, 255));
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, "PNG");
+            const PartialCopy c = writeToPartial(png, library.mediaPath(), QStringLiteral("png"));
+            if (!c.ok())
+                qFatal("couldn't write a test slide");
+            p.slides << PresentationSlide{c.hash, mediaFileFor(c.hash, QStringLiteral("png")), QSize(1920, 1080)};
+            partials << c.path;
+        }
+        Library::Transaction tx(library, Library::Transaction::Lock::NowOrBusy);
+        if (!tx.ok() || !PresentationStore(library).publishAndWrite(p, partials).isEmpty() || !tx.commit().isEmpty())
+            qFatal("couldn't store the test presentation");
+        return p.id.toString(QUuid::WithoutBraces);
+    }
+
     // Opens a new service "Sunday" with Song 1, Song 2, an Offering header, Song 3 and Song 4.
     // Each song has 3 slides. The first song is selected and nothing is live.
     void makeSundayService()
@@ -96,6 +129,20 @@ protected:
                 qFatal("couldn't add the test header");
         }
         m_services->select(0);
+    }
+
+    // Opens the service "Sunday" with a deck of 3 slides, a song of 3 slides and a text. Returns its id.
+    QString deckSongAndText()
+    {
+        const QString song = makeSongs({"Song 1"}).first();
+        const QString deck = storeDeck("Announcements", 3);
+        if (!m_services->createService("Sunday"))
+            qFatal("couldn't create the test service");
+        const QString sunday = m_services->openId();
+        if (!m_services->addStoredPresentation(sunday, deck) || !m_services->addSong(song)
+            || !m_services->addText(sunday, "Welcome", "Good morning"))
+            qFatal("couldn't fill the test service");
+        return sunday;
     }
 
     // Returns field `field` of item `index` in the open service, as a string.
@@ -138,15 +185,21 @@ protected:
 class OperatorHarness : public LibraryHarness
 {
 protected:
-    // The service from makeSundayService, with the window active.
-    QQuickWindow *serviceOperatorWindow()
+    // Opens the operator window and makes it active, with the library as the test filled it.
+    QQuickWindow *activeOperatorWindow()
     {
-        makeSundayService();
         QQuickWindow *window = loadOperatorWindow();
         window->requestActivate();
         if (!QTest::qWaitForWindowActive(window))
             qFatal("operator window didn't activate");
         return window;
+    }
+
+    // Opens the service from makeSundayService and makes the window active.
+    QQuickWindow *serviceOperatorWindow()
+    {
+        makeSundayService();
+        return activeOperatorWindow();
     }
 
     // The operator window with the 3-slide song live at its first slide, focus on nothing.

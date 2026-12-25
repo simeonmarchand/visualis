@@ -347,6 +347,12 @@ private slots:
         QCOMPARE(translation(), QStringLiteral("KJV"));
         QCOMPARE(overrides::slideAdvance(live.item().source->overrides),
                  (SlideAdvance{10, SlideAdvance::Then::StartOver}));
+        // The same is true for one slide's own time (#602).
+        const QString key = services.slidesFor(0).value(0).toMap().value("itemSlideKey").toString();
+        QVERIFY2(services.setSlideTime(services.openId(), itemId, {key}, 20), qPrintable(services.report()));
+        QCOMPARE(translation(), QStringLiteral("KJV"));
+        QCOMPARE(slideKey(live.currentSlide()->groupId, live.currentSlide()->indexInGroup), key);
+        QCOMPARE(overrides::ownSlideSeconds(live.item().source->overrides, key), 20);
 
         Template ours = builtInScriptureTemplate();
         ours.id = QUuid();
