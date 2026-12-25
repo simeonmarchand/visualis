@@ -16,8 +16,8 @@
 
 using namespace visualis;
 
-// The settings that a library stores as one text and the app edits (GuardedSetting): the mapping profiles and
-// the group list. When the text can't be read, nothing is saved over it (#610).
+// The settings that a library stores as one text and the app edits (GuardedSetting). They are the mapping
+// profiles and the group list. When the text can't be read, nothing is saved over it (#610).
 class UnreadSettingsTest : public QObject
 {
     Q_OBJECT
@@ -38,7 +38,7 @@ private slots:
 
     void cleanup() { m_engine.reset(); }
 
-    // #610: when the saved profiles are damaged, the default keys stand in, and no edit saves them over the
+    // #610. When the saved profiles are damaged, the default keys are used, and no edit saves them over the
     // stored text.
     void damagedProfilesAreNeverSavedOver()
     {
@@ -48,6 +48,7 @@ private slots:
         QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
         QVERIFY(!m_mappings->keyRows().isEmpty());
         QVERIFY2(m_mappings->readProblem().contains("damaged"), qPrintable(m_mappings->readProblem()));
+        QVERIFY(m_mappings->damaged());
 
         const auto refused = [&](bool done) {
             const bool ok = !done && m_mappings->report().contains("damaged");
@@ -68,8 +69,8 @@ private slots:
         QVERIFY(refused(m_mappings->setSlideHotKey(m_songs->selectedId(), slideKey(song->groups[0].id, 0), "F6")));
     }
 
-    // #610: a read that failed is tried again before an edit. The edit named a row of the default profile,
-    // so it isn't made to the operator's own rows.
+    // #610. A failed read is retried before an edit. The edit named a row of the default profile, so it
+    // isn't applied to the operator's own rows.
     void anEditAfterAFailedReadBringsTheProfilesBack()
     {
         const int row = m_mappings->addMidiRow();
@@ -82,7 +83,7 @@ private slots:
         m_mappings->reload();
         QCOMPARE(m_mappings->profiles(), MappingProfiles{defaultProfile()});
         QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
-        QVERIFY(!m_mappings->readProblem().isEmpty());
+        QVERIFY(!m_mappings->readProblem().isEmpty() && !m_mappings->damaged());
 
         QVERIFY(settings.restore());
         QVERIFY(!m_mappings->setRow(0, {{"command", "black"}}));
@@ -96,7 +97,7 @@ private slots:
         QCOMPARE(m_mappings->activeProfile().mappings[row], own[0].mappings[row]);
     }
 
-    // #610: a read that failed only because another program had the library is tried again by itself.
+    // #610. A read that failed only because another program had locked the library is retried automatically.
     void aBusyReadOfTheProfilesIsTriedAgainByItself()
     {
         QVERIFY(m_mappings->addProfile() >= 0);
@@ -122,7 +123,7 @@ private slots:
         QCOMPARE(m_mappings->activeIndex(), 1);   // this computer's pick is kept too
     }
 
-    // #610: the default profile's rows don't say what the operator's own rows run.
+    // #610. The default profile's rows don't say what the operator's own rows run.
     void whatARowRunsIsUnknownWhileTheProfilesCantBeRead()
     {
         const QString asset = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -136,7 +137,7 @@ private slots:
         QVERIFY(!m_mappings->runs("set_background", asset).isValid());
     }
 
-    // #610: an edit keeps the profiles that this version can't use.
+    // #610. An edit keeps the profiles that this version can't use.
     void anEditKeepsASkippedProfile()
     {
         QVERIFY(m_songs->library()->setSetting("input_mappings", R"({"profiles": [
@@ -148,8 +149,8 @@ private slots:
         QVERIFY(m_songs->library()->setting("input_mappings").contains("Sunday band"));
     }
 
-    // #610: while the saved list is damaged, the built-in one stands in and no edit saves it over the
-    // stored text.
+    // #610. When the saved list is damaged, the built-in list is used, and no edit saves it over the stored
+    // text.
     void aDamagedListIsNeverSavedOver()
     {
         QVERIFY(m_songs->library()->setSetting("group_list", "{oops").ok());
@@ -169,8 +170,8 @@ private slots:
         QVERIFY(refused(m_groups->remove(0)));
     }
 
-    // #610: a read that failed is tried again before an edit. The edit named a row of the built-in list, so
-    // it isn't made to the church's own.
+    // #610. A failed read is retried before an edit. The edit named a row of the built-in list, so it isn't
+    // applied to the church's own list.
     void anEditAfterAFailedReadBringsTheListBack()
     {
         QVERIFY(m_groups->remove(0));
@@ -203,7 +204,7 @@ private slots:
         QCOMPARE(m_groups->readProblem(), QString());
     }
 
-    // #610: an edit keeps the entries that this version can't use.
+    // #610. An edit keeps the entries that this version can't use.
     void anEditKeepsASkippedGroup()
     {
         QVERIFY(m_songs->library()->setSetting("group_list", R"([{"name": "Verse"}, {"title": "Spoken Word"}])").ok());
@@ -212,6 +213,22 @@ private slots:
         QCOMPARE(m_groups->names(), QStringList{"Verse"});
         QVERIFY(m_groups->setHotKey(0, "x"));
         QVERIFY(m_songs->library()->setting("group_list").contains("Spoken Word"));
+    }
+
+    // #610. A list of skipped entries alone would be read as damaged, and every later edit refused.
+    void theLastUsableGroupStaysWhileEntriesAreSkipped()
+    {
+        QVERIFY(m_songs->library()->setSetting("group_list", R"([{"name": "Verse"}, {"title": "Spoken Word"}])").ok());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipped a group with no name"));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QVERIFY(!m_groups->remove(0));
+        QVERIFY2(m_groups->report().contains("Add another group first"), qPrintable(m_groups->report()));
+        QCOMPARE(m_groups->add(), 1);
+        QVERIFY(m_groups->remove(0));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Skipped a group with no name"));
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_groups->names(), QStringList{"New Group"});
+        QCOMPARE(m_groups->readProblem(), QString());
     }
 
 private:

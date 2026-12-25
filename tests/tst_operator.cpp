@@ -52,6 +52,7 @@
 #include "operatorharness.h"
 #include "contrast.h"
 #include "otherprogram.h"
+#include "unreadabletable.h"
 #include "fakeplanningcenter.h"
 #include "fakemidibackend.h"
 #include "midi/midiinputs.h"
@@ -5092,7 +5093,7 @@ private slots:
         settings->close();
     }
 
-    // #610: the pane says that the keys it shows are the defaults, and why an edit is refused.
+    // #610. The pane says that the keys it shows are the defaults, and why an edit is refused.
     void theMappingsPaneSaysWhenTheProfilesCantBeRead()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -5112,6 +5113,52 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addKeyMapping"), "clicked"));
         QVERIFY(findItem(pane, "mappingReport")->property("text").toString().contains("can't be changed"));
         QCOMPARE(m_songs->library()->setting("input_mappings"), "{oops");
+    }
+
+    // #610. A retry can replace the default rows with the operator's own while a dialog is open or a field has
+    // the focus. The edit was meant for the old rows, so it isn't made to the new ones.
+    void anEditIsDroppedWhenTheMappingsAreReplaced()
+    {
+        auto *mappings = m_engine->singletonInstance<InputMappings *>("Visualis.Ui", "InputMappings");
+        while (mappings->rowCount() > 0)
+            QVERIFY(mappings->removeRow(0));
+        for (int row = 0; row < 3; ++row)
+            QVERIFY(mappings->setRow(mappings->addMidiRow(), {{"command", "goto_slide"}, {"argument", 4 + row}}));
+        const MappingProfiles own = mappings->profiles();
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Mappings")));
+        QQuickItem *pane = findItem(settings->contentItem(), "mappingsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+
+        QPointer<QQuickItem> number;
+        QTRY_VERIFY((number = findItem(pane, "mappingNumber0")));
+        QQuickItem *input = findItem(number, "valueInput");
+        input->forceActiveFocus();
+        QTRY_VERIFY(input->hasActiveFocus());
+        for (int i = 0; i < 2; ++i)
+            QTest::keyClick(settings, Qt::Key_9);
+        QCOMPARE(input->property("text").toString(), "99");
+        auto *rename = pane->findChild<QObject *>("renameProfileDialog");
+        mappings->reload();   // the rows are replaced, as when a retry brings them back
+        QTRY_VERIFY(!number);
+        QCOMPARE(mappings->profiles(), own);
+        QCOMPARE(mappings->report(), QString());
+
+        for (QObject *dialog : {rename, pane->findChild<QObject *>("deleteProfileDialog"),
+                                pane->findChild<QObject *>("mappingBackgroundPicker")}) {
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            mappings->reload();
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        QCOMPARE(mappings->profiles(), own);
+
+        // The new rows take edits.
+        QTRY_VERIFY((number = findItem(pane, "mappingNumber0")));
+        QVERIFY(QMetaObject::invokeMethod(number, "valueEdited", Q_ARG(double, 99)));
+        QCOMPARE(mappings->activeProfile().mappings[0].number, 99);
     }
 
     // #382: Learn on a MIDI row calls InputMappings::learn, and the next cue fills in the row.
@@ -5186,7 +5233,7 @@ private slots:
         QTRY_COMPARE(mappings->learningRow(), -1);
     }
 
-    // #610: the pane says that the groups it shows are the built-in ones, and why an edit is refused.
+    // #610. The pane says that the groups it shows are the built-in ones, and why an edit is refused.
     void theGroupsPaneSaysWhenTheListCantBeRead()
     {
         QQuickWindow *window = liveOperatorWindow();
@@ -5205,6 +5252,55 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(findItem(pane, "addGroupPreset"), "clicked"));
         QVERIFY(findItem(pane, "groupListReport")->property("text").toString().contains("can't be changed"));
         QCOMPARE(m_songs->library()->setting("group_list"), "{oops");
+    }
+
+    // #610. The church's own list replaces the built-in one while the color dialog is open or a field has the
+    // focus. The edit was meant for the built-in list, so it isn't made to the church's own.
+    void anEditOfTheBuiltInGroupsIsntMadeToTheChurchsOwn()
+    {
+        auto *groups = m_engine->singletonInstance<GroupLibrary *>("Visualis.Ui", "GroupLibrary");
+        QVERIFY(groups->remove(0));
+        const GroupList own = groups->groups();
+        QSqlDatabase db = m_songs->library()->database();
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "Groups")));
+        QQuickItem *pane = findItem(settings->contentItem(), "groupsPane");
+        QTRY_VERIFY(pane->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        const auto standIn = [&] {
+            UnreadableTable settingTable(db, "setting");
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("group list couldn't be read"));
+            const bool hidden = settingTable.hide();
+            groups->reload();
+            return hidden && settingTable.restore() && groups->groups() == builtInGroups();
+        };
+
+        for (const auto &[name, typed] : {std::pair("groupPresetName0", "Typed"), std::pair("groupPresetKey0", "Q")}) {
+            QVERIFY(standIn());
+            QPointer<QQuickItem> field;
+            QTRY_VERIFY((field = findItem(pane, name)) && field->isVisible());
+            field->forceActiveFocus();
+            QTRY_VERIFY(field->hasActiveFocus());
+            QVERIFY(QMetaObject::invokeMethod(field, "selectAll"));
+            for (const char *c = typed; *c; ++c)
+                QTest::keyClick(settings, *c);
+            QCOMPARE(field->property("text").toString(), typed);
+            groups->reload();
+            QTRY_VERIFY(!field);
+            QCOMPARE(groups->groups(), own);
+            QCOMPARE(groups->report(), QString());
+        }
+
+        QVERIFY(standIn());
+        auto *dialog = pane->findChild<QObject *>("groupColorDialog");
+        QQuickItem *swatch = nullptr;
+        QTRY_VERIFY((swatch = findItem(pane, "groupPresetColor0")));
+        QVERIFY(QMetaObject::invokeMethod(swatch, "clicked"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        groups->reload();
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(groups->groups(), own);
     }
 
     // The Groups pane in Settings edits the name, color, and hot key of each group in the

@@ -27,12 +27,11 @@ ColumnLayout {
         }
     }
 
-    // The operator was choosing the color for a group in the library that was open before.
+    // The operator was choosing the color for a group in the list shown before: another library's, or the
+    // built-in one that stood in until the library could be read.
     Connections {
-        target: SongLibrary
-        function onLibraryChanged() {
-            colorDialog.cancelIfOpen()
-        }
+        target: GroupLibrary
+        function onModelReset() { colorDialog.cancelIfOpen() }
     }
 
     Label {
@@ -156,6 +155,7 @@ ColumnLayout {
         icon: "alert-triangle"
         text: "Your saved group list couldn't be read: " + GroupLibrary.readProblem
               + ". These are the built-in groups, not yours. They can't be changed until yours can be read. Nothing was saved over yours."
+              + (GroupLibrary.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup)." : "")
     }
 
     RowLayout {

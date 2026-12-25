@@ -206,6 +206,10 @@ bool GroupLibrary::remove(int index)
 {
     if (index < 0 || index >= groups().size())
         return refuse(QStringLiteral("There's no group %1 in the list.").arg(index + 1));
+    // With no usable group left, the skipped entries would make the next read take the list for damaged.
+    if (groups().size() == 1 && !m_skipped.isEmpty())
+        return refuse(QStringLiteral("The last group can't be removed, because the list also has groups that this version "
+                                     "of Visualis can't use. Add another group first."));
     GroupList next = groups();
     next.removeAt(index);
     if (!write(next))

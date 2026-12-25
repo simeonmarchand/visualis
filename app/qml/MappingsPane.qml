@@ -57,6 +57,17 @@ ColumnLayout {
         onAccepted: InputMappings.removeProfile(InputMappings.activeIndex)
     }
 
+    // The operator opened these for a profile or a row shown before: another library's, or the default
+    // profile that stood in until the library could be read.
+    Connections {
+        target: InputMappings
+        function onModelReset() {
+            renameDialog.close()
+            deleteDialog.close()
+            backgroundPicker.close()
+        }
+    }
+
     RowLayout {
         Layout.fillWidth: true
         spacing: Theme.sm
@@ -120,6 +131,7 @@ ColumnLayout {
         icon: "alert-triangle"
         text: "Your saved mappings couldn't be read: " + InputMappings.readProblem
               + ". These are the default keys, not yours. They work, but can't be changed until yours can be read. Nothing was saved over yours."
+              + (InputMappings.damaged ? " Restoring an earlier backup of the library brings yours back (Settings > Backup)." : "")
     }
 
     ListView {
