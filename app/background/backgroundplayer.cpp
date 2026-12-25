@@ -264,8 +264,8 @@ void BackgroundPlayer::layerChanged()
     const bool newBackground = layer.background != m_wanted;
     // The pick that's pending was picked again after a clear (#605). It un-clears the layer as a new
     // pick does. In a hold the layer is still cleared, and the hold's end un-clears it.
-    const bool pickedAgain = !newBackground && m_pending && !holdingClear() && m_cleared && !layer.cleared
-                             && !layer.shownAgain;
+    const bool pickUnclears = !newBackground && m_cleared && !layer.cleared && !layer.shownAgain;
+    const bool pickedAgain = pickUnclears && m_pending && !holdingClear();
     const bool picked = newBackground || pickedAgain;
     const bool replacesFront = picked && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
@@ -278,6 +278,10 @@ void BackgroundPlayer::layerChanged()
     const int clears = m_live->history().background;
     if (std::exchange(m_clears, clears) != clears && (newBackground || m_pending))
         m_frontCleared = !layer.shownAgain;
+    // The layer's background became ready while the layer was cleared, and is still changing in unseen.
+    // The old one mustn't show through now, but a video that's still heard keeps fading.
+    if (pickUnclears && !m_pending && !heard(1 - m_front))
+        finishChange();
     if (startsHold && !holdingClear())
         holdClear();
     if (!hold)

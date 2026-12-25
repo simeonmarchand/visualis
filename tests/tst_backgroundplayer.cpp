@@ -675,6 +675,50 @@ private slots:
         QCOMPARE(m_player->opacity(), 1.0);
     }
 
+    // #605: a background that became ready while the layer was cleared is changing in unseen. Picking it
+    // again ends that change, so nothing of the old background shows.
+    void aSecondPickDuringTheUnseenChangeDoesNotShowTheOldOne_data()
+    {
+        QTest::addColumn<TransitionKind>("kind");
+        QTest::newRow("fade") << TransitionKind::Fade;
+        QTest::newRow("push") << TransitionKind::Push;
+        QTest::newRow("dip") << TransitionKind::Dip;
+    }
+    void aSecondPickDuringTheUnseenChangeDoesNotShowTheOldOne()
+    {
+        QFETCH(TransitionKind, kind);
+        const QUuid a = add(false, "/media/a"), b = add(false, "/media/b");
+        const Transition slow{kind, 10'000};
+        show(a, kCut);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        m_live->clearBackground();
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(m_player->changing());
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        QCOMPARE(m_player->showing().mediaAsset(), b);
+        QCOMPARE(front().opacity, 1.0);
+        QCOMPARE(front().offset, 0.0);
+        QCOMPARE(back().opacity, 0.0);
+        QCOMPARE(running(), QStringList{"/media/b"});
+    }
+
+    // #605, #525: that change goes on while the old video is still heard, so its sound doesn't click off.
+    void aSecondPickDuringTheUnseenChangeKeepsAHeardVideoFading()
+    {
+        const QUuid a = add(true, "/media/a"), b = add(false, "/media/b");
+        const Transition slow{TransitionKind::Fade, 10'000};
+        m_playOnce << a;
+        show(a, kCut);
+        FakeSource *heard = sourceFor("/media/a");
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        m_live->clearBackground();
+        sourceFor("/media/b")->becomeReady();
+        QVERIFY(heard->volume > 0.5);
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), slow));
+        QVERIFY(heard->running);
+        QVERIFY(heard->volume > 0.5);
+    }
+
     // #126 review: a background that never gets a first picture (a video that won't play)
     // gives up, so the layer, the status, and the decoders don't wait on it forever.
     void aBackgroundThatNeverLoadsGivesUp()
