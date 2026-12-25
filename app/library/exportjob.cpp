@@ -8,21 +8,6 @@ void ExportJob::showFolder() const
         QDesktopServices::openUrl(QUrl::fromLocalFile(m_state.folder));
 }
 
-bool ExportJob::needsLook() const
-{
-    switch (m_state.status) {
-    case Status::Idle:
-    case Status::Running:
-        return false;
-    case Status::Done:
-        return hasProblems();
-    case Status::Failed:
-    case Status::Cancelled:
-        break;
-    }
-    return true;
-}
-
 QString ExportJob::summary() const
 {
     if (running())

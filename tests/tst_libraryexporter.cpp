@@ -211,8 +211,8 @@ private slots:
     }
 
     // #613. While the dialog is hidden, the banner has one line for the export. It asks for a look at the report
-    // unless everything was exported.
-    void theSummaryAsksForALookUnlessAllIsWell()
+    // if the export failed or left something out. A cancel was the operator's own choice.
+    void theSummaryAsksForALookIfSomethingWentWrong()
     {
         QVERIFY(!m_exporter->needsLook());   // no export yet
         m_exporter->setBeforeExport(waitUntilStopped);
@@ -222,8 +222,8 @@ private slots:
         QVERIFY(!m_exporter->needsLook());
         m_exporter->cancel();
         QTRY_VERIFY(!m_exporter->running());
-        QCOMPARE(m_exporter->summary(), QStringLiteral("Export cancelled. See Details."));
-        QVERIFY(m_exporter->needsLook());
+        QCOMPARE(m_exporter->summary(), QStringLiteral("Export cancelled."));
+        QVERIFY(!m_exporter->needsLook());
         m_exporter->setBeforeExport({});
 
         QVERIFY(exportSong(addSong("Amazing Grace")));

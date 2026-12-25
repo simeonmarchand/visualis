@@ -319,7 +319,7 @@ void SlideExporter::showProgress()
 
 void SlideExporter::cancel()
 {
-    stop(tr("The export was cancelled."));
+    stop();
 }
 
 void SlideExporter::stop(const QString &why)
@@ -339,7 +339,10 @@ void SlideExporter::finish()
     m_drawer.end();
     m_request.reset();
     if (result.cancelled) {
-        end(Status::Cancelled, tr("Export cancelled"), m_stopped, false);
+        if (m_stopped.isEmpty())
+            end(Status::Cancelled, tr("Export cancelled"), tr("The export was cancelled."), false);
+        else
+            end(Status::Failed, tr("Export failed"), m_stopped, false);
         return;
     }
     QStringList report{result.error.isEmpty()

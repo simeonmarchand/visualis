@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Shows an export whose dialog was hidden while it ran, and then how it ended. If the export stopped or left
+// Shows an export whose dialog was hidden while it ran, and then how it ended. If the export failed or left
 // something out, the operator has to see its report, so only Details clears the banner.
 VCallout {
     id: banner

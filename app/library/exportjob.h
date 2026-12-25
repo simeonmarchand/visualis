@@ -31,13 +31,13 @@ class ExportJob : public QObject
     Q_PROPERTY(QString folder READ folder NOTIFY reportChanged)
     // Whether the last export's report names something that was left out.
     Q_PROPERTY(bool hasProblems READ hasProblems NOTIFY reportChanged)
-    // Whether the operator has to see the last export's report, because it stopped or left something out.
+    // Whether the operator has to see the last export's report, because it failed or left something out.
     Q_PROPERTY(bool needsLook READ needsLook NOTIFY reportChanged)
     // The title and what matters of the report, in one line for the banner.
     Q_PROPERTY(QString summary READ summary NOTIFY reportChanged)
 
 public:
-    // Idle before the first export, then the outcome of the last one.
+    // Idle before the first export, then the outcome of the last one. Cancelled means the operator stopped it.
     enum class Status { Idle, Running, Done, Failed, Cancelled };
     Q_ENUM(Status)
 
@@ -56,7 +56,7 @@ public:
     QString report() const { return m_state.report; }
     QString folder() const { return m_state.folder; }
     bool hasProblems() const { return !m_state.leftOut.isEmpty(); }
-    bool needsLook() const;
+    bool needsLook() const { return m_state.status == Status::Failed || hasProblems(); }
     QString summary() const;
 
 signals:

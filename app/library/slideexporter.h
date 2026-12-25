@@ -70,7 +70,7 @@ private:
                               const std::atomic_bool &stop);
     void draw(const Request &request);
     void answer(const QImage &picture, const QString &problem);
-    void stop(const QString &why);
+    void stop(const QString &why = {});
     void showProgress();
     void finish();
     void end(Status status, const QString &title, const QString &report, bool hasProblems,
@@ -85,7 +85,7 @@ private:
     std::unique_ptr<LibraryWorker> m_worker;
     std::shared_ptr<Result> m_result;   // written by the worker
     QStringList m_unsaved;     // songs and templates whose newest edits aren't in the pictures
-    QString m_stopped;         // why the export was stopped
+    QString m_stopped;         // why the export stopped, if the operator didn't cancel it
     QString m_database;        // the library that the export reads
     LibraryWorker::Job m_beforeExport;
 };

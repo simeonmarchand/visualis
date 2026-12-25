@@ -855,7 +855,7 @@ private slots:
         QVERIFY(libraryBanner->property("visible").toBool());
 
         library->cancel();   // the end of one leaves the other's banner alone
-        QTRY_COMPARE(libraryBanner->property("text").toString(), QStringLiteral("Export cancelled. See Details."));
+        QTRY_COMPARE(libraryBanner->property("text").toString(), QStringLiteral("Export cancelled."));
         QCOMPARE(slidesBanner->property("text").toString(), QStringLiteral("Exporting the song's slides: 0 of 3"));
     }
 
