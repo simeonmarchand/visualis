@@ -196,6 +196,31 @@ private slots:
         QCOMPARE(m_player->showing().mediaAsset(), d);
     }
 
+    // The run hears of the new background only at the end of the macro, but the step counts from it.
+    void aStepAfterABackgroundFromNoPlaylistDoesNothing()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0);
+        pick(a, playlist({a, b}));
+        const QList<StepRun> ran = runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Blue",
+                                                           .steps = {{"set_background", "#112233"}, {"next_background"}}});
+        QVERIFY(ran[0].did);
+        QVERIFY(!ran[1].did);
+        QCOMPARE(m_live->background().background, BackgroundRef::solid("#112233"));
+    }
+
+    // Clear All, then a background that won't load: the cleared one doesn't come back.
+    void aFailedBackgroundLeavesWhatTheMacroCleared()
+    {
+        const QUuid a = still("a", 0), b = still("b", 0);
+        pick(a, {});
+        runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Start",
+                                .steps = {{"clear_all"}, {"set_background", b.toString(QUuid::WithoutBraces)}}});
+        QVERIFY(!m_live->backgroundCleared());
+        fail("b");
+        QCOMPARE(wanted(), a);
+        QVERIFY(m_live->backgroundCleared());
+    }
+
     // A step taken while the run's next file loads counts from that file.
     void aStepWhileTheRunLoadsGoesOneFurther()
     {

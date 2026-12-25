@@ -100,6 +100,14 @@ LiveState::LiveState(QObject *parent)
     , m_stageTimer(new StageTimerState(this))
     , m_props(new PropState(this))
 {
+    // A macro that changes only these still ends with one changed(), for Recovery.
+    const auto hold = [this] {
+        if (m_batches > 0)
+            m_changeHeld = true;
+    };
+    connect(m_stageMessage, &StageMessageState::changed, this, hold);
+    connect(m_stageTimer, &StageTimerState::changed, this, hold);
+    connect(m_props, &PropState::changed, this, hold);
 }
 
 bool LiveState::acceptable(const LiveItem &item)
@@ -772,67 +780,21 @@ void LiveState::clearAll()
 
 bool LiveState::goToBlack()
 {
-    m_cover = m_cover == Cover::Black ? Cover::None : Cover::Black;
-    sendChanged();
-    return true;
+    return setCover(m_cover == Cover::Black ? Cover::None : Cover::Black);
 }
 
 bool LiveState::goToLogo()
 {
-    if (m_logo.isNull())
-        return false;
-    if (m_cover == Cover::Logo) {
-        m_cover = Cover::None;
-    } else {
-        refreshLogo();   // the file may have gone since the last check
-        m_cover = Cover::Logo;
-    }
-    sendChanged();
-    return true;
-}
-
-LiveState::Batch::~Batch()
-{
-    if (--m_live.m_batches > 0)
-        return;
-    if (std::exchange(m_live.m_changeHeld, false))
-        emit m_live.changed();
-    if (std::exchange(m_live.m_slideHeld, false))
-        emit m_live.slideWentLive();
-}
-
-void LiveState::sendChanged()
-{
-    if (m_batches > 0)
-        m_changeHeld = true;
-    else
-        emit changed();
-}
-
-void LiveState::sendSlideWentLive()
-{
-    if (m_batches > 0)
-        m_slideHeld = true;
-    else
-        emit slideWentLive();
-}
-
-std::optional<Macro> LiveState::macro(const QUuid &id) const
-{
-    const auto found = std::ranges::find(m_macros, id, &Macro::id);
-    return found == m_macros.cend() ? std::nullopt : std::optional(*found);
+    return setCover(m_cover == Cover::Logo ? Cover::None : Cover::Logo);
 }
 
 bool LiveState::setCover(Cover cover)
 {
-    if (cover == m_cover)
+    if (cover == m_cover || (cover == Cover::Logo && m_logo.isNull()))
         return false;
-    switch (cover) {
-    case Cover::Black: return goToBlack();
-    case Cover::Logo: return goToLogo();
-    case Cover::None: break;
-    }
-    m_cover = Cover::None;
+    if (cover == Cover::Logo)
+        refreshLogo();   // the file may have gone since the last check
+    m_cover = cover;
     sendChanged();
     return true;
 }

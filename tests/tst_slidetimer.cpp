@@ -1,3 +1,4 @@
+#include "live/commands.h"
 #include "live/livestate.h"
 #include "live/slidetimer.h"
 #include "slidedecks.h"
@@ -245,6 +246,52 @@ private slots:
         m_live->showBackground();
         m_live->clearBackground();
         QCOMPARE(m_timer->text(), QStringLiteral("Waiting"));
+    }
+
+    // A macro (#428) sends one signal at its end. The order of its steps means the same to the timer as the
+    // commands run one by one.
+    void aMacrosStepsMeanTheSameAsTheCommands_data()
+    {
+        QTest::addColumn<QList<MacroStep>>("steps");
+        QTest::addColumn<QString>("text");
+        const QString runs = QStringLiteral("Next slide in 0:10"), waits = QStringLiteral("Waiting");
+        QTest::newRow("cleared after the slide") << QList<MacroStep>{{"goto_item", 0}, {"clear_background"}} << waits;
+        QTest::newRow("cleared before the slide") << QList<MacroStep>{{"clear_background"}, {"goto_item", 0}} << runs;
+        QTest::newRow("shown and cleared again")
+            << QList<MacroStep>{{"clear_background"}, {"goto_item", 0}, {"show_background"}, {"clear_background"}} << waits;
+        QTest::newRow("cleared, then the next slide")
+            << QList<MacroStep>{{"goto_item", 0}, {"clear_background"}, {"next_slide"}} << runs;
+        QTest::newRow("everything cleared last") << QList<MacroStep>{{"goto_item", 0}, {"clear_all"}} << waits;
+    }
+
+    void aMacrosStepsMeanTheSameAsTheCommands()
+    {
+        QFETCH(QList<MacroStep>, steps);
+        QFETCH(QString, text);
+        for (const bool asMacro : {false, true}) {
+            init();   // a new live state
+            open({textDeck(3, kLoop)});
+            if (asMacro) {
+                runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Loop", .steps = steps});
+            } else {
+                for (const MacroStep &step : steps)
+                    runCommand(*m_live, step.command, step.argument);
+            }
+            QVERIFY2(m_timer->text() == text, qPrintable(QStringLiteral("%1: %2").arg(asMacro ? "macro" : "one by one", m_timer->text())));
+        }
+    }
+
+    // Leaving the item ends its pause, also when the macro comes back to it.
+    void aMacroThatLeavesAPausedItemStartsItAgain()
+    {
+        open({textDeck(2, kLoop), textDeck(1, std::nullopt)});
+        QVERIFY(m_live->goToItem(0));
+        QVERIFY(m_timer->toggle());
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Same Item", .steps = {{"next_slide"}, {"goto_item", 0}}});
+        QCOMPARE(m_timer->text(), QStringLiteral("Paused"));
+        runMacro(*m_live, Macro{.id = QUuid::createUuid(), .name = "Away", .steps = {{"goto_item", 1}, {"goto_item", 0}}});
+        QCOMPARE(m_timer->text(), QStringLiteral("Next slide in 0:10"));
     }
 
     // The timer waits for a layer that the step would show again, whenever the operator cleared it.

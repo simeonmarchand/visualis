@@ -118,6 +118,30 @@ private slots:
         QVERIFY(readJournal(m_path).snapshot->textCleared);
     }
 
+    // A macro (#428) writes the journal once, after its last step, never half done.
+    void aMacroIsJournaledOnce()
+    {
+        LiveState live;
+        Recovery recovery;
+        recovery.start(m_path, &live);
+        const Prop one{.id = QUuid::createUuid(), .name = "One", .text = "One"}, two{.id = QUuid::createUuid(), .name = "Two", .text = "Two"};
+        live.props()->setSaved({one, two});
+        int steps = 0;
+        connect(live.props(), &PropState::changed, this, [&] {   // after Recovery has heard of the step
+            ++steps;
+            QVERIFY2(!QFile::exists(m_path), "the journal was written between two steps");
+        });
+        int sent = 0;
+        connect(&live, &LiveState::changed, this, [&] { ++sent; });
+        const auto id = [](const Prop &p) { return p.id.toString(QUuid::WithoutBraces); };
+        runMacro(live, Macro{.id = QUuid::createUuid(), .name = "Props", .steps = {{"show_prop", id(one)}, {"show_prop", id(two)}}});
+        QCOMPARE(steps, 2);
+        QCOMPARE(sent, 1);
+        const SnapshotResult journal = readJournal(m_path);
+        QVERIFY(journal.snapshot);
+        QCOMPARE(journal.snapshot->props.size(), 2);
+    }
+
     void afterACrashTheSameSlideComesBack()
     {
         {

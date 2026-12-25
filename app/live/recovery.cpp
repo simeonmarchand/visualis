@@ -160,7 +160,7 @@ bool Recovery::start(const QString &journalPath, LiveState *live)
 
 void Recovery::write()
 {
-    if (!m_live || m_path.isEmpty())
+    if (!m_live || m_path.isEmpty() || m_live->inBatch())   // a macro's end sends changed()
         return;
     LiveSnapshot s;
     if (!m_live->songTitle().isEmpty() || !m_live->song().groups.isEmpty())
