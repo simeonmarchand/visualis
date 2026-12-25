@@ -2526,7 +2526,6 @@ private:
         return i ? i->mapRectToScene(QRectF(0, 0, i->width(), i->height())) : QRectF();
     }
 
-    // Whether any item under `root`, shown or not, has `part` in its text.
     // The Image.status of each prop that is up, by name and sorted. "Null" is a prop with no picture to load.
     static QStringList propPictureStates(QQuickWindow *w)
     {
@@ -2545,6 +2544,7 @@ private:
         return states;
     }
 
+    // Whether any item under `root`, shown or not, has `part` in its text.
     static bool anyTextContains(QQuickItem *root, const QString &part)
     {
         if (root->property("text").toString().contains(part))
