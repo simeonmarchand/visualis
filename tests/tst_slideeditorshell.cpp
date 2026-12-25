@@ -510,6 +510,91 @@ private slots:
         QCOMPARE(editor->property("selectionEnd").toInt(), 6);
     }
 
+    // The markers of a list follow the typing (#600). They aren't in the text, so they can't be selected or typed
+    // over, and starting to type doesn't move the words sideways.
+    void aListShowsItsMarkersWhileItIsTyped()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
+        m_session->listRegion(QStringLiteral("main"), TextList::Number);
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QQuickItem *artboard = findItem(m_shell, "canvasArtboardContent");
+        QVERIFY(artboard);
+        const auto shownWords = [&] {
+            for (const char *layer : {"lyricsA", "lyricsB"}) {
+                QQuickItem *words = findItem(artboard, layer);
+                if (words && words->isVisible() && words->property("text").toString() != "")
+                    return words;
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QTRY_VERIFY(shownWords());
+        const double wordsLeft = shownWords()->mapToScene(QPointF(0, 0)).x();
+
+        QMetaObject::invokeMethod(findItem(m_shell, "editStagePreview"), "startInlineEdit");
+        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
+        QTRY_VERIFY(editor && editor->isVisible() && editor->hasActiveFocus());
+        const auto indent = [&] { return editor->property("leftPadding").toDouble(); };
+        QVERIFY(indent() > 0);
+        QVERIFY(std::abs(editor->mapToScene(QPointF(indent(), 0)).x() - wordsLeft) <= 1);
+
+        // Returns the markers from the top down, and checks that each stands before its line of the text.
+        const auto markers = [&] {
+            QStringList out;
+            QList<QQuickItem *> items;
+            QQuickItem *list = findItem(m_shell, "inlineListMarkers");
+            for (QQuickItem *item : list ? list->childItems() : QList<QQuickItem *>()) {
+                if (item->objectName() == "listMarker")
+                    items << item;
+            }
+            const QString text = editor->property("text").toString();
+            int line = 0;
+            for (qsizetype at = 0; at <= text.size(); at = text.indexOf('\n', at) + 1) {
+                if (at < text.size() && text[at] != '\n' && line < items.size()) {
+                    QRectF word;
+                    QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, word), Q_ARG(int, int(at)));
+                    const QRectF marker = items[line]->mapRectToItem(editor, items[line]->boundingRect());
+                    const bool before = marker.right() < word.left() && marker.right() > word.left() - word.height()
+                        && std::abs(marker.top() - word.top()) <= 2;
+                    out << items[line]->property("text").toString() + (before ? "" : " misplaced");
+                    ++line;
+                }
+                if (text.indexOf('\n', at) < 0)
+                    break;
+            }
+            return items.size() == line ? out : QStringList{"other markers than lines"};
+        };
+        const auto type = [&](const char *words) {
+            for (; *words; ++words)
+                QTest::keyClick(m_window.get(), *words);
+        };
+        QCOMPARE(markers(), QStringList{"1."});
+        const double before = indent();
+        QTest::keyClick(m_window.get(), Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(m_window.get(), Qt::Key_Backspace);
+        QCOMPARE(editor->property("text").toString(), QString());
+        QCOMPARE(markers(), QStringList());
+        QCOMPARE(indent(), before);   // the caret waits where the words start
+        type("pray");
+        QCOMPARE(markers(), QStringList{"1."});
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        QCOMPARE(markers(), QStringList{"1."});   // the new line is empty
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        type("give");
+        QCOMPARE(markers(), (QStringList{"1.", "2."}));   // with an empty line between them
+        QTest::keyClick(m_window.get(), Qt::Key_Left);
+        QTest::keyClick(m_window.get(), Qt::Key_Left);
+        QTest::keyClick(m_window.get(), Qt::Key_Return);
+        QCOMPARE(markers(), (QStringList{"1.", "2.", "3."}));   // split
+        QTest::keyClick(m_window.get(), Qt::Key_Backspace);
+        QCOMPARE(markers(), (QStringList{"1.", "2."}));
+        QTest::keyClick(m_window.get(), Qt::Key_Escape);
+        QCOMPARE(m_session->textWrites.size(), 1);
+        QVERIFY(m_session->textWrites[0].endsWith(": pray\n\ngive"));
+        QVERIFY(!findItem(m_shell, "inlineListMarkers"));
+    }
+
     // The rulers (#406) are on by default. The status bar's button hides them and gives their space to
     // the slide.
     void theRulerButtonHidesTheRulers()

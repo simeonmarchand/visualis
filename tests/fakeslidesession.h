@@ -82,6 +82,16 @@ public:
         emit selectionChanged();
     }
 
+    void listRegion(const QString &id, TextList list)
+    {
+        for (TextRegion &r : m_template.regions) {
+            if (r.id == id)
+                r.style.list = list;
+        }
+        emit changed();
+        emit selectionChanged();
+    }
+
     QString documentId() const override { return m_documentId; }
     bool loaded() const override { return true; }
     QString title() const override { return QStringLiteral("John 1:1"); }
