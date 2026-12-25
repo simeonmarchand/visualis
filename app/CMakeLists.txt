@@ -308,6 +308,7 @@ qt_add_qml_module(visualis_ui
         library/showselection.h library/showselection.cpp
         library/songlibrary.h library/songlibrary.cpp
         library/slidesession.h
+        library/sheetpdf.h library/sheetpdf.cpp
         library/songeditor.h library/songeditor.cpp
         library/heldtyping.h library/heldtyping.cpp
         library/heldtypingfile.h library/heldtypingfile.cpp
