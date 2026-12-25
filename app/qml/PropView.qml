@@ -28,7 +28,10 @@ Item {
     Image {
         id: picture
         objectName: "propPicture"
-        readonly property rect frame: PropBox.pictureFrame(root.live, Qt.size(implicitWidth, implicitHeight),
+        // The library knows the picture's size before it loads. An import that couldn't tell left it empty.
+        readonly property bool sizeKnown: root.live.pictureSize.width > 0 && root.live.pictureSize.height > 0
+        readonly property rect frame: PropBox.pictureFrame(root.live, sizeKnown ? root.live.pictureSize
+                                                                                : Qt.size(implicitWidth, implicitHeight),
                                                            root.outputAspect)
         x: frame.x * root.width
         y: frame.y * root.height
@@ -36,12 +39,13 @@ Item {
         height: frame.height * root.height
         visible: root.live.isPicture && status !== Image.Error
         source: root.live.picture
-        // A phone's photo can be stored sideways (EXIF). sourceSize applies before the turn, so it's a square that
-        // holds the drawn picture either way up.
+        // With PreserveAspectFit, Qt decodes the picture to cover sourceSize, before it turns a photo that is stored
+        // sideways (EXIF). So sourceSize is a square with the drawn picture's shortest side, which is the drawn size
+        // either way up. If the size isn't known, the side is the prop's width, the most the shortest side can be.
         autoTransform: true
-        readonly property int longestSide: Math.ceil(Math.max(root.width * root.live.size, root.height)
-                                                     * Screen.devicePixelRatio)
-        sourceSize: Qt.size(longestSide, longestSide)
+        readonly property real shortestSide: sizeKnown ? Math.min(width, height) : root.width * root.live.size
+        readonly property int pixels: Math.max(1, Math.ceil(shortestSide * Screen.devicePixelRatio))
+        sourceSize: Qt.size(pixels, pixels)
         // The frame has the picture's shape on the output. The view can have another shape, as in the rail.
         fillMode: Image.PreserveAspectFit
         asynchronous: true

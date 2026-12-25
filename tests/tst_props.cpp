@@ -89,6 +89,7 @@ private slots:
 
         m_live->props()->toggle(m_props->props()[0].id);
         QVERIFY(m_live->props()->drawsSomething());
+        QCOMPARE(m_live->props()->live().first().pictureSize, QSize(300, 200));
         QVERIFY(!media()->removeAsset(asset));
         QVERIFY2(media()->report().contains("Take the prop off"), qPrintable(media()->report()));
 

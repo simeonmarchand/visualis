@@ -16,10 +16,12 @@ struct LiveProp {
     Q_PROPERTY(bool isPicture READ isPicture)
     Q_PROPERTY(QUrl picture READ pictureUrl)
     Q_PROPERTY(double size READ size)
+    Q_PROPERTY(QSize pictureSize MEMBER pictureSize)
 
 public:
     Prop prop;         // without its `extra`, which only the saved list needs
     QString picture;   // the picture's absolute path, or "" for words and for a picture that isn't there
+    QSize pictureSize;   // turned as it's shown, or empty when it isn't known
 
     QString name() const { return prop.name; }
     bool isPicture() const { return prop.kind == PropKind::Picture; }

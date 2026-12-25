@@ -20,8 +20,10 @@ LiveProp liveProp(Prop prop, const MediaCheckFn &check)
     prop.extra = {};
     LiveProp live{prop, {}};
     if (live.isPicture()) {
-        if (const MediaCheck media = checkPropPicture(prop, check); media.ok())
+        if (const MediaCheck media = checkPropPicture(prop, check); media.ok()) {
             live.picture = media.path;
+            live.pictureSize = media.size;
+        }
     }
     return live;
 }
@@ -132,8 +134,10 @@ void PropState::applyEdit(const Prop &prop)
         return;
     LiveProp now = liveProp(prop, m_check);
     // The same picture stays as it was found, because another library may be open by now.
-    if (now.isPicture() && now.picture.isEmpty() && prop.media == m_live[row].prop.media)
+    if (now.isPicture() && now.picture.isEmpty() && prop.media == m_live[row].prop.media) {
         now.picture = m_live[row].picture;
+        now.pictureSize = m_live[row].pictureSize;
+    }
     if (now == m_live[row])
         return;
     m_live[row] = now;

@@ -272,6 +272,21 @@ private slots:
         QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
     }
 
+    // A blank slide with no background counts as live, but the audience sees only the prop.
+    void aBlankSlideIsntWhatTheAudienceSees()
+    {
+        Song blank = joy();
+        blank.groups[0].slides = {QString()};
+        Room room;
+        QVERIFY(room.live.show(taken(blank)));
+        room.outputs.setTurnedOff("stage", true);
+        QVERIFY(!room.asks());
+        room.putUpAProp();
+        QVERIFY2(room.questions.audienceOffMessage().startsWith("The prop \"Giving\" is on screen."),
+                 qPrintable(room.questions.audienceOffMessage()));
+        QCOMPARE(room.questions.quitTitle(), QStringLiteral("Quit while the prop \"Giving\" is on screen?"));
+    }
+
     // Backups, restores and library changes wait while the audience sees a prop.
     void aPropAloneMakesTheServiceLive()
     {

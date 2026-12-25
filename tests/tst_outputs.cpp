@@ -20,6 +20,7 @@
 #include "template/overrides.h"
 
 #include <QBuffer>
+#include <QImageReader>
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontInfo>
@@ -111,6 +112,11 @@ private slots:
             c.kind = m_media.value(id).first;
             c.path = m_media.value(id).second;
             c.scaling = m_scaling.value(id, MediaAsset::Scaling::Default);
+            if (c.kind == MediaAsset::Kind::Image && !c.path.isEmpty()) {   // as an import stores it: turned
+                const QImageReader reader(c.path);
+                c.size = reader.transformation() & QImageIOHandler::TransformationRotate90 ? reader.size().transposed()
+                                                                                           : reader.size();
+            }
             return c;
         });
     }
@@ -2199,8 +2205,31 @@ private slots:
         QVERIFY(matches(shot.pixelColor(755, 250), Qt::black));
         QVERIFY(matches(shot.pixelColor(960, 145), Qt::black));
         const QQuickItem *picture = findItem(w, "propPicture");
-        QVERIFY2(picture->implicitWidth() >= 384 && picture->implicitHeight() >= 768,
-                 qPrintable(QStringLiteral("%1 x %2").arg(picture->implicitWidth()).arg(picture->implicitHeight())));
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(384, 768));
+    }
+
+    // A picture decoded much larger than it's drawn looks soft, and holds memory for nothing.
+    void aLogoIsDecodedAtTheSizeItsDrawn()
+    {
+        QQuickWindow *w = output("audience");
+        const Prop logo = pictureProp(Qt::red, {1600, 800}, PropPlace::Center, 0.15);
+        m_live->props()->setSaved({logo});
+        m_live->props()->toggle(logo.id);
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 540), Qt::red));
+        const QQuickItem *picture = findItem(w, "propPicture");
+        QCOMPARE(picture->size(), QSizeF(288, 144));
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(288, 144));
+
+        // An import that couldn't tell the picture's size: it's drawn the same, and still sharp.
+        m_live->clearAll();
+        m_live->setMediaCheck([path = m_media.value(logo.media).second](const QUuid &) {
+            return MediaCheck{.status = MediaStatus::Ok, .path = path};
+        });
+        m_live->props()->toggle(logo.id);
+        QTRY_VERIFY(matches(w->grabWindow().pixelColor(960, 540), Qt::red));
+        picture = findItem(w, "propPicture");
+        QCOMPARE(picture->size(), QSizeF(288, 144));
+        QCOMPARE(QSizeF(picture->implicitWidth(), picture->implicitHeight()), QSizeF(576, 288));
     }
 
     // The stage's mirror of the audience shows the props. The stage's pictures of the slides don't.

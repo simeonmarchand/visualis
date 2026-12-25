@@ -113,10 +113,11 @@ QString AirQuestions::whatsOn(const QStringList &roles) const
     const LiveState &live = *m_content.live;
     if (roles.contains("audience") && audienceCover(live) == LiveState::Cover::Logo)
         return QStringLiteral("the logo");
-    // A lower third that goes only to the livestream isn't what the audience sees.
+    // A lower third that goes only to the livestream isn't what the audience sees, and neither is a blank
+    // slide, which still counts as live.
     const bool audienceOnly = roles == QStringList{"audience"};
-    const auto shows = [audienceOnly](LiveMark::State state) {
-        return audienceOnly ? state == LiveMark::Live : state != LiveMark::Cleared;
+    const auto shows = [audienceOnly, &live](LiveMark::State state) {
+        return audienceOnly ? state == LiveMark::Live && audienceDrawsLayers(live) : state != LiveMark::Cleared;
     };
     if (shows(LiveMark::uncoveredStateOf(live)) && !live.songTitle().isEmpty())
         return QStringLiteral("\"%1\"").arg(live.songTitle());
