@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/savedtext.h"
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
@@ -517,6 +518,17 @@ private:
     std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
     visualis::RenderedItem expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
+    // Whether the operator has opened a service, or picked or shown something else, since the library opened.
+    // If so, the last service no longer opens by itself (#611).
+    bool wentElsewhere() const;
+    // The church's license number changed. `keepLive` has the same meaning as in CcliLicense::numberChanged.
+    void licenseChanged(bool keepLive);
+    // The library is about to close. Other classes can announce changes before libraryChanged() runs, and
+    // the code that handles those changes must not use m_store.
+    void closeStore();
+    // Requires m_scripture. Uses the translations that BibleLibrary has.
+    visualis::ScriptureExpansion expandScripture(const visualis::ServiceItem &item,
+                                                 const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
     // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
     // returns false to save nothing. If the service is open, its view refreshes. If LiveState
@@ -529,14 +541,16 @@ private:
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
-    // live item is rendered again from what it was when it went live.
-    void refresh(bool contentChanged = true);
+    // live item is rendered again from what it was when it went live. It then keeps the license
+    // number it went live with, unless the operator chose a new one (#611).
+    enum class LiveLicense { Own, New };
+    void refresh(bool contentChanged = true, LiveLicense license = LiveLicense::Own);
     // Refreshes the open service and the live service after a song or presentation they may show
     // changed or was deleted.
     void refreshShownServices();
     // The live item kept as on screen (#176), rendered again when `render`; none when the
     // live item isn't kept.
-    std::optional<visualis::LiveItem> keptLive(bool render) const;
+    std::optional<visualis::LiveItem> keptLive(bool render, LiveLicense license = LiveLicense::Own) const;
     // Ends the freeze of a reading kept through a Bibles change (the next change freezes it
     // again) and drops the kept reading's expansion warnings.
     void letGoOfKeptReading();
@@ -570,8 +584,9 @@ private:
     QStringList logNewWarnings(const visualis::ServiceItem &item, const QStringList &warnings) const;
     void followLive();
     void biblesChanged();
-    // Expands the service's readings again but keeps a live reading as it is on screen.
-    void expandReadingsAgain();
+    // Renders the open service and the live service again, for the church's translations, its license number or
+    // the audience output's shape. Keeps the live item as it is on screen.
+    void renderAroundLive();
     // The audience output's shape at a height of 1080 lines, for ScriptureExpander.
     QSize audienceSize() const;
     // select() without itemPicked: the selection following the live item.
@@ -591,6 +606,7 @@ private:
     int openLiveIndex() const;
 
     QPointer<SongLibrary> m_songs;
+    SavedText m_lastService;   // the id of the service to open when the library opens
     QPointer<visualis::LiveState> m_live;
     std::unique_ptr<visualis::ServiceStore> m_store;
     QPointer<BibleLibrary> m_bibles;   // the church's default translation, for the Reading tab's picker
@@ -626,9 +642,10 @@ private:
     QString m_pickedReadingId;
     QUuid m_lastLiveItem;
     // The live item whose copy on screen stands in for the stored one until another item
-    // goes live (#176): its service was reloaded, after another program may have changed it.
-    // Only an edit of that item other than its planned length (#562) or slide timer (#377), or a
-    // Planning Center import, takes in the stored one.
+    // goes live (#176). Either its service was reloaded because another program may have changed
+    // it, or the services were rendered around it (renderAroundLive). Only an edit of that item
+    // other than its planned length (#562) or slide timer (#377), or a Planning Center import,
+    // takes in the stored one.
     QUuid m_keptLive;
     // The live reading kept as it went live through a Bibles change (#205); null once
     // something else goes live.

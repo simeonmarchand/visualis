@@ -153,6 +153,22 @@ public:
         QString m_error;
     };
 
+    // While one of these exists, reads on the library's connection don't wait for another program's lock. They
+    // fail instead. They also see the library as it was at the first read, so a song isn't read in halves.
+    // For reads that hold up a slide (#611). Don't write inside it.
+    class ReadNow
+    {
+    public:
+        explicit ReadNow(const Library &library);
+        ~ReadNow();
+        ReadNow(const ReadNow &) = delete;
+        ReadNow &operator=(const ReadNow &) = delete;
+
+    private:
+        QSqlDatabase m_db;
+        bool m_began = false;   // false inside a transaction that was already open
+    };
+
 private:
     Library(const QString &folder, const QString &connectionName, std::unique_ptr<QLockFile> lock);
 

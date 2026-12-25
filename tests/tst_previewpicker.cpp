@@ -12,6 +12,7 @@
 
 #include "operatorharness.h"
 #include "otherprogram.h"
+#include "unreadabletable.h"
 
 Q_IMPORT_QML_PLUGIN(Visualis_UiPlugin)
 
@@ -261,6 +262,48 @@ private slots:
         QVERIFY(changed.count() > 0);
         QVERIFY(preview()->shownId().isEmpty());
         QVERIFY(preview()->regions().isEmpty());
+    }
+
+    // #611. The app doesn't treat a choice that it can't read as a choice that was never made. Any pick replaces
+    // it. That includes the audience, even though the preview already shows the audience.
+    void anUnreadChoiceSaysWhyAndANewPickReplacesIt()
+    {
+        QCOMPARE(preview()->readProblem(), QString());   // never chosen
+        const QString band = saveStageTemplate("Band");
+        for (const QString &picked : {QString(), saveStageTemplate("Pastor")}) {
+            preview()->choose(band);
+            UnreadableTable settings(m_songs->library()->database(), "setting");
+            QVERIFY(settings.hide());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("preview's saved choice couldn't be read"));
+            preview()->reload();
+            QCOMPARE(preview()->shownId(), QString());
+            QVERIFY(!preview()->readProblem().isEmpty());
+
+            QVERIFY(settings.restore());
+            QCOMPARE(m_songs->library()->setting("operator.preview"), band);
+            preview()->choose(picked);
+            QCOMPARE(preview()->readProblem(), QString());
+            QCOMPARE(m_songs->library()->setting("operator.preview"), picked);
+        }
+    }
+
+    void aBusyReadOfTheChoiceIsTriedAgainByItself()
+    {
+        const QString band = saveStageTemplate("Band");
+        preview()->choose(band);
+        QVERIFY(useRollbackJournal(*m_songs->library()));
+        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+        QVERIFY(other.holdExclusiveLock());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("preview's saved choice couldn't be read.*in use"));
+        QElapsedTimer t;
+        t.start();
+        preview()->reload();
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        QCOMPARE(preview()->shownId(), QString());
+        QVERIFY(preview()->readProblem().contains("in use"));
+        QVERIFY(other.releaseLock());
+        QTRY_COMPARE(preview()->shownId(), band);
+        QCOMPARE(preview()->readProblem(), QString());
     }
 
     // GUI writes don't wait on another program's lock (#133): the pick shows at once, and the

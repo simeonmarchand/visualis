@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library/savedtext.h"
 #include "scripture/translationstore.h"
 
 #include <QObject>
@@ -25,7 +26,8 @@ class BibleLibrary : public QObject
     Q_PROPERTY(QVariantList translations READ translations NOTIFY changed)
     Q_PROPERTY(QString defaultTranslation READ defaultTranslation NOTIFY changed)
     Q_PROPERTY(QString fallbackTranslation READ fallbackTranslation NOTIFY changed)
-    // What went wrong last, for the operator; empty when all is well.
+    // Tells the operator what went wrong last, and which default or fallback couldn't be read
+    // (#611) or used. It is empty when nothing is wrong.
     Q_PROPERTY(QString status READ status NOTIFY changed)
 
 public:
@@ -55,8 +57,13 @@ signals:
 
 private:
     void libraryChanged();
+    // A retry read a default or fallback that couldn't be read while another program had the library locked.
+    void choiceReadLate();
+    void registerBundled();
     void reload();
     bool apply(const visualis::TranslationStore::Result &result);
+    // Whether a choice is still unread because another program has the library locked.
+    bool locked() const { return m_chosenDefault.retrying() || m_chosenFallback.retrying(); }
     // Why `abbrev` can't be chosen in this build, or empty.
     QString missingFromThisBuild(const QString &abbrev) const;
 
@@ -64,7 +71,9 @@ private:
     QString m_biblesPath;
     QStringList m_present;   // abbreviations in bibles.sqlite
     QVariantList m_translations;
-    QString m_default;
+    SavedText m_chosenDefault;
+    SavedText m_chosenFallback;
+    QString m_default;    // the choices that can be used, or what stands in for them
     QString m_fallback;
     QString m_status;           // what the last action or registration reported
     QString m_choiceProblems;   // a default or fallback this build doesn't have

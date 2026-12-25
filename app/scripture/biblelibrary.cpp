@@ -31,6 +31,16 @@ BibleLibrary::BibleLibrary(SongLibrary *songs, QString biblesPath, QObject *pare
     : QObject(parent)
     , m_songs(songs)
     , m_biblesPath(std::move(biblesPath))
+    , m_chosenDefault(QString::fromLatin1(TranslationStore::kDefaultSetting), tr("The saved default translation"),
+                      [this] { return m_songs ? m_songs->library() : nullptr; }, [this](const SavedText::Change &change) {
+                          if (change.late)
+                              choiceReadLate();
+                      })
+    , m_chosenFallback(QString::fromLatin1(TranslationStore::kFallbackSetting), tr("The saved fallback translation"),
+                       [this] { return m_songs ? m_songs->library() : nullptr; }, [this](const SavedText::Change &change) {
+                           if (change.late)
+                               choiceReadLate();
+                       })
 {
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &BibleLibrary::libraryChanged);
@@ -51,9 +61,22 @@ QString BibleLibrary::bundledPath()
 #endif
 }
 
+void BibleLibrary::libraryChanged()
+{
+    m_chosenDefault.open();
+    m_chosenFallback.open();
+    registerBundled();
+}
+
+void BibleLibrary::choiceReadLate()
+{
+    if (!locked())   // otherwise the other choice is read in a moment
+        registerBundled();   // which the lock prevented when the library opened
+}
+
 // Read on the GUI thread: a few rows from a small read-only table. The write doesn't wait on
 // another program's lock; if it's busy, the next open registers them.
-void BibleLibrary::libraryChanged()
+void BibleLibrary::registerBundled()
 {
     m_status.clear();
     m_present.clear();
@@ -89,9 +112,11 @@ void BibleLibrary::reload()
     m_choiceProblems.clear();
     m_default = QString::fromLatin1(TranslationStore::kDefaultTranslation);
     m_fallback = QString::fromLatin1(TranslationStore::kFallbackTranslation);
-    if (Library *library = m_songs ? m_songs->library() : nullptr) {
-        const TranslationStore store(*library);
-        for (const BibleTranslation &t : store.list()) {
+    // While another program has the library locked, a read here would block the window.
+    // choiceReadLate() lists them.
+    if (Library *library = m_songs && !locked() ? m_songs->library() : nullptr) {
+        const QList<BibleTranslation> all = TranslationStore(*library).list();
+        for (const BibleTranslation &t : all) {
             const bool ready = t.bundled() ? m_present.contains(t.abbrev) : t.enabled;
             QString status;
             if (t.bundled())
@@ -103,8 +128,8 @@ void BibleLibrary::reload()
                                           {"enabled", t.enabled}, {"ready", ready},
                                           {"licenseBasis", t.licenseBasis}, {"status", status}};
         }
-        m_default = store.defaultTranslation();
-        m_fallback = store.fallbackTranslation();
+        m_default = TranslationStore::usableDefault(all, m_chosenDefault.value());
+        m_fallback = TranslationStore::usableFallback(all, m_chosenFallback.value());
         // Chosen under an earlier build whose bundle had it: still the choice, but say so.
         QStringList problems;
         if (const QString missing = missingFromThisBuild(m_default); !missing.isEmpty())
@@ -119,7 +144,7 @@ void BibleLibrary::reload()
 QString BibleLibrary::status() const
 {
     QStringList parts;
-    for (const QString &s : {m_status, m_choiceProblems})
+    for (const QString &s : {m_status, m_chosenDefault.problem(), m_chosenFallback.problem(), m_choiceProblems})
         if (!s.isEmpty())
             parts << s;
     return parts.join(QLatin1Char('\n'));
@@ -150,7 +175,10 @@ bool BibleLibrary::setDefaultTranslation(const QString &abbrev)
         return apply({false, QStringLiteral("The library isn't open.")});
     if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
         return apply({false, missing});
-    return apply(TranslationStore(*library).setDefaultTranslation(abbrev));
+    const TranslationStore::Result saved = TranslationStore(*library).setDefaultTranslation(abbrev);
+    if (saved.ok)
+        m_chosenDefault.replace(abbrev);
+    return apply(saved);
 }
 
 bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
@@ -160,7 +188,10 @@ bool BibleLibrary::setFallbackTranslation(const QString &abbrev)
         return apply({false, QStringLiteral("The library isn't open.")});
     if (const QString missing = missingFromThisBuild(abbrev); !missing.isEmpty())
         return apply({false, missing});
-    return apply(TranslationStore(*library).setFallbackTranslation(abbrev));
+    const TranslationStore::Result saved = TranslationStore(*library).setFallbackTranslation(abbrev);
+    if (saved.ok)
+        m_chosenFallback.replace(abbrev);
+    return apply(saved);
 }
 
 QVariantMap BibleLibrary::checkReference(const QString &text) const

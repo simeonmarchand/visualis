@@ -9,7 +9,8 @@
 
 // A library setting that a class shows, edits and writes back whole, such as the mapping profiles or the
 // group list (#610). When it can't be read, the class uses a default. The class must then refuse every
-// edit, because an edit would save the default over the stored setting.
+// edit, because an edit would save the default over the stored setting. For a setting that is one plain
+// value, use SavedText.
 class GuardedSetting
 {
 public:
@@ -50,10 +51,18 @@ public:
 
     // Why the setting couldn't be read, or "".
     QString problem() const { return m_problem; }
+    // Whether another program had locked the library, so a retry will read the setting soon.
+    bool retrying() const { return m_retry.isActive(); }
     // Whether the text was read but can't be used, so reading it again won't help.
     bool damaged() const { return m_damaged; }
-    // Forgets the problem when another library opens, so that library's setting is always shown.
-    void forgetProblem() { m_problem.clear(); }
+    // Forgets the problem and cancels the retry. Call it when another library opens, so that the new library's
+    // setting is always shown. Also call it when a SavedText is replaced.
+    void forgetProblem()
+    {
+        m_retry.stop();
+        m_problem.clear();
+        m_damaged = false;
+    }
 
 private:
     QString m_key;
