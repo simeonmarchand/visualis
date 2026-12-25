@@ -5,6 +5,7 @@
 #include "service/servicetotals.h"
 #include "scripture/itempassage.h"
 #include "song/songstore.h"
+#include "template/overrides.h"
 
 #include <QJsonArray>
 #include <QSqlQuery>
@@ -12,6 +13,7 @@
 #include <QtTest>
 
 #include "otherprogram.h"
+#include "unreadabletable.h"
 
 using namespace visualis;
 using Kind = ServiceItem::Kind;
@@ -886,6 +888,31 @@ private slots:
         QCOMPARE(serviceTotals({gone}, library), QStringLiteral("1 item · media length unknown"));
         QCOMPARE(serviceTotals({media(untimed, "Untimed"), media(intro, "Intro")}, library),
                  QStringLiteral("2 items · at least 1:05 of media"));
+    }
+
+    // The dialog that deletes a macro names the services whose slides run it (#604).
+    void aMacroNamesTheServicesWhoseSlidesRunIt()
+    {
+        const QUuid sermon = QUuid::createUuid(), giving = QUuid::createUuid();
+        const auto save = [&](const QString &title, const QDate &date, const QList<QUuid> &macros) {
+            Service s{.title = title, .date = date};
+            for (const QUuid &macro : macros) {
+                ServiceItem item{.kind = ServiceItem::Kind::Text, .title = "Welcome"};
+                overrides::setSlideMacro(item.overrides, "a/0", overrides::SlideMacroRef{macro, "Sermon Start"});
+                s.items << item;
+            }
+            return m_services->save(s).ok;
+        };
+        QVERIFY(save("Sunday", QDate(2026, 12, 20), {sermon}));
+        QVERIFY(save("Christmas", QDate(2026, 12, 24), {giving, sermon, sermon}));
+        QVERIFY(save("Youth", QDate(2026, 12, 22), {giving}));
+        QCOMPARE(m_services->usingMacro(sermon), (QStringList{"Christmas", "Sunday"}));
+        QCOMPARE(m_services->usingMacro(QUuid::createUuid()), QStringList());
+        QCOMPARE(m_services->usingMacro(QUuid()), QStringList());
+
+        // A failed read must not look as if no slide runs it.
+        QVERIFY(UnreadableTable(m_library->database(), "service_item").hide());
+        QCOMPARE(m_services->usingMacro(sermon), std::nullopt);
     }
 
 private:

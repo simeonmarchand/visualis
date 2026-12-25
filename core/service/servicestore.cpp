@@ -364,4 +364,25 @@ std::optional<ServiceSummary> ServiceStore::findByPcoPlan(const QString &pcoPlan
     return summaryFrom(q);
 }
 
+std::optional<QStringList> ServiceStore::usingMacro(const QUuid &id) const
+{
+    QStringList out;
+    if (id.isNull())
+        return out;
+    QSqlQuery q(m_library.database());
+    // This searches the overrides as text. Nothing else in them can have the macro's id.
+    if (!q.prepare("SELECT s.title FROM service s WHERE EXISTS ("
+                   " SELECT 1 FROM service_item i WHERE i.service_id = s.id AND i.overrides LIKE '%' || ? || '%')"
+                   " ORDER BY s.date DESC, s.title"))
+        return std::nullopt;
+    q.addBindValue(key(id));
+    if (!q.exec())
+        return std::nullopt;
+    while (q.next())
+        out << q.value(0).toString();
+    if (q.lastError().isValid())   // a read that stopped part way
+        return std::nullopt;
+    return out;
+}
+
 } // namespace visualis

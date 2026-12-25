@@ -513,6 +513,7 @@ ListView {
                             groupStart: slideData ? slideData.groupStart : false
                             slideLabel: slideData ? slideData.label : ({})
                             ownTime: slideData ? slideData.ownTime : ""
+                            macro: slideData ? slideData.macro : ({})
                             dimmed: liveIndex < 0
                             isCurrent: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.liveItem, list.liveSlide)
                             isNext: slideRow !== null && list.marks(slideRow.itemIndex, liveIndex, list.nextItem, list.nextSlide)
@@ -603,6 +604,7 @@ ListView {
                     groupStart: slideItem.slideData.groupStart
                     slideLabel: slideItem.slideData.label
                     ownTime: slideItem.slideData.ownTime
+                    macro: slideItem.slideData.macro
                     slideNumber: slideItem.liveIndex + 1
                     dimmed: slideItem.liveIndex < 0
                     isCurrent: list.marks(slideItem.itemIndex, slideItem.liveIndex, list.liveItem, list.liveSlide)

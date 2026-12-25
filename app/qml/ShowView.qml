@@ -174,7 +174,7 @@ Rectangle {
                 refusal: view.selectForMenu(view.slidesOf(slide)),
                 shownGroups: ServiceList.slidesFor(itemIndex).map(s => s.groupId),
                 itemBackground: item !== undefined && item.backgroundId !== "",
-                timed: view.timedSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1),
+                itemSlides: view.itemSlides(itemIndex, [slide.itemSlideKey], slide.liveIndex + 1),
                 source: source
             }
         }
@@ -211,11 +211,13 @@ Rectangle {
         return songIds.length !== 1 || view.selectSlides(songIds[0], slides[songIds[0]]) ? "" : view.session.slideRefusal()
     }
 
-    // The slides of service item `itemIndex` that Time on Screen changes (#602), or null if there's no such
-    // item. `keys` is empty if any of the slides isn't in the item. `ownSeconds` is the slides' own time, 0 if
-    // they have none, or -1 if their times differ. `slideNumber` is the number of the clicked slide, because a
-    // repeated section's slides have the same key. It's 0 for a disabled slide.
-    function timedSlides(itemIndex: int, keys: var, slideNumber: int): var {
+    // The slides of service item `itemIndex` that Time on Screen (#602) and Run Macro (#604) change, or null if
+    // there's no such item. `keys` is empty if any of the slides isn't in the item. `ownSeconds` is the slides'
+    // own time, 0 if they have none, or -1 if their times differ. `macro` is the first slide's macro, as
+    // {id, name} or {}, and `macroMixed` is true if another slide has a different one. `slideNumber` is the
+    // number of the clicked slide, because a repeated section's slides have the same key. It's 0 for a disabled
+    // slide.
+    function itemSlides(itemIndex: int, keys: var, slideNumber: int): var {
         const item = ServiceList.items[itemIndex]
         if (item === undefined)
             return null
@@ -226,6 +228,8 @@ Rectangle {
             item: item,
             keys: keys.every(key => slides.some(s => s.itemSlideKey === key)) ? keys : [],
             ownSeconds: own.every(seconds => seconds === own[0]) ? own[0] ?? 0 : -1,
+            macro: slides[0]?.macro ?? ({}),
+            macroMixed: slides.some(s => s.macro.id !== slides[0].macro.id),
             slideNumber: slideNumber
         }
     }
@@ -243,9 +247,10 @@ Rectangle {
         const covered = view.showsService && ServiceList.items.every((item, index) => item.backgroundId !== ""
             || !ServiceList.slidesFor(index).some(s => slideSelection.contains(s.songId, s.slideKey)))
         // Read `refusal` after everything that reads the selection. It can save an edit the session holds, and
-        // the save ends the selection. Read `timed` after `refusal`, to get the slides as that edit left them.
+        // the save ends the selection. Read `itemSlides` after `refusal`, to get the slides as that edit
+        // left them.
         slideMenu.openFor({ slides: slides, itemBackground: covered, refusal: view.selectForMenu(slides),
-                            timed: view.timedSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
+                            itemSlides: view.itemSlides(itemIndex, [].concat(...Object.values(slides)), slide.liveIndex + 1) })
         return true
     }
 

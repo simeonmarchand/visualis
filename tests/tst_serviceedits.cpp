@@ -934,6 +934,89 @@ private slots:
         QCOMPARE(slideField(1, 1, "ownSeconds").toInt(), 0);
     }
 
+    // A slide runs a saved macro when it goes live (#604), whatever kind of item it's in. tst_slidemacro tests when.
+    void aSlidesMacroIsSetAndRemoved_data()
+    {
+        aSlidesOwnTimeIsSetAndRemoved_data();
+    }
+
+    void aSlidesMacroIsSetAndRemoved()
+    {
+        QFETCH(int, item);
+        QFETCH(int, slide);
+        const QString sunday = deckSongAndText();
+        const QString id = itemId(item);
+        const Macro sermon{.id = QUuid::createUuid(), .name = "Sermon Start", .steps = {{"show_black"}}};
+        const QString macroId = sermon.id.toString(QUuid::WithoutBraces);
+        m_live->setMacros({sermon});
+        const auto stored = [&] {
+            return ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday))->items[item].overrides;
+        };
+        const QJsonObject before = stored();
+        QVERIFY(m_services->goLive(item, slide));
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        QSignalSpy ran(m_live, &LiveState::slideMacroRan);
+
+        const QString key = slideField(item, slide, "itemSlideKey").toString();
+        QVERIFY2(m_services->setSlideMacro(sunday, id, {key}, macroId, "Sermon Start"), qPrintable(m_services->report()));
+        for (int n = 0; n < m_services->slidesFor(item).size(); ++n)
+            QCOMPARE(slideField(item, n, "macro").toMap(),
+                     n == slide ? (QVariantMap{{"id", macroId}, {"name", "Sermon Start"}}) : QVariantMap());
+        // Choosing it for the live slide runs nothing. Taking the slide live again later does.
+        QCOMPARE(ran.count(), 0);
+        QCOMPARE(wentLive.count(), 0);
+        QCOMPARE(m_live->cover(), LiveState::Cover::None);
+        const int other = item == 2 ? 0 : 2;
+        QVERIFY(m_services->goLive(other, 0));
+        QCOMPARE(ran.count(), 0);
+        QVERIFY(m_services->goLive(item, slide));
+        QCOMPARE(ran.count(), 1);
+        QCOMPARE(m_live->cover(), LiveState::Cover::Black);
+
+        QVERIFY(m_services->setSlideMacro(sunday, id, {key}, {}, {}));
+        QCOMPARE(slideField(item, slide, "macro").toMap(), QVariantMap());
+        QCOMPARE(stored(), before);
+    }
+
+    void severalSlidesGetOneMacroTogether()
+    {
+        const QString sunday = deckSongAndText();
+        const QString macroId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QStringList keys{slideField(1, 0, "itemSlideKey").toString(), slideField(1, 2, "itemSlideKey").toString()};
+        QVERIFY(m_services->setSlideMacro(sunday, itemId(1), keys, macroId, "Sermon Start"));
+        const auto chosen = [&](int slide) { return slideField(1, slide, "macro").toMap().value("id").toString(); };
+        QCOMPARE(chosen(0), macroId);
+        QCOMPARE(chosen(1), QString());
+        QCOMPARE(chosen(2), macroId);
+    }
+
+    void aSlidesMacroIsRefusedWithAReason()
+    {
+        const QString sunday = deckSongAndText();
+        const QString deck = itemId(0);
+        const QString key = slideField(0, 0, "itemSlideKey").toString();
+        const QString macroId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const auto refuses = [&](const QStringList &keys, const QString &macro, const char *why) {
+            return !m_services->setSlideMacro(sunday, deck, keys, macro, "Sermon Start") && m_services->report().contains(why);
+        };
+        QVERIFY2(refuses({key}, "launch", "isn't a macro"), qPrintable(m_services->report()));
+        const QString gone = slideKey(QUuid::fromString(deck), 99);
+        QVERIFY2(refuses({key, gone}, macroId, "no longer"), qPrintable(m_services->report()));
+        QVERIFY2(refuses({}, macroId, "no longer"), qPrintable(m_services->report()));
+        QCOMPARE(slideField(0, 0, "macro").toMap(), QVariantMap());
+
+        QTRY_VERIFY(!m_services->preflightChecking());
+        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY2(refuses({key}, macroId, "in use by another program"), qPrintable(m_services->report()));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        QVERIFY(other.releaseLock());
+        QVERIFY(m_services->setSlideMacro(sunday, deck, {key}, macroId, "Sermon Start"));
+        QCOMPARE(m_services->report(), QString());
+    }
+
 private:
     QVariant slideField(int item, int slide, const char *field) const
     {

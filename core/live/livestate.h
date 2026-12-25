@@ -346,8 +346,9 @@ public:
     // item goes live. Clears, covers and service changes don't affect it. Taking something live from
     // outside the service doesn't affect it either.
     const LiveItemTiming &itemTiming() const { return m_itemClock.running(); }
-    // Copies `item`'s run settings (overrides::takeRunSettings) to the live item: its planned length and
-    // its slide timer. Leaves the slides as they are. Does nothing unless `item` is live.
+    // Copies `item`'s run settings (overrides::takeRunSettings) to the live item: its planned length,
+    // its slide timer and its slides' macros, which don't run now. Leaves the slides as they are. Does
+    // nothing unless `item` is live.
     void updateRunSettings(const ServiceItem &item);
     // Restores the crash journal's timing and counts the time the app was closed. If the timing
     // can't be correct, this returns false and changes nothing.

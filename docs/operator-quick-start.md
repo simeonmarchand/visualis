@@ -257,8 +257,17 @@ A macro runs several commands with one click, key or MIDI cue. For example, "Ser
 - To run a macro, click it. Visualis applies the steps in list order, and they all reach the screen together. It skips any step that has nothing to do. The macro's row briefly says **Ran** or **Nothing to do**.
 - A macro sets things and never toggles them. Its steps include **Show Black** and **Remove Black or Logo**, but not **Black**. Running a macro again gives the same result, unless it has a Next, Previous or **Go to Group** step. **Go to Group** goes to the next group with that key, such as Verse 2 after Verse 1.
 - To run a macro from a key or a MIDI cue, open Settings, then Mappings. Add a row, choose **Run Macro**, and pick the macro.
-- To edit, move or delete a macro, click **…** or right-click the macro. If a key or MIDI cue runs the macro, Visualis asks you to confirm before deleting it.
+- To edit, move or delete a macro, click **…** or right-click the macro. If a key, a MIDI cue or a slide in a service runs the macro, Visualis asks you to confirm before deleting it.
 - If a step names something you deleted, such as a prop, the macro's row says so. The other steps still run.
+
+A slide in a service can also run a macro when it goes live. For example, the first sermon slide can start the sermon timer.
+
+- To set it, right-click the slide in Show mode, choose **Run Macro**, and pick the macro. The slide then shows a small lightning bolt. Point at it to read the macro's name. To undo this, choose **None** in the same menu.
+- The macro runs each time you or the slide timer go to the slide from another one. It doesn't run when you click the slide that's already live, edit it, or choose the macro for it. It also doesn't run when Visualis restores the screen after a crash.
+- The slide and the macro's steps reach the screen together. If both set the background, the macro's background shows.
+- If the macro goes to another slide that also has a macro, that slide's macro doesn't run.
+- The macro belongs to the slide's place in this service. The same song in another service doesn't run it. If a section repeats in a song, every repeat runs it. If you add, move or delete slides, or import the deck again, check that the right slide has the macro.
+- If you delete the macro, the slide still goes live and runs nothing. Its menu shows the macro's name with "(missing)".
 
 ## Transitions
 
@@ -369,7 +378,7 @@ Before you export, check what the other Mac will and won't get:
 - The export includes Bible text that you pasted into a reading. It doesn't include other Bible text. Set up the same translation on the other Mac, or the reading shows its fallback translation.
 - A service or presentation goes with its speaker notes and Planning Center details, including those of items you deleted from the service.
 - If a song is live, what you type in Reflow waits until you apply it. The export leaves out typing that is still waiting, and the report names the song. Apply the typing, then export the song again.
-- The export leaves out props, macros, stage messages, stage timers, media playlists, slide labels and song usage records. A slide keeps the name of its label but loses the color. To include all of these, choose **File > Export Library…** instead.
+- The export leaves out props, macros, stage messages, stage timers, media playlists, slide labels and song usage records. A slide keeps the name of its label but loses the color. A slide that runs a macro keeps only the macro's name, and runs nothing on a Mac that doesn't have that macro. To include all of these, choose **File > Export Library…** instead.
 
 ## When something goes wrong
 
@@ -455,7 +464,7 @@ In Show mode, clicking a slide takes it live, so the Delete key, ⌘X, ⌘C, ⌘
 To change many slides at once in Show mode:
 
 1. Press ⌘A to select the slides of the item you last clicked in the sidebar. If you haven't clicked one, ⌘A selects the slides of the live item. Press ⌘A again to select the slides of every song in the service. To select only some slides, ⌘-click the first one and ⇧-click the last one. To move the end of the range, ⇧-click another slide.
-2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**. If all the selected slides are in one item that has a slide timer, you can also choose **Time on Screen…**.
+2. Right-click a selected slide and choose **Themes**, **Transitions…**, **Add Media Action…**, **Label** or **Disable**. If all the selected slides are in one song, you can also choose **Paste Text Style**. If all the selected slides are in one item, you can also choose **Run Macro**, and **Time on Screen…** if the item has a slide timer.
 3. To end the selection, click the × next to the slide count. Clicking a slide also ends the selection, and takes that slide live. Esc clears the screen as usual and keeps the selection.
 
 Selecting slides never changes what's on screen. A slide's theme belongs to its song, so a theme change appears in every service that uses the song. If the selected slides are in one song, you can reverse the change with Undo in Edit mode. If they're in several songs, you can't undo the change, so Visualis asks you to confirm first. Readings, text items, presentations and media don't have a theme for each slide, so ⌘A and ⇧-click leave them out.
