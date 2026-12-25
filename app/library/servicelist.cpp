@@ -367,9 +367,9 @@ void ServiceList::closeStore()
     m_store.reset();
 }
 
-void ServiceList::licenseChanged(bool late)
+void ServiceList::licenseChanged(bool keepLive)
 {
-    if (late)
+    if (keepLive)
         renderAroundLive();
     else
         refresh(true, LiveLicense::New);
@@ -2003,22 +2003,33 @@ void ServiceList::takeInStoredCopy(const QUuid &itemId)
     // the whole service holds up its frame (about 30 ms for 20 items in a release build).
     const QUuid serviceId = m_live->serviceId();
     const bool isOpen = m_open && m_open->id == serviceId;
-    const std::optional<Service> stored = isOpen ? m_open : (m_store ? m_store->load(serviceId) : std::nullopt);
-    const qsizetype i = stored ? findItem(stored->items, itemId) : -1;
+    std::optional<Service> stored;
+    qsizetype i = -1;
+    LiveItem built;
+    if (const Library *library = m_songs ? m_songs->library() : nullptr) {
+        const Library::ReadNow now(*library);
+        stored = isOpen ? m_open : (m_store ? m_store->load(serviceId) : std::nullopt);
+        i = stored ? findItem(stored->items, itemId) : -1;
+        if (i >= 0) {
+            Service one;
+            one.items = {stored->items[i]};
+            built = buildLiveItems(one).value(0);
+        }
+    }
     if (i < 0)
         return;
-    Service one;
-    one.items = {stored->items[i]};
-    const LiveItem built = buildLiveItems(one).value(0);
     QList<LiveItem> items = m_live->serviceItems();
-    const bool hadSlides = std::ranges::any_of(items, [&](const LiveItem &item) {
-        return item.id() == itemId && !item.slides.isEmpty();
-    });
-    if (!built.error.isEmpty() || (built.slides.isEmpty() && hadSlides))
-        return;   // such as a song that can't be loaded now: Previous still shows it as it was
     for (LiveItem &item : items) {
-        if (item.id() == itemId)
-            item = built;
+        if (item.id() != itemId)
+            continue;
+        // Previous still shows the item as it was if, for example, its song can't be loaded now. The row says so.
+        if (!built.error.isEmpty() || (built.slides.isEmpty() && !item.slides.isEmpty())) {
+            const QString why = !built.error.isEmpty()
+                ? built.error : tr("It couldn't be loaded again, so it stays as it was shown.");
+            built = item;
+            built.warnings << why;
+        }
+        item = built;
     }
     if (isOpen) {
         m_liveItems[i] = built;

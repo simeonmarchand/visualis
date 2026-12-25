@@ -507,8 +507,8 @@ private:
     // Whether the operator has opened a service, or picked or shown something else, since the library opened.
     // If so, the last service no longer opens by itself (#611).
     bool wentElsewhere() const;
-    // The church's license number changed. `late` has the same meaning as in CcliLicense::numberChanged.
-    void licenseChanged(bool late);
+    // The church's license number changed. `keepLive` has the same meaning as in CcliLicense::numberChanged.
+    void licenseChanged(bool keepLive);
     // The library is about to close. Other classes can announce changes before libraryChanged() runs, and
     // the code that handles those changes must not use m_store.
     void closeStore();
@@ -527,8 +527,8 @@ private:
     // Rebuilds the open service's slides from the library (and verifies any new media), then
     // keeps LiveState's running service in sync without changing which service is live.
     // `contentChanged`: songs or templates changed, which may touch any service, and a kept
-    // live item is rendered again from what it was when it went live. What's live keeps the license
-    // number it went live with unless the operator chose a new one (#611).
+    // live item is rendered again from what it was when it went live. It then keeps the license
+    // number it went live with, unless the operator chose a new one (#611).
     enum class LiveLicense { Own, New };
     void refresh(bool contentChanged = true, LiveLicense license = LiveLicense::Own);
     // Refreshes the open service and the live service after a song or presentation they may show

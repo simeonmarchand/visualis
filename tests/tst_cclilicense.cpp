@@ -194,6 +194,70 @@ private slots:
         QCOMPARE(live->content().regions.value("main").text, QStringLiteral("Joy to the world"));
     }
 
+    // #611 review. A read that fails isn't the operator taking the number away, so the live song's credit
+    // doesn't change, then or when the retry reads the number.
+    void aFailedReadLeavesTheLiveSongsNumber()
+    {
+        QVERIFY(creditedSong());
+        QVERIFY(m_license->setNumber("7654321"));
+        QVERIFY(m_songs->goLive(0));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QStringList credits;
+        connect(live, &LiveState::changed, this, [&] { credits << live->content().regions.value("credit").text; });
+        QVERIFY(readLate([] { return true; }));
+        credits << live->content().regions.value("credit").text;
+        credits.removeDuplicates();
+        QCOMPARE(credits, QStringList{kWithLicense});
+        disconnect(live, nullptr, this, nullptr);
+    }
+
+    void aLibrarySwitchEndsWithThatLibrarysNumber()
+    {
+        QVERIFY(m_license->setNumber("7654321"));
+        const QString other = m_dir.filePath("without-a-number");
+        QVERIFY(m_songs->openLibrary(other));
+        QCOMPARE(m_songs->ccliLicense(), QString());
+        QVERIFY(m_songs->openLibrary(m_folder));
+        QCOMPARE(m_songs->ccliLicense(), QStringLiteral("7654321"));
+        m_songs->closeLibrary();
+        QCOMPARE(m_songs->ccliLicense(), QString());
+        QVERIFY(m_songs->openLibrary(other));
+        QCOMPARE(m_songs->ccliLicense(), QString());
+        QVERIFY(creditedSong());
+        QVERIFY(m_songs->goLive(0));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QCOMPARE(live->content().regions.value("credit").text, kWithoutLicense);
+    }
+
+    // #611 review. Leaving a kept song reads its stored copy as the next slide goes live, so it can't wait on
+    // another program's lock.
+    void leavingAKeptSongDoesntWaitOnALock()
+    {
+        QVERIFY(creditedSong());
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QVERIFY(services->createService("Sunday"));
+        QVERIFY(services->addSong(m_songs->selectedId()) && services->addSong(m_songs->selectedId()));
+        auto *live = m_engine->singletonInstance<LiveState *>("Visualis.Ui", "LiveState");
+        QVERIFY(readLate([&] { return services->goLive(0); }));
+        {
+            OtherProgram other(m_folder);
+            QVERIFY(other.holdExclusiveLock());
+            QElapsedTimer t;
+            t.start();
+            QVERIFY(live->next());
+            QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        }
+        QVERIFY(services->liveItems().value(0).warnings.join(' ').contains("couldn't be loaded"));
+        QVERIFY(live->previous());
+        QCOMPARE(live->itemId(), services->liveItems().value(0).id());
+        QCOMPARE(live->content().regions.value("main").text, QStringLiteral("Joy to the world"));
+        // The library waits on locks again, and reads.
+        QVERIFY(m_songs->loadSong(QUuid::fromString(m_songs->selectedId())));
+        QSqlQuery timeout(m_songs->library()->database());
+        QVERIFY(timeout.exec("PRAGMA busy_timeout") && timeout.next());
+        QCOMPARE(timeout.value(0).toInt(), Library::kBusyTimeoutMs);
+    }
+
 private:
     const QString kWithoutLicense = QStringLiteral("Joy\nCCLI Song # 1234567");
     const QString kWithLicense = QStringLiteral("Joy\nCCLI Song # 1234567 · CCLI License # 7654321");

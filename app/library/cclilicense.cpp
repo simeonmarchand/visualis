@@ -19,7 +19,7 @@ CcliLicense::CcliLicense(SongLibrary *songs)
                [this](const SavedText::Change &change) {
                    emit reportChanged();
                    if (change.value)   // the services are rendered again for it
-                       emit numberChanged(change.late);
+                       emit numberChanged(change.late || !readProblem().isEmpty() || !m_songs->library());
                })
 {
     connect(songs, &SongLibrary::libraryChanged, this, &CcliLicense::reload);

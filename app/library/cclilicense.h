@@ -50,9 +50,9 @@ public:
     Q_INVOKABLE bool setNumber(const QString &number);
 
 signals:
-    // `late` means that a retry read the number and the operator did nothing. The live item must then stay as
-    // it is on screen.
-    void numberChanged(bool late);
+    // `keepLive` means that the operator didn't change the number: a retry read it, it couldn't be read, or the
+    // library closed. The live item must then stay as it is on screen.
+    void numberChanged(bool keepLive);
     void reportChanged();
 
 private:

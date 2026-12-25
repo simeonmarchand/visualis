@@ -545,6 +545,22 @@ Library::WriteNow Library::writeNow(QSqlDatabase db, QSqlQuery &query)
     return r;
 }
 
+Library::ReadNow::ReadNow(const Library &library)
+    : m_db(library.database())
+{
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("PRAGMA busy_timeout = 0"));
+    m_began = q.exec(QStringLiteral("BEGIN"));
+}
+
+Library::ReadNow::~ReadNow()
+{
+    QSqlQuery q(m_db);
+    if (m_began)
+        q.exec(QStringLiteral("COMMIT"));
+    q.exec(QStringLiteral("PRAGMA busy_timeout = %1").arg(kBusyTimeoutMs));
+}
+
 Library::Transaction::Transaction(Library &library, Lock lock)
     : m_db(library.database())
 {

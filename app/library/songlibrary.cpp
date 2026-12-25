@@ -86,8 +86,8 @@ SongLibrary::SongLibrary(QObject *parent)
         emit templatesChanged();
         renderAgain();
     });
-    connect(m_ccliLicense, &CcliLicense::numberChanged, this, [this](bool late) {
-        if (late)
+    connect(m_ccliLicense, &CcliLicense::numberChanged, this, [this](bool keepLive) {
+        if (keepLive)
             emit selectionChanged();   // the grid's previews only (#611)
         else
             renderAgain(/*newLicense=*/true);
