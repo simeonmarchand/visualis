@@ -15,6 +15,12 @@ const QString kSettingKey = QStringLiteral("ccli_license");
 CcliLicense::CcliLicense(SongLibrary *songs)
     : QObject(songs)
     , m_songs(songs)
+    , m_number(kSettingKey, tr("The saved license number"), [this] { return m_songs->library(); },
+               [this](const SavedText::Change &change) {
+                   emit reportChanged();
+                   if (change.value)   // the services are rendered again for it
+                       emit numberChanged(change.late || !readProblem().isEmpty() || !m_songs->library());
+               })
 {
     connect(songs, &SongLibrary::libraryChanged, this, &CcliLicense::reload);
     reload();
@@ -29,13 +35,8 @@ CcliLicense *CcliLicense::create(QQmlEngine *qml, QJSEngine *)
 
 void CcliLicense::reload()
 {
-    const Library *library = m_songs->library();
-    const QString number = library ? library->setting(kSettingKey) : QString();
     setReport({});   // a reason belongs to the library it happened in
-    if (number != m_number) {
-        m_number = number;
-        emit numberChanged();
-    }
+    m_number.open();
 }
 
 bool CcliLicense::setNumber(const QString &number)
@@ -50,7 +51,7 @@ bool CcliLicense::setNumber(const QString &number)
         setReport(tr("The library isn't open, so the license number can't be changed."));
         return false;
     }
-    if (next == m_number) {
+    if (m_number.holds(next)) {
         setReport({});   // nothing left unsaved
         return true;
     }
@@ -61,8 +62,7 @@ bool CcliLicense::setNumber(const QString &number)
         return false;
     }
     setReport({});
-    m_number = next;
-    emit numberChanged();
+    m_number.replace(next);
     return true;
 }
 

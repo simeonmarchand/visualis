@@ -1,5 +1,7 @@
 #pragma once
 
+#include "library/savedtext.h"
+
 #include <QObject>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
@@ -18,9 +20,12 @@ class CcliLicense : public QObject
     QML_SINGLETON
     // Empty when the church hasn't set one.
     Q_PROPERTY(QString number READ number NOTIFY numberChanged)
-    // The reason the last change wasn't saved, for Settings to show. Empty after a change that
-    // saved.
+    // The text that Settings shows. It says why the last change wasn't saved, or else it is readProblem. It is
+    // empty after a change is saved.
     Q_PROPERTY(QString report READ report NOTIFY reportChanged)
+    // Says why the library's number couldn't be read (#611). It is "" when the number was read. Until the
+    // number can be read, there is no number.
+    Q_PROPERTY(QString readProblem READ readProblem NOTIFY reportChanged)
     Q_PROPERTY(int maxLength READ maxLength CONSTANT)
 
 public:
@@ -30,8 +35,13 @@ public:
     // The instance SongLibrary owns, so QML and the renderers share one number.
     static CcliLicense *create(QQmlEngine *qml, QJSEngine *);
 
-    QString number() const { return m_number; }
-    QString report() const { return m_report; }
+    // Reads the number from the open library. If another program has locked the library, it retries until it
+    // can read the number.
+    void reload();
+
+    QString number() const { return m_number.value(); }
+    QString report() const { return m_report.isEmpty() ? readProblem() : m_report; }
+    QString readProblem() const { return m_number.problem(); }
     static int maxLength() { return kMaxLength; }
 
     // Makes `number` the license, with its spaces collapsed. "" clears it. It saves without
@@ -40,14 +50,15 @@ public:
     Q_INVOKABLE bool setNumber(const QString &number);
 
 signals:
-    void numberChanged();
+    // `keepLive` means that the operator didn't change the number: a retry read it, it couldn't be read, or the
+    // library closed. The live item must then stay as it is on screen.
+    void numberChanged(bool keepLive);
     void reportChanged();
 
 private:
-    void reload();
     void setReport(const QString &why);
 
     SongLibrary *m_songs;   // the parent
-    QString m_number;
-    QString m_report;
+    SavedText m_number;
+    QString m_report;   // why the last change wasn't saved
 };

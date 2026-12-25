@@ -11,6 +11,12 @@ using visualis::Library;
 ChurchLogo::ChurchLogo(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
+    , m_logo(visualis::kChurchLogoSetting, tr("The saved logo"), [this] { return library(); },
+             [this](const SavedText::Change &change) {
+                 emit reportChanged();
+                 if (change.value)
+                     emit assetIdChanged();
+             })
 {
     if (m_songs)
         connect(m_songs, &SongLibrary::libraryChanged, this, &ChurchLogo::reload);
@@ -22,25 +28,25 @@ ChurchLogo *ChurchLogo::create(QQmlEngine *qml, QJSEngine *)
     return new ChurchLogo(qml->singletonInstance<SongLibrary *>("Visualis.Ui", "SongLibrary"));
 }
 
+Library *ChurchLogo::library() const
+{
+    return m_songs ? m_songs->library() : nullptr;
+}
+
 void ChurchLogo::reload()
 {
-    const Library *library = m_songs ? m_songs->library() : nullptr;
-    const QString id = library ? library->setting(visualis::kChurchLogoSetting) : QString();
     setReport({});   // a reason belongs to the library it happened in
-    if (id != m_assetId) {
-        m_assetId = id;
-        emit assetIdChanged();
-    }
+    m_logo.open();
 }
 
 bool ChurchLogo::choose(const QString &id)
 {
-    Library *library = m_songs ? m_songs->library() : nullptr;
+    Library *library = this->library();
     if (!library) {
         setReport(tr("The library isn't open, so the logo can't be changed."));
         return false;
     }
-    if (id == m_assetId) {
+    if (m_logo.holds(id)) {
         setReport({});   // nothing left unsaved
         return true;
     }
@@ -51,8 +57,7 @@ bool ChurchLogo::choose(const QString &id)
         return false;
     }
     setReport({});
-    m_assetId = id;
-    emit assetIdChanged();
+    m_logo.replace(id);
     return true;
 }
 

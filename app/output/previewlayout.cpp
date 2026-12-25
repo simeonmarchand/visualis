@@ -25,6 +25,12 @@ constexpr int kMaxRetryMs = 2000;   // how far retries back off while the librar
 PreviewLayout::PreviewLayout(SongLibrary *songs, QObject *parent)
     : QObject(parent)
     , m_songs(songs)
+    , m_chosen(kSettingKey, tr("The preview's saved choice"),
+               [this] { return m_songs ? m_songs->library() : nullptr; }, [this](const SavedText::Change &change) {
+                   if (change.late)
+                       refresh();
+                   emit readProblemChanged();
+               })
 {
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, &PreviewLayout::save);
@@ -34,8 +40,7 @@ PreviewLayout::PreviewLayout(SongLibrary *songs, QObject *parent)
     connect(templates, &TemplateLibrary::libraryChanged, this, &PreviewLayout::readChoice);
     connect(templates, &TemplateLibrary::templatesChanged, this, &PreviewLayout::refresh);
     connect(templates, &TemplateLibrary::entriesChanged, this, &PreviewLayout::listOptions);
-    readChoice();
-    refresh();
+    reload();
     listOptions();
 }
 
@@ -59,7 +64,7 @@ void PreviewLayout::finish()
     Library::Transaction write(*library, Library::Transaction::Lock::Wait);
     QString error = write.ok() ? QString() : write.error();
     if (write.ok()) {
-        const Library::WriteNow saved = library->setSetting(kSettingKey, m_chosen);
+        const Library::WriteNow saved = library->setSetting(kSettingKey, m_chosen.value());
         error = saved.ok() ? write.commit() : saved.error;
     } else if (error.isEmpty()) {
         error = QStringLiteral("the library is in use by another program");
@@ -79,9 +84,9 @@ PreviewLayout *PreviewLayout::create(QQmlEngine *qml, QJSEngine *)
 
 void PreviewLayout::choose(const QString &id)
 {
-    if (id == m_chosen)
+    if (m_chosen.holds(id))
         return;
-    m_chosen = id;
+    m_chosen.replace(id);
     refresh();
     m_pending = true;
     m_retryMs = kFirstRetryMs;
@@ -99,7 +104,7 @@ void PreviewLayout::save()
         return;
     }
     // setSetting logs a failure. Shown either way: the choice lasts until quit.
-    if (library->setSetting(kSettingKey, m_chosen).busy()) {
+    if (library->setSetting(kSettingKey, m_chosen.value()).busy()) {
         m_retry.start(m_retryMs);
         m_retryMs = std::min(m_retryMs * 2, kMaxRetryMs);
         return;
@@ -122,21 +127,26 @@ void PreviewLayout::listOptions()
     emit optionsChanged();
 }
 
+void PreviewLayout::reload()
+{
+    readChoice();
+    refresh();
+}
+
 void PreviewLayout::readChoice()
 {
     // The library the pending choice was made in is closed by now; it isn't saved in this one.
     dropPending(QStringLiteral("another library was opened"));
-    Library *library = m_songs ? m_songs->library() : nullptr;
-    m_chosen = library ? library->setting(kSettingKey) : QString();
+    m_chosen.open();
 }
 
 void PreviewLayout::refresh()
 {
-    const QUuid id = QUuid::fromString(m_chosen);
+    const QUuid id = QUuid::fromString(m_chosen.value());
     Template drawn;   // a null id: the audience
     if (!id.isNull() && m_songs) {
         // Short of the pick, the stage output would draw Default; the preview shows the audience.
-        const TemplateChoice choice = chooseStageTemplate(m_songs->templateLibrary()->templates(), m_chosen);
+        const TemplateChoice choice = chooseStageTemplate(m_songs->templateLibrary()->templates(), m_chosen.value());
         if (choice.tmpl.id == id)
             drawn = choice.tmpl;
     }

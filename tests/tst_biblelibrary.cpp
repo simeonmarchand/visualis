@@ -1,5 +1,6 @@
 #include "otherprogram.h"
 #include "testbibles.h"
+#include "unreadabletable.h"
 
 #include "library/servicelist.h"
 #include "library/songlibrary.h"
@@ -7,6 +8,7 @@
 #include "live/livestate.h"
 #include "live/recovery.h"
 #include "service/servicestore.h"
+#include "song/songstore.h"
 #include "scripture/biblelibrary.h"
 #include "scripture/itempassage.h"
 #include "scripture/bundledsource.h"
@@ -1425,7 +1427,7 @@ private slots:
         pasted.licenseBasis = QStringLiteral("quotation_limits");
         pasted.attributionShort = QStringLiteral("NIV");
         QVERIFY(TranslationStore(*songs.library()).save(pasted).ok);
-        QVERIFY(TranslationStore(*songs.library()).setDefaultTranslation("NIV").ok);
+        QVERIFY(bibles.setDefaultTranslation("NIV"));
         openReading(songs, services, QStringLiteral("Acts 8:36"));
 
         const Content content = services.slidesFor(0).value(0).toMap().value("content").value<Content>();
@@ -1494,6 +1496,112 @@ private slots:
         QVERIFY(songs.openLibrary(folder));
         QCOMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
         QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("KJV"));
+    }
+
+    // #611. The app doesn't treat a choice that it can't read as a choice that was never made. A new pick
+    // replaces only the choice that it is for.
+    void unreadChoicesSayWhyAndANewPickReplacesOne()
+    {
+        SongLibrary songs;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        QVERIFY(songs.openLibrary(newLibrary()));
+        QCOMPARE(bibles.status(), QString());   // never chosen
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        QVERIFY(bibles.setFallbackTranslation("KJV"));
+        UnreadableTable settings(songs.library()->database(), "setting");
+        QVERIFY(settings.hide());
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read"));
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read"));
+        bibles.setBiblesPath(bibles.biblesPath());   // reads them again
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
+        QCOMPARE(bibles.fallbackTranslation(), QStringLiteral("BSB"));
+        QCOMPARE(bibles.translations().size(), 3);
+        QVERIFY2(bibles.status().contains("default translation couldn't be read"), qPrintable(bibles.status()));
+
+        QVERIFY(settings.restore());
+        QCOMPARE(songs.library()->setting(TranslationStore::kDefaultSetting), QStringLiteral("WEB"));
+        QVERIFY(bibles.setDefaultTranslation("KJV"));   // what stood in for it is a pick too
+        QCOMPARE(songs.library()->setting(TranslationStore::kDefaultSetting), QStringLiteral("KJV"));
+        QCOMPARE(songs.library()->setting(TranslationStore::kFallbackSetting), QStringLiteral("KJV"));
+        QVERIFY2(bibles.status().contains("fallback translation couldn't be read"), qPrintable(bibles.status()));
+        QVERIFY(bibles.setFallbackTranslation("WEB"));
+        QCOMPARE(bibles.status(), QString());
+    }
+
+    // #611. The retry changes what the next reading shows, but not the live reading. The live reading also stays
+    // the same after a song edit made between the end of the lock and the retry.
+    void aBusyReadOfTheChoicesIsTriedAgainAndLeavesTheLiveReading()
+    {
+        const QString folder = newLibrary();
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        openReading(songs, services, QStringLiteral("Acts 8:36"));
+        QVERIFY(useRollbackJournal(*songs.library()));
+        {
+            OtherProgram other(folder);
+            QVERIFY(other.holdExclusiveLock());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read.*in use"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read.*in use"));
+            bibles.setBiblesPath(bibles.biblesPath());
+            QVERIFY2(bibles.status().contains("default translation couldn't be read"), qPrintable(bibles.status()));
+        }
+        QCOMPARE(bibles.defaultTranslation(), QStringLiteral("KJV"));
+        QVERIFY(services.goLive(0));
+        const auto attribution = [&] { return live.content().regions.value("attribution").text; };
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+        emit songs.storedSongsChanged();   // as a song edit does
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+
+        QTRY_COMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
+        QCOMPARE(bibles.status(), QString());
+        QCOMPARE(bibles.translations().size(), 3);
+        QCOMPARE(attribution(), QStringLiteral("KJV"));
+        const QString id = services.openId();
+        live.clearService();
+        QVERIFY(services.openService(id));
+        QVERIFY(services.goLive(0));
+        QCOMPARE(attribution(), QStringLiteral("WEB"));
+    }
+
+    // #611 review. The retry renders the service again, but a live song stays as it is too, though another
+    // program changed it since it went live.
+    void aLateReadOfTheChoicesLeavesALiveSong()
+    {
+        const QString folder = newLibrary();
+        SongLibrary songs;
+        LiveState live;
+        BibleLibrary bibles(&songs, buildBibles({"KJV", "BSB", "WEB"}));
+        ServiceList services(&songs, &live);
+        services.followBibles(&bibles);
+        QVERIFY(songs.openLibrary(folder));
+        QVERIFY(bibles.setDefaultTranslation("WEB"));
+        QVERIFY(songs.createFromPaste("Joy", "Verse 1\nJoy to the world\n"));
+        QVERIFY(services.createService("Sunday"));
+        QVERIFY(services.addSong(songs.selectedId()));
+        QVERIFY(useRollbackJournal(*songs.library()));
+        {
+            OtherProgram other(folder);
+            QVERIFY(other.holdExclusiveLock());
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("default translation couldn't be read.*in use"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression("fallback translation couldn't be read.*in use"));
+            bibles.disconnect(&services);   // so that the service isn't rendered while its songs can't be read
+            bibles.setBiblesPath(bibles.biblesPath());
+        }
+        services.followBibles(&bibles);
+        QVERIFY(services.goLive(0));
+        std::optional<Song> song = songs.loadSong(QUuid::fromString(songs.selectedId()));
+        QVERIFY(song);
+        song->groups[0].slides[0] = QStringLiteral("Changed outside");
+        QVERIFY(SongStore(*songs.library()).saveAlone(*song, Library::Transaction::Lock::Wait).ok);
+        QTRY_COMPARE(bibles.defaultTranslation(), QStringLiteral("WEB"));
+        QCOMPARE(live.content().regions.value("main").text, QStringLiteral("Joy to the world"));
+        emit songs.storedSongsChanged();   // an edit of the song still reaches it
+        QCOMPARE(live.content().regions.value("main").text, QStringLiteral("Changed outside"));
     }
 
     void withNoLibraryNothingIsListedOrChanged()
@@ -1615,7 +1723,7 @@ private slots:
         };
 
         const ScriptureExpansion e =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY2(e.song, qPrintable(e.warnings.join('\n')));
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInSideBySideScriptureTemplateId());
@@ -1634,16 +1742,16 @@ private slots:
         QCOMPARE(content.regions.value("attribution_2").text, QStringLiteral("WEB"));
 
         // The layout and the translations are part of what's kept.
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(single.song);
         QCOMPARE(single.song->defaultTemplate, builtInScriptureTemplateId());
         QCOMPARE(columns(single, "main_2").trimmed(), QString());
         const ScriptureExpansion swapped =
-            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::SideBySide, {"WEB", "KJV"}), nullptr, templates, kWide, {});
         QVERIFY(swapped.song);
         QVERIFY(columns(swapped, "main").contains("Web doxology one."));
         const ScriptureExpansion alternating =
-            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(item, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY(alternating.song);
         QVERIFY(alternating.song->groups.last().label.endsWith("(WEB)"));
 
@@ -1653,9 +1761,9 @@ private slots:
         fixed.overrides = QJsonObject{
             {"template", builtInSideBySideScriptureTemplateId().toString(QUuid::WithoutBraces)}};
         const ScriptureExpansion pairedUp =
-            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(fixed, PassageLayout::SideBySide, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         const ScriptureExpansion takingTurns =
-            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide);
+            expander.expand(showing(fixed, PassageLayout::Alternating, {"KJV", "WEB"}), nullptr, templates, kWide, {});
         QVERIFY(pairedUp.song && takingTurns.song);
         QVERIFY(!columns(pairedUp, "main_2").trimmed().isEmpty());
         QCOMPARE(columns(takingTurns, "main_2").trimmed(), QString());
@@ -1677,11 +1785,11 @@ private slots:
             if (r.id.startsWith(QLatin1String("main")))
                 r.style.maxSize = r.style.minSize = 0.3;
         }
-        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion single = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(single.song);
 
         itempassage::setLayout(item.passage, PassageLayout::SideBySide);   // and the church's default only
-        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide);
+        const ScriptureExpansion e = expander.expand(item, nullptr, templates, kWide, {});
         QVERIFY(e.song);
         QVERIFY2(e.warnings.isEmpty(), qPrintable(e.warnings.join('\n')));
         QCOMPARE(e.song->defaultTemplate, builtInScriptureTemplateId());
@@ -1701,7 +1809,7 @@ private slots:
         templates[builtInScriptureTemplateId()].region("main")->style.maxSize = 0.16;
         templates[builtInScriptureTemplateId()].region("main")->style.minSize = 0.16;
         const auto slides = [&](QSize outputSize) {
-            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize);
+            const ScriptureExpansion e = expander.expand(item, nullptr, templates, outputSize, {});
             return e.song ? e.song->groups.size() : 0;
         };
 

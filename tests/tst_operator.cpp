@@ -13,6 +13,7 @@
 #include "library/missingmediasearch.h"
 #include "media/mediaresolve.h"
 #include "output/outputcontroller.h"
+#include "output/previewlayout.h"
 #include "output/testpattern.h"
 #include "library/servicelist.h"
 #include "library/sheetprinter.h"
@@ -1085,6 +1086,79 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(field, "editingFinished"));
         QCOMPARE(m_engine->singletonInstance<CcliLicense *>("Visualis.Ui", "CcliLicense")->number(), QStringLiteral("7654321"));
         QCOMPARE(field->property("text").toString(), QStringLiteral("7654321"));   // as saved
+    }
+
+    // #611. Settings, the Logo button and the preview's picker say when a setting couldn't be read.
+    void settingsThatCantBeReadSaySoWhereTheyreEdited()
+    {
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        const auto text = [](QQuickItem *in, const char *name) {
+            QQuickItem *found = findItem(in, name);
+            return found ? found->property("text").toString() : QStringLiteral("(not found)");
+        };
+        QCOMPARE(text(settings->contentItem(), "logoReport"), QString());
+        QCOMPARE(text(window->contentItem(), "logoButton"), QStringLiteral("No Logo"));
+        QVERIFY(!item(window, "previewReadProblem")->isVisible());
+
+        UnreadableTable settingTable(m_songs->library()->database(), "setting");
+        QVERIFY(settingTable.hide());
+        m_engine->singletonInstance<ChurchLogo *>("Visualis.Ui", "ChurchLogo")->reload();
+        m_songs->ccliLicenseSetting()->reload();
+        m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout")->reload();
+        const QString why = QStringLiteral("couldn't be read: ");
+        QVERIFY(text(settings->contentItem(), "logoReport").contains(why));
+        QVERIFY(text(settings->contentItem(), "ccliLicenseReport").contains(why));
+        QCOMPARE(text(window->contentItem(), "logoButton"), QStringLiteral("Logo Missing"));
+        QObject *tooltip = window->findChild<QObject *>("logoTooltip");
+        QVERIFY(tooltip && tooltip->property("text").toString().contains(why));
+        QTRY_VERIFY(item(window, "previewReadProblem")->isVisible());
+        QVERIFY(text(window->contentItem(), "previewReadProblem").contains(why));
+        QVERIFY(settingTable.restore());
+    }
+
+    // #611 review. A number that is read late doesn't replace what the operator is typing, and only what they
+    // typed is saved.
+    void aLateLicenseNumberLeavesWhatIsBeingTyped()
+    {
+        CcliLicense *license = m_songs->ccliLicenseSetting();
+        QVERIFY(license->setNumber("7654321"));
+        QQuickWindow *window = liveOperatorWindow();
+        auto *settings = window->findChild<QQuickWindow *>("settingsWindow");
+        QVERIFY(QMetaObject::invokeMethod(settings, "bringToFront", Q_ARG(QString, "General")));
+        QVERIFY(QTest::qWaitForWindowActive(settings));
+        QQuickItem *field = findItem(settings->contentItem(), "ccliLicense");
+        QTRY_VERIFY(field->isVisible());
+        const auto type = [&](const char *keys) {
+            for (const char *c = keys; *c; ++c)
+                QTest::keyClick(settings, *c);
+        };
+        const auto startUnread = [&] {
+            UnreadableTable settingTable(m_songs->library()->database(), "setting");
+            const bool hidden = settingTable.hide();
+            license->reload();
+            field->forceActiveFocus();
+            return hidden && settingTable.restore() && field->property("text").toString().isEmpty();
+        };
+
+        QVERIFY(startUnread());
+        type("111");
+        license->reload();   // reads it, as the retry does
+        QCOMPARE(license->number(), QStringLiteral("7654321"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111"));
+        type("222");
+        QTest::keyClick(settings, Qt::Key_Return);
+        QCOMPARE(license->number(), QStringLiteral("111222"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111222"));
+
+        // Typing that was taken back isn't a pick of no number.
+        QVERIFY(startUnread());
+        type("1");
+        license->reload();
+        QTest::keyClick(settings, Qt::Key_Backspace);
+        QTest::keyClick(settings, Qt::Key_Return);
+        QCOMPARE(license->number(), QStringLiteral("111222"));
+        QCOMPARE(field->property("text").toString(), QStringLiteral("111222"));
     }
 
     void shiftLetterJumpsToAGroup()

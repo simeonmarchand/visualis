@@ -205,19 +205,17 @@ TranslationStore::Result TranslationStore::registerBundled(const QList<BundledTr
 
 // A choice that no longer holds (turned off, renamed, removed) reads as the built-in one, so
 // scripture never asks for a translation the church no longer has.
-QString TranslationStore::defaultTranslation() const
+QString TranslationStore::usableDefault(const QList<BibleTranslation> &all, const QString &chosen)
 {
-    const std::optional<BibleTranslation> t = find(list(), m_library.setting(QString::fromLatin1(kDefaultSetting)));
+    const std::optional<BibleTranslation> t = find(all, chosen);
     return t && t->enabled ? t->abbrev : QString::fromLatin1(kDefaultTranslation);
 }
 
 // Always a bundled translation when one is registered: a "BSB" that's the church's own (the
 // bundled one skipped for it) would need the network.
-QString TranslationStore::fallbackTranslation() const
+QString TranslationStore::usableFallback(const QList<BibleTranslation> &all, const QString &chosen)
 {
-    const QList<BibleTranslation> all = list();
-    for (const QString &abbrev : {m_library.setting(QString::fromLatin1(kFallbackSetting)),
-                                  QString::fromLatin1(kFallbackTranslation)})
+    for (const QString &abbrev : {chosen, QString::fromLatin1(kFallbackTranslation)})
         if (const std::optional<BibleTranslation> t = find(all, abbrev); t && t->bundled())
             return t->abbrev;
     for (const BibleTranslation &t : all)   // bundled first

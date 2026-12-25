@@ -68,11 +68,13 @@ public:
     // named in `skipped`.
     Result registerBundled(const QList<BundledTranslation> &bundled);
 
-    // The stored choice while it holds: the default a registered, enabled translation, the
-    // fallback a registered bundled one. Otherwise KJV for the default; for the fallback the
-    // bundled BSB, or else the first registered bundled translation.
-    QString defaultTranslation() const;
-    QString fallbackTranslation() const;
+    // Returns the translation to use when `chosen` is stored under kDefaultSetting or kFallbackSetting and `all`
+    // holds the library's translations. It returns `chosen` if that is valid. A valid default is registered and
+    // enabled. A valid fallback is registered and bundled. Otherwise the default is KJV, and the fallback is the
+    // bundled BSB, or else the first registered bundled translation. The caller reads the setting, so that the
+    // caller can detect a failed read (#611).
+    static QString usableDefault(const QList<BibleTranslation> &all, const QString &chosen);
+    static QString usableFallback(const QList<BibleTranslation> &all, const QString &chosen);
     // A registered, enabled translation.
     Result setDefaultTranslation(const QString &abbrev);
     // A registered bundled translation: the fallback has to be there with no network.
