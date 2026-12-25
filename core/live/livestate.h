@@ -391,9 +391,6 @@ public:
     BackgroundLayer background() const;
     // The layer with the transition it arrived with, for the crash journal.
     const BackgroundLayer &storedBackground() const { return m_background; }
-    // Whether Show Background or fade_background last un-cleared the background already in the layer. False
-    // when a pick did (#605): while that background loads, only a Show brings back the one on screen.
-    bool backgroundShownAgain() const { return m_backgroundShownAgain; }
     // The player couldn't show `asset` after all (its file went, or it won't decode) and is
     // still showing `showing`'s asset: the layer goes back to `showing` (its cleared state and
     // transition from before the pick too), so it says what the outputs show,
@@ -619,7 +616,6 @@ private:
     bool m_lowerThirdCleared = false;
     Content m_lowerThird;   // the lower-third layer shown (#385), independent of content and background
     BackgroundLayer m_background;
-    bool m_backgroundShownAgain = false;
     Transitions m_operator;              // each layer's operator transition, remembered while unset
     bool m_operatorOn[2] = {false, false};   // by Layer
     BackgroundRef m_serviceDefault;

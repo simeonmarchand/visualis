@@ -532,6 +532,46 @@ private slots:
         QVERIFY(!m_live->backgroundCleared());
     }
 
+    // #605: a Show from before the clear doesn't count. A pick that goes through another background and
+    // back to the loading one in one step (a macro) is still a pick.
+    void anEarlierShowDoesNotBringTheOldOneBack_data()
+    {
+        QTest::addColumn<int>("picksSince");   // backgrounds shown between the Show and the load
+        QTest::addColumn<bool>("asMacro");
+        QTest::newRow("just before, as a macro") << 0 << true;
+        QTest::newRow("just before, one by one") << 0 << false;
+        QTest::newRow("several picks ago, as a macro") << 3 << true;
+        QTest::newRow("several picks ago, one by one") << 3 << false;
+    }
+    void anEarlierShowDoesNotBringTheOldOneBack()
+    {
+        QFETCH(int, picksSince);
+        QFETCH(bool, asMacro);
+        QUuid onScreen = add(false, "/media/a");
+        const QUuid b = add(false, "/media/b"), c = add(false, "/media/c");
+        show(onScreen, kCut);
+        m_live->clearBackground();
+        m_live->showBackground();
+        for (int i = 0; i < picksSince; ++i) {
+            onScreen = add(false, QStringLiteral("/media/since%1").arg(i));
+            show(onScreen, kCut);
+        }
+        QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        m_live->clearBackground();
+        {
+            std::optional<LiveState::Batch> batch;
+            if (asMacro)
+                batch.emplace(*m_live);
+            QVERIFY(m_live->setBackground(BackgroundRef::media(c), kCut));
+            QVERIFY(m_live->setBackground(BackgroundRef::media(b), kCut));
+        }
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+        sourceFor("/media/b")->fail("damaged");
+        QCOMPARE(m_live->background().background.mediaAsset(), onScreen);
+        QVERIFY(m_live->backgroundCleared());
+        QVERIFY(front().opacity == 0 || m_player->opacity() == 0);
+    }
+
     // #605, #537: a second pick lets the cleared layer's sound fade out, as a first pick does. That
     // holds whether the picked file is loading or waits for an earlier cut's sound.
     void aSecondPickLetsTheClearedSoundFadeOut_data()

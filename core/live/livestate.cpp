@@ -517,7 +517,7 @@ void LiveState::showBackground()
         return;
     m_background.cleared = false;
     m_background.forceFade = false;
-    m_backgroundShownAgain = true;
+    m_background.shownAgain = true;
     sendChanged();
 }
 
@@ -527,7 +527,7 @@ bool LiveState::fadeBackground()
         return false;
     m_background.cleared = !m_background.cleared;
     m_background.forceFade = true;
-    m_backgroundShownAgain = !m_background.cleared;
+    m_background.shownAgain = !m_background.cleared;
     sendChanged();
     return true;
 }
@@ -581,8 +581,6 @@ bool LiveState::takeBackground(const BackgroundRef &background, const Transition
     const QUuid from = background.mediaAsset().isNull() ? QUuid() : playlist;
     if (background == m_background.background) {
         // Already live: no restart and no new transition, but a cleared one comes back.
-        if (m_background.cleared)
-            m_backgroundShownAgain = false;
         m_background.cleared = false;
         m_background.forceFade = false;
         m_background.playlist = from;
@@ -756,6 +754,7 @@ void LiveState::clearBackground()
         return;
     m_background.cleared = true;
     m_background.forceFade = false;
+    m_background.shownAgain = false;
     sendChanged();
 }
 
@@ -777,6 +776,7 @@ void LiveState::clearAll()
         if (!m_background.cleared)
             m_background.forceFade = false;
         m_background.cleared = true;
+        m_background.shownAgain = false;
         sendChanged();
     }
     emit allCleared();

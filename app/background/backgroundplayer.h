@@ -68,7 +68,8 @@ public:
 // background to LiveState::backgroundFailed(), so the layer reports what's showing and why.
 // Clearing fades the whole layer out with the layer's transition, or cuts, and keeps it playing so
 // showing it again is instant. A pick that un-clears the layer while the cleared layer's sound
-// still fades out waits for that sound to fade (#537). A dip or push also clears and shows with a
+// still fades out waits for that sound to fade (#537). Picking the loading background again after a
+// clear keeps the cleared one hidden, but Show Background brings it back (#605). A dip or push also clears and shows with a
 // fade, because there is no second picture to dip to or push against, only the layer and black. The
 // text layer clears with its own kind, because its clear is a change to an empty slide (#414).
 class BackgroundPlayer : public QObject
@@ -218,9 +219,9 @@ private:
     };
 
     void layerChanged();
-    // Applies the layer's clear, which sets its opacity and its sound. `replacesFront` says the
-    // layer now has a background other than the one in front. If that background un-clears the
-    // layer, this hides the cleared background first.
+    // Applies the layer's clear, which sets its opacity and its sound. `replacesFront` says a pick put a
+    // background other than the one in front in the layer. If that pick un-clears the layer, this hides
+    // the cleared background first. It's false for a Show while the pick loads, which shows the front again.
     void applyClear(const visualis::BackgroundLayer &layer, const visualis::Transition &drawn, bool replacesFront);
     void hideFront();
     // A pick that un-clears the layer while the cleared layer's sound still fades out holds the

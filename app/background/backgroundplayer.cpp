@@ -265,7 +265,7 @@ void BackgroundPlayer::layerChanged()
     // The pick that's pending was picked again after a clear (#605). It un-clears the layer as a new
     // pick does. In a hold the layer is still cleared, and the hold's end un-clears it.
     const bool pickedAgain = !newBackground && m_pending && !holdingClear() && m_cleared && !layer.cleared
-                             && !m_live->backgroundShownAgain();
+                             && !layer.shownAgain;
     const bool replacesFront = (newBackground || pickedAgain)
                                && layer.background != m_slots[m_front]->layer.background;
     const bool startsHold = replacesFront && m_cleared && !layer.cleared && (heard(0) || heard(1));
@@ -461,6 +461,7 @@ void BackgroundPlayer::refuse(const QUuid &asset, const QString &why)
     BackgroundLayer old = front.layer;
     old.cleared = m_frontCleared;
     old.forceFade = false;
+    old.shownAgain = false;
     // In a playlist, a paused still stays paused. A pause pressed while the failed pick loaded also
     // stays, or the run would continue after the operator stopped it (#574).
     const bool stopped = !old.playlist.isNull() && (old.paused || m_live->storedBackground().paused);
