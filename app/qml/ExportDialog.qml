@@ -5,13 +5,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Visualis.Ui
 
-// Shows the running slide export (#606) and its result. Main asks for the folder first.
+// Shows a running export and its result: File > Export Library… (#352), one item's Export… (#430) or its Export
+// Slides as Images… (#606). Main asks for the folder first.
 VDialog {
     id: dialog
-    readonly property int status: SlideExporter.status
-    title: SlideExporter.title
-    iconName: status === SlideExporter.Failed ? "alert-circle" : "folder"
-    iconColor: status === SlideExporter.Failed ? Theme.warning : Theme.accent
+    required property ExportJob job
+    // Whether the dialog was closed while the export ran. ExportBanner then shows the export until this opens again.
+    property bool hidden: false
+    title: job.title
+    iconName: job.status === ExportJob.Failed ? "alert-circle" : "folder"
+    iconColor: job.status === ExportJob.Failed ? Theme.warning : Theme.accent
     preferredWidth: 520
     // An export can run and end during a service, so the live keys keep working while this is open.
     duringService: true
@@ -19,6 +22,8 @@ VDialog {
     // While an export runs, Cancel stops it. Hide, Esc and the close button close the dialog so the operator can
     // run the service. The export continues, and a banner shows it.
     closePolicy: Popup.CloseOnEscape
+    onOpened: hidden = false
+    onClosed: hidden = job.running
 
     contentItem: ScrollView {
         implicitHeight: Math.min(reportText.implicitHeight, 320)
@@ -28,11 +33,11 @@ VDialog {
 
         Label {
             id: reportText
-            objectName: "slideExportReport"
+            objectName: "exportReport"
             width: dialog.availableWidth
-            text: SlideExporter.running
-                  ? SlideExporter.report + "\nHide this window to keep working. The export goes on, and a banner shows when it's done."
-                  : SlideExporter.report
+            text: dialog.job.running
+                  ? dialog.job.report + "\nHide this window to keep working. The export goes on, and a banner shows when it's done."
+                  : dialog.job.report
             font: Theme.fontBody
             color: Theme.textSecondary
             wrapMode: Text.WordWrap
@@ -43,28 +48,28 @@ VDialog {
         VButton {
             text: "Cancel"
             variant: "secondary"
-            visible: SlideExporter.running
-            onClicked: SlideExporter.cancel()
+            visible: dialog.job.running
+            onClicked: dialog.job.cancel()
         }
         VButton {
-            objectName: "hideSlideExport"
+            objectName: "hideExport"
             text: "Hide"
             variant: "secondary"
-            visible: SlideExporter.running
+            visible: dialog.job.running
             onClicked: dialog.close()
         }
         VButton {
             text: "Show in Finder"
             variant: "secondary"
-            visible: dialog.status === SlideExporter.Done
-            onClicked: SlideExporter.showFolder()
+            visible: dialog.job.status === ExportJob.Done
+            onClicked: dialog.job.showFolder()
         }
 
         Item { Layout.fillWidth: true }
 
         VButton {
             text: "Done"
-            visible: !SlideExporter.running
+            visible: !dialog.job.running
             onClicked: dialog.close()
         }
     }

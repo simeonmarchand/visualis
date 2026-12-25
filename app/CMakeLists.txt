@@ -140,8 +140,7 @@ qt_add_qml_module(visualis_ui
         qml/PasteSongDialog.qml
         qml/PastePassageDialog.qml
         qml/ImportReportDialog.qml
-        qml/ExportLibraryDialog.qml
-        qml/SlideExportDialog.qml
+        qml/ExportDialog.qml
         qml/SlideExportCanvas.qml
         qml/PrintDialog.qml
         qml/SongUsageDialog.qml
@@ -200,6 +199,7 @@ qt_add_qml_module(visualis_ui
         qml/SongSessionView.qml
         qml/TransitionControls.qml
         qml/Banners.qml
+        qml/ExportBanner.qml
         qml/EditView.qml
         qml/ItemHeaderRow.qml
         qml/ReflowView.qml
@@ -297,6 +297,7 @@ qt_add_qml_module(visualis_ui
         library/savedtext.h library/savedtext.cpp
         library/listdiff.h
         library/librarybackup.h library/librarybackup.cpp
+        library/exportjob.h library/exportjob.cpp
         library/libraryexporter.h library/libraryexporter.cpp
         library/libraryimporter.h library/libraryimporter.cpp
         library/libraryworker.h library/libraryworker.cpp

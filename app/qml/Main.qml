@@ -452,7 +452,7 @@ ApplicationWindow {
         onExportTemplateRequested: {
             root.bringForward()
             const editor = themeView.templateEditor
-            exportItemFolderDialog.ask(ExportItem.Template, editor.templateId, editor.name)
+            exportItemFolderDialog.ask(exportLibraryDialog, ExportItem.Template, editor.templateId, editor.name)
         }
         canPrint: root.printTarget !== null
         onPrintRequested: {
@@ -545,19 +545,12 @@ ApplicationWindow {
     FolderDialog {
         id: exportItemFolderDialog
         objectName: "exportItemFolderDialog"
+        property ExportDialog exportDialog   // its job does the export
         property int kind: ExportItem.Service
         property string itemId: ""
         property string itemTitle: ""
-        property bool asPictures: false
-        function ask(kind: int, itemId: string, itemTitle: string) {
-            asPictures = false
-            openFor(kind, itemId, itemTitle)
-        }
-        function askForSlides(kind: int, itemId: string, itemTitle: string) {
-            asPictures = true
-            openFor(kind, itemId, itemTitle)
-        }
-        function openFor(kind: int, itemId: string, itemTitle: string) {
+        function ask(exportDialog: ExportDialog, kind: int, itemId: string, itemTitle: string) {
+            exportItemFolderDialog.exportDialog = exportDialog
             exportItemFolderDialog.kind = kind
             exportItemFolderDialog.itemId = itemId
             exportItemFolderDialog.itemTitle = itemTitle
@@ -565,12 +558,8 @@ ApplicationWindow {
         }
         title: "Choose where to export \"" + itemTitle + "\""
         onAccepted: {
-            if (asPictures) {
-                if (SlideExporter.exportItem(kind, itemId, itemTitle, selectedFolder))
-                    slideExportDialog.open()
-            } else if (LibraryExporter.exportItem(kind, itemId, itemTitle, selectedFolder)) {
-                exportLibraryDialog.open()
-            }
+            if (exportDialog.job.exportItem(kind, itemId, itemTitle, selectedFolder))
+                exportDialog.open()
         }
     }
     SongUsageDialog {
@@ -581,15 +570,15 @@ ApplicationWindow {
         id: printDialog
         objectName: "printDialog"
     }
-    ExportLibraryDialog {
+    ExportDialog {
         id: exportLibraryDialog
         objectName: "exportLibraryDialog"
+        job: LibraryExporter
     }
-    SlideExportDialog {
+    ExportDialog {
         id: slideExportDialog
         objectName: "slideExportDialog"
-        onOpened: banners.slideExportHidden = false
-        onClosed: banners.slideExportHidden = SlideExporter.running
+        job: SlideExporter
     }
     // This is below everything else in the window, and it's there only while an export runs.
     Loader {
@@ -738,8 +727,8 @@ ApplicationWindow {
             id: banners
             onDisplaySettingsRequested: settings.bringToFront("Displays")
             libraryImportRunning: LibraryImporter.running && !importLibraryDialog.visible
-            onSlideExportDetailsRequested: slideExportDialog.open()
-            onSlideExportDismissed: slideExportHidden = false
+            libraryExport: exportLibraryDialog
+            slideExport: slideExportDialog
             onLibraryImportDetailsRequested: importLibraryDialog.open()
         }
 
@@ -772,8 +761,8 @@ ApplicationWindow {
                 }
                 onPlanningCenterSettingsRequested: settings.bringToFront("Planning Center")
                 onPreserviceCheckRequested: preserviceDialog.check()
-                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(kind, itemId, title)
-                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.askForSlides(kind, itemId, title)
+                onExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(exportLibraryDialog, kind, itemId, title)
+                onSlidesExportRequested: (kind, itemId, title) => exportItemFolderDialog.ask(slideExportDialog, kind, itemId, title)
                 onPrintRequested: (kind, itemId, title) => printDialog.ask(kind, itemId, title)
             }
 

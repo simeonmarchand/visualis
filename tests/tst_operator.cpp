@@ -6,6 +6,7 @@
 #include "library/grouplibrary.h"
 #include "library/librarybackup.h"
 #include "library/libraryexporter.h"
+#include "library/slideexporter.h"
 #include "library/libraryimporter.h"
 #include "library/librarylocation.h"
 #include "library/libraryrestore.h"
@@ -90,6 +91,16 @@ QString exportOneSong(const QString &parent)
     const LibraryExportResult result = exportLibrary(library->databasePath(), library->mediaPath(), parent,
                                                      QDateTime::currentDateTimeUtc());
     return result.ok() ? result.folder : QString();
+}
+
+// A worker's job that waits for `release`, or until it's stopped.
+LibraryWorker::Job waitFor(const std::shared_ptr<std::atomic_bool> &release)
+{
+    return [release](const std::atomic_bool &stop) {
+        QDeadlineTimer deadline(20'000);
+        while (!*release && !stop && !deadline.hasExpired())
+            QThread::msleep(5);
+    };
 }
 
 } // namespace
@@ -770,7 +781,82 @@ private slots:
         QCOMPARE(QFileInfo(exporter->folder()).absolutePath(), QFileInfo(folder.path()).absoluteFilePath());
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
-        QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+        QCOMPARE(outcome->findChild<QObject *>("exportReport")->property("text").toString(), exporter->report());
+    }
+
+    // #613. An export can run during a service, so the live keys work while its dialog is open. The dialog's X
+    // hides it, and a banner then shows the export and how it ended.
+    void theLiveKeysWorkDuringALibraryExportAndItsReportStaysInReach()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *exporter = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        const auto release = std::make_shared<std::atomic_bool>(false);
+        exporter->setBeforeExport(waitFor(release));
+        const auto unhook = qScopeGuard([&] {
+            exporter->cancel();
+            exporter->setBeforeExport({});
+        });
+        QObject *dialog = window->findChild<QObject *>("exportLibraryDialog");
+        startLibraryExport(window, folder.path());
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(exporter->running());
+        QTest::keyClick(window, Qt::Key_PageDown);
+        QCOMPARE(m_live->slideIndex(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("dialogClose"), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(exporter->running());
+        QObject *banner = window->findChild<QObject *>("libraryExportBanner");
+        QVERIFY(banner);
+        QVERIFY(banner->property("visible").toBool());
+        QCOMPARE(banner->property("text").toString(),
+                 QStringLiteral("Exporting the library: Writing songs, services, templates, presentations and media."));
+        *release = true;
+        QTRY_COMPARE(banner->property("text").toString(), QStringLiteral("Library exported."));
+        QVERIFY(banner->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("exportDetails"), "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!banner->property("visible").toBool());
+        QCOMPARE(dialog->findChild<QObject *>("exportReport")->property("text").toString(), exporter->report());
+    }
+
+    // #613. Each running export has its own banner, so one doesn't hide the other.
+    void twoExportsAtOnceEachHaveABanner()
+    {
+        QTemporaryDir folder;
+        QQuickWindow *window = liveOperatorWindow();
+        auto *library = m_engine->singletonInstance<LibraryExporter *>("Visualis.Ui", "LibraryExporter");
+        auto *slides = m_engine->singletonInstance<SlideExporter *>("Visualis.Ui", "SlideExporter");
+        const auto never = std::make_shared<std::atomic_bool>(false);
+        library->setBeforeExport(waitFor(never));
+        slides->setBeforeExport(waitFor(never));
+        const auto unhook = qScopeGuard([&] {
+            library->cancel();
+            slides->cancel();
+        });
+        QObject *libraryDialog = window->findChild<QObject *>("exportLibraryDialog");
+        QObject *slidesDialog = window->findChild<QObject *>("slideExportDialog");
+        QObject *libraryBanner = window->findChild<QObject *>("libraryExportBanner");
+        QObject *slidesBanner = window->findChild<QObject *>("slideExportBanner");
+        startLibraryExport(window, folder.path());
+        QTRY_VERIFY(libraryDialog->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);   // the same as Hide
+        QTRY_VERIFY(libraryBanner->property("visible").toBool());
+        QVERIFY(!slidesBanner->property("visible").toBool());
+
+        QVERIFY(slides->exportItem(ExportItem::Kind::Song, m_songs->selectedId(), "Amazing Grace",
+                                   QUrl::fromLocalFile(folder.path())));
+        QVERIFY(QMetaObject::invokeMethod(slidesDialog, "open"));
+        QTRY_VERIFY(slidesDialog->property("opened").toBool());
+        QVERIFY(libraryBanner->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(slidesDialog->findChild<QObject *>("hideExport"), "clicked"));
+        QTRY_VERIFY(slidesBanner->property("visible").toBool());
+        QVERIFY(libraryBanner->property("visible").toBool());
+
+        library->cancel();   // the end of one leaves the other's banner alone
+        QTRY_COMPARE(libraryBanner->property("text").toString(), QStringLiteral("Export cancelled. See Details."));
+        QCOMPARE(slidesBanner->property("text").toString(), QStringLiteral("Exporting the song's slides: 0 of 3"));
     }
 
     // #432. File > Print… prints what the mode shows. In Show it prints the open service. In Edit and Reflow
@@ -6101,6 +6187,16 @@ private slots:
     }
 
 private:
+    // Chooses File > Export Library… and picks `folder`.
+    static void startLibraryExport(QQuickWindow *window, const QString &folder)
+    {
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("exportLibraryAction"), "trigger"));
+        QObject *dialog = window->findChild<QObject *>("exportLibraryFolderDialog");
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(dialog->setProperty("selectedFolder", QUrl::fromLocalFile(folder)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "accept"));
+    }
+
     using OperatorHarness::item;   // beside item(int) above
 
     bool waitForImport()

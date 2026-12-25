@@ -558,7 +558,7 @@ private slots:
         click(window, item(window, "songsTab"));
         QObject *dialog = window->findChild<QObject *>("slideExportDialog");
         QObject *banner = window->findChild<QObject *>("slideExportBanner");
-        QObject *ok = window->findChild<QObject *>("slideExportOk");
+        QObject *ok = banner->findChild<QObject *>("exportOk");
         QTemporaryDir out;
         const auto exportHidden = [&] {
             release = false;
@@ -569,7 +569,7 @@ private slots:
             QVERIFY(folder->setProperty("selectedFolder", QUrl::fromLocalFile(out.path())));
             QVERIFY(QMetaObject::invokeMethod(folder, "accept"));
             QTRY_VERIFY(dialog->property("opened").toBool());
-            QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("hideSlideExport"), "clicked"));
+            QVERIFY(QMetaObject::invokeMethod(dialog->findChild<QObject *>("hideExport"), "clicked"));
             QTRY_VERIFY(!dialog->property("visible").toBool());
             QVERIFY(!window->property("dialogOpen").toBool());
             QTRY_VERIFY(banner->property("visible").toBool());
@@ -595,7 +595,7 @@ private slots:
                      QString("Slides exported, but some things aren't in the pictures. See Details."));
         QCOMPARE(banner->property("tone").toString(), QString("warning"));
         QVERIFY(!ok->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("slideExportDetails"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(banner->findChild<QObject *>("exportDetails"), "clicked"));
         QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(!banner->property("visible").toBool());
         QVERIFY(window->property("liveKeysEnabled").toBool());

@@ -370,7 +370,8 @@ You can export a single service, song, presentation or template, along with the 
 
 1. In the sidebar, right-click the service, song or presentation and choose **Export…**. To export a template, open it in Theme mode and choose **File > Export Template…**. You can't export the built-in templates, because every Mac already has them.
 2. Pick a folder, such as one on a USB drive. Visualis makes a new folder inside it, named after the item. The new folder for a service holds its songs, presentations, media, backgrounds and templates.
-3. On the other Mac, choose **File > Import Library…** and pick the new folder.
+3. To keep working during the export, choose **Hide**. A banner shows the export and tells you when it's done. The keys and the clicker work the whole time. **File > Export Library…** works the same way.
+4. On the other Mac, choose **File > Import Library…** and pick the new folder.
 
 Before you export, check what the other Mac will and won't get:
 
