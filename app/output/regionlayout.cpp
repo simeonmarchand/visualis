@@ -1,6 +1,7 @@
 #include "output/regionlayout.h"
 
 #include "output/lineplacement.h"
+#include "output/scrollline.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -195,7 +196,7 @@ public:
         // Text doesn't draw an empty line after a break at the very end.
         if (m_marked.text.endsWith(QChar(QChar::LineSeparator)))
             m_marked.text.chop(1);
-        if (!region.styled)
+        if (!region.styled && region.style.isList())
             m_layout.setMarkers(listMarkers(region.style.list, m_marked.text));
     }
 
@@ -323,6 +324,8 @@ QList<QRectF> lineBars(const ContentRegion &region, QSizeF outputSize, int start
 
 bool textIsCut(const ContentRegion &region, QSize outputSize)
 {
+    if (textScrolls(region))
+        return false;   // all of it comes past
     const RegionText text(region, outputSize);
     if (!text.hasRoom())
         return !region.text.isEmpty();

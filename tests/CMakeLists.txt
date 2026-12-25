@@ -128,6 +128,8 @@ visualis_add_test(tst_regionlayout Qt6::Quick visualis_ui visualis_uiplugin visu
 target_include_directories(tst_regionlayout PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_textlist Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
 target_include_directories(tst_textlist PRIVATE ${CMAKE_SOURCE_DIR}/app)
+visualis_add_test(tst_textscroll Qt6::Quick visualis_ui visualis_uiplugin visualis_core)
+target_include_directories(tst_textscroll PRIVATE ${CMAKE_SOURCE_DIR}/app)
 visualis_add_test(tst_translations visualis_core)
 visualis_add_test(tst_propresenter visualis_core)
 visualis_add_test(tst_converterfinder visualis_core)

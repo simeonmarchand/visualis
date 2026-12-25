@@ -191,7 +191,7 @@ public:
     int horizontalAlignment() const;
     int verticalAlignment() const;
     int fontCapitalization() const;
-    bool isList() const { return list != TextList::None; }
+    bool isList() const { return list != TextList::None && !scroll.enabled(); }
     double boxPadding() const;
     // Clears the rotation and the flips.
     void setUpright();
