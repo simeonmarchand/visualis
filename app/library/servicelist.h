@@ -3,6 +3,7 @@
 #include "live/liveitem.h"
 #include "live/preflight.h"
 #include "live/preservicecheck.h"
+#include "live/rendereditem.h"
 #include "media/mediaresolve.h"
 #include "presentation/decksource.h"
 #include "presentation/presentation.h"
@@ -249,18 +250,19 @@ public:
     // it out. Refused, with `report` saying why, over itempassage's caps.
     Q_INVOKABLE bool setReadingPastedText(const QString &serviceId, const QString &itemId, const QString &abbrev,
                                           const QString &text);
-    // A reading as stored, what it expands to (its verses, translation and warnings), and its
-    // slides as the grid has them (#206).
-    struct Reading {
-        visualis::ServiceItem item;
-        visualis::ScriptureExpansion expansion;
-        visualis::LiveItem live;
-    };
     // Reading `itemId` of the open service, for the passage editor; none for another kind.
-    std::optional<Reading> reading(const QUuid &itemId) const;
+    std::optional<visualis::RenderedItem> reading(const QUuid &itemId) const;
     // A reading expanded and rendered with the library's templates, the same way the service's
     // readings are. It also works for a reading in no service (#416).
-    Reading expandReading(const visualis::ServiceItem &item) const;
+    visualis::RenderedItem expandReading(const visualis::ServiceItem &item) const;
+    // A service as stored and its items as they would go live, for printing (#432). It doesn't have to
+    // be open. Returns none if it isn't in the library.
+    struct RenderedService {
+        visualis::Service service;
+        QList<visualis::RenderedItem> items;   // one for each of the service's
+        visualis::MediaSnapshot media;         // for the videos' lengths
+    };
+    std::optional<RenderedService> renderedService(const QUuid &id) const;
     // Resolving a placeholder (#55). Requires the stored item to still be an unresolved
     // placeholder inside the transaction so an external link is never overwritten. Linking an
     // imported song remembers its Planning Center id on the library song, so it matches at
@@ -500,7 +502,7 @@ private:
     // A presentation item's deck goes in `decks` when the item names one (#347).
     std::optional<visualis::Song> songFor(const visualis::ServiceItem &item, QList<visualis::DeckSource> *decks = nullptr) const;
     // A reading expanded and rendered, as buildLiveItems and reading() both need it.
-    Reading expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
+    visualis::RenderedItem expandReading(const visualis::ServiceItem &item, const visualis::TemplateSet &templates) const;
     // Applies `edit` to the stored copy of service `id`, whether or not it is open. It does
     // not wait on another program's lock. If that lock is held, the report is `busy`. `edit`
     // returns false to save nothing. If the service is open, its view refreshes. If LiveState
@@ -535,6 +537,10 @@ private:
     QUuid runningServiceId() const;
     // `keep`, when given, stands in for the item with its id: the copy on screen (#176).
     void rebuild(const visualis::LiveItem *keep = nullptr);
+    // Renders the service's items from the library. Puts a presentation item's deck in `decks`, as songFor
+    // does.
+    QList<visualis::RenderedItem> renderItems(const visualis::Service &service,
+                                              QList<visualis::DeckSource> *decks = nullptr) const;
     QList<visualis::LiveItem> buildLiveItems(const visualis::Service &service,
                                              QList<visualis::DeckSource> *decks = nullptr) const;
     void startPreflight();

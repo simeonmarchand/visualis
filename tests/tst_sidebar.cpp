@@ -5,6 +5,7 @@
 
 #include "library/libraryexporter.h"
 #include "library/medialibrary.h"
+#include "library/sheetprinter.h"
 #include "library/presentationlibrary.h"
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
@@ -512,6 +513,31 @@ private slots:
         QVERIFY(chooseExport(window, "exportSong"));
         m_songs->select(songs[0]);
         exportInto(window, "Song exported", "songs/", "Song 2");
+    }
+
+    // #432. Print… in each menu prints the item the menu was opened for, even if the selection changes while
+    // the dialog is open.
+    void aServicesMenuPrintsIt()
+    {
+        QQuickWindow *window = serviceOperatorWindow();   // Sunday, open
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->createService("Christmas"));
+        click(window, item(window, "servicesTab"));
+        click(window, item(window, "drillBack"));
+        rightClick(window, serviceRow(window, sunday));
+        QTRY_VERIFY(window->findChild<QObject *>("serviceMenu")->property("visible").toBool());
+        QVERIFY(m_services->openId() != sunday);
+        printFrom(window, "printService", "Sunday", true);
+    }
+
+    void aSongsMenuPrintsIt()
+    {
+        const QStringList songs = makeSongs({"Song 1", "Song 2"});
+        QQuickWindow *window = activeOperatorWindow();
+        click(window, item(window, "songsTab"));
+        rightClick(window, item(window, "librarySong1"));
+        QTRY_VERIFY(window->findChild<QObject *>("songRowMenu")->property("visible").toBool());
+        printFrom(window, "printSong", "Song 2", false, [&] { m_songs->select(songs[0]); });
     }
 
     void aPresentationTilesMenuExportsIt()
@@ -1885,6 +1911,37 @@ private:
         QObject *report = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(report->property("visible").toBool());
         QCOMPARE(report->property("title").toString(), outcome);
+    }
+
+    // Chooses menu item `name`, which opens the Print dialog for `title`, and prints. Checks that the PDF is
+    // named after `title`, and that the dialog closes once the PDF app has the PDF. `meanwhile` runs while
+    // the dialog is open.
+    void printFrom(QQuickWindow *window, const QString &name, const QString &title, bool isService,
+                   const std::function<void()> &meanwhile = {})
+    {
+        QTemporaryDir out;
+        QStringList opened;
+        auto *printer = m_engine->singletonInstance<SheetPrinter *>("Visualis.Ui", "SheetPrinter");
+        printer->setFolder(out.path());
+        printer->setOpener([&opened](const QString &path) {
+            opened << path;
+            return true;
+        });
+        const auto unhook = qScopeGuard([printer] { printer->setOpener([](const QString &) { return false; }); });
+        QObject *action = window->findChild<QObject *>(name);
+        QVERIFY(action && action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Print \"%1\"").arg(title));
+        auto *words = window->findChild<QQuickItem *>("printWords");
+        QCOMPARE(words->isVisible(), isService);
+        QVERIFY(!words->property("checked").toBool());
+        if (meanwhile)
+            meanwhile();
+        click(window, item(window, "printOpenPdf"));
+        QTRY_COMPARE(opened, QStringList{out.filePath(title + ".pdf")});
+        QTRY_VERIFY(!dialog->property("visible").toBool());
     }
 
     // Shows the Media tab's presentations and returns the first tile.

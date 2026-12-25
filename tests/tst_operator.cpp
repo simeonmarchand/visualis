@@ -15,6 +15,7 @@
 #include "output/outputcontroller.h"
 #include "output/testpattern.h"
 #include "library/servicelist.h"
+#include "library/sheetprinter.h"
 #include "library/songlibrary.h"
 #include "library/templateeditor.h"
 #include "library/templatelibrary.h"
@@ -769,6 +770,113 @@ private slots:
         QObject *outcome = window->findChild<QObject *>("exportLibraryDialog");
         QVERIFY(outcome->property("visible").toBool());
         QCOMPARE(window->findChild<QObject *>("exportLibraryReport")->property("text").toString(), exporter->report());
+    }
+
+    // #432. File > Print… prints what the mode shows. In Show it prints the open service. In Edit and Reflow
+    // it prints the song being edited. It prints nothing in Theme, or while a reading is edited.
+    void printMenuPrintsWhatTheModeShows()
+    {
+        Song song;
+        song.title = QStringLiteral("Joy");
+        song.groups = {Group{QUuid::createUuid(), QStringLiteral("Verse 1"), {}, {QStringLiteral("line")}}};
+        QVERIFY(m_songs->saveSong(song).ok);
+        const QString songId = song.id.toString(QUuid::WithoutBraces);
+        QQuickWindow *window = loadOperatorWindow();
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        QObject *action = window->findChild<QObject *>("printAction");
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QVERIFY(action && dialog);
+        QVERIFY(services->openId().isEmpty());
+        QVERIFY(!action->property("enabled").toBool());
+        QVERIFY(services->createService("Sunday"));
+        const auto printed = [&]() -> QString {
+            if (!QMetaObject::invokeMethod(action, "trigger")
+                || !QTest::qWaitFor([&] { return dialog->property("opened").toBool(); }))
+                return QStringLiteral("no dialog");
+            const QString title = dialog->property("title").toString();
+            QMetaObject::invokeMethod(dialog, "close");
+            return QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }) ? title
+                                                                                          : QStringLiteral("still open");
+        };
+        QCOMPARE(printed(), "Print \"Sunday\"");
+        for (const char *mode : {"edit", "reflow"}) {
+            QVERIFY(QMetaObject::invokeMethod(window, "openSongIn", Q_ARG(QString, songId), Q_ARG(QString, mode)));
+            QTRY_COMPARE(window->property("mode").toString(), QString(mode));
+            QCOMPARE(printed(), "Print \"Joy\"");
+        }
+        QVERIFY(window->setProperty("editingReading", true));
+        QVERIFY(!action->property("enabled").toBool());
+        QVERIFY(window->setProperty("editingReading", false));
+        QVERIFY(QMetaObject::invokeMethod(window, "setMode", Q_ARG(QString, "theme")));
+        QTRY_VERIFY(!action->property("enabled").toBool());
+    }
+
+    // #432. The dialog prints a service's words if the operator asks for them. It stays open to say what went
+    // wrong. Cancel stops the print.
+    void printDialogPrintsTheWordsAndShowsProblems()
+    {
+        QTemporaryDir out;
+        QQuickWindow *window = loadOperatorWindow();
+        auto *services = m_engine->singletonInstance<ServiceList *>("Visualis.Ui", "ServiceList");
+        auto *printer = m_engine->singletonInstance<SheetPrinter *>("Visualis.Ui", "SheetPrinter");
+        printer->setFolder(out.path());
+        printer->setOpener([](const QString &) { return false; });
+        QVERIFY(services->createService("Sunday"));
+        QVERIFY(services->addText(services->openId(), "Welcome", "Good morning"));
+        QVERIFY(m_songs->createFromPaste("Gone", "[Verse 1]\nline"));
+        const QString gone = m_songs->selectedId();
+        QVERIFY(services->addSong(gone));
+        QVERIFY(m_songs->removeSong(gone));
+        QObject *dialog = window->findChild<QObject *>("printDialog");
+        QObject *button = window->findChild<QObject *>("printOpenPdf");
+        QObject *problem = window->findChild<QObject *>("printReport");
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(!problem->property("visible").toBool());
+        QVERIFY(window->findChild<QObject *>("printWords")->setProperty("checked", true));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(!button->property("enabled").toBool());   // until this one is done
+        QTRY_VERIFY(!printer->running());
+        QVERIFY(dialog->property("visible").toBool());
+        QVERIFY(problem->property("visible").toBool());
+        QCOMPARE(problem->property("text").toString(), printer->report());
+        QVERIFY(button->property("enabled").toBool());
+        QFile pdf(out.filePath("Sunday.pdf"));
+        QVERIFY(pdf.open(QIODevice::ReadOnly));
+        QVERIFY(pdf.readAll().contains("/Count 2"));   // the words are on a second page
+
+        QStringList opened;
+        printer->setOpener([&opened](const QString &path) {
+            opened << path;
+            return true;
+        });
+        // The PDF is open, but the dialog stays open to name the song that is missing from it.
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_COMPARE(printer->status(), SheetPrinter::Status::Done);
+        QCOMPARE(opened.size(), 1);
+        QVERIFY(dialog->property("visible").toBool());
+        QVERIFY2(problem->property("text").toString().contains("\"Gone\": it isn't in the library"),
+                 qPrintable(problem->property("text").toString()));
+        QVERIFY(!button->property("visible").toBool());
+        QObject *cancel = window->findChild<QObject *>("printCancel");
+        QCOMPARE(cancel->property("text").toString(), QStringLiteral("Done"));
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        opened.clear();
+
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printAction"), "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        printer->setBeforePrint([](const std::atomic_bool &stop) {
+            QDeadlineTimer deadline(10'000);
+            while (!stop && !deadline.hasExpired())
+                QThread::msleep(5);
+        });
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(window->findChild<QObject *>("printCancel"), "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!printer->running());
+        QCOMPARE(opened, QStringList());
+        QCOMPARE(printer->report(), QString());   // forgotten for the next time the dialog opens
     }
 
     // #430. File > Export Template… exports Theme mode's template. It is disabled for a built-in template,

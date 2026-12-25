@@ -108,7 +108,7 @@ void PassageEditor::reload()
         return;
     }
     m_stale = false;
-    const std::optional<ServiceItem> before = m_reading ? std::optional(m_reading->item) : std::nullopt;
+    const std::optional<ServiceItem> before = m_reading ? std::optional(m_reading->item()) : std::nullopt;
     const QString titleBefore = title();
     m_reading = m_services ? m_services->reading(m_itemId) : std::nullopt;
     const QList<LiveSlide> shown = m_reading ? m_reading->live.slides : QList<LiveSlide>{};
@@ -138,8 +138,8 @@ void PassageEditor::reload()
         m_regionId = tmpl.regions.value(0).id;
     emit changed();
     emit selectionChanged();
-    if (!m_reading || !before || before->id != m_reading->item.id
-        || readingReference(*before) != readingReference(m_reading->item))
+    if (!m_reading || !before || before->id != m_reading->item().id
+        || readingReference(*before) != readingReference(m_reading->item()))
         emit fieldsReset();
     // Not with fieldsReset: a reading with a body can be retitled while its reference stays (#256).
     if (title() != titleBefore)
@@ -148,12 +148,12 @@ void PassageEditor::reload()
 
 QString PassageEditor::title() const
 {
-    return m_reading ? m_reading->item.title : QString();
+    return m_reading ? m_reading->item().title : QString();
 }
 
 QString PassageEditor::reference() const
 {
-    return m_reading ? readingReference(m_reading->item) : QString();
+    return m_reading ? readingReference(m_reading->item()) : QString();
 }
 
 QStringList PassageEditor::warnings() const
@@ -166,7 +166,7 @@ QVariantList PassageEditor::translations() const
     QVariantList out;
     if (!m_reading)
         return out;
-    const QJsonObject &passage = m_reading->item.passage;
+    const QJsonObject &passage = m_reading->item().passage;
     const QStringList shownIn = m_reading->expansion.translations;
     QStringList own = itempassage::translations(passage);
     // The single layout shows its first only, so only that one is ticked: ticking another
@@ -196,7 +196,7 @@ QVariantList PassageEditor::translations() const
         const bool pastable = t.value("source").toString() == QLatin1String("Pasted");
         const bool pasted = pastable && !itempassage::pastedText(passage, abbrev).isEmpty();
         // Pasted for other verses than the reading names now (#210): kept, never shown.
-        const bool pastedForOther = pasted && !itempassage::pastedFits(passage, abbrev, readingReference(m_reading->item));
+        const bool pastedForOther = pasted && !itempassage::pastedFits(passage, abbrev, readingReference(m_reading->item()));
         QString status;
         if (!t.value("ready").toBool())
             status = t.value("status").toString();
@@ -212,7 +212,7 @@ QVariantList PassageEditor::translations() const
         if (pastedForOther) {
             status = tr("Pasted for %1, not %2")
                          .arg(shownReference(itempassage::pastedFor(passage, abbrev)),
-                              shownReference(readingReference(m_reading->item)));
+                              shownReference(readingReference(m_reading->item())));
             if (!shown && !showingFor.isEmpty())
                 status += tr("; showing %1").arg(showingFor);
         }
@@ -233,12 +233,12 @@ QVariantList PassageEditor::translations() const
 
 bool PassageEditor::ownTranslations() const
 {
-    return m_reading && !itempassage::translations(m_reading->item.passage).isEmpty();
+    return m_reading && !itempassage::translations(m_reading->item().passage).isEmpty();
 }
 
 QString PassageEditor::layout() const
 {
-    return itempassage::layoutName(m_reading ? itempassage::layout(m_reading->item.passage) : PassageLayout::Single);
+    return itempassage::layoutName(m_reading ? itempassage::layout(m_reading->item().passage) : PassageLayout::Single);
 }
 
 QVariantList PassageEditor::verses() const
@@ -246,7 +246,7 @@ QVariantList PassageEditor::verses() const
     QVariantList out;
     if (!m_reading)
         return out;
-    const QHash<QString, SlideBreak> moved = itempassage::breaks(m_reading->item.passage);
+    const QHash<QString, SlideBreak> moved = itempassage::breaks(m_reading->item().passage);
     for (const ReadingVerse &v : m_reading->expansion.verses)
         out << QVariantMap{{"id", v.id}, {"number", v.number}, {"text", v.text}, {"slide", v.slide},
                            {"startsSlide", v.startsSlide}, {"continued", v.continued},
@@ -256,14 +256,14 @@ QVariantList PassageEditor::verses() const
 
 bool PassageEditor::breaksMoved() const
 {
-    return m_reading && !itempassage::breaks(m_reading->item.passage).isEmpty();
+    return m_reading && !itempassage::breaks(m_reading->item().passage).isEmpty();
 }
 
 bool PassageEditor::setReference(const QString &text)
 {
     if (!m_reading)
         return false;
-    if (text.trimmed() == readingReference(m_reading->item))
+    if (text.trimmed() == readingReference(m_reading->item()))
         return true;
     return m_services->setReadingReference(m_services->openId(), itemId(), text);
 }
@@ -296,14 +296,14 @@ bool PassageEditor::setPastedText(const QString &abbrev, const QString &text)
 QString PassageEditor::pastedText(const QString &abbrev) const
 {
     // Text for other verses isn't offered to edit: saved again, it would show as these (#210).
-    if (!m_reading || !itempassage::pastedFits(m_reading->item.passage, abbrev, readingReference(m_reading->item)))
+    if (!m_reading || !itempassage::pastedFits(m_reading->item().passage, abbrev, readingReference(m_reading->item())))
         return {};
-    return itempassage::pastedText(m_reading->item.passage, abbrev);
+    return itempassage::pastedText(m_reading->item().passage, abbrev);
 }
 
 QString PassageEditor::pastedFor(const QString &abbrev) const
 {
-    return pastedText(abbrev).isEmpty() ? QString() : itempassage::pastedFor(m_reading->item.passage, abbrev);
+    return pastedText(abbrev).isEmpty() ? QString() : itempassage::pastedFor(m_reading->item().passage, abbrev);
 }
 
 QString PassageEditor::activeSlideKey() const
