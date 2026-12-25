@@ -45,7 +45,7 @@
 //    how long each slide stays, in whole seconds from 1 to 3600, and what follows the last slide,
 //    "startOver" or "nextItem". "then" is omitted when the last slide stays on screen. "advance" is
 //    omitted when the item doesn't move by itself. It isn't style, so resetAll keeps it.
-//    Its "slides", {"<slideKey()>": 20}, has the seconds for each slide whose time differs from "seconds"
+//    Its "slides", {"<slideKey()>": 20}, has the seconds for each slide that has its own time
 //    (#602). The times are stored here and not on the slides, because a deck's slides have no overrides of
 //    their own, and a song's overrides apply in every service. Omitted when no slide has its own time.
 //    A key can name a slide the item doesn't have now. It has no effect, and is kept in case the slide comes back.

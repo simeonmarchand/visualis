@@ -12,7 +12,8 @@ import Visualis.Ui
 // Edit reverts every item. The view that opens the menu selects the slides in the session first. For
 // slides of several songs, the menu asks first and SongLibrary makes the change. For one song, every item
 // is disabled unless the session holds exactly those slides. It doesn't hold them if the slide isn't a
-// song slide or if the session refused the selection.
+// song slide or if the session refused the selection. Time on Screen (#602) changes the service item, not
+// the song, so it also works for a slide that isn't a song slide.
 Item {
     id: root
 
@@ -171,7 +172,7 @@ Item {
         objectName: "showSlideMenu"
         minimumWidth: 200
 
-        // Every item below is disabled then, except Time on Screen.
+        // Every item below is disabled then.
         VMenuItem {
             objectName: "showSlideMenuRefusal"
             text: root.refusal
@@ -242,8 +243,9 @@ Item {
             text: "Time on Screen…"
             visible: root.timed !== null
             height: visible ? implicitHeight : 0
-            enabled: oneItem && root.timed.item.advanceSeconds > 0
-            toolTip: root.timed === null || enabled ? ""
+            // After a refusal the slide's key can name another slide, now or once a held edit is saved.
+            enabled: root.refusal === "" && oneItem && root.timed.item.advanceSeconds > 0
+            toolTip: root.timed === null || root.refusal !== "" || enabled ? ""
                 : oneItem ? "This item has no slide timer. Set one first with Slide timer… in the item's menu in the service list."
                 : "The selected slides aren't all in this item."
             onTriggered: timeDialog.openFor(root.timed)
