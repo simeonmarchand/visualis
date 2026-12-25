@@ -79,6 +79,7 @@ qt_add_qml_module(visualis_ui
         qml/StageTimerList.qml
         qml/StageTimerDialog.qml
         qml/StageTimerStrip.qml
+        qml/SlideTimerRow.qml
         qml/StageTimerReading.qml
         qml/SideWindow.qml
         qml/SettingsWindow.qml
@@ -107,6 +108,7 @@ qt_add_qml_module(visualis_ui
         qml/ServicePane.qml
         qml/LengthDialog.qml
         qml/PlannedLengthDialog.qml
+        qml/SlideTimerDialog.qml
         qml/ChoiceMenu.qml
         qml/TemplateChoiceMenu.qml
         qml/DeckImportStatus.qml
@@ -226,6 +228,8 @@ qt_add_qml_module(visualis_ui
         live/savedlistmodel.h live/savedlistmodel.cpp
         live/stagemessages.h live/stagemessages.cpp
         live/stagetimers.h live/stagetimers.cpp
+        live/slidetimer.h live/slidetimer.cpp
+        live/countdown.h live/countdown.cpp
         live/slidelabels.h live/slidelabels.cpp
         live/plancomparison.h live/plancomparison.cpp
         live/preservicecheckqml.h live/preservicecheckqml.cpp

@@ -95,9 +95,9 @@ qsizetype insertionIndex(const QList<ServiceItem> &items, const QUuid &anchor, b
     return std::min(fallback, items.size());
 }
 
-bool onlyPlannedLengthDiffers(ServiceItem before, const ServiceItem &after)
+bool onlyRunSettingsDiffer(ServiceItem before, const ServiceItem &after)
 {
-    overrides::setOwnPlannedSeconds(before.overrides, overrides::ownPlannedSeconds(after.overrides));
+    overrides::takeRunSettings(before.overrides, after.overrides);
     return before == after;
 }
 
@@ -1054,7 +1054,7 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
         return false;
     }
     const QString busy = tr("The planned length wasn't changed: the library is in use by another program. Try again.");
-    const bool saved = applyToOpenItem(
+    return applyToOpenItem(
         itemUuid,
         [&](Service &s, qsizetype i) {
             if (s.items[i].kind == ServiceItem::Kind::Header)
@@ -1063,9 +1063,33 @@ bool ServiceList::setItemPlannedLength(const QString &serviceId, const QString &
             return QString();
         },
         busy);
-    if (saved && m_report == busy)
-        setReport({});   // the try again worked
-    return saved;
+}
+
+bool ServiceList::setItemAdvance(const QString &serviceId, const QString &itemId, int seconds, const QString &then)
+{
+    const QUuid itemUuid = requireItem(serviceId, itemId);
+    if (itemUuid.isNull())
+        return false;
+    std::optional<SlideAdvance> chosen;
+    if (seconds != 0) {
+        const auto after = advanceThenFromName(then);
+        if (!validAdvanceSeconds(seconds) || !after) {
+            setReport(after ? tr("Nothing was changed: a slide can stay for 1 second to 1 hour.")
+                            : tr("Nothing was changed: that isn't a choice for after the last slide."));
+            return false;
+        }
+        chosen = SlideAdvance{seconds, *after};
+    }
+    const QString busy = tr("The slide timer wasn't changed: the library is in use by another program. Try again.");
+    return applyToOpenItem(
+        itemUuid,
+        [&](Service &s, qsizetype i) {
+            if (s.items[i].kind == ServiceItem::Kind::Header)
+                return tr("Nothing was changed: a header has no slides.");
+            overrides::setSlideAdvance(s.items[i].overrides, chosen);
+            return QString();
+        },
+        busy);
 }
 
 bool ServiceList::setItemBackground(const QString &serviceId, const QString &itemId, const QString &backgroundId)
@@ -1261,6 +1285,8 @@ bool ServiceList::applyToOpenItem(const QUuid &itemId, const std::function<QStri
         busy);
     if (!saved && !refusal.isEmpty())
         setReport(refusal);
+    else if (saved && m_report == busy)
+        setReport({});   // the try again worked
     return saved;
 }
 
@@ -1323,10 +1349,10 @@ ServiceStore::Result ServiceList::applyToStored(const QUuid &id, const ServiceSt
         return r;
     // An edit that changes or removes the kept live item takes in the item as stored, as an
     // edit of any live item does; what another program changed before doesn't count. A planned
-    // length (#562) changes nothing on screen, so the item stays kept.
+    // length (#562) or a slide timer (#377) changes nothing on screen, so the item stays kept.
     if (const qsizetype i = findItem(saved.items, m_keptLive); keptBefore && (i < 0 || saved.items[i] != *keptBefore)) {
-        if (m_live && i >= 0 && onlyPlannedLengthDiffers(*keptBefore, saved.items[i]))
-            m_live->updatePlannedLength(saved.items[i]);
+        if (m_live && i >= 0 && onlyRunSettingsDiffer(*keptBefore, saved.items[i]))
+            m_live->updateRunSettings(saved.items[i]);
         else
             dropKeptLive();   // also so the next Bibles change freezes the edited reading again
     }
@@ -1852,7 +1878,7 @@ void ServiceList::followLive()
     const QUuid item = m_live->itemId();
     if (item == m_lastLiveItem)
         return;
-    m_lastLiveItem = item;
+    const QUuid previous = std::exchange(m_lastLiveItem, item);
     if (!m_keptLive.isNull() && item != m_keptLive) {
         const QUuid kept = m_keptLive;
         const bool frozen = m_frozenReading == kept;
@@ -1863,8 +1889,17 @@ void ServiceList::followLive()
         if (frozen)
             takeInStoredCopy(kept);
     }
-    if (const int index = openLiveIndex(); index >= 0)
+    const int index = openLiveIndex();
+    if (index < 0)
+        return;
+    if (!m_live->inAutoStep()) {
         setSelection(index);
+    } else if (m_selected >= 0 && m_open->items[m_selected].id == previous) {
+        // Nobody asked for an automatic step (#377). The selection follows only from the item that was live,
+        // and what Show lists stays.
+        m_selected = index;
+        emit selectionChanged();
+    }
 }
 
 void ServiceList::takeInStoredCopy(const QUuid &itemId)
@@ -1969,6 +2004,7 @@ QVariantList ServiceList::items() const
         const bool songPlaceholder = it.kind == ServiceItem::Kind::Placeholder && snapshotSong(it.importSnapshot);
         const qint64 length = runningTime(it, m_media).value_or(0);
         const int importedLength = importedSeconds(it);
+        const auto advance = overrides::slideAdvance(it.overrides);
         list.append(QVariantMap{{"id", braceless(it.id)}, {"kind", kindName(it.kind)}, {"title", it.title},
                                 {"body", it.kind == ServiceItem::Kind::Text ? it.body : QString()},
                                 {"songId", it.kind == ServiceItem::Kind::Song ? braceless(it.ref) : QString()},
@@ -1992,6 +2028,9 @@ QVariantList ServiceList::items() const
                                 {"plannedSeconds", plannedSeconds(it)},
                                 {"ownPlannedSeconds", overrides::ownPlannedSeconds(it.overrides).value_or(0)},
                                 {"importedLength", importedLength > 0 ? durationText(importedLength * 1000LL) : QString()},
+                                {"advanceSeconds", advance ? advance->seconds : 0},
+                                {"advanceThen", advanceThenName(advance ? advance->then : SlideAdvance::Then::Stay)},
+                                {"advanceText", advance ? advanceText(*advance) : QString()},
                                 {"referenceTemplateId", it.kind == ServiceItem::Kind::Scripture
                                                             ? braceless(itempassage::referenceTemplate(it.passage))
                                                             : QString()},

@@ -1,5 +1,7 @@
 #include "live/stagemessages.h"
 
+#include "media/mediaasset.h"
+
 #include <QQmlEngine>
 
 #include <algorithm>
@@ -68,10 +70,5 @@ bool StageMessages::edit(const QString &id, const QString &text, int clearAfter)
 
 QString StageMessages::timeText(int seconds)
 {
-    const int minutes = seconds / 60, rest = seconds % 60;
-    if (minutes == 0)
-        return rest == 1 ? tr("1 second") : tr("%1 seconds").arg(rest);
-    if (rest == 0)
-        return minutes == 1 ? tr("1 minute") : tr("%1 minutes").arg(minutes);
-    return tr("%1 min %2 s").arg(minutes).arg(rest);
+    return lengthInWords(seconds);
 }

@@ -38,7 +38,7 @@ qt_add_library(visualis_core STATIC
     template/templatejson.h template/templatejson.cpp
     template/templatestore.h template/templatestore.cpp
     live/liveitem.h live/liveitem.cpp
-    live/livestate.h live/livestate.cpp
+    live/livestate.h live/livestate.cpp live/livelookahead.cpp
     live/slidechange.h live/slidechange.cpp
     live/savedlist.h live/savedliststore.h
     live/slidelabel.h live/slidelabel.cpp
@@ -81,6 +81,7 @@ qt_add_library(visualis_core STATIC
     presentation/presentationjson.h presentation/presentationjson.cpp
     presentation/presentationsong.h presentation/presentationsong.cpp
     service/service.h service/service.cpp
+    service/slideadvance.h service/slideadvance.cpp
     service/servicestore.h service/servicestore.cpp
     service/servicejson.h service/servicejson.cpp
     service/servicetotals.h service/servicetotals.cpp

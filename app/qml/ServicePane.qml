@@ -131,8 +131,21 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        model: pane.rows
         boundsBehavior: Flickable.StopAtBounds
+        // A new model scrolls the list to the top, which is correct for another service or filter. After a
+        // change to the service shown, the list returns to its previous position. MediaPane does the same.
+        readonly property var rows: pane.rows
+        property string shownList: ""
+        function showRows() {
+            const shown = ServiceList.openId + "\n" + pane.itemFilter
+            const y = shown === shownList ? contentY - originY : 0
+            shownList = shown
+            model = rows
+            forceLayout()
+            contentY = originY + Math.max(0, Math.min(y, contentHeight - height))
+        }
+        onRowsChanged: showRows()
+        Component.onCompleted: showRows()
         ScrollBar.vertical: VScrollBar {}
 
         delegate: Item {
@@ -906,6 +919,13 @@ ColumnLayout {
             enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
             onTriggered: plannedLengthDialog.openFor(itemMenu.serviceId, itemMenu.item)
         }
+        // Moves the item through its slides by itself (#377).
+        VMenuItem {
+            objectName: "itemSlideTimer"
+            text: "Slide timer…"
+            enabled: itemMenu.item !== null && itemMenu.item.kind !== "header"
+            onTriggered: slideTimerDialog.openFor(itemMenu.serviceId, itemMenu.item)
+        }
         // The item's own media is missing or damaged (#100). A song's or group's own background
         // is changed in the song editor.
         VMenuSeparator {}
@@ -1027,6 +1047,7 @@ ColumnLayout {
     }
 
     PlannedLengthDialog { id: plannedLengthDialog }
+    SlideTimerDialog { id: slideTimerDialog }
 
     DeleteConfirm {
         id: deleteDialog

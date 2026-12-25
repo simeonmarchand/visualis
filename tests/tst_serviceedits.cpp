@@ -2,6 +2,7 @@
 #include "live/itemtiming.h"
 #include "live/livestate.h"
 #include "service/servicestore.h"
+#include "template/overrides.h"
 
 #include <QElapsedTimer>
 #include <QImage>
@@ -715,6 +716,74 @@ private slots:
         // The dialog stays open to try again, so the report goes once that works.
         QVERIFY(other.releaseLock());
         QVERIFY(m_services->setItemPlannedLength(sunday, itemId(0), 240));
+        QCOMPARE(m_services->report(), QString());
+    }
+
+    // The item's slide timer (#377). An edit of the live item's timer reaches the live copy, and nothing
+    // on screen changes.
+    void anItemsSlideTimerIsSetAndRemoved()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        QVERIFY(m_services->addHeader(sunday, "Worship"));
+        const QString welcome = itemId(0);
+        const auto row = [&](const char *field) { return m_services->items()[0].toMap().value(field); };
+        const auto stored = [&] {
+            const auto service = ServiceStore(*m_songs->library()).load(QUuid::fromString(sunday));
+            return overrides::slideAdvance(service->items[0].overrides);
+        };
+        const auto live = [&] { return overrides::slideAdvance(m_live->item().source->overrides); };
+        QCOMPARE(row("advanceSeconds").toInt(), 0);
+        QCOMPARE(row("advanceThen").toString(), QStringLiteral("stay"));
+        QCOMPARE(row("advanceText").toString(), QString());
+
+        QVERIFY(m_services->goLive(0));
+        const Content content = m_live->content();
+        QSignalSpy wentLive(m_live, &LiveState::slideWentLive);
+        const SlideAdvance loop{10, SlideAdvance::Then::StartOver};
+        QVERIFY(m_services->setItemAdvance(sunday, welcome, 10, "startOver"));
+        QCOMPARE(row("advanceSeconds").toInt(), 10);
+        QCOMPARE(row("advanceThen").toString(), QStringLiteral("startOver"));
+        QCOMPARE(row("advanceText").toString(), QStringLiteral("Each slide stays for 10 seconds, then it starts over"));
+        QCOMPARE(stored(), loop);
+        QCOMPARE(live(), loop);
+
+        for (const int bad : {-1, 3601}) {
+            QVERIFY(!m_services->setItemAdvance(sunday, welcome, bad, "stay"));
+            QVERIFY2(m_services->report().contains("1 hour"), qPrintable(m_services->report()));
+        }
+        QVERIFY(!m_services->setItemAdvance(sunday, welcome, 10, "explode"));
+        QVERIFY(!m_services->setItemAdvance(sunday, itemId(1), 10, "stay"));
+        QVERIFY2(m_services->report().contains("header"), qPrintable(m_services->report()));
+        QCOMPARE(stored(), loop);
+
+        QVERIFY(m_services->setItemAdvance(sunday, welcome, 0, "startOver"));
+        QCOMPARE(row("advanceSeconds").toInt(), 0);
+        QCOMPARE(stored(), std::nullopt);
+        QCOMPARE(live(), std::nullopt);
+        QCOMPARE(m_live->content(), content);
+        QCOMPARE(m_live->slideIndex(), 0);
+        QCOMPARE(wentLive.count(), 0);
+    }
+
+    void settingASlideTimerWhileTheLibraryIsBusyFailsAtOnce()
+    {
+        QVERIFY(m_services->createService("Sunday"));
+        const QString sunday = m_services->openId();
+        QVERIFY(m_services->addText(sunday, "Welcome", "Good morning"));
+        QTRY_VERIFY(!m_services->preflightChecking());
+        OtherProgram other(m_dir.filePath(QString::number(m_libraries)));
+        QVERIFY(other.holdWriteLock());
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!m_services->setItemAdvance(sunday, itemId(0), 10, "stay"));
+        QVERIFY2(m_services->report().contains("in use by another program"), qPrintable(m_services->report()));
+        QVERIFY_DIDNT_WAIT_ON_LOCK(t.elapsed());
+        QCOMPARE(m_services->items()[0].toMap().value("advanceSeconds").toInt(), 0);
+
+        QVERIFY(other.releaseLock());
+        QVERIFY(m_services->setItemAdvance(sunday, itemId(0), 10, "stay"));
         QCOMPARE(m_services->report(), QString());
     }
 

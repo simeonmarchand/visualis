@@ -5,6 +5,7 @@
 #include "template/templatejson.h"
 
 #include <QLoggingCategory>
+#include <QScopedValueRollback>
 
 #include <algorithm>
 #include <utility>
@@ -117,7 +118,7 @@ bool LiveState::show(const LiveItem &item, int index)
     return valid;
 }
 
-void LiveState::enterItem(const LiveItem &item, int index)
+void LiveState::enterItem(const LiveItem &item, int index, EmptyBackground empty)
 {
     m_live = item;
     // A library song or a looked-up passage (#416) came from no service.
@@ -127,7 +128,7 @@ void LiveState::enterItem(const LiveItem &item, int index)
     m_heldBack.clear();
     m_failedDefault = {};   // one try per item: the file may be back
     m_index = index;
-    enterSlide();
+    enterSlide(empty);
     // Log only kind, title, and slide index — never lyrics, scripture verses, or body text (#355).
     const QString title = m_live.song.title.isEmpty() ? QStringLiteral("(untitled)") : m_live.song.title;
     const QString where = m_index >= 0
@@ -173,15 +174,20 @@ bool LiveState::restore(const LiveItem &item, int index, bool textCleared, const
     return true;
 }
 
-void LiveState::updatePlannedLength(const ServiceItem &item)
+void LiveState::updateRunSettings(const ServiceItem &item)
 {
     if (!m_live.source || m_live.id() != item.id)
         return;
-    // The live copy takes both lengths too, so rendering that copy again doesn't bring old ones back.
-    overrides::setOwnPlannedSeconds(m_live.source->overrides, overrides::ownPlannedSeconds(item.overrides));
+    takeRunSettings(item);
+    emit changed();
+}
+
+void LiveState::takeRunSettings(const ServiceItem &item)
+{
+    // The live copy takes them too, so rendering that copy again doesn't restore the old ones.
+    overrides::takeRunSettings(m_live.source->overrides, item.overrides);
     m_live.source->importSnapshot = item.importSnapshot;   // has Planning Center's length
     m_itemClock.updatePlanned(*m_live.source);
-    emit changed();
 }
 
 bool LiveState::restoreItemTiming(const LiveItemTiming &timing)
@@ -243,6 +249,8 @@ void LiveState::replaceLive(const LiveItem &item)
                                                         : QStringLiteral("this arrangement has no slides"));
         m_heldBack = QStringLiteral("\"%1\" can't be shown as it is now (%2), so the audience still sees it as it was.")
                          .arg(m_live.song.title, why);
+        if (m_live.source && item.source)   // these change nothing on screen
+            takeRunSettings(*item.source);
         return;
     }
     const LiveSlide *prevLiveSlide = currentLiveSlide();
@@ -307,68 +315,35 @@ bool LiveState::goToServiceItem(const QUuid &id, const QList<LiveItem> &items,
     return true;
 }
 
-void LiveState::showItem(int n, int slide)
+void LiveState::showItem(int n, int slide, EmptyBackground empty)
 {
-    enterItem(m_items[n], slide);
-}
-
-std::optional<LiveState::Step> LiveState::nextStep() const
-{
-    if (m_index + 1 < m_live.slides.size())
-        return Step{true, itemIndex(), m_index + 1};
-    return firstOfNextItem();
-}
-
-std::optional<LiveState::Step> LiveState::firstOfNextItem() const
-{
-    const int item = itemIndex();
-    // At the end of an item that isn't in the service (a library song, or another service's
-    // item still up), Next stops. With nothing live, it starts the service below.
-    if (item < 0 && (m_live.source || !m_live.slides.isEmpty()))
-        return std::nullopt;
-    for (int i = item + 1; i < m_items.size(); ++i) {
-        if (!m_items[i].slides.isEmpty())
-            return Step{false, i, 0};
-    }
-    return std::nullopt;
-}
-
-std::optional<LiveState::Step> LiveState::nextArrangementGroupStep() const
-{
-    for (int i = m_index + 1; i < m_live.slides.size(); ++i) {
-        if (startsGroup(m_live.slides, i))
-            return Step{true, itemIndex(), i};
-    }
-    return firstOfNextItem();
-}
-
-int LiveState::nextItemIndex() const
-{
-    const std::optional<Step> step = nextStep();
-    return step ? step->item : -1;
-}
-
-int LiveState::nextSlideIndex() const
-{
-    const std::optional<Step> step = nextStep();
-    return step ? step->slide : -1;
-}
-
-QString LiveState::nextItemIdString() const
-{
-    const int n = nextItemIndex();
-    return n >= 0 ? braceless(m_items[n].id()) : QString();
+    enterItem(m_items[n], slide, empty);
 }
 
 bool LiveState::next()
 {
     const std::optional<Step> step = nextStep();
+    if (step)
+        take(*step);
+    return step.has_value();
+}
+
+bool LiveState::takeAutoStep(SlideAdvance::Then then)
+{
+    const std::optional<Step> step = resolveAutoStep(then);
     if (!step)
         return false;
-    if (step->inLiveItem)
-        return moveTo(step->slide);
-    showItem(step->item, step->slide);
+    const QScopedValueRollback announcing(m_inAutoStep, true);
+    take(*step, EmptyBackground::StaysEmpty);
     return true;
+}
+
+void LiveState::take(const Step &step, EmptyBackground empty)
+{
+    if (step.inLiveItem)
+        moveTo(step.slide, empty);
+    else
+        showItem(step.item, step.slide, empty);
 }
 
 bool LiveState::previous()
@@ -389,10 +364,10 @@ bool LiveState::goToSlide(int n)
     return n >= 0 && n < m_live.slides.size() && moveTo(n);
 }
 
-bool LiveState::moveTo(int n)
+bool LiveState::moveTo(int n, EmptyBackground empty)
 {
     m_index = n;
-    enterSlide();
+    enterSlide(empty);
     emit changed();
     emit slideWentLive();
     return true;
@@ -462,7 +437,7 @@ std::optional<Content> LiveState::heldLowerThird() const
     return m_lowerThird;
 }
 
-void LiveState::enterSlide()
+void LiveState::enterSlide(EmptyBackground empty)
 {
     m_cover = Cover::None;   // a slide taken live is what the operator wants seen
     const LiveSlide *s = currentLiveSlide();
@@ -473,7 +448,9 @@ void LiveState::enterSlide()
         m_lowerThirdCleared = false;
     if (!s)
         return;
-    if (const std::optional<SlideBackground> b = backgroundFor(*s, m_live, m_failedDefault))
+    const std::optional<SlideBackground> b =
+        empty == EmptyBackground::StaysEmpty ? s->background : backgroundFor(*s, m_live, m_failedDefault);
+    if (b)
         takeBackground(b->background, b->transition);
 }
 
@@ -900,32 +877,6 @@ QString LiveState::currentText() const
     return m_content.regions.value(QStringLiteral("main")).text;
 }
 
-const LiveSlide *LiveState::lookAhead(const std::optional<Step> &step) const
-{
-    // With no slide showing, the stage shows no look-ahead, even though Next would start the
-    // service.
-    if (!step || !hasSlide())
-        return nullptr;
-    const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
-    return &item.slides[step->slide];
-}
-
-QString LiveState::nextText() const
-{
-    const std::optional<Step> step = nextStep();
-    const LiveSlide *s = lookAhead(step);
-    if (!s)
-        return {};
-    if (step->inLiveItem || !s->slide.text.isEmpty())
-        return s->slide.text;
-    return m_items[step->item].song.title;
-}
-
-bool LiveState::nextIsEndOfService() const
-{
-    return hasSlide() && itemIndex() >= 0 && !nextStep();
-}
-
 QString LiveState::currentNotes() const
 {
     const LiveSlide *s = currentLiveSlide();
@@ -942,56 +893,6 @@ QString LiveState::groupColor() const
 {
     const SongSlide *s = currentSlide();
     return s ? s->groupColor : QString();
-}
-
-QString LiveState::nextSlideNotes() const
-{
-    const LiveSlide *s = lookAhead(nextStep());
-    return s ? s->notes : QString();
-}
-
-QString LiveState::nextSlideGroupLabel() const
-{
-    const LiveSlide *s = lookAhead(nextStep());
-    return s ? s->slide.groupLabel : QString();
-}
-
-QString LiveState::nextSlideGroupColor() const
-{
-    const LiveSlide *s = lookAhead(nextStep());
-    return s ? s->slide.groupColor : QString();
-}
-
-Content LiveState::nextContent() const
-{
-    const LiveSlide *s = lookAhead(nextStep());
-    return !s || keepsTextCleared(*s) ? Content{} : contentAfter(*s);
-}
-
-BackgroundRef LiveState::nextBackground() const
-{
-    const std::optional<Step> step = nextStep();
-    const LiveSlide *s = lookAhead(step);
-    if (!s)
-        return {};
-    // enterItem() retries a failed default in the next item.
-    const BackgroundRef failedDefault = step->inLiveItem ? m_failedDefault : BackgroundRef();
-    const LiveItem &item = step->inLiveItem ? m_live : m_items[step->item];
-    if (const std::optional<SlideBackground> b = backgroundFor(*s, item, failedDefault))
-        return b->background;
-    return m_background.cleared ? BackgroundRef() : m_background.background;
-}
-
-QString LiveState::nextArrangementGroupLabel() const
-{
-    const LiveSlide *s = lookAhead(nextArrangementGroupStep());
-    return s ? s->slide.groupLabel : QString();
-}
-
-QString LiveState::nextArrangementGroupColor() const
-{
-    const LiveSlide *s = lookAhead(nextArrangementGroupStep());
-    return s ? s->slide.groupColor : QString();
 }
 
 } // namespace visualis

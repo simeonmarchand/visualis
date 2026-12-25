@@ -62,7 +62,12 @@ ListView {
     // anything new going live.
     readonly property string liveAndOpen: [ServiceList.openId, LiveState.serviceId, LiveState.itemId,
                                            LiveState.slideIndex].join(" ")
-    onLiveAndOpenChanged: pickedItemId = ""
+    onLiveAndOpenChanged: {
+        if (LiveState.inAutoStep())
+            return
+        pickedItemId = ""
+        noteFollowed()
+    }
 
     readonly property bool gridView: ServiceGridSettings.view === ServiceGridSettings.Grid
     // The list view shows one slide per row, with the slide's tile as a thumbnail. The text view
@@ -90,6 +95,13 @@ ListView {
         showRow(gridModel.rowOf(itemIndex, slide), ListView.Contain)
     }
 
+    // Brings the live slide into view, which doesn't count as the operator scrolling.
+    function revealLive(itemIndex: int, slide: int) {
+        const before = scrolled
+        reveal(itemIndex, slide)
+        scrolled = before
+    }
+
     // Scrolls model row `row` to `mode`, a ListView.PositionMode.
     function showRow(row: int, mode: int) {
         if (row < 0)
@@ -97,9 +109,12 @@ ListView {
         // Rows differ in height, so the list estimates its length from the rows made so far, and
         // a far row can land outside the view until the rows on the way exist. Once laid
         // out, a second pass puts it right.
+        const before = contentY
         positionViewAtIndex(row, mode)
         forceLayout()
         positionViewAtIndex(row, mode)
+        if (contentY !== before)
+            scrolled = true
     }
 
     // A selected item comes into view: its header, or the live slide when it's the live item.
@@ -114,7 +129,7 @@ ListView {
         function onItemPicked(index: int) {
             list.pickedItemId = ""
             if (index >= 0 && index === list.liveItem)
-                list.reveal(list.liveItem, list.liveSlide)
+                list.revealLive(list.liveItem, list.liveSlide)
             else if (index >= 0)
                 list.reveal(index, -1)
         }
@@ -123,13 +138,62 @@ ListView {
                 return
             list.pickedItemId = ServiceList.items[index].id
             list.showRow(gridModel.firstRowOf(index), ListView.Beginning)
+            list.scrolled = true   // also when that row was already at the top
         }
     }
 
-    // Every live change brings the live slide into view, however the operator scrolled or
-    // picked before (#184).
-    onLiveItemChanged: scrollToLive()
-    onLiveSlideChanged: scrollToLive()
+    // Every live change that someone made brings the live slide into view, however the operator
+    // scrolled or picked before (#184).
+    // An automatic step (#377) must not move the slides under the mouse. The list follows one only if
+    // the slide before it was in view and the operator hasn't scrolled since they last took a slide live.
+    // It doesn't follow while the operator drags a file over a tile, uses an Arrangements bar, or has a
+    // menu or dialog open.
+    onLiveItemChanged: followLive()
+    onLiveSlideChanged: followLive()
+    property string followedItemId: ""   // the live slide as of the last followLive()
+    property int followedSlide: -1
+    property Item dropTile: null         // the tile that a file is dragged over
+    property Item busyHeader: null       // the header whose Arrangements bar has a name or a drag in progress
+    // The operator scrolled away from where the live slide last brought the list: with the wheel, the
+    // trackpad or the scroll bar, or by picking an item or a command that shows another row. An item
+    // they add or link counts too when the list scrolls to it: the list stays there until they take a
+    // slide live.
+    property bool scrolled: false
+    onContentYChanged: {
+        if (moving || ScrollBar.vertical.pressed)
+            scrolled = true
+    }
+    Connections {
+        target: LiveState
+        function onSlideWentLive() {
+            if (!LiveState.inAutoStep())
+                list.scrolled = false
+        }
+    }
+    readonly property string openServiceId: ServiceList.openId
+    onOpenServiceIdChanged: scrolled = false
+    function followLive() {
+        const automatic = LiveState.inAutoStep()
+        const follows = !scrolled && !moving && dropTile === null && busyHeader === null
+            && OpenDialogs.count === 0 && inView(followedItemId, followedSlide)
+        noteFollowed()
+        if (!automatic)
+            scrollToLive()
+        else if (follows)   // liveItem changes before liveSlide, so this reads both from LiveState
+            revealLive(indexOfItem(LiveState.itemId), LiveState.slideIndex)
+    }
+    function noteFollowed() {
+        followedItemId = LiveState.itemId
+        followedSlide = LiveState.slideIndex
+    }
+    // Whether the row that shows this slide is wholly in view, or fills the view.
+    function inView(itemId: string, slide: int): bool {
+        const row = itemAtIndex(gridModel.rowOf(indexOfItem(itemId), slide))
+        if (row === null)
+            return false
+        const above = row.y - contentY, below = contentY + height - (row.y + row.height)
+        return (above > -1 && below > -1) || (above < 1 && below < 1)
+    }
     // The operator's view and tile size go through these, not straight to ServiceGridSettings.
     // Picking another view, or a size that changes the columns, remakes the rows in new places.
     // Once they're remade, the live slide is found again or, with nothing live, the item that was
@@ -179,7 +243,7 @@ ListView {
     function scrollToLive() {
         if (liveItem < 0)
             return
-        reveal(liveItem, liveSlide)
+        revealLive(liveItem, liveSlide)
     }
 
     // ListView guesses where its ends are from the rows it has made so far. Headers are far
@@ -374,7 +438,14 @@ ListView {
     Component {
         id: headerRow
         ItemHeaderRow {
+            id: headerItem
             objectName: "gridHeader" + itemIndex
+            onBusyChanged: {
+                if (busy)
+                    list.busyHeader = headerItem
+                else if (list.busyHeader === headerItem)
+                    list.busyHeader = null
+            }
             width: list.width - list.leftMargin - list.rightMargin
             z: arrangementsOpen ? 2 : 0
             live: itemIndex === list.liveItem
@@ -466,6 +537,12 @@ ListView {
                                 anchors.fill: parent
                                 enabled: tile.slideData ? tile.slideData.slideKey !== "" : false
                                 keys: ["application/x-visualis-library-item"]   // LibraryDrag's
+                                onContainsDragChanged: {
+                                    if (containsDrag)
+                                        list.dropTile = tile
+                                    else if (list.dropTile === tile)
+                                        list.dropTile = null
+                                }
                                 function assetOf(source: var): string {
                                     const media = source as MediaDrag
                                     return media && (media.kind === "image" || media.kind === "video") ? media.assetId : ""

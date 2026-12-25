@@ -2,6 +2,7 @@
 #include "live/liveitem.h"
 #include "live/livestate.h"
 #include "live/slidechange.h"
+#include "template/overrides.h"
 #include "template/templatejson.h"
 
 #include <QJsonValue>
@@ -825,7 +826,7 @@ private slots:
         QVERIFY(!runCommand(live, "goto_slide", "x"));
         QVERIFY(!runCommand(live, "launch_rockets"));
         QCOMPARE(live.slideIndex(), 6);
-        QCOMPARE(commandNames().size(), 24);
+        QCOMPARE(commandNames().size(), 25);
         QVERIFY(commandNames().contains(QStringLiteral("clear_lower_third")));
     }
 
@@ -2320,6 +2321,24 @@ private slots:
         QCOMPARE(steps, (QList{SequenceStep::Next, SequenceStep::Previous}));
     }
 
+    // #377. The app runs the slide timer. tst_slidetimer tests what a press does.
+    void playPauseSlidesReachesTheSlideTimer()
+    {
+        LiveState live;
+        QVERIFY(!runCommand(live, "play_pause_slides"));
+        int presses = 0;
+        bool runs = true;
+        live.setToggleSlideTimer([&] {
+            ++presses;
+            return runs;
+        });
+        QVERIFY(runCommand(live, "play_pause_slides"));
+        runs = false;
+        QVERIFY(!runCommand(live, "play_pause_slides"));
+        QCOMPARE(presses, 2);
+        QCOMPARE(commandTitle("play_pause_slides"), QStringLiteral("Play/Pause Slide Timer"));
+    }
+
     // #574: the background layer remembers the media playlist its file was started from. The last pick
     // sets the playlist, even when the same file is already live.
     void aPickRemembersItsPlaylist()
@@ -2992,6 +3011,30 @@ private slots:
         QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 3:20"));
         t.live.goToItem(1);
         QCOMPARE(t.textAfter(0), QStringLiteral("1:30 / 1:40"));
+    }
+
+    // The slide timer (#377) changes nothing on screen, so the live item takes it even when the item can't
+    // be shown as it is now, for example because its song is gone.
+    void theLiveItemTakesANewSlideTimerEvenWhenHeldBack()
+    {
+        TimedService t;
+        t.live.goToItem(1, 2);
+        const auto timer = [&] { return overrides::slideAdvance(t.live.item().source->overrides); };
+        const SlideAdvance ten{10, SlideAdvance::Then::StartOver};
+        overrides::setSlideAdvance(t.items[1].source->overrides, ten);
+        t.live.updateRunSettings(*t.items[1].source);
+        QCOMPARE(timer(), ten);
+
+        LiveItem gone = t.items[1];
+        gone.song = {};
+        gone.slides.clear();
+        overrides::setSlideAdvance(gone.source->overrides, std::nullopt);
+        gone.source->importSnapshot["lengthSeconds"] = 200;
+        QVERIFY(t.live.update(gone));
+        QVERIFY(!t.live.heldBack().isEmpty());
+        QCOMPARE(t.live.slideIndex(), 2);
+        QCOMPARE(timer(), std::nullopt);
+        QCOMPARE(t.live.itemTiming().plannedSeconds, 200);   // Planning Center's length comes along
     }
 
     void aJournalsItemTimeIsRestoredWhenItCanBeRight()
