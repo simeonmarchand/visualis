@@ -97,6 +97,22 @@ public:
     bool operator==(const BoxStroke &) const = default;
 };
 
+enum class ScrollDirection { None, Left, Right };
+
+// Whether a box's text scrolls through it as one line, as a ticker (#599). The text moves toward `direction`.
+struct Scroll {
+    Q_GADGET
+    Q_PROPERTY(bool enabled READ enabled)
+
+public:
+    ScrollDirection direction = ScrollDirection::None;
+    double speed = 0.1;      // 0.02–0.5, in output widths per second
+
+    bool operator==(const Scroll &) const = default;
+
+    bool enabled() const { return direction != ScrollDirection::None; }
+};
+
 // How one text region looks. Colors are "#rrggbb" or "#aarrggbb".
 struct RegionStyle {
     Q_GADGET
@@ -112,6 +128,7 @@ struct RegionStyle {
     // As QFont::Capitalization (0 MixedCase, 1 AllUppercase, 4 Capitalize), which QML's Text takes.
     Q_PROPERTY(int capitalization READ fontCapitalization)
     Q_PROPERTY(bool isList READ isList)
+    Q_PROPERTY(visualis::Scroll scroll MEMBER scroll)
     Q_PROPERTY(double letterSpacing MEMBER letterSpacing)
     Q_PROPERTY(double opacity MEMBER opacity)
     Q_PROPERTY(QString color MEMBER color)
@@ -146,6 +163,9 @@ public:
     Capitalization capitalization = Capitalization::None;
     // The markers are never part of the text. Styled text and stage regions ignore this setting.
     TextList list = TextList::None;
+    // Scrolling text has no list, and it neither wraps nor shrinks to its width. Styled text and stage regions
+    // ignore this setting.
+    Scroll scroll;
     double letterSpacing = 0.0;     // em / fraction of font size (-0.2 to 0.5)
     double opacity = 1.0;           // 0–1
     QString color = QStringLiteral("#ffffff");

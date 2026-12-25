@@ -45,6 +45,9 @@ namespace visualis {
 //     "italic": false, "underline": false, "strikeout": false, "capitalization": "none",
 //     "list": "none",              // the marker before each line (#600): none, bullet or number.
 //                                  // If the key is absent, the value is none.
+//     "scroll": {"direction": "none", "speed": 0.1},   // moves the text through the box as one line
+//                                  // (#599): none, left or right, and output widths per second, 0.02
+//                                  // to 0.5. If the key is absent, the text doesn't scroll.
 //     "letterSpacing": 0.0, "opacity": 1.0,
 //     "color": "#ffffff", "align": "center", "verticalAlign": "center", "lineHeight": 1.1,
 //     "shadow": {"enabled": true, "color": "#000000", "opacity": 0.85, "blur": 0.5, "offset": 0.003},

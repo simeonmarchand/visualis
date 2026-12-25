@@ -183,6 +183,7 @@ const QStringList kHAligns = {"left", "center", "right", "justify"};
 const QStringList kVAligns = {"top", "center", "bottom"};
 const QStringList kCapitalizations = {"none", "all_caps", "title_case"};
 const QStringList kTextLists = {"none", "bullet", "number"};
+const QStringList kScrollDirections = {"none", "left", "right"};
 
 // `known` laid over `kept`, recursing into objects both have, so unknown keys at any depth
 // survive a write.
@@ -273,6 +274,7 @@ QJsonObject regionStyleToJson(const RegionStyle &s)
         {"strikeout", s.strikeout},
         {"capitalization", kCapitalizations.value(int(s.capitalization))},
         {"list", kTextLists.value(int(s.list))},
+        {"scroll", QJsonObject{{"direction", kScrollDirections.value(int(s.scroll.direction))}, {"speed", s.scroll.speed}}},
         {"letterSpacing", s.letterSpacing},
         {"opacity", s.opacity},
         {"color", s.color},
@@ -319,6 +321,11 @@ RegionStyle applyRegionProperties(const RegionStyle &base, const QJsonObject &js
     r.boolean("strikeout", s.strikeout);
     r.choice("capitalization", kCapitalizations, s.capitalization);
     r.choice("list", kTextLists, s.list);
+    if (const QJsonObject sc = r.object("scroll"); !sc.isEmpty()) {
+        Reader scr(sc, r.where("scroll"), warnings);
+        scr.choice("direction", kScrollDirections, s.scroll.direction);
+        scr.number("speed", 0.02, 0.5, s.scroll.speed);
+    }
     r.number("letterSpacing", -0.2, 0.5, s.letterSpacing);
     r.number("opacity", 0, 1, s.opacity);
     r.color("color", s.color);
