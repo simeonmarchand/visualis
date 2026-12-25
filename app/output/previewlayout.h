@@ -48,7 +48,7 @@ public:
     QString shownId() const { return m_drawn.id.isNull() ? QString() : m_drawn.id.toString(QUuid::WithoutBraces); }
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
-    double layoutAspect() const { return visualis::stageShapeAspect(m_drawn.stageShape); }
+    double layoutAspect() const { return m_drawn.stageShape.aspect(); }
 
 signals:
     void changed();

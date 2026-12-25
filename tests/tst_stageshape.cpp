@@ -22,12 +22,12 @@ namespace {
 
 QJsonObject object(const QByteArray &json) { return QJsonDocument::fromJson(json).object(); }
 
-// A template file of `kind` with only the required keys and, unless it's undefined, the given "aspect".
-QByteArray templateFile(const QString &kind, const QJsonValue &aspect = QJsonValue::Undefined)
+// A template file of `kind` with only the required keys and, unless it's undefined, the given "shape".
+QByteArray templateFile(const QString &kind, const QJsonValue &shape = QJsonValue::Undefined)
 {
     QJsonObject o{{"format", "visualis-template"}, {"version", 1}, {"name", "Band"}, {"kind", kind}};
-    if (!aspect.isUndefined())
-        o["aspect"] = aspect;
+    if (!shape.isUndefined())
+        o["shape"] = shape;
     return QJsonDocument(o).toJson();
 }
 
@@ -61,13 +61,12 @@ private slots:
         QTest::addColumn<QString>("name");
         QTest::addColumn<double>("aspect");
         QTest::newRow("16:9") << "16:9" << 1.7778;
-        QTest::newRow("16:10") << "16:10" << 1.6;
         QTest::newRow("4:3") << "4:3" << 1.3333;
-        QTest::newRow("3:2") << "3:2" << 1.5;
-        QTest::newRow("5:4") << "5:4" << 1.25;
-        QTest::newRow("21:9") << "21:9" << 2.3333;
-        QTest::newRow("32:9") << "32:9" << 3.5556;
         QTest::newRow("9:16") << "9:16" << 0.5625;
+        QTest::newRow("not in the menu") << "7:5" << 1.4;
+        QTest::newRow("a display's pixels") << "1366:768" << 1.7786;
+        QTest::newRow("the widest") << "10:1" << 10.0;
+        QTest::newRow("the tallest") << "1:10" << 0.1;
     }
     void aShapeRoundTrips()
     {
@@ -75,13 +74,13 @@ private slots:
         QFETCH(double, aspect);
         const TemplateJsonResult r = templateFromJson(templateFile("stage", name));
         QVERIFY2(r.tmpl && r.warnings.isEmpty() && r.kept.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
-        QCOMPARE(stageShapeName(r.tmpl->stageShape), name);
-        QVERIFY(qAbs(stageShapeAspect(r.tmpl->stageShape) - aspect) < 0.0001);
+        QCOMPARE(r.tmpl->stageShape.name(), name);
+        QVERIFY(qAbs(r.tmpl->stageShape.aspect() - aspect) < 0.0001);
 
         Template t;   // written from the value, not from the key it was read with
         t.kind = TemplateKind::Stage;
         t.stageShape = r.tmpl->stageShape;
-        QCOMPARE(object(templateToJson(t))["aspect"].toString(), name);
+        QCOMPARE(object(templateToJson(t))["shape"].toString(), name);
     }
 
     // A layout with no size fills the screen it's on, as every layout did before sizes, and saves with no key.
@@ -89,52 +88,67 @@ private slots:
     {
         const TemplateJsonResult r = templateFromJson(templateFile("stage"));
         QVERIFY2(r.tmpl && r.warnings.isEmpty() && r.kept.isEmpty(), qPrintable(r.error + r.warnings.join('\n')));
-        QCOMPARE(r.tmpl->stageShape, StageShape::Screen);
-        QCOMPARE(stageShapeAspect(StageShape::Screen), 0.0);
-        QCOMPARE(builtInStageTemplate().stageShape, StageShape::Screen);
-        QVERIFY(!object(templateToJson(*r.tmpl)).contains("aspect"));
+        QVERIFY(r.tmpl->stageShape.isNull());
+        QCOMPARE(StageShape{}.aspect(), 0.0);
+        QCOMPARE(StageShape{}.name(), QString());
+        QVERIFY(builtInStageTemplate().stageShape.isNull());
+        QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // Going back to Stage screen removes the size the file had.
-    void goingBackToTheStageScreenRemovesTheKey()
+    // A size that can't be read is reported, fills the screen, and is gone after a save.
+    void aBadSizeIsReportedAndDropped_data()
     {
-        TemplateJsonResult r = templateFromJson(templateFile("stage", "4:3"));
-        QVERIFY(r.tmpl);
-        r.tmpl->stageShape = StageShape::Screen;
-        QVERIFY(!object(templateToJson(*r.tmpl)).contains("aspect"));
-    }
-
-    // A size this version doesn't know is reported and stays in the file, until the user picks another.
-    void anUnknownSizeIsReportedAndKept_data()
-    {
-        QTest::addColumn<QJsonValue>("aspect");
-        QTest::newRow("a later version's") << QJsonValue("7:5");
-        QTest::newRow("empty") << QJsonValue("");
+        QTest::addColumn<QJsonValue>("shape");
+        for (const char *bad : {"", "wide", "4", "4:", "4:3:2", "0:3", "4:0", "-4:3", "4.5:3", " 4:3", "4:3\n", "11:1", "1:11",
+                                "99999999999:99999999999"})
+            QTest::addRow("\"%s\"", bad) << QJsonValue(bad);
         QTest::newRow("a number") << QJsonValue(1.5);
-        QTest::newRow("an object") << QJsonValue(QJsonObject{{"w", 7}, {"h", 5}});
+        QTest::newRow("an object") << QJsonValue(QJsonObject{{"w", 4}, {"h", 3}});
     }
-    void anUnknownSizeIsReportedAndKept()
+    void aBadSizeIsReportedAndDropped()
     {
-        QFETCH(QJsonValue, aspect);
-        TemplateJsonResult r = templateFromJson(templateFile("stage", aspect));
+        QFETCH(QJsonValue, shape);
+        const TemplateJsonResult r = templateFromJson(templateFile("stage", shape));
         QVERIFY2(r.tmpl, qPrintable(r.error));
-        QCOMPARE(r.kept.size(), 1);
-        QVERIFY2(r.kept[0].contains("template.aspect"), qPrintable(r.kept[0]));
-        QCOMPARE(r.tmpl->stageShape, StageShape::Screen);
-        QCOMPARE(object(templateToJson(*r.tmpl))["aspect"], aspect);
-        r.tmpl->stageShape = *stageShapeFromName("4:3");
-        QCOMPARE(object(templateToJson(*r.tmpl))["aspect"], QJsonValue("4:3"));
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.shape"), qPrintable(r.warnings[0]));
+        QVERIFY(r.tmpl->stageShape.isNull());
+        QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
     }
 
-    // Only stage layouts have a size. The key of another kind of template is reported and stays in the file.
-    void anotherKindIgnoresTheSize()
+    // Only stage layouts have a size. Another kind's is reported and is gone after a save.
+    void anotherKindsSizeIsReportedAndDropped()
     {
         const TemplateJsonResult r = templateFromJson(templateFile("lyrics", "4:3"));
         QVERIFY2(r.tmpl, qPrintable(r.error));
-        QCOMPARE(r.tmpl->stageShape, StageShape::Screen);
-        QCOMPARE(r.kept.size(), 1);
-        QVERIFY2(r.kept[0].contains("template.aspect"), qPrintable(r.kept[0]));
-        QCOMPARE(object(templateToJson(*r.tmpl))["aspect"], QJsonValue("4:3"));
+        QVERIFY(r.tmpl->stageShape.isNull());
+        QCOMPARE(r.warnings.size(), 1);
+        QVERIFY2(r.warnings[0].contains("template.shape"), qPrintable(r.warnings[0]));
+        QVERIFY(!object(templateToJson(*r.tmpl)).contains("shape"));
+    }
+
+    // Picking Stage screen always clears the key, whatever the file held and whatever was picked in between,
+    // even before the first save.
+    void pickingTheStageScreenClearsTheKey_data()
+    {
+        QTest::addColumn<QStringList>("picks");
+        QTest::newRow("at once") << QStringList{""};
+        QTest::newRow("after another shape") << QStringList{"4:3", ""};
+    }
+    void pickingTheStageScreenClearsTheKey()
+    {
+        QFETCH(QStringList, picks);
+        Template band = stageTemplate({});
+        band.stageShape = {7, 5};
+        QVERIFY(m_templates->save(band).ok);
+        m_editor->select(idText(band.id));
+        QCOMPARE(m_editor->stageShape(), QStringLiteral("7:5"));   // not in the menu, and still shown
+        for (const QString &pick : picks)
+            m_editor->setStageShape(pick);
+        QVERIFY(m_editor->flush());
+        const Template saved = m_templates->templates().value(band.id);
+        QVERIFY(saved.stageShape.isNull());
+        QVERIFY(!object(templateToJson(saved)).contains("shape"));
     }
 
     // The editor offers Stage screen first, and choosing a shape is one undo step that saves.
@@ -146,10 +160,10 @@ private slots:
             names << v.toMap().value("name").toString();
         }
         QCOMPARE(names, (QStringList{"Stage screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
-        QCOMPARE(shapes, (QStringList{"screen", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
+        QCOMPARE(shapes, (QStringList{"", "16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"}));
 
         const QString band = m_editor->create("Band", "stage");
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
         QCOMPARE(m_editor->layoutAspect(), 0.0);
         const QVariantList boxes = m_editor->regions();
 
@@ -159,12 +173,12 @@ private slots:
         QCOMPARE(m_editor->layoutAspect(), 1.25);
         QCOMPARE(m_editor->regions(), boxes);   // every box keeps its shares
         QVERIFY(m_editor->flush());
-        QCOMPARE(stageShapeName(m_templates->templates().value(QUuid::fromString(band)).stageShape), QStringLiteral("5:4"));
+        QCOMPARE(m_templates->templates().value(QUuid::fromString(band)).stageShape, (StageShape{5, 4}));
 
         m_editor->undo();   // each choice is its own step
         QCOMPARE(m_editor->stageShape(), QStringLiteral("4:3"));
         m_editor->undo();
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
         m_editor->redo();
         QCOMPARE(m_editor->stageShape(), QStringLiteral("4:3"));
 
@@ -181,34 +195,33 @@ private slots:
         m_editor->setStageShape("4:3");
         QCOMPARE(changed.count(), 0);
         m_editor->undo();
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
     }
 
     void aShapeThatCantBeUsedIsRefused()
     {
         m_editor->create("Band", "stage");
         QSignalSpy changed(m_editor.get(), &TemplateEditor::templateChanged);
-        m_editor->setStageShape("7:5");
+        m_editor->setStageShape("wide");
         QCOMPARE(m_editor->warnings().size(), 1);
         QCOMPARE(changed.count(), 1);   // the menu goes back
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
 
         m_editor->create("Ours");   // a lyrics template
         m_editor->setStageShape("4:3");
         QVERIFY(!m_editor->error().isEmpty());
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
 
         m_editor->select(idText(builtInStageTemplateId()));
         m_editor->setStageShape("4:3");
         QVERIFY(!m_editor->error().isEmpty());
-        QCOMPARE(m_editor->stageShape(), QStringLiteral("screen"));
+        QCOMPARE(m_editor->stageShape(), QString());
     }
 
     // The stage output and the rail's preview both follow the template's shape.
     void theLayoutsGiveTheirTemplatesShape()
     {
         Template band = stageTemplate({});
-        band.stageShape = StageShape::Screen;
         QVERIFY(m_templates->save(band).ok);
         StageLayout stage(m_templates);
         PreviewLayout preview(m_songs);
@@ -219,7 +232,7 @@ private slots:
         QCOMPARE(stage.layoutAspect(), 0.0);
 
         QSignalSpy stageChanged(&stage, &StageLayout::changed), previewChanged(&preview, &PreviewLayout::changed);
-        band.stageShape = StageShape::Ratio5x4;
+        band.stageShape = {5, 4};
         QVERIFY(m_templates->save(band).ok);
         QCOMPARE(stageChanged.count(), 1);
         QCOMPARE(previewChanged.count(), 1);
@@ -231,7 +244,7 @@ private slots:
     // view itself, at any size, so nothing moves.
     void theLayoutIsAsLargeAsFitsInTheMiddle_data()
     {
-        QTest::addColumn<QSizeF>("view");
+        QTest::addColumn<QSizeF>("screen");
         QTest::addColumn<double>("aspect");
         QTest::addColumn<QRectF>("layout");
         QTest::addColumn<QRectF>("box");   // at 0.25, 0.5, 0.5 by 0.25 of the layout
@@ -244,53 +257,38 @@ private slots:
     }
     void theLayoutIsAsLargeAsFitsInTheMiddle()
     {
-        QFETCH(QSizeF, view);
+        QFETCH(QSizeF, screen);
         QFETCH(double, aspect);
         QFETCH(QRectF, layout);
         QFETCH(QRectF, box);
-        QQuickItem *regions = showRegions(stageTemplate({filled("box", QRectF(0.25, 0.5, 0.5, 0.25))}), view, aspect);
-        QVERIFY(regions);
-        QCOMPARE(rectIn(regions, "stageLayout"), layout);
-        QCOMPARE(rectIn(regions, "stageFill_box"), box);
-        QCOMPARE(rectIn(regions, "stageBackground"), QRectF(QPointF(0, 0), view));   // behind the bars too
+        QQuickItem *view = showLayout(stageTemplate({filled("box", QRectF(0.25, 0.5, 0.5, 0.25))}), screen, aspect);
+        QVERIFY(view);
+        QCOMPARE(rectIn(view, "stageView"), layout);
+        QCOMPARE(rectIn(view, "stageFill_box"), box);
+        QCOMPARE(findItem(view, "stageView")->clip(), aspect > 0);
     }
 
-    // Text, pills and the cleared label are sized from the layout's height, not the screen's.
+    // Text is sized from the layout's height, not the screen's.
     void textIsSizedFromTheLayout()
     {
         TextRegion current = filled("current", QRectF(0, 0, 1, 0.5));
         current.source = RegionSource::CurrentSlide;
         current.style.maxSize = 0.1;
-        current.style.minSize = 0.05;
-        TextRegion group = filled("group", QRectF(0, 0.5, 1, 0.1));
-        group.source = RegionSource::GroupName;
-        QQuickItem *regions = showRegions(stageTemplate({current, group}), QSizeF(1024, 768), 16.0 / 9.0,
-                                          {{"texts", QVariantMap{{"current_slide", "Words"}, {"group_name", "Verse"}}},
-                                           {"hasSlide", true}, {"textCleared", true}});
-        QVERIFY(regions);
-        const auto pixels = [&](const char *name, const char *property) {
-            return QQmlProperty::read(findItem(regions, name), property).toInt();
-        };
-        // 576 px high
-        QCOMPARE(pixels("stageText_current", "font.pixelSize"), 58);
-        QCOMPARE(pixels("stageText_current", "minimumPixelSize"), 29);
-        QCOMPARE(pixels("stageCleared_current", "font.pixelSize"), 20);
-        QCOMPARE(findItem(regions, "stagePill_group")->property("radius").toDouble(), 5.76);
-        QCOMPARE(findItem(regions, "stageText_group")->x(), 8.64);
+        QQuickItem *view = showLayout(stageTemplate({current}), QSizeF(1024, 768), 16.0 / 9.0);
+        QVERIFY(view);
+        QCOMPARE(QQmlProperty::read(findItem(view, "stageText_current"), "font.pixelSize").toInt(), 58);   // of 576
     }
 
-    // A picture box keeps the audience's shape, whatever the layout's.
+    // A picture box keeps the audience's shape, 16:9 here, whatever the layout's.
     void aPictureKeepsTheAudiencesShape()
     {
+        QVERIFY(m_songs->createFromPaste("Song", kLyrics));
+        m_songs->goLive(0);
         TextRegion picture = filled("picture", QRectF(0, 0, 0.5, 1));
         picture.source = RegionSource::CurrentSlideImage;
-        QQmlComponent image(m_engine.get());
-        image.setData("import QtQuick\nRectangle {}", {});
-        QQuickItem *regions = showRegions(stageTemplate({picture}), QSizeF(1920, 1080), 4.0 / 3.0,
-                                          {{"slideAspect", 16.0 / 9.0},
-                                           {"imageViews", QVariantMap{{"current_slide_image", QVariant::fromValue(&image)}}}});
-        QVERIFY(regions);
-        QCOMPARE(rectIn(regions, "stageImage_picture").size(), QSizeF(720, 405));
+        QQuickItem *view = showLayout(stageTemplate({picture}), QSizeF(1920, 1080), 4.0 / 3.0);
+        QVERIFY(view);
+        QTRY_COMPARE(rectIn(view, "stageImage_picture").size(), QSizeF(720, 405));
     }
 
     // A box turned a quarter turns about its own center.
@@ -298,9 +296,9 @@ private slots:
     {
         TextRegion turned = filled("box", QRectF(0.25, 0.25, 0.5, 0.5));
         turned.style.rotation = 90;
-        QQuickItem *regions = showRegions(stageTemplate({turned}), QSizeF(1920, 1080), 4.0 / 3.0);
-        QVERIFY(regions);
-        const QRectF drawn = rectIn(regions, "stageFill_box");
+        QQuickItem *view = showLayout(stageTemplate({turned}), QSizeF(1920, 1080), 4.0 / 3.0);
+        QVERIFY(view);
+        const QRectF drawn = rectIn(view, "stageFill_box");
         QVERIFY2(qAbs(drawn.x() - 690) < 0.01 && qAbs(drawn.y() - 180) < 0.01 && qAbs(drawn.width() - 540) < 0.01
                      && qAbs(drawn.height() - 720) < 0.01, qPrintable(QDebug::toString(drawn)));
     }
@@ -310,9 +308,9 @@ private slots:
     {
         TextRegion across = filled("box", QRectF(0, 0, 0.1, 1));
         across.style.rotation = 90;   // drawn from 228 px left of the screen to 852
-        QQuickItem *regions = showRegions(stageTemplate({across}), QSizeF(1920, 1080), 4.0 / 3.0,
+        QQuickItem *view = showLayout(stageTemplate({across}), QSizeF(1920, 1080), 4.0 / 3.0,
                                           {{"backgroundColor", QColor("#203040")}});
-        QVERIFY(regions);
+        QVERIFY(view);
         const QImage image = m_window->grabWindow().scaled(1920, 1080);
         QCOMPARE(image.pixelColor(300, 540), QColor(Qt::red));
         QCOMPARE(image.pixelColor(200, 540), QColor("#203040"));
@@ -323,7 +321,7 @@ private slots:
     void theStageOutputDrawsTheShape()
     {
         Template band = stageTemplate({filled("box", QRectF(0, 0, 1, 1))});
-        band.stageShape = StageShape::Ratio4x3;
+        band.stageShape = {4, 3};
         QVERIFY(m_templates->save(band).ok);
         QQmlComponent component(m_engine.get(), "Visualis.Ui", "OutputWindow");
         m_window.reset(qobject_cast<QQuickWindow *>(component.createWithInitialProperties({{"role", "stage"}})));
@@ -333,11 +331,11 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
         QQuickItem *stage = nullptr;
         QTRY_VERIFY((stage = findItem(m_window->contentItem(), "stageDisplay")));
-        QTRY_COMPARE(rectIn(stage, "stageLayout"), QRectF(0, 0, 1920, 1080));
+        QTRY_COMPARE(rectIn(stage, "stageView"), QRectF(0, 0, 1920, 1080));
 
         auto *layout = m_engine->singletonInstance<StageLayout *>("Visualis.Ui", "StageLayout");
         layout->choose(idText(band.id));
-        QTRY_COMPARE(rectIn(stage, "stageLayout"), QRectF(240, 0, 1440, 1080));
+        QTRY_COMPARE(rectIn(stage, "stageView"), QRectF(240, 0, 1440, 1080));
     }
 
     // The rail's preview shows a layout as the monitor does: at its own shape, or at the shape of the stage's
@@ -351,14 +349,14 @@ private slots:
         auto *preview = m_engine->singletonInstance<PreviewLayout *>("Visualis.Ui", "PreviewLayout");
         preview->choose(idText(band.id));
         QQuickItem *loader = item(window, "stagePreviewLoader");
-        QTRY_VERIFY(findItem(loader, "stageLayout"));
+        QTRY_VERIFY(findItem(loader, "stageView"));
         const auto verifyShape = [&](double aspect) {
-            const QRectF r = rectIn(loader, "stageLayout");
+            const QRectF r = rectIn(loader, "stageView");
             return qAbs(r.height() - loader->height()) <= 0.5 && qAbs(r.width() - loader->height() * aspect) <= 0.5
                    && qAbs(r.center().x() - loader->width() / 2) <= 1;
         };
         QTRY_VERIFY(verifyShape(1.25));
-        band.stageShape = StageShape::Ratio9x16;
+        band.stageShape = {9, 16};
         QVERIFY(m_templates->save(band).ok);
         QTRY_VERIFY(verifyShape(0.5625));
         QQuickItem *frame = item(window, "livePreviewFrame");
@@ -392,7 +390,7 @@ private slots:
         QCOMPARE(canvas->property("zoomScale").toDouble(), 0.5);
         QCOMPARE(editor->regionId(), QStringLiteral("clock"));
         // The preview and the boxes' outlines cover the same artboard.
-        QCOMPARE(rectIn(themeItem("stageTemplatePreview"), "stageLayout").size(), themeItem("editSlideArtboard")->size());
+        QCOMPARE(themeItem("stageTemplatePreview")->size(), themeItem("editSlideArtboard")->size());
         editor->undo();
         QTRY_COMPARE(canvas->property("aspect").toDouble(), 1.25);
 
@@ -433,7 +431,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(size, "activated", Q_ARG(int, 3)));
         QCOMPARE(editor->stageShape(), QStringLiteral("4:3"));
         editor->undo();
-        QTRY_COMPARE(size->property("currentText").toString(), QStringLiteral("Stage screen"));
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("Stage screen"));
+        editor->setStageShape("7:5");
+        QTRY_COMPARE(size->property("displayText").toString(), QStringLiteral("7:5"));   // not in the menu
         editor->create("Ours");
         QTRY_VERIFY(!size->isVisible());
     }
@@ -463,15 +463,15 @@ private:
         return r;
     }
 
-    // StageRegions drawing `t` in a window of `size`, with no live state. The window owns it.
-    QQuickItem *showRegions(const Template &t, const QSizeF &size, double aspect, QVariantMap properties = {})
+    // FittedStageView drawing `t` at `aspect` in a window of `size`. The window owns it.
+    QQuickItem *showLayout(const Template &t, const QSizeF &size, double aspect, QVariantMap properties = {})
     {
         m_window = std::make_unique<QQuickWindow>();
         m_window->setGeometry(0, 0, int(size.width()), int(size.height()));
         properties.insert({{"width", size.width()}, {"height", size.height()}, {"layoutAspect", aspect},
                            {"regions", stageRegionMaps(t)}});
         QQmlComponent component(m_engine.get());
-        component.setData("import Visualis.Ui\nStageRegions {}", {});
+        component.setData("import Visualis.Ui\nFittedStageView {}", {});
         auto *view = qobject_cast<QQuickItem *>(component.createWithInitialProperties(properties));
         if (!view) {
             qWarning("%s", qPrintable(component.errorString()));

@@ -333,8 +333,8 @@ private slots:
         }
     }
 
-    // Nothing uses the livestream's shape while its display is away, so it isn't saved.
-    void theLivestreamsAspectIsNotKeptForTheNextLaunch()
+    // Tiles of livestream-only lower thirds and the livestream in a window use this shape.
+    void theLivestreamsAspectIsKeptForTheNextLaunch()
     {
         saveChoice("livestream", "Fake C");
         {
@@ -345,7 +345,8 @@ private slots:
         settings.setValue("outputs/livestream", "Unplugged");
         settings.setValue("outputs/livestream-position", QPoint(3000, 0));
         Outputs waiting;
-        QCOMPARE(waiting.controller.aspects().value("livestream").toDouble(), 16.0 / 9.0);
+        QVERIFY(!waiting.livestream.isVisible());
+        QCOMPARE(waiting.controller.aspects().value("livestream").toDouble(), 1000.0 / 700.0);
     }
 
     // The livestream output (#386) is used only once the operator gives it a display. A free display

@@ -50,6 +50,13 @@ public:
     explicit StageLayout(TemplateLibrary *templates, QObject *parent = nullptr);
     static StageLayout *create(QQmlEngine *qml, QJSEngine *);
 
+    // The aspect a layout has on a screen of `screenAspect`: its own, or the screen's when it has none (#437).
+    // A binding passes both in, so it follows a change to either.
+    Q_INVOKABLE static double aspectOn(double layoutAspect, double screenAspect)
+    {
+        return layoutAspect > 0 ? layoutAspect : screenAspect;
+    }
+
     // Saves the choice and draws it. "" goes back to Default.
     Q_INVOKABLE void choose(const QString &templateId);
 
@@ -58,7 +65,7 @@ public:
     QString name() const { return m_drawn.name; }
     QVariantList regions() const { return m_regions; }
     QString backgroundColor() const { return m_drawn.backgroundColor; }
-    double layoutAspect() const { return visualis::stageShapeAspect(m_drawn.stageShape); }
+    double layoutAspect() const { return m_drawn.stageShape.aspect(); }
     // The sources of the boxes that aren't hidden, in drawing order.
     QList<visualis::RegionSource> sources() const;
     // Whether a box that isn't hidden shows `source`.

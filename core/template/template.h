@@ -343,15 +343,22 @@ inline bool routesToLivestream(LowerThirdRoute route)
     return route == LowerThirdRoute::Livestream || route == LowerThirdRoute::Both;
 }
 
-// The shape a stage layout is drawn at (#437). Screen fills whatever screen it's on.
-enum class StageShape { Screen, Ratio16x9, Ratio16x10, Ratio4x3, Ratio3x2, Ratio5x4, Ratio21x9, Ratio32x9, Ratio9x16 };
+// The shape a stage layout is drawn at (#437), as a width and a height, such as 4 and 3. They aren't pixels,
+// because boxes are stored as shares. Null means the layout fills whatever screen it's on.
+struct StageShape {
+    int width = 0;
+    int height = 0;
 
-QString stageShapeName(StageShape shape);   // "screen", "4:3"
+    bool operator==(const StageShape &) const = default;
+
+    bool isNull() const { return width == 0; }
+    // The width divided by the height; 0 when null.
+    double aspect() const { return isNull() ? 0 : double(width) / height; }
+    QString name() const;   // "4:3"; "" when null
+};
+// Reads "W:H". Returns nullopt for anything else, and for a shape more than 10 times as long as it is wide
+// or high. "" isn't a shape here, though it's what a null shape's name is.
 std::optional<StageShape> stageShapeFromName(const QString &name);
-// Its width divided by its height; 0 for Screen.
-double stageShapeAspect(StageShape shape);
-// Every shape, in the order a menu offers them.
-QList<StageShape> stageShapes();
 
 // The id of the region that holds a song's credit line, which creditLine in song.h builds.
 inline const QString kCreditRegionId = QStringLiteral("credit");
@@ -378,7 +385,7 @@ struct Template {
     // live background instead.
     QString backgroundColor = QStringLiteral("#000000");
     // The shape a stage template is drawn at (#437). Other kinds ignore it.
-    StageShape stageShape = StageShape::Screen;
+    StageShape stageShape;
     // The background its slides show when the item, slide, group and song set none (#535). Null
     // for none. A stage template has none, and reading one drops it.
     BackgroundRef background;

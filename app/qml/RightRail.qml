@@ -176,11 +176,10 @@ Rectangle {
                         active: rightRail.visible && PreviewLayout.shownId !== "" && previewFrame.height >= 20
                         visible: PreviewLayout.shownId !== ""
                         // The stage output's view, showing the regions of the chosen template.
-                        sourceComponent: StageView {
+                        sourceComponent: FittedStageView {
                             regions: PreviewLayout.regions
                             backgroundColor: PreviewLayout.backgroundColor
-                            // A layout with no shape shows at the stage screen's, as the monitor shows it.
-                            layoutAspect: PreviewLayout.layoutAspect || OutputController.aspects.stage
+                            layoutAspect: StageLayout.aspectOn(PreviewLayout.layoutAspect, OutputController.aspects.stage)
                         }
                     }
 

@@ -754,7 +754,7 @@ void TemplateEditor::setStageShape(const QString &shape)
 {
     if (!requireStage(QStringLiteral("Only stage templates have a size.")))
         return;
-    const std::optional<StageShape> next = stageShapeFromName(shape);
+    const std::optional<StageShape> next = shape.isEmpty() ? StageShape{} : stageShapeFromName(shape);
     if (!next) {
         setProblems({QStringLiteral("\"%1\" isn't a size for a stage layout.").arg(shape.left(40))}, {});
         emit templateChanged();   // the menu goes back
@@ -768,11 +768,9 @@ void TemplateEditor::setStageShape(const QString &shape)
 
 QVariantList TemplateEditor::stageShapes()
 {
-    QVariantList list;
-    for (const StageShape shape : visualis::stageShapes()) {
-        const QString name = stageShapeName(shape);
-        list.append(QVariantMap{{"shape", name}, {"name", shape == StageShape::Screen ? QStringLiteral("Stage screen") : name}});
-    }
+    QVariantList list{QVariantMap{{"shape", QString()}, {"name", QStringLiteral("Stage screen")}}};
+    for (const char *shape : {"16:9", "16:10", "4:3", "3:2", "5:4", "21:9", "32:9", "9:16"})
+        list.append(QVariantMap{{"shape", shape}, {"name", shape}});
     return list;
 }
 

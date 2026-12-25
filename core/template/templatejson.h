@@ -21,8 +21,9 @@ namespace visualis {
 //   "transitions": {"content": {"kind": "cut", "ms": 300}, "background": {"kind": "cut", "ms": 600}},
 //   "backgroundColor": "#000000",   // what a stage template draws behind its boxes (#395), opaque.
 //                                // Absent means black. Saving writes it for stage templates.
-//   "aspect": "4:3",             // the shape a stage template is drawn at (#437), a stageShapeName.
-//                                // Absent means it fills the screen it's on. Other kinds ignore it.
+//   "shape": "4:3",              // the shape a stage template is drawn at (#437), as "W:H". Absent
+//                                // means it fills the screen it's on. Reading another kind's reports
+//                                // and drops it.
 //   "background": "#336699",     // what the slides show when nothing else sets a background (#535):
 //                                // a media asset's id or "#rrggbb". Absent or "" means none.
 //                                // A stage template has none. Reading one reports and drops it.

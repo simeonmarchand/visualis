@@ -2,6 +2,7 @@
 #include "templatejson.h"
 
 #include <QLocale>
+#include <QRegularExpression>
 #include <QTime>
 
 #include <algorithm>
@@ -16,23 +17,6 @@ const QStringList kKindNames = {"lyrics", "scripture", "title", "lower_third", "
 const QStringList kCreditSlidesNames = {"none", "first", "last", "first_and_last"};
 const QStringList kLowerThirdRouteNames = {"main", "livestream", "both"};
 const QStringList kTextScalingNames = {"shrink", "fixed", "fill"};
-// In StageShape order.
-struct ShapeInfo {
-    const char *name;
-    double aspect;
-};
-constexpr ShapeInfo kStageShapes[] = {
-    {"screen", 0},
-    {"16:9", 16.0 / 9.0},
-    {"16:10", 16.0 / 10.0},
-    {"4:3", 4.0 / 3.0},
-    {"3:2", 3.0 / 2.0},
-    {"5:4", 5.0 / 4.0},
-    {"21:9", 21.0 / 9.0},
-    {"32:9", 32.0 / 9.0},
-    {"9:16", 9.0 / 16.0},
-};
-static_assert(std::size(kStageShapes) == size_t(StageShape::Ratio9x16) + 1);
 const QStringList kTransitionKindNames = {"cut", "fade", "dip", "push"};
 
 // What each RegionSource is, in enum order. `dimsWhenCleared` is as in
@@ -348,31 +332,19 @@ std::optional<LowerThirdRoute> lowerThirdRouteFromName(const QString &name)
     return LowerThirdRoute(i);
 }
 
-QString stageShapeName(StageShape shape)
+QString StageShape::name() const
 {
-    return QString::fromLatin1(kStageShapes[int(shape)].name);
+    return isNull() ? QString() : QStringLiteral("%1:%2").arg(width).arg(height);
 }
 
 std::optional<StageShape> stageShapeFromName(const QString &name)
 {
-    for (const StageShape shape : stageShapes()) {
-        if (stageShapeName(shape) == name)
-            return shape;
-    }
-    return std::nullopt;
-}
-
-double stageShapeAspect(StageShape shape)
-{
-    return kStageShapes[int(shape)].aspect;
-}
-
-QList<StageShape> stageShapes()
-{
-    QList<StageShape> shapes;
-    for (size_t i = 0; i < std::size(kStageShapes); ++i)
-        shapes << StageShape(i);
-    return shapes;
+    static const QRegularExpression wh(QRegularExpression::anchoredPattern(QStringLiteral("([1-9][0-9]{0,4}):([1-9][0-9]{0,4})")));
+    const QRegularExpressionMatch m = wh.match(name);
+    const StageShape shape{m.captured(1).toInt(), m.captured(2).toInt()};
+    if (!m.hasMatch() || shape.width > 10 * shape.height || shape.height > 10 * shape.width)
+        return std::nullopt;
+    return shape;
 }
 
 QString transitionKindName(TransitionKind kind)
