@@ -11,6 +11,7 @@
 #include <QStringList>
 #include <QUuid>
 
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -45,6 +46,9 @@
 //    how long each slide stays, in whole seconds from 1 to 3600, and what follows the last slide,
 //    "startOver" or "nextItem". "then" is omitted when the last slide stays on screen. "advance" is
 //    omitted when the item doesn't move by itself. It isn't style, so resetAll keeps it.
+//    Its "slides", {"<slideKey()>": 20}, has the seconds of each slide that stays for another time than
+//    "seconds" (#602). They are here and not on the slides because a deck's slides have no overrides of
+//    their own, and a song's belong to the song in every service. Omitted when no slide has its own time.
 //  - "enabled": boolean (default true) on a slide (#180); omitted when true so clean slides
 //    stay {}. Disabled slides are skipped in live playback while staying visible in Edit mode.
 //  - "notes": string (up to kMaxNotesLength chars) on a slide (#180); omitted when empty.
@@ -121,7 +125,17 @@ void setOwnPlannedSeconds(QJsonObject &overrides, std::optional<int> seconds);
 // last slide stays on screen.
 std::optional<SlideAdvance> slideAdvance(const QJsonObject &overrides);
 // `advance` must have valid seconds (validAdvanceSeconds). Nullopt removes the timer.
+// The slides' own times stay when the timer changes, and go when it is removed.
 void setSlideAdvance(QJsonObject &overrides, const std::optional<SlideAdvance> &advance);
+// How long the slide `slideKey` (song/slidelist.h) of a service item stays, if it has its own time (#602).
+// Returns nothing if the slide follows the item's timer, or if the item has no timer.
+std::optional<int> ownSlideSeconds(const QJsonObject &overrides, const QString &slideKey);
+// `seconds` must be valid (validAdvanceSeconds). Nullopt makes the slide follow the item's timer again.
+// Does nothing if the item has no timer.
+void setOwnSlideSeconds(QJsonObject &overrides, const QString &slideKey, std::optional<int> seconds);
+// Removes the own time of each slide key for which `isSlide` returns false. Edits to a song or a deck
+// leave such keys behind.
+void keepOwnSlideSeconds(QJsonObject &overrides, const std::function<bool(const QString &)> &isSlide);
 // Copies the settings that change how an item runs but change nothing on screen: the planned length and
 // the slide timer. If `from` doesn't have a setting, this removes it from `to`.
 void takeRunSettings(QJsonObject &to, const QJsonObject &from);
