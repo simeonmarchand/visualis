@@ -584,7 +584,10 @@ void discardRestore(const QString &libraryFolder)
 
 QString backupLibraryId(Library &library)
 {
-    QString id = library.setting(kLibraryIdSetting);
+    const Library::SettingRead stored = library.readSetting(kLibraryIdSetting);
+    if (!stored.error.isEmpty())
+        return {};   // a new id would cut the library off from its backups
+    QString id = stored.value;
     if (id.isEmpty()) {
         id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         if (!library.setSetting(kLibraryIdSetting, id).ok())

@@ -50,7 +50,10 @@ template <typename T>
 AddedToSavedList addToSavedList(Library &library, const SavedListKind<T> &kind, const QList<T> &items)
 {
     const SavedList<T> own = loadSavedList(library, kind);
-    const bool neverSaved = library.setting(kind.setting).isEmpty();
+    const Library::SettingRead stored = library.readSetting(kind.setting);
+    if (!stored.error.isEmpty())
+        return {0, 0, stored.error};
+    const bool neverSaved = stored.value.isEmpty();
     AddedToSavedList result;
     QList<T> all = own.items;
     int added = 0;

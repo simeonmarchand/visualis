@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QProcess>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -514,6 +515,12 @@ private slots:
         QCOMPARE(visualis::backupLibraryId(*lib.library), id);
         TestLibrary other;
         QVERIFY(visualis::backupLibraryId(*other.library) != id);
+
+        // #610: a failed read isn't a library without an id. A new one would cut it off from its backups.
+        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE setting RENAME TO unreadable"));
+        QCOMPARE(visualis::backupLibraryId(*lib.library), QString());
+        QVERIFY(QSqlQuery(lib.library->database()).exec("ALTER TABLE unreadable RENAME TO setting"));
+        QCOMPARE(visualis::backupLibraryId(*lib.library), id);
     }
 
     void whenAScheduledBackupIsDue_data()
