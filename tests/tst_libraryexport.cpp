@@ -723,6 +723,46 @@ private slots:
         QVERIFY(!QFileInfo::exists(share));
     }
 
+    void aFolderThatGoesAwayDuringTheMediaCopyIsntCreatedAgain()
+    {
+        TestLibrary lib;
+        for (int i = 0; i < 3; ++i)
+            lib.addMedia(QByteArray(32 * 1024 * 1024 + i, 'x'), "mp4", QStringLiteral("Clip %1.mp4").arg(i));
+        QTemporaryDir out;
+        const QString share = out.filePath("Share");
+        QVERIFY(QDir().mkdir(share));
+
+        LibraryExportResult result;
+        const std::unique_ptr<QThread> worker(QThread::create([&] { result = lib.exportTo(share); }));
+        worker->start();
+        const auto copying = [&] {
+            return !filesIn(share).filter(QRegularExpression("/media/")).isEmpty();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(copying(), 20'000);
+        // The export can add a file while this removes the folder.
+        QTRY_VERIFY(QDir(share).removeRecursively() || !QFileInfo::exists(share));
+        QVERIFY(worker->wait(20'000));
+
+        QVERIFY2(result.error.contains("isn't there"), qPrintable(result.error));
+        QVERIFY(!QFileInfo::exists(share));
+    }
+
+    // Backups, imports and exports copy media with copyMedia.
+    void mediaIsntCopiedIntoAFolderThatIsGone()
+    {
+        QTemporaryDir from, out;
+        const QString file = mediaFileFor(sha256Of("bytes"), "jpg");
+        QVERIFY(writeFile(from.filePath(file), "bytes"));
+        int failed = 0;
+        copyMedia({{file, 5}}, from.path(), out.filePath("Gone/media"), true, nullptr,
+                  [&](const MediaFile &, const QString &, bool sourceFailed) {
+                      failed += sourceFailed ? 0 : 1;
+                      return false;
+                  });
+        QCOMPARE(failed, 1);
+        QVERIFY(!QFileInfo::exists(out.filePath("Gone")));
+    }
+
     void itemFilesArentWrittenIntoAFolderThatIsGone()
     {
         QTemporaryDir out;

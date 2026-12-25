@@ -148,12 +148,9 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     // export on the Mac's own disk.
     const QString notThere = QStringLiteral("the folder %1 isn't there. If it's on a drive, plug the drive in.")
                                  .arg(QDir::toNativeSeparators(parentFolder));
-    if (!QFileInfo(parentFolder).isDir()) {
-        result.error = notThere;
-        return result;
-    }
+    // The folder can also go away while the export runs, and then that is the reason to give.
     auto fail = [&](const QString &error) {
-        result.error = error;
+        result.error = QFileInfo(parentFolder).isDir() ? error : notThere;
         return result;
     };
     auto stopped = [&] { return stop && *stop; };
@@ -161,6 +158,8 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
         result.cancelled = true;
         return result;
     };
+    if (!QFileInfo(parentFolder).isDir())
+        return fail(notThere);
     if (stopped())
         return cancel();
 
@@ -195,7 +194,7 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     StagedFolder staged(parentFolder, (needs ? needs->folderName : QStringLiteral("Visualis Library")) + u' '
                                           + now.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HHmmss")));
     if (!staged.error().isEmpty())
-        return fail(QFileInfo(parentFolder).isDir() ? staged.error() : notThere);   // it can go away during the copy
+        return fail(staged.error());
     const QDir out(staged.path());
 
     SongStore songs(library);
@@ -310,14 +309,11 @@ LibraryExportResult exportLibrary(const QString &databasePath, const QString &me
     if (copied.cancelled)
         return cancel();
     if (!result.error.isEmpty())
-        return result;
+        return fail(result.error);
     // The report counts the assets exported with their files; the manifest, what media.json lists.
     result.media = int(std::count_if(assets.begin(), assets.end(), [&](const MediaAsset &a) {
         return owner.contains(a.file) && !notCopied.contains(a.file);
     }));
-    // copyMedia creates its folder again if the drive went away. The files written before it are then gone.
-    if (!QFileInfo::exists(out.filePath(kMediaList)))
-        return fail(notThere);
     if (const QString staging = partialFolder(mediaOut, false); !staging.isEmpty())
         QDir().rmdir(staging);   // where copyMedia staged each file; empty now
 

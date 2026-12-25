@@ -182,8 +182,10 @@ std::optional<MediaAsset::Kind> mediaKindFor(const QString &fileName)
 
 QString partialFolder(const QString &mediaFolder, bool create)
 {
-    if (create && (!QDir().mkpath(mediaFolder) || !QDir(mediaFolder).mkpath(kPartialFolder)))
-        return {};
+    if (create) {   // whether it worked shows below, also when another import made the folder first
+        QDir().mkdir(mediaFolder);
+        QDir().mkdir(QDir(mediaFolder).filePath(kPartialFolder));
+    }
     const QString path = containedPath(mediaFolder, kPartialFolder);
     return !path.isEmpty() && QFileInfo(path).isDir() ? path : QString();
 }

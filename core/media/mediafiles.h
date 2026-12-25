@@ -67,7 +67,8 @@ struct FileHash {
 FileHash hashFile(const QString &path, const std::atomic_bool *stop = nullptr);
 
 // media/.partial/ as an absolute path, created if `create`; empty if it's missing or isn't the
-// library's own folder (a link elsewhere). Copies are staged there, inside media/, so
+// library's own folder (a link elsewhere). `create` also makes the media folder, but not the folder
+// it's in, which can be on a drive that's gone. Copies are staged there, inside media/, so
 // publishing is a rename on one filesystem.
 QString partialFolder(const QString &mediaFolder, bool create);
 
