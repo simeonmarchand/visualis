@@ -13,6 +13,7 @@
 #include "media/mediaplaylist.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
+#include "scripture/itempassage.h"
 #include "service/servicestore.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -1288,9 +1289,9 @@ private slots:
         using Kind = ExportItem::Kind;
         const QStringList ofSong{"Artwork.png", "Bridge.png", "Clouds.mp4", "Song template.png", "Verse.png"};
         QTest::newRow("service") << Kind::Service << QStringList{"Amazing Grace"} << QStringList{"Sermon"}
-                                 << QStringList{"Item template", "Slide template", "Song template"}
+                                 << QStringList{"Item template", "Reference template", "Slide template", "Song template"}
                                  << QStringList{"Artwork.png", "Bridge.png", "Clip.mp4", "Clouds.mp4", "Default.png",
-                                                "Item.png", "Song template.png", "Verse.png"};
+                                                "Item.png", "Reference.png", "Song template.png", "Verse.png"};
         QTest::newRow("song") << Kind::Song << QStringList{"Amazing Grace"} << QStringList()
                               << QStringList{"Slide template", "Song template"} << ofSong;
         QTest::newRow("presentation") << Kind::Presentation << QStringList() << QStringList{"Sermon"} << QStringList()
@@ -1326,6 +1327,8 @@ private slots:
         reading.title = reading.body = "John 3:16";
         overrides::setTemplate(reading.overrides, itemTemplate.id);
         overrides::setBackground(reading.overrides, picture("Item"));
+        const Template referenceTemplate = from.addTemplate("Reference template", picture("Reference"));
+        itempassage::setReferenceTemplate(reading.passage, referenceTemplate.id);
         service.items << deckItem << reading;
         QVERIFY(ServiceStore(*from.library).save(service, Library::Transaction::Lock::Wait).ok);
         // What must stay behind.

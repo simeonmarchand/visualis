@@ -3,6 +3,7 @@
 #include "library/libraryfiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
+#include "scripture/itempassage.h"
 #include "service/servicestore.h"
 #include "song/songstore.h"
 #include "template/template.h"
@@ -14,9 +15,11 @@ namespace visualis {
 
 namespace {
 
-// Follows the references from one item to templates, media assets and other items. A new place that
-// refers to a media asset also goes into LibraryImportWriter's remapping (libraryimport.cpp) and
-// MediaStore::usedBy, which don't follow templates. usedBy leaves out a slide's own background (#607).
+// Follows the references from one item to templates, media assets and other items.
+// A template is named in the overrides of a service item or slide, in Song::defaultTemplate, and in a
+// reading's itempassage::referenceTemplate. Only this class lists those places.
+// If you add a new place that refers to a media asset, also add it to LibraryImportWriter's remapping
+// (libraryimport.cpp) and MediaStore::usedBy. usedBy leaves out a slide's own background (#607).
 class ItemWalk
 {
 public:
@@ -33,7 +36,7 @@ public:
     std::optional<QString> addTemplate(const QUuid &id);
 
 private:
-    void needTemplate(const QUuid &id, const QString &whose);
+    void needTemplate(const QUuid &id, const QString &whose, const QString &what = QStringLiteral("its template"));
     void needMedia(const QUuid &id, const QString &whose, const QString &what);
     void needBackground(const BackgroundRef &background, const QString &whose)
     {
@@ -73,6 +76,7 @@ std::optional<QString> ItemWalk::addService(const QUuid &id)
         else if (item.kind == ServiceItem::Kind::Media)
             needMedia(item.ref, whoseItem, shown);
         needOverrides(item.overrides, whoseItem);
+        needTemplate(itempassage::referenceTemplate(item.passage), whoseItem, QStringLiteral("its reference template"));
     }
     return serviceFileTitle(service->date, service->title);
 }
@@ -121,10 +125,10 @@ std::optional<QString> ItemWalk::addTemplate(const QUuid &id)
     return tmpl->name;
 }
 
-void ItemWalk::needTemplate(const QUuid &id, const QString &whose)
+void ItemWalk::needTemplate(const QUuid &id, const QString &whose, const QString &what)
 {
     if (!id.isNull() && !isBuiltInTemplate(id) && !addTemplate(id))
-        gone(whose, QStringLiteral("its template"));
+        gone(whose, what);
 }
 
 void ItemWalk::needMedia(const QUuid &id, const QString &whose, const QString &what)

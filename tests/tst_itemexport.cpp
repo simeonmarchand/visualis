@@ -3,6 +3,7 @@
 #include "media/mediafiles.h"
 #include "media/mediastore.h"
 #include "presentation/presentationstore.h"
+#include "scripture/itempassage.h"
 #include "service/servicestore.h"
 #include "song/songstore.h"
 #include "template/overrides.h"
@@ -150,6 +151,20 @@ private slots:
             Service s{.title = "Sunday", .items = {item}};
             lib.save(s);
             return NeedsCase{exportItem(s), {.services = {s.id}, .templates = {t.id}, .media = {asset.id}}};
+        });
+        row("a reading's reference template", [](TestLibrary &lib) {
+            const MediaAsset asset = lib.addMedia("sky", "png", "Sky.png");
+            const Template t = lib.addTemplate("Reference", BackgroundRef::media(asset.id));
+            ServiceItem reading = serviceItem(Kind::Scripture, "John 3:16");
+            itempassage::setReferenceTemplate(reading.passage, t.id);
+            ServiceItem other = serviceItem(Kind::Scripture, "John 3:17");
+            itempassage::setReferenceTemplate(other.passage, QUuid::createUuid());
+            Service s{.title = "Sunday", .items = {reading, other}};
+            lib.save(s);
+            return NeedsCase{exportItem(s),
+                             {.services = {s.id}, .templates = {t.id}, .media = {asset.id},
+                              .problems = {"Service \"Sunday\", \"John 3:17\": its reference template is no longer in the "
+                                           "library, or can't be read"}}};
         });
         row("a song's template", [](TestLibrary &lib) {
             const Template t = lib.addTemplate("Lyrics");
