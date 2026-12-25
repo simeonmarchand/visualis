@@ -510,8 +510,8 @@ private slots:
         QCOMPARE(editor->property("selectionEnd").toInt(), 6);
     }
 
-    // The markers of a list follow the typing (#600). They aren't in the text, so they can't be selected or typed
-    // over, and starting to type doesn't move the words sideways.
+    // A list's markers follow the typing (#600). They aren't in the text, so the user can't select them or type
+    // over them. Starting to type doesn't move the words sideways.
     void aListShowsItsMarkersWhileItIsTyped()
     {
         m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
@@ -539,7 +539,7 @@ private slots:
         QVERIFY(indent() > 0);
         QVERIFY(std::abs(editor->mapToScene(QPointF(indent(), 0)).x() - wordsLeft) <= 1);
 
-        // Returns the markers from the top down, and checks that each stands before its line of the text.
+        // Returns the markers from the top down, and checks that each one is before its line of the text.
         const auto markers = [&] {
             QStringList out;
             QList<QQuickItem *> items;
@@ -595,8 +595,8 @@ private slots:
         QVERIFY(!findItem(m_shell, "inlineListMarkers"));
     }
 
-    // A style with no font family is typed in the app's own font, and the indent has to fit the markers in that
-    // font (#600).
+    // Text whose style has no font family is typed in the app's own font. The indent has to fit the markers in
+    // that font (#600).
     void typedMarkersFitTheirIndentInTheAppsFont()
     {
         m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
@@ -618,6 +618,38 @@ private slots:
         QCOMPARE(marker->property("font").value<QFont>().family(), editor->property("font").value<QFont>().family());
         const double left = marker->mapToItem(editor, QPointF(0, 0)).x();
         QVERIFY2(left >= 0 && left < 1, qPrintable(QString::number(left)));
+    }
+
+    // The indent is only on the left, so a line that runs from right to left has its marker at its left edge while it
+    // is typed too (#600).
+    void aTypedRightToLeftLinesMarkerStandsAtItsLeft()
+    {
+        m_session->placeRegion(QStringLiteral("main"), QRectF(0.1, 0.1, 0.8, 0.8));
+        m_session->restyleRegion(QStringLiteral("main"), [](RegionStyle &style) { style.list = TextList::Bullet; });
+        QTRY_VERIFY(findItem(m_shell, "slideObject_main"));
+        click(m_window.get(), findItem(m_shell, "slideObject_main"));
+        QTRY_VERIFY(m_shell->property("objectSelected").toBool());
+        QMetaObject::invokeMethod(findItem(m_shell, "editStagePreview"), "startInlineEdit");
+        QQuickItem *editor = findItem(m_shell, "inlineSlideEditor");
+        QTRY_VERIFY(editor && editor->isVisible());
+        const QString line = QStringLiteral("\u05e9\u05dc\u05d5\u05dd");
+        editor->setProperty("text", QString(line + QLatin1Char('\n') + line));
+        const auto x = [&](int index) {
+            QRectF r;
+            QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, index));
+            return r.x();
+        };
+        QVERIFY(x(int(line.size())) < x(0));   // it ends at the left
+        QQuickItem *list = findItem(m_shell, "inlineListMarkers");
+        QVERIFY(list);
+        int markers = 0;
+        for (QQuickItem *item : list->childItems()) {
+            if (item->objectName() != "listMarker")
+                continue;
+            ++markers;
+            QVERIFY(item->mapRectToItem(editor, item->boundingRect()).right() < x(int(line.size())));
+        }
+        QCOMPARE(markers, 2);
     }
 
     // The rulers (#406) are on by default. The status bar's button hides them and gives their space to
